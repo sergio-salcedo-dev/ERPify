@@ -432,6 +432,7 @@ deptrac:
             - Vendor.Monolog
             - Vendor.ApiPlatform
             - Vendor.Guzzle
+            - Vendor.PhpNativeSort
         Backoffice.Health.Infrastructure:
             - Backoffice.Health.Domain
             - Backoffice.Health.Application
