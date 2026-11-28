@@ -122,20 +122,28 @@ function asProblem(error: unknown): ProblemDetails {
   };
 }
 
-function failureDetail(failure: Failure): string {
-  const { problem, stage, file } = failure;
-  const unknown = isEvidenceOutcomeUnknown(problem, failure);
-  if (stage === EvidenceAttachStage.UPLOAD) {
-    return unknown
-      ? `It is not known whether "${file.name}" was filed. It may have been filed without being attached to this account. ${ADMIN_LOCATES}`
-      : `"${file.name}" was not kept. Nothing was attached to the account.`;
-  }
+function uploadFailureDetail(failure: Failure, unknown: boolean): string {
+  const { name } = failure.file;
+  return unknown
+    ? `It is not known whether "${name}" was filed. It may have been filed without being attached to this account. ${ADMIN_LOCATES}`
+    : `"${name}" was not kept. Nothing was attached to the account.`;
+}
+
+function attachFailureDetail(failure: Failure, unknown: boolean): string {
+  const { name } = failure.file;
   if (unknown) {
-    return `"${file.name}" was filed as a document, but it is not known whether it was attached. The list above has been reloaded and shows the evidence actually attached.`;
+    return `"${name}" was filed as a document, but it is not known whether it was attached. The list above has been reloaded and shows the evidence actually attached.`;
   }
-  return isEvidenceRetryable(problem, failure)
-    ? `"${file.name}" was filed as a document but is not attached to the account. Attaching it again will not upload it twice.`
-    : `"${file.name}" was filed as a document but is not attached to the account. ${ADMIN_LOCATES}`;
+  return isEvidenceRetryable(failure.problem, failure)
+    ? `"${name}" was filed as a document but is not attached to the account. Attaching it again will not upload it twice.`
+    : `"${name}" was filed as a document but is not attached to the account. ${ADMIN_LOCATES}`;
+}
+
+function failureDetail(failure: Failure): string {
+  const unknown = isEvidenceOutcomeUnknown(failure.problem, failure);
+  return failure.stage === EvidenceAttachStage.UPLOAD
+    ? uploadFailureDetail(failure, unknown)
+    : attachFailureDetail(failure, unknown);
 }
 
 function describeFailure(failure: Failure): ProblemDetails {
@@ -144,6 +152,71 @@ function describeFailure(failure: Failure): ProblemDetails {
     title: evidenceAttachProblemMessage(failure.problem, failure.stage),
     detail: failureDetail(failure),
   };
+}
+
+/** What a failed filing step left, read from whatever the use case threw. */
+function failureFrom(error: unknown, file: File): Failure {
+  if (error instanceof EvidenceAttachFailure) {
+    return {
+      problem: asProblem(error.cause),
+      stage: error.stage,
+      contentSent: error.contentSent,
+      documentId: error.documentId,
+      file,
+    };
+  }
+  return {
+    problem: asProblem(error),
+    stage: EvidenceAttachStage.UPLOAD,
+    contentSent: false,
+    documentId: null,
+    file,
+  };
+}
+
+/** Which repeat the failure surface offers. */
+type Recovery = "attach" | "upload" | null;
+
+/**
+ * The attach again with the filed document, a fresh upload, or none — never a blind re-upload when
+ * the first may have filed the document.
+ */
+function recoveryFor(failure: Failure | null): Recovery {
+  if (failure === null || !isEvidenceRetryable(failure.problem, failure)) return null;
+  if (failure.stage === EvidenceAttachStage.UPLOAD) return "upload";
+  return failure.documentId === null ? null : "attach";
+}
+
+function listStateFrom(error: unknown): ListState {
+  const problem = asProblem(error);
+  return problem.status === HttpStatus.FORBIDDEN
+    ? { status: "forbidden" }
+    : { status: "error", problem };
+}
+
+function busyFor(stage: EvidenceProgressStage): Busy {
+  return stage === EvidenceProgressStage.UPLOAD ? { stage, progress: null } : { stage };
+}
+
+/** Progress counts only while sending: a late report must not pull a later stage back. */
+function withProgress(current: Busy | null, progress: DocumentUploadProgress): Busy | null {
+  return current?.stage === EvidenceProgressStage.UPLOAD
+    ? { stage: EvidenceProgressStage.UPLOAD, progress }
+    : current;
+}
+
+function uploadPercent(busy: Busy | null): number | null {
+  if (busy?.stage !== EvidenceProgressStage.UPLOAD || busy.progress === null) return null;
+  const { loaded, total } = busy.progress;
+  return total > 0 ? Math.floor((loaded / total) * 100) : null;
+}
+
+function attachUseCase(): AttachBankAccountEvidence {
+  return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
+}
+
+function listUseCase(): ListBankAccountEvidence {
+  return container.get<ListBankAccountEvidence>("BackOfficeListBankAccountEvidence");
 }
 
 /**
@@ -161,7 +234,6 @@ export function BankAccountEvidenceSection({
   const [busy, setBusy] = useState<Busy | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
 
   // Stable per failure, so MutationError's refocus-on-change fires once per failure.
@@ -180,18 +252,10 @@ export function BankAccountEvidenceSection({
     const sequence = loadSequence.current;
     const isStale = (): boolean => sequence !== loadSequence.current;
     try {
-      const items = await container
-        .get<ListBankAccountEvidence>("BackOfficeListBankAccountEvidence")
-        .run(accountId);
+      const items = await listUseCase().run(accountId);
       if (!isStale()) setList({ status: "ready", items });
     } catch (error) {
-      if (isStale()) return;
-      const problem = asProblem(error);
-      setList(
-        problem.status === HttpStatus.FORBIDDEN
-          ? { status: "forbidden" }
-          : { status: "error", problem },
-      );
+      if (!isStale()) setList(listStateFrom(error));
     }
   }, [accountId]);
 
@@ -206,10 +270,6 @@ export function BankAccountEvidenceSection({
     };
   }, [load]);
 
-  function attachEvidence(): AttachBankAccountEvidence {
-    return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
-  }
-
   /** Runs one filing step, then refreshes the list; a failure lands in the persistent surface. */
   async function perform(file: File, step: () => Promise<unknown>, initial: Busy): Promise<void> {
     if (inFlight.current) return;
@@ -222,25 +282,10 @@ export function BankAccountEvidenceSection({
       toastNotifier.success("Evidence attached", { description: file.name });
       await load();
     } catch (error) {
-      if (error instanceof EvidenceAttachFailure) {
-        setFailure({
-          problem: asProblem(error.cause),
-          stage: error.stage,
-          contentSent: error.contentSent,
-          documentId: error.documentId,
-          file,
-        });
-        // After an attach failure the list is the truth about what is attached.
-        if (error.stage === EvidenceAttachStage.ATTACH) void load();
-      } else {
-        setFailure({
-          problem: asProblem(error),
-          stage: EvidenceAttachStage.UPLOAD,
-          contentSent: false,
-          documentId: null,
-          file,
-        });
-      }
+      const failed = failureFrom(error, file);
+      setFailure(failed);
+      // After an attach failure the list is the truth about what is attached.
+      if (failed.stage === EvidenceAttachStage.ATTACH) void load();
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -251,33 +296,24 @@ export function BankAccountEvidenceSection({
     return perform(
       file,
       () =>
-        attachEvidence().run(accountId, file, OFFERED_KIND, {
-          onStage: (stage) => {
-            setBusy(stage === EvidenceProgressStage.UPLOAD ? { stage, progress: null } : { stage });
-          },
-          onProgress: (progress) => {
-            setBusy((current) =>
-              current?.stage === EvidenceProgressStage.UPLOAD
-                ? { stage: EvidenceProgressStage.UPLOAD, progress }
-                : current,
-            );
-          },
+        attachUseCase().run(accountId, file, OFFERED_KIND, {
+          onStage: (stage) => setBusy(busyFor(stage)),
+          onProgress: (progress) => setBusy((current) => withProgress(current, progress)),
         }),
-      { stage: EvidenceProgressStage.UPLOAD, progress: null },
+      busyFor(EvidenceProgressStage.UPLOAD),
     );
   }
 
   function retryAttach(file: File, documentId: string): Promise<void> {
-    return perform(file, () => attachEvidence().retryAttach(accountId, documentId, OFFERED_KIND), {
-      stage: EvidenceProgressStage.ATTACH,
-    });
+    return perform(
+      file,
+      () => attachUseCase().retryAttach(accountId, documentId, OFFERED_KIND),
+      busyFor(EvidenceProgressStage.ATTACH),
+    );
   }
 
-  function handlePick(event: ChangeEvent<HTMLInputElement>): void {
-    const file = event.target.files?.[0];
-    // Cleared so the same file can be picked again after a failure.
-    event.target.value = "";
-    if (!file || inFlight.current) return;
+  function handlePick(file: File): void {
+    if (inFlight.current) return;
     const check = checkDocumentFile(file);
     if (!check.ok) {
       setFailure(null);
@@ -286,23 +322,6 @@ export function BankAccountEvidenceSection({
     }
     void attach(file);
   }
-
-  // Which repeat the failure surface offers: the attach again with the filed document, a fresh
-  // upload, or none — never a blind re-upload when the first may have filed the document.
-  const recovery = ((): "attach" | "upload" | null => {
-    if (failure === null || !isEvidenceRetryable(failure.problem, failure)) return null;
-    if (failure.stage === EvidenceAttachStage.ATTACH) {
-      return failure.documentId === null ? null : "attach";
-    }
-    return "upload";
-  })();
-
-  const percent =
-    busy?.stage === EvidenceProgressStage.UPLOAD &&
-    busy.progress !== null &&
-    busy.progress.total > 0
-      ? Math.floor((busy.progress.loaded / busy.progress.total) * 100)
-      : null;
 
   return (
     <section
@@ -325,25 +344,64 @@ export function BankAccountEvidenceSection({
         </p>
       </div>
 
-      {list.status === "loading" ? (
+      <EvidenceList
+        list={list}
+        canDownload={canDownload}
+        onRetry={() => {
+          setList({ status: "loading" });
+          void load();
+        }}
+        onRefresh={() => void load()}
+      />
+
+      {canAttach ? (
+        <AttachControl
+          busy={busy}
+          refusal={refusal}
+          failure={failure}
+          failureProblem={failureProblem}
+          onPick={handlePick}
+          onDismiss={() => setFailure(null)}
+          onRetryAttach={(file, documentId) => void retryAttach(file, documentId)}
+          onRetryUpload={(file) => void attach(file)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function EvidenceList({
+  list,
+  canDownload,
+  onRetry,
+  onRefresh,
+}: Readonly<{
+  list: ListState;
+  canDownload: boolean;
+  onRetry: () => void;
+  onRefresh: () => void;
+}>) {
+  switch (list.status) {
+    case "loading":
+      return (
         <p
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-loading"
         >
           Loading evidence…
         </p>
-      ) : null}
-
-      {list.status === "forbidden" ? (
+      );
+    case "forbidden":
+      return (
         <p
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-forbidden"
         >
           You don&apos;t have access to this account&apos;s evidence.
         </p>
-      ) : null}
-
-      {list.status === "error" ? (
+      );
+    case "error":
+      return (
         <div data-testid="bank-accounts-detail__evidence-error">
           <ProblemDisplay
             problem={list.problem}
@@ -353,10 +411,7 @@ export function BankAccountEvidenceSection({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  setList({ status: "loading" });
-                  void load();
-                }}
+                onClick={onRetry}
                 aria-label="Retry"
                 title="Load the evidence again"
                 data-testid="bank-accounts-detail__evidence-retry"
@@ -367,167 +422,243 @@ export function BankAccountEvidenceSection({
             }
           />
         </div>
-      ) : null}
+      );
+    case "ready":
+      return (
+        <ReadyEvidenceList items={list.items} canDownload={canDownload} onRefresh={onRefresh} />
+      );
+  }
+}
 
-      {list.status === "ready" ? (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void load()}
-            aria-label="Refresh"
-            title="Refresh the evidence list"
-            data-testid="bank-accounts-detail__evidence-refresh"
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            Refresh
-          </Button>
-        </div>
-      ) : null}
-
-      {list.status === "ready" && list.items.length === 0 ? (
+function ReadyEvidenceList({
+  items,
+  canDownload,
+  onRefresh,
+}: Readonly<{
+  items: readonly BankAccountEvidence[];
+  canDownload: boolean;
+  onRefresh: () => void;
+}>) {
+  return (
+    <>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onRefresh}
+          aria-label="Refresh"
+          title="Refresh the evidence list"
+          data-testid="bank-accounts-detail__evidence-refresh"
+        >
+          <RefreshCw className="size-3.5" aria-hidden="true" />
+          Refresh
+        </Button>
+      </div>
+      {items.length === 0 ? (
         <p
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-empty"
         >
           No evidence attached yet.
         </p>
-      ) : null}
-
-      {list.status === "ready" && list.items.length > 0 ? (
+      ) : (
         <ul
           className="bank-accounts-evidence__list divide-border divide-y"
           data-testid="bank-accounts-detail__evidence-list"
         >
-          {list.items.map((item) => (
+          {items.map((item) => (
             <EvidenceRow key={item.id} item={item} canDownload={canDownload} />
           ))}
         </ul>
-      ) : null}
-
-      {canAttach ? (
-        <div
-          className="bank-accounts-evidence__attach border-border space-y-2 border-t pt-4"
-          data-testid="bank-accounts-detail__evidence-attach"
-        >
-          <p className="text-foreground text-sm font-medium">
-            Attach evidence: {KIND_LABEL[OFFERED_KIND]}
-          </p>
-          <p
-            id="bank-accounts-detail-evidence-help"
-            className="text-muted-foreground text-xs"
-            data-testid="bank-accounts-detail__evidence-help"
-          >
-            {`The original file is kept unchanged, byte for byte, as evidence — it is never converted or re-encoded. Any file type, up to ${MAX_DOCUMENT_MEBIBYTES} MB.`}
-          </p>
-          <input
-            ref={inputRef}
-            type="file"
-            hidden
-            disabled={busy !== null}
-            onChange={handlePick}
-            data-testid="bank-accounts-detail__evidence-input"
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy !== null}
-              aria-label="Attach evidence"
-              aria-describedby="bank-accounts-detail-evidence-help"
-              title={`Attach an original file as ${KIND_LABEL[OFFERED_KIND].toLowerCase()} evidence`}
-              onClick={() => inputRef.current?.click()}
-              data-testid="bank-accounts-detail__evidence-attach-button"
-            >
-              {busy === null ? <FilePlus2 className="size-4" aria-hidden="true" /> : <Spinner />}
-              Attach original file
-            </Button>
-            {busy?.stage === EvidenceProgressStage.UPLOAD ? (
-              <div className="flex items-center gap-2">
-                <progress
-                  className="bank-accounts-evidence__progress h-2 w-40"
-                  max={100}
-                  value={percent ?? undefined}
-                  aria-label="Upload progress"
-                  data-testid="bank-accounts-detail__evidence-progress"
-                />
-                <span className="text-muted-foreground text-sm tabular-nums">
-                  {percent === null ? "Uploading…" : `${percent}%`}
-                </span>
-              </div>
-            ) : null}
-            {busy?.stage === EvidenceProgressStage.FINISHING ? (
-              <span
-                className="text-muted-foreground text-sm"
-                data-testid="bank-accounts-detail__evidence-finishing"
-              >
-                Finishing upload…
-              </span>
-            ) : null}
-            {busy?.stage === EvidenceProgressStage.ATTACH ? (
-              <span
-                className="text-muted-foreground text-sm"
-                data-testid="bank-accounts-detail__evidence-attaching"
-              >
-                Attaching…
-              </span>
-            ) : null}
-          </div>
-          {refusal === null ? null : (
-            <p
-              role="alert"
-              className="text-destructive text-sm"
-              data-testid="bank-accounts-detail__evidence-refusal"
-            >
-              {refusal}
-            </p>
-          )}
-          {failure === null || failureProblem === null ? null : (
-            <MutationError
-              problem={failureProblem}
-              onDismiss={() => setFailure(null)}
-              action={
-                recovery === "attach" && failure.documentId !== null ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy !== null}
-                    aria-label="Try attaching again"
-                    title={`Attach ${failure.file.name} again, without uploading it again`}
-                    onClick={() => {
-                      if (failure.documentId !== null) {
-                        void retryAttach(failure.file, failure.documentId);
-                      }
-                    }}
-                    data-testid="bank-accounts-detail__evidence-retry-attach"
-                  >
-                    Try attaching again
-                  </Button>
-                ) : recovery === "upload" ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy !== null}
-                    aria-label="Try again"
-                    title={`Try uploading ${failure.file.name} again`}
-                    onClick={() => void attach(failure.file)}
-                    data-testid="bank-accounts-detail__evidence-retry-upload"
-                  >
-                    Try again
-                  </Button>
-                ) : undefined
-              }
-              testId="bank-accounts-detail__evidence-attach-error"
-            />
-          )}
-        </div>
-      ) : null}
-    </section>
+      )}
+    </>
   );
+}
+
+function AttachControl({
+  busy,
+  refusal,
+  failure,
+  failureProblem,
+  onPick,
+  onDismiss,
+  onRetryAttach,
+  onRetryUpload,
+}: Readonly<{
+  busy: Busy | null;
+  refusal: string | null;
+  failure: Failure | null;
+  failureProblem: ProblemDetails | null;
+  onPick: (file: File) => void;
+  onDismiss: () => void;
+  onRetryAttach: (file: File, documentId: string) => void;
+  onRetryUpload: (file: File) => void;
+}>) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function handleChange(event: ChangeEvent<HTMLInputElement>): void {
+    const file = event.target.files?.[0];
+    // Cleared so the same file can be picked again after a failure.
+    event.target.value = "";
+    if (file) onPick(file);
+  }
+
+  return (
+    <div
+      className="bank-accounts-evidence__attach border-border space-y-2 border-t pt-4"
+      data-testid="bank-accounts-detail__evidence-attach"
+    >
+      <p className="text-foreground text-sm font-medium">
+        Attach evidence: {KIND_LABEL[OFFERED_KIND]}
+      </p>
+      <p
+        id="bank-accounts-detail-evidence-help"
+        className="text-muted-foreground text-xs"
+        data-testid="bank-accounts-detail__evidence-help"
+      >
+        {`The original file is kept unchanged, byte for byte, as evidence — it is never converted or re-encoded. Any file type, up to ${MAX_DOCUMENT_MEBIBYTES} MB.`}
+      </p>
+      <input
+        ref={inputRef}
+        type="file"
+        hidden
+        disabled={busy !== null}
+        onChange={handleChange}
+        data-testid="bank-accounts-detail__evidence-input"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy !== null}
+          aria-label="Attach evidence"
+          aria-describedby="bank-accounts-detail-evidence-help"
+          title={`Attach an original file as ${KIND_LABEL[OFFERED_KIND].toLowerCase()} evidence`}
+          onClick={() => inputRef.current?.click()}
+          data-testid="bank-accounts-detail__evidence-attach-button"
+        >
+          {busy === null ? <FilePlus2 className="size-4" aria-hidden="true" /> : <Spinner />}
+          Attach original file
+        </Button>
+        <AttachProgress busy={busy} />
+      </div>
+      {refusal === null ? null : (
+        <p
+          role="alert"
+          className="text-destructive text-sm"
+          data-testid="bank-accounts-detail__evidence-refusal"
+        >
+          {refusal}
+        </p>
+      )}
+      {failure === null || failureProblem === null ? null : (
+        <MutationError
+          problem={failureProblem}
+          onDismiss={onDismiss}
+          action={
+            recoveryFor(failure) === null ? undefined : (
+              <RecoveryButton
+                failure={failure}
+                disabled={busy !== null}
+                onRetryAttach={onRetryAttach}
+                onRetryUpload={onRetryUpload}
+              />
+            )
+          }
+          testId="bank-accounts-detail__evidence-attach-error"
+        />
+      )}
+    </div>
+  );
+}
+
+function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
+  if (busy === null) return null;
+  if (busy.stage === EvidenceProgressStage.FINISHING) {
+    return (
+      <span
+        className="text-muted-foreground text-sm"
+        data-testid="bank-accounts-detail__evidence-finishing"
+      >
+        Finishing upload…
+      </span>
+    );
+  }
+  if (busy.stage === EvidenceProgressStage.ATTACH) {
+    return (
+      <span
+        className="text-muted-foreground text-sm"
+        data-testid="bank-accounts-detail__evidence-attaching"
+      >
+        Attaching…
+      </span>
+    );
+  }
+  const percent = uploadPercent(busy);
+  return (
+    <div className="flex items-center gap-2">
+      <progress
+        className="bank-accounts-evidence__progress h-2 w-40"
+        max={100}
+        value={percent ?? undefined}
+        aria-label="Upload progress"
+        data-testid="bank-accounts-detail__evidence-progress"
+      />
+      <span className="text-muted-foreground text-sm tabular-nums">
+        {percent === null ? "Uploading…" : `${percent}%`}
+      </span>
+    </div>
+  );
+}
+
+function RecoveryButton({
+  failure,
+  disabled,
+  onRetryAttach,
+  onRetryUpload,
+}: Readonly<{
+  failure: Failure;
+  disabled: boolean;
+  onRetryAttach: (file: File, documentId: string) => void;
+  onRetryUpload: (file: File) => void;
+}>) {
+  const recovery = recoveryFor(failure);
+  const { documentId, file } = failure;
+  if (recovery === "attach" && documentId !== null) {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        aria-label="Try attaching again"
+        title={`Attach ${file.name} again, without uploading it again`}
+        onClick={() => onRetryAttach(file, documentId)}
+        data-testid="bank-accounts-detail__evidence-retry-attach"
+      >
+        Try attaching again
+      </Button>
+    );
+  }
+  if (recovery === "upload") {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        aria-label="Try again"
+        title={`Try uploading ${file.name} again`}
+        onClick={() => onRetryUpload(file)}
+        data-testid="bank-accounts-detail__evidence-retry-upload"
+      >
+        Try again
+      </Button>
+    );
+  }
+  return null;
 }
 
 function EvidenceRow({

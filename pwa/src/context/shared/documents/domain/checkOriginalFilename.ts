@@ -10,7 +10,7 @@
  */
 const MAX_FILENAME_BYTES = 255;
 
-const REFUSED_CODE_POINT = /[\p{Cc}\p{Co}\p{Zl}\p{Zp}]|(?![‌‍])\p{Cf}/u;
+const REFUSED_CODE_POINT = /[\p{Cc}\p{Co}\p{Zl}\p{Zp}]|(?![\u200C\u200D])\p{Cf}/u;
 
 export type FilenameCheck =
   { readonly ok: true } | { readonly ok: false; readonly message: string };

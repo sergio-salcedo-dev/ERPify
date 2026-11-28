@@ -7,7 +7,7 @@ describe("checkOriginalFilename", () => {
     "Certificado de titularidad (copia).pdf",
     "título.pdf",
     "a/b\\c.pdf",
-    "क्‍ष.pdf", // a zero-width joiner, which real scripts need
+    "\u0915\u094D\u200Dष.pdf", // a zero-width joiner, which real scripts need
     "é".repeat(127) + "a", // 255 bytes exactly
   ])("admits %j", (name) => {
     expect(checkOriginalFilename(name)).toEqual({ ok: true });
@@ -17,14 +17,14 @@ describe("checkOriginalFilename", () => {
     ["empty", ""],
     ["blank", "   "],
     ["a lone surrogate, which cannot be percent-encoded", "a\uD800.pdf"],
-    ["not in NFC", "té.pdf"],
+    ["not in NFC", "te\u0301.pdf"],
     ["over 255 bytes", "é".repeat(128)],
     ["a control character", "a\u0007.pdf"],
     ["a newline", "a\nb.pdf"],
-    ["a bidi override", "evil‮fdp.exe"],
-    ["a zero-width space", "a​b.pdf"],
-    ["a line separator", "a b.pdf"],
-    ["a private-use character", "a.pdf"],
+    ["a bidi override", "evil\u202Efdp.exe"],
+    ["a zero-width space", "a\u200Bb.pdf"],
+    ["a line separator", "a\u2028b.pdf"],
+    ["a private-use character", "a\uE000.pdf"],
   ])("refuses %s", (_label, name) => {
     expect(checkOriginalFilename(name)).toMatchObject({ ok: false });
   });

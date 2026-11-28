@@ -57,16 +57,19 @@ const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
  * administrator action this screen does not offer. Every other refusal is rendered as the server
  * sent it.
  */
+/** How many live evidence documents the account holds, as the refusal reports it. */
+function liveEvidenceHeld(count: number | null): string {
+  if (count === null) return "This account still holds evidence documents that are not erased.";
+  const documents =
+    count === 1 ? "1 evidence document that is" : `${count} evidence documents that are`;
+  return `This account still holds ${documents} not erased.`;
+}
+
 function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
-  const count = liveDocumentsOf(problem);
-  const held =
-    count === null
-      ? "This account still holds evidence documents that are not erased."
-      : `This account still holds ${count} evidence ${count === 1 ? "document" : "documents"} that ${count === 1 ? "is" : "are"} not erased.`;
   return {
     ...problem,
-    title: `${held} Each document must be erased before the account can be deleted.`,
+    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
     detail: "Erasing a document is an administrator action that is not available on this screen.",
   };
 }

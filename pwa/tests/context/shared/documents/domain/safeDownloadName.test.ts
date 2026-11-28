@@ -12,7 +12,7 @@ describe("safeDownloadName", () => {
   });
 
   it("keeps the NFC form of a decomposed name", () => {
-    expect(safeDownloadName("té.pdf")).toBe("té.pdf");
+    expect(safeDownloadName("te\u0301.pdf")).toBe("té.pdf");
   });
 
   it.each([
@@ -21,7 +21,7 @@ describe("safeDownloadName", () => {
     ["a leading dot", ".bashrc"],
     ["a path separator", "../etc/passwd"],
     ["a backslash", "a\\b.pdf"],
-    ["a bidi override", "invoice‮fdp.exe"],
+    ["a bidi override", "invoice\u202Efdp.exe"],
     ["a control character", "a\u0007.pdf"],
     ["a colon", "C:file.pdf"],
     ["an angle bracket", "<script>.pdf"],
