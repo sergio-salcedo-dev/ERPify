@@ -37,6 +37,8 @@ final class ReleaseAndListBankAccountEvidenceTest extends TestCase
 
     private const string OTHER_ACCOUNT = '33333333-3333-7000-8000-000000000099';
 
+    private const string ERASED_ELSEWHERE = '0197f2b4-2222-7000-8000-000000000003';
+
     private InMemoryBankAccountEvidenceRepository $evidence;
 
     private FakeEvidenceDocuments $documents;
@@ -59,8 +61,9 @@ final class ReleaseAndListBankAccountEvidenceTest extends TestCase
     public function linksWhoseDocumentsAreAllErasedAreRemovedAndOtherAccountsKeepTheirs(): void
     {
         $this->documents->file(self::ERASED, 'erased');
+        $this->documents->file(self::ERASED_ELSEWHERE, 'erased');
         $this->link(BankAccountMother::DEFAULT_ID, self::ERASED);
-        $kept = $this->link(self::OTHER_ACCOUNT, self::ERASED);
+        $kept = $this->link(self::OTHER_ACCOUNT, self::ERASED_ELSEWHERE);
 
         $this->release()->releaseAll(BankAccountMother::DEFAULT_ID);
 

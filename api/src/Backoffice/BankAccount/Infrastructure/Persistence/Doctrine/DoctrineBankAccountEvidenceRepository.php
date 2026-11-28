@@ -41,7 +41,7 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
                 throw $throwable;
             }
 
-            if (self::names($throwable, BankAccountEvidence::DOCUMENT_CONSTRAINT)) {
+            if ($this->names($throwable, BankAccountEvidence::DOCUMENT_CONSTRAINT)) {
                 throw BankAccountEvidenceAlreadyAttached::of($evidence->documentId());
             }
 
@@ -119,7 +119,7 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
         $this->entityManager->flush();
     }
 
-    private static function names(Throwable $failure, string $constraint): bool
+    private function names(Throwable $failure, string $constraint): bool
     {
         $message = ($failure->getPrevious() ?? $failure)->getMessage();
         $pattern = '/(?<![A-Za-z0-9_$])' . \preg_quote($constraint, '/') . '(?![A-Za-z0-9_$])/';

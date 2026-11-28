@@ -103,7 +103,7 @@ final class BankAccountEvidenceSubjectErasureFunctionalTest extends KernelTestCa
                 $connection,
                 'SELECT COUNT(*) FROM dek_keystore WHERE encryption_scope_id = :s AND destroyed_at IS NULL',
                 ['s' => $scope],
-            ), 'the account key — which seals the links\' document ids too — is destroyed');
+            ), "the account key — which seals the links' document ids too — is destroyed");
         });
     }
 

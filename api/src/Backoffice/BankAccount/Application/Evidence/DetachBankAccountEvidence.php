@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Application\Evidence;
 
+use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountEvidenceNotFound;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotFoundException;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountEvidenceRepository;
@@ -41,7 +42,7 @@ final readonly class DetachBankAccountEvidence
         $link = \strtolower($linkId);
 
         $this->transactionManager->transactional(function () use ($accountId, $link): void {
-            if (null === $this->accounts->findByIdForUpdate($accountId)) {
+            if (!$this->accounts->findByIdForUpdate($accountId) instanceof BankAccount) {
                 throw BankAccountNotFoundException::withId($accountId);
             }
 

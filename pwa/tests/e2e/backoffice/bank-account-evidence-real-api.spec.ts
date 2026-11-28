@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test, expect, type APIRequestContext } from "../fixtures/authenticatedTest";
 import { E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
@@ -17,9 +17,9 @@ const CONTENT_ROUTE = /\/api\/v1\/documents\/uploads\/[^/?]+\/content\?/;
  * Real-API E2E for bank-account evidence: an ADMIN files an original from the account's detail
  * screen, through the declare and the raw-body PUT the Documents upload is, attaches it, reads it
  * back once the scan has passed it, and detaches it. The one leg no unit or functional test sees is
- * the browser's own request — that the PUT carries exactly the file's bytes, its exact
- * `Content-Length` and the NFC filename in its query — and whether the PWA decodes what the API
- * answers at each step.
+ * the browser's own request — the NFC filename in its query, and an exact `Content-Length` and the
+ * file's bytes, proven by the server's receipt (size and sha256) — and whether the PWA decodes what
+ * the API answers at each step.
  *
  * Needs the full dev stack (`make docker.up.wait`): ingest and read are open in dev, and the dev
  * stack binds a scanner that answers clean, so the minute sweep moves the document to `ready`. The
@@ -110,6 +110,10 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
   test("files, attaches, reads back and detaches an original through the real stack", async ({
     page,
   }) => {
+    // The scan is a once-a-minute sweep, so `ready` lands up to a minute after the upload (plus the
+    // tick in flight); the default 30 s budget would race it. This bounds the wait instead.
+    test.setTimeout(240_000);
+
     // Holds the PUT a moment so the in-flight state is observable, then lets it through untouched.
     await page.route(CONTENT_ROUTE, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -135,15 +139,21 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
     await expect(page.getByTestId("bank-account-evidence__cancel")).toBeVisible();
 
     const request = await putRequest;
-    const headers = await request.allHeaders();
-    expect(headers["content-length"]).toBe(String(BYTES.length));
-    expect(headers["content-type"]).toBe("application/octet-stream");
-    expect(request.postDataBuffer()?.equals(BYTES)).toBe(true);
     const query = new URL(request.url()).search;
     expect(query).toBe(`?filename=${encodeURIComponent(FILENAME.normalize("NFC"))}`);
 
-    const filed = (await (await putResponse).json()) as { data: { id: string } };
+    // The length and the bytes are read off the server's receipt, not the request: Chromium adds
+    // `Content-Length` below the layer Playwright reports headers from, and does not expose a Blob
+    // body. The receipt is the stronger proof anyway — the route answers 201 only to a body whose
+    // `Content-Length` equals the declared size, and the digest is the sha256 of what it stored.
+    const response = await putResponse;
+    expect(response.status()).toBe(201);
+    const filed = (await response.json()) as {
+      data: { id: string; digest: string; sizeBytes: number };
+    };
     documentId = filed.data.id;
+    expect(filed.data.sizeBytes).toBe(BYTES.length);
+    expect(filed.data.digest).toBe(createHash("sha256").update(BYTES).digest("hex"));
 
     const items = page.locator('[data-testid^="bank-account-evidence__item-"]');
     await expect(items).toHaveCount(1);
