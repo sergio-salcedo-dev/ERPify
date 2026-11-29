@@ -11,7 +11,7 @@ use Override;
 
 /**
  * In-memory {@see BankAccountEvidenceRepository} that refuses a second link of one document the way the table's UNIQUE
- * does, and records what was removed and what was saved again.
+ * does, and records what was removed.
  *
  * @internal
  */
@@ -23,9 +23,6 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     /** @var list<BankAccountEvidence> */
     public array $removed = [];
 
-    /** @var list<BankAccountEvidence> links already held that were saved again, as a move does */
-    public array $saved = [];
-
     public function __construct(BankAccountEvidence ...$links)
     {
         $this->links = \array_values($links);
@@ -34,12 +31,6 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     #[Override]
     public function save(BankAccountEvidence $evidence): void
     {
-        if (\in_array($evidence, $this->links, true)) {
-            $this->saved[] = $evidence;
-
-            return;
-        }
-
         if ($this->findByDocumentId($evidence->documentId()) instanceof BankAccountEvidence) {
             throw EvidenceAlreadyAttached::create();
         }
@@ -61,18 +52,6 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     {
         foreach ($this->links as $link) {
             if ($link->documentId() === \strtolower($documentId)) {
-                return $link;
-            }
-        }
-
-        return null;
-    }
-
-    #[Override]
-    public function findOnAccount(string $bankAccountId, string $linkId): ?BankAccountEvidence
-    {
-        foreach ($this->findByBankAccountId($bankAccountId) as $link) {
-            if ($link->id() === \strtolower($linkId)) {
                 return $link;
             }
         }

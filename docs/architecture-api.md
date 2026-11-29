@@ -46,7 +46,7 @@ api/src/
 ├── Backoffice/
 │   ├── Audit/         { Application, Domain, Infrastructure }   # regulatory audit trail (read + write capture)
 │   ├── Bank/          { Application, Domain, Infrastructure }
-│   ├── BankAccount/   { Application, Domain, Infrastructure }   # references Bank by id only — adr/bank-bankaccount-modeling.md; evidence = BankAccountEvidence link to a Documents document by id, one account per document (POST/GET /api/v1/backoffice/bank-accounts/{id}/evidence, PATCH …/evidence/{evidenceId} to move a link onto another account — never a removal, so a filed certificate always proves some account — ADMIN only), checked and named through Documents' DescribeEvidenceDocuments seam; an account whose linked documents are not erased is neither deleted nor subject-erased (409)
+│   ├── BankAccount/   { Application, Domain, Infrastructure }   # references Bank by id only — adr/bank-bankaccount-modeling.md; evidence = BankAccountEvidence link to a Documents document by id, one account per document (POST/GET /api/v1/backoffice/bank-accounts/{id}/evidence, ADMIN only; a link is permanent — it never changes account and leaves only with its account once its document is erased, so a misfiled document is erased with reason uploaded_in_error and filed again), checked and named through Documents' DescribeEvidenceDocuments seam; an account whose linked documents are not erased is neither deleted nor subject-erased (409)
 │   └── Health/        { Application, Domain, Infrastructure }
 ├── Frontoffice/
 │   ├── Dev/        { Infrastructure/Controller }

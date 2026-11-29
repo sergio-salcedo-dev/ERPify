@@ -27,11 +27,6 @@ interface BankAccountEvidenceRepository
     public function findByDocumentId(string $documentId): ?BankAccountEvidence;
 
     /**
-     * The link with this id, only when it belongs to this account: a link of another account reads as absent.
-     */
-    public function findOnAccount(string $bankAccountId, string $linkId): ?BankAccountEvidence;
-
-    /**
      * Removes the given links and flushes, so each leaves its audit row in the caller's transaction.
      *
      * @param list<BankAccountEvidence> $links

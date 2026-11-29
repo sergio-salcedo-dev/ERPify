@@ -32,6 +32,12 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * Holds no person's id: who attached it is the audit row's actor, not a column (an `attached_by` would be a person
  * reference with an erasure owner to name). No domain event: nothing consumes one yet.
+ *
+ * Permanent: a link never changes account and nothing removes one on its own. It leaves only with its account's
+ * deletion or its holder's erasure, and both refuse while its document is live. Any other way out would let an account
+ * be deleted, or its holder erased, while the certificate proving it stayed filed elsewhere or linked to nothing. A
+ * document filed by mistake is erased (reason `uploaded_in_error`, recorded in its custody), and the right original is
+ * filed again.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'bank_account_evidence')]
@@ -79,15 +85,6 @@ final class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
     public static function attach(string $id, string $bankAccountId, string $documentId, EvidenceKind $kind): self
     {
         return new self($id, $bankAccountId, $documentId, $kind);
-    }
-
-    /**
-     * Moves the link onto another account. The document, its kind and when it was attached stay as they were.
-     */
-    public function moveTo(string $bankAccountId): void
-    {
-        Uuid::ensure($bankAccountId);
-        $this->bankAccountId = \strtolower($bankAccountId);
     }
 
     public function id(): string

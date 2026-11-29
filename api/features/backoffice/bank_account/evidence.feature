@@ -154,7 +154,7 @@ Feature: Attach evidence documents to a bank account
     And the response status code should be 204
     And the "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount" entity found by "id=acc1de00-0000-7000-8000-0000000000e1" does not exist
     And there should have 0 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence" entities found by "bankAccountId=acc1de00-0000-7000-8000-0000000000e1"
-    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND action = 'BANK_ACCOUNT_EVIDENCE_DELETED'"
+    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND action = 'BANK_ACCOUNT_EVIDENCE_DELETED' AND encryption_scope_id = 'BankAccount:acc1de00-0000-7000-8000-0000000000e1' AND jsonb_exists(metadata->'changes'->'documentId'->'old', '__enc__') AND metadata::text NOT LIKE '%0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e07%'"
     And there should have 1 records in SQL result
 
   # One keystore query for the whole list (DocumentNameOpener) and one statement for the documents' rows, whatever the
@@ -199,70 +199,3 @@ Feature: Attach evidence documents to a bank account
     Given I am logged in as an administrator
     When I send a "HEAD" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
     Then the response status code should be 405
-
-  Scenario: Moving a link corrects a misfiled document without ever leaving it linked to no account
-    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10" named "misfiled-certificate.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10', 'ownership-certificate', NOW())" on connection "seed"
-    And I am logged in as an administrator
-    When I send a "PATCH" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10" with body:
-    """
-    {"bankAccountId": "33333333-3333-7000-8000-000000000001"}
-    """
-    Then the response status code should be 204
-    And I execute the SQL query "SELECT id FROM bank_account_evidence WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10' AND bank_account_id = '33333333-3333-7000-8000-000000000001' AND document_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10'"
-    And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT id FROM document WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10' AND state = 'ready'"
-    And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND resource_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10' AND action = 'BANK_ACCOUNT_EVIDENCE_UPDATED' AND metadata->'changes'->'bankAccountId'->>'old' = '33333333-3333-7000-8000-000000000002' AND metadata->'changes'->'bankAccountId'->>'new' = '33333333-3333-7000-8000-000000000001' AND metadata::text NOT LIKE '%0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10%'"
-    And there should have 1 records in SQL result
-    And I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
-    And the JSON node "data" should have 0 elements
-    And I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000001/evidence"
-    And the JSON node "data" should have 1 element
-    And the JSON node "data[0].documentId" should be equal to "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10"
-
-  Scenario: A move onto the account that already holds the link changes nothing, in any spelling of its id
-    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e13" named "kept.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e13', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e13', 'ownership-certificate', NOW())" on connection "seed"
-    And I am logged in as an administrator
-    When I send a "PATCH" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190E9C2-7B5A-7D40-9C8F-2F9B5D3E2E13" with body:
-    """
-    {"bankAccountId": "33333333-3333-7000-8000-000000000002"}
-    """
-    Then the response status code should be 204
-    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND resource_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e13'"
-    And there should have 0 records in SQL result
-
-  Scenario Outline: A move that names no link of this account, or no account to move to, is refused and moves nothing
-    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e11" named "kept.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e11', 'ownership-certificate', NOW())" on connection "seed"
-    And I am logged in as an administrator
-    When I send a "PATCH" request to "/backoffice/bank-accounts/<accountId>/evidence/<evidenceId>" with body:
-    """
-    {"bankAccountId": "<target>"}
-    """
-    Then the response status code should be <status>
-    And the JSON node "type" should be equal to "<type>"
-    And I execute the SQL query "SELECT id FROM bank_account_evidence WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11' AND bank_account_id = '33333333-3333-7000-8000-000000000002'"
-    And there should have 1 records in SQL result
-
-    Examples:
-      | accountId                            | evidenceId                           | target                               | status | type                                   |
-      | 33333333-3333-7000-8000-000000000001 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | 33333333-3333-7000-8000-000000000001 | 404    | bank-account-evidence-not-found        |
-      | 33333333-3333-7000-8000-000000000002 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2eff | 33333333-3333-7000-8000-000000000001 | 404    | bank-account-evidence-not-found        |
-      | 2e6d865c-17b0-476a-85f2-037bf6d3b3dc | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | 33333333-3333-7000-8000-000000000001 | 404    | bank-account-not-found                 |
-      | 33333333-3333-7000-8000-000000000002 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | 2e6d865c-17b0-476a-85f2-037bf6d3b3dc | 422    | bank-account-evidence-target-not-found |
-      | 33333333-3333-7000-8000-000000000002 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | not-a-uuid                           | 422    | validation-failed                      |
-      | 33333333-3333-7000-8000-000000000002 | not-a-uuid                           | 33333333-3333-7000-8000-000000000001 | 400    | invalid-uuid                           |
-
-  Scenario: An editor may not move evidence
-    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e12" named "kept.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e12', 'ownership-certificate', NOW())" on connection "seed"
-    And I am logged in as an editor
-    When I send a "PATCH" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12" with body:
-    """
-    {"bankAccountId": "33333333-3333-7000-8000-000000000001"}
-    """
-    Then the response status code should be 403
-    And I execute the SQL query "SELECT id FROM bank_account_evidence WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12' AND bank_account_id = '33333333-3333-7000-8000-000000000002'"
-    And there should have 1 records in SQL result
