@@ -27,41 +27,47 @@ final class DoctrineTransactionManagerCommittedRefusalTest extends TestCase
     /** @var list<string> */
     private array $outcomes = [];
 
+    private int $result = 7;
+
     #[Test]
     public function aCommittedRefusalCommitsTheUnitAndIsRethrownAfterTheCommit(): void
     {
         $refusal = new CountedRefusal('the count stands');
 
-        try {
-            $this->transactionManager()->transactional(static fn (): never => throw $refusal);
-            $this->fail('The refusal must reach the caller.');
-        } catch (CountedRefusal $countedRefusal) {
-            $this->assertSame($refusal, $countedRefusal, 'the very refusal, not a wrapper');
-        }
-
+        $this->assertSame($refusal, $this->thrownOutOf($refusal), 'the very refusal reaches the caller, unwrapped');
         $this->assertSame(['commit'], $this->outcomes);
     }
 
     #[Test]
     public function anyOtherThrowableStillRollsTheUnitBack(): void
     {
-        try {
-            $this->transactionManager()->transactional(
-                static fn (): never => throw new RuntimeException('an ordinary failure'),
-            );
-            $this->fail('The failure must reach the caller.');
-        } catch (RuntimeException) {
-            // The outcome below is the subject.
-        }
+        $failure = new RuntimeException('an ordinary failure');
 
+        $this->assertSame($failure, $this->thrownOutOf($failure));
         $this->assertSame(['rollback'], $this->outcomes);
     }
 
     #[Test]
     public function aUnitThatReturnsHandsBackItsResult(): void
     {
-        $this->assertSame(7, $this->transactionManager()->transactional(static fn (): int => 7));
+        $this->assertSame(7, $this->transactionManager()->transactional(fn (): int => $this->result));
         $this->assertSame(['commit'], $this->outcomes);
+    }
+
+    /**
+     * Runs a unit that throws `$throwable` and answers what reached the caller, or null when nothing did.
+     */
+    private function thrownOutOf(Throwable $throwable): ?Throwable
+    {
+        try {
+            $this->transactionManager()->transactional(static function () use ($throwable): int {
+                throw $throwable;
+            });
+        } catch (Throwable $caught) {
+            return $caught;
+        }
+
+        return null;
     }
 
     private function transactionManager(): DoctrineTransactionManager

@@ -24,12 +24,14 @@ use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionAttribute;
 use ReflectionClass;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 use Symfony\Component\Security\Http\Authenticator\JsonLoginAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
@@ -76,7 +78,7 @@ final class SecondStepLoginGateTest extends TestCase
 
         $this->gate()($event);
 
-        $this->assertNotNull($this->tokens->getToken());
+        $this->assertInstanceOf(TokenInterface::class, $this->tokens->getToken());
     }
 
     #[Test]
@@ -109,7 +111,7 @@ final class SecondStepLoginGateTest extends TestCase
 
         $this->gate($factor)($event);
 
-        $this->assertNotNull($this->tokens->getToken());
+        $this->assertInstanceOf(TokenInterface::class, $this->tokens->getToken());
         $this->assertSame($this->step(), $factor->lastAcceptedStep());
     }
 
@@ -120,7 +122,7 @@ final class SecondStepLoginGateTest extends TestCase
 
         $this->gate($this->enabledFactor())($event);
 
-        $this->assertNotNull($this->tokens->getToken());
+        $this->assertInstanceOf(TokenInterface::class, $this->tokens->getToken());
     }
 
     #[Test]
@@ -155,14 +157,13 @@ final class SecondStepLoginGateTest extends TestCase
      */
     private function registeredPriority(string $listener): int
     {
-        $attributes = (new ReflectionClass($listener))->getAttributes(AsEventListener::class);
-        $this->assertCount(1, $attributes, $listener . ' must be registered by exactly one attribute');
+        $priorities = \array_map(
+            static fn (ReflectionAttribute $attribute): int => $attribute->newInstance()->priority,
+            (new ReflectionClass($listener))->getAttributes(AsEventListener::class),
+        );
+        $this->assertCount(1, $priorities, $listener . ' must be registered by exactly one attribute');
 
-        foreach ($attributes as $attribute) {
-            return $attribute->newInstance()->priority;
-        }
-
-        $this->fail($listener . ' declares no listener attribute.');
+        return (int) \array_sum($priorities);
     }
 
     /**

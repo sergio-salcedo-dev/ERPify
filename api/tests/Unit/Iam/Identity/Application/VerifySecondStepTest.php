@@ -180,7 +180,7 @@ final class VerifySecondStepTest extends TestCase
 
     private function verify(?TotpFactor $factor, ?string $code): SecondStepVerdict
     {
-        $factors = null === $factor ? new InMemoryTotpFactorRepository() : new InMemoryTotpFactorRepository($factor);
+        $factors = new InMemoryTotpFactorRepository(...($factor instanceof TotpFactor ? [$factor] : []));
 
         $verifier = new VerifySecondStep(
             $factors,

@@ -129,7 +129,7 @@ final class ProveCurrentPasswordSecondStepTest extends TestCase
     private function proof(?TotpFactor $factor): ProveCurrentPassword
     {
         return new ProveCurrentPassword(new VerifySecondStep(
-            null === $factor ? new InMemoryTotpFactorRepository() : new InMemoryTotpFactorRepository($factor),
+            new InMemoryTotpFactorRepository(...($factor instanceof TotpFactor ? [$factor] : [])),
             new Rfc6238TotpAlgorithm(),
             $this->vault,
             $this->budget,

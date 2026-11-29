@@ -49,6 +49,7 @@ final class ProveSecondStepAtSignInTest extends TestCase
     {
         $users = new InMemoryUserRepository(UserMother::create());
         $users->goneUnderLock = true;
+
         $prover = new ProveSecondStepAtSignIn($users, SecondStepDoubles::verifier(), new InlineTransactionManager());
 
         $this->expectException(SecondStepRefused::class);
