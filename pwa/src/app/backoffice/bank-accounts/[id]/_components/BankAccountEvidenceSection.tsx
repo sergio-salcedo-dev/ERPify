@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { ArrowRightLeft, Download, FilePlus2, RefreshCw } from "lucide-react";
+import { Download, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -10,7 +10,6 @@ import {
   EvidenceProgressStage,
 } from "@/context/backoffice/bankaccount/application/AttachBankAccountEvidence";
 import type { ListBankAccountEvidence } from "@/context/backoffice/bankaccount/application/ListBankAccountEvidence";
-import type { MoveBankAccountEvidence } from "@/context/backoffice/bankaccount/application/MoveBankAccountEvidence";
 import {
   EvidenceKind,
   type BankAccountEvidence,
@@ -18,11 +17,16 @@ import {
 } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import {
   evidenceAttachProblemMessage,
-  evidenceMoveProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
 } from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
 import { checkDocumentFile } from "@/context/shared/documents/domain/checkDocumentFile";
+import {
+  DOCUMENT_ERASER_KEY,
+  ErasureReason,
+  type DocumentEraser,
+} from "@/context/shared/documents/domain/DocumentEraser";
+import { documentEraseProblemMessage } from "@/context/shared/documents/domain/documentEraseProblemMessage";
 import { MAX_DOCUMENT_MEBIBYTES } from "@/context/shared/documents/domain/documentLimits";
 import type { DocumentUploadProgress } from "@/context/shared/documents/domain/DocumentUploader";
 import { documentReadUrl } from "@/context/shared/documents/infrastructure/documentReadUrl";
@@ -44,7 +48,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { MoveEvidenceDialog } from "./MoveEvidenceDialog";
+import { EraseEvidenceDialog, isInvalidCurrentPassword } from "./EraseEvidenceDialog";
 
 /** The section's anchor: a fragment link to it (the delete refusal's recovery) moves the focus here. */
 export const EVIDENCE_SECTION_ID = "bank-account-evidence";
@@ -218,14 +222,14 @@ function attachUseCase(): AttachBankAccountEvidence {
   return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
 }
 
-function moveUseCase(): MoveBankAccountEvidence {
-  return container.get<MoveBankAccountEvidence>("BackOfficeMoveBankAccountEvidence");
+function documentEraser(): DocumentEraser {
+  return container.get<DocumentEraser>(DOCUMENT_ERASER_KEY);
 }
 
 /** The server's refusal with an English headline; the problem itself is kept for copying. */
-function describeMoveFailure(error: unknown): ProblemDetails {
+function describeEraseFailure(error: unknown): ProblemDetails {
   const problem = asProblem(error);
-  return { ...problem, title: evidenceMoveProblemMessage(problem) };
+  return { ...problem, title: documentEraseProblemMessage(problem) };
 }
 
 function listUseCase(): ListBankAccountEvidence {
@@ -241,19 +245,19 @@ function listUseCase(): ListBankAccountEvidence {
 export function BankAccountEvidenceSection({
   accountId,
   canAttach,
-  canMove,
+  canErase,
   canDownload,
 }: Readonly<{
   accountId: string;
   /** Uploading and attaching: `bankAccount.attachEvidence` plus `document.write`. */
   canAttach: boolean;
-  /** Moving a link onto another account: `bankAccount.attachEvidence`, the attach's own verb. */
-  canMove: boolean;
+  /** Erasing a document filed by mistake: `document.erase`, which only an administrator holds. */
+  canErase: boolean;
   canDownload: boolean;
 }>) {
   const [list, setList] = useState<ListState>({ status: "loading" });
-  const [moveTarget, setMoveTarget] = useState<BankAccountEvidence | null>(null);
-  const [moveProblem, setMoveProblem] = useState<ProblemDetails | null>(null);
+  const [eraseTarget, setEraseTarget] = useState<BankAccountEvidence | null>(null);
+  const [eraseProblem, setEraseProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -299,8 +303,8 @@ export function BankAccountEvidenceSection({
     inFlight.current = true;
     setRefusal(null);
     setFailure(null);
-    // A new filing replaces whatever an earlier move reported about this list.
-    setMoveProblem(null);
+    // A new filing replaces whatever an earlier erasure reported about this list.
+    setEraseProblem(null);
     setBusy(initial);
     try {
       await step();
@@ -338,19 +342,24 @@ export function BankAccountEvidenceSection({
   }
 
   /**
-   * Moves one link onto another account. Either way the list is reloaded: after a success it no
-   * longer holds the row, and after a failure — a link already moved, an answer lost on the way —
-   * it is the truth.
+   * Erases the document behind one row, with the reason a misfiling carries. A wrong password is
+   * handed back to the dialog's field; any other outcome reloads the list, which then shows the
+   * document erased, or — after a failure — is the truth about it.
    */
-  async function confirmMove(target: BankAccountEvidence, targetAccountId: string): Promise<void> {
-    setMoveProblem(null);
+  async function confirmErase(target: BankAccountEvidence, currentPassword: string): Promise<void> {
+    setEraseProblem(null);
     try {
-      await moveUseCase().run(accountId, target.id, targetAccountId);
-      toastNotifier.success("Evidence moved", {
+      await documentEraser().erase(
+        target.documentId,
+        ErasureReason.UPLOADED_IN_ERROR,
+        currentPassword,
+      );
+      toastNotifier.success("Document erased", {
         description: target.documentName ?? "Unnamed document",
       });
     } catch (error) {
-      setMoveProblem(describeMoveFailure(error));
+      if (isInvalidCurrentPassword(error)) throw error;
+      setEraseProblem(describeEraseFailure(error));
     }
     await load();
   }
@@ -387,18 +396,18 @@ export function BankAccountEvidenceSection({
         </p>
       </div>
 
-      {moveProblem === null ? null : (
+      {eraseProblem === null ? null : (
         <MutationError
-          problem={moveProblem}
-          onDismiss={() => setMoveProblem(null)}
-          testId="bank-accounts-detail__evidence-move-error"
+          problem={eraseProblem}
+          onDismiss={() => setEraseProblem(null)}
+          testId="bank-accounts-detail__evidence-erase-error"
         />
       )}
 
       <EvidenceList
         list={list}
         canDownload={canDownload}
-        onMove={canMove ? setMoveTarget : undefined}
+        onErase={canErase ? setEraseTarget : undefined}
         onRetry={() => {
           setList({ status: "loading" });
           void load();
@@ -406,11 +415,10 @@ export function BankAccountEvidenceSection({
         onRefresh={() => void load()}
       />
 
-      <MoveEvidenceDialog
-        target={moveTarget}
-        accountId={accountId}
-        onClose={() => setMoveTarget(null)}
-        onConfirm={confirmMove}
+      <EraseEvidenceDialog
+        target={eraseTarget}
+        onClose={() => setEraseTarget(null)}
+        onConfirm={confirmErase}
       />
 
       {canAttach ? (
@@ -432,14 +440,14 @@ export function BankAccountEvidenceSection({
 function EvidenceList({
   list,
   canDownload,
-  onMove,
+  onErase,
   onRetry,
   onRefresh,
 }: Readonly<{
   list: ListState;
   canDownload: boolean;
-  /** Offered per row only to a caller who may move evidence. */
-  onMove?: (item: BankAccountEvidence) => void;
+  /** Offered per row, for a document not yet erased, only to a caller who may erase documents. */
+  onErase?: (item: BankAccountEvidence) => void;
   onRetry: () => void;
   onRefresh: () => void;
 }>) {
@@ -490,7 +498,7 @@ function EvidenceList({
         <ReadyEvidenceList
           items={list.items}
           canDownload={canDownload}
-          onMove={onMove}
+          onErase={onErase}
           onRefresh={onRefresh}
         />
       );
@@ -500,12 +508,12 @@ function EvidenceList({
 function ReadyEvidenceList({
   items,
   canDownload,
-  onMove,
+  onErase,
   onRefresh,
 }: Readonly<{
   items: readonly BankAccountEvidence[];
   canDownload: boolean;
-  onMove?: (item: BankAccountEvidence) => void;
+  onErase?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
 }>) {
   return (
@@ -537,7 +545,7 @@ function ReadyEvidenceList({
           data-testid="bank-accounts-detail__evidence-list"
         >
           {items.map((item) => (
-            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onMove={onMove} />
+            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onErase={onErase} />
           ))}
         </ul>
       )}
@@ -733,11 +741,11 @@ function RecoveryButton({
 function EvidenceRow({
   item,
   canDownload,
-  onMove,
+  onErase,
 }: Readonly<{
   item: BankAccountEvidence;
   canDownload: boolean;
-  onMove?: (item: BankAccountEvidence) => void;
+  onErase?: (item: BankAccountEvidence) => void;
 }>) {
   const name = item.documentName ?? "Unnamed document";
   const href =
@@ -790,18 +798,19 @@ function EvidenceRow({
           Download
         </a>
       )}
-      {onMove === undefined ? null : (
+      {onErase === undefined || item.documentState === "erased" ? null : (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => onMove(item)}
-          aria-label="Move"
-          title={`Move ${name} to another account`}
-          data-testid={`bank-accounts-detail__evidence-move-${item.id}`}
+          className="text-destructive"
+          onClick={() => onErase(item)}
+          aria-label="Erase"
+          title={`Erase ${name} because it was filed by mistake`}
+          data-testid={`bank-accounts-detail__evidence-erase-${item.id}`}
         >
-          <ArrowRightLeft className="size-3.5" aria-hidden="true" />
-          Move
+          <Trash2 className="size-3.5" aria-hidden="true" />
+          Erase
         </Button>
       )}
     </li>

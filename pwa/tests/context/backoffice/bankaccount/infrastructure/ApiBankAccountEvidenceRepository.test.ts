@@ -6,7 +6,6 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/ApiBankAccountEvidenceRepository";
 
 const ACCOUNT_ID = "0192aaaa-aaaa-7aaa-8aaa-000000000001";
-const TARGET_ID = "0192aaaa-aaaa-7aaa-8aaa-000000000002";
 const ITEM = {
   id: "0192cccc-cccc-7ccc-8ccc-000000000003",
   documentId: "0192bbbb-bbbb-7bbb-8bbb-000000000002",
@@ -50,24 +49,6 @@ describe("ApiBankAccountEvidenceRepository", () => {
     const [url, body] = vi.mocked(client.post).mock.calls[0];
     expect(url).toBe(`/api/v1/backoffice/bank-accounts/${ACCOUNT_ID}/evidence`);
     expect(body).toStrictEqual({ documentId: ITEM.documentId, kind: "ownership-certificate" });
-  });
-
-  it("PATCHes one link by its id with the target account, reading no answer body", async () => {
-    const client = httpClient({ patch: vi.fn().mockResolvedValue(undefined) });
-    await new ApiBankAccountEvidenceRepository(client).move(ACCOUNT_ID, ITEM.id, TARGET_ID);
-    expect(vi.mocked(client.patch).mock.calls[0]).toEqual([
-      `/api/v1/backoffice/bank-accounts/${ACCOUNT_ID}/evidence/${ITEM.id}`,
-      { bankAccountId: TARGET_ID },
-    ]);
-    expect(client.delete).not.toHaveBeenCalled();
-  });
-
-  it("encodes the link id in the path", async () => {
-    const client = httpClient({ patch: vi.fn().mockResolvedValue(undefined) });
-    await new ApiBankAccountEvidenceRepository(client).move(ACCOUNT_ID, "a/b", TARGET_ID);
-    expect(vi.mocked(client.patch).mock.calls[0][0]).toBe(
-      `/api/v1/backoffice/bank-accounts/${ACCOUNT_ID}/evidence/a%2Fb`,
-    );
   });
 
   it("guards the listing's structure, refusing a malformed item", () => {

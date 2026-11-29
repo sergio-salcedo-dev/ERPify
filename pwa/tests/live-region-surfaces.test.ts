@@ -51,10 +51,6 @@ const LIVE_REGION_SURFACES: Readonly<Record<string, string>> = {
     "the result of a user action — a well-formed IBAN with no matching account, replacing " +
     "the just-submitted search, distinct from the mutation-error surface reserved for a " +
     "genuine failure",
-  "app/backoffice/bank-accounts/[id]/_components/MoveEvidenceDialog.tsx":
-    "the result of a user action — a well-formed IBAN with no matching account, replacing " +
-    "the just-submitted lookup inside the move dialog, distinct from the mutation-error " +
-    "surface reserved for a genuine failure",
   "app/backoffice/profile/_components/ChangePasswordForm.tsx":
     "the result of a user action — the success confirmation replacing the submitted form",
   "app/backoffice/profile/_components/RecoverySecretPanel.tsx":

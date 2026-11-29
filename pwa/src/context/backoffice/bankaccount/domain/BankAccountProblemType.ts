@@ -5,7 +5,7 @@
  * MUST stay in lock-step with the API domain-exception slugs
  * (`BankAccountNotFoundException`, `BankAccountNotClosedException`, `BankAccountHasLiveEvidence`,
  * `EvidenceDocumentUnavailable`, `EvidenceRetentionMismatch`, `EvidenceAlreadyAttached`,
- * `EvidenceAttachedElsewhere`, `BankAccountEvidenceNotFound`, `EvidenceTargetAccountNotFound`).
+ * `EvidenceAttachedElsewhere`).
  */
 export const BankAccountProblemType = {
   /** The account no longer exists (stale row) — recoverable with a list refresh. */
@@ -29,13 +29,6 @@ export const BankAccountProblemType = {
   EVIDENCE_ALREADY_ATTACHED: "bank-account-evidence-already-attached",
   /** The document is already the evidence of another account: a document proves one account (409). */
   EVIDENCE_ATTACHED_ELSEWHERE: "bank-account-evidence-attached-elsewhere",
-  /**
-   * The account holds no such evidence link (404) — already moved, or a link of another account.
-   * Recoverable by reloading the list.
-   */
-  EVIDENCE_NOT_FOUND: "bank-account-evidence-not-found",
-  /** The account a link was to be moved onto does not exist (422). Recoverable by looking it up again. */
-  EVIDENCE_TARGET_NOT_FOUND: "bank-account-evidence-target-not-found",
 } as const;
 
 export type BankAccountProblemType =

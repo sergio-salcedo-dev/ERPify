@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   evidenceAttachProblemMessage,
-  evidenceMoveProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
   liveDocumentsOf,
@@ -150,40 +149,5 @@ describe("liveDocumentsOf", () => {
     expect(liveDocumentsOf(problem("x", 409, { liveDocuments: 2 }))).toBe(2);
     expect(liveDocumentsOf(problem("x", 409, { liveDocuments: "2" }))).toBeNull();
     expect(liveDocumentsOf(problem("x", 409))).toBeNull();
-  });
-});
-
-describe("evidenceMoveProblemMessage", () => {
-  it("names the three not-found types, the lost answer and the permission refusal", () => {
-    expect(evidenceMoveProblemMessage(problem("bank-account-evidence-not-found", 404))).toMatch(
-      /no longer on this account/,
-    );
-    expect(evidenceMoveProblemMessage(problem("bank-account-not-found", 404))).toMatch(
-      /account no longer exists/,
-    );
-    expect(evidenceMoveProblemMessage(problem("bank-account-evidence-target-not-found", 422))).toBe(
-      "The account to move it to no longer exists. Look it up again.",
-    );
-    expect(evidenceMoveProblemMessage(problem("network-error", 0))).toMatch(/not known/);
-    expect(evidenceMoveProblemMessage(problem("request-timeout", 0))).toMatch(
-      /not known whether the evidence was moved/,
-    );
-    expect(evidenceMoveProblemMessage(problem("forbidden", 403))).toMatch(/permission/);
-    expect(evidenceMoveProblemMessage(problem("unauthorized", 401))).toMatch(/session/);
-  });
-
-  it("says a gateway answer leaves the move unknown, since it may have committed", () => {
-    for (const status of [502, 503, 504]) {
-      expect(evidenceMoveProblemMessage(problem("about:blank", status))).toMatch(/not known/);
-    }
-  });
-
-  it("falls back for anything else, a prototype key included", () => {
-    expect(evidenceMoveProblemMessage(problem("about:blank", 500))).toBe(
-      "The evidence could not be moved.",
-    );
-    expect(evidenceMoveProblemMessage(problem("constructor", 418))).toBe(
-      "The evidence could not be moved.",
-    );
   });
 });

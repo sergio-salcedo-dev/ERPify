@@ -20,6 +20,7 @@ export const Permission = {
   BANK_ACCOUNT_ATTACH_EVIDENCE: "bankAccount.attachEvidence",
   DOCUMENT_WRITE: "document.write",
   DOCUMENT_DOWNLOAD: "document.download",
+  DOCUMENT_ERASE: "document.erase",
   USERS_READ: "users.read",
   USERS_INVITE: "users.invite",
   USERS_CHANGE_STATUS: "users.changeStatus",

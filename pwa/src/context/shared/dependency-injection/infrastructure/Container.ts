@@ -36,7 +36,6 @@ import { DeleteBankAccount } from "../../../backoffice/bankaccount/application/D
 import { ApiBankAccountEvidenceRepository } from "../../../backoffice/bankaccount/infrastructure/ApiBankAccountEvidenceRepository";
 import { ListBankAccountEvidence } from "../../../backoffice/bankaccount/application/ListBankAccountEvidence";
 import { AttachBankAccountEvidence } from "../../../backoffice/bankaccount/application/AttachBankAccountEvidence";
-import { MoveBankAccountEvidence } from "../../../backoffice/bankaccount/application/MoveBankAccountEvidence";
 import { ApiUserRepository } from "../../../backoffice/user/infrastructure/ApiUserRepository";
 import { ApiUserSearchNavigator } from "../../../backoffice/user/infrastructure/ApiUserSearchNavigator";
 import { ApiLoginRepository } from "../../../backoffice/user/infrastructure/ApiLoginRepository";
@@ -86,6 +85,11 @@ import {
   DOCUMENT_UPLOADER_KEY,
   type DocumentUploader,
 } from "@/context/shared/documents/domain/DocumentUploader";
+import { ApiDocumentEraser } from "@/context/shared/documents/infrastructure/ApiDocumentEraser";
+import {
+  DOCUMENT_ERASER_KEY,
+  type DocumentEraser,
+} from "@/context/shared/documents/domain/DocumentEraser";
 import type { DebugTokenObserver } from "@/context/shared/debug-token/domain/DebugTokenObserver";
 import { EventTargetDebugTokenObserver } from "@/context/shared/debug-token/infrastructure/EventTargetDebugTokenObserver";
 import { NoopDebugTokenObserver } from "@/context/shared/debug-token/infrastructure/NoopDebugTokenObserver";
@@ -221,9 +225,6 @@ container
 container
   .bind<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence")
   .to(AttachBankAccountEvidence);
-container
-  .bind<MoveBankAccountEvidence>("BackOfficeMoveBankAccountEvidence")
-  .to(MoveBankAccountEvidence);
 
 // Audit investigation read context (epic 4): read-only ports over the 4.1 timeline read model —
 // no write use case is bound, so a consumer can inject only the read capability (Backoffice
@@ -357,5 +358,6 @@ container
 // the adapter owns only the raw-body transport shape.
 container.bind<ImageUploader>(IMAGE_UPLOADER_KEY).to(ApiImageUploader).inSingletonScope();
 container.bind<DocumentUploader>(DOCUMENT_UPLOADER_KEY).to(ApiDocumentUploader).inSingletonScope();
+container.bind<DocumentEraser>(DOCUMENT_ERASER_KEY).to(ApiDocumentEraser).inSingletonScope();
 
 export { container };

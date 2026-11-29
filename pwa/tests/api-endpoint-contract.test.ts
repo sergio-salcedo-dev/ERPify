@@ -225,7 +225,6 @@ const METHOD_BY_KEY: Readonly<Record<string, string>> = {
   "BACKOFFICE.BANK_ACCOUNTS.DELETE": "DELETE",
   "BACKOFFICE.BANK_ACCOUNTS.DETAILS": "GET",
   "BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_ATTACH": "POST",
-  "BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_MOVE": "PATCH",
   "BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_LIST": "GET",
   "BACKOFFICE.BANK_ACCOUNTS.IBAN_LOOKUP": "POST",
   "BACKOFFICE.BANK_ACCOUNTS.LIST": "GET",
@@ -248,6 +247,7 @@ const METHOD_BY_KEY: Readonly<Record<string, string>> = {
   "BACKOFFICE.USERS.REVOKE_INVITATION": "DELETE",
   // Read by a download link, not by `HttpClient`, so only the completeness directions hold it.
   "DOCUMENTS.CONTENT": "GET",
+  "DOCUMENTS.ERASE": "POST",
   "DOCUMENTS.UPLOAD_DECLARE": "POST",
   // Written through `putRaw`, which the call-site walk does not read; completeness holds it.
   "DOCUMENTS.UPLOAD_CONTENT": "PUT",

@@ -79,7 +79,7 @@ function project(item: EvidenceWireItem): BankAccountEvidence {
 }
 
 /**
- * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence` and `PATCH …/evidence/{evidenceId}`.
+ * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence`.
  * No status is interpreted here.
  */
 @injectable()
@@ -105,12 +105,5 @@ export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepo
       isEvidenceSingleResponse,
     );
     return project(response.data);
-  }
-
-  async move(accountId: string, evidenceId: string, targetAccountId: string): Promise<void> {
-    await this.httpClient.patch<{ bankAccountId: string }, void>(
-      API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_MOVE(accountId, evidenceId),
-      { bankAccountId: targetAccountId },
-    );
   }
 }

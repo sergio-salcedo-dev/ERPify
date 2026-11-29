@@ -40,9 +40,9 @@ const ID = {
  *
  * Needs the full dev stack, which is what CI's `pwa-e2e` job starts: ingest and read are open in
  * dev, and the dev stack binds a fake scanner that answers clean, so the once-a-minute documents
- * sweep moves the document to `ready`. Moving a link needs a second account and is covered by the
- * unit and Behat suites, not here. The document stays filed and linked, so the run erases it through
- * the API afterwards, password re-proved, then removes the account and the bank.
+ * sweep moves the document to `ready`. A link is permanent, so the run erases the document through
+ * the API afterwards, password re-proved, then removes the account and the bank. Erasing from the
+ * screen is covered by the unit suite.
  */
 test.describe.configure({ mode: "serial" });
 

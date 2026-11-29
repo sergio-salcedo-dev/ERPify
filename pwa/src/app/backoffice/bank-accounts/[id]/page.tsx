@@ -61,18 +61,19 @@ function liveEvidenceHeld(count: number | null): string {
 
 /**
  * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and that each document has to be erased first, which is an
- * administrator action this screen does not offer. Moving the evidence is deliberately not named as a
- * way out: a move corrects a misfiled document, and moving a true proof away would leave it filed
- * against an account it does not prove.
- * Every other refusal is rendered as the server sent it.
+ * count the server reports, and that each document has to be erased first. What the caller can do
+ * about it depends on who they are: the Evidence section offers an erasure only for a document filed
+ * by mistake, and only to a caller holding `document.erase`; anyone else is told it takes an
+ * administrator. Every other refusal is rendered as the server sent it.
  */
-function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
+function describeDeleteProblem(problem: ProblemDetails, canErase: boolean): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
   return {
     ...problem,
     title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
-    detail: "Erasing a document is an administrator action that is not available on this screen.",
+    detail: canErase
+      ? "A document filed by mistake can be erased from the Evidence section below. Erasing a document for any other reason is not available on this screen."
+      : "Erasing a document is an administrator action. Ask an administrator to erase each document.",
   };
 }
 
@@ -303,10 +304,14 @@ function BankAccountDetailReady({
   const mayFileDocuments = useCan(Permission.DOCUMENT_WRITE);
   const canAttachEvidence = mayAttachEvidence && mayFileDocuments;
   const canDownloadEvidence = useCan(Permission.DOCUMENT_DOWNLOAD);
+  const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
   // Stable per problem: MutationError refocuses whenever its problem changes identity.
   const shownDeleteProblem = useMemo(
-    () => (deleteProblem === null ? null : describeDeleteProblem(deleteProblem)),
-    [deleteProblem],
+    () =>
+      deleteProblem === null
+        ? null
+        : describeDeleteProblem(deleteProblem, canEraseDocuments && canReadEvidence),
+    [deleteProblem, canEraseDocuments, canReadEvidence],
   );
 
   return (
@@ -525,7 +530,7 @@ function BankAccountDetailReady({
           key={account.id}
           accountId={account.id}
           canAttach={canAttachEvidence}
-          canMove={mayAttachEvidence}
+          canErase={canEraseDocuments}
           canDownload={canDownloadEvidence}
         />
       ) : null}
