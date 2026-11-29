@@ -391,6 +391,10 @@ The rule exists because the silent failure is expensive and asymmetric: a code r
 ### Branch creation & topology (hard rule for agents)
 
 - **Creating a branch needs no OK** (the user lifted the gate on 2026-11-04) — pick the name yourself (*Branch naming* below), base it on a fresh `origin/main` and create it with `make worktree.create BASE=origin/main`. The worktree rule above is unchanged: feature and multi-edit work still starts in an isolated worktree, never in the primary checkout.
+- **Claim a story before working it.** A worktree reserves files; nothing reserves a story, and two sessions built `doc-12` in parallel unaware of each other until 51 conflicts surfaced after the first merged.
+  - Before starting a story, `git fetch` and run `scripts/story-claim-check.sh <story-id>`. If it reports an open PR or an unmerged branch naming the id, stop and ask the owner.
+  - Otherwise claim the story as soon as the branch exists: push it and open a **draft** PR whose title names the id. The draft is the claim. It overrides the "never `--draft`" default of *Pull requests* below until the work is ready, and you mark it ready then.
+  - The check reads what is public. A session that commits without pushing remains invisible to it.
 - **The topology is the PR rule's, not a second gate.** One intent is one branch and one PR; split across branches only for a reason *Pull requests: as few as the work needs* lists, and name the split in your summary.
 - **Merging stays gated** (*Protected `main`* above): a branch you created is not a branch you may merge.
 
