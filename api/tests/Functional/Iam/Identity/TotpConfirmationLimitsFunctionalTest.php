@@ -9,7 +9,7 @@ use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Infrastructure\Controller\ConfirmTotpFactorController;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
-use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
@@ -22,9 +22,9 @@ use Symfony\Component\RateLimiter\LimiterInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
- * What bounds a confirmation of the enrolment at its route: the per-identity code budget the controller spends
- * BEFORE the use case, the per-enrolment cap counted on the factor row, the ten-minute window, and the 500 a sealed
- * secret that no longer opens answers.
+ * What bounds a confirmation of the enrolment at its route: the per-identity confirmation budget the controller
+ * spends BEFORE the use case — its own, never the sign-in's code budget — the per-enrolment cap counted on the factor
+ * row, the ten-minute window, and the 500 a sealed secret that no longer opens answers.
  *
  * The budget is spent through the limiter the throttle consumes, from the container, before the one request that
  * meets it. Driving it with eleven requests instead is not possible: in the test environment the bucket lives in
@@ -38,7 +38,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  */
 #[CoversClass(ConfirmTotpFactorController::class)]
 #[CoversClass(ConfirmTotpFactorRequest::class)]
-#[CoversClass(SecondFactorCodeThrottle::class)]
+#[CoversClass(SecondFactorConfirmThrottle::class)]
 final class TotpConfirmationLimitsFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
@@ -206,11 +206,11 @@ final class TotpConfirmationLimitsFunctionalTest extends WebTestCase
     }
 
     /**
-     * The identity's bucket in the limiter {@see SecondFactorCodeThrottle} consumes, under the key it consumes it.
+     * The identity's bucket in the limiter {@see SecondFactorConfirmThrottle} consumes, under the key it consumes it.
      */
     private function codeBudget(): LimiterInterface
     {
-        $factory = self::getContainer()->get('limiter.second_factor_code_per_identity');
+        $factory = self::getContainer()->get('limiter.second_factor_confirm_per_identity');
         $this->assertInstanceOf(RateLimiterFactoryInterface::class, $factory);
 
         return $factory->create($this->identityId());

@@ -161,20 +161,30 @@ framework:
             lock_factory: null
 
         # `second_factor_code_per_identity` — per-identity budget on PRESENTING A SECOND-FACTOR CODE
-        # (SecondFactorCodeThrottle). Every route that verifies a code spends this one bucket, so a guess budget
-        # cannot be multiplied across routes. A wrong code feeds no persisted lockout. Its own bucket, not the
+        # (SecondFactorCodeThrottle). Every route that verifies a code at the second step spends this one bucket, so
+        # a guess budget cannot be multiplied across routes; the enrolment's confirmation spends its own, below, so a
+        # session that reaches it cannot drain this one and refuse the owner's next sign-in with a 429. A wrong code feeds no persisted lockout. Its own bucket, not the
         # password-proof one: it bounds guesses at a six-digit code, a different question from guesses at a
         # password. 10 / 15 minutes mirrors the persisted lockout like `password_change_per_identity` does.
         #
         # It is an ATTENUATOR, never the wall: `lock_factory: null` lets a burst of concurrent requests overrun it,
-        # and the bucket lives in the `app` cache pool (filesystem in prod), reset on every deploy. The wall for
-        # the enrolment's confirmation is the per-enrolment cap counted on the factor row (five wrong codes, ten
-        # minutes); every other route that verifies a code needs a persisted counter of its own on the factor row,
-        # counted under its lock, before it may rely on this bucket.
+        # and the bucket lives in the `app` cache pool (filesystem in prod), reset on every deploy. The wall is the
+        # consecutive-refusal lock counted on the factor row under its lock (ten refusals).
         #
         # LITERALS rather than env-driven, like `login_local`: the bound is part of the second factor's security
         # argument, and an env file that widened it would change that argument with no diff to review.
         second_factor_code_per_identity:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '15 minutes'
+            lock_factory: null
+
+        # `second_factor_confirm_per_identity` — per-identity budget on CONFIRMING A TOTP ENROLMENT
+        # (SecondFactorConfirmThrottle), spent at the controller edge before the use case. Its own bucket because the
+        # confirmation is reachable from a session whatever the identity holds, so sharing the sign-in's bucket would
+        # let a stolen session spend the owner's code budget. An attenuator: the wall is the per-enrolment cap counted
+        # on the factor row (five wrong codes, ten minutes). LITERALS, for the reason the bucket above is.
+        second_factor_confirm_per_identity:
             policy: 'sliding_window'
             limit: 10
             interval: '15 minutes'
