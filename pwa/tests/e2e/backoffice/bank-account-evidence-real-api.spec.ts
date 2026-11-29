@@ -177,13 +177,11 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
 
     const request = await putRequest;
     expect(new URL(request.url()).search).toBe(`?filename=${encodeURIComponent(FILENAME)}`);
-    // `allHeaders()` carries the headers the network stack actually sent, `Content-Length`
-    // included, which `headers()` (the renderer's view) does not.
-    const sent = await request.allHeaders();
-    expect(sent["content-length"]).toBe(String(BYTES.length));
-    expect(sent["content-type"]).toBe("application/octet-stream");
+    // Chromium sets a Blob body's headers below the layer Playwright reports them from (measured on
+    // CI: `content-length` is absent from `allHeaders()`), so length and bytes are proven on the
+    // server side instead.
 
-    // The server's receipt is the second, independent proof: the route answers 201 only to a body
+    // The server's receipt is the proof of length and bytes: the route answers 201 only to a body
     // whose `Content-Length` equals the declared size, and the digest is the sha256 of what it stored.
     const response = await putResponse;
     expect(response.status()).toBe(201);
