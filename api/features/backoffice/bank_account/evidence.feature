@@ -31,7 +31,7 @@ Feature: Attach evidence documents to a bank account
     And the JSON node "data.documentName" should be null
     And the JSON node "data.documentSizeBytes" should be equal to the number 5
     And the JSON node "data.attachedBy" should not exist
-    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND action = 'BANK_ACCOUNT_EVIDENCE_CREATED'"
+    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND action = 'BANK_ACCOUNT_EVIDENCE_CREATED' AND encryption_scope_id = 'BankAccount:33333333-3333-7000-8000-000000000002' AND jsonb_exists(metadata->'changes'->'documentId'->'new', '__enc__') AND metadata::text NOT LIKE '%0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01%'"
     And there should have 1 records in SQL result
     And I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
     And the response status code should be 200

@@ -2913,7 +2913,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       `bankAccount.attachEvidence`) open the names of an account's linked documents through the same
       `DocumentNameOpener`, behind the same override (410 through `DescribeEvidenceDocuments`), and write only the
       generic access-log row naming the account; the attach is itself captured as a `BankAccountEvidence` change row
-      (non-person, no name). Extending the acceptance rather than reopening it: the names reach the same audience
+      (no name; its `documentId` sealed under the account's scope, so the holder's erasure shreds it). Extending the acceptance rather than reopening it: the names reach the same audience
       (ADMIN) through a narrower door (one account's evidence instead of every document).
 - [ ] **An attach that never lands leaves the uploaded certificate filed and linked to nothing.** Attaching evidence
       to a bank account is two requests from the browser: the Documents upload files the original (holder name and
