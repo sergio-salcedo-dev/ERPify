@@ -62,7 +62,10 @@ export interface BankAccountEvidence {
 
 /**
  * Port for a bank account's evidence: list it (oldest first) and attach a document already filed
- * through the Documents upload. Rejections surface as the transport's `HttpError`.
+ * through the Documents upload. A link is permanent: it never changes account and is never removed,
+ * and it leaves only with the account's deletion once its document is erased. A document filed by
+ * mistake is corrected by erasing it through Documents and filing the right original again.
+ * Rejections surface as the transport's `HttpError`.
  */
 export interface BankAccountEvidenceRepository {
   list(accountId: string): Promise<BankAccountEvidence[]>;

@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ShieldCheck } from "lucide-react";
+import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { FormField, Spinner } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/components/cn";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import {
   Dialog,
@@ -22,6 +23,8 @@ import {
   type ConfirmCurrentPasswordFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/ConfirmCurrentPasswordSchema";
 
+const DEFAULT_HELPER = "This change asks for your password, so a borrowed session cannot make it.";
+
 /** True for the one failure this dialog owns: the password typed here did not match the caller's. */
 export function isInvalidCurrentPassword(error: unknown): boolean {
   return (
@@ -29,15 +32,32 @@ export function isInvalidCurrentPassword(error: unknown): boolean {
   );
 }
 
+/** How the step reads: a neutral proof, or the last brake in front of an irreversible act. */
+export type CurrentPasswordDialogTone = "default" | "destructive";
+
+type FinalFocus = ComponentProps<typeof DialogContent>["finalFocus"];
+
 interface CurrentPasswordDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Runs once the close animation has finished — the moment nothing modal is left on screen. */
+  onOpenChangeComplete?: (open: boolean) => void;
+  /** Where focus goes when the dialog closes; the trigger by default. */
+  finalFocus?: FinalFocus;
   title: string;
   description: ReactNode;
   /** Label of the confirming button, which is also its accessible name. */
   confirmLabel: string;
-  /** The surface owning the dialog; every testid here is `<prefix>__<element>`. */
+  tone?: CurrentPasswordDialogTone;
+  /** The help under the password field. */
+  helper?: string;
+  /**
+   * The owner's testid prefix; every testid here is `<prefix><separator><element>`. The separator
+   * lets a prefix that already names its surface (`bank-accounts-detail__evidence-erase`) join its
+   * elements with `-` instead of opening a second `__`.
+   */
   testIdPrefix: string;
+  testIdSeparator?: "__" | "-";
   /**
    * Runs the write with the typed password. Resolving closes the dialog — whether the write succeeded or the
    * owner has already surfaced its failure in its persistent error surface. Rejecting with a wrong-password
@@ -48,9 +68,9 @@ interface CurrentPasswordDialogProps {
 }
 
 /**
- * The confirmation step in front of a write that changes who may do what. It collects the CALLER's current
- * password and hands it to the owner, so a borrowed session cannot re-grant roles or retire an identity on its
- * own. A wrong password is a field error here and the dialog stays open for another try; every other failure
+ * The confirmation step in front of a write a borrowed session must not be able to make — changing who may
+ * do what, retiring an identity, erasing a document. It collects the CALLER's current password and hands it
+ * to the owner, so a stolen session cannot carry the write out on its own. A wrong password is a field error here and the dialog stays open for another try; every other failure
  * belongs to the owner's persistent `<MutationError>` (the dialog closes itself, per the action-button
  * contract), including a spent proof budget (429).
  *
@@ -62,10 +82,15 @@ interface CurrentPasswordDialogProps {
 export function CurrentPasswordDialog({
   open,
   onOpenChange,
+  onOpenChangeComplete,
+  finalFocus,
   title,
   description,
   confirmLabel,
+  tone = "default",
+  helper = DEFAULT_HELPER,
   testIdPrefix,
+  testIdSeparator = "__",
   onConfirm,
 }: Readonly<CurrentPasswordDialogProps>) {
   // Dismissing mid-flight would orphan an attempt that has already spent a unit of the per-identity proof
@@ -80,13 +105,20 @@ export function CurrentPasswordDialog({
         if (!next && busyRef.current) return;
         onOpenChange(next);
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <DialogContent className="sm:max-w-md" data-testid={`${testIdPrefix}__dialog`}>
+      <DialogContent
+        className="sm:max-w-md"
+        finalFocus={finalFocus}
+        data-testid={`${testIdPrefix}${testIdSeparator}dialog`}
+      >
         <PasswordProofForm
           title={title}
           description={description}
           confirmLabel={confirmLabel}
-          testIdPrefix={testIdPrefix}
+          tone={tone}
+          helper={helper}
+          testId={(element) => `${testIdPrefix}${testIdSeparator}${element}`}
           busyRef={busyRef}
           onConfirm={onConfirm}
           onDone={() => onOpenChange(false)}
@@ -100,15 +132,20 @@ function PasswordProofForm({
   title,
   description,
   confirmLabel,
-  testIdPrefix,
+  tone,
+  helper,
+  testId,
   busyRef,
   onConfirm,
   onDone,
 }: Readonly<
-  Pick<
-    CurrentPasswordDialogProps,
-    "title" | "description" | "confirmLabel" | "testIdPrefix" | "onConfirm"
-  > & { busyRef: { current: boolean }; onDone: () => void }
+  Pick<CurrentPasswordDialogProps, "title" | "description" | "confirmLabel" | "onConfirm"> & {
+    tone: CurrentPasswordDialogTone;
+    helper: string;
+    testId: (element: string) => string;
+    busyRef: { current: boolean };
+    onDone: () => void;
+  }
 >) {
   // A failure that is not a wrong password is not this form's to explain. Parking it here and re-throwing
   // during render hands it to the segment error boundary; throwing from the submit callback would only
@@ -158,19 +195,31 @@ function PasswordProofForm({
 
   if (fatal !== null) throw fatal;
 
+  const destructive = tone === "destructive";
+
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <DialogHeader>
         <div className="flex items-start gap-3">
           <span
-            className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-full"
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-full",
+              destructive ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary",
+            )}
             aria-hidden="true"
           >
-            <ShieldCheck className="size-5" />
+            {destructive ? (
+              <TriangleAlert className="size-5" />
+            ) : (
+              <ShieldCheck className="size-5" />
+            )}
           </span>
           <div className="flex flex-1 flex-col gap-2">
             <DialogTitle className="text-lg">{title}</DialogTitle>
-            <DialogDescription className="text-base leading-relaxed">
+            <DialogDescription
+              className="text-base leading-relaxed"
+              data-testid={testId("message")}
+            >
               {description}
             </DialogDescription>
           </div>
@@ -182,14 +231,14 @@ function PasswordProofForm({
         label="Your current password"
         required
         error={errors.currentPassword?.message}
-        helper="This change asks for your password, so a borrowed session cannot make it."
+        helper={helper}
       >
         <PasswordInput
           autoComplete="current-password"
           defaultRevealed={false}
-          toggleTestId={`${testIdPrefix}__password-toggle`}
+          toggleTestId={testId("password-toggle")}
           {...register("currentPassword")}
-          data-testid={`${testIdPrefix}__password`}
+          data-testid={testId("password")}
         />
       </FormField>
 
@@ -202,7 +251,7 @@ function PasswordProofForm({
               disabled={isSubmitting}
               aria-label="Cancel"
               title="Cancel"
-              data-testid={`${testIdPrefix}__cancel`}
+              data-testid={testId("cancel")}
             >
               Cancel
             </Button>
@@ -210,15 +259,16 @@ function PasswordProofForm({
         />
         <Button
           type="submit"
+          variant={destructive ? "destructive" : "default"}
           disabled={isSubmitting}
           data-icon={isSubmitting ? "inline-start" : undefined}
           aria-label={confirmLabel}
           title={confirmLabel}
-          data-testid={`${testIdPrefix}__confirm`}
+          data-testid={testId("confirm")}
         >
           {isSubmitting ? (
             <>
-              <Spinner className="size-4" testId={`${testIdPrefix}__confirm-spinner`} />
+              <Spinner className="size-4" testId={testId("confirm-spinner")} />
               Working…
             </>
           ) : (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Download, FilePlus2, RefreshCw } from "lucide-react";
+import { Download, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -21,6 +21,12 @@ import {
   isEvidenceRetryable,
 } from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
 import { checkDocumentFile } from "@/context/shared/documents/domain/checkDocumentFile";
+import {
+  DOCUMENT_ERASER_KEY,
+  ErasureReason,
+  type DocumentEraser,
+} from "@/context/shared/documents/domain/DocumentEraser";
+import { documentEraseProblemMessage } from "@/context/shared/documents/domain/documentEraseProblemMessage";
 import { MAX_DOCUMENT_MEBIBYTES } from "@/context/shared/documents/domain/documentLimits";
 import type { DocumentUploadProgress } from "@/context/shared/documents/domain/DocumentUploader";
 import { documentReadUrl } from "@/context/shared/documents/infrastructure/documentReadUrl";
@@ -42,9 +48,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { isInvalidCurrentPassword } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { EraseEvidenceDialog } from "./EraseEvidenceDialog";
 
-/** The section's anchor: a fragment link to it (the delete refusal's recovery) moves the focus here. */
-export const EVIDENCE_SECTION_ID = "bank-account-evidence";
+/** The section's anchor; it is focusable so an erasure that removes the focused control lands here. */
+const EVIDENCE_SECTION_ID = "bank-account-evidence";
 
 const STATE_LABEL: Record<EvidenceDocumentState, string> = {
   received: "Received",
@@ -215,6 +223,16 @@ function attachUseCase(): AttachBankAccountEvidence {
   return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
 }
 
+function documentEraser(): DocumentEraser {
+  return container.get<DocumentEraser>(DOCUMENT_ERASER_KEY);
+}
+
+/** The server's refusal with an English headline; the problem itself is kept for copying. */
+function describeEraseFailure(error: unknown): ProblemDetails {
+  const problem = asProblem(error);
+  return { ...problem, title: documentEraseProblemMessage(problem) };
+}
+
 function listUseCase(): ListBankAccountEvidence {
   return container.get<ListBankAccountEvidence>("BackOfficeListBankAccountEvidence");
 }
@@ -228,13 +246,31 @@ function listUseCase(): ListBankAccountEvidence {
 export function BankAccountEvidenceSection({
   accountId,
   canAttach,
+  canErase,
   canDownload,
-}: Readonly<{ accountId: string; canAttach: boolean; canDownload: boolean }>) {
+}: Readonly<{
+  accountId: string;
+  /** Uploading and attaching: `bankAccount.attachEvidence` plus `document.write`. */
+  canAttach: boolean;
+  /** Erasing a document filed by mistake: `document.erase`, which only an administrator holds. */
+  canErase: boolean;
+  canDownload: boolean;
+}>) {
   const [list, setList] = useState<ListState>({ status: "loading" });
+  const [eraseTarget, setEraseTarget] = useState<BankAccountEvidence | null>(null);
+  const [eraseProblem, setEraseProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  // How the last erasure ended, read when its dialog closes: a ref, because it is consulted after
+  // the render that closed the dialog has committed.
+  const eraseOutcome = useRef<
+    | { readonly kind: "erased" }
+    | { readonly kind: "failed"; readonly problem: ProblemDetails }
+    | null
+  >(null);
 
   // Stable per failure, so MutationError's refocus-on-change fires once per failure.
   const failureProblem = useMemo(
@@ -276,6 +312,8 @@ export function BankAccountEvidenceSection({
     inFlight.current = true;
     setRefusal(null);
     setFailure(null);
+    // A new filing replaces whatever an earlier erasure reported about this list.
+    setEraseProblem(null);
     setBusy(initial);
     try {
       await step();
@@ -312,6 +350,57 @@ export function BankAccountEvidenceSection({
     );
   }
 
+  /**
+   * Erases the document behind one row, with the reason a misfiling carries. A wrong password is
+   * handed back to the dialog's field. Any other outcome resolves at once, so the dialog closes
+   * without waiting for the reload it starts: the list then shows the document erased or, after a
+   * failure, is the truth about it.
+   */
+  async function confirmErase(target: BankAccountEvidence, currentPassword: string): Promise<void> {
+    setEraseProblem(null);
+    try {
+      await documentEraser().erase(
+        target.documentId,
+        ErasureReason.UPLOADED_IN_ERROR,
+        currentPassword,
+      );
+      eraseOutcome.current = { kind: "erased" };
+      toastNotifier.success("Document erased", {
+        description: target.documentName ?? "Unnamed document",
+      });
+    } catch (error) {
+      if (isInvalidCurrentPassword(error)) throw error;
+      eraseOutcome.current = { kind: "failed", problem: describeEraseFailure(error) };
+      toastNotifier.error("Couldn't erase the document — see error details");
+    }
+    void load();
+  }
+
+  function openErase(item: BankAccountEvidence): void {
+    eraseOutcome.current = null;
+    setEraseTarget(item);
+  }
+
+  /**
+   * After an erasure nothing is restored by the dialog: the owner places the focus itself once the
+   * dialog has gone (see {@link eraseDialogClosed}). Without an outcome — a cancel — the trigger
+   * takes it back as usual.
+   */
+  function eraseFinalFocus(): boolean {
+    return eraseOutcome.current === null;
+  }
+
+  /**
+   * Places the focus once nothing modal is left. After an erasure the row's Erase button is gone,
+   * so the section takes it; a failure is shown only now, so its surface takes it.
+   */
+  function eraseDialogClosed(): void {
+    const outcome = eraseOutcome.current;
+    if (outcome === null) return;
+    if (outcome.kind === "failed") setEraseProblem(outcome.problem);
+    else sectionRef.current?.focus();
+  }
+
   function handlePick(file: File): void {
     if (inFlight.current) return;
     const check = checkDocumentFile(file);
@@ -325,6 +414,7 @@ export function BankAccountEvidenceSection({
 
   return (
     <section
+      ref={sectionRef}
       id={EVIDENCE_SECTION_ID}
       tabIndex={-1}
       className="bank-accounts-evidence outline-none border-border bg-card space-y-4 rounded-lg border p-4"
@@ -344,14 +434,31 @@ export function BankAccountEvidenceSection({
         </p>
       </div>
 
+      {eraseProblem === null ? null : (
+        <MutationError
+          problem={eraseProblem}
+          onDismiss={() => setEraseProblem(null)}
+          testId="bank-accounts-detail__evidence-erase-error"
+        />
+      )}
+
       <EvidenceList
         list={list}
         canDownload={canDownload}
+        onErase={canErase ? openErase : undefined}
         onRetry={() => {
           setList({ status: "loading" });
           void load();
         }}
         onRefresh={() => void load()}
+      />
+
+      <EraseEvidenceDialog
+        target={eraseTarget}
+        onClose={() => setEraseTarget(null)}
+        onClosed={eraseDialogClosed}
+        finalFocus={eraseFinalFocus}
+        onConfirm={confirmErase}
       />
 
       {canAttach ? (
@@ -373,11 +480,14 @@ export function BankAccountEvidenceSection({
 function EvidenceList({
   list,
   canDownload,
+  onErase,
   onRetry,
   onRefresh,
 }: Readonly<{
   list: ListState;
   canDownload: boolean;
+  /** Offered per row, for a document not yet erased, only to a caller who may erase documents. */
+  onErase?: (item: BankAccountEvidence) => void;
   onRetry: () => void;
   onRefresh: () => void;
 }>) {
@@ -425,7 +535,12 @@ function EvidenceList({
       );
     case "ready":
       return (
-        <ReadyEvidenceList items={list.items} canDownload={canDownload} onRefresh={onRefresh} />
+        <ReadyEvidenceList
+          items={list.items}
+          canDownload={canDownload}
+          onErase={onErase}
+          onRefresh={onRefresh}
+        />
       );
   }
 }
@@ -433,10 +548,12 @@ function EvidenceList({
 function ReadyEvidenceList({
   items,
   canDownload,
+  onErase,
   onRefresh,
 }: Readonly<{
   items: readonly BankAccountEvidence[];
   canDownload: boolean;
+  onErase?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
 }>) {
   return (
@@ -468,7 +585,7 @@ function ReadyEvidenceList({
           data-testid="bank-accounts-detail__evidence-list"
         >
           {items.map((item) => (
-            <EvidenceRow key={item.id} item={item} canDownload={canDownload} />
+            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onErase={onErase} />
           ))}
         </ul>
       )}
@@ -664,7 +781,12 @@ function RecoveryButton({
 function EvidenceRow({
   item,
   canDownload,
-}: Readonly<{ item: BankAccountEvidence; canDownload: boolean }>) {
+  onErase,
+}: Readonly<{
+  item: BankAccountEvidence;
+  canDownload: boolean;
+  onErase?: (item: BankAccountEvidence) => void;
+}>) {
   const name = item.documentName ?? "Unnamed document";
   const href =
     canDownload && item.documentState === "ready" ? documentReadUrl(item.documentId) : null;
@@ -715,6 +837,21 @@ function EvidenceRow({
           <Download className="size-3.5" aria-hidden="true" />
           Download
         </a>
+      )}
+      {onErase === undefined || item.documentState === "erased" ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-destructive"
+          onClick={() => onErase(item)}
+          aria-label="Erase"
+          title={`Erase ${name} because it was filed by mistake`}
+          data-testid={`bank-accounts-detail__evidence-erase-${item.id}`}
+        >
+          <Trash2 className="size-3.5" aria-hidden="true" />
+          Erase
+        </Button>
       )}
     </li>
   );

@@ -38,8 +38,9 @@ vi.mock("@/context/shared/notification/infrastructure/Toast", async () =>
   (await import("./_mocks")).toastNotifierMock(),
 );
 
+const HELD = vi.hoisted((): string[] => []);
 vi.mock("@/context/shared/access/application/useCan", async () =>
-  (await import("./_mocks")).useCanMock(["bankAccount.readEvidence"]),
+  (await import("./_mocks")).useCanMock(HELD),
 );
 
 vi.mock("@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime", async () =>
@@ -49,6 +50,7 @@ vi.mock("@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime", a
 describe("BankAccountDetailPage — evidence", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    HELD.splice(0, HELD.length, "bankAccount.readEvidence");
     run.mockResolvedValue(CLOSED_ACCOUNT);
     listRun.mockResolvedValue([]);
   });
@@ -61,33 +63,40 @@ describe("BankAccountDetailPage — evidence", () => {
     expect(screen.queryByTestId("bank-accounts-detail__evidence-attach")).not.toBeInTheDocument();
   });
 
-  it("explains a delete refused for live evidence and links to the evidence", async () => {
-    deleteRun.mockRejectedValue(
-      new HttpError({
-        type: "bank-account-has-live-evidence",
-        title: "Server title",
-        status: 409,
-        instance: "i",
-        "correlation-id": "c",
-        liveDocuments: 2,
-      }),
-    );
-    render(<BankAccountDetailPage />);
+  it.each([
+    ["a caller who cannot erase documents", []],
+    ["a caller who may erase documents", ["document.erase"]],
+  ])(
+    "explains a delete refused for live evidence to %s without steering to the evidence Erase",
+    async (_who, extra) => {
+      HELD.push(...extra);
+      deleteRun.mockRejectedValue(
+        new HttpError({
+          type: "bank-account-has-live-evidence",
+          title: "Server title",
+          status: 409,
+          instance: "i",
+          "correlation-id": "c",
+          liveDocuments: 2,
+        }),
+      );
+      render(<BankAccountDetailPage />);
 
-    fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
-    fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
+      fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
+      fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
 
-    const surface = await screen.findByTestId("bank-accounts-detail__delete-error");
-    expect(surface).toHaveTextContent(
-      "This account still holds 2 evidence documents that are not erased. Each document must be erased before the account can be deleted.",
-    );
-    expect(surface).toHaveTextContent(
-      "Erasing a document is an administrator action that is not available on this screen.",
-    );
-    await waitFor(() => expect(deleteRun).toHaveBeenCalledWith(ACCOUNT_ID));
-    expect(screen.getByTestId("bank-accounts-detail__delete-error-evidence")).toHaveAttribute(
-      "href",
-      "#bank-account-evidence",
-    );
-  });
+      const surface = await screen.findByTestId("bank-accounts-detail__delete-error");
+      expect(surface).toHaveTextContent(
+        "This account still holds 2 evidence documents that are not erased. Each document must be erased before the account can be deleted.",
+      );
+      expect(surface).toHaveTextContent(
+        "Each document has to be erased for its real reason, which is an administrator action through Documents.",
+      );
+      expect(surface).not.toHaveTextContent("Evidence section");
+      await waitFor(() => expect(deleteRun).toHaveBeenCalledWith(ACCOUNT_ID));
+      expect(
+        screen.queryByTestId("bank-accounts-detail__delete-error-evidence"),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

@@ -21,7 +21,10 @@ import {
 } from "@/context/backoffice/user/application/schemas/ChangeUserRolesSchema";
 import { ROLE_LABEL } from "../_lib/userLabels";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
-import { CurrentPasswordDialog, isInvalidCurrentPassword } from "./CurrentPasswordDialog";
+import {
+  CurrentPasswordDialog,
+  isInvalidCurrentPassword,
+} from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 /** `"roles[0]"` / `"roles"` → the base field the violation belongs to. */
 function baseField(field: string): string {

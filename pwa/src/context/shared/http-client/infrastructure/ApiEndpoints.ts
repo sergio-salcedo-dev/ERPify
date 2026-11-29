@@ -136,15 +136,18 @@ export const API_ENDPOINTS = {
   IMAGES: {
     GET: (imageId: string): string => `${API_PREFIX_V1}/images/${encodeURIComponent(imageId)}`,
   },
-  // Documents: the two-step evidence upload (declare, then the raw body) and the audited read of a
-  // `ready` original. Mounted at the v1 root. The PUT carries the original filename in its query,
-  // appended by the caller: the path here is what the redaction patterns match.
+  // Documents: the two-step evidence upload (declare, then the raw body), the audited read of a
+  // `ready` original, and the erasure (POST with a reason and the caller's current password in the
+  // body, never the query). Mounted at the v1 root. The PUT carries the original filename in its
+  // query, appended by the caller: the path here is what the redaction patterns match.
   DOCUMENTS: {
     UPLOAD_DECLARE: `${API_PREFIX_V1}/documents/uploads`,
     UPLOAD_CONTENT: (uploadId: string): string =>
       `${API_PREFIX_V1}/documents/uploads/${encodeURIComponent(uploadId)}/content`,
     CONTENT: (documentId: string): string =>
       `${API_PREFIX_V1}/documents/${encodeURIComponent(documentId)}/content`,
+    ERASE: (documentId: string): string =>
+      `${API_PREFIX_V1}/documents/${encodeURIComponent(documentId)}/erase`,
   },
   // Identity / session subsystem — mounted at the v1 root (not under a portal
   // prefix): the signed-in user reads their own identity and session registry.

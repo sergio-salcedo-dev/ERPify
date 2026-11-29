@@ -65,6 +65,7 @@ function renderSection(props: { canAttach?: boolean; canDownload?: boolean } = {
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
       canAttach={props.canAttach ?? true}
+      canErase={false}
       canDownload={props.canDownload ?? true}
     />,
   );
@@ -250,7 +251,8 @@ describe("BankAccountEvidenceSection", () => {
       /"cert.pdf" was filed as a document but is not attached to the account. An administrator can find it in the documents listing./,
     );
     expect(surface).not.toHaveTextContent("Server title");
-    expect(surface).toHaveFocus();
+    // MutationError takes the focus in an effect after it mounts, which can land after findBy resolves.
+    await waitFor(() => expect(surface).toHaveFocus());
     expect(
       screen.queryByTestId("bank-accounts-detail__evidence-retry-attach"),
     ).not.toBeInTheDocument();

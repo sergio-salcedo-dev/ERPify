@@ -1,0 +1,41 @@
+import { inject, injectable } from "inversify";
+import {
+  MALFORMED_RESPONSE_ENVELOPE,
+  type HttpClient,
+} from "@/context/shared/http-client/domain/HttpClient";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { DocumentEraser, ErasureReason } from "../domain/DocumentEraser";
+
+/** A 2xx whose body the transport could not parse: the erasure committed, only its answer is unreadable. */
+function isUnreadableSuccess(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.problem.type === MALFORMED_RESPONSE_ENVELOPE &&
+    error.problem.status >= 200 &&
+    error.problem.status < 300
+  );
+}
+
+/**
+ * HTTP adapter over `POST /documents/{id}/erase`. The reason and the password travel in the JSON
+ * body, never the query. The answer (the document, now `erased`) is not read — the caller reloads
+ * whatever lists it — so a success whose body cannot be parsed is still a success. No other status
+ * is interpreted here.
+ */
+@injectable()
+export class ApiDocumentEraser implements DocumentEraser {
+  constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
+
+  async erase(documentId: string, reason: ErasureReason, currentPassword: string): Promise<void> {
+    try {
+      await this.httpClient.post<{ reason: ErasureReason; currentPassword: string }, unknown>(
+        API_ENDPOINTS.DOCUMENTS.ERASE(documentId),
+        { reason, currentPassword },
+      );
+    } catch (error) {
+      if (isUnreadableSuccess(error)) return;
+      throw error;
+    }
+  }
+}

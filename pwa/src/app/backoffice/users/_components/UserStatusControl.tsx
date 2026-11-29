@@ -13,7 +13,10 @@ import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
-import { CurrentPasswordDialog, isInvalidCurrentPassword } from "./CurrentPasswordDialog";
+import {
+  CurrentPasswordDialog,
+  isInvalidCurrentPassword,
+} from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 /** The two legal transitions out of ACTIVE — the identity lifecycle is unidirectional, so there is no reinstate. */
 type TransitionTarget = typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;

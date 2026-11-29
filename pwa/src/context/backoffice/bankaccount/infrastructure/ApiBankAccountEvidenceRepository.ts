@@ -78,7 +78,10 @@ function project(item: EvidenceWireItem): BankAccountEvidence {
   };
 }
 
-/** HTTP adapter over `GET|POST /bank-accounts/{id}/evidence`. No status is interpreted here. */
+/**
+ * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence`.
+ * No status is interpreted here.
+ */
 @injectable()
 export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
