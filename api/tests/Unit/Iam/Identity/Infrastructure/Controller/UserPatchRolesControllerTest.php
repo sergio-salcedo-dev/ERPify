@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -27,6 +26,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http\RecordingAuthorizationChecker;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
@@ -192,7 +192,7 @@ final class UserPatchRolesControllerTest extends TestCase
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
             ),
-            new ProveActorPassword($users, new ProveCurrentPassword()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             $this->throttle($limiter),
             new UserResourceMapper(),

@@ -170,6 +170,7 @@ final class CompletePasswordResetNotificationTest extends TestCase
             new RecordingEventBus(),
             $transactions,
             $clock,
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
     }
 

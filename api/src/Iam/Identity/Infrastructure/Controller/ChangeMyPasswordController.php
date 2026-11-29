@@ -80,7 +80,7 @@ final readonly class ChangeMyPasswordController
 
         $this->currentPasswordProofThrottle->ensureWithinBudget($identityId);
 
-        $this->changeMyPassword->change(
+        $grant = $this->changeMyPassword->change(
             $identityId,
             fn (HashedPassword $stored): bool => $this->passwordHasher->verify(
                 $request->currentPassword,
@@ -91,9 +91,10 @@ final readonly class ChangeMyPasswordController
                 $stored->toString(),
             ),
             fn (): HashedPassword => HashedPassword::fromHash($this->passwordHasher->hash($request->newPassword)),
+            $request->code,
         );
 
-        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier());
+        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $grant->secondStep);
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

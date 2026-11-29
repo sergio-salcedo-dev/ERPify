@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Application\SecondStep;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Throwable;
 
 /**
- * {@see ReauthenticateDevice} for the three callers that reach it AFTER their transaction has committed —
- * which is all of them.
+ * {@see ReauthenticateDevice} for the callers that reach it AFTER their transaction has committed — every one but
+ * the recovery redemption, which signs the device in before it consumes the secret and must see the failure.
  *
  * The re-login is the one step in those flows that cannot be rolled back into a truthful error. By the time
  * it runs the credential has been replaced, every session revoked and the security notice sent; a token flow
@@ -47,10 +48,10 @@ final readonly class ReauthenticateDeviceBestEffort
     ) {
     }
 
-    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier): void
+    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): void
     {
         try {
-            $this->reauthenticateDevice->reauthenticate($emailIdentifier);
+            $this->reauthenticateDevice->reauthenticate($emailIdentifier, $secondStep);
         } catch (Throwable $throwable) {
             $this->logger->critical(
                 'The credential was replaced but the caller could not be re-authenticated.',

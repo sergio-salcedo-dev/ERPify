@@ -102,6 +102,7 @@ final readonly class UserPatchRolesController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         $user = $this->changeUserRoles->run($id, ...$roles);

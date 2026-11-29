@@ -9,9 +9,11 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
+use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Erpify\Shared\Privacy\Domain\PersonSubjectReference;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use LogicException;
 
 /**
  * An identity's time-based second factor: the sealed shared secret, whether its owner has confirmed it, and the
@@ -40,8 +42,25 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * algorithm port refuses any code at or before it, so a code read over a shoulder cannot be replayed inside its
  * own window.
  *
+ * **An enabled factor bounds guessing its code on this row.** {@see $failedCodeAttempts} counts consecutive refused
+ * codes; the {@see MAX_FAILED_CODES}th locks the second step ({@see $secondStepLockedAt}), and a locked factor accepts
+ * no code at all, the right one included. Only an accepted code zeroes the count: a correct password, a password
+ * reset, a recovery-secret redemption, an administrator's unlock, a deploy and the passage of time leave it as it
+ * is, because each of them is something whoever is guessing can also do (owner's decisions of 2026-11-28 and
+ * 2026-11-29). The count is the wall, serialised by the row lock and committed with every refusal; the rate limiter
+ * in front of the routes only attenuates. Two notices are owed from this row and sent from a maintenance tick, never
+ * from the request that tripped them: the lock, once per lock ({@see $secondStepLockNotifiedAt}), and an accepted
+ * code that cleared {@see CLEARED_FAILURES_NOTICE_THRESHOLD} or more refusals ({@see $clearedFailuresPendingNotice}),
+ * which is the trace an attacker staying under the lock leaves.
+ *
  * One row per identity ({@see $userId} is unique). No foreign key to `identity_user`, like every person reference
  * in this schema: the identity erasure deletes this row and destroys its key in the same transaction.
+ *
+ * Its public surface counts the transitions of two lifecycles, the pending enrolment's and the enabled factor's
+ * second step with its two notices, plus the read accessors their callers decide on, which is why it stands above
+ * the default threshold rather than being split into an anaemic holder and a policy around it.
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'identity_totp_factor')]
@@ -54,6 +73,12 @@ final class TotpFactor extends AggregateRoot
 
     /** How many wrong codes a pending enrolment refuses before it closes. */
     public const int MAX_FAILED_CONFIRMATIONS = 5;
+
+    /** How many consecutive refused codes lock an enabled factor's second step. */
+    public const int MAX_FAILED_CODES = 10;
+
+    /** How many consecutive refusals an accepted code must clear before its owner is told about them. */
+    public const int CLEARED_FAILURES_NOTICE_THRESHOLD = 3;
 
     #[ORM\Column(name: 'user_id', type: Types::GUID)]
     #[PersonSubjectReference(erasedBy: 'src/Iam/Identity/Application/EraseIdentitySubject.php')]
@@ -70,6 +95,18 @@ final class TotpFactor extends AggregateRoot
 
     #[ORM\Column(name: 'failed_confirm_attempts', type: Types::INTEGER)]
     private int $failedConfirmAttempts = 0;
+
+    #[ORM\Column(name: 'failed_code_attempts', type: Types::INTEGER, options: ['default' => 0])]
+    private int $failedCodeAttempts = 0;
+
+    #[ORM\Column(name: 'second_step_locked_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $secondStepLockedAt = null;
+
+    #[ORM\Column(name: 'second_step_lock_notified_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $secondStepLockNotifiedAt = null;
+
+    #[ORM\Column(name: 'cleared_failures_pending_notice', type: Types::INTEGER, options: ['default' => 0])]
+    private int $clearedFailuresPendingNotice = 0;
 
     private function __construct(
         string $id,
@@ -164,6 +201,93 @@ final class TotpFactor extends AggregateRoot
         $this->updatedAt = $at;
     }
 
+    /**
+     * Records the code its owner presented at the second step as accepted at `$acceptedStep`, which becomes the step
+     * no later code may repeat, and zeroes the consecutive refusals. When those reached
+     * {@see CLEARED_FAILURES_NOTICE_THRESHOLD}, their number is kept for the owner's notice.
+     *
+     * @throws SecondFactorNotEnrolled when the factor is not enabled
+     * @throws LogicException          when the second step is locked: no code clears it, so the caller must refuse
+     */
+    public function acceptCode(int $acceptedStep, DateTimeImmutable $at): void
+    {
+        $this->ensureEnabled();
+
+        if ($this->isSecondStepLocked()) {
+            throw new LogicException('A locked second step accepts no code.');
+        }
+
+        if ($this->failedCodeAttempts >= self::CLEARED_FAILURES_NOTICE_THRESHOLD) {
+            $this->clearedFailuresPendingNotice = $this->failedCodeAttempts;
+        }
+
+        $this->lastAcceptedStep = $acceptedStep;
+        $this->failedCodeAttempts = 0;
+        $this->updatedAt = $at;
+    }
+
+    /**
+     * Counts one refused code against the enabled factor, locked or not, and reports whether this refusal is the one
+     * that locked it. The caller persists the count even though it refuses the request, or the lock would never be
+     * reached.
+     *
+     * @throws SecondFactorNotEnrolled when the factor is not enabled
+     */
+    public function recordRefusedCode(DateTimeImmutable $at): bool
+    {
+        $this->ensureEnabled();
+
+        ++$this->failedCodeAttempts;
+        $this->updatedAt = $at;
+
+        if ($this->isSecondStepLocked() || $this->failedCodeAttempts < self::MAX_FAILED_CODES) {
+            return false;
+        }
+
+        $this->secondStepLockedAt = $at;
+        $this->secondStepLockNotifiedAt = null;
+
+        return true;
+    }
+
+    public function isSecondStepLocked(): bool
+    {
+        return $this->secondStepLockedAt instanceof DateTimeImmutable;
+    }
+
+    /**
+     * Whether the lock in force has not been told to its owner yet.
+     */
+    public function awaitsLockNotice(): bool
+    {
+        return $this->isSecondStepLocked() && !$this->secondStepLockNotifiedAt instanceof DateTimeImmutable;
+    }
+
+    public function markLockNoticeSent(DateTimeImmutable $at): void
+    {
+        $this->secondStepLockNotifiedAt = $at;
+        $this->updatedAt = $at;
+    }
+
+    /**
+     * How many consecutive refusals the last accepted code cleared, when they are owed a notice; zero otherwise.
+     */
+    public function clearedFailuresPendingNotice(): int
+    {
+        return $this->clearedFailuresPendingNotice;
+    }
+
+    public function markClearedFailuresNoticeSent(DateTimeImmutable $at): void
+    {
+        $this->clearedFailuresPendingNotice = 0;
+        $this->updatedAt = $at;
+    }
+
+    public function failedCodeAttempts(): int
+    {
+        return $this->failedCodeAttempts;
+    }
+
     public function isEnabled(): bool
     {
         return $this->enabledAt instanceof DateTimeImmutable;
@@ -192,6 +316,13 @@ final class TotpFactor extends AggregateRoot
     public function lastAcceptedStep(): ?int
     {
         return $this->lastAcceptedStep;
+    }
+
+    private function ensureEnabled(): void
+    {
+        if (!$this->isEnabled()) {
+            throw new SecondFactorNotEnrolled();
+        }
     }
 
     private function ensureNotEnabled(): void

@@ -20,7 +20,6 @@ use Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController;
 use Erpify\Documents\Document\Infrastructure\Http\EraseDocumentRequest;
 use Erpify\Documents\Document\Infrastructure\Http\UploadResourceMapper;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
@@ -39,7 +38,9 @@ use Erpify\Tests\Unit\Documents\Document\Application\CountingTransactionManager;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentCustodyRepository;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentRepository;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryUploadIntentRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -207,7 +208,7 @@ final class EraseDocumentControllerTest extends TestCase
 
         return new EraseDocumentController(
             $erase,
-            new ProveActorPassword($users, new ProveCurrentPassword()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle(
                 new RateLimiterFactory(

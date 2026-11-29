@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Monitoring\Infrastructure\Sentry;
 
+use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
 use Erpify\Iam\Session\Domain\Exception\SessionNoLongerActive;
 use Erpify\Kernel;
 use Erpify\Shared\ErrorContract\Domain\Exception\ClientError;
@@ -163,8 +164,10 @@ final class SentryEventFilterDroppedOutcomeTest extends TestCase
         }
 
         $this->assertContains($marker->getFileName(), $scanned, 'The source walk did not reach the marker itself.');
+        // Sorted, because the directory walk promises no order.
+        \sort($members);
         $this->assertSame(
-            [SessionNoLongerActive::class],
+            [SecondFactorRequired::class, SessionNoLongerActive::class],
             $members,
             'A RoutineOutcome is dropped from Sentry over any security signal it carries; adding one is a decision.',
         );

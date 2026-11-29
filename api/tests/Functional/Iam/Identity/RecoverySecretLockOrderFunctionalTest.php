@@ -11,6 +11,7 @@ use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\KeepOnlyCurrentSession;
 use Erpify\Iam\Identity\Application\ProveCurrentPassword;
+use Erpify\Iam\Identity\Application\ProveSecondStepAtSignIn;
 use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\RedeemRecoverySecret;
 use Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort;
@@ -378,7 +379,16 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
             $eventBus,
             $transactions,
             $clock,
+            $this->proveSecondStep(),
         );
+    }
+
+    private function proveSecondStep(): ProveSecondStepAtSignIn
+    {
+        $proveSecondStep = self::getContainer()->get(ProveSecondStepAtSignIn::class);
+        $this->assertInstanceOf(ProveSecondStepAtSignIn::class, $proveSecondStep);
+
+        return $proveSecondStep;
     }
 
     /**
@@ -391,8 +401,10 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
         $secrets = self::getContainer()->get(RecoverySecretRepository::class);
         $transactions = self::getContainer()->get(TransactionManager::class);
         $eventBus = self::getContainer()->get(EventBus::class);
+        $proveCurrentPassword = self::getContainer()->get(ProveCurrentPassword::class);
 
         $this->assertInstanceOf(UserRepository::class, $users);
+        $this->assertInstanceOf(ProveCurrentPassword::class, $proveCurrentPassword);
         $this->assertInstanceOf(RecoverySecretRepository::class, $secrets);
         $this->assertInstanceOf(TransactionManager::class, $transactions);
         $this->assertInstanceOf(EventBus::class, $eventBus);
@@ -400,7 +412,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
         return new RevokeRecoverySecret(
             $users,
             ProbingRecoverySecretRepository::aroundUserIdLock($secrets, $onArrival(...), $onLeaving(...)),
-            new ProveCurrentPassword(),
+            $proveCurrentPassword,
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
                 new RecordingAuditLogger(),

@@ -29,4 +29,10 @@ interface TotpFactorRepository
      * transaction, and only after the identity's row is held.
      */
     public function findByUserIdForUpdate(string $userId): ?TotpFactor;
+
+    /**
+     * Whether the identity holds an ENABLED factor, read without a lock. Its answer is true only of the instant it
+     * was asked, so it may refuse early and never decide a code: the code is decided under the locks above.
+     */
+    public function hasEnabledFactor(string $userId): bool;
 }

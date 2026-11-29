@@ -39,7 +39,7 @@ final class ProveCurrentPasswordTest extends TestCase
     public function everyRefusalAnswersWithTheSameType(Closure $identity, Closure $verify): void
     {
         try {
-            (new ProveCurrentPassword())->ensure($identity(), $verify);
+            SecondStepDoubles::proveCurrentPassword()->ensure($identity(), $verify);
             $this->fail('a refusal path did not refuse');
         } catch (InvalidCurrentPassword $invalidCurrentPassword) {
             $this->assertSame('invalid-current-password', $invalidCurrentPassword->type());
@@ -77,7 +77,8 @@ final class ProveCurrentPasswordTest extends TestCase
         $seen = [];
         $user = UserMother::create(password: HashedPassword::fromHash('stored-hash'));
 
-        (new ProveCurrentPassword())->ensure($user, static function (HashedPassword $stored) use (&$seen): bool {
+        $proof = SecondStepDoubles::proveCurrentPassword();
+        $proof->ensure($user, static function (HashedPassword $stored) use (&$seen): bool {
             $seen[] = $stored->toString();
 
             return true;
@@ -94,7 +95,7 @@ final class ProveCurrentPasswordTest extends TestCase
         // password — and a 500 is an oracle, because only some accounts produce it.
         $this->expectException(InvalidCurrentPassword::class);
 
-        (new ProveCurrentPassword())->ensure(
+        SecondStepDoubles::proveCurrentPassword()->ensure(
             self::identityWithACorruptStoredHash(),
             static fn (HashedPassword $stored): bool => '' !== $stored->toString(),
         );

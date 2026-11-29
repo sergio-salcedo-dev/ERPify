@@ -59,7 +59,11 @@ Feature: Assign an identity's roles
     # order that only holds when the guard happens to run is not an order.
     # One of the writes is the USER_ROLES_CHANGED insert, written synchronously because it is `security`.
     # A shift means an added round trip; re-measure rather than nudging the number.
-    And 25 requests got executed for doctrine connection "default"
+    # The caller's re-proof is +6, derived from the DBAL debug middleware rather than measured: it now runs in a
+    # unit of work of its own so the code step of an enabled second factor can commit its count — START
+    # TRANSACTION, the actor's SELECT … FOR UPDATE, the nested SAVEPOINT, the factor's SELECT … FOR UPDATE (no row
+    # here), RELEASE SAVEPOINT and COMMIT. Re-measure on the first run rather than trusting the derivation.
+    And 31 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
   # set simply stays inert until the identity can act again. sam holds no registry session (the fixtures seat
@@ -108,7 +112,11 @@ Feature: Assign an identity's roles
     # single read, with nothing written and no revoke behind it. The lock is here too, and not because this
     # branch could deadlock on its own — holding one row and asking for nothing more never closes a cycle —
     # but because which branch this is only becomes knowable after the target row is locked.
-    And 4 requests got executed for doctrine connection "default"
+    # The caller's re-proof is +6, derived from the DBAL debug middleware rather than measured: it now runs in a
+    # unit of work of its own so the code step of an enabled second factor can commit its count — START
+    # TRANSACTION, the actor's SELECT … FOR UPDATE, the nested SAVEPOINT, the factor's SELECT … FOR UPDATE (no row
+    # here), RELEASE SAVEPOINT and COMMIT. Re-measure on the first run rather than trusting the derivation.
+    And 10 requests got executed for doctrine connection "default"
 
   @anonymous
   Scenario: An unauthenticated role change is a 401, not a 403

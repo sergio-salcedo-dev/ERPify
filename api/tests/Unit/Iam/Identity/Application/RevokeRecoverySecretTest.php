@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\RevokeRecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
@@ -221,7 +220,7 @@ final class RevokeRecoverySecretTest extends TestCase
         return new RevokeRecoverySecret(
             $users,
             $secrets,
-            new ProveCurrentPassword(),
+            SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
                 $audit ?? new RecordingAuditLogger(),

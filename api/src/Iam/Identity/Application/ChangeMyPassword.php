@@ -8,12 +8,14 @@ use Closure;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use SensitiveParameter;
 
 /**
  * Replaces the credential of a signed-in identity that re-proves the one it currently holds — the self-service
@@ -65,6 +67,12 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
  *
  * Revoking EVERY session (rather than every other one) is deliberate: it reuses the seam Identity is already
  * allowed to consume, and the caller's own device is signed back in by the HTTP adapter immediately afterwards.
+ *
+ * With an enabled second factor the change also requires the factor's code, proven after the password by
+ * {@see ProveCurrentPassword} (owner's decision of 2026-11-29); the device's re-login then carries the proof.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
+ *                                                   the rest are the ports of one credential change
  */
 final readonly class ChangeMyPassword
 {
@@ -85,25 +93,33 @@ final readonly class ChangeMyPassword
      *                                                       credential already
      * @param Closure(): HashedPassword     $hashNew         defers the KDF of the new password until both
      *                                                       refusals are past, so a rejected attempt never pays it
+     * @param string|null                   $code            the code from the identity's second factor, required
+     *                                                       when it holds an enabled one
      *
-     * @throws AccountSuspended       when the identity is SUSPENDED (403)
-     * @throws AccountDeactivated     when the identity is DEACTIVATED or still INVITED (403)
-     * @throws InvalidCurrentPassword when the submitted current password does not match the stored one (403)
-     * @throws NewPasswordMustDiffer  when the submitted new password is the one already stored (422)
-     * @throws UserNotFound           when the id resolves to no identity (404)
+     * @throws AccountSuspended        when the identity is SUSPENDED (403)
+     * @throws AccountDeactivated      when the identity is DEACTIVATED or still INVITED (403)
+     * @throws InvalidCurrentPassword  when the submitted current password does not match the stored one (403)
+     * @throws InvalidSecondFactorCode when the identity holds an enabled factor and the code is missing or refused
+     *                                 (403); the password is not changed
+     * @throws NewPasswordMustDiffer   when the submitted new password is the one already stored (422)
+     * @throws UserNotFound            when the id resolves to no identity (404)
+     *
+     * @return SignInGrant the address and the second step's conclusion the device's re-login carries
      */
     public function change(
         string $userId,
         Closure $verifyCurrent,
         Closure $isSameAsCurrent,
         Closure $hashNew,
-    ): void {
-        $email = $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $isSameAsCurrent, $hashNew): string {
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): SignInGrant {
+        $grant = $this->transactionManager->transactional(
+            function () use ($userId, $verifyCurrent, $isSameAsCurrent, $hashNew, $code): SignInGrant {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
 
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent);
+                $secondStep = $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
 
                 // Re-read after the proof rather than reusing a value it returned: this refusal needs the
                 // stored credential too, and having the proof hand it back would make a collaborator whose
@@ -121,11 +137,13 @@ final readonly class ChangeMyPassword
                 $this->users->save($user);
                 $this->eventBus->publish(...$user->pullDomainEvents());
 
-                return $user->email();
+                return new SignInGrant($user->email(), $secondStep);
             },
         );
 
         $this->revokeSessions->revoke($userId);
-        $this->notifyPasswordChanged->send($email);
+        $this->notifyPasswordChanged->send($grant->email);
+
+        return $grant;
     }
 }

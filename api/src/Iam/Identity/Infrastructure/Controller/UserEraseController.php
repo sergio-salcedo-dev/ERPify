@@ -76,6 +76,7 @@ final readonly class UserEraseController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         // A well-formed id with no live identity is a 404 for the console (which only ever erases a listed row).

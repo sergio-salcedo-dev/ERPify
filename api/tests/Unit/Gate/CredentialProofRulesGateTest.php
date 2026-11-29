@@ -14,7 +14,8 @@ use RuntimeException;
  * Falsifiability of the registry-side rules the sibling gate applies over a correct tree — the line format,
  * completeness and staleness, the `anonymous` escape and the route-to-action resolution: each one is driven
  * over input that violates it, so a rule that could detect nothing would red here rather than read green there.
- * The proof over a controller action is {@see CredentialProofActionRulesGateTest}'s.
+ * The proof over a controller action is {@see CredentialProofActionRulesGateTest}'s; the second step inside the
+ * shared proof is driven here.
  *
  * @internal
  */
@@ -83,6 +84,22 @@ final class CredentialProofRulesGateTest extends TestCase
         yield 'anonymous with a separator inside its reason' => ['identity_login :: anonymous :: :: y'];
         yield 'ordinary with a trailing field' => ['iam_me :: ordinary :: because'];
         yield 'no class' => ['iam_me'];
+    }
+
+    public function testAProofThatSkipsTheSecondStepReds(): void
+    {
+        $collaborators = ['verifySecondStep' => [CredentialProofRules::SECOND_STEP]];
+        $proving = '<?php final class P { public function ensure(): void {'
+            . ' $this->verifySecondStep->verifyHeld($id, $code); } }';
+        $skipping = '<?php final class P { public function ensure(): void { $this->helper(); }'
+            . ' private function helper(): void { $this->verifySecondStep->verifyHeld($id, $code); } }';
+
+        $this->assertSame([], CredentialProofRules::secondStepViolations($proving, $collaborators));
+        $this->assertViolation(
+            'never calls verifyHeld()',
+            CredentialProofRules::secondStepViolations($skipping, $collaborators),
+        );
+        $this->assertViolation('never calls verifyHeld()', CredentialProofRules::secondStepViolations($proving, []));
     }
 
     public function testADuplicatedRouteIsRefused(): void

@@ -663,6 +663,7 @@ deptrac:
             - Erpify\Iam\Identity\Domain\Exception\UserNotFound
             - Erpify\Iam\Identity\Application\RecordInvitationAudit
         Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController:
+            - Erpify\Iam\Identity\Application\SecondStep
             - Erpify\Iam\Identity\Domain\HashedPassword
             - Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher
             - Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort

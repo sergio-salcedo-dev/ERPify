@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\MintRecoverySecret;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\Resource\MintedRecoverySecretResource;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
@@ -29,6 +28,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -228,7 +228,7 @@ final class MintRecoverySecretControllerTest extends TestCase
         $useCase = new MintRecoverySecret(
             $users,
             $secrets,
-            new ProveCurrentPassword(),
+            SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
                 new RecordingAuditLogger(),

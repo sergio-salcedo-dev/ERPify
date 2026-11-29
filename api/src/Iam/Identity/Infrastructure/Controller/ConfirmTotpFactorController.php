@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
 use Erpify\Iam\Identity\Application\Resource\TotpFactorEnabledResource;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
@@ -64,7 +65,9 @@ final readonly class ConfirmTotpFactorController
         $factor = $this->confirmTotpFactor->enableWithCode($identityId, $request->code);
         $enabledAt = $factor->enabledAt() ?? throw new LogicException('A confirmed factor must carry its instant.');
 
-        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier());
+        // The confirming code is the second step of this re-login: it was accepted, and became the factor's last
+        // accepted step, in the same transaction that enabled the factor.
+        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), SecondStep::accepted($identityId));
 
         return $this->resourceResponder->respond(
             new TotpFactorEnabledResource($this->atom($enabledAt)),

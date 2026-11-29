@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\ProveActorPassword;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -70,7 +69,11 @@ final class ProveActorPasswordTest extends TestCase
 
     private function proofFor(InMemoryUserRepository $users): ProveActorPassword
     {
-        return new ProveActorPassword($users, new ProveCurrentPassword());
+        return new ProveActorPassword(
+            $users,
+            SecondStepDoubles::proveCurrentPassword(),
+            new InlineTransactionManager(),
+        );
     }
 
     private function actor(): \Erpify\Iam\Identity\Domain\Entity\User

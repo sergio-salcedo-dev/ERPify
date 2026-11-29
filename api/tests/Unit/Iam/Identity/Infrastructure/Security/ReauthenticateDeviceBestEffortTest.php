@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Application\SecondStep;
+use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -27,6 +31,9 @@ use Symfony\Bundle\SecurityBundle\Security;
  * production path would raise.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the re-login, its repositories, the factor, the logger and the
+ *                                                   firewall double
  */
 #[CoversClass(ReauthenticateDeviceBestEffort::class)]
 final class ReauthenticateDeviceBestEffortTest extends TestCase
@@ -44,7 +51,7 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
         $security->expects($this->never())->method('login');
 
         // No exception escapes: the mutation this follows has already committed.
-        $this->bestEffort($user, $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL);
+        $this->bestEffort($user, $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
     }
 
     public function testAnIdentityThatVanishedIsContainedToo(): void
@@ -55,7 +62,7 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
         $security = $this->createMock(Security::class);
         $security->expects($this->never())->method('login');
 
-        $this->bestEffort(null, $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL);
+        $this->bestEffort(null, $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
     }
 
     public function testAnAdmittedIdentityMintsAndSaysNothing(): void
@@ -66,18 +73,47 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
         $security = $this->createMock(Security::class);
         $security->expects($this->once())->method('login');
 
-        $this->bestEffort(UserMother::create(), $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL);
+        $this->bestEffort(UserMother::create(), $logger, $security)
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())
+        ;
+    }
+
+    /**
+     * The second-step backstop meets the same containment: a re-login that would admit an identity with an enabled
+     * factor behind a "not required" statement is refused, logged at `critical`, and mints nothing.
+     */
+    public function testARefusedSecondStepStatementIsContainedAndMintsNothing(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('critical');
+
+        $security = $this->createMock(Security::class);
+        $security->expects($this->never())->method('login');
+
+        $this->bestEffort(UserMother::create(), $logger, $security, TotpFactorMother::enabledFor())
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())
+        ;
+    }
+
+    private function notRequired(): SecondStep
+    {
+        return SecondStep::notRequired(UserMother::DEFAULT_ID);
     }
 
     private function bestEffort(
         ?User $user,
         LoggerInterface $logger,
         ?Security $security = null,
+        TotpFactor ...$factors,
     ): ReauthenticateDeviceBestEffort {
         $users = new InMemoryUserRepository($user);
 
         return new ReauthenticateDeviceBestEffort(
-            new ReauthenticateDevice($users, $security ?? $this->createStub(Security::class)),
+            new ReauthenticateDevice(
+                $users,
+                new InMemoryTotpFactorRepository(...$factors),
+                $security ?? $this->createStub(Security::class),
+            ),
             $logger,
         );
     }

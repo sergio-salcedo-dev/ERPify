@@ -61,9 +61,10 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'RecordRecoveryThrottleAuditBestEffort.php' => 'row-lock',
         'ResweepErasedSubjects.php' => 'erasure-pass',
         'UnlockUserAccount.php' => 'locking-read',
+        'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 11;
+    private const int SITES = 12;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void

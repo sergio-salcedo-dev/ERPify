@@ -23,13 +23,20 @@ use Erpify\Shared\Validation\Infrastructure\PasswordPolicy;
  *
  * It is one constant because the bound belongs to the credential rather than to any endpoint that asks for
  * it: a per-DTO copy is a number three files can drift apart on, silently and in the direction that widens.
+ *
+ * The code from an enabled second factor travels beside that password on every such write (owner's decision of
+ * 2026-11-29), optional on the wire because only an identity holding a factor owes it. It takes the same kind of
+ * bound and nothing more: whether it is six digits is the algorithm's question, answered with the same refusal as
+ * a wrong code, so a 422 never grades how close a guess came.
  */
 final class ExistingCredential
 {
     public const int LENGTH_CEILING = 255;
 
+    public const int SECOND_FACTOR_CODE_LENGTH_CEILING = 32;
+
     /**
-     * A namespace for one bound, never a value.
+     * A namespace for two bounds, never a value.
      */
     private function __construct()
     {

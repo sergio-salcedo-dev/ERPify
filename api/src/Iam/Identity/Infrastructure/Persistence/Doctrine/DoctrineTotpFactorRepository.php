@@ -67,4 +67,20 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
 
         return $factor instanceof TotpFactor ? $factor : null;
     }
+
+    #[Override]
+    public function hasEnabledFactor(string $userId): bool
+    {
+        $enabled = $this->entityManager->createQueryBuilder()
+            ->select('COUNT(f.id)')
+            ->from(TotpFactor::class, 'f')
+            ->where('f.userId = :userId')
+            ->andWhere('f.enabledAt IS NOT NULL')
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->getSingleScalarResult()
+        ;
+
+        return \is_numeric($enabled) && 0 < (int) $enabled;
+    }
 }

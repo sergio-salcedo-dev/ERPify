@@ -59,6 +59,9 @@ final readonly class ChangeUserRolesRequest
         #[Assert\Length(max: ExistingCredential::LENGTH_CEILING)]
         #[SensitiveParameter]
         public string $currentPassword = '',
+        #[Assert\Length(max: ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING)]
+        #[SensitiveParameter]
+        public ?string $code = null,
     ) {
     }
 

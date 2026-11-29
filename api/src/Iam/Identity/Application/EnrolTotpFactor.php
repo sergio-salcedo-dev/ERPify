@@ -9,6 +9,7 @@ use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -21,6 +22,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use SensitiveParameter;
 
 /**
  * Starts the signed-in identity's TOTP enrolment against a re-proof of the password it currently holds, and hands
@@ -68,23 +70,32 @@ final readonly class EnrolTotpFactor
     /**
      * @param Closure(HashedPassword): bool $verifyCurrent whether the submitted current password is the
      *                                                     stored credential
+     * @param string|null                   $code          the code from the identity's second factor, required
+     *                                                     when it already holds an enabled one
      *
      * @throws AccountSuspended           when the identity is SUSPENDED (403)
      * @throws AccountDeactivated         when the identity is DEACTIVATED or still INVITED (403)
      * @throws InvalidCurrentPassword     when the submitted current password does not match the stored one (403)
-     * @throws SecondFactorAlreadyEnabled when the identity's factor is already enabled (409)
+     * @throws InvalidSecondFactorCode    when the identity's factor is enabled and the code is missing or refused
+     *                                    (403)
+     * @throws SecondFactorAlreadyEnabled when the identity's factor is already enabled and the code was accepted
+     *                                    (409)
      * @throws UserNotFound               when the id resolves to no identity (404)
      */
-    public function enrol(string $userId, Closure $verifyCurrent): TotpEnrolment
-    {
+    public function enrol(
+        string $userId,
+        Closure $verifyCurrent,
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): TotpEnrolment {
         $now = $this->clock->now();
 
         return $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $now): TotpEnrolment {
+            function () use ($userId, $verifyCurrent, $code, $now): TotpEnrolment {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
 
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent);
+                $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId);
 
