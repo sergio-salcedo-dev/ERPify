@@ -46,7 +46,8 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
             $recipientEmail,
             self::LOCK_SUBJECT,
             'Two-step verification on your ERPify account is locked after repeated wrong verification codes.',
-            'Whoever entered them knew your password. Change it, and contact %s to unlock the second step.',
+            // Not "change it" first: every password change re-proves the code too, which a locked step refuses.
+            'Whoever entered them knew your password. Contact %s to unlock the second step, then change your password.',
         );
     }
 

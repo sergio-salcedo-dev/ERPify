@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Closure;
 use Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender;
 use Override;
 use RuntimeException;
@@ -18,6 +19,9 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
 {
     /** @var list<string> */
     public array $sent = [];
+
+    /** Runs inside each send, so a test can commit a write while the mail is in flight, between read and stamp. */
+    public ?Closure $onSend = null;
 
     public function __construct(private readonly ?RuntimeException $failure = null)
     {
@@ -45,6 +49,10 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     {
         if ($this->failure instanceof RuntimeException) {
             throw $this->failure;
+        }
+
+        if ($this->onSend instanceof Closure) {
+            ($this->onSend)();
         }
 
         $this->sent[] = $kind . ' ' . $recipientEmail;

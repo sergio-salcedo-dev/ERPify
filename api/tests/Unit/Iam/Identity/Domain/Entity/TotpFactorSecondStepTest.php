@@ -80,9 +80,34 @@ final class TotpFactorSecondStepTest extends TestCase
 
         $this->assertSame(TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD, $factor->clearedFailuresPendingNotice());
 
-        $factor->markClearedFailuresNoticeSent($this->at());
+        $factor->markClearedFailuresNoticeSent(TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD, $this->at());
 
         $this->assertSame(0, $factor->clearedFailuresPendingNotice());
+    }
+
+    /**
+     * A second clearing before the notice leaves is added to what is owed, and a notice discharges only the number it
+     * reported: the interleaving the maintenance tick meets when an accepted code lands between its read and its
+     * stamp.
+     */
+    #[Test]
+    public function clearedRefusalsAccumulateAndANoticeDischargesOnlyWhatItTold(): void
+    {
+        $factor = TotpFactorMother::enabledFor();
+        $this->clear($factor, 4, 59_000_010);
+        $told = $factor->clearedFailuresPendingNotice();
+
+        $this->clear($factor, 3, 59_000_020);
+
+        $this->assertSame(7, $factor->clearedFailuresPendingNotice());
+
+        $factor->markClearedFailuresNoticeSent($told, $this->at());
+
+        $this->assertSame(3, $factor->clearedFailuresPendingNotice(), 'the clearing after the read is still owed');
+
+        $factor->markClearedFailuresNoticeSent(10, $this->at());
+
+        $this->assertSame(0, $factor->clearedFailuresPendingNotice(), 'never below zero');
     }
 
     #[Test]
@@ -90,11 +115,35 @@ final class TotpFactorSecondStepTest extends TestCase
     {
         $factor = $this->lockedFactor();
 
-        $factor->markLockNoticeSent($this->at());
+        $lockedAt = $factor->secondStepLockedAt();
+        $this->assertInstanceOf(DateTimeImmutable::class, $lockedAt);
+
+        $factor->markLockNoticeSent($lockedAt, $this->at());
 
         $this->assertFalse($factor->awaitsLockNotice());
         $this->assertFalse($factor->recordRefusedCode($this->at()), 'a refusal on a locked factor locks nothing anew');
         $this->assertFalse($factor->awaitsLockNotice(), 'and owes no second notice');
+    }
+
+    #[Test]
+    public function aLockNoticeForAnotherLockStampsNothing(): void
+    {
+        $factor = $this->lockedFactor();
+
+        $factor->markLockNoticeSent(new DateTimeImmutable('2000-01-01T00:00:00+00:00'), $this->at());
+
+        $this->assertTrue($factor->awaitsLockNotice(), 'a notice about a different lock discharged this one');
+    }
+
+    #[Test]
+    public function aLockNoticeOnAnUnlockedFactorStampsNothing(): void
+    {
+        $factor = TotpFactorMother::enabledFor();
+
+        $factor->markLockNoticeSent($this->at(), $this->at());
+
+        $this->assertNull($factor->secondStepLockedAt());
+        $this->assertFalse($factor->awaitsLockNotice());
     }
 
     #[Test]
@@ -105,6 +154,15 @@ final class TotpFactorSecondStepTest extends TestCase
         $this->expectException(SecondFactorNotEnrolled::class);
 
         $factor->recordRefusedCode($this->at());
+    }
+
+    private function clear(TotpFactor $factor, int $refusals, int $acceptedStep): void
+    {
+        for ($refusal = 0; $refusal < $refusals; ++$refusal) {
+            $factor->recordRefusedCode($this->at());
+        }
+
+        $factor->acceptCode($acceptedStep, $this->at());
     }
 
     private function lockedFactor(): TotpFactor

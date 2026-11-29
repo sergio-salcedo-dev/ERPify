@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\NotifySecondStepNotices;
+use Erpify\Iam\Identity\Application\OwedSecondStepNotice;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -30,6 +31,7 @@ use RuntimeException;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's two read models, two repositories, mail and clock
  */
 #[CoversClass(NotifySecondStepNotices::class)]
+#[CoversClass(OwedSecondStepNotice::class)]
 final class NotifySecondStepNoticesTest extends TestCase
 {
     private const string NOW = '2041-03-07T10:15:20+00:00';
@@ -95,10 +97,103 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->assertSame(0, $factor->clearedFailuresPendingNotice());
     }
 
+    /**
+     * Refusals cleared again while the notice is in flight were never reported by it: the stamp discharges the number
+     * the notice counted, and the rest stays owed for the next tick.
+     */
+    #[Test]
+    public function refusalsClearedWhileTheNoticeIsInFlightStayOwed(): void
+    {
+        $factor = TotpFactorMother::enabledFor();
+        $this->clearRefusals($factor, 59_000_010);
+
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->onSend = function () use ($factor): void {
+            $this->clearRefusals($factor, 59_000_020);
+        };
+
+        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
+
+        $this->assertSame(['cleared ' . UserMother::DEFAULT_EMAIL], $emails->sent);
+        $this->assertSame(
+            TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD,
+            $factor->clearedFailuresPendingNotice(),
+            'the refusals cleared during the send were discharged by a notice that never reported them',
+        );
+    }
+
+    #[Test]
+    public function anIdentityGoneSinceItWasListedIsToldNothing(): void
+    {
+        $emails = new RecordingSecondStepNoticeEmailSender();
+
+        $this->sweep(null, $this->lockedFactor(), $emails)->notifyOwners();
+
+        $this->assertSame([], $emails->sent);
+    }
+
+    #[Test]
+    public function aFactorThatOwesNothingIsToldNothing(): void
+    {
+        $emails = new RecordingSecondStepNoticeEmailSender();
+
+        $this->sweep(UserMother::create(), TotpFactorMother::enabledFor(), $emails)->notifyOwners();
+
+        $this->assertSame([], $emails->sent);
+    }
+
+    /**
+     * A factor deleted while its notice was in flight — a disable, a reset, an erasure — stamps nothing: there is no
+     * row left to stamp, and none is recreated.
+     */
+    #[Test]
+    public function aFactorDeletedWhileItsNoticeIsInFlightStampsNothing(): void
+    {
+        $factor = $this->lockedFactor();
+        $factors = new InMemoryTotpFactorRepository($factor);
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->onSend = static function () use ($factors, $factor): void {
+            $factors->remove($factor);
+        };
+
+        $this->sweep(UserMother::create(), $factor, $emails, $factors)->notifyOwners();
+
+        $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL], $emails->sent);
+        $this->assertSame([], $factors->saved, 'a deleted factor was written back');
+    }
+
+    #[Test]
+    public function anIdentityErasedWhileItsNoticeIsInFlightStampsNothing(): void
+    {
+        $factor = $this->lockedFactor();
+        $factors = new InMemoryTotpFactorRepository($factor);
+        $users = new InMemoryUserRepository(UserMother::create());
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->onSend = static function () use ($users): void {
+            $users->goneUnderLock = true;
+        };
+
+        $this->sweep(UserMother::create(), $factor, $emails, $factors, $users)->notifyOwners();
+
+        $this->assertSame([], $factors->saved);
+        $this->assertTrue($factor->awaitsLockNotice());
+    }
+
+    private function clearRefusals(TotpFactor $factor, int $acceptedStep): void
+    {
+        for ($refusal = 0; $refusal < TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD; ++$refusal) {
+            $factor->recordRefusedCode($this->now());
+        }
+
+        $factor->acceptCode($acceptedStep, $this->now());
+    }
+
     private function sweep(
-        User $owner,
+        ?User $owner,
         TotpFactor $factor,
         RecordingSecondStepNoticeEmailSender $emails,
+        ?InMemoryTotpFactorRepository $factors = null,
+        ?InMemoryUserRepository $users = null,
     ): NotifySecondStepNotices {
         $directory = new FixedSecondStepNoticeDirectory(
             [UserMother::DEFAULT_ID],
@@ -107,8 +202,8 @@ final class NotifySecondStepNoticesTest extends TestCase
 
         return new NotifySecondStepNotices(
             $directory,
-            new InMemoryUserRepository($owner),
-            new InMemoryTotpFactorRepository($factor),
+            $users ?? new InMemoryUserRepository($owner),
+            $factors ?? new InMemoryTotpFactorRepository($factor),
             $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),

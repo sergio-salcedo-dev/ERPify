@@ -204,7 +204,8 @@ final class TotpFactor extends AggregateRoot
     /**
      * Records the code its owner presented at the second step as accepted at `$acceptedStep`, which becomes the step
      * no later code may repeat, and zeroes the consecutive refusals. When those reached
-     * {@see CLEARED_FAILURES_NOTICE_THRESHOLD}, their number is kept for the owner's notice.
+     * {@see CLEARED_FAILURES_NOTICE_THRESHOLD}, their number is ADDED to what the owner's notice still owes, so a
+     * second clearing before the notice leaves is told too rather than replacing the first.
      *
      * @throws SecondFactorNotEnrolled when the factor is not enabled
      * @throws LogicException          when the second step is locked: no code clears it, so the caller must refuse
@@ -218,7 +219,7 @@ final class TotpFactor extends AggregateRoot
         }
 
         if ($this->failedCodeAttempts >= self::CLEARED_FAILURES_NOTICE_THRESHOLD) {
-            $this->clearedFailuresPendingNotice = $this->failedCodeAttempts;
+            $this->clearedFailuresPendingNotice += $this->failedCodeAttempts;
         }
 
         $this->lastAcceptedStep = $acceptedStep;
@@ -263,24 +264,43 @@ final class TotpFactor extends AggregateRoot
         return $this->isSecondStepLocked() && !$this->secondStepLockNotifiedAt instanceof DateTimeImmutable;
     }
 
-    public function markLockNoticeSent(DateTimeImmutable $at): void
+    /**
+     * Stamps the notice of the lock that was in force when the notice was decided, `$noticedLock`; a lock lifted and
+     * tripped again since is a different lock and keeps owing its own notice.
+     */
+    public function markLockNoticeSent(DateTimeImmutable $noticedLock, DateTimeImmutable $at): void
     {
+        $lockedAt = $this->secondStepLockedAt;
+
+        if (!$lockedAt instanceof DateTimeImmutable || $lockedAt->format('U.u') !== $noticedLock->format('U.u')) {
+            return;
+        }
+
         $this->secondStepLockNotifiedAt = $at;
         $this->updatedAt = $at;
     }
 
     /**
-     * How many consecutive refusals the last accepted code cleared, when they are owed a notice; zero otherwise.
+     * How many cleared refusals are still owed a notice: the sum over every accepted code since the last notice that
+     * cleared {@see CLEARED_FAILURES_NOTICE_THRESHOLD} or more; zero otherwise.
      */
     public function clearedFailuresPendingNotice(): int
     {
         return $this->clearedFailuresPendingNotice;
     }
 
-    public function markClearedFailuresNoticeSent(DateTimeImmutable $at): void
+    /**
+     * Discharges the `$told` cleared refusals a notice reported; any cleared since it was decided stay owed.
+     */
+    public function markClearedFailuresNoticeSent(int $told, DateTimeImmutable $at): void
     {
-        $this->clearedFailuresPendingNotice = 0;
+        $this->clearedFailuresPendingNotice = \max(0, $this->clearedFailuresPendingNotice - $told);
         $this->updatedAt = $at;
+    }
+
+    public function secondStepLockedAt(): ?DateTimeImmutable
+    {
+        return $this->secondStepLockedAt;
     }
 
     public function failedCodeAttempts(): int
