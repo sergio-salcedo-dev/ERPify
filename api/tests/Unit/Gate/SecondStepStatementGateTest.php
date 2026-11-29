@@ -114,13 +114,7 @@ final class SecondStepStatementGateTest extends TestCase
                 || !\in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true),
         ));
 
-        foreach (\array_keys($tokens) as $index) {
-            if ($this->callsAt($tokens, $index, $method)) {
-                return true;
-            }
-        }
-
-        return false;
+        return \array_any(\array_keys($tokens), fn (int $index): bool => $this->callsAt($tokens, $index, $method));
     }
 
     /**
@@ -130,7 +124,7 @@ final class SecondStepStatementGateTest extends TestCase
      */
     private function callsAt(array $tokens, int $index, string $method): bool
     {
-        $class = $tokens[$index];
+        $class = $tokens[$index] ?? null;
         $colons = $tokens[$index + 1] ?? null;
         $name = $tokens[$index + 2] ?? null;
 
