@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
-    "@hookform/resolvers": "^7.0.6",
+    "@hookform/resolvers": "^7.0.8",
     "@sentry/nextjs": "^11.13.0",
     "autoprefixer": "^10.6.1",
     "class-variance-authority": "^0.7.1",
