@@ -1,6 +1,6 @@
 # ADR — Optional two-step verification: where the second step sits, how it meets recovery, and how its secret is sealed and shredded
 
-> **Status:** accepted (D1–D4 implemented by mfa-1; D5–D6 decided, built by later stories) · **Date:** 2026-11-28 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session.
+> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2; D6 decided, built by later stories) · **Date:** 2026-11-28, D5 amended 2026-11-29 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
 
 ## Context
 
@@ -12,7 +12,7 @@ because the email-keyed lockout fires on wrong passwords before any second facto
 
 Two facts of the tree shape the design. There is no partially-authenticated state: `IS_AUTHENTICATED_FULLY` is
 the only level, and a session is minted in `LoginSuccessEvent` (`SessionMintingSuccessListener`, priority -128)
-or through `ReauthenticateDevice` on four other paths. And crypto-shredding leaves an eternal `dek_keystore`
+or through `ReauthenticateDevice` on five other paths. And crypto-shredding leaves an eternal `dek_keystore`
 tombstone that `DbalSubjectErasureReconciler` anti-joins, with no date bound, against a `GDPR_SUBJECT_ERASED`
 row whose `metadata.encryption_scope_id` names the same scope — `metadata` being the one `audit_log` column no
 erasure rewrites.
@@ -60,7 +60,8 @@ in ten minutes, counted on the factor row under its lock and committed although 
 transaction returns and the refusal is thrown after the commit), at most 1.5×10⁻⁵ per enrolment.
 `SecondFactorCodeThrottle` (`second_factor_code_per_identity`, 10 per 15 minutes, literals) runs in front of it and
 is only an **attenuator**: `lock_factory: null` lets a burst overrun it and the filesystem pool resets on deploy.
-Every later route that verifies a code needs a persisted counter of its own (D5), never this bucket alone.
+Every route that verifies a code against an ENABLED factor spends the one persisted counter of D5, never this bucket
+alone and never a counter of its own (mfa-3's disable included, owner 2026-11-29).
 **Reopen** the confirmation's classification if it ever returns recovery codes (it becomes `credential-affecting`,
 or `code-proof` once that class exists), or if any route lets a session start or restart an enrolment without the
 password. **Owner, 2026-11-28:** the route that disables the factor with a code is classified by a new `code-proof`
@@ -91,21 +92,47 @@ make the reconciler exclude non-erasure `TotpFactor:` tombstones — one of the 
 dump taken before the erasure restores the factor with the identity row; the identity erasure has no ledger replay
 (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
-**D5 — The second step sits after a correct password and before any session is minted, on every minting path.**
-Login, reset-password completion, invitation accept, change-password and recovery redeem all ask for it when the
-identity has an enabled factor; an identity without one sees no change. The gate runs above priority -64 on
-`LoginSuccessEvent` (so the lockout is not cleared and no `iam_session` row is written first) and inside
-`ReauthenticateDevice`; a withheld mint clears the firewall token (`setToken(null)` plus `invalidate()`), because
-the token is serialised into the native session even after `invalidate()`. The pending state is short-lived,
-single-use, attempt-capped and held outside the firewall token. Every failure collapses into the uniform 401 and
-pays `PreIdentityTimingFloor`, proven by a structural test, never a wall-clock assertion. **Owed (owner,
-2026-11-28):** a persisted per-factor consecutive-failure counter for the ENABLED factor — on the factor row,
-counted under its lock, committed even when the request fails, reset only by an accepted code (TOTP or recovery),
-never by a correct password, a deploy or time, and never touching `failed_attempts`/`locked_until` — bounding a
-sustained 30-day attack to ≤10⁻³ (an escalating lockout doubling from 15 minutes per tranche of 10 attempts, or a
-hard lock after about 10 consecutive failures until a recovery code or an administrator reset). Whether its lock
-notifies the owner, and whether mfa-3's disable route spends it, are decided at mfa-2's spec checkpoint. Built by
-mfa-2, which amends this decision with what it measures.
+**D5 — The second step sits after the credential it follows and before anything is minted or spent, on every
+path; the code travels in the same request, so nothing is pending (owner, 2026-11-29, after the architect).** One
+verifier (`VerifySecondStep`) decides it everywhere, with the identity's row held and then the factor's: no enabled
+factor answers "not required"; no code evaluates nothing; a code spends `second_factor_code_per_identity`, is matched
+— also against a locked factor, whose match is discarded — and is accepted (it becomes the last accepted step and
+zeroes the count) or refused (counted, one `SECOND_FACTOR_CODE_REFUSED` row, the tenth adding `SECOND_FACTOR_LOCKED`),
+the refusal a `CommittedRefusal` whose count commits before it propagates. Every refusal kind does the same work.
+*Pre-session flows.* `POST /login` with a correct password and no `code` answers 401 `second-factor-required`; with a
+code, a refusal answers the firewall's own uniform 401 (`unauthenticated`, `Invalid credentials.`, a domain
+exception rather than a Symfony authentication exception, so the RFC 9457 body survives). Reset completion and
+recovery redemption take `code?` in their body and prove it after the link or secret and its status wall, before
+the KDF, the consumption and any session: without a valid code the link and the secret stay live and the password
+unchanged; a code accepted on a flow later refused stays spent. *The gate.* `SecondStepLoginGate` on
+`LoginSuccessEvent` at priority 64 — above the framework's throttle reset, session migration and rehash (all 0) and
+the application's lockout clear (-64), rotation (-96) and mint (-128) — decides by how the login was authenticated,
+never by the body: a passport carrying a `SecondStep` statement naming the identity passes; a JSON-authenticator
+passport with password credentials evaluates the body's code; anything else fails closed (`Security::login()` borrows
+the firewall's only authenticator, so the passport is what tells them apart). A withheld login clears token storage
+and invalidates the session. `ReauthenticateDevice`, the one programmatic login, takes the statement from its caller
+and refuses one about another identity or a "not required" one for an identity whose factor is enabled (contained at
+`critical` by its best-effort wrapper). Invitation accept states "not required" (an `INVITED` identity cannot hold a
+factor); the enrolment confirmation states "accepted", its confirming code accepted in the transaction that enabled
+the factor. *Every password re-proof.* When the acting identity holds an enabled factor, every route that re-proves
+a password requires the code after it, decided once in `ProveCurrentPassword` (own-credential routes) and, through
+it, `ProveActorPassword` (authority routes); a missing or refused code answers 403 `invalid-second-factor-code`.
+*Timing.* The code step holds no hasher: every sign-in outcome costs exactly the one password verification the
+firewall makes, pinned by walking the gate's constructor graph (`SecondStepKeyDerivationTest`), never by a clock.
+*The wall.* A hard lock at 10 consecutive refusals on the factor row (`failed_code_attempts`,
+`second_step_locked_at`), reset only by an accepted code, never by a correct password, a reset, a redemption, an
+unlock, a deploy or time, never touching `failed_attempts`/`locked_until`; a locked factor refuses every TOTP code
+until a recovery code (mfa-3) or an administrator reset (mfa-4). Per guess p ≤ 3×10⁻⁶; over 30 days
+P ≤ (9k + 10)·3×10⁻⁶, under 10⁻³ while k, the owner's accepted second steps, stays ≤ 35. *Notices (owner,
+2026-11-29),* from the identity maintenance tick, never the request: the owner once per lock
+(`second_step_lock_notified_at`), every other active administrator too when the locked identity holds `ADMIN`, and
+the owner when an accepted code cleared 3 or more refusals (`cleared_failures_pending_notice`), the trace an
+attacker staying under the lock leaves. *Discarded:* a stored pending login (a challenge row needs a new aggregate,
+a person reference and a prune, a challenge in the native session a new anonymous route, and neither can continue a
+redemption, whose consumption re-verifies the secret under lock); an escalating lock (each owner success resets the
+level, so ordinary use misses the bound); auto-expiry (time is what the attacker has); unlocking through
+`backoffice_user_unlock` (an `ordinary` route a stolen session could drive); a counter per route (multiplies the
+guess budget by the number of routes).
 
 **D6 — Recovery never bypasses an enabled factor; losing the device is recovered by codes, by another
 administrator or by the console.** The recovery secret and the reset link may reach the second step, never past
@@ -119,7 +146,9 @@ command covers the last-administrator case (mfa-4).
 
 ## Consequences
 
-Until mfa-2 ships, an enabled factor is asked for nowhere, no persisted wall bounds guessing an enabled factor's
-code, and no route disables or resets one; a factor enabled before mfa-3 holds no recovery codes until mfa-3's
-generation route serves it. All four are open in `PRODUCTION_SECURITY_CHECKLIST.md` §7, and the PWA panel waits for
-mfa-2 and mfa-3. Every story of the epic amends this record rather than opening another.
+Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock. Until mfa-3
+and mfa-4 merge nothing unlocks a locked factor, no route disables or resets one, and a factor enabled before mfa-3
+holds no recovery codes, so ten requests by whoever holds the password, a live reset link or the recovery secret end
+the account's second step: no deployment serving the enrolment routes, API or PWA, ships before both
+(`PRODUCTION_SECURITY_CHECKLIST.md` §7). The PWA's second step and panel wait for mfa-6. Every story of the epic
+amends this record rather than opening another.

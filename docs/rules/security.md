@@ -59,8 +59,18 @@ session gate. The `/api` boundary has one definition, `ApiRequestMatcher::PATH_P
   an account exists or what state it is in. The port is reached at login from `UserProvider`, `UserChecker`,
   `LockedIdentityLoginRefusalListener` and `OverlongPasswordTimingListener`, and at forgot from
   `RequestPasswordReset` and its controller. New identity-keyed branches
-  (future magic-link, MFA, …) must pay the same floor. The proof is always a STRUCTURAL test (the work is
+  (a future magic link, …) must pay the same floor. The proof is always a STRUCTURAL test (the work is
   invoked on every branch) — wall-clock timing assertions are banned as flaky.
+- **The second step is not an identity-keyed branch, and it pays no KDF at all.** It is reached only after the
+  credential it follows verified (the firewall's one password verification, a live link, a live secret), so it
+  has no existence oracle to flatten: every sign-in outcome costs exactly that one verification, and its
+  refusals are equalised by doing the same work (spend, open, match, count, one audit row), the locked factor
+  included. Pinned by walking the gate's constructor graph for a hasher or a floor
+  (`SecondStepKeyDerivationTest`), never by a clock.
+- **A counter that bounds guessing commits through its refusal.** A wrong code counted on a row and then refused by
+  a throw would roll the count back with the request, so the refusal implements
+  `Shared/Persistence/Domain/CommittedRefusal`: the transaction boundary commits the unit as it stands and rethrows
+  after the commit. Throw one only where nothing written earlier in the unit must be undone by the refusal.
 - **Equal cost is only as true as the work each branch reaches, so check what the known branch SKIPS.** A known
   address pays one verification of its stored hash, and a verification can refuse without hashing: Symfony's
   hasher returns false for a password over `PasswordHasherInterface::MAX_PASSWORD_LENGTH` bytes at once, which
@@ -82,8 +92,7 @@ session gate. The `/api` boundary has one definition, `ApiRequestMatcher::PATH_P
   accounts/selectors exist and are under attack. **The test is who is asking, not how the budget is keyed:**
   a per-target budget may answer 429 once the caller has already proved it holds the target, which is why
   `password_change_per_identity` refuses out loud on every route that spends it
-  (`POST /me/password`, `POST /me/recovery-secret`, `POST /me/recovery-secret/revoke`, `POST /me/second-factor/totp`, the three administrative-authority routes and the three erasures — ten in all, classified in `api/.credential-proof-policy`), and `second_factor_code_per_identity` likewise on the code-confirming route, and nothing on this
-  surface does. `invitation_resend_per_invitee` refuses out loud for the same reason: only an administrator
+  (`POST /me/password`, `POST /me/recovery-secret`, `POST /me/recovery-secret/revoke`, `POST /me/second-factor/totp`, the three administrative-authority routes and the three erasures — ten in all, classified in `api/.credential-proof-policy`), and `second_factor_code_per_identity` likewise wherever a code is evaluated — the code-confirming route, every password re-proof, and on this surface too, because a code is evaluated here only behind a correct password, a live link or a live secret, so its 429 answers only a holder of the credential. `invitation_resend_per_invitee` refuses out loud for the same reason: only an administrator
   who can already list the invitee reaches it.
 - **Token hygiene:** a single-use token travels ONLY in the emailed link and the request body — never in a
   log — Caddy's access log carries no query string at all (it strips everything from the `?`, so a token

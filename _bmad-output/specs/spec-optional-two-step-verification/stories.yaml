@@ -17,8 +17,9 @@
 - id: "mfa-2"
   title: Second step on every session-minting path
   description: >-
-    CAP-2: pending-login state, the code step, and the gate over login, reset-password, invitation accept,
-    change-password and recovery redeem, with uniform failures and structural indistinguishability tests.
+    CAP-2: the code carried in the same request as its credential (no pending state), the code step, and the gate
+    over login, reset-password, invitation accept, change-password and recovery redeem, plus the code on every
+    password re-proof, with uniform failures and structural indistinguishability tests.
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-
@@ -41,7 +42,9 @@
     per-identity second-factor code budget and verify the code before invoking the use case, as a mechanism a
     WebAuthn assertion also fits, never a pinned exception, and move the enrolment's confirmation into that class.
     Accepting a recovery code at the second step mails the identity's owner post-commit, outside the login
-    request's timing, with nothing exercisable in it. Add a recovery-code generation and regeneration route behind a
+    request's timing, with nothing exercisable in it; it also zeroes the per-factor refusal count and lifts the
+    second-step lock mfa-2 builds (the one in-product unlock besides mfa-4's reset). The disable route spends that
+    same per-factor counter and re-proves the password BEFORE the code (owner, Dc, 2026-11-29). Add a recovery-code generation and regeneration route behind a
     password re-proof that also serves factors enabled before this story (owner, 2026-11-28). Disabling deletes the
     factor row and destroys its key in the same transaction, and either writes evidence the subject-erasure
     reconciler accepts or makes the reconciler exclude non-erasure TotpFactor: tombstones (decide which). Store
@@ -73,4 +76,10 @@
   invoke_dev_with: >-
     Add a second-step outcome to LoginOutcomeKind routed by problem.type; model the panel on ChangePasswordForm
     and the recovery-secret panel; register endpoints in API_ENDPOINTS; secret displays follow the PasswordInput
-    and CopyButton rules.
+    and CopyButton rules. Wire contract mfa-2 shipped: login, reset completion and recovery redeem answer 401
+    second-factor-required to a correct credential without a code, and the client repeats the SAME request with
+    `code` (the typed password kept in component memory only, never storage); a refused code is the login's
+    uniform 401. Every form that re-proves a password (change password, recovery-secret mint and revoke,
+    enrolment, the administrative writes and erasures) sends `code` beside `currentPassword` when the user holds
+    an enabled factor and shows 403 invalid-second-factor-code persistently; /me must state whether a factor is
+    enabled so those forms know to ask.

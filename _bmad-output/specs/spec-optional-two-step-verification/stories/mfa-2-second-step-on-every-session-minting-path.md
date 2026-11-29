@@ -2,7 +2,7 @@
 title: 'mfa-2: Second step on every session-minting path'
 type: 'feature'
 created: '2026-11-29'
-status: 'draft'
+status: 'in-review'
 baseline_commit: 'fbcaf7f'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -14,14 +14,15 @@ context:
   - '{project-root}/docs/adr/administrative-recovery-channel.md'
 ---
 
-> **Spec checkpoint — awaiting the owner.** `stories.yaml` sets `spec_checkpoint: true` for this story. The status
-> is `draft`, not a new `checkpoint` value: `bmad-build-auto` recognises only `draft | ready-for-dev | in-progress |
-> in-review | done | blocked` (`spec-template.md`) and halts on anything else, while `ready-for-dev` would send a
-> dispatch straight to implementation with the decisions below still open. A dispatch of a `draft` re-enters planning
-> with this intent contract preserved, and planning halts on an unresolved decision rather than picking one. Once the
-> owner answers § *Open decisions*, the answers fold into the intent contract, the memlog records them and the status
-> becomes `ready-for-dev`. Nothing in this file is implemented yet; the I/O matrix assumes the recommended option of
-> every open decision and marks the rows that depend on one.
+> **Spec checkpoint passed — the owner decided on 2026-11-29, after consulting the architect** (memlog): D0 = C
+> (stateless, the code rides with its credential), Da = hard lock at 10, Db = yes (plus the administrators' alert
+> for an `ADMIN`), Db' = yes, Dc = yes (recorded for mfa-3), Dd = yes; plus a general rule — every route that re-proves
+> a password also requires the acting identity's code — and eight architect corrections that supersede this file
+> where they differ: no KDF in any outcome of the code step (it pays no `PreIdentityTimingFloor`; the invariant is one
+> password verification per sign-in, pinned structurally), one gate deciding by authenticator and passport at priority
+> 64 (above 0, not -32), a domain exception rather than an authentication exception from `LoginSuccessEvent`, the
+> lock's DoS holders in §7, the `ReauthenticateDevice` backstop, redeem ordering, and the confirmation's proof from
+> its own transaction. Implemented on the branch; the record is ADR D5.
 
 <intent-contract>
 
@@ -331,6 +332,11 @@ Structural tests count calls on doubles; none reads a clock to judge latency.
 ## Spec Change Log
 
 - 2026-11-29: spec checkpoint drafted; five decisions put to the owner (D0, Da, Db/Db', Dc, Dd).
+- 2026-11-29: the owner decided D0 = C, Da = hard lock, Db/Db' = yes, Dc = yes, Dd = yes and the general rule on every
+  password re-proof; the architect's eight corrections adopted (memlog). Implemented: `VerifySecondStep`,
+  `ProveSecondStepAtSignIn`, `SecondStepLoginGate` (priority 64), `SecondStep` statements through
+  `ReauthenticateDevice` with its backstop, the code on reset, redeem and every password re-proof, the hard lock and
+  its notices on the `identity_maintenance` tick, `CommittedRefusal` in `Shared/Persistence`. Status `in-review`.
 
 ## Review Triage Log
 

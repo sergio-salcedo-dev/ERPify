@@ -4,10 +4,10 @@ Load-bearing facts the stories lean on; paths are under `api/` unless noted.
 
 ## Session-minting seams (CAP-2)
 
-- `json_login` on `identity_login` (`POST /api/v1/backoffice/login`) has **no success handler**; the session is minted in `LoginSuccessEvent` by `SessionMintingSuccessListener` (priority -128), after `ClearLockoutOnLoginSuccess` (-64) and `RotateSessionIdOnLogin` (-96). A gate that withholds the mint must sit above these so the lockout is not cleared and no `iam_session` row is written first.
-- Four other paths mint through `ReauthenticateDevice` → `Security::login(…, 'main')`: reset-password completion, invitation accept, `ChangeMyPassword`, and `RedeemRecoverySecret` (which establishes the session before its own transaction and compensates only on refusal). `LockedIdentityLoginRefusalListener` never runs on those paths.
+- `json_login` on `identity_login` (`POST /api/v1/backoffice/login`) has **no success handler**; the session is minted in `LoginSuccessEvent` by `SessionMintingSuccessListener` (priority -128), after `ClearLockoutOnLoginSuccess` (-64) and `RotateSessionIdOnLogin` (-96), and the framework's own listeners (throttle reset, session migration, rehash) run at 0. The second-step gate (`SecondStepLoginGate`, mfa-2) sits at 64, above all of them.
+- Five other paths mint through `ReauthenticateDevice` → `Security::login(…, 'main')`: reset-password completion, invitation accept, `ChangeMyPassword`, `RedeemRecoverySecret` (which establishes the session before its own transaction and compensates only on refusal) and the enrolment confirmation (`ConfirmTotpFactorController`, mfa-1). `LockedIdentityLoginRefusalListener` never runs on those paths. `Security::login()` borrows the firewall's only authenticator (the JSON one), so only the passport tells a programmatic login from a password sign-in.
 - `SessionAdmissionGate` (kernel.request priority 7, `^/api`) reads the registry row only; it never looks at identity status, so the second-step state must be decided before the mint, not at admission.
-- There is no existing challenge or pending-login concept; the second step needs its own short-lived, single-use, attempt-capped pending state held outside the firewall token.
+- There is no challenge or pending-login concept, and none is added (owner, D0 = C, 2026-11-29): the code travels in the same request as the credential it follows, single use comes from `last_accepted_step` and the attempt cap from the factor's persisted refusal count.
 
 ## Credential proof (CAP-1, CAP-4, CAP-5)
 

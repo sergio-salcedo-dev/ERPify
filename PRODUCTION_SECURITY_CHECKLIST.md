@@ -3166,16 +3166,34 @@ mitigated state. Accepting one means recording who accepted it and against which
       which value collided. **Open — owner: the operator-experience decision; revisit the first time a failing
       row is seen carrying a name or an IBAN in a log.**
 
-- [ ] **Two-step verification can be enabled but is not yet asked for at sign-in.** `POST /api/v1/me/second-factor/totp`
-      and `…/confirm` (mfa-1) enrol and enable an optional TOTP factor, sealed under its own random scope and erased
-      with the identity, but no session-minting path consults it yet: login, reset-password completion, invitation
-      accept, change-password and recovery redeem still mint a session on the password alone. Until the second step
-      ships, an enabled factor protects nothing, and nothing in the product tells its owner so. Nothing disables or
-      resets a factor either (mfa-3, mfa-4), so an owner who loses the device keeps a factor that is not yet
-      enforced and cannot remove it, and holds no recovery codes: a factor enabled now gets them through the
-      recovery-code generation route mfa-3 adds behind a password re-proof, which also serves factors enabled before
-      it (owner, 2026-11-28). **Open — owner: story mfa-2 (the second step on every minting path), which closes it;
-      the PWA panel (mfa-6) must not offer enrolment before mfa-2 and mfa-3 are merged.**
+- [x] **Two-step verification is asked for on every path that mints a session or re-proves a password — closed
+      by mfa-2 (2026-11-29).** Sign-in, reset-password completion and recovery redemption take the code in the same
+      request as their credential (no pending state), invitation accept states that an `INVITED` identity holds no
+      factor, the enrolment confirmation takes its proof from the confirming code, and every route that re-proves a
+      password requires the acting identity's code after it. One login-success gate fails closed on a programmatic
+      login without a statement, and `ReauthenticateDevice` refuses a "not required" statement for an identity whose
+      factor is enabled. ADR `two-step-verification.md` D5.
+- [ ] **No deployment that serves the enrolment routes, API or PWA, before mfa-3 and mfa-4 are merged.** A locked
+      second step is unlocked by nothing in the product until mfa-3 (a recovery code, which also clears the lock)
+      and mfa-4 (an administrator or console reset) ship, no route disables or resets a factor, and a factor enabled
+      now holds no recovery codes until mfa-3's generation route serves it. So an owner who loses the device, or
+      whose second step is locked, is locked out of every password re-proof and every sign-in for good. Safe on
+      `main` only because ERPify has no deployment. **Open — owner: stories mfa-3 and mfa-4; pulling mfa-4's
+      console reset forward is the fallback if a deployment date appears first.**
+- [ ] **Whoever holds the password, a live reset link or the recovery secret can lock the owner's second step at
+      will.** The hard lock trips at 10 consecutive refused codes, and a code is evaluated only behind one of those
+      credentials; the owner's own correct code is then refused until a recovery code or a reset. The owner is told
+      from the identity maintenance tick, once per lock, and every other active administrator too when the identity
+      holds `ADMIN`; the lock itself is the wall that bounds guessing, so the denial is the price of the bound, not a
+      defect of it. **Accepted risk — owner, 2026-11-29 (Da, hard lock), against no customer; reopen if a
+      deployment shows locks tripped by anyone but the owner, or when mfa-3/mfa-4 change what unlocks it.**
+- [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
+      zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
+      second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
+      month per device). An owner who signs in far more often widens the attacker's budget. The detective cover is
+      the notice an accepted code owes when it clears 3 or more refusals, sent from the same tick, which exposes an
+      attacker who stays under the lock. **Open — owner: revisit k if session lifetimes shorten or a deployment
+      measures more frequent second steps.**
 - [ ] **A second-factor secret is crypto-shredded by its erasure, not by an older backup.** The identity erasure
       deletes the factor row and tombstones its `TotpFactor:<scope>` key in one transaction, and the
       `GDPR_SUBJECT_ERASED` entry carries that scope so the subject-erasure reconciler has the tombstone answered. A
@@ -3194,12 +3212,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       at most 1.5×10⁻⁵ per enrolment. The worst outcome is an owner who abandoned an enrolment finding it enabled and
       needing an administrator reset. **Reopen** if the confirmation ever returns recovery codes, or if any route lets
       a session start or restart an enrolment without the password. ADR `two-step-verification.md` D3.
-- [ ] **No persisted wall bounds guessing an enabled factor's code yet.** The only budget a later code route would
-      spend is `second_factor_code_per_identity`, which a burst overruns and a deploy resets; nominally 960 guesses a
-      day (≈0.29 %/day, ≈8 %/month against six digits ±1 step). **Open — owner: story mfa-2**, which must add a
-      persisted per-factor consecutive-failure counter (row lock, reset only by an accepted code, never feeding the
-      email-keyed lockout) bounding a sustained 30-day attack to ≤10⁻³ before the login's second step spends the
-      bucket; mfa-3's disable route spends it too.
+- [x] **A persisted wall bounds guessing an enabled factor's code — closed by mfa-2 (2026-11-29).** Consecutive
+      refused codes are counted on the factor row under the identity's and then the factor's row lock and committed
+      although each refused request fails; the tenth locks the second step, and only an accepted code zeroes the
+      count, never a correct password, a reset, a redemption, an administrator unlock, a deploy or time. It never
+      touches `failed_attempts`/`locked_until`. `second_factor_code_per_identity` stays in front as an attenuator.
+      mfa-3's disable route spends the same counter (owner, 2026-11-29). ADR `two-step-verification.md` D5.
 
 ## 8. Deploy & verify
 
