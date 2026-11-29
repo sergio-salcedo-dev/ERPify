@@ -2,7 +2,7 @@
 title: 'mfa-2: Second step on every session-minting path'
 type: 'feature'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'fbcaf7f'
 route: 'dispatch'
 review_loop_iteration: 0
