@@ -29,10 +29,8 @@ const STATUS_MESSAGE: ReadonlyMap<number, string> = new Map([
 
 function throttledMessage(problem: ProblemDetails): string {
   const seconds = retryAfterSecondsOf(problem);
-  const wait =
-    seconds === null
-      ? "Wait a few minutes"
-      : `Wait ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+  const unit = seconds === 1 ? "second" : "seconds";
+  const wait = seconds === null ? "Wait a few minutes" : `Wait ${seconds} ${unit}`;
   return `Too many password attempts. The limit is shared with every other check of your password. ${wait} before trying again.`;
 }
 
