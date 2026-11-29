@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
@@ -17,6 +18,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The sign-in of an identity with an enabled second factor, through the real firewall, gate and database: a correct
@@ -32,6 +34,7 @@ use Symfony\Component\HttpFoundation\Response;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the firewall, the factor row, the session registry and the trail
  */
 #[CoversClass(SecondStepLoginGate::class)]
+#[CoversClass(SecondFactorCodeThrottle::class)]
 final class LoginSecondStepFunctionalTest extends WebTestCase
 {
     use ComparesOpaqueRefusals;
@@ -42,6 +45,9 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
     private const string LOGIN_PATH = '/api/v1/backoffice/login';
 
     private const string PASSWORD = 'the-password-of-a-two-step-member';
+
+    /** Both code buckets hold ten per window (`rate_limiter.yaml`). */
+    private const int CODE_BUDGET = 10;
 
     private KernelBrowser $client;
 
@@ -148,6 +154,87 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
         $this->assertSame(0, $this->activeSessions());
     }
 
+    /**
+     * The code of the step already accepted is its owner's code typed twice: refused like any refusal, recorded, and
+     * counted toward neither the lock nor the cleared-failures notice.
+     */
+    public function testTheCodeOfTheStepAlreadyAcceptedIsRefusedRecordedAndNotCounted(): void
+    {
+        $this->seatEnabledFactor($this->userId);
+        $code = $this->currentFactorCode();
+
+        $this->signIn(self::PASSWORD, $code);
+        $this->assertStatus(Response::HTTP_NO_CONTENT);
+
+        $this->signIn(self::PASSWORD, $code);
+
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+        $this->assertStringNotContainsString('second-factor-required', $this->content());
+        $this->assertSame(0, $this->failedCodeAttemptsOf($this->userId), 'a replay is not a guess');
+        $this->assertSame(1, $this->auditRowsOf($this->userId, 'SECOND_FACTOR_CODE_REPLAYED'));
+        $this->assertSame(0, $this->auditRowsOf($this->userId, 'SECOND_FACTOR_CODE_REFUSED'));
+        $this->assertSame(1, $this->activeSessions(), 'only the first sign-in holds a session');
+    }
+
+    /**
+     * Whether the second step is locked is not answered to a caller that presents no code: both ask for one alike.
+     */
+    public function testALockedAndAnUnlockedFactorAnswerAMissingCodeAlike(): void
+    {
+        $this->seatEnabledFactor($this->userId);
+
+        $this->signIn(self::PASSWORD);
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+        [$unlocked, $unlockedMembers] = $this->comparableRefusal($this->content(), 'an unlocked factor');
+
+        $this->service(Connection::class)->executeStatement(
+            'UPDATE identity_totp_factor SET failed_code_attempts = :count, second_step_locked_at = now() '
+            . 'WHERE user_id = CAST(:id AS uuid)',
+            ['count' => TotpFactor::MAX_FAILED_CODES, 'id' => $this->userId],
+        );
+
+        $this->signIn(self::PASSWORD);
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+        [$locked, $lockedMembers] = $this->comparableRefusal($this->content(), 'a locked factor');
+
+        $this->assertRefusalsAreIndistinguishable(
+            ['an unlocked factor' => $unlocked, 'a locked factor' => $locked],
+            [$unlockedMembers, $lockedMembers],
+        );
+        $this->assertSame(TotpFactor::MAX_FAILED_CODES, $this->failedCodeAttemptsOf($this->userId));
+    }
+
+    /**
+     * A spent code budget refuses before the code is evaluated, so the refusal count on the row does not move.
+     */
+    public function testASpentCodeBudgetAnswers429AndLeavesTheCountAlone(): void
+    {
+        $this->seatEnabledFactor($this->userId);
+        $this->drain('limiter.second_factor_code_per_identity');
+
+        $this->signIn(self::PASSWORD, $this->wrongFactorCode());
+
+        $this->assertStatus(Response::HTTP_TOO_MANY_REQUESTS);
+        $this->assertSame(0, $this->failedCodeAttemptsOf($this->userId));
+        $this->assertSame(0, $this->auditRowsOf($this->userId, 'SECOND_FACTOR_CODE_REFUSED'));
+        $this->assertSame(0, $this->activeSessions());
+    }
+
+    /**
+     * The enrolment's confirmation spends a budget of its own: a session that drained it cannot refuse the owner's
+     * next sign-in, carrying the right code.
+     */
+    public function testADrainedConfirmationBudgetLeavesTheSignInBudgetWhole(): void
+    {
+        $this->seatEnabledFactor($this->userId);
+        $this->drain('limiter.second_factor_confirm_per_identity');
+
+        $this->signIn(self::PASSWORD, $this->currentFactorCode());
+
+        $this->assertStatus(Response::HTTP_NO_CONTENT);
+        $this->assertSame(1, $this->activeSessions());
+    }
+
     public function testAnIdentityWithoutAFactorIgnoresACodeItWasNeverAskedFor(): void
     {
         $this->signIn(self::PASSWORD, '000000');
@@ -175,6 +262,20 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
             ],
             content: \json_encode($body, JSON_THROW_ON_ERROR),
         );
+    }
+
+    /**
+     * Spends this identity's whole bucket in the named limiter from the container, before the one request that meets
+     * it: in the test environment the bucket does not survive from one request to the next.
+     */
+    private function drain(string $limiter): void
+    {
+        $factory = self::getContainer()->get($limiter);
+        $this->assertInstanceOf(RateLimiterFactoryInterface::class, $factory);
+        $bucket = $factory->create($this->userId);
+
+        $this->assertTrue($bucket->consume(self::CODE_BUDGET)->isAccepted(), 'the whole window is spent');
+        $this->assertFalse($bucket->consume()->isAccepted());
     }
 
     private function content(): string

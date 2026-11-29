@@ -22,6 +22,7 @@ use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,6 +53,9 @@ final class SecondStepCredentialFlowsFunctionalTest extends WebTestCase
     private const string SESSION_PASSWORD = 'functional-password';
 
     private const string CSRF_TOKEN = 'a-32-char-stateless-csrf-nonce!!';
+
+    /** Stands in a data provider's body for the signed-in identity's own address, known only once it signs in. */
+    private const string SELF = '<self>';
 
     private KernelBrowser $client;
 
@@ -109,6 +113,50 @@ final class SecondStepCredentialFlowsFunctionalTest extends WebTestCase
 
         $this->assertStatus(Response::HTTP_NO_CONTENT);
         $this->assertNotSame($before, $this->storedHash());
+    }
+
+    public function testAResetLinkWithARefusedCodeSpendsNothingAndCountsTheRefusal(): void
+    {
+        $this->seedAnOrganizationMember($this->userId, $this->email, self::PASSWORD);
+        $this->seatEnabledFactor($this->userId);
+        $before = $this->storedHash();
+
+        $this->anonymousPost('/api/v1/backoffice/reset-password', [
+            'token' => $this->issueResetToken(),
+            'password' => 'a-replacement-for-the-two-step-password',
+            'code' => $this->wrongFactorCode(),
+        ]);
+
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+        $this->assertStringNotContainsString('second-factor-required', $this->content());
+        $this->assertSame($before, $this->storedHash(), 'the password is not changed behind a refused code');
+        $this->assertSame(1, $this->rowsOf('identity_password_reset_token'), 'and the link survives');
+        $this->assertSame(1, $this->failedCodeAttemptsOf($this->userId), 'the refusal is counted');
+    }
+
+    /**
+     * Only an accepted code resets the count. A reset link or a recovery secret presented without a code reaches the
+     * second step and stops there, leaving the count where it was.
+     */
+    public function testAResetOrARedemptionWithoutACodeLeavesTheCountWhereItWas(): void
+    {
+        $this->seedAnOrganizationMember($this->userId, $this->email, self::PASSWORD);
+        $this->seatEnabledFactor($this->userId);
+        $this->service(Connection::class)->executeStatement(
+            'UPDATE identity_totp_factor SET failed_code_attempts = 4 WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $this->userId],
+        );
+
+        $this->anonymousPost('/api/v1/backoffice/reset-password', [
+            'token' => $this->issueResetToken(),
+            'password' => 'a-replacement-for-the-two-step-password',
+        ]);
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+
+        $this->anonymousPost('/api/v1/backoffice/recovery/redeem', ['secret' => $this->mintRecoverySecret()]);
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+
+        $this->assertSame(4, $this->failedCodeAttemptsOf($this->userId));
     }
 
     public function testARecoverySecretWithoutTheCodeEstablishesNothingAndWithItRedeems(): void
@@ -179,6 +227,93 @@ final class SecondStepCredentialFlowsFunctionalTest extends WebTestCase
         $this->assertStatus(Response::HTTP_FORBIDDEN);
         $this->assertStringContainsString('invalid-second-factor-code', $this->content());
         $this->assertSame(1, $this->failedCodeAttemptsOf($this->userId), "the actor's refusal is counted");
+    }
+
+    /**
+     * Every other route that re-proves a password accepts the right code after it: the proof passes — the code
+     * becomes the factor's last accepted step — and whatever the route answers next is the act's own answer, never
+     * `invalid-second-factor-code`. Targets that do not exist are enough, since the proof runs before any lookup.
+     *
+     * @param array<string, mixed> $body
+     */
+    #[DataProvider('provideEveryReProofAcceptsTheRightCodeCases')]
+    public function testEveryReProofAcceptsTheRightCode(string $method, string $path, array $body, string $role): void
+    {
+        $this->authenticateAs($this->client, $this->email, [$role]);
+        $this->userId = $this->identityIdOf($this->email);
+        $this->seatEnabledFactor($this->userId);
+        $body = [...$body, 'currentPassword' => self::SESSION_PASSWORD, 'code' => $this->currentFactorCode()];
+
+        $this->sessionRequest($method, $path, \array_map(
+            fn (mixed $value): mixed => self::SELF === $value ? $this->email : $value,
+            $body,
+        ));
+
+        $this->assertStringNotContainsString('invalid-second-factor-code', $this->content());
+        $this->assertSame($this->currentFactorStep(), $this->lastAcceptedStepOf($this->userId));
+        $this->assertSame(0, $this->failedCodeAttemptsOf($this->userId));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>, string}>
+     */
+    public static function provideEveryReProofAcceptsTheRightCodeCases(): iterable
+    {
+        $absent = '0190f500-0000-7000-8000-00000000c0de';
+
+        yield 'iam_me_mint_recovery_secret' => [
+            Request::METHOD_POST,
+            '/api/v1/me/recovery-secret',
+            [],
+            Role::VIEWER->value,
+        ];
+        yield 'iam_me_revoke_recovery_secret' => [
+            Request::METHOD_POST,
+            '/api/v1/me/recovery-secret/revoke',
+            [],
+            Role::VIEWER->value,
+        ];
+        yield 'backoffice_invitation_create (ADMIN)' => [
+            Request::METHOD_POST,
+            '/api/v1/backoffice/invitations',
+            ['email' => self::SELF, 'roles' => [Role::ADMIN->value]],
+            Role::ADMIN->value,
+        ];
+        yield 'backoffice_user_change_status' => [
+            Request::METHOD_PATCH,
+            '/api/v1/backoffice/users/' . $absent . '/status',
+            ['status' => 'SUSPENDED'],
+            Role::ADMIN->value,
+        ];
+        yield 'backoffice_user_erase' => [
+            Request::METHOD_POST,
+            '/api/v1/backoffice/users/' . $absent . '/erase',
+            [],
+            Role::ADMIN->value,
+        ];
+        yield 'documents_erase' => [
+            Request::METHOD_POST,
+            '/api/v1/documents/' . $absent . '/erase',
+            ['reason' => 'uploaded_in_error'],
+            Role::ADMIN->value,
+        ];
+        yield 'documents_series_erase' => [
+            Request::METHOD_POST,
+            '/api/v1/documents/series/' . $absent . '/erase',
+            ['reason' => 'uploaded_in_error'],
+            Role::ADMIN->value,
+        ];
+    }
+
+    private function lastAcceptedStepOf(string $userId): int
+    {
+        $step = $this->service(Connection::class)->fetchOne(
+            'SELECT last_accepted_step FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $userId],
+        );
+        $this->assertIsNumeric($step);
+
+        return (int) $step;
     }
 
     private function issueResetToken(): string
