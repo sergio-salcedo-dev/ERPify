@@ -66,6 +66,7 @@ final class ProveSecondStepAtSignInTest extends TestCase
     {
         $suspended = UserMother::create();
         $suspended->suspend();
+
         $budget = new RecordingSecondFactorCodeBudget();
         $prover = new ProveSecondStepAtSignIn(SecondStepDoubles::verifier(
             new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor()),

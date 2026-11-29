@@ -212,6 +212,7 @@ final class VerifySecondStepTest extends TestCase
     {
         $users = new InMemoryUserRepository(UserMother::create());
         $users->goneUnderLock = true;
+
         $factor = $this->enabledFactor();
 
         $this->assertSame(SecondStepVerdict::Unavailable, $this->verify($factor, '123456', $users));
@@ -232,6 +233,7 @@ final class VerifySecondStepTest extends TestCase
     {
         $suspended = UserMother::create();
         $suspended->suspend();
+
         $users = new InMemoryUserRepository($suspended);
 
         $this->assertSame(
@@ -252,6 +254,7 @@ final class VerifySecondStepTest extends TestCase
         $journal = new LockOrderJournal();
         $users = new InMemoryUserRepository(UserMother::create());
         $users->lockOrderJournal = $journal;
+
         $factors = new InMemoryTotpFactorRepository($this->enabledFactor());
         $factors->lockOrderJournal = $journal;
 

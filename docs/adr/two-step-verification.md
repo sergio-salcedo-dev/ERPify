@@ -98,8 +98,9 @@ dump taken before the erasure restores the factor with the identity row; the ide
 **D5 — The second step sits after the credential it follows and before anything is minted or spent, on every
 path; the code travels in the same request, so nothing is pending (owner, 2026-11-29, after the architect).** One
 verifier (`VerifySecondStep`) decides it everywhere, in a unit of work of its own that COMMITS before the business
-operation's (owner, 2026-11-29), with the identity's row locked and then the factor's: no identity under the lock (or,
-on a session-opening flow, one no longer `ACTIVE`) answers like a refusal; no enabled factor answers "not required";
+operation's (owner, 2026-11-29), with the identity's row locked and then the factor's: no identity under the lock
+answers like a refusal; no enabled factor answers "not required" (the flow's own status wall then answers); on a
+session-opening flow an identity holding an enabled factor and no longer `ACTIVE` answers like a refusal;
 no code evaluates nothing; a code over 32 characters is refused with nothing spent or counted; a code spends
 `second_factor_code_per_identity`, is matched — also against a locked factor, whose match is discarded — and is
 accepted (it becomes the last accepted step and zeroes the count) or refused (counted, one

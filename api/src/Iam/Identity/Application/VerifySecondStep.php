@@ -26,9 +26,10 @@ use SensitiveParameter;
  * **Called after the credential the code follows has been verified, and with no unit of work open.** It runs and
  * COMMITS a unit of its own, before the caller's business operation (owner's decision of 2026-11-29): it takes the
  * identity's row and then the factor's under `FOR UPDATE`, the erasure's lock order. An identity gone by then is
- * {@see SecondStepVerdict::Unavailable}; so is one no longer `ACTIVE` when the step opens a session
- * ({@see self::verifyActive()}) — a re-proof does not wall it, because the revocation of a recovery secret is open
- * to an identity in any status. The caller's own unit takes the identity's row
+ * {@see SecondStepVerdict::Unavailable}; so is one holding an enabled factor and no longer `ACTIVE` when the step
+ * opens a session ({@see self::verifyActive()}). Without a factor the status is left to the flow's own wall (the
+ * mint answers `account-suspended` / `account-deactivated`), and a re-proof never walls it, because the revocation
+ * of a recovery secret is open to an identity in any status. The caller's own unit takes the identity's row
  * again afterwards; the two never overlap, so they cannot wait on each other. Because the count commits here, a
  * refused code is counted however the request ends, and an accepted code stays spent even if the operation it guards
  * is then refused. It decides nothing about the password and holds no password hasher: the code step adds no key
@@ -107,7 +108,7 @@ final readonly class VerifySecondStep
         ): SecondStepVerdict {
             $user = $this->users->findByIdForUpdate($userId);
 
-            if (!$user instanceof User || ($mustBeActive && !$user->isActive())) {
+            if (!$user instanceof User) {
                 return SecondStepVerdict::Unavailable;
             }
 
@@ -117,44 +118,61 @@ final readonly class VerifySecondStep
                 return SecondStepVerdict::NotRequired;
             }
 
-            if (null === $code || '' === $code) {
-                return SecondStepVerdict::Missing;
+            // Only where a code is asked for: without a factor the session's own wall answers the status.
+            if ($mustBeActive && !$user->isActive()) {
+                return SecondStepVerdict::Unavailable;
             }
 
-            if (\strlen($code) > self::MAX_CODE_LENGTH) {
-                return SecondStepVerdict::Refused;
+            [$verdict, $auditActions] = $this->evaluate($userId, $factor, $code);
+
+            foreach ($auditActions as $auditAction) {
+                $this->recordAudit($auditAction, $userId);
             }
 
-            $this->budget->spend($userId);
-
-            $now = $this->clock->now();
-            // Matched with no replay filter, so the step a code matches is known whatever was accepted before.
-            $step = $this->totp->matchingStep($this->vault->open($factor), $code, $now, null);
-            $lastAccepted = $factor->lastAcceptedStep();
-
-            if (null !== $step && $step === $lastAccepted) {
-                $this->recordAudit(self::CODE_REPLAYED_ACTION, $userId);
-
-                return SecondStepVerdict::Refused;
-            }
-
-            if ($this->accepts($factor, $step)) {
-                $factor->acceptCode($step, $now);
-                $this->factors->save($factor);
-
-                return SecondStepVerdict::Accepted;
-            }
-
-            $locked = $factor->recordRefusedCode($now);
-            $this->factors->save($factor);
-            $this->recordAudit(self::CODE_REFUSED_ACTION, $userId);
-
-            if ($locked) {
-                $this->recordAudit(self::LOCKED_ACTION, $userId);
-            }
-
-            return SecondStepVerdict::Refused;
+            return $verdict;
         });
+    }
+
+    /**
+     * Evaluates the presented code against the enabled factor whose row is held, and reports the verdict with the
+     * audit actions it owes; the caller writes those inside the same unit, after the identity's locking read.
+     *
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function evaluate(string $userId, TotpFactor $factor, #[SensitiveParameter] ?string $code): array
+    {
+        if (null === $code || '' === $code) {
+            return [SecondStepVerdict::Missing, []];
+        }
+
+        if (\strlen($code) > self::MAX_CODE_LENGTH) {
+            return [SecondStepVerdict::Refused, []];
+        }
+
+        $this->budget->spend($userId);
+
+        $now = $this->clock->now();
+        // Matched with no replay filter, so the step a code matches is known whatever was accepted before.
+        $step = $this->totp->matchingStep($this->vault->open($factor), $code, $now, null);
+
+        if (null !== $step && $step === $factor->lastAcceptedStep()) {
+            return [SecondStepVerdict::Refused, [self::CODE_REPLAYED_ACTION]];
+        }
+
+        if ($this->accepts($factor, $step)) {
+            $factor->acceptCode($step, $now);
+            $this->factors->save($factor);
+
+            return [SecondStepVerdict::Accepted, []];
+        }
+
+        $locked = $factor->recordRefusedCode($now);
+        $this->factors->save($factor);
+
+        return [
+            SecondStepVerdict::Refused,
+            $locked ? [self::CODE_REFUSED_ACTION, self::LOCKED_ACTION] : [self::CODE_REFUSED_ACTION],
+        ];
     }
 
     /**

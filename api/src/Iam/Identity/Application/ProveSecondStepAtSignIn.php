@@ -19,8 +19,8 @@ use SensitiveParameter;
  * Each caller verifies its credential first (the firewall the password, the reset its link, the redemption its
  * secret, each with its status wall) and calls this, with no unit of work open, before it spends anything, so a
  * request without a valid code consumes no link, replaces no password and establishes no session.
- * {@see VerifySecondStep} commits its own unit; an identity gone or no longer `ACTIVE` under its row lock answers
- * like a refused code.
+ * {@see VerifySecondStep} commits its own unit; an identity gone under its row lock, or holding an enabled factor and
+ * no longer `ACTIVE` there, answers like a refused code.
  *
  * The answers are the sign-in's: a missing code is {@see SecondFactorRequired}, anything else that is not a pass the
  * uniform {@see SecondStepRefused}.

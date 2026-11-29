@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Infrastructure\Controller\ConfirmTotpFactorController;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionNamedType;
+use ReflectionParameter;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -23,9 +29,6 @@ use Symfony\Component\Yaml\Yaml;
 final class SecondFactorCodeBudgetTest extends TestCase
 {
     private const string RATE_LIMITER = __DIR__ . '/../../../../../../config/packages/rate_limiter.yaml';
-
-    private const string CONFIRM_CONTROLLER = __DIR__
-        . '/../../../../../../src/Iam/Identity/Infrastructure/Controller/ConfirmTotpFactorController.php';
 
     /**
      * The sign-in's code budget and the confirmation's are two buckets with one bound: a session that can reach the
@@ -60,9 +63,16 @@ final class SecondFactorCodeBudgetTest extends TestCase
     #[Test]
     public function theConfirmationSpendsItsOwnBucketNeverTheSecondStepsOne(): void
     {
-        $controller = (string) \file_get_contents(self::CONFIRM_CONTROLLER);
+        $types = \array_map(
+            static function (ReflectionParameter $parameter): string {
+                $type = $parameter->getType();
 
-        $this->assertStringContainsString('SecondFactorConfirmThrottle', $controller);
-        $this->assertStringNotContainsString('SecondFactorCodeThrottle', $controller);
+                return $type instanceof ReflectionNamedType ? $type->getName() : '';
+            },
+            (new ReflectionClass(ConfirmTotpFactorController::class))->getConstructor()?->getParameters() ?? [],
+        );
+
+        $this->assertContains(SecondFactorConfirmThrottle::class, $types);
+        $this->assertNotContains(SecondFactorCodeThrottle::class, $types);
     }
 }

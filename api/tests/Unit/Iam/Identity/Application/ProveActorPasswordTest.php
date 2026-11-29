@@ -76,6 +76,7 @@ final class ProveActorPasswordTest extends TestCase
     {
         $users = new InMemoryUserRepository($this->actor());
         $users->goneUnderLock = true;
+
         $proof = new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(users: $users));
 
         try {
@@ -83,7 +84,7 @@ final class ProveActorPasswordTest extends TestCase
                 UserMother::DEFAULT_ID,
                 static fn (HashedPassword $stored): bool => self::PASSWORD === $stored->toString(),
             );
-            $this->fail('An actor gone under the code step\'s lock must be refused.');
+            $this->fail("An actor gone under the code step's lock must be refused.");
         } catch (InvalidCurrentPassword) {
             $this->assertSame([UserMother::DEFAULT_ID], $users->forUpdateCalls);
         }

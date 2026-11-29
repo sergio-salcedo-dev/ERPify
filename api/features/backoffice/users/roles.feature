@@ -61,7 +61,7 @@ Feature: Assign an identity's roles
     # A shift means an added round trip; re-measure rather than nudging the number.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
-    # factor's SELECT … FOR UPDATE (no row here) and COMMIT. Derived from the DBAL debug middleware; re-measure.
+    # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     And 29 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
@@ -113,7 +113,7 @@ Feature: Assign an identity's roles
     # but because which branch this is only becomes knowable after the target row is locked.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
-    # factor's SELECT … FOR UPDATE (no row here) and COMMIT. Derived from the DBAL debug middleware; re-measure.
+    # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     And 8 requests got executed for doctrine connection "default"
 
   @anonymous

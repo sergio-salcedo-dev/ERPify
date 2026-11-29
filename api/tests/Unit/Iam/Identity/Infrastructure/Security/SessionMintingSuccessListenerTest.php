@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
-use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Application\SecondStep;
+use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
@@ -54,6 +54,8 @@ use Throwable;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per failure the minting translates and per state of the
+ *                                                second step it re-checks
  */
 #[CoversClass(SessionMintingSuccessListener::class)]
 final class SessionMintingSuccessListenerTest extends TestCase

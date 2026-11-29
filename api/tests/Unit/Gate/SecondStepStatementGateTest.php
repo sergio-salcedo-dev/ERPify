@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Iam\Identity\Application\SecondStep;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -66,13 +67,13 @@ final class SecondStepStatementGateTest extends TestCase
     #[Test]
     public function theReaderFindsACallAndIgnoresAMention(): void
     {
-        $this->assertTrue(self::calls('<?php SecondStep::accepted($id);', 'accepted'));
-        $this->assertTrue(self::calls('<?php \Erpify\Iam\Identity\Application\SecondStep::accepted($id);', 'accepted'));
-        $this->assertTrue(self::calls('<?php SecondStep :: notRequired ($id);', 'notRequired'));
-        $this->assertFalse(self::calls('<?php // SecondStep::accepted($id);', 'accepted'));
-        $this->assertFalse(self::calls('<?php $x = "SecondStep::accepted($id)";', 'accepted'));
-        $this->assertFalse(self::calls('<?php SecondStep::accepted;', 'accepted'), 'a constant read is no call');
-        $this->assertFalse(self::calls('<?php OtherStep::accepted($id);', 'accepted'));
+        $this->assertTrue($this->calls('<?php SecondStep::accepted($id);', 'accepted'));
+        $this->assertTrue($this->calls('<?php ' . SecondStep::class . '::accepted($id);', 'accepted'));
+        $this->assertTrue($this->calls('<?php SecondStep :: notRequired ($id);', 'notRequired'));
+        $this->assertFalse($this->calls('<?php // SecondStep::accepted($id);', 'accepted'));
+        $this->assertFalse($this->calls('<?php $x = "SecondStep::accepted($id)";', 'accepted'));
+        $this->assertFalse($this->calls('<?php SecondStep::accepted;', 'accepted'), 'a constant read is no call');
+        $this->assertFalse($this->calls('<?php OtherStep::accepted($id);', 'accepted'));
     }
 
     /**
@@ -94,7 +95,7 @@ final class SecondStepStatementGateTest extends TestCase
 
             ++$files;
 
-            if (self::calls((string) \file_get_contents($file->getPathname()), $method)) {
+            if ($this->calls((string) \file_get_contents($file->getPathname()), $method)) {
                 $sites[] = \substr($file->getPathname(), \strlen($root) + 1);
             }
         }
@@ -105,7 +106,7 @@ final class SecondStepStatementGateTest extends TestCase
         return $sites;
     }
 
-    private static function calls(string $source, string $method): bool
+    private function calls(string $source, string $method): bool
     {
         $tokens = \array_values(\array_filter(
             \token_get_all($source),
@@ -113,18 +114,8 @@ final class SecondStepStatementGateTest extends TestCase
                 || !\in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true),
         ));
 
-        foreach ($tokens as $index => $token) {
-            if (!\is_array($token) || !self::namesSecondStep($token)) {
-                continue;
-            }
-
-            $colons = $tokens[$index + 1] ?? null;
-            $name = $tokens[$index + 2] ?? null;
-            $open = $tokens[$index + 3] ?? null;
-
-            if (\is_array($colons) && T_DOUBLE_COLON === $colons[0]
-                && \is_array($name) && T_STRING === $name[0] && $method === $name[1]
-                && '(' === $open) {
+        foreach (\array_keys($tokens) as $index) {
+            if ($this->callsAt($tokens, $index, $method)) {
                 return true;
             }
         }
@@ -133,9 +124,26 @@ final class SecondStepStatementGateTest extends TestCase
     }
 
     /**
+     * Whether the tokens from `$index` spell `SecondStep::<method>(`, comments and whitespace already removed.
+     *
+     * @param list<array{int, string, int}|string> $tokens
+     */
+    private function callsAt(array $tokens, int $index, string $method): bool
+    {
+        $class = $tokens[$index];
+        $colons = $tokens[$index + 1] ?? null;
+        $name = $tokens[$index + 2] ?? null;
+
+        return \is_array($class) && $this->namesSecondStep($class)
+            && \is_array($colons) && T_DOUBLE_COLON === $colons[0]
+            && \is_array($name) && T_STRING === $name[0] && $method === $name[1]
+            && '(' === ($tokens[$index + 3] ?? null);
+    }
+
+    /**
      * @param array{int, string, int} $token
      */
-    private static function namesSecondStep(array $token): bool
+    private function namesSecondStep(array $token): bool
     {
         return match ($token[0]) {
             T_STRING => 'SecondStep' === $token[1],

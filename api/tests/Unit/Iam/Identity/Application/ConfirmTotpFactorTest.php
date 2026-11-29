@@ -99,7 +99,7 @@ final class ConfirmTotpFactorTest extends TestCase
         ;
 
         $this->assertSame($factor, $confirmed->factor);
-        $this->assertTrue($confirmed->secondStep->codeAccepted, 'the confirming code is the re-login\'s second step');
+        $this->assertTrue($confirmed->secondStep->codeAccepted, "the confirming code is the re-login's second step");
         $this->assertTrue($confirmed->secondStep->concerns(UserMother::DEFAULT_ID));
         $this->assertTrue($factor->isEnabled());
         $this->assertSame($this->step(), $factor->lastAcceptedStep());

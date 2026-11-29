@@ -66,7 +66,8 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
             $viewer = $this->seed(Role::VIEWER);
 
             $addresses = (new DbalAdministratorAddressBook($this->connection))
-                ->activeAdministratorsOtherThan($subject[0]);
+                ->activeAdministratorsOtherThan($subject[0])
+            ;
 
             $this->assertContains($other[1], $addresses);
             $this->assertContains($passwordLocked[1], $addresses, 'a password lockout never silences the alert');

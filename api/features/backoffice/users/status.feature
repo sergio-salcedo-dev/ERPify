@@ -42,7 +42,7 @@ Feature: Change an identity's status (suspend / deactivate)
     # second acquisition. A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
-    # factor's SELECT … FOR UPDATE (no row here) and COMMIT. Derived from the DBAL debug middleware; re-measure.
+    # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     And 29 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
