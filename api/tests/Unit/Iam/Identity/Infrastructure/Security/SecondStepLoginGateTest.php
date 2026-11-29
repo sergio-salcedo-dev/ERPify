@@ -22,6 +22,7 @@ use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionAttribute;
@@ -32,7 +33,9 @@ use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
+use Symfony\Component\Security\Http\Authenticator\Debug\TraceableAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\JsonLoginAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
@@ -51,6 +54,8 @@ use Throwable;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the firewall's event, passport, token and session the gate reads
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per branch of the gate
+ * @SuppressWarnings("PHPMD.TooManyMethods") those tests and the event builders they share
  */
 #[CoversClass(SecondStepLoginGate::class)]
 final class SecondStepLoginGateTest extends TestCase
@@ -116,6 +121,132 @@ final class SecondStepLoginGateTest extends TestCase
     }
 
     #[Test]
+    public function anAcceptedCodeIsRecordedOnThePassportForTheMintToReCheck(): void
+    {
+        $factor = $this->enabledFactor();
+        $event = $this->passwordSignIn([
+            'email' => UserMother::DEFAULT_EMAIL,
+            'password' => 'x',
+            'code' => (new Rfc6238TotpAlgorithm())->codeAt(self::SECRET, $this->step()),
+        ]);
+
+        $this->gate($factor)($event);
+
+        $statement = $event->getPassport()->getAttribute(SecondStepLoginGate::PROOF_ATTRIBUTE);
+        $this->assertInstanceOf(SecondStep::class, $statement);
+        $this->assertTrue($statement->codeAccepted);
+        $this->assertTrue($statement->concerns(UserMother::DEFAULT_ID));
+    }
+
+    #[Test]
+    public function aPasswordSignInWithoutAFactorRecordsThatNoStepWasRequired(): void
+    {
+        $event = $this->passwordSignIn(['email' => UserMother::DEFAULT_EMAIL, 'password' => 'x']);
+
+        $this->gate()($event);
+
+        $statement = $event->getPassport()->getAttribute(SecondStepLoginGate::PROOF_ATTRIBUTE);
+        $this->assertInstanceOf(SecondStep::class, $statement);
+        $this->assertFalse($statement->codeAccepted);
+    }
+
+    /**
+     * A code that is not a string is evaluated as one fixed value the algorithm can never match, so it is refused
+     * and counted like a wrong code, whatever its JSON shape.
+     */
+    #[Test]
+    #[DataProvider('provideACodeThatIsNotAStringIsRefusedAndCountedCases')]
+    public function aCodeThatIsNotAStringIsRefusedAndCounted(mixed $code): void
+    {
+        $factor = $this->enabledFactor();
+        $event = $this->passwordSignIn(['email' => UserMother::DEFAULT_EMAIL, 'password' => 'x', 'code' => $code]);
+
+        $this->assertWithheld($event, SecondStepRefused::class, $factor);
+        $this->assertSame(1, $factor->failedCodeAttempts());
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideACodeThatIsNotAStringIsRefusedAndCountedCases(): iterable
+    {
+        yield 'a number' => [123456];
+        yield 'a list' => [['1', '2']];
+        yield 'an object' => [['code' => '123456']];
+        yield 'a boolean' => [true];
+    }
+
+    #[Test]
+    public function aCodeLongerThanAnyCodeIsRefusedWithoutBeingCounted(): void
+    {
+        $factor = $this->enabledFactor();
+        $event = $this->passwordSignIn([
+            'email' => UserMother::DEFAULT_EMAIL,
+            'password' => 'x',
+            'code' => \str_repeat('1', 33),
+        ]);
+
+        $this->assertWithheld($event, SecondStepRefused::class, $factor);
+        $this->assertSame(0, $factor->failedCodeAttempts(), 'an over-length value is not a guess at a code');
+    }
+
+    #[Test]
+    public function aBodyThatIsNotJsonCarriesNoCode(): void
+    {
+        $event = $this->event($this->passwordPassport(), new SecurityUser(UserMother::create()), 'not json');
+
+        $this->assertWithheld($event, SecondFactorRequired::class, $this->enabledFactor());
+    }
+
+    /**
+     * Under the profiler the firewall hands the event a traceable wrapper; the gate looks through it, so a password
+     * sign-in is still recognised as one rather than failing closed as an unknown authenticator.
+     */
+    #[Test]
+    public function aTracedPasswordSignInIsStillAPasswordSignIn(): void
+    {
+        $user = new SecurityUser(UserMother::create());
+        $token = new PostAuthenticationToken($user, 'main', $user->getRoles());
+        $this->tokens->setToken($token);
+        $request = Request::create('/api/v1/backoffice/login', Request::METHOD_POST, content: '{}');
+        $request->setSession(new Session(new MockArraySessionStorage()));
+
+        $event = new LoginSuccessEvent(
+            new TraceableAuthenticator(
+                new JsonLoginAuthenticator(new HttpUtils(), $this->createStub(UserProviderInterface::class)),
+            ),
+            $this->passwordPassport(),
+            $token,
+            $request,
+            null,
+            'main',
+        );
+
+        $this->assertWithheld($event, SecondFactorRequired::class, $this->enabledFactor());
+    }
+
+    #[Test]
+    public function aLoginWithoutAnIdentityItCanNameFailsClosed(): void
+    {
+        $user = new InMemoryUser('someone', null);
+        $token = new PostAuthenticationToken($user, 'main', []);
+        $this->tokens->setToken($token);
+        $request = Request::create('/api/v1/backoffice/login', Request::METHOD_POST, content: '{}');
+        $request->setSession(new Session(new MockArraySessionStorage()));
+
+        $event = new LoginSuccessEvent(
+            new JsonLoginAuthenticator(new HttpUtils(), $this->createStub(UserProviderInterface::class)),
+            new SelfValidatingPassport(new UserBadge('someone', static fn (): InMemoryUser => $user)),
+            $token,
+            $request,
+            null,
+            'main',
+        );
+
+        $this->assertWithheld($event, LogicException::class);
+    }
+
+    #[Test]
     public function aProgrammaticLoginPassesBehindAStatementNamingItsIdentity(): void
     {
         $event = $this->programmaticLogin(SecondStep::accepted(UserMother::DEFAULT_ID));
@@ -163,7 +294,7 @@ final class SecondStepLoginGateTest extends TestCase
         );
         $this->assertCount(1, $priorities, $listener . ' must be registered by exactly one attribute');
 
-        return (int) \array_sum($priorities);
+        return \array_sum($priorities);
     }
 
     /**
@@ -194,17 +325,25 @@ final class SecondStepLoginGateTest extends TestCase
     }
 
     /**
-     * @param array<string, string> $body
+     * @param array<string, mixed> $body
      */
     private function passwordSignIn(array $body): LoginSuccessEvent
     {
+        return $this->event(
+            $this->passwordPassport(),
+            new SecurityUser(UserMother::create()),
+            (string) \json_encode($body),
+        );
+    }
+
+    private function passwordPassport(): Passport
+    {
         $user = new SecurityUser(UserMother::create());
-        $passport = new Passport(
+
+        return new Passport(
             new UserBadge(UserMother::DEFAULT_EMAIL, static fn (): SecurityUser => $user),
             new PasswordCredentials('x'),
         );
-
-        return $this->event($passport, $user, (string) \json_encode($body));
     }
 
     private function programmaticLogin(?SecondStep $statement): LoginSuccessEvent

@@ -8,10 +8,9 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
 use Erpify\Iam\Identity\Application\Resource\TotpFactorEnabledResource;
-use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
-use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
@@ -46,7 +45,7 @@ final readonly class ConfirmTotpFactorController
 
     public function __construct(
         private ConfirmTotpFactor $confirmTotpFactor,
-        private SecondFactorCodeThrottle $secondFactorCodeThrottle,
+        private SecondFactorConfirmThrottle $secondFactorConfirmThrottle,
         private ReauthenticateDeviceBestEffort $reauthenticateDevice,
         private ResourceResponder $resourceResponder,
     ) {
@@ -60,14 +59,13 @@ final readonly class ConfirmTotpFactorController
     ): Response {
         $identityId = $user->id() ?? throw new LogicException('An authenticated identity must have an id.');
 
-        $this->secondFactorCodeThrottle->ensureWithinBudget($identityId);
+        $this->secondFactorConfirmThrottle->ensureWithinBudget($identityId);
 
-        $factor = $this->confirmTotpFactor->enableWithCode($identityId, $request->code);
-        $enabledAt = $factor->enabledAt() ?? throw new LogicException('A confirmed factor must carry its instant.');
+        $confirmed = $this->confirmTotpFactor->enableWithCode($identityId, $request->code);
+        $enabledAt = $confirmed->factor->enabledAt()
+            ?? throw new LogicException('A confirmed factor must carry its instant.');
 
-        // The confirming code is the second step of this re-login: it was accepted, and became the factor's last
-        // accepted step, in the same transaction that enabled the factor.
-        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), SecondStep::accepted($identityId));
+        $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $confirmed->secondStep);
 
         return $this->resourceResponder->respond(
             new TotpFactorEnabledResource($this->atom($enabledAt)),

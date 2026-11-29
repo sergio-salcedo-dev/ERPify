@@ -56,6 +56,9 @@ final readonly class SecondStepLoginGate
 
     private const string CODE_FIELD = 'code';
 
+    /** What a code that is not a string is evaluated as: six characters, none of them a digit. */
+    private const string NOT_A_CODE = 'xxxxxx';
+
     public function __construct(
         private ProveSecondStepAtSignIn $proveSecondStep,
         private TokenStorageInterface $tokenStorage,
@@ -97,7 +100,12 @@ final readonly class SecondStepLoginGate
             throw new LogicException('A login with neither a second-step statement nor a verified password.');
         }
 
-        $this->proveSecondStep->prove($userId, $this->presentedCode($event->getRequest()));
+        // Recorded on the passport so the minting re-checks it against the factor as it stands at mint time: a factor
+        // enabled concurrently after "not required" was decided must not be handed a session.
+        $event->getPassport()->setAttribute(
+            self::PROOF_ATTRIBUTE,
+            $this->proveSecondStep->prove($userId, $this->presentedCode($event->getRequest())),
+        );
     }
 
     private function isPasswordSignIn(LoginSuccessEvent $event): bool
@@ -113,8 +121,10 @@ final readonly class SecondStepLoginGate
     }
 
     /**
-     * The `code` member of the JSON body: `null` when it is absent, and a value the algorithm refuses — rather than
-     * an absence — when it is present but not a string, so a malformed code is counted like a wrong one.
+     * The `code` member of the JSON body: `null` when it is absent, and {@see self::NOT_A_CODE} — a fixed value the
+     * algorithm can never match — when it is present but not a string, so a malformed code is counted like a wrong
+     * one and nothing a client sends shapes the string that is evaluated. A string longer than any code reaches the
+     * verifier as sent, which refuses it without spending or counting anything.
      */
     private function presentedCode(Request $request): ?string
     {
@@ -128,6 +138,6 @@ final readonly class SecondStepLoginGate
             return $code;
         }
 
-        return (string) \json_encode($code);
+        return self::NOT_A_CODE;
     }
 }
