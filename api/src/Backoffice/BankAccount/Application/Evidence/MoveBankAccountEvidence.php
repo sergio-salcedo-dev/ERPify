@@ -41,7 +41,7 @@ final readonly class MoveBankAccountEvidence
      * @throws InvalidUuidException          when either route id is not a UUID (400)
      * @throws BankAccountNotFoundException  when no account has the route's id (404)
      * @throws BankAccountEvidenceNotFound   when that account holds no link with that id (404)
-     * @throws EvidenceTargetAccountNotFound when no account has the body's id (422)
+     * @throws EvidenceTargetAccountNotFound when the link is found but no account has the body's id (422)
      */
     public function move(string $bankAccountId, string $linkId, MoveBankAccountEvidenceCommand $command): void
     {
@@ -52,10 +52,18 @@ final readonly class MoveBankAccountEvidence
         $target = \strtolower($command->bankAccountId);
 
         $this->transactionManager->transactional(function () use ($source, $target, $linkId): void {
-            $this->lockBoth($source, $target);
+            $found = $this->lockBoth($source, $target);
+
+            if (!($found[$source] ?? false)) {
+                throw BankAccountNotFoundException::withId($source);
+            }
 
             $link = $this->evidence->findOnAccount($source, $linkId)
                 ?? throw BankAccountEvidenceNotFound::withId($linkId);
+
+            if (!($found[$target] ?? false)) {
+                throw EvidenceTargetAccountNotFound::withId($target);
+            }
 
             if ($source === $target) {
                 return;
@@ -66,19 +74,22 @@ final readonly class MoveBankAccountEvidence
         });
     }
 
-    private function lockBoth(string $source, string $target): void
+    /**
+     * Locks both rows before judging either, so the answer follows what the route names first (its account, then its
+     * link) and only then the body's target, whichever id sorts first.
+     *
+     * @return array<string, bool> whether each locked id names an existing account
+     */
+    private function lockBoth(string $source, string $target): array
     {
         $ids = \array_unique([$source, $target]);
         \sort($ids);
+        $found = [];
 
         foreach ($ids as $id) {
-            if ($this->accounts->findByIdForUpdate($id) instanceof BankAccount) {
-                continue;
-            }
-
-            throw $id === $source
-                ? BankAccountNotFoundException::withId($id)
-                : EvidenceTargetAccountNotFound::withId($id);
+            $found[$id] = $this->accounts->findByIdForUpdate($id) instanceof BankAccount;
         }
+
+        return $found;
     }
 }

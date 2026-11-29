@@ -2946,6 +2946,15 @@ mitigated state. Accepting one means recording who accepted it and against which
       document id only, never a name or byte, and B's erasure is refused until that document is erased, so it names
       an erased document. Accepted; closing it needs an audit re-seal on move, which would mean rewriting the
       append-only log. **Open, recorded 2026-11-29.**
+- [ ] **A move can take a holder's certificate out of the way of their erasure.** Nothing ties a move's target to its
+      source (no same-holder or same-bank check), so an ADMIN can move account A's correctly filed certificate onto an
+      unrelated account B and then delete A or erase its holder: A then holds no live evidence and neither refuses.
+      The certificate, carrying A's holder name and IBAN in its bytes, lives on as B's evidence. A's erasure shreds the
+      attach row sealed under `BankAccount:A`, but the move's own update row keeps both account ids in clear, so the
+      move stays traceable. Mitigated by the audience: only ADMIN moves evidence, and ADMIN can erase the document
+      directly in any case. The detach route it replaced allowed the same thing in one step instead of two. Closing it
+      needs a constraint on the target (the same holder, or no move off an account whose subject erasure is pending),
+      which is an owner decision. **Open, recorded 2026-11-29.**
 - [x] **The identity erasure route did not re-prove the caller's password, though the Documents erasure did — closed 2026-11-25.**
       `POST /api/v1/documents/{id}/erase` already spent the shared `CurrentPasswordProofThrottle` budget and re-proved the
       caller's current password before any ledger write, because a stolen session could otherwise erase documents for good

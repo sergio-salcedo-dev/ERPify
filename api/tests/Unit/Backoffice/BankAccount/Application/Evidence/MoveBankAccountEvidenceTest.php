@@ -102,6 +102,25 @@ final class MoveBankAccountEvidenceTest extends TestCase
         ;
     }
 
+    public function testTheRouteAccountAnswersFirstWhenBothAreMissingWhicheverSortsFirst(): void
+    {
+        $this->expectException(BankAccountNotFoundException::class);
+
+        // The target sorts before the route's account, so it is locked first; the route's 404 still wins.
+        $this->useCase($this->accounts(self::OTHER_ACCOUNT), new InMemoryBankAccountEvidenceRepository())
+            ->move(self::TARGET, self::LINK, new MoveBankAccountEvidenceCommand(BankAccountMother::DEFAULT_ID))
+        ;
+    }
+
+    public function testAMissingLinkAnswersBeforeAnUnknownTarget(): void
+    {
+        $this->expectException(BankAccountEvidenceNotFound::class);
+
+        $this->useCase($this->accounts(BankAccountMother::DEFAULT_ID), new InMemoryBankAccountEvidenceRepository())
+            ->move(BankAccountMother::DEFAULT_ID, self::LINK, new MoveBankAccountEvidenceCommand(self::TARGET))
+        ;
+    }
+
     public function testRefusesAnUnknownTargetAndLeavesTheLinkWhereItWas(): void
     {
         $link = $this->linkOn(BankAccountMother::DEFAULT_ID);

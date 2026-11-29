@@ -52,3 +52,10 @@ The three layers (Blind Hunter, Edge Case Hunter and Acceptance Auditor) ran in 
 - this requirement map.
 
 The one `decision-needed`, that a detach left a certificate filed and linked to no account, was settled by the owner: the detach was replaced by a move between accounts. The spec stopped exercising the detach, since a move needs a second account and is covered by unit tests and Behat. The open residuals went to `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+
+## Verification
+
+Run by CI's PWA E2E job against the full stack.
+- **Green on #1311 at `ed087d28`** (job "PWA (E2E) [shard 1/2]").
+- **The first run, at `c99fb25b`, went red.** It asserted a `content-length` request header that Chromium does not expose, and the fix proves the length through the receipt instead.
+- **The spec was then trimmed when the detach became a move** (the final detach step dropped). Its run at #1311's merged head is the one that counts.

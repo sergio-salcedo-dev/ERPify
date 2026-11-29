@@ -221,11 +221,11 @@ Feature: Attach evidence documents to a bank account
     And the JSON node "data" should have 1 element
     And the JSON node "data[0].documentId" should be equal to "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10"
 
-  Scenario: A move onto the account that already holds the link changes nothing
+  Scenario: A move onto the account that already holds the link changes nothing, in any spelling of its id
     Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e13" named "kept.pdf" in state "ready" created 100 seconds ago
     And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e13', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e13', 'ownership-certificate', NOW())" on connection "seed"
     And I am logged in as an administrator
-    When I send a "PATCH" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e13" with body:
+    When I send a "PATCH" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190E9C2-7B5A-7D40-9C8F-2F9B5D3E2E13" with body:
     """
     {"bankAccountId": "33333333-3333-7000-8000-000000000002"}
     """
