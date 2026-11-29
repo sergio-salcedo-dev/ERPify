@@ -3191,9 +3191,20 @@ mitigated state. Accepting one means recording who accepted it and against which
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
       month per device). An owner who signs in far more often widens the attacker's budget. The detective cover is
-      the notice an accepted code owes when it clears 3 or more refusals, sent from the same tick, which exposes an
-      attacker who stays under the lock. **Open — owner: revisit k if session lifetimes shorten or a deployment
-      measures more frequent second steps.**
+      the notice an accepted code owes when it clears 3 or more refusals, sent from the same tick; it surfaces
+      guessing at that volume and is blind below it (next item). **Open — owner: revisit k if session lifetimes
+      shorten or a deployment measures more frequent second steps.**
+- [ ] **An attacker holding the password who spends at most 2 guesses between the owner's successes is never
+      notified.** The cleared-failures notice is owed only when one accepted code clears 3 or more refusals, so two
+      guesses before each of the owner's k accepted codes, plus 9 after the last, stay silent: about 2k + 9 guesses in
+      30 days, P ≈ (2k + 9)·3×10⁻⁶ ≈ 2.4×10⁻⁴ at k = 35, inside the 10⁻³ bound above. A lower threshold would mail
+      the owner for their own mistyped codes. **Accepted risk — owner, 2026-11-29 (threshold kept at 3), against no
+      customer; reopen with the bound above, or if a deployment shows refusals clustered just under it.**
+- [ ] **An accepted code stays spent when the act it guards is refused.** The second step commits in a unit of its
+      own before the business transaction (owner, 2026-11-29), so a refused count stands however the request ends —
+      and, symmetrically, a code accepted for a password change that then fails (the new password equals the old, a
+      concurrent change) cannot be presented again for its 30-second step; the owner waits for the next code.
+      **Accepted — owner, 2026-11-29, as the cost of a count no rollback can undo.**
 - [ ] **A second-factor secret is crypto-shredded by its erasure, not by an older backup.** The identity erasure
       deletes the factor row and tombstones its `TotpFactor:<scope>` key in one transaction, and the
       `GDPR_SUBJECT_ERASED` entry carries that scope so the subject-erasure reconciler has the tombstone answered. A

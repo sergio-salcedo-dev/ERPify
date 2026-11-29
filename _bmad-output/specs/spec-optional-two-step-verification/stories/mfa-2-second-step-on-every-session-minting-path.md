@@ -22,7 +22,11 @@ context:
 > password verification per sign-in, pinned structurally), one gate deciding by authenticator and passport at priority
 > 64 (above 0, not -32), a domain exception rather than an authentication exception from `LoginSuccessEvent`, the
 > lock's DoS holders in §7, the `ReauthenticateDevice` backstop, redeem ordering, and the confirmation's proof from
-> its own transaction. Implemented on the branch; the record is ADR D5.
+> its own transaction. Implemented on the branch; the record is ADR D5. **Second owner pass (2026-11-29, after the
+> three review layers):** O1 — the second step commits in a unit of its own before the business operation, everywhere
+> (no `CommittedRefusal`); O2 — the owner's own accepted code repeated is refused uncounted with its own audit row;
+> O3 — the cleared-failures threshold stays at 3, with the under-threshold residual in §7. Where this file's intent
+> contract still says otherwise, the as-built sections below and ADR D5 win.
 
 <intent-contract>
 
@@ -36,7 +40,8 @@ enabled it requires a code, checks it under the factor row's lock against a pers
 returns a proof that the one place that signs a device in (`ReauthenticateDevice`) and a fail-closed backstop on
 `LoginSuccessEvent` both demand. The code travels in the same request as the credential that precedes it (password,
 reset link, recovery secret), so no pending-login state is stored anywhere (§ *Pending state*, decision D0). Refused
-codes collapse into the login's uniform 401 and pay `PreIdentityTimingFloor`, proven structurally.
+codes collapse into the login's uniform 401 and pay no key derivation at all: every outcome costs the one password
+verification the firewall makes, pinned structurally (`SecondStepKeyDerivationTest`).
 
 **Contract:** `stories.yaml` entry `mfa-2` is the owner's contract, read with `SPEC.md` and `integration-points.md`:
 
@@ -67,12 +72,15 @@ mfa-4; activation revokes every session (mfa-1, shipped).
   runs, and the `LoginSuccessEvent` backstop refuses a mint for an identity with an enabled factor that arrives
   without one (fail closed: token cleared, session invalidated, nothing minted).
 - A withheld mint clears token storage (`setToken(null)`) **and** invalidates the native session, in that order.
-- The factor row is locked after the identity row (the erasure's order, `ErasureLockOrderTest`); a refused code's
-  counter increment commits and the refusal is thrown after the commit (mfa-1's pattern).
-- `SecondFactorCodeThrottle` is spent once per evaluated code, before evaluating it, on every path.
-- A refused code — wrong, replayed (at or before `last_accepted_step`), outside ±1 step, malformed, or presented to a
-  locked factor — answers the login's uniform 401 (`unauthenticated`, title `Invalid credentials.`) and pays
-  `PreIdentityTimingFloor::equalise()` exactly once, at one refusal site.
+- The factor row is locked after the identity row (the erasure's order, `ErasureLockOrderTest`), in a unit of work of
+  its own that commits before the business operation runs (O1), so a refused code's count stands however the request
+  ends and an accepted code stays spent if the operation is refused.
+- `SecondFactorCodeThrottle` is spent once per evaluated code, before evaluating it, on every second-step path; the
+  enrolment confirmation spends `SecondFactorConfirmThrottle`, its own bucket.
+- A refused code — wrong, at or before `last_accepted_step`, outside ±1 step, malformed, or presented to a locked
+  factor — answers the login's uniform 401 (`unauthenticated`, title `Invalid credentials.`) after the same work (one
+  spend, one match, one count, one audit row) and no key derivation. The code of the last accepted step itself (O2)
+  and a code over 32 characters are refused alike and not counted.
 
 **Never:** a stored pending-login state of any kind (unless the owner picks D0's alternative); a code evaluated
 before the credential it follows has been verified; the counter reset by a correct password, a password reset, a
@@ -179,10 +187,10 @@ Paths under `api/src/Iam/`. "Minted" is where a session row and a token come int
 
 | Path | Minted today | Gate goes | Withheld mint clears | Reaches an enabled factor? |
 |---|---|---|---|---|
-| Login `POST /api/v1/backoffice/login` (`identity_login`, `json_login`, `Identity/Infrastructure/Http/LoginController.php:21`) | `AuthenticatorManager` puts the token in storage before dispatching `LoginSuccessEvent`; `ClearLockoutOnLoginSuccess.php:62` (-64), `RotateSessionIdOnLogin.php` (-96), `SessionMintingSuccessListener.php:89` (-128) | a new `LoginSuccessEvent` listener at **-32** (below Symfony's own at 0, above -64): when the factor is enabled it reads `code` from the JSON body, runs the verifier, and on anything but an accepted code throws after clearing | in a `catch`: `setToken(null)`, `getSession()->invalidate()`, rethrow; a throw also stops the -64/-96/-128 listeners | yes |
+| Login `POST /api/v1/backoffice/login` (`identity_login`, `json_login`, `Identity/Infrastructure/Http/LoginController.php:21`) | `AuthenticatorManager` puts the token in storage before dispatching `LoginSuccessEvent`; `ClearLockoutOnLoginSuccess.php:62` (-64), `RotateSessionIdOnLogin.php` (-96), `SessionMintingSuccessListener.php:89` (-128) | `SecondStepLoginGate` at priority **64** (above Symfony's own at 0 and every application listener): on a password sign-in it reads `code` from the JSON body, runs the verifier, records the verdict on the passport for the mint's re-check, and on anything but a pass throws after clearing | in a `catch`: `setToken(null)`, `getSession()->invalidate()`, rethrow; a throw also stops the -64/-96/-128 listeners | yes |
 | Reset completion `POST …/reset-password` (`Identity/Infrastructure/Http/CompletePasswordResetController.php`) | `ReauthenticateDeviceBestEffort` at `:76` → `ReauthenticateDevice.php:69` `Security::login()`, after `CompletePasswordReset.php:94-116` committed, revoked and mailed | in `CompletePasswordReset::complete()` after `ensureActive()` and **before** the KDF and the transaction: the verifier with the request's `code` | nothing to clear: no login is attempted without the proof | yes |
 | Invitation accept `POST …/invitations/accept` (`Invitation/Infrastructure/Http/AcceptInvitationController.php:80`) | same BestEffort re-login after `AcceptInvitation` committed | the verifier, called for uniformity | as above | **no, provably:** accept requires an `INVITED` identity (`AcceptInvitation.php:78`); `INVITED` is created only by `User::invite()` with a fresh UUID (`User.php:167`, `InviteUser.php:56`) and no transition enters it (`User.php:177/224/273/288`); a factor row is written only by `EnrolTotpFactor`, which calls `ensureActive()` first. A test pins it; the backstop fails closed if it ever breaks |
-| Change password `POST /api/v1/me/password` (`Identity/Infrastructure/Controller/ChangeMyPasswordController.php:96`) | BestEffort re-login after `ChangeMyPassword.php:101-129` | ⟨Dd⟩ recommended: the verifier inside `change()` after the password re-proof, before the transaction | as reset | yes |
+| Change password `POST /api/v1/me/password` (`Identity/Infrastructure/Controller/ChangeMyPasswordController.php:96`) | BestEffort re-login after `ChangeMyPassword.php:101-129` | ⟨Dd⟩ decided: the code after the password re-proof, committed before the change's own transaction (O1) | as reset | yes |
 | Recovery redeem `POST …/recovery/redeem` (`Identity/Infrastructure/Http/RedeemRecoverySecretController.php:99-102`) | `RedeemRecoverySecret.php:155` `$establishSession()` → `ReauthenticateDevice` (direct, not BestEffort), **before** the consuming transaction `:243` | in `redeem()` after step 2 (`ensureActive()`, `:153`) and before step 3 (`:155`) | nothing to clear without the proof; the existing `setToken(null)` + `invalidate()` at `:114-115` stays for the revoked-in-flight retry | yes — the channel exists for a locked-out administrator, the population most likely to enable a factor |
 | **Sixth caller, not in `integration-points.md`:** confirm enrolment `POST /api/v1/me/second-factor/totp/confirm` (mfa-1, `Identity/Infrastructure/Controller/ConfirmTotpFactorController.php:67`) | BestEffort re-login after `ConfirmTotpFactor.php:86-128` enabled the factor and revoked every session | the proof is the confirming code itself; `ConfirmTotpFactor` returns it | — | yes, by construction: it has just enabled one. Gating it without the proof would sign the enabling device out and log `critical` in `ReauthenticateDeviceBestEffort` |
 
@@ -260,16 +268,18 @@ replayed; it cannot be guessed past the bound; it cannot outlive or escape the d
   the enabled factor — separate from `failed_confirm_attempts`, which belongs to the pending enrolment),
   `second_step_locked_at TIMESTAMP NULL`, and ⟨Db⟩ `second_step_lock_notified_at TIMESTAMP NULL`. None is a person
   reference; all go with the row on erasure.
-- **Lock and commit:** the verifier locks the identity row then the factor row (`findByIdForUpdate`,
-  `findByUserIdForUpdate`), matches the code (also when locked, result discarded), and in the same transaction either
-  accepts (`last_accepted_step`, counter 0) or counts (+1, lock at 10, audit row); the transaction returns the verdict
-  and the refusal is thrown after the commit.
+- **Lock and commit (as built, O1):** the verifier opens a unit of its own, locks the identity row then the factor
+  row (`findByIdForUpdate`, `findByUserIdForUpdate`), matches the code (also when locked, result discarded), and either
+  accepts (`last_accepted_step`, counter 0) or counts (+1, lock at 10, audit row); the unit commits and returns the
+  verdict, and the caller throws on it. The caller's business transaction runs afterwards and locks the identity row
+  again — the two never nest.
 - **Reset rules:** zeroed only by an accepted code (TOTP now, recovery code in mfa-3 — which also clears the lock);
   untouched by step 1, password reset, redeem, `UnlockUserAccount`, time and deploys; deleted with the row by disable,
   reset and erasure. Never reads or writes `identity_user.failed_attempts`/`locked_until`, and password failures never
   touch it.
-- **Audit (CAP-9):** `SECOND_FACTOR_CODE_REFUSED` and `SECOND_FACTOR_LOCKED`, `security`, resource `User`, no metadata,
-  inside the transaction after the identity's locking read; both `ordinary` in `.audit-evidence-actions`. Refusals
+- **Audit (CAP-9):** `SECOND_FACTOR_CODE_REFUSED`, `SECOND_FACTOR_CODE_REPLAYED` (O2) and `SECOND_FACTOR_LOCKED`,
+  `security`, resource `User`, no metadata, inside the verifier's unit after the identity's locking read; all three
+  `ordinary` in `.audit-evidence-actions`. Refusals
   while locked still write a row; their volume is bounded by the code budget (an attenuator), accepted as prunable.
 
 ## Registries, gates and records the implementation touches
@@ -292,42 +302,36 @@ replayed; it cannot be guessed past the bound; it cannot outlive or escape the d
 
 ## Acceptance → test matrix
 
-Structural tests count calls on doubles; none reads a clock to judge latency.
+Structural tests count calls on doubles; none reads a clock to judge latency. Paths under `api/tests/`.
 
 | # | Acceptance | Test |
 |---|---|---|
-| 1 | Login without a factor unchanged; a `code` is ignored | functional (kernel) |
-| 2 | Correct password + enabled factor + no code → `second-factor-required`; no token in the session written, no `iam_session` row, lockout and counter untouched; the cookie it returns authenticates nothing | functional |
-| 3 | Accepted code → 204, session, counter 0, step advanced | functional (code from the sealed secret, as `DrivesTotpEnrolment`) |
-| 4 | Each refusal kind → body equal to the firewall's wrong-password 401 (minus instance and correlation id), counter +1 committed, audit row | functional + unit (`ProveSecondFactorTest`) |
-| 5 | **T1 password step:** unknown, walled, locked, wrong password with and without a factor, each with and without `code`: one exception class, one body, exactly one KDF unit (counting floor and hasher doubles), the factor repository and `TotpAlgorithm` called zero times | unit over the listener chain + functional body equality |
-| 6 | **T2 code step** ("not-found / wrong / no-MFA" of CAP-2 read as: refused code, replayed code, locked factor with the right code, and a factor deleted between the two submits — which answers as password-only): every refusal reaches the one refusal site, pays `equalise()` once, calls `matchingStep` once | unit (`ProveSecondFactorTest`) |
-| 7 | **T3 step 1:** locked and unlocked factor give the same answer and the same calls | unit |
-| 8 | Lock at 10; correct code refused while locked; ⟨Db⟩ one notice per lock from the tick; ⟨Db'⟩ notice on a success clearing ≥ 3 | unit + functional (tick) |
-| 9 | Counter unmoved by step 1, reset, redeem, `UnlockUserAccount`, clock +31 days; `failed_attempts`/`locked_until` unmoved by code refusals and vice versa | unit + functional |
-| 10 | Code budget spent before the lock, on every path; a 429 leaves the counter alone | functional (`SecondFactorCodeThrottle` spy) |
-| 11 | Same correct code twice concurrently → one acceptance | functional, two connections, or unit over the lock contract |
-| 12 | Reset and redeem rows of the matrix | functional (`CompletePasswordReset*`, `RedeemRecoverySecret*` suites extended) |
-| 13 | ⟨Dd⟩ change-password rows | functional |
-| 14 | Confirm still re-signs the device (proof from the confirming code) | `TotpEnrolmentFunctionalTest` extended |
-| 15 | Accept: an `INVITED` identity cannot hold a factor; the verifier answers "not required" | unit (invariant) + functional |
-| 16 | Backstop: `Security::login()` for an enabled identity without a proof → no session, token cleared | unit of the listener + functional through a test-only caller |
-| 17 | The gate's priority sits above `ClearLockoutOnLoginSuccess::PRIORITY` and below 0 | unit (constants) |
-| 18 | Erasure removes counter and lock with the row; reconciliation unchanged | `TotpFactorErasureFunctionalTest` extended |
+| 1 | Login without a factor unchanged; a `code` is ignored | `Functional/Iam/Identity/LoginSecondStepFunctionalTest::testAnIdentityWithoutAFactorIgnoresACodeItWasNeverAskedFor`; `Unit/…/Security/SecondStepLoginGateTest::aPasswordSignInWithoutAFactorPassesAndKeepsItsToken` |
+| 2 | Correct password + enabled factor + no code → `second-factor-required`, nothing admitted, cookie authenticates nothing | `LoginSecondStepFunctionalTest::testACorrectPasswordAloneAnswersSecondFactorRequiredAndAdmitsNothing`; `SecondStepLoginGateTest::aPasswordSignInWithAnEnabledFactorAndNoCodeIsWithheldAsSecondFactorRequired`, `…aBodyThatIsNotJsonCarriesNoCode` |
+| 3 | Accepted code → 204, session, counter 0, step advanced | `LoginSecondStepFunctionalTest::testAnAcceptedCodeSignsTheDeviceIn`; `Unit/…/Application/VerifySecondStepTest::aFreshCodeIsAcceptedSpentAndBecomesTheLastAcceptedStep` |
+| 4 | A refusal answers the wrong-password 401, counted, audited | `LoginSecondStepFunctionalTest::testARefusedCodeAnswersExactlyWhatAWrongPasswordAnswersAndIsCounted`; `VerifySecondStepTest::everyRefusalDoesTheSameWork`; `SecondStepLoginGateTest::aCodeThatIsNotAStringIsRefusedAndCounted`; `Unit/…/Domain/Exception/SecondStepRefusedTest` |
+| 5 | T1 password step: no key derivation reachable from the code step, one verification per sign-in | `Unit/…/Security/SecondStepKeyDerivationTest` (constructor graph, through every port's implementations, with a planted-carrier falsification); the pre-identity opacity suites are unchanged |
+| 6 | T2 code step: every counted refusal does the same work; the replay and the over-length code are refused uncounted | `VerifySecondStepTest::everyRefusalDoesTheSameWork`, `…aLockedFactorRefusesTheRightCodeWithTheSameWork`, `…theCodeOfTheStepAlreadyAcceptedIsRefusedRecordedAndNotCounted`, `…aCodeLongerThanAnyCodeIsRefusedWithNothingSpentOrCounted`; `LoginSecondStepFunctionalTest::testTheCodeOfTheStepAlreadyAcceptedIsRefusedRecordedAndNotCounted`; `SecondStepLoginGateTest::aCodeLongerThanAnyCodeIsRefusedWithoutBeingCounted` |
+| 7 | T3 step 1: locked and unlocked factor answer a missing code alike | `LoginSecondStepFunctionalTest::testALockedAndAnUnlockedFactorAnswerAMissingCodeAlike`; `VerifySecondStepTest::anEnabledFactorWithoutACodeEvaluatesNothing` |
+| 8 | Lock at 10; right code refused while locked; one notice per lock; notice on a success clearing ≥ 3 | `VerifySecondStepTest::theTenthRefusalLocksTheFactorAndRecordsTheLock`; `LoginSecondStepFunctionalTest::testTheTenthRefusalLocksTheSecondStepAndTheRightCodeIsThenRefused`; `Unit/…/Application/NotifySecondStepNoticesTest` (incl. the in-flight interleavings); `Unit/…/Domain/Entity/TotpFactorSecondStepTest`; `Functional/Iam/Identity/DbalSecondStepNoticeDirectoryTest`, `DbalAdministratorAddressBookTest`; `Unit/…/Mail/SymfonySecondStepNoticeEmailSenderTest` |
+| 9 | Counter unmoved by step 1, reset, redeem, unlock, +31 days | `Functional/…/SecondStepCredentialFlowsFunctionalTest::testAResetOrARedemptionWithoutACodeLeavesTheCountWhereItWas`; `VerifySecondStepTest::timeNeitherResetsTheCountNorLiftsTheLock`. Unlock: structural only — `UnlockUserAccount` holds no factor repository |
+| 10 | Code budget before the lock; a 429 leaves the counter alone; the confirmation cannot drain it | `LoginSecondStepFunctionalTest::testASpentCodeBudgetAnswers429AndLeavesTheCountAlone`, `…testADrainedConfirmationBudgetLeavesTheSignInBudgetWhole`; `VerifySecondStepTest::aSpentBudgetRefusesBeforeAnythingIsMatchedOrCounted`; `Unit/…/Security/SecondFactorCodeBudgetTest` |
+| 11 | Same correct code twice → one acceptance | unit over the lock contract: `VerifySecondStepTest::theIdentityRowIsLockedBeforeTheFactorRow` plus the replay refusal; no two-connection race test |
+| 12 | Reset and redeem rows | `SecondStepCredentialFlowsFunctionalTest::testAResetLinkWithoutTheCodeSpendsNothingAndWithItCompletes`, `…testAResetLinkWithARefusedCodeSpendsNothingAndCountsTheRefusal`, `…testARecoverySecretWithoutTheCodeEstablishesNothingAndWithItRedeems` |
+| 13 | Change password and every other re-proof take the code | `SecondStepCredentialFlowsFunctionalTest::testChangingThePasswordRequiresTheCodeAfterThePassword`, `…testAnActOfAuthorityRequiresTheActorsCode`, `…testEveryReProofAcceptsTheRightCode` (seven routes); `Unit/…/Application/ProveCurrentPasswordSecondStepTest`, `ProveActorPasswordTest` |
+| 14 | Confirm re-signs the device with the statement the use case minted | `Functional/…/TotpEnrolmentFunctionalTest`; `Unit/…/Application/ConfirmTotpFactorTest`; `Unit/Gate/SecondStepStatementGateTest` |
+| 15 | An `INVITED` identity cannot hold a factor; accept states "not required" | `Unit/…/Application/EnrolTotpFactorTest::anInvitedIdentityCannotStartAnEnrolment`; `SecondStepStatementGateTest` |
+| 16 | Backstop and mint-time re-check: no session for an enabled identity without an accepted code | `Unit/…/Security/ReauthenticateDeviceTest`; `SessionMintingSuccessListenerTest::testAFactorEnabledSinceTheGateDecidedRefusesTheMint` and siblings; `SecondStepLoginGateTest` (programmatic-login cases) |
+| 17 | The gate runs above the framework's listeners (0) and the lockout clear (-64) | `SecondStepLoginGateTest::theGateRunsBeforeAnythingIsResetClearedOrMinted` |
+| 18 | Erasure removes counter and lock with the row | `Functional/…/TotpFactorErasureFunctionalTest` |
 
-## Implementation plan (commits)
+## Implementation (as built)
 
-1. `feat(iam)`: `TotpFactor` counter and lock (columns, methods, migration), unit tests.
-2. `feat(iam)`: `ProveSecondFactor` verifier, `SecondStep` proof, `SecondFactorRequired` and the uniform refusal, audit
-   actions and their registry lines, floor at the refusal site; unit and structural tests T2/T3.
-3. `feat(iam)`: `ReauthenticateDevice` takes the proof; the `LoginSuccessEvent` gate (-32) with its backstop; the six
-   callers wired (login, reset, accept, change password per Dd, confirm, redeem); functional tests 1–5, 14–17.
-4. `feat(iam)`: reset and redeem accept `code` (DTOs, ordering before the KDF / before the session); tests 12.
-5. `feat(iam)`: change password per Dd; tests 13.
-6. `feat(iam)`: lock notice per Db/Db' on the `identity_maintenance` tick (port, best-effort sender, Symfony adapter,
-   registries); test 8.
-7. `docs(iam)`: ADR D5/D3, error contract, architecture, §7 (two closed, the new items), credential-proof reasons;
-   memlog and `SPEC.md` / `integration-points.md` re-derived; story to `in-review`.
+Commits on the branch, in order: the counter and lock on `TotpFactor`; `VerifySecondStep`, `SecondStep`,
+`SecondFactorRequired` / `SecondStepRefused` and the audit actions; `ReauthenticateDevice` taking the statement and
+`SecondStepLoginGate` at priority 64 with the six callers wired; reset and redeem taking `code`; every password re-proof
+taking it (`ProveCurrentPassword`, `ProveActorPassword`); the notices on the `identity_maintenance` tick; the records.
+Then the CI fixes, and the review batch (O1–O3, P1–P17) logged below.
 
 ## Spec Change Log
 
@@ -337,13 +341,43 @@ Structural tests count calls on doubles; none reads a clock to judge latency.
   `ProveSecondStepAtSignIn`, `SecondStepLoginGate` (priority 64), `SecondStep` statements through
   `ReauthenticateDevice` with its backstop, the code on reset, redeem and every password re-proof, the hard lock and
   its notices on the `identity_maintenance` tick, `CommittedRefusal` in `Shared/Persistence`. Status `in-review`.
+- 2026-11-29: after the three review layers, the owner decided O1 (the second step commits in its own unit before the
+  operation; `CommittedRefusal` removed), O2 (a replay of the last accepted step is refused uncounted and audited) and
+  O3 (threshold 3 kept, residual in §7); the patches P1–P17 applied. Status stays `in-review`.
 
 ## Review Triage Log
 
-Empty until the first review pass.
+**The three layers ran on 2026-11-29, in this session, as parallel read-only subagents over the branch: Blind Hunter,
+Edge Case Hunter and Acceptance Auditor.** Their findings were deduplicated by the coordinator; three needed the
+owner (O1–O3), the rest were patches. Each is listed with its outcome; the commits are on the branch after `d2160976`.
+
+| # | Finding | Outcome |
+|---|---|---|
+| O1 | A refused count committed through an exception the transaction manager special-cased (`CommittedRefusal`): a second exit from the boundary's contract, and the code step nested inside the business transaction | **decision (owner): applied.** `VerifySecondStep` runs and commits its own unit (identity row, then factor row); the provers verify the password outside any lock and call it before the business transaction, which re-locks the identity row; `CommittedRefusal`, its slot, its test and its double removed; ADR D5, `architecture-api.md`, `rules/security.md`, `ErasureLockOrderTest` and `EraseIdentitySubject` comments updated (Acceptance Auditor #2). Behat counts re-derived to +4 (roles 29 / 8, status 29, erase 32), not measured |
+| O2 | The owner's own accepted code typed twice counted toward the lock and the notice | **decision (owner): applied.** Refused alike, `SECOND_FACTOR_CODE_REPLAYED` row, not counted; unit and functional tests; registry line |
+| O3 | §7 claimed the cleared-failures notice exposes an attacker who stays under the lock; ≤ 2 guesses per owner success stay silent | **decision (owner): threshold kept at 3**; §7 sentence corrected and the residual recorded with its bound; ADR D5 reworded |
+| P1 | The confirmation route spent the sign-in's code bucket, so a stolen session could 429 the owner's next sign-in | patched: `SecondFactorConfirmThrottle` on its own literal bucket `second_factor_confirm_per_identity`; budget test, limits test, functional drain test, docs |
+| P2 | A factor enabled after the gate decided "not required" still got a session | patched: the gate records its verdict on the passport and the minting listener refuses (uniform 401) when the identity now holds an enabled factor without an accepted code; residual window documented in the listener |
+| P3 | The lock notice told the owner to change the password, which the locked step refuses | patched: "contact … to unlock the second step, then change your password"; the cleared notice keeps "Change it"; sender test |
+| P4 | Notices stamped what they never reported (a second clearing, a re-tripped lock) | patched: `+=` accumulation, `OwedSecondStepNotice` carries the observed lock instant and count, the stamp discharges only those; entity and sweep interleaving tests |
+| P5 | `ProveActorPassword` ignored the locked read's answer | patched by O1: the code step's own locked read answers an identity gone as a wrong password; test |
+| P6 | A non-string code was JSON-encoded into the evaluated string; no length ceiling at the gate | patched: a fixed non-matching value for any non-string code; over-length codes refused uncounted by the verifier; tests |
+| P7 | The sign-in step did not re-check `ACTIVE` under the row lock | patched: `verifyActive()` for session-opening flows; re-proofs keep `verify()` (revocation is open to every status); tests |
+| P8 | The confirmation's statement was asserted by the adapter, and nothing pinned who may mint one | patched: `ConfirmedTotpFactor` carries the statement; `SecondStepStatementGateTest` pins both call-site sets, registered `home` |
+| P9 | No accepted-code case on seven re-proof routes; no refused-code reset | patched: data-provider functional test over the seven routes; refused-code reset test |
+| P10 | Missing: locked vs unlocked alike, counter vs reset/redeem/unlock/+31 days, 429 leaves the count, `INVITED` holds no factor | patched: functional and unit tests listed in the matrix; unlock covered structurally only |
+| P11 | The two DBAL read models had no functional test; the admin read must never filter `locked_until` | patched: `DbalSecondStepNoticeDirectoryTest`, `DbalAdministratorAddressBookTest` (a password-locked admin is still alerted) |
+| P12 | `IdentityMaintenanceSchedule` docblock still counted five jobs | patched: counts, rationale, catch-up and deploy paragraphs |
+| P13 | Stale lines in this file; matrix not mapped; empty triage log | patched: this revision |
+| P14 | Change-relative comments ("now runs", "no longer") | patched in the three features and `TotpEnrolmentFunctionalTest`; counts re-derived under O1 |
+| P15 | The serialisation gate's `VerifySecondStep` line said nothing of its own unit | patched: comment on the population line |
+| P16 | `SecondStepKeyDerivationTest` stopped at interfaces and could not fail | patched: walks every implementation in `api/src`, with a planted-carrier falsification; classified `mirrored` |
+| P17 | Postman requests lacked the optional `code` | patched on the four requests the collection holds |
+| CI | Run 46318358152: PHPStan on the removed committed-refusal test; Rector `RecastingRemovalRector` on the gate test | the first vanished with O1; the cast removed |
+| Sonar | New-code coverage 62.5 % on PR #1326 | tests added with `CoversClass` for every file the gate listed as uncovered (sender, best-effort sender, both DBAL reads, `hasEnabledFactor`, `SecondStep`, the handler, both exceptions, the gate's edge branches, the sweep's gone-row branches, `SignInGrant`, `OwedSecondStepNotice`, the code throttle's 429) |
 
 ## Verification
 
-**Commands:** `make php.stan` on every changed PHP file; `make php.unit c='--filter "SecondFactor|SecondStep|TotpFactor|Login|Reset|Redeem|ChangePassword|Reauthenticate|ErasureLockOrder"'`;
+**Commands:** `make php.stan` on every changed PHP file; `make php.unit c='--filter "SecondFactor|SecondStep|TotpFactor|Login|Reset|Redeem|ChangePassword|Reauthenticate|ErasureLockOrder|Notice"'`;
 `make php.behat` for the touched features; `make php.quality` at the end; `make php.lint.credential-proof`,
 `make php.lint.audit-evidence`, `make php.lint.error-contract` explicitly.

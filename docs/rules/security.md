@@ -67,10 +67,12 @@ session gate. The `/api` boundary has one definition, `ApiRequestMatcher::PATH_P
   refusals are equalised by doing the same work (spend, open, match, count, one audit row), the locked factor
   included. Pinned by walking the gate's constructor graph for a hasher or a floor
   (`SecondStepKeyDerivationTest`), never by a clock.
-- **A counter that bounds guessing commits through its refusal.** A wrong code counted on a row and then refused by
-  a throw would roll the count back with the request, so the refusal implements
-  `Shared/Persistence/Domain/CommittedRefusal`: the transaction boundary commits the unit as it stands and rethrows
-  after the commit. Throw one only where nothing written earlier in the unit must be undone by the refusal.
+- **A counter that bounds guessing commits before the act it guards.** A wrong code counted on a row and then
+  refused by a throw would roll the count back with the request, so the second step runs in a unit of work of its
+  own that commits before the business transaction opens (`VerifySecondStep`), and the transaction boundary keeps
+  its one contract — any throwable rolls back. The cost is stated rather than hidden: an accepted code stays spent
+  when the operation it guarded is then refused, and the business transaction re-locks the identity row and
+  re-checks what it decides on.
 - **Equal cost is only as true as the work each branch reaches, so check what the known branch SKIPS.** A known
   address pays one verification of its stored hash, and a verification can refuse without hashing: Symfony's
   hasher returns false for a password over `PasswordHasherInterface::MAX_PASSWORD_LENGTH` bytes at once, which

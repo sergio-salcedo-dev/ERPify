@@ -58,8 +58,11 @@ that order is about writes, not about an oracle. `POST …/totp/confirm` needs n
 session reaching it can at most enable the **owner's** pending authenticator. Its wall is D2's cap — five wrong codes
 in ten minutes, counted on the factor row under its lock and committed although each refused request fails (the
 transaction returns and the refusal is thrown after the commit), at most 1.5×10⁻⁵ per enrolment.
-`SecondFactorCodeThrottle` (`second_factor_code_per_identity`, 10 per 15 minutes, literals) runs in front of it and
-is only an **attenuator**: `lock_factory: null` lets a burst overrun it and the filesystem pool resets on deploy.
+`SecondFactorConfirmThrottle` (`second_factor_confirm_per_identity`, 10 per 15 minutes, literals) runs in front of
+it and is only an **attenuator**: `lock_factory: null` lets a burst overrun it and the filesystem pool resets on
+deploy. It is a bucket of its own, never D5's code budget: the route is reachable from a session whatever the
+identity holds, so a shared bucket let a stolen session drain the owner's code budget and refuse the owner's own next
+sign-in with a 429.
 Every route that verifies a code against an ENABLED factor spends the one persisted counter of D5, never this bucket
 alone and never a counter of its own (mfa-3's disable included, owner 2026-11-29).
 **Reopen** the confirmation's classification if it ever returns recovery codes (it becomes `credential-affecting`,
@@ -94,11 +97,20 @@ dump taken before the erasure restores the factor with the identity row; the ide
 
 **D5 — The second step sits after the credential it follows and before anything is minted or spent, on every
 path; the code travels in the same request, so nothing is pending (owner, 2026-11-29, after the architect).** One
-verifier (`VerifySecondStep`) decides it everywhere, with the identity's row held and then the factor's: no enabled
-factor answers "not required"; no code evaluates nothing; a code spends `second_factor_code_per_identity`, is matched
-— also against a locked factor, whose match is discarded — and is accepted (it becomes the last accepted step and
-zeroes the count) or refused (counted, one `SECOND_FACTOR_CODE_REFUSED` row, the tenth adding `SECOND_FACTOR_LOCKED`),
-the refusal a `CommittedRefusal` whose count commits before it propagates. Every refusal kind does the same work.
+verifier (`VerifySecondStep`) decides it everywhere, in a unit of work of its own that COMMITS before the business
+operation's (owner, 2026-11-29), with the identity's row locked and then the factor's: no identity under the lock (or,
+on a session-opening flow, one no longer `ACTIVE`) answers like a refusal; no enabled factor answers "not required";
+no code evaluates nothing; a code over 32 characters is refused with nothing spent or counted; a code spends
+`second_factor_code_per_identity`, is matched — also against a locked factor, whose match is discarded — and is
+accepted (it becomes the last accepted step and zeroes the count) or refused (counted, one
+`SECOND_FACTOR_CODE_REFUSED` row, the tenth adding `SECOND_FACTOR_LOCKED`). Every counted refusal does the same
+work. The code of the step already accepted is the owner's own code repeated, not a guess: refused alike, recorded
+`SECOND_FACTOR_CODE_REPLAYED`, counted toward neither the lock nor the notice (owner, 2026-11-29). Committing first is
+what lets a refusal's count stand however the request ends, and the transaction boundary keeps its one contract —
+any throwable rolls back; the cost is that an accepted code stays spent when the operation it guarded is refused,
+and that the business unit locks the identity row a second time (never nested, so no wait between the two).
+*Discarded:* a refusal type the transaction manager commits through (a second exit from the boundary's contract,
+and a rollback that silently stops rolling back for whoever throws it next).
 *Pre-session flows.* `POST /login` with a correct password and no `code` answers 401 `second-factor-required`; with a
 code, a refusal answers the firewall's own uniform 401 (`unauthenticated`, `Invalid credentials.`, a domain
 exception rather than a Symfony authentication exception, so the RFC 9457 body survives). Reset completion and
@@ -126,9 +138,11 @@ until a recovery code (mfa-3) or an administrator reset (mfa-4). Per guess p ≤
 P ≤ (9k + 10)·3×10⁻⁶, under 10⁻³ while k, the owner's accepted second steps, stays ≤ 35. *Notices (owner,
 2026-11-29),* from the identity maintenance tick, never the request: the owner once per lock
 (`second_step_lock_notified_at`), every other active administrator too when the locked identity holds `ADMIN`, and
-the owner when an accepted code cleared 3 or more refusals (`cleared_failures_pending_notice`), the trace an
-attacker staying under the lock leaves. *Discarded:* a stored pending login (a challenge row needs a new aggregate,
-a person reference and a prune, a challenge in the native session a new anonymous route, and neither can continue a
+the owner when an accepted code cleared 3 or more refusals (each such clearance added to
+`cleared_failures_pending_notice` until a sent notice reports it, so two clearances between ticks are both told). It
+is a trace of guessing at that volume, not proof against one who stays under it: an attacker spending at most 2
+guesses per owner success is never notified (residual in §7, within 10⁻³ at k = 35). *Discarded:* a stored pending
+login (a challenge row needs a new aggregate, a person reference and a prune, a challenge in the native session a new anonymous route, and neither can continue a
 redemption, whose consumption re-verifies the secret under lock); an escalating lock (each owner success resets the
 level, so ordinary use misses the bound); auto-expiry (time is what the attacker has); unlocking through
 `backoffice_user_unlock` (an `ordinary` route a stolen session could drive); a counter per route (multiplies the
