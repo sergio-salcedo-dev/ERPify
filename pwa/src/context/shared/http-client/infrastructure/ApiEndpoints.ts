@@ -99,6 +99,9 @@ export const API_ENDPOINTS = {
       // bytes travel through `DOCUMENTS.UPLOAD_*` first); both answer `Cache-Control: no-store`.
       EVIDENCE_LIST: (id: string): string => `${bankAccountPath(id)}/evidence`,
       EVIDENCE_ATTACH: (id: string): string => `${bankAccountPath(id)}/evidence`,
+      // Detach one link (204): the document stays filed and is not erased.
+      EVIDENCE_DETACH: (id: string, evidenceId: string): string =>
+        `${bankAccountPath(id)}/evidence/${encodeURIComponent(evidenceId)}`,
     },
     USERS: {
       LIST: `${BACKOFFICE_PREFIX}/users`,

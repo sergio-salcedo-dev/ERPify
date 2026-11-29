@@ -159,3 +159,37 @@ export function liveDocumentsOf(problem: ProblemDetails): number | null {
   const value = problem.liveDocuments;
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
+
+const DETACH_TYPE_MESSAGE: ReadonlyMap<string, string> = new Map([
+  [
+    BankAccountProblemType.EVIDENCE_NOT_FOUND,
+    "This evidence is no longer attached to the account. The list has been reloaded.",
+  ],
+  [BankAccountProblemType.NOT_FOUND, "This account no longer exists. Reload the page."],
+  [
+    NETWORK_ERROR,
+    "The connection to the server was lost, so it is not known whether the evidence was detached. The list has been reloaded.",
+  ],
+  [
+    REQUEST_TIMEOUT,
+    "The server did not answer in time, so it is not known whether the evidence was detached. The list has been reloaded.",
+  ],
+]);
+
+const DETACH_STATUS_MESSAGE: ReadonlyMap<number, string> = new Map([
+  [HttpStatus.UNAUTHORIZED, "Your session has expired. Sign in again to continue."],
+  [HttpStatus.FORBIDDEN, "You do not have permission to detach evidence from this account."],
+]);
+
+/**
+ * The English headline for a failed detach, routed on the Problem Details `type`; status only for
+ * the session and permission refusals whose `type` is not this route's. Whatever the failure, the
+ * document itself was not erased, which the confirmation already said.
+ */
+export function evidenceDetachProblemMessage(problem: ProblemDetails): string {
+  return (
+    DETACH_TYPE_MESSAGE.get(problem.type) ??
+    DETACH_STATUS_MESSAGE.get(problem.status) ??
+    "The evidence could not be detached."
+  );
+}

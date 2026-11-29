@@ -51,12 +51,6 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
 
-/**
- * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and that each document has to be erased first, which is an
- * administrator action this screen does not offer. Every other refusal is rendered as the server
- * sent it.
- */
 /** How many live evidence documents the account holds, as the refusal reports it. */
 function liveEvidenceHeld(count: number | null): string {
   if (count === null) return "This account still holds evidence documents that are not erased.";
@@ -65,12 +59,19 @@ function liveEvidenceHeld(count: number | null): string {
   return `This account still holds ${documents} not erased.`;
 }
 
+/**
+ * A delete refused because the account still holds live evidence speaks the remedy in English — the
+ * count the server reports, and the two ways out: detach each document from the account (it stays
+ * filed), or have an administrator erase it, which this screen does not offer. Every other refusal
+ * is rendered as the server sent it.
+ */
 function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
   return {
     ...problem,
-    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
-    detail: "Erasing a document is an administrator action that is not available on this screen.",
+    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be detached or erased before the account can be deleted.`,
+    detail:
+      "Detaching keeps the document filed. Erasing a document is an administrator action that is not available on this screen.",
   };
 }
 
@@ -523,6 +524,7 @@ function BankAccountDetailReady({
           key={account.id}
           accountId={account.id}
           canAttach={canAttachEvidence}
+          canDetach={mayAttachEvidence}
           canDownload={canDownloadEvidence}
         />
       ) : null}

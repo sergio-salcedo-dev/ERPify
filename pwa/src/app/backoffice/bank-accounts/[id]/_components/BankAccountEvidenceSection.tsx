@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Download, FilePlus2, RefreshCw } from "lucide-react";
+import { Download, FilePlus2, RefreshCw, Unlink } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -10,6 +10,7 @@ import {
   EvidenceProgressStage,
 } from "@/context/backoffice/bankaccount/application/AttachBankAccountEvidence";
 import type { ListBankAccountEvidence } from "@/context/backoffice/bankaccount/application/ListBankAccountEvidence";
+import type { DetachBankAccountEvidence } from "@/context/backoffice/bankaccount/application/DetachBankAccountEvidence";
 import {
   EvidenceKind,
   type BankAccountEvidence,
@@ -17,6 +18,7 @@ import {
 } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import {
   evidenceAttachProblemMessage,
+  evidenceDetachProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
 } from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
@@ -42,6 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { DetachEvidenceDialog } from "./DetachEvidenceDialog";
 
 /** The section's anchor: a fragment link to it (the delete refusal's recovery) moves the focus here. */
 export const EVIDENCE_SECTION_ID = "bank-account-evidence";
@@ -215,6 +218,16 @@ function attachUseCase(): AttachBankAccountEvidence {
   return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
 }
 
+function detachUseCase(): DetachBankAccountEvidence {
+  return container.get<DetachBankAccountEvidence>("BackOfficeDetachBankAccountEvidence");
+}
+
+/** The server's refusal with an English headline; the problem itself is kept for copying. */
+function describeDetachFailure(error: unknown): ProblemDetails {
+  const problem = asProblem(error);
+  return { ...problem, title: evidenceDetachProblemMessage(problem) };
+}
+
 function listUseCase(): ListBankAccountEvidence {
   return container.get<ListBankAccountEvidence>("BackOfficeListBankAccountEvidence");
 }
@@ -228,9 +241,19 @@ function listUseCase(): ListBankAccountEvidence {
 export function BankAccountEvidenceSection({
   accountId,
   canAttach,
+  canDetach,
   canDownload,
-}: Readonly<{ accountId: string; canAttach: boolean; canDownload: boolean }>) {
+}: Readonly<{
+  accountId: string;
+  /** Uploading and attaching: `bankAccount.attachEvidence` plus `document.write`. */
+  canAttach: boolean;
+  /** Detaching a link: `bankAccount.attachEvidence`, the attach's own verb. */
+  canDetach: boolean;
+  canDownload: boolean;
+}>) {
   const [list, setList] = useState<ListState>({ status: "loading" });
+  const [detachTarget, setDetachTarget] = useState<BankAccountEvidence | null>(null);
+  const [detachProblem, setDetachProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -312,6 +335,23 @@ export function BankAccountEvidenceSection({
     );
   }
 
+  /**
+   * Detaches one link. Either way the list is reloaded: after a success it no longer holds the row,
+   * and after a failure — a link already gone, an answer lost on the way — it is the truth.
+   */
+  async function confirmDetach(target: BankAccountEvidence): Promise<void> {
+    setDetachProblem(null);
+    try {
+      await detachUseCase().run(accountId, target.id);
+      toastNotifier.success("Evidence detached", {
+        description: target.documentName ?? "Unnamed document",
+      });
+    } catch (error) {
+      setDetachProblem(describeDetachFailure(error));
+    }
+    await load();
+  }
+
   function handlePick(file: File): void {
     if (inFlight.current) return;
     const check = checkDocumentFile(file);
@@ -344,14 +384,29 @@ export function BankAccountEvidenceSection({
         </p>
       </div>
 
+      {detachProblem === null ? null : (
+        <MutationError
+          problem={detachProblem}
+          onDismiss={() => setDetachProblem(null)}
+          testId="bank-accounts-detail__evidence-detach-error"
+        />
+      )}
+
       <EvidenceList
         list={list}
         canDownload={canDownload}
+        onDetach={canDetach ? setDetachTarget : undefined}
         onRetry={() => {
           setList({ status: "loading" });
           void load();
         }}
         onRefresh={() => void load()}
+      />
+
+      <DetachEvidenceDialog
+        target={detachTarget}
+        onClose={() => setDetachTarget(null)}
+        onConfirm={confirmDetach}
       />
 
       {canAttach ? (
@@ -373,11 +428,14 @@ export function BankAccountEvidenceSection({
 function EvidenceList({
   list,
   canDownload,
+  onDetach,
   onRetry,
   onRefresh,
 }: Readonly<{
   list: ListState;
   canDownload: boolean;
+  /** Offered per row only to a caller who may detach. */
+  onDetach?: (item: BankAccountEvidence) => void;
   onRetry: () => void;
   onRefresh: () => void;
 }>) {
@@ -425,7 +483,12 @@ function EvidenceList({
       );
     case "ready":
       return (
-        <ReadyEvidenceList items={list.items} canDownload={canDownload} onRefresh={onRefresh} />
+        <ReadyEvidenceList
+          items={list.items}
+          canDownload={canDownload}
+          onDetach={onDetach}
+          onRefresh={onRefresh}
+        />
       );
   }
 }
@@ -433,10 +496,12 @@ function EvidenceList({
 function ReadyEvidenceList({
   items,
   canDownload,
+  onDetach,
   onRefresh,
 }: Readonly<{
   items: readonly BankAccountEvidence[];
   canDownload: boolean;
+  onDetach?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
 }>) {
   return (
@@ -468,7 +533,7 @@ function ReadyEvidenceList({
           data-testid="bank-accounts-detail__evidence-list"
         >
           {items.map((item) => (
-            <EvidenceRow key={item.id} item={item} canDownload={canDownload} />
+            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onDetach={onDetach} />
           ))}
         </ul>
       )}
@@ -664,7 +729,12 @@ function RecoveryButton({
 function EvidenceRow({
   item,
   canDownload,
-}: Readonly<{ item: BankAccountEvidence; canDownload: boolean }>) {
+  onDetach,
+}: Readonly<{
+  item: BankAccountEvidence;
+  canDownload: boolean;
+  onDetach?: (item: BankAccountEvidence) => void;
+}>) {
   const name = item.documentName ?? "Unnamed document";
   const href =
     canDownload && item.documentState === "ready" ? documentReadUrl(item.documentId) : null;
@@ -715,6 +785,20 @@ function EvidenceRow({
           <Download className="size-3.5" aria-hidden="true" />
           Download
         </a>
+      )}
+      {onDetach === undefined ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => onDetach(item)}
+          aria-label="Detach"
+          title={`Detach ${name} from this account (the document is not erased)`}
+          data-testid={`bank-accounts-detail__evidence-detach-${item.id}`}
+        >
+          <Unlink className="size-3.5" aria-hidden="true" />
+          Detach
+        </Button>
       )}
     </li>
   );

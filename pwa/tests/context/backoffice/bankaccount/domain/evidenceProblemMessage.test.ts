@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evidenceAttachProblemMessage,
+  evidenceDetachProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
   liveDocumentsOf,
@@ -149,5 +150,27 @@ describe("liveDocumentsOf", () => {
     expect(liveDocumentsOf(problem("x", 409, { liveDocuments: 2 }))).toBe(2);
     expect(liveDocumentsOf(problem("x", 409, { liveDocuments: "2" }))).toBeNull();
     expect(liveDocumentsOf(problem("x", 409))).toBeNull();
+  });
+});
+
+describe("evidenceDetachProblemMessage", () => {
+  it("names both not-found types, the lost answer and the permission refusal", () => {
+    expect(evidenceDetachProblemMessage(problem("bank-account-evidence-not-found", 404))).toMatch(
+      /no longer attached/,
+    );
+    expect(evidenceDetachProblemMessage(problem("bank-account-not-found", 404))).toMatch(
+      /account no longer exists/,
+    );
+    expect(evidenceDetachProblemMessage(problem("network-error", 0))).toMatch(/not known/);
+    expect(evidenceDetachProblemMessage(problem("forbidden", 403))).toMatch(/permission/);
+  });
+
+  it("falls back for anything else, a prototype key included", () => {
+    expect(evidenceDetachProblemMessage(problem("about:blank", 500))).toBe(
+      "The evidence could not be detached.",
+    );
+    expect(evidenceDetachProblemMessage(problem("constructor", 418))).toBe(
+      "The evidence could not be detached.",
+    );
   });
 });

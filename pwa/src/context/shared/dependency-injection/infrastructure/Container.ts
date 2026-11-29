@@ -36,6 +36,7 @@ import { DeleteBankAccount } from "../../../backoffice/bankaccount/application/D
 import { ApiBankAccountEvidenceRepository } from "../../../backoffice/bankaccount/infrastructure/ApiBankAccountEvidenceRepository";
 import { ListBankAccountEvidence } from "../../../backoffice/bankaccount/application/ListBankAccountEvidence";
 import { AttachBankAccountEvidence } from "../../../backoffice/bankaccount/application/AttachBankAccountEvidence";
+import { DetachBankAccountEvidence } from "../../../backoffice/bankaccount/application/DetachBankAccountEvidence";
 import { ApiUserRepository } from "../../../backoffice/user/infrastructure/ApiUserRepository";
 import { ApiUserSearchNavigator } from "../../../backoffice/user/infrastructure/ApiUserSearchNavigator";
 import { ApiLoginRepository } from "../../../backoffice/user/infrastructure/ApiLoginRepository";
@@ -220,6 +221,9 @@ container
 container
   .bind<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence")
   .to(AttachBankAccountEvidence);
+container
+  .bind<DetachBankAccountEvidence>("BackOfficeDetachBankAccountEvidence")
+  .to(DetachBankAccountEvidence);
 
 // Audit investigation read context (epic 4): read-only ports over the 4.1 timeline read model —
 // no write use case is bound, so a consumer can inject only the read capability (Backoffice

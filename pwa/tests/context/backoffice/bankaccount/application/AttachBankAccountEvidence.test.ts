@@ -31,6 +31,7 @@ function repository(overrides: Partial<BankAccountEvidenceRepository> = {}) {
   return {
     list: vi.fn().mockResolvedValue([EVIDENCE]),
     attach: vi.fn().mockResolvedValue(EVIDENCE),
+    detach: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }

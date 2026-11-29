@@ -28,6 +28,11 @@ export const BankAccountProblemType = {
   EVIDENCE_ALREADY_ATTACHED: "bank-account-evidence-already-attached",
   /** The document is already the evidence of another account: a document proves one account (409). */
   EVIDENCE_ATTACHED_ELSEWHERE: "bank-account-evidence-attached-elsewhere",
+  /**
+   * The account holds no such evidence link (404) — already detached, or a link of another account.
+   * Recoverable by reloading the list.
+   */
+  EVIDENCE_NOT_FOUND: "bank-account-evidence-not-found",
 } as const;
 
 export type BankAccountProblemType =

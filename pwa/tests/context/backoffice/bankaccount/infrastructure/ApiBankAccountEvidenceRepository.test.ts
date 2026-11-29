@@ -51,6 +51,14 @@ describe("ApiBankAccountEvidenceRepository", () => {
     expect(body).toStrictEqual({ documentId: ITEM.documentId, kind: "ownership-certificate" });
   });
 
+  it("DELETEs one link by its encoded id, with no body", async () => {
+    const client = httpClient({ delete: vi.fn().mockResolvedValue(undefined) });
+    await new ApiBankAccountEvidenceRepository(client).detach(ACCOUNT_ID, ITEM.id);
+    expect(vi.mocked(client.delete).mock.calls[0][0]).toBe(
+      `/api/v1/backoffice/bank-accounts/${ACCOUNT_ID}/evidence/${ITEM.id}`,
+    );
+  });
+
   it("guards the listing's structure, refusing a malformed item", () => {
     expect(isEvidenceListResponse({ data: [ITEM] })).toBe(true);
     expect(isEvidenceListResponse({ data: [{ ...ITEM, documentState: "ready" }] })).toBe(true);

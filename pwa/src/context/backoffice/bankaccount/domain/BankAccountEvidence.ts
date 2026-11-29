@@ -61,10 +61,12 @@ export interface BankAccountEvidence {
 }
 
 /**
- * Port for a bank account's evidence: list it (oldest first) and attach a document already filed
- * through the Documents upload. Rejections surface as the transport's `HttpError`.
+ * Port for a bank account's evidence: list it (oldest first), attach a document already filed
+ * through the Documents upload, and detach a link — which removes the link only: the document stays
+ * filed, unerased, and may be attached again. Rejections surface as the transport's `HttpError`.
  */
 export interface BankAccountEvidenceRepository {
   list(accountId: string): Promise<BankAccountEvidence[]>;
   attach(accountId: string, documentId: string, kind: EvidenceKind): Promise<BankAccountEvidence>;
+  detach(accountId: string, evidenceId: string): Promise<void>;
 }

@@ -78,7 +78,10 @@ function project(item: EvidenceWireItem): BankAccountEvidence {
   };
 }
 
-/** HTTP adapter over `GET|POST /bank-accounts/{id}/evidence`. No status is interpreted here. */
+/**
+ * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence` and `DELETE …/evidence/{evidenceId}`.
+ * No status is interpreted here.
+ */
 @injectable()
 export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
@@ -102,5 +105,11 @@ export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepo
       isEvidenceSingleResponse,
     );
     return project(response.data);
+  }
+
+  async detach(accountId: string, evidenceId: string): Promise<void> {
+    await this.httpClient.delete(
+      API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_DETACH(accountId, evidenceId),
+    );
   }
 }
