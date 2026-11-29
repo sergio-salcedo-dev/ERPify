@@ -60,6 +60,18 @@ final class InMemoryBankAccountEvidenceRepository implements BankAccountEvidence
     }
 
     #[Override]
+    public function findOnAccount(string $bankAccountId, string $linkId): ?BankAccountEvidence
+    {
+        foreach ($this->findByBankAccountId($bankAccountId) as $link) {
+            if ($link->id() === \strtolower($linkId)) {
+                return $link;
+            }
+        }
+
+        return null;
+    }
+
+    #[Override]
     public function removeAll(array $links): void
     {
         foreach ($links as $link) {

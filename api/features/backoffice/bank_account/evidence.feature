@@ -199,3 +199,44 @@ Feature: Attach evidence documents to a bank account
     Given I am logged in as an administrator
     When I send a "HEAD" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
     Then the response status code should be 405
+
+  Scenario: Detaching a link keeps the document filed, so it can be attached to the account it belongs to
+    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10" named "misfiled-certificate.pdf" in state "ready" created 100 seconds ago
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10', 'ownership-certificate', NOW())" on connection "seed"
+    And I am logged in as an administrator
+    When I send a "DELETE" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10"
+    Then the response status code should be 204
+    And there should have 0 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence" entities found by "id=0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10"
+    And I execute the SQL query "SELECT id FROM document WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10' AND state = 'ready'"
+    And there should have 1 records in SQL result
+    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND resource_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10' AND action = 'BANK_ACCOUNT_EVIDENCE_DELETED'"
+    And there should have 1 records in SQL result
+    And I send a "POST" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000001/evidence" with body:
+    """
+    {"documentId": "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10", "kind": "ownership-certificate"}
+    """
+    And the response status code should be 201
+
+  Scenario Outline: A detach that names no link of this account is refused alike
+    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e11" named "kept.pdf" in state "ready" created 100 seconds ago
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e11', 'ownership-certificate', NOW())" on connection "seed"
+    And I am logged in as an administrator
+    When I send a "DELETE" request to "/backoffice/bank-accounts/<accountId>/evidence/<evidenceId>"
+    Then the response status code should be <status>
+    And the JSON node "type" should be equal to "<type>"
+    And there should have 1 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence" entities found by "id=0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11"
+
+    Examples:
+      | accountId                            | evidenceId                           | status | type                            |
+      | 33333333-3333-7000-8000-000000000001 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | 404    | bank-account-evidence-not-found |
+      | 33333333-3333-7000-8000-000000000002 | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2eff | 404    | bank-account-evidence-not-found |
+      | 2e6d865c-17b0-476a-85f2-037bf6d3b3dc | 0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e11 | 404    | bank-account-not-found          |
+      | 33333333-3333-7000-8000-000000000002 | not-a-uuid                           | 400    | invalid-uuid                    |
+
+  Scenario: An editor may not detach evidence
+    Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e12" named "kept.pdf" in state "ready" created 100 seconds ago
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e12', 'ownership-certificate', NOW())" on connection "seed"
+    And I am logged in as an editor
+    When I send a "DELETE" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12"
+    Then the response status code should be 403
+    And there should have 1 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence" entities found by "id=0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e12"

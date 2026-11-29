@@ -76,6 +76,23 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
     }
 
     #[Override]
+    public function findOnAccount(string $bankAccountId, string $linkId): ?BankAccountEvidence
+    {
+        $link = $this->entityManager->createQueryBuilder()
+            ->select('e')
+            ->from(BankAccountEvidence::class, 'e')
+            ->where('e.id = :id')
+            ->andWhere('e.bankAccountId = :bankAccountId')
+            ->setParameter('id', \strtolower($linkId))
+            ->setParameter('bankAccountId', \strtolower($bankAccountId))
+            ->getQuery()
+            ->getOneOrNullResult()
+        ;
+
+        return $link instanceof BankAccountEvidence ? $link : null;
+    }
+
+    #[Override]
     public function removeAll(array $links): void
     {
         if ([] === $links) {
