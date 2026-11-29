@@ -61,17 +61,17 @@ function liveEvidenceHeld(count: number | null): string {
 
 /**
  * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and the two ways out: detach each document from the account (it stays
- * filed), or have an administrator erase it, which this screen does not offer. Every other refusal
- * is rendered as the server sent it.
+ * count the server reports, and that each document has to be erased first, which is an
+ * administrator action this screen does not offer. Detaching is deliberately not named as a way out:
+ * it would delete the account while the document that proves it stays filed, linked to nothing.
+ * Every other refusal is rendered as the server sent it.
  */
 function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
   return {
     ...problem,
-    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be detached or erased before the account can be deleted.`,
-    detail:
-      "Detaching keeps the document filed. Erasing a document is an administrator action that is not available on this screen.",
+    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
+    detail: "Erasing a document is an administrator action that is not available on this screen.",
   };
 }
 

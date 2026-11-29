@@ -1,6 +1,11 @@
 import { createHash, randomInt } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { test, expect, type APIRequestContext } from "../fixtures/authenticatedTest";
+import {
+  test,
+  expect,
+  type APIRequestContext,
+  type APIResponse,
+} from "../fixtures/authenticatedTest";
 import { E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
 import {
   createApiContext,
@@ -62,6 +67,15 @@ const FILENAME = "Certificado de titularidad (copia é) 2026.txt";
 /** Several MiB, so the body is genuinely streamed rather than fitting in one write. */
 const BYTES = Buffer.alloc(5 * 1024 * 1024, "evidence ");
 
+function isApiResponse(value: unknown): value is APIResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { ok?: unknown }).ok === "function" &&
+    typeof (value as { status?: unknown }).status === "function"
+  );
+}
+
 test.describe("BackOffice - Bank account evidence (real API)", () => {
   test.use({ viewport: VIEWPORT_DESKTOP });
 
@@ -121,9 +135,17 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
       [`delete bank ${bankId}`, () => deleteBank(api, bankId)],
     );
     for (const [label, step] of steps) {
-      await step().catch((error: unknown) => {
+      try {
+        const outcome = await step();
+        // A refused request resolves rather than throwing, so its status is read here.
+        if (isApiResponse(outcome) && !outcome.ok()) {
+          console.warn(
+            `[bank-account-evidence-real-api] ${label} answered ${outcome.status()}: ${await outcome.text()}`,
+          );
+        }
+      } catch (error: unknown) {
         console.warn(`[bank-account-evidence-real-api] ${label} failed:`, error);
-      });
+      }
     }
     await api.dispose();
   });

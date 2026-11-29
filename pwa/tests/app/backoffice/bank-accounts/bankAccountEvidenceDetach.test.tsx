@@ -8,10 +8,11 @@ const ACCOUNT_ID = "0192aaaa-aaaa-7aaa-8aaa-000000000001";
 
 const listRun = vi.hoisted(() => vi.fn());
 const detachRun = vi.hoisted(() => vi.fn());
+const attachRun = vi.hoisted(() => vi.fn());
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", async () =>
   (await import("./_mocks")).containerMock({
     BackOfficeListBankAccountEvidence: { run: listRun },
-    BackOfficeAttachBankAccountEvidence: { run: vi.fn(), retryAttach: vi.fn() },
+    BackOfficeAttachBankAccountEvidence: { run: attachRun, retryAttach: vi.fn() },
     BackOfficeDetachBankAccountEvidence: { run: detachRun },
   }),
 );
@@ -44,11 +45,11 @@ function httpError(type: string, status: number): HttpError {
   });
 }
 
-function renderSection(canDetach = true) {
+function renderSection(canDetach = true, canAttach = false) {
   return render(
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
-      canAttach={false}
+      canAttach={canAttach}
       canDetach={canDetach}
       canDownload={false}
     />,
@@ -164,5 +165,26 @@ describe("BankAccountEvidenceSection — detach", () => {
     expect(
       await screen.findByTestId("bank-accounts-detail__evidence-detach-error"),
     ).toHaveTextContent(/it is not known whether the evidence was detached/);
+  });
+
+  it("clears a detach failure once a new filing replaces the list it described", async () => {
+    listRun.mockResolvedValue([EVIDENCE]);
+    detachRun.mockRejectedValue(httpError("bank-account-evidence-not-found", 404));
+    attachRun.mockResolvedValue(EVIDENCE);
+    renderSection(true, true);
+
+    await openAndConfirm();
+    await screen.findByTestId("bank-accounts-detail__evidence-detach-error");
+
+    fireEvent.change(screen.getByTestId("bank-accounts-detail__evidence-input"), {
+      target: { files: [new File([new Uint8Array([1])], "cert.pdf", { type: "application/pdf" })] },
+    });
+
+    await waitFor(() => expect(attachRun).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("bank-accounts-detail__evidence-detach-error"),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

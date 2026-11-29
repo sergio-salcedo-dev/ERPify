@@ -299,6 +299,8 @@ export function BankAccountEvidenceSection({
     inFlight.current = true;
     setRefusal(null);
     setFailure(null);
+    // A new filing replaces whatever an earlier detach reported about this list.
+    setDetachProblem(null);
     setBusy(initial);
     try {
       await step();

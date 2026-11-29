@@ -165,6 +165,12 @@ describe("evidenceDetachProblemMessage", () => {
     expect(evidenceDetachProblemMessage(problem("forbidden", 403))).toMatch(/permission/);
   });
 
+  it("says a gateway answer leaves the detach unknown, since the delete may have committed", () => {
+    for (const status of [502, 503, 504]) {
+      expect(evidenceDetachProblemMessage(problem("about:blank", status))).toMatch(/not known/);
+    }
+  });
+
   it("falls back for anything else, a prototype key included", () => {
     expect(evidenceDetachProblemMessage(problem("about:blank", 500))).toBe(
       "The evidence could not be detached.",

@@ -19,6 +19,9 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
 {
     public bool $removeCalled = false;
 
+    /** @var list<string> the ids read under a row lock, in call order */
+    public array $lockedIds = [];
+
     /** @var list<BankAccount> */
     public array $saved = [];
 
@@ -49,6 +52,8 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     #[Override]
     public function findByIdForUpdate(string $id): ?BankAccount
     {
+        $this->lockedIds[] = $id;
+
         return $this->account;
     }
 

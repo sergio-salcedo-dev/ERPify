@@ -40,10 +40,16 @@ final class DetachBankAccountEvidenceTest extends TestCase
         );
         $evidence = new InMemoryBankAccountEvidenceRepository($link);
 
-        $this->useCase(new InMemoryBankAccountRepository(BankAccountMother::drained()), $evidence)
+        $accounts = new InMemoryBankAccountRepository(BankAccountMother::drained());
+        $this->useCase($accounts, $evidence)
             ->detach(BankAccountMother::DEFAULT_ID, \strtoupper(self::LINK))
         ;
 
+        $this->assertSame(
+            [BankAccountMother::DEFAULT_ID],
+            $accounts->lockedIds,
+            'the account row lock the attach and the erasure take is held across the removal',
+        );
         $this->assertSame([$link], $evidence->removed);
         $this->assertSame([], $evidence->links);
     }

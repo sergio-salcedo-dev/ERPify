@@ -457,7 +457,7 @@ A series page carries no name and opens no key; its `uploaderId` is `null` for a
 
 ### Bank-account evidence (`POST`/`GET /api/v1/backoffice/bank-accounts/{id}/evidence`, `DELETE …/evidence/{evidenceId}`, `DELETE /api/v1/backoffice/bank-accounts/{id}`)
 
-Attaching a document already filed through the Documents upload to a bank account, listing an account's evidence (`bankAccount.attachEvidence` / `bankAccount.readEvidence`, ADMIN only), and the refusal the account's deletion and its subject's erasure share. **No marker is minted**: six `type`s ride the existing `Conflict` and `InvariantViolation` markers. The kind of evidence fixes the retention terms (an ownership certificate: `contract-execution` under `legitimate-interests`, no review date), and the server checks the document against them through `DescribeEvidenceDocuments`, the seam Documents publishes.
+Attaching a document already filed through the Documents upload to a bank account, listing an account's evidence (`bankAccount.attachEvidence` / `bankAccount.readEvidence`, ADMIN only), and the refusal the account's deletion and its subject's erasure share. **No marker is minted**: six `type`s ride the existing `Conflict`, `InvariantViolation` and `NotFound` markers. The kind of evidence fixes the retention terms (an ownership certificate: `contract-execution` under `legitimate-interests`, no review date), and the server checks the document against them through `DescribeEvidenceDocuments`, the seam Documents publishes.
 
 | Situation | Answer | Source |
 |---|---|---|

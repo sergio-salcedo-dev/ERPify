@@ -183,13 +183,15 @@ const DETACH_STATUS_MESSAGE: ReadonlyMap<number, string> = new Map([
 
 /**
  * The English headline for a failed detach, routed on the Problem Details `type`; status only for
- * the session and permission refusals whose `type` is not this route's. Whatever the failure, the
+ * the session and permission refusals whose `type` is not this route's, and for a gateway answer,
+ * behind which the delete may have committed. Whatever the failure, the
  * document itself was not erased, which the confirmation already said.
  */
 export function evidenceDetachProblemMessage(problem: ProblemDetails): string {
-  return (
-    DETACH_TYPE_MESSAGE.get(problem.type) ??
-    DETACH_STATUS_MESSAGE.get(problem.status) ??
-    "The evidence could not be detached."
-  );
+  const byType = DETACH_TYPE_MESSAGE.get(problem.type);
+  if (byType !== undefined) return byType;
+  if (GATEWAY_STATUSES.has(problem.status)) {
+    return "The server could not be reached, so it is not known whether the evidence was detached. The list has been reloaded.";
+  }
+  return DETACH_STATUS_MESSAGE.get(problem.status) ?? "The evidence could not be detached.";
 }

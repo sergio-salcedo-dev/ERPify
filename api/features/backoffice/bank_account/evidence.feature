@@ -209,7 +209,7 @@ Feature: Attach evidence documents to a bank account
     And there should have 0 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence" entities found by "id=0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10"
     And I execute the SQL query "SELECT id FROM document WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10' AND state = 'ready'"
     And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND resource_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10' AND action = 'BANK_ACCOUNT_EVIDENCE_DELETED'"
+    And I execute the SQL query "SELECT action FROM audit_log WHERE resource_type = 'BankAccountEvidence' AND resource_id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e10' AND action = 'BANK_ACCOUNT_EVIDENCE_DELETED' AND encryption_scope_id = 'BankAccount:33333333-3333-7000-8000-000000000002' AND jsonb_exists(metadata->'changes'->'documentId'->'old', '__enc__') AND metadata::text NOT LIKE '%0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e10%'"
     And there should have 1 records in SQL result
     And I send a "POST" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000001/evidence" with body:
     """
