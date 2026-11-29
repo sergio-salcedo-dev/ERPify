@@ -11,7 +11,9 @@ use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Shared\Audit\Domain\AuditedEntity;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Domain\AuditWriteOperation;
+use Erpify\Shared\Audit\Domain\SealedUnderOwnerScope;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Privacy\Domain\PersonalData;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -30,11 +32,18 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * Holds no person's id: who attached it is the audit row's actor, not a column (an `attached_by` would be a person
  * reference with an erasure owner to name). No domain event: nothing consumes one yet.
+ *
+ * Permanent: a link never changes account and nothing removes one on its own. It leaves only with its account's
+ * deletion or its holder's erasure, and both refuse while its document is live. Any other way out would let an account
+ * be deleted, or its holder erased, while the certificate proving it stayed filed elsewhere or linked to nothing. A
+ * document filed by mistake is erased (reason `uploaded_in_error`, recorded in its custody), and the right original is
+ * filed again. The class says so structurally: every field is `readonly` and the mapping is `readOnly`, so the
+ * ORM never writes a change to a link it holds.
  */
-#[ORM\Entity]
+#[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'bank_account_evidence')]
 #[ORM\UniqueConstraint(name: 'uniq_bank_account_evidence_document', columns: ['document_id'])]
-final class BankAccountEvidence implements AuditedEntity
+final readonly class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
 {
     #[ORM\Id]
     #[ORM\Column(type: Types::GUID, unique: true)]
@@ -43,7 +52,13 @@ final class BankAccountEvidence implements AuditedEntity
     #[ORM\Column(name: 'bank_account_id', type: Types::GUID)]
     private string $bankAccountId;
 
+    /**
+     * Personal data of the account's holder, sealed in the audit trail under the ACCOUNT's scope
+     * ({@see auditSealingOwner()}): which document proves a person's account is about that person, and the holder's
+     * erasure — which destroys the account's key — must shred it too. Not a person reference: it names a document.
+     */
     #[ORM\Column(name: 'document_id', type: Types::GUID)]
+    #[PersonalData]
     private string $documentId;
 
     #[ORM\Column(name: 'attached_at', type: Types::DATETIMETZ_IMMUTABLE)]
@@ -101,6 +116,11 @@ final class BankAccountEvidence implements AuditedEntity
     public function auditResource(): AuditResource
     {
         return AuditResource::of('BankAccountEvidence', $this->id);
+    }
+
+    public function auditSealingOwner(): AuditResource
+    {
+        return AuditResource::of('BankAccount', $this->bankAccountId);
     }
 
     public function auditAction(AuditWriteOperation $operation): string

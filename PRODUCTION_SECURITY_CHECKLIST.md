@@ -2913,7 +2913,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       `bankAccount.attachEvidence`) open the names of an account's linked documents through the same
       `DocumentNameOpener`, behind the same override (410 through `DescribeEvidenceDocuments`), and write only the
       generic access-log row naming the account; the attach is itself captured as a `BankAccountEvidence` change row
-      (non-person, no name). Extending the acceptance rather than reopening it: the names reach the same audience
+      (no name; its `documentId` sealed under the account's scope, so the holder's erasure shreds it). Extending the acceptance rather than reopening it: the names reach the same audience
       (ADMIN) through a narrower door (one account's evidence instead of every document).
 - [ ] **An attach that never lands leaves the uploaded certificate filed and linked to nothing.** Attaching evidence
       to a bank account is two requests from the browser: the Documents upload files the original (holder name and
@@ -2927,6 +2927,29 @@ mitigated state. Accepting one means recording who accepted it and against which
       visible only in the generic Documents listing (ADMIN) and erasable there. Closing it needs either an attach
       that carries the bytes in one request (a different, cross-context use case) or a sweep of unattached evidence
       by retention and age, which needs counsel's retention matrix first. **Open, recorded 2026-11-28.**
+      **No route removes a link or changes its account**, so no deliberate act reaches this state. A link leaves only
+      with its account's deletion or its holder's erasure, both refused while its document is live. A misfiled document
+      is corrected by erasing it (`uploaded_in_error`, recorded in its custody) and filing the right original again.
+      A detach and then a move between accounts were built and withdrawn. The detach left a certificate linked to
+      nothing. The move let an operator take a holder's certificate onto an unrelated account and then erase the holder.
+      No check can tell a genuine misfiling from that misuse. Decided by the owner on 2026-11-29 after the review of
+      #1311.
+- [ ] **The reason an operator gives for erasing a document is self-declared.** The evidence section's Erase sends
+      `uploaded_in_error`, and `EraseDocument` checks neither the reason nor the document's retention, so an ADMIN
+      who re-proves their password can destroy a genuine certificate still under retention under that reason. Its
+      custody row then states a misfiling that never happened. This is no new power: the Documents route already
+      erases with any reason. What bounds it is the ADMIN-only `document.erase`, the password re-proof and its
+      shared budget, and the record each erasure leaves (actor, custody row, ledger entry). The account's delete
+      refusal deliberately does not point at that control: it says each document is erased for its real reason. No
+      check here can verify a reason. Closing it needs a second approver for an erasure under retention, or counsel's
+      retention matrix enforced by `EraseDocument`. **Open, recorded 2026-11-29.**
+- [ ] **`documentId` is in clear on evidence audit rows written before it was sealed.** `BankAccountEvidence`'s
+      `documentId` is sealed under `BankAccount:<accountId>` on every row written from 2026-11-29, so the holder's
+      erasure shreds it. A `BANK_ACCOUNT_EVIDENCE_CREATED` row written by the attach as it first merged (#1309,
+      before #1311) carries it in clear in `audit_log.metadata`, which no erasure rewrites; the read route no longer serves
+      it. No deployment ran that build (ERPify has no live deployment and Documents ingest is off in production), so
+      the set is empty everywhere but development databases. Reopens if a deployment is found to have run it, and then
+      needs a one-off sealing pass over those rows. **Open, recorded 2026-11-29.**
 - [x] **The identity erasure route did not re-prove the caller's password, though the Documents erasure did — closed 2026-11-25.**
       `POST /api/v1/documents/{id}/erase` already spent the shared `CurrentPasswordProofThrottle` budget and re-proved the
       caller's current password before any ledger write, because a stolen session could otherwise erase documents for good

@@ -27,7 +27,10 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { userRoutes } from "../_lib/userRoutes";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
-import { CurrentPasswordDialog, isInvalidCurrentPassword } from "./CurrentPasswordDialog";
+import {
+  CurrentPasswordDialog,
+  isInvalidCurrentPassword,
+} from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 const INPUT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none";

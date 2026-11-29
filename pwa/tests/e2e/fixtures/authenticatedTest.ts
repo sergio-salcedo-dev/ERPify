@@ -86,4 +86,4 @@ export const test = base.extend<{}, AuthWorkerFixtures>({
 });
 
 export { expect } from "@playwright/test";
-export type { APIRequestContext, Page } from "@playwright/test";
+export type { APIRequestContext, APIResponse, Page } from "@playwright/test";

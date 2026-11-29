@@ -201,6 +201,16 @@ A `SessionStart` hook in `.claude/settings.json` runs it with `--quiet-when-clea
 
 `/deps-update` (`.claude/commands/deps-update.md`; `--dry-run` inventories only) consolidates the open `chore: bump` PRs into one branch and one PR. Dependabot's one-PR-per-dependency shape cannot express a bump that spans several pin sites, so those PRs are red by construction — `github/codeql-action` covers three steps across `codeql.yml` and `ci.yml`, and none of the three passes alone (#628/#629/#630 → #632). The command classifies by the path segment after `dependabot/` rather than by substring, since `dependabot/github_actions/docker/bake-action-…` is an actions bump, not a docker one. For npm and composer it re-resolves the ranges in a single install instead of merging the branches, whose whole-lockfile rewrites conflict pairwise; expect the caret to land a patch ahead of what Dependabot pinned and peers to move packages nobody asked for. That install is not the whole batch: `npm install` moves nothing whose locked version already satisfies its range, so a bump needing no manifest edit (a PR touching only `package-lock.json`) is dropped silently and the *added: 0, removed: 0* supply-chain check passes over the gap — it proves nothing was gained, never that everything moved. Every claimed version is read back out of the resolved lock. It creates its own branch and never merges.
 
+### Claiming a story before starting it
+
+`scripts/story-claim-check.sh <story-id> [--strict] [--days N]` reports whether someone is already on a story:
+- an open pull request naming the id, through GitHub search;
+- a recent commit naming `(<id>)` on a remote branch that is not merged into the default branch.
+
+A branch whose work the default branch already carries through a later squash commit for the same story is listed as probably shipped and does not count as a claim. Exit codes: 0 by default; under `--strict`, 1 for a claim and 2 when GitHub could not be asked. Run `git fetch` first, since the branch half reads the last fetch.
+
+To claim a story, push its branch and open a draft pull request whose title names the id. Two sessions once built `doc-12` in parallel, and nothing showed either of them the other.
+
 ### Handing work off between sessions
 
 `/local-generate-handoff [focus]` (`.claude/commands/local-generate-handoff.md`) writes a resumable handoff to `_bmad-output/handoffs/<scope>/<task>/<YYYYMMDD-HHMMSS>-<slug>.md`, commits only that file and pushes the current branch, so the next session can continue from any machine or a fresh cloud container. On `main` it commits nothing and falls back to the gitignored `tmp/bmad-md/`. `/local-resume-handoff [<scope>[/<task>] | <branch>]` (`.claude/commands/local-resume-handoff.md`) fetches, finds the newest handoff across origin's branches, checks its branch out in a worktree and resumes from it. The repository is public: a handoff carries no secret and no person's data.

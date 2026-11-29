@@ -85,6 +85,11 @@ import {
   DOCUMENT_UPLOADER_KEY,
   type DocumentUploader,
 } from "@/context/shared/documents/domain/DocumentUploader";
+import { ApiDocumentEraser } from "@/context/shared/documents/infrastructure/ApiDocumentEraser";
+import {
+  DOCUMENT_ERASER_KEY,
+  type DocumentEraser,
+} from "@/context/shared/documents/domain/DocumentEraser";
 import type { DebugTokenObserver } from "@/context/shared/debug-token/domain/DebugTokenObserver";
 import { EventTargetDebugTokenObserver } from "@/context/shared/debug-token/infrastructure/EventTargetDebugTokenObserver";
 import { NoopDebugTokenObserver } from "@/context/shared/debug-token/infrastructure/NoopDebugTokenObserver";
@@ -208,7 +213,7 @@ container
   .bind<ChangeBankAccountStatus>("BackOfficeChangeBankAccountStatus")
   .to(ChangeBankAccountStatus);
 container.bind<DeleteBankAccount>("BackOfficeDeleteBankAccount").to(DeleteBankAccount);
-// The account's evidence: a stateless adapter over the injected HttpClient, and the two use cases —
+// The account's evidence: a stateless adapter over the injected HttpClient, and its use cases —
 // the attach also takes the shared DocumentUploader, since the original is filed through Documents.
 container
   .bind<ApiBankAccountEvidenceRepository>("BackOfficeBankAccountEvidenceRepository")
@@ -353,5 +358,6 @@ container
 // the adapter owns only the raw-body transport shape.
 container.bind<ImageUploader>(IMAGE_UPLOADER_KEY).to(ApiImageUploader).inSingletonScope();
 container.bind<DocumentUploader>(DOCUMENT_UPLOADER_KEY).to(ApiDocumentUploader).inSingletonScope();
+container.bind<DocumentEraser>(DOCUMENT_ERASER_KEY).to(ApiDocumentEraser).inSingletonScope();
 
 export { container };

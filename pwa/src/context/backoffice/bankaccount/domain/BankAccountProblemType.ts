@@ -4,7 +4,8 @@
  * the persistent mutation-error surface; unmapped types get no action. These
  * MUST stay in lock-step with the API domain-exception slugs
  * (`BankAccountNotFoundException`, `BankAccountNotClosedException`, `BankAccountHasLiveEvidence`,
- * `EvidenceDocumentUnavailable`, `EvidenceRetentionMismatch`, `EvidenceAlreadyAttached`).
+ * `EvidenceDocumentUnavailable`, `EvidenceRetentionMismatch`, `EvidenceAlreadyAttached`,
+ * `EvidenceAttachedElsewhere`).
  */
 export const BankAccountProblemType = {
   /** The account no longer exists (stale row) — recoverable with a list refresh. */

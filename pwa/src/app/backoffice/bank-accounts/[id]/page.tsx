@@ -41,22 +41,13 @@ import { bankRoutes } from "../../banks/_lib/bankRoutes";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
-import {
-  BankAccountEvidenceSection,
-  EVIDENCE_SECTION_ID,
-} from "./_components/BankAccountEvidenceSection";
+import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 
 type State = ViewStatus;
 
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
 
-/**
- * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and that each document has to be erased first, which is an
- * administrator action this screen does not offer. Every other refusal is rendered as the server
- * sent it.
- */
 /** How many live evidence documents the account holds, as the refusal reports it. */
 function liveEvidenceHeld(count: number | null): string {
   if (count === null) return "This account still holds evidence documents that are not erased.";
@@ -65,12 +56,20 @@ function liveEvidenceHeld(count: number | null): string {
   return `This account still holds ${documents} not erased.`;
 }
 
+/**
+ * A delete refused because the account still holds live evidence speaks the remedy in English — the
+ * count the server reports, and that each document has to be erased first, for its real reason, by
+ * an administrator through Documents. It deliberately does not point at the Evidence section's
+ * Erase: that is only for a document filed by mistake, and an account whose proof is genuine is
+ * not one to delete by erasing it. Every other refusal is rendered as the server sent it.
+ */
 function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
   return {
     ...problem,
     title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
-    detail: "Erasing a document is an administrator action that is not available on this screen.",
+    detail:
+      "Each document has to be erased for its real reason, which is an administrator action through Documents.",
   };
 }
 
@@ -301,6 +300,7 @@ function BankAccountDetailReady({
   const mayFileDocuments = useCan(Permission.DOCUMENT_WRITE);
   const canAttachEvidence = mayAttachEvidence && mayFileDocuments;
   const canDownloadEvidence = useCan(Permission.DOCUMENT_DOWNLOAD);
+  const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
   // Stable per problem: MutationError refocuses whenever its problem changes identity.
   const shownDeleteProblem = useMemo(
     () => (deleteProblem === null ? null : describeDeleteProblem(deleteProblem)),
@@ -398,20 +398,6 @@ function BankAccountDetailReady({
         <MutationError
           problem={shownDeleteProblem}
           onDismiss={() => setDeleteProblem(null)}
-          action={
-            shownDeleteProblem.type === BankAccountProblemType.HAS_LIVE_EVIDENCE &&
-            canReadEvidence ? (
-              <a
-                href={`#${EVIDENCE_SECTION_ID}`}
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                aria-label="View evidence"
-                title="Go to this account's evidence"
-                data-testid="bank-accounts-detail__delete-error-evidence"
-              >
-                View evidence
-              </a>
-            ) : undefined
-          }
           testId="bank-accounts-detail__delete-error"
         />
       ) : null}
@@ -523,6 +509,7 @@ function BankAccountDetailReady({
           key={account.id}
           accountId={account.id}
           canAttach={canAttachEvidence}
+          canErase={canEraseDocuments}
           canDownload={canDownloadEvidence}
         />
       ) : null}
