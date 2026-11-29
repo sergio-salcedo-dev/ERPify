@@ -37,12 +37,13 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * deletion or its holder's erasure, and both refuse while its document is live. Any other way out would let an account
  * be deleted, or its holder erased, while the certificate proving it stayed filed elsewhere or linked to nothing. A
  * document filed by mistake is erased (reason `uploaded_in_error`, recorded in its custody), and the right original is
- * filed again.
+ * filed again. The class says so structurally: every field is `readonly` and the mapping is `readOnly`, so the
+ * ORM never writes a change to a link it holds.
  */
-#[ORM\Entity]
+#[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'bank_account_evidence')]
 #[ORM\UniqueConstraint(name: 'uniq_bank_account_evidence_document', columns: ['document_id'])]
-final class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
+final readonly class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
 {
     #[ORM\Id]
     #[ORM\Column(type: Types::GUID, unique: true)]

@@ -2934,6 +2934,15 @@ mitigated state. Accepting one means recording who accepted it and against which
       nothing. The move let an operator take a holder's certificate onto an unrelated account and then erase the holder.
       No check can tell a genuine misfiling from that misuse. Decided by the owner on 2026-11-29 after the review of
       #1311.
+- [ ] **The reason an operator gives for erasing a document is self-declared.** The evidence section's Erase sends
+      `uploaded_in_error`, and `EraseDocument` checks neither the reason nor the document's retention, so an ADMIN
+      who re-proves their password can destroy a genuine certificate still under retention under that reason. Its
+      custody row then states a misfiling that never happened. This is no new power: the Documents route already
+      erases with any reason. What bounds it is the ADMIN-only `document.erase`, the password re-proof and its
+      shared budget, and the record each erasure leaves (actor, custody row, ledger entry). The account's delete
+      refusal deliberately does not point at that control: it says each document is erased for its real reason. No
+      check here can verify a reason. Closing it needs a second approver for an erasure under retention, or counsel's
+      retention matrix enforced by `EraseDocument`. **Open, recorded 2026-11-29.**
 - [ ] **`documentId` is in clear on evidence audit rows written before it was sealed.** `BankAccountEvidence`'s
       `documentId` is sealed under `BankAccount:<accountId>` on every row written from 2026-11-29, so the holder's
       erasure shreds it. A `BANK_ACCOUNT_EVIDENCE_CREATED` row written by the attach as it first merged (#1309,

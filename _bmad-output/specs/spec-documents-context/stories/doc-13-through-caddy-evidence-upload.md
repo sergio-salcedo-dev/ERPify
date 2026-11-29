@@ -46,13 +46,14 @@ Each line of `stories.yaml` doc-13 and what holds it. The spec owns the browser 
 
 The three layers (Blind Hunter, Edge Case Hunter and Acceptance Auditor) ran in parallel on #1311 on 2026-11-29, over the doc-12 follow-ups and this story together. Their patches landed on #1311:
 - the sealed audit rows of a link;
-- unit pins of `SealedUnderOwnerScope` and of the account locks;
+- a unit pin of `SealedUnderOwnerScope`, and one that keeps a link permanent (readonly fields, read-only mapping);
 - the e2e cleanup reporting a refused step;
 - this requirement map.
 
 The `decision-needed` findings were settled by the owner.
 - **First round:** a detach left a certificate filed and linked to no account, so it became a move between accounts.
 - **Second round:** a move let a certificate be taken out of the way of its holder's erasure, so it was withdrawn too. A link is now permanent, and a misfiled document is erased with reason `uploaded_in_error` from the evidence section.
+- **Third round:** that reason is self-declared. The account's delete refusal no longer points at the evidence section's Erase, and the residual is recorded.
 
 The spec no longer exercises any change to a link. The open residuals went to `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 
@@ -61,4 +62,4 @@ The spec no longer exercises any change to a link. The open residuals went to `P
 Run by CI's PWA E2E job against the full stack.
 - **Green on #1311 at `ed087d28`** (job "PWA (E2E) [shard 1/2]").
 - **The first run, at `c99fb25b`, went red.** It asserted a `content-length` request header that Chromium does not expose, and the fix proves the length through the receipt instead.
-- **The final detach step was then dropped** when links became permanent. Its run at #1311's merged head is the one that counts.
+- **The spec stopped exercising any change to a link in the first review round.** It must be green again at the head #1311 merges from.
