@@ -134,6 +134,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'SendPasswordChangedEmailBestEffort.php',
         'SendPasswordResetEmailBestEffort.php',
         'SendSecondFactorEnabledEmailBestEffort.php',
+        'SendSecondStepNoticeEmailBestEffort.php',
         'SweepCappedDocuments.php',
         'SweepOrphanDerivatives.php',
         'SweepStagedOrphans.php',

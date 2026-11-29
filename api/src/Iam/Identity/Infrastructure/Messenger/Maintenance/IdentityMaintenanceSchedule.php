@@ -112,6 +112,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->stateful($this->checkpointState)
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new ReconcilePersonReferencesMessage()))
             ->add(RecurringMessage::every('5 minutes', new NotifyLockedIdentitiesMessage()))
+            ->add(RecurringMessage::every('5 minutes', new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))
