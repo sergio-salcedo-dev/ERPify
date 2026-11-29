@@ -21,10 +21,10 @@ use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
  *
  * An absent predecessor answers like one that is not `Ready`, so neither caller can learn from the refusal whether an
  * id exists. A caller who may reach these routes (ADMIN) can still tell a `Ready` predecessor with a live successor
- * (`VersionSlotTaken`) from every other refusal (`PredecessorNotReady`). A series closed by its erasure refuses every
- * take with its own answer, `SeriesClosed`, final where a predecessor that is not `Ready` yet is not; the reopen of a
- * FIRST version has no slot to take, but comes here all the same ({@see forFirstVersionReopen()}) so that a closed
- * series refuses it too.
+ * (`VersionSlotTaken`) from an absent one, and so can it from a predecessor in a series closed by its erasure
+ * (`SeriesClosed`). A closed series refuses every take with its own answer, which no caller can undo where a
+ * predecessor that is not `Ready` yet may still become so; the reopen of a FIRST version has no slot to take, but
+ * comes here all the same ({@see forFirstVersionReopen()}) so that a closed series refuses it too.
  * Every method assumes the caller owns the transaction.
  */
 final readonly class TakeVersionSlot
