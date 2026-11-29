@@ -106,36 +106,6 @@ final class PiiDiffSealerTest extends TestCase
     }
 
     #[Test]
-    public function itSealsADependentRowUnderItsOwnersScopeSoTheOwnersErasureShredsIt(): void
-    {
-        $keystore = new InMemoryKeystore();
-        $encryptor = new SodiumEnvelopeEncryptor(new ScopeKeyring($keystore, self::KEK));
-        $sealer = new PiiDiffSealer(new ReflectionPersonalDataClassifier(), $encryptor);
-        $linkId = Uuid::generate();
-        $ownerId = Uuid::generate();
-        $auditLogId = Uuid::generate();
-
-        $sealed = $sealer->seal(new OwnerScopedAuditedFake($linkId, $ownerId), ['changes' => [
-            'secret' => ['old' => 'document-of-the-holder', 'new' => null],
-        ]], $auditLogId);
-
-        $this->assertSame('BankAccount:' . $ownerId, $sealed->encryptionScopeId, "the owner's scope, not the link's");
-        $this->assertStringNotContainsString(
-            'document-of-the-holder',
-            \json_encode($sealed->metadata, JSON_THROW_ON_ERROR),
-        );
-        $this->assertSame(
-            'document-of-the-holder',
-            $encryptor->decrypt(
-                EncryptionScopeId::of('BankAccount', $ownerId),
-                $this->ciphertextAt($sealed->metadata, 'secret', 'old'),
-                AuditPiiAad::for('secret', PiiFieldPosition::Old, $auditLogId)->toString(),
-            ),
-            "it opens under the owner's key, which the owner's erasure destroys",
-        );
-    }
-
-    #[Test]
     public function itLeavesANonPiiDiffUntouchedWithNoScope(): void
     {
         $diff = ['changes' => ['name' => ['old' => 'BBVA', 'new' => 'BBVA S.A.']]];

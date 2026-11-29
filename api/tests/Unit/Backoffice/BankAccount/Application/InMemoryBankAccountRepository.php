@@ -28,6 +28,8 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     public function __construct(
         private readonly ?BankAccount $account = null,
         private readonly int $count = 0,
+        /** @var list<string> when not empty, the only ids a locked read finds the account under */
+        private readonly array $existingIds = [],
     ) {
     }
 
@@ -53,6 +55,10 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     public function findByIdForUpdate(string $id): ?BankAccount
     {
         $this->lockedIds[] = $id;
+
+        if ([] !== $this->existingIds && !\in_array(\strtolower($id), $this->existingIds, true)) {
+            return null;
+        }
 
         return $this->account;
     }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Download, FilePlus2, RefreshCw, Unlink } from "lucide-react";
+import { ArrowRightLeft, Download, FilePlus2, RefreshCw } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -10,7 +10,7 @@ import {
   EvidenceProgressStage,
 } from "@/context/backoffice/bankaccount/application/AttachBankAccountEvidence";
 import type { ListBankAccountEvidence } from "@/context/backoffice/bankaccount/application/ListBankAccountEvidence";
-import type { DetachBankAccountEvidence } from "@/context/backoffice/bankaccount/application/DetachBankAccountEvidence";
+import type { MoveBankAccountEvidence } from "@/context/backoffice/bankaccount/application/MoveBankAccountEvidence";
 import {
   EvidenceKind,
   type BankAccountEvidence,
@@ -18,7 +18,7 @@ import {
 } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import {
   evidenceAttachProblemMessage,
-  evidenceDetachProblemMessage,
+  evidenceMoveProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
 } from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
@@ -44,7 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { DetachEvidenceDialog } from "./DetachEvidenceDialog";
+import { MoveEvidenceDialog } from "./MoveEvidenceDialog";
 
 /** The section's anchor: a fragment link to it (the delete refusal's recovery) moves the focus here. */
 export const EVIDENCE_SECTION_ID = "bank-account-evidence";
@@ -218,14 +218,14 @@ function attachUseCase(): AttachBankAccountEvidence {
   return container.get<AttachBankAccountEvidence>("BackOfficeAttachBankAccountEvidence");
 }
 
-function detachUseCase(): DetachBankAccountEvidence {
-  return container.get<DetachBankAccountEvidence>("BackOfficeDetachBankAccountEvidence");
+function moveUseCase(): MoveBankAccountEvidence {
+  return container.get<MoveBankAccountEvidence>("BackOfficeMoveBankAccountEvidence");
 }
 
 /** The server's refusal with an English headline; the problem itself is kept for copying. */
-function describeDetachFailure(error: unknown): ProblemDetails {
+function describeMoveFailure(error: unknown): ProblemDetails {
   const problem = asProblem(error);
-  return { ...problem, title: evidenceDetachProblemMessage(problem) };
+  return { ...problem, title: evidenceMoveProblemMessage(problem) };
 }
 
 function listUseCase(): ListBankAccountEvidence {
@@ -241,19 +241,19 @@ function listUseCase(): ListBankAccountEvidence {
 export function BankAccountEvidenceSection({
   accountId,
   canAttach,
-  canDetach,
+  canMove,
   canDownload,
 }: Readonly<{
   accountId: string;
   /** Uploading and attaching: `bankAccount.attachEvidence` plus `document.write`. */
   canAttach: boolean;
-  /** Detaching a link: `bankAccount.attachEvidence`, the attach's own verb. */
-  canDetach: boolean;
+  /** Moving a link onto another account: `bankAccount.attachEvidence`, the attach's own verb. */
+  canMove: boolean;
   canDownload: boolean;
 }>) {
   const [list, setList] = useState<ListState>({ status: "loading" });
-  const [detachTarget, setDetachTarget] = useState<BankAccountEvidence | null>(null);
-  const [detachProblem, setDetachProblem] = useState<ProblemDetails | null>(null);
+  const [moveTarget, setMoveTarget] = useState<BankAccountEvidence | null>(null);
+  const [moveProblem, setMoveProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -299,8 +299,8 @@ export function BankAccountEvidenceSection({
     inFlight.current = true;
     setRefusal(null);
     setFailure(null);
-    // A new filing replaces whatever an earlier detach reported about this list.
-    setDetachProblem(null);
+    // A new filing replaces whatever an earlier move reported about this list.
+    setMoveProblem(null);
     setBusy(initial);
     try {
       await step();
@@ -338,18 +338,19 @@ export function BankAccountEvidenceSection({
   }
 
   /**
-   * Detaches one link. Either way the list is reloaded: after a success it no longer holds the row,
-   * and after a failure — a link already gone, an answer lost on the way — it is the truth.
+   * Moves one link onto another account. Either way the list is reloaded: after a success it no
+   * longer holds the row, and after a failure — a link already moved, an answer lost on the way —
+   * it is the truth.
    */
-  async function confirmDetach(target: BankAccountEvidence): Promise<void> {
-    setDetachProblem(null);
+  async function confirmMove(target: BankAccountEvidence, targetAccountId: string): Promise<void> {
+    setMoveProblem(null);
     try {
-      await detachUseCase().run(accountId, target.id);
-      toastNotifier.success("Evidence detached", {
+      await moveUseCase().run(accountId, target.id, targetAccountId);
+      toastNotifier.success("Evidence moved", {
         description: target.documentName ?? "Unnamed document",
       });
     } catch (error) {
-      setDetachProblem(describeDetachFailure(error));
+      setMoveProblem(describeMoveFailure(error));
     }
     await load();
   }
@@ -386,18 +387,18 @@ export function BankAccountEvidenceSection({
         </p>
       </div>
 
-      {detachProblem === null ? null : (
+      {moveProblem === null ? null : (
         <MutationError
-          problem={detachProblem}
-          onDismiss={() => setDetachProblem(null)}
-          testId="bank-accounts-detail__evidence-detach-error"
+          problem={moveProblem}
+          onDismiss={() => setMoveProblem(null)}
+          testId="bank-accounts-detail__evidence-move-error"
         />
       )}
 
       <EvidenceList
         list={list}
         canDownload={canDownload}
-        onDetach={canDetach ? setDetachTarget : undefined}
+        onMove={canMove ? setMoveTarget : undefined}
         onRetry={() => {
           setList({ status: "loading" });
           void load();
@@ -405,10 +406,11 @@ export function BankAccountEvidenceSection({
         onRefresh={() => void load()}
       />
 
-      <DetachEvidenceDialog
-        target={detachTarget}
-        onClose={() => setDetachTarget(null)}
-        onConfirm={confirmDetach}
+      <MoveEvidenceDialog
+        target={moveTarget}
+        accountId={accountId}
+        onClose={() => setMoveTarget(null)}
+        onConfirm={confirmMove}
       />
 
       {canAttach ? (
@@ -430,14 +432,14 @@ export function BankAccountEvidenceSection({
 function EvidenceList({
   list,
   canDownload,
-  onDetach,
+  onMove,
   onRetry,
   onRefresh,
 }: Readonly<{
   list: ListState;
   canDownload: boolean;
-  /** Offered per row only to a caller who may detach. */
-  onDetach?: (item: BankAccountEvidence) => void;
+  /** Offered per row only to a caller who may move evidence. */
+  onMove?: (item: BankAccountEvidence) => void;
   onRetry: () => void;
   onRefresh: () => void;
 }>) {
@@ -488,7 +490,7 @@ function EvidenceList({
         <ReadyEvidenceList
           items={list.items}
           canDownload={canDownload}
-          onDetach={onDetach}
+          onMove={onMove}
           onRefresh={onRefresh}
         />
       );
@@ -498,12 +500,12 @@ function EvidenceList({
 function ReadyEvidenceList({
   items,
   canDownload,
-  onDetach,
+  onMove,
   onRefresh,
 }: Readonly<{
   items: readonly BankAccountEvidence[];
   canDownload: boolean;
-  onDetach?: (item: BankAccountEvidence) => void;
+  onMove?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
 }>) {
   return (
@@ -535,7 +537,7 @@ function ReadyEvidenceList({
           data-testid="bank-accounts-detail__evidence-list"
         >
           {items.map((item) => (
-            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onDetach={onDetach} />
+            <EvidenceRow key={item.id} item={item} canDownload={canDownload} onMove={onMove} />
           ))}
         </ul>
       )}
@@ -731,11 +733,11 @@ function RecoveryButton({
 function EvidenceRow({
   item,
   canDownload,
-  onDetach,
+  onMove,
 }: Readonly<{
   item: BankAccountEvidence;
   canDownload: boolean;
-  onDetach?: (item: BankAccountEvidence) => void;
+  onMove?: (item: BankAccountEvidence) => void;
 }>) {
   const name = item.documentName ?? "Unnamed document";
   const href =
@@ -788,18 +790,18 @@ function EvidenceRow({
           Download
         </a>
       )}
-      {onDetach === undefined ? null : (
+      {onMove === undefined ? null : (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => onDetach(item)}
-          aria-label="Detach"
-          title={`Detach ${name} from this account (the document is not erased)`}
-          data-testid={`bank-accounts-detail__evidence-detach-${item.id}`}
+          onClick={() => onMove(item)}
+          aria-label="Move"
+          title={`Move ${name} to another account`}
+          data-testid={`bank-accounts-detail__evidence-move-${item.id}`}
         >
-          <Unlink className="size-3.5" aria-hidden="true" />
-          Detach
+          <ArrowRightLeft className="size-3.5" aria-hidden="true" />
+          Move
         </Button>
       )}
     </li>

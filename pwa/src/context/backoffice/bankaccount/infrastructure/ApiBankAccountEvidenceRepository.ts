@@ -79,7 +79,7 @@ function project(item: EvidenceWireItem): BankAccountEvidence {
 }
 
 /**
- * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence` and `DELETE …/evidence/{evidenceId}`.
+ * HTTP adapter over `GET|POST /bank-accounts/{id}/evidence` and `PATCH …/evidence/{evidenceId}`.
  * No status is interpreted here.
  */
 @injectable()
@@ -107,9 +107,10 @@ export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepo
     return project(response.data);
   }
 
-  async detach(accountId: string, evidenceId: string): Promise<void> {
-    await this.httpClient.delete(
-      API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_DETACH(accountId, evidenceId),
+  async move(accountId: string, evidenceId: string, targetAccountId: string): Promise<void> {
+    await this.httpClient.patch<{ bankAccountId: string }, void>(
+      API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_MOVE(accountId, evidenceId),
+      { bankAccountId: targetAccountId },
     );
   }
 }

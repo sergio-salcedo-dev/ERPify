@@ -65,7 +65,7 @@ function renderSection(props: { canAttach?: boolean; canDownload?: boolean } = {
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
       canAttach={props.canAttach ?? true}
-      canDetach={false}
+      canMove={false}
       canDownload={props.canDownload ?? true}
     />,
   );

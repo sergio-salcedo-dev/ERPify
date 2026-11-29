@@ -20,7 +20,7 @@ doc-12 argued, without testing, how the browser upload behaves against the runni
 **Proves:**
 - A multi-MiB original travels through the declare and the raw PUT.
 - The bytes stored are the file's own: the receipt's `sizeBytes` and `sha256` match the file. That is what an exact `Content-Length` on a streamed `File` body produces.
-- The document is attached and listed, readable once the dev stack's scanner passes it, and detached without being erased.
+- The document is attached and listed, and readable once the dev stack's scanner passes it.
 
 **Cannot prove, and why:**
 - **The `Content-Length` header itself.** Chromium does not expose it to Playwright, so the length is proven through the stored size and digest instead. Reading the header off the recorded request was not possible.
@@ -38,14 +38,17 @@ Each line of `stories.yaml` doc-13 and what holds it. The spec owns the browser 
 | The 100 MiB bound is lifted only for a session-cookie request | `UploadRoutePathAgreementGateTest::aBoundIsLiftedOnlyForARequestCarryingTheSessionCookie`. It reads the Caddyfile and does not send a cookie-less request through the running edge. |
 | A body over the bound is refused | `UploadFilenameAccessLogContainmentGateTest`, case `past the bound`: a real PUT through Caddy, which reads no more than the bound plus one byte. |
 | The access log carries no filename | `UploadFilenameAccessLogContainmentGateTest`, every case: neither the access log nor the container log holds the name. |
-| The attach then lists the document | e2e: attached, listed, read back once the dev scanner passes it, then detached with the document kept. |
+| The attach then lists the document | e2e: attached, listed, and read back once the dev scanner passes it. |
 
 **Residual:** the cookie-less refusal is proven only by reading the file, never live through the edge.
 
 ## Review
 
-The three layers (Blind Hunter, Edge Case Hunter and Acceptance Auditor) ran in parallel on #1311 on 2026-11-29, over the doc-12 follow-ups and this story together. Their patches landed on #1311: the sealed deletion row, a unit pin of `SealedUnderOwnerScope` and of the detach's account lock, the gateway wording of a failed detach, the e2e cleanup's refused steps, this requirement map, and the delete refusal no longer naming detach as a way out. The open residuals went to `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+The three layers (Blind Hunter, Edge Case Hunter and Acceptance Auditor) ran in parallel on #1311 on 2026-11-29, over the doc-12 follow-ups and this story together. Their patches landed on #1311:
+- the sealed audit rows of a link;
+- unit pins of `SealedUnderOwnerScope` and of the account locks;
+- the gateway wording of a failed change;
+- the e2e cleanup reporting a refused step;
+- this requirement map.
 
-## Verification
-
-Run by CI's PWA E2E job against the full stack. It went green on #1311 at `ed087d28` (job "PWA (E2E) [shard 1/2]"). The first run, at `c99fb25b`, went red: it asserted a `content-length` request header that Chromium does not expose, and the fix proves the length through the receipt instead.
+The one `decision-needed`, that a detach left a certificate filed and linked to no account, was settled by the owner: the detach was replaced by a move between accounts. The spec stopped exercising the detach, since a move needs a second account and is covered by unit tests and Behat. The open residuals went to `PRODUCTION_SECURITY_CHECKLIST.md` §7.

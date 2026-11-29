@@ -81,6 +81,15 @@ final class BankAccountEvidence implements AuditedEntity, SealedUnderOwnerScope
         return new self($id, $bankAccountId, $documentId, $kind);
     }
 
+    /**
+     * Moves the link onto another account. The document, its kind and when it was attached stay as they were.
+     */
+    public function moveTo(string $bankAccountId): void
+    {
+        Uuid::ensure($bankAccountId);
+        $this->bankAccountId = \strtolower($bankAccountId);
+    }
+
     public function id(): string
     {
         return $this->id;

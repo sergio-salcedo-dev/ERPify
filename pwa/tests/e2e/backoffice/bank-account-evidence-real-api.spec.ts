@@ -25,26 +25,24 @@ const ID = {
   progress: "bank-accounts-detail__evidence-progress",
   finishing: "bank-accounts-detail__evidence-finishing",
   refresh: "bank-accounts-detail__evidence-refresh",
-  detachConfirm: "bank-accounts-detail__evidence-detach-confirm",
   itemPrefix: "bank-accounts-detail__evidence-item-",
   state: (linkId: string) => `bank-accounts-detail__evidence-state-${linkId}`,
   download: (linkId: string) => `bank-accounts-detail__evidence-download-${linkId}`,
-  detach: (linkId: string) => `bank-accounts-detail__evidence-detach-${linkId}`,
 } as const;
 
 /**
  * Real-API E2E for bank-account evidence, through Caddy: an ADMIN files a multi-MiB original from the
  * account's detail screen — the declare, then the raw-body PUT — attaches it, reads it back once the
- * scan has passed it, and detaches it. What no unit or functional test sees is the browser's own
+ * scan has passed it. What no unit or functional test sees is the browser's own
  * request: an exact `Content-Length` on a streamed `File` body, the filename in its query, the
  * bytes the server stored (its receipt's size and sha256), and whether the PWA decodes what the API
  * answers at each step.
  *
  * Needs the full dev stack, which is what CI's `pwa-e2e` job starts: ingest and read are open in
  * dev, and the dev stack binds a fake scanner that answers clean, so the once-a-minute documents
- * sweep moves the document to `ready`. Detaching leaves the document filed (that is its contract),
- * so the run erases it through the API afterwards, password re-proved, then removes the account and
- * the bank.
+ * sweep moves the document to `ready`. Moving a link needs a second account and is covered by the
+ * unit and Behat suites, not here. The document stays filed and linked, so the run erases it through
+ * the API afterwards, password re-proved, then removes the account and the bank.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -150,9 +148,7 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
     await api.dispose();
   });
 
-  test("files, attaches, reads back and detaches an original through the real stack", async ({
-    page,
-  }) => {
+  test("files, attaches and reads back an original through the real stack", async ({ page }) => {
     // The scan is a once-a-minute sweep, so `ready` lands up to a minute after the upload (plus the
     // tick in flight); the default 30 s budget would race it. This bounds the wait instead.
     test.setTimeout(240_000);
@@ -237,10 +233,5 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
     const download = await downloadEvent;
     expect(download.suggestedFilename()).toBe(FILENAME);
     expect((await readFile(await download.path())).equals(BYTES)).toBe(true);
-
-    await page.getByTestId(ID.detach(linkId)).click();
-    await page.getByTestId(ID.detachConfirm).click();
-    await expect(page.getByTestId(ID.empty)).toBeVisible();
-    await expect(items).toHaveCount(0);
   });
 });

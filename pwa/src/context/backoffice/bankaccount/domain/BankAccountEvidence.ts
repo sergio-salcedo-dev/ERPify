@@ -62,11 +62,13 @@ export interface BankAccountEvidence {
 
 /**
  * Port for a bank account's evidence: list it (oldest first), attach a document already filed
- * through the Documents upload, and detach a link — which removes the link only: the document stays
- * filed, unerased, and may be attached again. Rejections surface as the transport's `HttpError`.
+ * through the Documents upload, and move a link onto another account. A link is never removed —
+ * an account deleted or a holder erased would otherwise leave its proof filed and linked to
+ * nothing — so a misfiled document is corrected by moving its link; the document itself does not
+ * change. Rejections surface as the transport's `HttpError`.
  */
 export interface BankAccountEvidenceRepository {
   list(accountId: string): Promise<BankAccountEvidence[]>;
   attach(accountId: string, documentId: string, kind: EvidenceKind): Promise<BankAccountEvidence>;
-  detach(accountId: string, evidenceId: string): Promise<void>;
+  move(accountId: string, evidenceId: string, targetAccountId: string): Promise<void>;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evidenceAttachProblemMessage,
-  evidenceDetachProblemMessage,
+  evidenceMoveProblemMessage,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
   liveDocumentsOf,
@@ -153,30 +153,37 @@ describe("liveDocumentsOf", () => {
   });
 });
 
-describe("evidenceDetachProblemMessage", () => {
-  it("names both not-found types, the lost answer and the permission refusal", () => {
-    expect(evidenceDetachProblemMessage(problem("bank-account-evidence-not-found", 404))).toMatch(
-      /no longer attached/,
+describe("evidenceMoveProblemMessage", () => {
+  it("names the three not-found types, the lost answer and the permission refusal", () => {
+    expect(evidenceMoveProblemMessage(problem("bank-account-evidence-not-found", 404))).toMatch(
+      /no longer on this account/,
     );
-    expect(evidenceDetachProblemMessage(problem("bank-account-not-found", 404))).toMatch(
+    expect(evidenceMoveProblemMessage(problem("bank-account-not-found", 404))).toMatch(
       /account no longer exists/,
     );
-    expect(evidenceDetachProblemMessage(problem("network-error", 0))).toMatch(/not known/);
-    expect(evidenceDetachProblemMessage(problem("forbidden", 403))).toMatch(/permission/);
+    expect(evidenceMoveProblemMessage(problem("bank-account-evidence-target-not-found", 422))).toBe(
+      "The account to move it to no longer exists. Look it up again.",
+    );
+    expect(evidenceMoveProblemMessage(problem("network-error", 0))).toMatch(/not known/);
+    expect(evidenceMoveProblemMessage(problem("request-timeout", 0))).toMatch(
+      /not known whether the evidence was moved/,
+    );
+    expect(evidenceMoveProblemMessage(problem("forbidden", 403))).toMatch(/permission/);
+    expect(evidenceMoveProblemMessage(problem("unauthorized", 401))).toMatch(/session/);
   });
 
-  it("says a gateway answer leaves the detach unknown, since the delete may have committed", () => {
+  it("says a gateway answer leaves the move unknown, since it may have committed", () => {
     for (const status of [502, 503, 504]) {
-      expect(evidenceDetachProblemMessage(problem("about:blank", status))).toMatch(/not known/);
+      expect(evidenceMoveProblemMessage(problem("about:blank", status))).toMatch(/not known/);
     }
   });
 
   it("falls back for anything else, a prototype key included", () => {
-    expect(evidenceDetachProblemMessage(problem("about:blank", 500))).toBe(
-      "The evidence could not be detached.",
+    expect(evidenceMoveProblemMessage(problem("about:blank", 500))).toBe(
+      "The evidence could not be moved.",
     );
-    expect(evidenceDetachProblemMessage(problem("constructor", 418))).toBe(
-      "The evidence could not be detached.",
+    expect(evidenceMoveProblemMessage(problem("constructor", 418))).toBe(
+      "The evidence could not be moved.",
     );
   });
 });

@@ -2927,14 +2927,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       visible only in the generic Documents listing (ADMIN) and erasable there. Closing it needs either an attach
       that carries the bytes in one request (a different, cross-context use case) or a sweep of unattached evidence
       by retention and age, which needs counsel's retention matrix first. **Open, recorded 2026-11-28.**
-      **A detach reaches the same state on purpose.** `DELETE …/evidence/{evidenceId}` (ADMIN, audited) unlinks a
-      document that stays filed, so detaching every live link and then deleting the account, or erasing its subject,
-      succeeds while the certificates live on, linked to nothing. Worse than the accidental path on one count: the
-      erasure crypto-shreds the link's audit rows, sealed under the account's scope, so afterwards nothing records
-      whose certificate the orphan was. Mitigated, not closed: the route is ADMIN-only, the same audience that can
-      erase the document itself, and the delete refusal names erasure as the only way out rather than detach. Closing
-      it needs the same sweep as above, or a detach refused while the account is on its way out, which is an owner
-      decision. **Open, recorded 2026-11-29.**
+      **There is deliberately no route that removes a link.** A misfiled document is corrected by
+      `PATCH …/evidence/{evidenceId}`, which moves the link onto another account, so a deliberate removal cannot reach
+      this state; a removal route would have let an account be deleted, or its holder erased, with its certificates
+      still filed and linked to nothing, and the erasure would have shredded the audit rows saying whose they were.
+      Decided by the owner on 2026-11-29 after the review of #1311.
 - [ ] **`documentId` is in clear on evidence audit rows written before it was sealed.** `BankAccountEvidence`'s
       `documentId` is sealed under `BankAccount:<accountId>` on every row written from 2026-11-29, so the holder's
       erasure shreds it. A `BANK_ACCOUNT_EVIDENCE_CREATED` row written by the attach as it first merged (#1309,
@@ -2942,6 +2939,13 @@ mitigated state. Accepting one means recording who accepted it and against which
       it. No deployment ran that build (ERPify has no live deployment and Documents ingest is off in production), so
       the set is empty everywhere but development databases. Reopens if a deployment is found to have run it, and then
       needs a one-off sealing pass over those rows. **Open, recorded 2026-11-29.**
+- [ ] **A moved link's attach row stays sealed under the account it was first attached to.** Audit rows are never
+      rewritten, so after `PATCH …/evidence/{evidenceId}` moves a misfiled certificate from account A to account B, the
+      `BANK_ACCOUNT_EVIDENCE_CREATED` row still holds its `documentId` sealed under `BankAccount:A`. B's holder's erasure
+      shreds every row written under B and leaves that one, which A's erasure shreds instead. What survives is a
+      document id only, never a name or byte, and B's erasure is refused until that document is erased, so it names
+      an erased document. Accepted; closing it needs an audit re-seal on move, which would mean rewriting the
+      append-only log. **Open, recorded 2026-11-29.**
 - [x] **The identity erasure route did not re-prove the caller's password, though the Documents erasure did — closed 2026-11-25.**
       `POST /api/v1/documents/{id}/erase` already spent the shared `CurrentPasswordProofThrottle` budget and re-proved the
       caller's current password before any ledger write, because a stolen session could otherwise erase documents for good

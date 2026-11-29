@@ -62,8 +62,9 @@ function liveEvidenceHeld(count: number | null): string {
 /**
  * A delete refused because the account still holds live evidence speaks the remedy in English — the
  * count the server reports, and that each document has to be erased first, which is an
- * administrator action this screen does not offer. Detaching is deliberately not named as a way out:
- * it would delete the account while the document that proves it stays filed, linked to nothing.
+ * administrator action this screen does not offer. Moving the evidence is deliberately not named as a
+ * way out: a move corrects a misfiled document, and moving a true proof away would leave it filed
+ * against an account it does not prove.
  * Every other refusal is rendered as the server sent it.
  */
 function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
@@ -524,7 +525,7 @@ function BankAccountDetailReady({
           key={account.id}
           accountId={account.id}
           canAttach={canAttachEvidence}
-          canDetach={mayAttachEvidence}
+          canMove={mayAttachEvidence}
           canDownload={canDownloadEvidence}
         />
       ) : null}

@@ -160,38 +160,42 @@ export function liveDocumentsOf(problem: ProblemDetails): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
-const DETACH_TYPE_MESSAGE: ReadonlyMap<string, string> = new Map([
+const MOVE_TYPE_MESSAGE: ReadonlyMap<string, string> = new Map([
   [
     BankAccountProblemType.EVIDENCE_NOT_FOUND,
-    "This evidence is no longer attached to the account. The list has been reloaded.",
+    "This evidence is no longer on this account. The list has been reloaded.",
+  ],
+  [
+    BankAccountProblemType.EVIDENCE_TARGET_NOT_FOUND,
+    "The account to move it to no longer exists. Look it up again.",
   ],
   [BankAccountProblemType.NOT_FOUND, "This account no longer exists. Reload the page."],
   [
     NETWORK_ERROR,
-    "The connection to the server was lost, so it is not known whether the evidence was detached. The list has been reloaded.",
+    "The connection to the server was lost, so it is not known whether the evidence was moved. The list has been reloaded.",
   ],
   [
     REQUEST_TIMEOUT,
-    "The server did not answer in time, so it is not known whether the evidence was detached. The list has been reloaded.",
+    "The server did not answer in time, so it is not known whether the evidence was moved. The list has been reloaded.",
   ],
 ]);
 
-const DETACH_STATUS_MESSAGE: ReadonlyMap<number, string> = new Map([
+const MOVE_STATUS_MESSAGE: ReadonlyMap<number, string> = new Map([
   [HttpStatus.UNAUTHORIZED, "Your session has expired. Sign in again to continue."],
-  [HttpStatus.FORBIDDEN, "You do not have permission to detach evidence from this account."],
+  [HttpStatus.FORBIDDEN, "You do not have permission to move evidence of this account."],
 ]);
 
 /**
- * The English headline for a failed detach, routed on the Problem Details `type`; status only for
+ * The English headline for a failed move, routed on the Problem Details `type`; status only for
  * the session and permission refusals whose `type` is not this route's, and for a gateway answer,
- * behind which the delete may have committed. Whatever the failure, the
- * document itself was not erased, which the confirmation already said.
+ * behind which the move may have committed. Whatever the failure, the document itself did not
+ * change, which the confirmation already said.
  */
-export function evidenceDetachProblemMessage(problem: ProblemDetails): string {
-  const byType = DETACH_TYPE_MESSAGE.get(problem.type);
+export function evidenceMoveProblemMessage(problem: ProblemDetails): string {
+  const byType = MOVE_TYPE_MESSAGE.get(problem.type);
   if (byType !== undefined) return byType;
   if (GATEWAY_STATUSES.has(problem.status)) {
-    return "The server could not be reached, so it is not known whether the evidence was detached. The list has been reloaded.";
+    return "The server could not be reached, so it is not known whether the evidence was moved. The list has been reloaded.";
   }
-  return DETACH_STATUS_MESSAGE.get(problem.status) ?? "The evidence could not be detached.";
+  return MOVE_STATUS_MESSAGE.get(problem.status) ?? "The evidence could not be moved.";
 }
