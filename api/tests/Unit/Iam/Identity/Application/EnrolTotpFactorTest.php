@@ -216,6 +216,26 @@ final class EnrolTotpFactorTest extends TestCase
         $this->assertFalse($pending->pendingEnrolmentClosedAt($now), 'the restart zeroed the count');
     }
 
+    /**
+     * The invariant the invitation's acceptance leans on when it states "not required": an `INVITED` identity cannot
+     * hold a factor, because the only writer of a factor row walls every identity that is not `ACTIVE`.
+     */
+    #[Test]
+    public function anInvitedIdentityCannotStartAnEnrolment(): void
+    {
+        $factors = new InMemoryTotpFactorRepository();
+
+        $this->expectException(AccountDeactivated::class);
+
+        try {
+            $this->useCase(new InMemoryUserRepository(UserMother::invited()), $factors)
+                ->enrol(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword())
+            ;
+        } finally {
+            $this->assertSame([], $factors->saved, 'an invited identity was given a factor row');
+        }
+    }
+
     #[Test]
     public function anIdentityThatResolvedToNoRowIsRefused(): void
     {
@@ -244,8 +264,14 @@ final class EnrolTotpFactorTest extends TestCase
 
         $this->useCase($users, $factors)->enrol(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword());
 
+        // Twice, in the same order: once in the code step's own unit, once in the enrolment's.
         $this->assertSame(
-            [LockOrderJournal::IDENTITY_USER, LockOrderJournal::TOTP_FACTOR],
+            [
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+            ],
             $journal->crossTableOrder(),
         );
     }
@@ -300,7 +326,7 @@ final class EnrolTotpFactorTest extends TestCase
         return new EnrolTotpFactor(
             $users,
             $factors,
-            SecondStepDoubles::proveCurrentPassword($factors),
+            SecondStepDoubles::proveCurrentPassword($factors, users: $users),
             new Rfc6238TotpAlgorithm(),
             $vault ?? $this->vault(),
             $audit,

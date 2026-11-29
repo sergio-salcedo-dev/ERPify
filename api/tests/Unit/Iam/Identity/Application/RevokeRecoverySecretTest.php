@@ -121,10 +121,11 @@ final class RevokeRecoverySecretTest extends TestCase
         try {
             $this->useCase($users, $secrets)->revoke(UserMother::DEFAULT_ID, $this->refusesTheCurrentPassword());
         } finally {
+            // The proof runs before the revocation's own unit opens, so a refused one locks nothing at all.
             $this->assertSame(
-                [LockOrderJournal::IDENTITY_USER],
+                [],
                 $journal->crossTableOrder(),
-                'the secret row was consulted by a caller who had not proved the credential',
+                'a row was locked, or the secret consulted, for a caller who had not proved the credential',
             );
         }
     }

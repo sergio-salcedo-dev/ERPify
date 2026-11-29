@@ -162,7 +162,7 @@ final class UserPatchStatusControllerTest extends TestCase
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
             ),
-            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
             new UserResourceMapper(),

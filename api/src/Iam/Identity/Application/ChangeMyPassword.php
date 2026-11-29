@@ -27,22 +27,25 @@ use SensitiveParameter;
  * submitted new one is ever a value this layer holds, logs or can leak into an exception context. The domain
  * only ever learns "matches" / "does not match", and receives the new credential already opaque.
  *
- * The ordering inside the transaction is the contract, and it is why both refusals are free of side effects:
- *   1. Load the aggregate under a pessimistic lock ({@see UserRepository::findByIdForUpdate()}). The lock
- *      serialises this write against the other credential writers on the same row (a reset completing, a
- *      concurrent change), so the "is it the same password?" decision reads committed state rather than a
- *      snapshot a rival transaction has already invalidated.
- *   2. Wall an identity that is no longer `ACTIVE`, in the vocabulary the rest of the product uses for it —
+ * The ordering is the contract, and it is why both refusals are free of side effects on the credential:
+ *   1. Wall an identity that is no longer `ACTIVE`, in the vocabulary the rest of the product uses for it —
  *      403 `account-suspended` / `account-deactivated`, the same wall {@see CompletePasswordReset} raises from
  *      the same position. It sits ahead of every comparison so a walled identity pays no KDF at all, and it is
  *      what keeps the aggregate's own `InvalidIdentityTransition` a defensive floor rather than the answer a
  *      caller meets, which would speak of a lifecycle transition nobody asked for.
- *   3. Refuse a wrong current password ({@see InvalidCurrentPassword}) before anything mutates, through
- *      {@see ProveCurrentPassword} — the policy shared with {@see MintRecoverySecret} and
- *      {@see RevokeRecoverySecret}, the other two flows that re-prove a credential from a live
- *      session. An identity with no credential at all cannot re-prove one,
- *      so it takes the same refusal — a credential-less identity is `INVITED` and holds no session, so this
- *      arm is unreachable rather than an oracle.
+ *   2. Refuse a wrong current password ({@see InvalidCurrentPassword}), and a missing or refused code when the
+ *      identity holds an enabled factor, before anything mutates, through {@see ProveCurrentPassword} — the
+ *      policy shared with {@see MintRecoverySecret} and {@see RevokeRecoverySecret}, the other flows that
+ *      re-prove a credential from a live session. The password is verified outside any lock and the code commits
+ *      a unit of its own, so the code's count stands however the change ends (owner's decision of 2026-11-29). An
+ *      identity with no credential at all cannot re-prove one, so it takes the same refusal — a credential-less
+ *      identity is `INVITED` and holds no session, so this arm is unreachable rather than an oracle.
+ *   3. Open the change's own unit and load the aggregate under a pessimistic lock
+ *      ({@see UserRepository::findByIdForUpdate()}), walling it again. The lock serialises this write against the
+ *      other credential writers on the same row (a reset completing, a concurrent change), so the "is it the same
+ *      password?" decision reads committed state rather than a snapshot a rival transaction has already
+ *      invalidated — and a stored credential that moved since the proof is refused as a wrong one, since the
+ *      proof matched a credential this request no longer holds.
  *   4. Refuse a new password equal to the stored one ({@see NewPasswordMustDiffer}). It has to happen here, not
  *      at the wire edge: deciding it needs the stored hash. Letting it through would emit a "password changed"
  *      fact, tear down every other device and mail a security notice for a change that did not happen.
@@ -114,18 +117,26 @@ final readonly class ChangeMyPassword
         #[SensitiveParameter]
         ?string $code = null,
     ): SignInGrant {
+        // Proven before the change's own unit: the password outside any lock, then the code in a unit of its own
+        // that commits, so a refused code is counted however this request ends.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
+        $user->ensureActive();
+
+        $secondStep = $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        $proven = $user->passwordHash()?->toString();
+
         $grant = $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $isSameAsCurrent, $hashNew, $code): SignInGrant {
+            function () use ($userId, $isSameAsCurrent, $hashNew, $secondStep, $proven): SignInGrant {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
 
-                $secondStep = $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
-
-                // Re-read after the proof rather than reusing a value it returned: this refusal needs the
-                // stored credential too, and having the proof hand it back would make a collaborator whose
-                // job is to decide also a supplier of the thing it decided about. The `??` cannot fire here
-                // — `ensure()` has already refused a credential that is absent or unreadable.
+                // The credential the proof matched must still be the stored one under the lock: a change that
+                // landed in between was proven against nothing this request holds.
                 $current = $user->passwordHash() ?? throw new InvalidCurrentPassword();
+
+                if ($current->toString() !== $proven) {
+                    throw new InvalidCurrentPassword();
+                }
 
                 if ($isSameAsCurrent($current)) {
                     throw new NewPasswordMustDiffer();

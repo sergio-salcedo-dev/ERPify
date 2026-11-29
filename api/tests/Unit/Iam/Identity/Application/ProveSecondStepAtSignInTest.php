@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * The pre-session flows' vocabulary over the one verifier: "not required" for an identity without a factor,
  * `second-factor-required` for a missing code, and the uniform refusal for a refused code or an identity gone between
- * its credential and its code.
+ * its credential and its code, or no longer `ACTIVE` there.
  *
  * @internal
  */
@@ -50,10 +50,34 @@ final class ProveSecondStepAtSignInTest extends TestCase
         $users = new InMemoryUserRepository(UserMother::create());
         $users->goneUnderLock = true;
 
-        $prover = new ProveSecondStepAtSignIn($users, SecondStepDoubles::verifier(), new InlineTransactionManager());
+        $prover = new ProveSecondStepAtSignIn(SecondStepDoubles::verifier(users: $users));
 
         $this->expectException(SecondStepRefused::class);
 
         $prover->prove(UserMother::DEFAULT_ID, null);
+    }
+
+    /**
+     * The flow's own status wall ran before the step, on a read the step does not trust: an identity suspended in
+     * between is caught under the step's row lock and answered like a refused code, before any factor is read.
+     */
+    #[Test]
+    public function anIdentityNoLongerActiveUnderTheLockAnswersTheUniformRefusal(): void
+    {
+        $suspended = UserMother::create();
+        $suspended->suspend();
+        $budget = new RecordingSecondFactorCodeBudget();
+        $prover = new ProveSecondStepAtSignIn(SecondStepDoubles::verifier(
+            new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor()),
+            budget: $budget,
+            users: new InMemoryUserRepository($suspended),
+        ));
+
+        try {
+            $prover->prove(UserMother::DEFAULT_ID, '123456');
+            $this->fail('An identity no longer ACTIVE must not pass its second step.');
+        } catch (SecondStepRefused) {
+            $this->assertSame([], $budget->spentFor, 'a walled identity spent its code budget');
+        }
     }
 }

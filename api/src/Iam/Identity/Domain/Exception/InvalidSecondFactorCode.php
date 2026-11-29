@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Domain\Exception;
 
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\Forbidden;
-use Erpify\Shared\Persistence\Domain\CommittedRefusal;
 
 /**
  * A code presented from a live session refused: wrong, outside the accepted window, malformed, already accepted
@@ -17,10 +16,10 @@ use Erpify\Shared\Persistence\Domain\CommittedRefusal;
  * outside the login handshake to `/login?reason=session-expired`, so a 401 would sign out someone who merely
  * mistyped.
  *
- * A {@see CommittedRefusal}: when a code was evaluated, the refusal was counted on the factor row, and that count
- * and its audit row commit before the refusal propagates; nothing else mutates on this answer.
+ * When a code was evaluated, the refusal was counted on the factor row in a unit of work of its own that committed
+ * before this is raised; nothing the route guards is written on this answer.
  */
-final class InvalidSecondFactorCode extends DomainException implements Forbidden, CommittedRefusal
+final class InvalidSecondFactorCode extends DomainException implements Forbidden
 {
     public const string TYPE = 'invalid-second-factor-code';
 

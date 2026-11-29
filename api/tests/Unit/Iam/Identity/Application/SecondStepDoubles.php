@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\VerifySecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
+use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -44,13 +45,21 @@ final class SecondStepDoubles
         return new TotpSecretVault(new SodiumEnvelopeEncryptor(new ScopeKeyring(new InMemoryKeystore(), self::KEK)));
     }
 
+    /**
+     * The verifier reads the identity under its own row lock. By default it is handed a repository of its own whose
+     * locked read answers an `ACTIVE` identity to any id, so a race a test stages on the subject's repository (a row
+     * gone under the lock, a rival write at the locked re-fetch, a count of locked reads) fires where the subject
+     * re-fetches and not at the second step; a test asserting the lock order across both passes its own.
+     */
     public static function verifier(
         TotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         ?TotpSecretVault $vault = null,
         RecordingSecondFactorCodeBudget $budget = new RecordingSecondFactorCodeBudget(),
         AuditLogger $auditLogger = new RecordingAuditLogger(),
+        ?UserRepository $users = null,
     ): VerifySecondStep {
         return new VerifySecondStep(
+            $users ?? new InMemoryUserRepository(UserMother::create()),
             $factors,
             new Rfc6238TotpAlgorithm(),
             $vault ?? self::vault(),
@@ -64,14 +73,15 @@ final class SecondStepDoubles
     public static function proveCurrentPassword(
         TotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         ?TotpSecretVault $vault = null,
+        ?UserRepository $users = null,
     ): ProveCurrentPassword {
-        return new ProveCurrentPassword(self::verifier($factors, $vault));
+        return new ProveCurrentPassword(self::verifier($factors, $vault, users: $users));
     }
 
     /**
      * The pre-session flows' second step over a repository of its own, which holds the identity only to answer the
-     * locked presence check: a race a test stages on the flow's own repository (a row gone under the lock, a rival
-     * write at the locked re-fetch) must fire where the flow re-fetches, not at the second step.
+     * locked check: a race a test stages on the flow's own repository (a row gone under the lock, a rival write at
+     * the locked re-fetch) must fire where the flow re-fetches, not at the second step.
      */
     public static function proveSecondStepAtSignIn(
         TotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
@@ -79,9 +89,7 @@ final class SecondStepDoubles
         ?User $identity = null,
     ): ProveSecondStepAtSignIn {
         return new ProveSecondStepAtSignIn(
-            new InMemoryUserRepository($identity ?? UserMother::create()),
-            self::verifier($factors, $vault),
-            new InlineTransactionManager(),
+            self::verifier($factors, $vault, users: new InMemoryUserRepository($identity ?? UserMother::create())),
         );
     }
 }

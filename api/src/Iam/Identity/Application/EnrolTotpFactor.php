@@ -29,16 +29,17 @@ use SensitiveParameter;
  * back the shared secret for the one response that will ever carry it. The factor stays PENDING — it gates no
  * login — until {@see ConfirmTotpFactor} accepts a code computed from that secret.
  *
- * The ordering inside the transaction is the contract, the one {@see MintRecoverySecret} follows:
- *   1. Lock the identity row first, then read the factor under `FOR UPDATE`: user, then factor is the order every
- *      path that takes both agrees on ({@see TotpFactorRepository}). Sealing a new factor's secret then INSERTs its
- *      keystore row (a scope no other transaction can know yet); restarting a pending one reads its live key and
- *      locks nothing in the keystore.
- *   2. Wall a non-`ACTIVE` identity.
- *   3. Refuse a wrong current password BEFORE the factor is consulted or locked, the order minting follows: a
- *      refused re-proof takes no lock on the factor and writes nothing, and every answer about the factor goes to
- *      a caller who has proved the password. (The factor's existence is not a secret from the account's own
- *      session: the confirmation route answers it.)
+ * The ordering is the contract, the one {@see MintRecoverySecret} follows:
+ *   1. Wall a non-`ACTIVE` identity.
+ *   2. Refuse a wrong current password, and a missing or refused code when a factor is already enabled, BEFORE the
+ *      enrolment's own unit opens: the code step commits a unit of its own first ({@see ProveCurrentPassword}). A
+ *      refused re-proof takes no lock on the factor beyond that step's and writes nothing else, and every answer
+ *      about the factor goes to a caller who has proved the password. (The factor's existence is not a secret from
+ *      the account's own session: the confirmation route answers it.)
+ *   3. Then lock the identity row and wall it again, since its status may have moved since the proof: user, then
+ *      factor is the order every path that takes both agrees on ({@see TotpFactorRepository}). Sealing a new
+ *      factor's secret INSERTs its keystore row (a scope no other transaction can know yet); restarting a pending
+ *      one reads its live key and locks nothing in the keystore.
  *   4. Only then read the factor under `FOR UPDATE`: an enabled one is refused (replacing it would remove the
  *      owner's authenticator without the code the owner holds); a pending one is restarted under its own scope,
  *      which also restarts the time it stays confirmable; none is created with a fresh random scope.
@@ -90,12 +91,16 @@ final readonly class EnrolTotpFactor
     ): TotpEnrolment {
         $now = $this->clock->now();
 
+        // Proven before the enrolment's own unit: the password outside any lock, the code in a unit of its own.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
+        $user->ensureActive();
+
+        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+
         return $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $code, $now): TotpEnrolment {
+            function () use ($userId, $now): TotpEnrolment {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
-
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId);
 

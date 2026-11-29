@@ -50,8 +50,12 @@ use PHPUnit\Framework\TestCase;
  * {@see \Erpify\Iam\Identity\Application\RedeemRecoverySecret} and
  * {@see \Erpify\Iam\Identity\Application\RevokeRecoverySecret} take `identity_user` before
  * `identity_recovery_secret` — the third because proving the current password reads the user row, which is
- * what made revocation a two-lock path; {@see \Erpify\Iam\Identity\Application\EnrolTotpFactor} and
- * {@see \Erpify\Iam\Identity\Application\ConfirmTotpFactor} take `identity_user` before `identity_totp_factor`.
+ * what made revocation a two-lock path; {@see \Erpify\Iam\Identity\Application\EnrolTotpFactor},
+ * {@see \Erpify\Iam\Identity\Application\ConfirmTotpFactor} and
+ * {@see \Erpify\Iam\Identity\Application\VerifySecondStep} take `identity_user` before `identity_totp_factor`.
+ * The second step does so in a unit of its own that commits before the operation it guards opens its own, which
+ * takes `identity_user` again: the two units run in sequence and never nest, so a re-proof holds at most one of them
+ * at a time and adds no pair the chain could close a cycle with.
  * Two of them close a cycle with the chain's opposite order, and a
  * cycle in a wait-for graph is `40P01`.
  *

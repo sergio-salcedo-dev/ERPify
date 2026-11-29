@@ -9,7 +9,6 @@ use Doctrine\DBAL\Exception\RetryableException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Erpify\Shared\Persistence\Application\TransactionManager;
-use Erpify\Shared\Persistence\Domain\CommittedRefusal;
 use Erpify\Shared\Persistence\Domain\Exception\ReferentialIntegrityViolation;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Override;
@@ -55,11 +54,6 @@ final readonly class DoctrineTransactionManager implements TransactionManager
      * free — a driver message carries the statement that failed — and the two SQLSTATEs share one response
      * and one remedy, so the distinction is left to the sinks that already hold the whole exception.
      *
-     * A {@see CommittedRefusal} the operation throws is the one exception that does not roll back: the unit is
-     * committed as it stands and the refusal is rethrown after the commit, so a counter a refusal must keep
-     * survives the refusal. Nested, the inner unit commits its savepoint and the refusal reaches the outer one,
-     * which commits in turn.
-     *
      * @template T
      *
      * @param callable(): T $operation
@@ -69,22 +63,8 @@ final readonly class DoctrineTransactionManager implements TransactionManager
     #[Override]
     public function transactional(callable $operation): mixed
     {
-        $slot = new CommittedRefusalSlot();
-
         try {
-            /** @var T $result */
-            $result = $this->entityManager->wrapInTransaction(
-                static function () use ($operation, $slot): mixed {
-                    try {
-                        return $operation();
-                    } catch (CommittedRefusal $committedRefusal) {
-                        // Returning, rather than throwing, is what lets `wrapInTransaction` flush and commit.
-                        $slot->refusal = $committedRefusal;
-
-                        return null;
-                    }
-                },
-            );
+            return $this->entityManager->wrapInTransaction($operation);
         } catch (RetryableException $retryableException) {
             throw new TransientTransactionFailure($retryableException);
         } catch (ForeignKeyConstraintViolationException $foreignKeyViolation) {
@@ -92,12 +72,6 @@ final readonly class DoctrineTransactionManager implements TransactionManager
         } finally {
             $this->reopenIfStranded();
         }
-
-        if ($slot->refusal instanceof CommittedRefusal) {
-            throw $slot->refusal;
-        }
-
-        return $result;
     }
 
     /**

@@ -40,11 +40,10 @@ Feature: Change an identity's status (suspend / deactivate)
     # ordered lock on its active sessions). The lock and the guard are two round trips over
     # one statement: the second re-reads under a lock the first already holds, so it costs a read and never a
     # second acquisition. A shift means an added round trip (e.g. an N+1 in the guard) — re-measure.
-    # The caller's re-proof is +6, derived from the DBAL debug middleware rather than measured: it now runs in a
-    # unit of work of its own so the code step of an enabled second factor can commit its count — START
-    # TRANSACTION, the actor's SELECT … FOR UPDATE, the nested SAVEPOINT, the factor's SELECT … FOR UPDATE (no row
-    # here), RELEASE SAVEPOINT and COMMIT. Re-measure on the first run rather than trusting the derivation.
-    And 31 requests got executed for doctrine connection "default"
+    # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
+    # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
+    # factor's SELECT … FOR UPDATE (no row here) and COMMIT. Derived from the DBAL debug middleware; re-measure.
+    And 29 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator

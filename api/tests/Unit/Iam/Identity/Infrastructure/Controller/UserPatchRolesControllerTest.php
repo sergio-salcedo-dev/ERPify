@@ -192,7 +192,7 @@ final class UserPatchRolesControllerTest extends TestCase
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
             ),
-            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             $this->throttle($limiter),
             new UserResourceMapper(),

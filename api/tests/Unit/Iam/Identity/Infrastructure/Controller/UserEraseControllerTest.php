@@ -14,7 +14,6 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
-use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -107,7 +106,7 @@ final class UserEraseControllerTest extends TestCase
 
         return new UserEraseController(
             (new ReflectionClass(FulfilIdentityErasure::class))->newInstanceWithoutConstructor(),
-            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
         );

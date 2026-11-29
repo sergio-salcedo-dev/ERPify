@@ -11,6 +11,9 @@ namespace Erpify\Iam\Identity\Application;
  */
 enum SecondStepVerdict
 {
+    /** The identity is gone, or no longer `ACTIVE`, under its row lock: there is nobody to prove anything for. */
+    case Unavailable;
+
     /** The identity holds no enabled factor. */
     case NotRequired;
 
@@ -20,6 +23,6 @@ enum SecondStepVerdict
     /** The code matched a fresh step of an unlocked factor and is now spent. */
     case Accepted;
 
-    /** The code was evaluated and refused, and the refusal is counted on the factor row. */
+    /** The code was refused — counted on the factor row, unless it was the accepted step repeated or over-long. */
     case Refused;
 }

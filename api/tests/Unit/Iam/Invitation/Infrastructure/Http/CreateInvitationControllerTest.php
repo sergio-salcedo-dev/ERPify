@@ -322,7 +322,7 @@ final class CreateInvitationControllerTest extends TestCase
 
         return new CreateInvitationController(
             $this->sendInvitation($users, $invitations),
-            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
             $authorization,

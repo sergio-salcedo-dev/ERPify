@@ -27,9 +27,11 @@ use SensitiveParameter;
  * **The second factor is part of the proof (owner's decision of 2026-11-29).** When the identity holds an enabled
  * factor, a correct password is not enough: the code from that factor is required in the same request and checked
  * AFTER the password, so only a holder of the password can spend the factor's budget or its count. A missing code and
- * a refused one are the same answer, {@see InvalidSecondFactorCode}, and a refusal's count commits before it
- * propagates. Deciding it here rather than in each use case is what makes a route that re-proves a password and
- * forgets the code impossible to write: the code argument defaults to none, which an enabled factor refuses.
+ * a refused one are the same answer, {@see InvalidSecondFactorCode}. The code step commits in a unit of its own
+ * BEFORE the caller's business operation (owner's decision of 2026-11-29), so a refusal's count stands however the
+ * request ends, and an accepted code stays spent even if the operation it guards is then refused. Deciding it here
+ * rather than in each use case is what makes a route that re-proves a password and forgets the code impossible to
+ * write: the code argument defaults to none, which an enabled factor refuses.
  *
  * **What is shared is a security policy, not four lines of convenience.** A stored credential that cannot be
  * read — absent, or corrupt enough that {@see User::passwordHash()} refuses it — is answered as a WRONG one
@@ -47,9 +49,10 @@ use SensitiveParameter;
  * a callback — so the aggregate would have to learn about the callback protocol purely to repair a use-case
  * interaction, which trades a small ask for a real dependency in the wrong direction.
  *
- * It takes the aggregate by parameter and holds no state. **The caller must hold the identity's row**, inside its
- * own unit of work, before calling: the code step takes the factor's row next, in the erasure's lock order, and
- * commits its count with the caller's unit.
+ * It takes the aggregate by parameter and holds no state. **Call it with no unit of work open, before the business
+ * operation's own:** the password is verified first, outside any lock, so no key derivation runs under a row lock;
+ * the code step then takes the identity's row and the factor's, in the erasure's lock order, and commits. The
+ * caller's business unit locks the identity's row again afterwards and re-checks what it decides on.
  */
 final readonly class ProveCurrentPassword
 {
@@ -61,10 +64,11 @@ final readonly class ProveCurrentPassword
      * @param Closure(HashedPassword): bool $verify whether the submitted current password is the stored one
      * @param string|null                   $code   the code from the identity's second factor, when it holds one
      *
-     * @throws InvalidCurrentPassword       when the password is not the stored one, when there is no credential, or
-     *                                      when the stored one is unreadable — one answer for all three
+     * @throws InvalidCurrentPassword       when the password is not the stored one, when there is no credential, when
+     *                                      the stored one is unreadable, or when the identity is gone by the time its
+     *                                      code is checked — one answer for all of them
      * @throws InvalidSecondFactorCode      when the identity holds an enabled factor and the code is missing or
-     *                                      refused (403); a refusal's count commits
+     *                                      refused (403); a refusal's count has committed
      * @throws RateLimitExceeded            when a code is evaluated past the identity's code budget (429)
      * @throws SecondFactorIntegrityFailure when the factor's sealed secret cannot be opened (500)
      */
@@ -84,10 +88,11 @@ final readonly class ProveCurrentPassword
 
         $userId = $user->getId() ?? throw new LogicException('A persisted identity must have an id.');
 
-        return match ($this->verifySecondStep->verifyHeld($userId, $code)) {
+        return match ($this->verifySecondStep->verify($userId, $code)) {
             SecondStepVerdict::NotRequired => SecondStep::notRequired($userId),
             SecondStepVerdict::Accepted => SecondStep::accepted($userId),
             SecondStepVerdict::Missing, SecondStepVerdict::Refused => throw new InvalidSecondFactorCode(),
+            SecondStepVerdict::Unavailable => throw new InvalidCurrentPassword(),
         };
     }
 }

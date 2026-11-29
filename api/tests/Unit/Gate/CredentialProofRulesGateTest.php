@@ -90,16 +90,16 @@ final class CredentialProofRulesGateTest extends TestCase
     {
         $collaborators = ['verifySecondStep' => [CredentialProofRules::SECOND_STEP]];
         $proving = '<?php final class P { public function ensure(): void {'
-            . ' $this->verifySecondStep->verifyHeld($id, $code); } }';
+            . ' $this->verifySecondStep->verify($id, $code); } }';
         $skipping = '<?php final class P { public function ensure(): void { $this->helper(); }'
-            . ' private function helper(): void { $this->verifySecondStep->verifyHeld($id, $code); } }';
+            . ' private function helper(): void { $this->verifySecondStep->verify($id, $code); } }';
 
         $this->assertSame([], CredentialProofRules::secondStepViolations($proving, $collaborators));
         $this->assertViolation(
-            'never calls verifyHeld()',
+            'never calls verify()',
             CredentialProofRules::secondStepViolations($skipping, $collaborators),
         );
-        $this->assertViolation('never calls verifyHeld()', CredentialProofRules::secondStepViolations($proving, []));
+        $this->assertViolation('never calls verify()', CredentialProofRules::secondStepViolations($proving, []));
     }
 
     public function testADuplicatedRouteIsRefused(): void

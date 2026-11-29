@@ -67,13 +67,31 @@ final class ProveActorPasswordTest extends TestCase
         }
     }
 
+    /**
+     * An actor erased between the unlocked read the password is verified on and the code step's locked read is
+     * refused there, by the locked read's own answer — not let through on the aggregate read before it.
+     */
+    #[Test]
+    public function anActorGoneUnderTheCodeStepsLockIsAnsweredAsAWrongPassword(): void
+    {
+        $users = new InMemoryUserRepository($this->actor());
+        $users->goneUnderLock = true;
+        $proof = new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(users: $users));
+
+        try {
+            $proof->ensure(
+                UserMother::DEFAULT_ID,
+                static fn (HashedPassword $stored): bool => self::PASSWORD === $stored->toString(),
+            );
+            $this->fail('An actor gone under the code step\'s lock must be refused.');
+        } catch (InvalidCurrentPassword) {
+            $this->assertSame([UserMother::DEFAULT_ID], $users->forUpdateCalls);
+        }
+    }
+
     private function proofFor(InMemoryUserRepository $users): ProveActorPassword
     {
-        return new ProveActorPassword(
-            $users,
-            SecondStepDoubles::proveCurrentPassword(),
-            new InlineTransactionManager(),
-        );
+        return new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword());
     }
 
     private function actor(): \Erpify\Iam\Identity\Domain\Entity\User

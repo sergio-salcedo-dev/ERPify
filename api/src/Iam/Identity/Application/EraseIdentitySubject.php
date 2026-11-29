@@ -87,9 +87,12 @@ final readonly class EraseIdentitySubject
             // is the part that is genuinely free, because no other path reaches both of those two.
             //
             // The second factor joins after it, then its keystore row: the enrolment and the confirmation take
-            // `identity_user`, then `identity_totp_factor`, then the keystore row through the sealing, so this is
-            // the one order the three agree on. No path takes the factor together with a reset token or a
-            // recovery secret, so its position after those two is free.
+            // `identity_user`, then `identity_totp_factor`, then the keystore row through the sealing, and the
+            // second step (`VerifySecondStep`) takes the same pair in the same order in a unit of its own, which
+            // commits before the caller's own transaction locks `identity_user` again — two units in sequence,
+            // never nested, so they never wait on each other. This is the one order all of them agree on. No path
+            // takes the factor together with a reset token or a recovery secret in one transaction, so its
+            // position after those two is free.
             $user = $this->users->findById($userId);
             $identityErased = $user instanceof User;
 

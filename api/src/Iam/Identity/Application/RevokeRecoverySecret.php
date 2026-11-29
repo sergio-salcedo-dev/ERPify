@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -36,14 +37,16 @@ use SensitiveParameter;
  * {@see MintRecoverySecret}: hashing and verifying are algorithm knowledge belonging to Infrastructure, so the
  * submitted password is never a value this layer holds, logs or can leak into an exception context.
  *
- * The ordering inside the transaction is the contract:
- *   1. Load the identity under a pessimistic lock. Proving the credential means reading the user row, so this
- *      flow holds TWO locks, and `identity_user` before `identity_recovery_secret` is the order minting and
- *      redemption take as well. A deadlock cycle needs two transactions acquiring the same pair in opposite
- *      orders; no path over these tables acquires the secret first, so there is no order to be opposite to.
- *   2. Refuse a wrong current password BEFORE the existence of a secret is consulted. The order is the
- *      security property, not a preference: answering differently to someone who has not re-proved the
- *      credential would turn a stolen session into an oracle over whether a recovery secret exists.
+ * The ordering is the contract:
+ *   1. Refuse a wrong current password, and a missing or refused code, BEFORE the existence of a secret is
+ *      consulted and before the revocation's own unit opens: the code step commits a unit of its own first
+ *      ({@see ProveCurrentPassword}). The order is the security property, not a preference: answering
+ *      differently to someone who has not re-proved the credential would turn a stolen session into an oracle
+ *      over whether a recovery secret exists.
+ *   2. Then lock the identity's row. This flow holds TWO locks, and `identity_user` before
+ *      `identity_recovery_secret` is the order minting and redemption take as well. A deadlock cycle needs two
+ *      transactions acquiring the same pair in opposite orders; no path over these tables acquires the secret
+ *      first, so there is no order to be opposite to.
  *   3. Read the row `FOR UPDATE` and only then remove it, rather than deleting by predicate. That costs one
  *      extra round trip and buys the guarantee the concurrency matrix names: a redemption in flight holds this
  *      same row, so the two serialise on it and the loser is a plain no-op — never a revocation landing
@@ -85,10 +88,16 @@ final readonly class RevokeRecoverySecret
      */
     public function revoke(string $userId, Closure $verifyCurrent, #[SensitiveParameter] ?string $code = null): void
     {
-        $revoked = $this->transactionManager->transactional(function () use ($userId, $verifyCurrent, $code): bool {
-            $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+        // Proven before the revocation's own unit: the password outside any lock, the code in a unit of its own.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
 
-            $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+
+        $revoked = $this->transactionManager->transactional(function () use ($userId): bool {
+            // The identity's row before the secret's, the order every path over the pair takes.
+            if (!$this->users->findByIdForUpdate($userId) instanceof User) {
+                throw UserNotFound::withId($userId);
+            }
 
             $secret = $this->secrets->findByUserIdForUpdate($userId);
 

@@ -38,7 +38,6 @@ use Erpify\Tests\Unit\Documents\Document\Application\CountingTransactionManager;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentCustodyRepository;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentRepository;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryUploadIntentRepository;
-use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -208,7 +207,7 @@ final class EraseDocumentControllerTest extends TestCase
 
         return new EraseDocumentController(
             $erase,
-            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword(), new InlineTransactionManager()),
+            new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle(
                 new RateLimiterFactory(

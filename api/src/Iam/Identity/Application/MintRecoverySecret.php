@@ -32,14 +32,17 @@ use SensitiveParameter;
  * this layer holds, logs or can leak into an exception context, and the policy that answers an unreadable
  * stored credential as a wrong one is stated in one place instead of two.
  *
- * The ordering inside the transaction is the contract:
- *   1. Load the identity under a pessimistic lock. It is the FIRST of the two locks this flow takes, and that
- *      order — user, then secret — is shared with redemption, which is what makes the absence of an ABBA
- *      deadlock between the two demonstrable rather than hoped for.
- *   2. Wall a non-`ACTIVE` identity, in the vocabulary the rest of the product uses for it.
- *   3. Refuse a wrong current password BEFORE the existence of a secret is consulted. The order is the
- *      security property, not a preference: answering 409 to someone who has not re-proved the credential
- *      would turn a stolen session into an oracle over whether a recovery secret exists to go looking for.
+ * The ordering is the contract:
+ *   1. Wall a non-`ACTIVE` identity, in the vocabulary the rest of the product uses for it.
+ *   2. Refuse a wrong current password, and a missing or refused code, BEFORE the existence of a secret is
+ *      consulted and before the mint's own unit opens: the code step commits a unit of its own first
+ *      ({@see ProveCurrentPassword}). The order is the security property, not a preference: answering 409 to
+ *      someone who has not re-proved the credential would turn a stolen session into an oracle over whether a
+ *      recovery secret exists to go looking for.
+ *   3. Then lock the identity's row and wall it again, since its status may have moved since the proof. It is
+ *      the FIRST of the two locks the mint's unit takes, and that order — user, then secret — is shared with
+ *      redemption, which is what makes the absence of an ABBA deadlock between the two demonstrable rather than
+ *      hoped for.
  *   4. Only then read the existing row under `SELECT … FOR UPDATE` and refuse a second mint.
  *
  * The aggregate mints its own secret, so the entropy, the TTL and the plaintext assembly are all its
@@ -95,12 +98,16 @@ final readonly class MintRecoverySecret
     ): GeneratedRecoverySecret {
         $now = $this->clock->now();
 
+        // Proven before the mint's own unit: the password outside any lock, the code in a unit of its own.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
+        $user->ensureActive();
+
+        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+
         $generated = $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $code, $now): GeneratedRecoverySecret {
+            function () use ($userId, $now): GeneratedRecoverySecret {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
-
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
 
                 if ($this->secrets->findByUserIdForUpdate($userId) instanceof RecoverySecret) {
                     throw new RecoverySecretAlreadyExists();

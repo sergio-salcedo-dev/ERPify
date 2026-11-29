@@ -9,7 +9,6 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Shared\Persistence\Application\TransactionManager;
 use SensitiveParameter;
 
 /**
@@ -34,18 +33,18 @@ use SensitiveParameter;
  * 2026-11-29), checked after the password by {@see ProveCurrentPassword}, so a stolen session plus a phished
  * password still cannot exercise authority without the authenticator.
  *
- * The proof runs in a unit of work of its own, under the acting identity's row lock, and commits before the
- * controller runs the act it guards: the code step counts a refusal on the factor row, which needs the identity's
- * row held first and its own commit, and the act then takes its own locks in a transaction of its own, so the two
- * never nest. An identity that no longer exists is answered as a wrong password, the same as every other state in
- * which the stored credential cannot be matched ({@see ProveCurrentPassword}), and nothing is verified for it.
+ * The password is verified on an unlocked read, so no key derivation runs under the actor's row lock; only the code
+ * step locks, in a unit of work of its own that commits before the controller runs the act it guards, which then
+ * takes its own locks in a transaction of its own, so the two never nest. An identity that no longer exists is
+ * answered as a wrong password, the same as every other state in which the stored credential cannot be matched
+ * ({@see ProveCurrentPassword}), and nothing is verified for it; one erased between the two reads is refused by the
+ * code step's own locked read.
  */
 final readonly class ProveActorPassword
 {
     public function __construct(
         private UserRepository $users,
         private ProveCurrentPassword $proveCurrentPassword,
-        private TransactionManager $transactionManager,
     ) {
     }
 
@@ -61,11 +60,6 @@ final readonly class ProveActorPassword
     {
         $actor = $this->users->findById($actorId) ?? throw new InvalidCurrentPassword();
 
-        $this->transactionManager->transactional(function () use ($actor, $actorId, $verify, $code): void {
-            // Taken for the code step, which counts a refusal on the factor's row only behind the identity's.
-            $this->users->findByIdForUpdate($actorId);
-
-            $this->proveCurrentPassword->ensure($actor, $verify, $code);
-        });
+        $this->proveCurrentPassword->ensure($actor, $verify, $code);
     }
 }

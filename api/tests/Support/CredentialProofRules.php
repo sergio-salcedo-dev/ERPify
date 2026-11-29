@@ -250,7 +250,7 @@ final class CredentialProofRules
 
     /**
      * The second step, over the proof every `credential-affecting` route reaches: its `ensure()` must call
-     * `verifyHeld()` on the injected `VerifySecondStep`, so an identity holding an enabled factor proves the code as
+     * `verify()` on the injected `VerifySecondStep`, so an identity holding an enabled factor proves the code as
      * well as the password on every one of those routes (owner's decision of 2026-11-29). Read as a token sequence in
      * that one body, like the controller rules, so a call moved into a helper reds.
      *
@@ -268,9 +268,9 @@ final class CredentialProofRules
 
         $verifier = self::parameterTyped($proofCollaborators, self::SECOND_STEP);
 
-        if (null === self::firstCall(PhpCallSites::calls($body), $verifier, 'verifyHeld')) {
+        if (null === self::firstCall(PhpCallSites::calls($body), $verifier, 'verify')) {
             return [
-                'ProveCurrentPassword::ensure() never calls verifyHeld() on an injected VerifySecondStep, so an'
+                'ProveCurrentPassword::ensure() never calls verify() on an injected VerifySecondStep, so an'
                 . ' identity with an enabled second factor would re-prove its password alone.',
             ];
         }

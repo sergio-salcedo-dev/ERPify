@@ -6,7 +6,6 @@ namespace Erpify\Iam\Identity\Domain\Exception;
 
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\Unauthenticated;
-use Erpify\Shared\Persistence\Domain\CommittedRefusal;
 
 /**
  * A pre-session flow's second step refused the code it was handed — wrong, outside the window, malformed, already
@@ -19,10 +18,10 @@ use Erpify\Shared\Persistence\Domain\CommittedRefusal;
  * listener: an authentication exception there would be taken by the firewall's own exception listener instead of
  * the RFC 9457 pipeline.
  *
- * A {@see CommittedRefusal}: the refusal was counted against the factor, and that count and its audit row are
- * committed before the refusal propagates, or the lock they bound would never be reached. It carries no context.
+ * The refusal was counted against the factor in a unit of work of its own that committed before this is raised, so the
+ * lock the count bounds is reached although every refused request fails. It carries no context.
  */
-final class SecondStepRefused extends DomainException implements Unauthenticated, CommittedRefusal
+final class SecondStepRefused extends DomainException implements Unauthenticated
 {
     public const string TYPE = 'unauthenticated';
 
