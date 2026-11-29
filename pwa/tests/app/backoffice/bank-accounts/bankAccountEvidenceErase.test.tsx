@@ -154,6 +154,30 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
       await screen.findByTestId(`bank-accounts-detail__evidence-state-${EVIDENCE.id}`),
     ).toHaveTextContent("Erased");
     expect(listRun).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId("bank-accounts-detail__evidence")).toHaveFocus());
+  });
+
+  it("closes the dialog without waiting for the reload it starts", async () => {
+    listRun.mockResolvedValueOnce([EVIDENCE]).mockReturnValueOnce(new Promise(() => {}));
+    erase.mockResolvedValue(undefined);
+    renderSection();
+
+    await openAndSubmit();
+
+    await dialogGone();
+    expect(listRun).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the confirm button by its visible label", async () => {
+    listRun.mockResolvedValue([EVIDENCE]);
+    renderSection();
+
+    fireEvent.click(
+      await screen.findByTestId(`bank-accounts-detail__evidence-erase-${EVIDENCE.id}`),
+    );
+    const confirm = await screen.findByTestId("bank-accounts-detail__evidence-erase-confirm");
+    expect(confirm).toHaveAttribute("aria-label", "Erase permanently");
+    expect(confirm).toHaveTextContent("Erase permanently");
   });
 
   it("keeps a wrong password on its field for another try, then erases", async () => {
@@ -204,6 +228,9 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
       await openAndSubmit();
 
       const surface = await screen.findByTestId("bank-accounts-detail__evidence-erase-error");
+      expect(
+        screen.queryByTestId("bank-accounts-detail__evidence-erase-dialog"),
+      ).not.toBeInTheDocument();
       expect(surface).toHaveTextContent(message);
       expect(surface).not.toHaveTextContent("Server title");
       await waitFor(() => expect(surface).toHaveFocus());

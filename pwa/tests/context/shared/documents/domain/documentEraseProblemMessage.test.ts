@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { documentEraseProblemMessage } from "@/context/shared/documents/domain/documentEraseProblemMessage";
 
-function problem(type: string, status: number): ProblemDetails {
-  return { type, title: "Server title", status, instance: "i", "correlation-id": "c" };
+function problem(
+  type: string,
+  status: number,
+  extra: Record<string, unknown> = {},
+): ProblemDetails {
+  return { type, title: "Server title", status, instance: "i", "correlation-id": "c", ...extra };
 }
 
 describe("documentEraseProblemMessage", () => {
@@ -20,10 +24,13 @@ describe("documentEraseProblemMessage", () => {
     expect(message).toMatch(/check the document before trying again/);
   });
 
-  it("treats a lost connection, a timeout and a gateway answer as unknown", () => {
+  it("treats a lost connection, a timeout, any 5xx and an unplaced failure as unknown", () => {
     for (const p of [
       problem("network-error", 0),
       problem("request-timeout", 0),
+      problem("about:blank", 0),
+      problem("about:blank", 500),
+      problem("malformed-response-envelope", 200),
       problem("about:blank", 502),
       problem("about:blank", 503),
       problem("about:blank", 504),
@@ -40,13 +47,24 @@ describe("documentEraseProblemMessage", () => {
     expect(documentEraseProblemMessage(problem("forbidden", 403))).toBe(
       "You do not have permission to erase documents.",
     );
-    expect(documentEraseProblemMessage(problem("rate-limited", 429))).toMatch(
-      /Too many password attempts/,
+    expect(documentEraseProblemMessage(problem("rate-limited", 429))).toBe(
+      "Too many password attempts. The limit is shared with every other check of your password. Wait a few minutes before trying again.",
     );
   });
 
-  it("falls back for anything else, a prototype key included", () => {
-    expect(documentEraseProblemMessage(problem("about:blank", 500))).toBe(
+  it("waits as long as the server says when the proof budget is spent", () => {
+    expect(
+      documentEraseProblemMessage(problem("rate-limited", 429, { retryAfterSeconds: 90 })),
+    ).toMatch(
+      /shared with every other check of your password\. Wait 90 seconds before trying again\.$/,
+    );
+    expect(
+      documentEraseProblemMessage(problem("rate-limited", 429, { retryAfterSeconds: 1 })),
+    ).toMatch(/Wait 1 second before/);
+  });
+
+  it("says the document could not be erased only for a client refusal, a prototype key included", () => {
+    expect(documentEraseProblemMessage(problem("validation-failed", 422))).toBe(
       "The document could not be erased.",
     );
     expect(documentEraseProblemMessage(problem("constructor", 418))).toBe(

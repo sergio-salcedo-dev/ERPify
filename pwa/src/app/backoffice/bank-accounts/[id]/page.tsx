@@ -41,10 +41,7 @@ import { bankRoutes } from "../../banks/_lib/bankRoutes";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
-import {
-  BankAccountEvidenceSection,
-  EVIDENCE_SECTION_ID,
-} from "./_components/BankAccountEvidenceSection";
+import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 
 type State = ViewStatus;
 
@@ -61,19 +58,18 @@ function liveEvidenceHeld(count: number | null): string {
 
 /**
  * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and that each document has to be erased first. What the caller can do
- * about it depends on who they are: the Evidence section offers an erasure only for a document filed
- * by mistake, and only to a caller holding `document.erase`; anyone else is told it takes an
- * administrator. Every other refusal is rendered as the server sent it.
+ * count the server reports, and that each document has to be erased first, for its real reason, by
+ * an administrator through Documents. It deliberately does not point at the Evidence section's
+ * Erase: that is only for a document filed by mistake, and an account whose proof is genuine is
+ * not one to delete by erasing it. Every other refusal is rendered as the server sent it.
  */
-function describeDeleteProblem(problem: ProblemDetails, canErase: boolean): ProblemDetails {
+function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
   return {
     ...problem,
     title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
-    detail: canErase
-      ? "A document filed by mistake can be erased from the Evidence section below. Erasing a document for any other reason is not available on this screen."
-      : "Erasing a document is an administrator action. Ask an administrator to erase each document.",
+    detail:
+      "Each document has to be erased for its real reason, which is an administrator action through Documents.",
   };
 }
 
@@ -307,11 +303,8 @@ function BankAccountDetailReady({
   const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
   // Stable per problem: MutationError refocuses whenever its problem changes identity.
   const shownDeleteProblem = useMemo(
-    () =>
-      deleteProblem === null
-        ? null
-        : describeDeleteProblem(deleteProblem, canEraseDocuments && canReadEvidence),
-    [deleteProblem, canEraseDocuments, canReadEvidence],
+    () => (deleteProblem === null ? null : describeDeleteProblem(deleteProblem)),
+    [deleteProblem],
   );
 
   return (
@@ -405,20 +398,6 @@ function BankAccountDetailReady({
         <MutationError
           problem={shownDeleteProblem}
           onDismiss={() => setDeleteProblem(null)}
-          action={
-            shownDeleteProblem.type === BankAccountProblemType.HAS_LIVE_EVIDENCE &&
-            canReadEvidence ? (
-              <a
-                href={`#${EVIDENCE_SECTION_ID}`}
-                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                aria-label="View evidence"
-                title="Go to this account's evidence"
-                data-testid="bank-accounts-detail__delete-error-evidence"
-              >
-                View evidence
-              </a>
-            ) : undefined
-          }
           testId="bank-accounts-detail__delete-error"
         />
       ) : null}

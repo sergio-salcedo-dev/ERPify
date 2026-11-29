@@ -38,6 +38,20 @@ describe("ApiDocumentEraser", () => {
     expect(vi.mocked(client.post).mock.calls[0][0]).toBe("/api/v1/documents/a%2Fb/erase");
   });
 
+  it("treats a success whose body cannot be read as the erasure it is", async () => {
+    const unreadable = new HttpError({
+      type: "malformed-response-envelope",
+      title: "t",
+      status: 200,
+      instance: "i",
+      "correlation-id": "c",
+    });
+    const client = httpClient({ post: vi.fn().mockRejectedValue(unreadable) });
+    await expect(
+      new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, "p"),
+    ).resolves.toBeUndefined();
+  });
+
   it("propagates a refusal as the transport's HttpError", async () => {
     const refusal = new HttpError({
       type: "erasure-ledger-unavailable",

@@ -48,10 +48,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { EraseEvidenceDialog, isInvalidCurrentPassword } from "./EraseEvidenceDialog";
+import { isInvalidCurrentPassword } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { EraseEvidenceDialog } from "./EraseEvidenceDialog";
 
-/** The section's anchor: a fragment link to it (the delete refusal's recovery) moves the focus here. */
-export const EVIDENCE_SECTION_ID = "bank-account-evidence";
+/** The section's anchor; it is focusable so an erasure that removes the focused control lands here. */
+const EVIDENCE_SECTION_ID = "bank-account-evidence";
 
 const STATE_LABEL: Record<EvidenceDocumentState, string> = {
   received: "Received",
@@ -262,6 +263,14 @@ export function BankAccountEvidenceSection({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  // How the last erasure ended, read when its dialog closes: a ref, because it is consulted after
+  // the render that closed the dialog has committed.
+  const eraseOutcome = useRef<
+    | { readonly kind: "erased" }
+    | { readonly kind: "failed"; readonly problem: ProblemDetails }
+    | null
+  >(null);
 
   // Stable per failure, so MutationError's refocus-on-change fires once per failure.
   const failureProblem = useMemo(
@@ -343,8 +352,9 @@ export function BankAccountEvidenceSection({
 
   /**
    * Erases the document behind one row, with the reason a misfiling carries. A wrong password is
-   * handed back to the dialog's field; any other outcome reloads the list, which then shows the
-   * document erased, or — after a failure — is the truth about it.
+   * handed back to the dialog's field. Any other outcome resolves at once, so the dialog closes
+   * without waiting for the reload it starts: the list then shows the document erased or, after a
+   * failure, is the truth about it.
    */
   async function confirmErase(target: BankAccountEvidence, currentPassword: string): Promise<void> {
     setEraseProblem(null);
@@ -354,14 +364,41 @@ export function BankAccountEvidenceSection({
         ErasureReason.UPLOADED_IN_ERROR,
         currentPassword,
       );
+      eraseOutcome.current = { kind: "erased" };
       toastNotifier.success("Document erased", {
         description: target.documentName ?? "Unnamed document",
       });
     } catch (error) {
       if (isInvalidCurrentPassword(error)) throw error;
-      setEraseProblem(describeEraseFailure(error));
+      eraseOutcome.current = { kind: "failed", problem: describeEraseFailure(error) };
+      toastNotifier.error("Couldn't erase the document — see error details");
     }
-    await load();
+    void load();
+  }
+
+  function openErase(item: BankAccountEvidence): void {
+    eraseOutcome.current = null;
+    setEraseTarget(item);
+  }
+
+  /**
+   * After an erasure nothing is restored by the dialog: the owner places the focus itself once the
+   * dialog has gone (see {@link eraseDialogClosed}). Without an outcome — a cancel — the trigger
+   * takes it back as usual.
+   */
+  function eraseFinalFocus(): boolean {
+    return eraseOutcome.current === null;
+  }
+
+  /**
+   * Places the focus once nothing modal is left. After an erasure the row's Erase button is gone,
+   * so the section takes it; a failure is shown only now, so its surface takes it.
+   */
+  function eraseDialogClosed(): void {
+    const outcome = eraseOutcome.current;
+    if (outcome === null) return;
+    if (outcome.kind === "failed") setEraseProblem(outcome.problem);
+    else sectionRef.current?.focus();
   }
 
   function handlePick(file: File): void {
@@ -377,6 +414,7 @@ export function BankAccountEvidenceSection({
 
   return (
     <section
+      ref={sectionRef}
       id={EVIDENCE_SECTION_ID}
       tabIndex={-1}
       className="bank-accounts-evidence outline-none border-border bg-card space-y-4 rounded-lg border p-4"
@@ -407,7 +445,7 @@ export function BankAccountEvidenceSection({
       <EvidenceList
         list={list}
         canDownload={canDownload}
-        onErase={canErase ? setEraseTarget : undefined}
+        onErase={canErase ? openErase : undefined}
         onRetry={() => {
           setList({ status: "loading" });
           void load();
@@ -418,6 +456,8 @@ export function BankAccountEvidenceSection({
       <EraseEvidenceDialog
         target={eraseTarget}
         onClose={() => setEraseTarget(null)}
+        onClosed={eraseDialogClosed}
+        finalFocus={eraseFinalFocus}
         onConfirm={confirmErase}
       />
 
