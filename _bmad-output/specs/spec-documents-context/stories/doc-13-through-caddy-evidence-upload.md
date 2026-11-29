@@ -2,7 +2,7 @@
 title: 'doc-13: Through-Caddy proof of the browser evidence upload'
 type: 'test'
 created: '2026-11-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'fbcaf7f1'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -28,4 +28,4 @@ doc-12 argued, without testing, how the browser upload behaves against the runni
 
 ## Verification
 
-Run by CI's PWA E2E job against the full stack. The status moves to `done` when that job is green on the follow-up PR.
+Run by CI's PWA E2E job against the full stack. It went green on #1311 at `ed087d28` (job "PWA (E2E) [shard 1/2]"). The first run, at `c99fb25b`, went red: it asserted a `content-length` request header that Chromium does not expose, and the fix proves the length through the receipt instead.
