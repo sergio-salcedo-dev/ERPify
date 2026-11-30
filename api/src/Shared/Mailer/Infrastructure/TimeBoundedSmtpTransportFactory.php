@@ -17,10 +17,9 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
 /**
  * Bounds how long an SMTP server may hold a caller on any single socket operation.
  *
- * **Nothing else in the stack bounds it.** `EsmtpTransportFactory` reads `auto_tls`, `require_tls`,
- * `source_ip`, `verify_peer`, `peer_fingerprint`, `local_domain`, `max_per_second`, `restart_threshold` and
- * `ping_threshold` — and no timeout of any kind, so `SocketStream::getTimeout()` falls through to
- * `default_socket_timeout`: sixty seconds, per socket, from a php.ini value nobody set for the mailer.
+ * **Nothing else in the stack gives it a default.** `EsmtpTransportFactory` applies a `timeout` only when the
+ * DSN names one, so without it `SocketStream::getTimeout()` falls through to `default_socket_timeout`: sixty
+ * seconds, per socket, from a php.ini value nobody set for the mailer.
  *
  * **One value covers every way a single operation hangs.** `SocketStream::initialize()` passes it to
  * `stream_socket_client()` (a server that never accepts) *and* to `stream_set_timeout()` (a server that
@@ -53,10 +52,11 @@ use Symfony\Component\Mailer\Transport\TransportInterface;
  *
  * **Both inputs are held to one range; only one of them falls back.** The `timeout` DSN option is honoured
  * above the configured default because it is the spelling an operator reaches for first
- * (`smtp://host?timeout=5`) and upstream discards it in silence; leaving it unread would park a second no-op
- * beside the knob that fixes the first. An option outside the range falls back to the configured default,
- * but a *configured default* outside it is refused, because falling back there would reinstate the silent
- * no-op this class exists to remove.
+ * (`smtp://host?timeout=5`). Upstream reads it too, but accepts any positive number and refuses anything else
+ * with an `InvalidArgumentException` before this class sees the transport, so an option that is not a positive
+ * number is loud and an option that is positive but outside the range is narrowed here: it falls back to the
+ * configured default. A *configured default* outside the range is refused, because falling back there would
+ * reinstate the silent no-op this class exists to remove.
  *
  * The range, not the type check, is what does the work — every one of these is a number: measured,
  * `MAILER_SMTP_TIMEOUT=0` makes `stream_socket_client()` give up before it connects and every send fails in
@@ -136,6 +136,10 @@ final readonly class TimeBoundedSmtpTransportFactory implements TransportFactory
         return $this->decorated->supports($dsn);
     }
 
+    /**
+     * Upstream has already refused an option that is not a positive number, so what arrives here is absent or
+     * numeric; the check is what lets the value be cast.
+     */
     private function timeoutFor(Dsn $dsn): float
     {
         $option = $dsn->getOption(self::TIMEOUT_OPTION);

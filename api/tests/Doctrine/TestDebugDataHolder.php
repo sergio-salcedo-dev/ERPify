@@ -32,8 +32,15 @@ use Symfony\Bridge\Doctrine\Middleware\Debug\Query;
  */
 class TestDebugDataHolder extends DebugDataHolder
 {
+    /**
+     * A query issued under one of these frames is counted although every `Symfony` frame is otherwise skipped:
+     * a listener's write (the audit row of a denial, the one the read makes about itself) and a worker's. The
+     * test kernel's dispatcher is the traceable one, which invokes listeners itself, so no `EventDispatcher`
+     * frame sits between it and the listener.
+     */
     private const array INCLUDED_CLASSES = [
         \Symfony\Component\EventDispatcher\EventDispatcher::class,
+        \Symfony\Component\EventDispatcher\Debug\TraceableEventDispatcher::class,
         \Symfony\Component\Messenger\Command\ConsumeMessagesCommand::class,
     ];
 

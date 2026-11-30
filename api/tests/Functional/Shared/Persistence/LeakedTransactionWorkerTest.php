@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\EventDispatcher\ScopedEventDispatcher;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\Connection as DoctrineTransportConnection;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
 use Symfony\Component\Messenger\Envelope;
@@ -92,18 +93,21 @@ final class LeakedTransactionWorkerTest extends KernelTestCase
 
     private function runTheWorkerOnce(): void
     {
-        $dispatcher = self::getContainer()->get('event_dispatcher');
-        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
-        $stop = static fn (WorkerRunningEvent $event) => $event->getWorker()->stop();
-        $dispatcher->addListener(WorkerRunningEvent::class, $stop, -4096);
+        $container = self::getContainer()->get('event_dispatcher');
+        $this->assertInstanceOf(EventDispatcherInterface::class, $container);
 
-        try {
-            $bus = new CallbackMessageBus($this->handleOnce(...));
-            $worker = new Worker([self::QUEUE => $this->transport], $bus, $dispatcher);
-            $worker->run(['sleep' => 0]);
-        } finally {
-            $dispatcher->removeListener(WorkerRunningEvent::class, $stop);
-        }
+        // The container's dispatcher is compiled and refuses a listener added at runtime; a scoped one holds the
+        // stop for this run alone, so nothing has to be taken off the shared instance afterwards.
+        $dispatcher = new ScopedEventDispatcher($container);
+        $dispatcher->addListener(
+            WorkerRunningEvent::class,
+            static fn (WorkerRunningEvent $event) => $event->getWorker()->stop(),
+            -4096,
+        );
+
+        $bus = new CallbackMessageBus($this->handleOnce(...));
+        $worker = new Worker([self::QUEUE => $this->transport], $bus, $dispatcher);
+        $worker->run(['sleep' => 0]);
     }
 
     /** The handler: it leaks a transaction the first time it runs, and only then. */

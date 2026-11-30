@@ -121,7 +121,7 @@ final class RotateSessionIdOnLoginTest extends TestCase
         $attributes = (new ReflectionClass($listener))->getAttributes(AsEventListener::class);
         $this->assertCount(1, $attributes);
 
-        return $attributes[0]->newInstance()->priority;
+        return $attributes[0]->newInstance()->priority ?? 0;
     }
 
     private function requestBringing(?string $cookieId): Request

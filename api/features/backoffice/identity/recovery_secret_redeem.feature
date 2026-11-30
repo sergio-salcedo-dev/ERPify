@@ -161,6 +161,20 @@ Feature: Redeem a recovery secret (the sole administrator's only lockout edge)
     """
     Then the response status code should be 403
 
+  Scenario: A redemption with no CSRF token header is refused before the secret is looked at
+    # Same-origin, so the origin check passes and the refusal is the token's own: a 403 `forbidden`, never the
+    # opaque 400 a secret that was looked at would answer.
+    Given I remove "X-CSRF-Token" header
+    When I send a POST request to "/backoffice/recovery/redeem" with body:
+    """
+    {
+      "secret": "0190f400-0000-7000-8000-0000000000a5.behat-recovery-secret-plaintext-000000000000"
+    }
+    """
+    Then the response status code should be 403
+    And the JSON node "type" should be equal to "forbidden"
+    And the header "Set-Cookie" should not exist
+
   Scenario: The endpoint is reachable without a session
     # It has to be: whoever needs it cannot sign in by definition. This asserts the access-control exemption
     # is live rather than assumed — an anonymous caller reaches the application's own refusal, not a 401.

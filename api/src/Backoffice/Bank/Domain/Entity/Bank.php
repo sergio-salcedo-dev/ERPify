@@ -219,7 +219,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
         }
 
         $context->buildViolation('The name must not exceed {{ limit }} characters.')
-            ->setParameter('{{ limit }}', (string) self::MAX_NAME_LENGTH)
+            ->setParameters(['{{ limit }}' => (string) self::MAX_NAME_LENGTH])
             ->atPath('name')
             ->addViolation()
         ;

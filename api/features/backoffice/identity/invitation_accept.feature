@@ -180,7 +180,7 @@ Feature: Accept an invitation
     And there should have 1 records in SQL result
 
   # The refusal is only worth something if nothing behind it moved: the identity, the invitation, the session
-  # registry and the business log are each read back, because a 401 answered AFTER the accept committed would
+  # registry and the business log are each read back, because a 403 answered AFTER the accept committed would
   # pass a status-only check.
   Scenario: An accept with no CSRF token header is refused before the token is even read
     Given I remove "X-CSRF-Token" header
@@ -192,8 +192,8 @@ Feature: Accept an invitation
       "password": "a-brand-new-password"
     }
     """
-    Then the response status code should be 401
-    And the JSON node "type" should be equal to "unauthenticated"
+    Then the response status code should be 403
+    And the JSON node "type" should be equal to "forbidden"
     And the header "Set-Cookie" should not exist
     And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'iris@erpify.test' AND status = 'INVITED'"
     And there should have 1 records in SQL result

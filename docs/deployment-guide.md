@@ -54,6 +54,8 @@ is not a plain number — `10s` is the spelling that otherwise passes every gate
 and then fails every send. It bounds a single socket operation, not a whole
 send; the arithmetic and the measurement are in
 [docs-info/production-deployment.md](../docs-info/production-deployment.md).
+The same check refuses a `timeout` option inside `MAILER_DSN` that is repeated, an array, or outside the same
+range: Symfony throws on the first email sent, not at boot, for anything that is not a positive number.
 
 The PWA prod image additionally **requires** `NEXT_PUBLIC_SENTRY_DSN` (the
 `erpify-pwa-prod` project's DSN — Sentry → Settings → Client Keys (DSN)); the
