@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Exception\LockedSecondFactorResetUnconfirmed;
+use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -75,10 +75,10 @@ final readonly class ResetSecondFactor
     }
 
     /**
-     * @throws SelfSecondFactorResetForbidden     when the acting administrator targets their own identity (409)
-     * @throws SecondFactorNotEnrolled            when the identity holds no enabled factor (409)
-     * @throws LockedSecondFactorResetUnconfirmed when the factor is locked and the reset was not confirmed (409)
-     * @throws UserNotFound                       when the id resolves to no identity (404)
+     * @throws SelfSecondFactorResetForbidden when the acting administrator targets their own identity (409)
+     * @throws SecondFactorNotEnrolled        when the identity holds no enabled factor (409)
+     * @throws LockedFactorResetUnconfirmed   when the factor is locked and the reset was not confirmed (409)
+     * @throws UserNotFound                   when the id resolves to no identity (404)
      */
     public function run(
         string $userId,
@@ -96,7 +96,7 @@ final readonly class ResetSecondFactor
             }
 
             if ($factor->isSecondStepLocked() && LockedFactorConfirmation::Given !== $lockedFactor) {
-                throw LockedSecondFactorResetUnconfirmed::forIdentity($userId);
+                throw LockedFactorResetUnconfirmed::forIdentity($userId);
             }
 
             // Read under the factor's lock, before the row that holds them goes.

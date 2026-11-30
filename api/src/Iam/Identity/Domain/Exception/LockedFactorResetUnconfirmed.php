@@ -16,7 +16,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  * factor's state. It is decided under the factor's row lock, after the caller's own proof, so it answers only a caller
  * who proved the password and is never an oracle on the target's lock to anyone else.
  */
-final class LockedSecondFactorResetUnconfirmed extends DomainException implements Conflict
+final class LockedFactorResetUnconfirmed extends DomainException implements Conflict
 {
     public static function forIdentity(string $userId): self
     {

@@ -11,7 +11,7 @@ use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Exception\LockedSecondFactorResetUnconfirmed;
+use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -233,10 +233,10 @@ final class ResetSecondFactorTest extends TestCase
         try {
             $this->useCase($factors)->run(UserMother::DEFAULT_ID);
             $this->fail('A locked factor must not be reset without a confirmation.');
-        } catch (LockedSecondFactorResetUnconfirmed $lockedSecondFactorResetUnconfirmed) {
+        } catch (LockedFactorResetUnconfirmed $lockedFactorResetUnconfirmed) {
             $this->assertSame(
                 'second-factor-locked-confirmation-required',
-                $lockedSecondFactorResetUnconfirmed->type(),
+                $lockedFactorResetUnconfirmed->type(),
             );
             $this->assertSame([LockOrderJournal::TOTP_FACTOR], $journal->crossTableOrder(), 'decided under the lock');
             $this->assertSame([], $factors->removed);

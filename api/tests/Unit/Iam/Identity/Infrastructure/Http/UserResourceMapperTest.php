@@ -23,6 +23,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two read sources and the two resources the mapper joins, plus
+ *                                                   the factor states the detail now reports
  */
 #[CoversClass(UserResourceMapper::class)]
 #[CoversClass(UserDetailResource::class)]

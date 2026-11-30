@@ -69,16 +69,10 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
 
         $data = $this->patchStatus(self::TARGET_ID, 'SUSPENDED', expectedStatusCode: 200);
 
-        $this->assertSame([
-            'id',
-            'email',
-            'status',
-            'roles',
-            'createdAt',
-            'updatedAt',
-            'secondFactorEnabled',
-            'secondFactorLocked',
-        ], \array_keys($data));
+        $this->assertSame(
+            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'secondFactorEnabled', 'secondFactorLocked'],
+            \array_keys($data),
+        );
         $this->assertSame(self::TARGET_ID, $this->node($data, 'id'));
         $this->assertSame(self::TARGET_EMAIL, $this->node($data, 'email'));
         $this->assertSame('SUSPENDED', $this->node($data, 'status'));

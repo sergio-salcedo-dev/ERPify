@@ -8,7 +8,7 @@ use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
-use Erpify\Iam\Identity\Domain\Exception\LockedSecondFactorResetUnconfirmed;
+use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -200,7 +200,7 @@ final class ResetSecondFactorCommand extends ConfirmedErasureCommand
             $io->warning('Nothing to reset: the identity holds no enabled second factor.');
 
             return Command::SUCCESS;
-        } catch (LockedSecondFactorResetUnconfirmed) {
+        } catch (LockedFactorResetUnconfirmed) {
             $io->error(self::LOCKED_REFUSAL);
 
             return Command::INVALID;

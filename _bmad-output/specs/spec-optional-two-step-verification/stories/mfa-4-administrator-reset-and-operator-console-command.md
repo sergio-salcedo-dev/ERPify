@@ -85,7 +85,7 @@ routes in `CredentialProofGateTest` (fourteen pinned routes in all).
   one private method shared by the disable and reset notices (boy scout, same file).
 - **Locked factor (owner, 2026-11-30).** `LockedFactorConfirmation` (`Given`/`Withheld`) reaches the use case from
   `confirmLockedFactor` or `--confirm-locked`. Withheld over a locked factor raises
-  `LockedSecondFactorResetUnconfirmed` (409, `Conflict`) inside the transaction after the factor lock, so it rolls
+  `LockedFactorResetUnconfirmed` (409, `Conflict`) inside the transaction after the factor lock, so it rolls
   back with nothing written and answers only a caller who proved the password.
 - **The mint-time window (Edge #7 / Blind #2) is recorded, not closed.** Refusing an accepted `SecondStep` at mint
   when no factor exists any more would add a read to every second-step sign-in, and it would close nothing: that
@@ -110,7 +110,7 @@ routes in `CredentialProofGateTest` (fourteen pinned routes in all).
 
 Paths under `api/`.
 
-- Domain: `Exception/{SelfSecondFactorResetForbidden,LockedSecondFactorResetUnconfirmed}.php`,
+- Domain: `Exception/{SelfSecondFactorResetForbidden,LockedFactorResetUnconfirmed}.php`,
   `Enum/SecondFactorState.php`, `Repository/TotpFactorRepository.php` (`stateOf`).
 - Application: `ResetSecondFactor.php`; `SecondStepNoticeEmailSender.php` and `SendSecondStepNoticeEmailBestEffort.php`
   (`sendFactorResetNotice`, `sendFactorResetAdministratorAlert`); `Resource/UserDetailResource.php`
@@ -125,6 +125,7 @@ Paths under `api/`.
   (`SECOND_FACTOR_RESET => ordinary`), `.person-address-parameter-policy` (`ResetSecondFactorCommand::{dryRun,
   resetAndReport,identityIdOf}($email)`),
   `.bounded-context-allowlist`, `tools/deptrac/deptrac.yaml`.
+- Functional scene shared by the two reset classes: `tests/Functional/Iam/Identity/DrivesTheAdministrativeReset.php`.
 - Gates and tests updated: `CredentialProofGateTest` (authority pin), `CredentialRetiredDestroyReasonGateTest`
   (+`ResetSecondFactor.php`), `SubjectAuditWriteSerialisationGateTest` (`locking-read`, 15 sites),
   `SensitiveRecipientAddressGateTest` (6 sites), `SelfTargetedRefusalMarkerGateTest` (5),
@@ -154,13 +155,13 @@ Paths under `api/tests/`.
 | 2 | Row, key and sessions inside one unit of work | `ResetSecondFactorTest::theRowItsKeyAndTheSessionsGoInsideTheUnitOfWork` |
 | 3 | Identity → factor → sessions lock order; both rows held while deciding | `ResetSecondFactorTest::theIdentityRowThenTheFactorRowThenTheSessionsAreLocked`; `Functional/…/SecondFactorResetLockFunctionalTest` (second connection, `NOWAIT`) |
 | 4 | Afterwards the target signs in with the password alone and enrols again (201) | `SecondFactorResetFunctionalTest::testTheTargetThenSignsInWithThePasswordAlone` |
-| 5 | A locked factor is reset only on an explicit confirmation (409 otherwise, decided under the lock), and the owner is told to change the password now | `SecondFactorResetFunctionalTest::testALockedFactorIsResetOnlyWhenTheCallerConfirmsIt`; `ResetSecondFactorTest::aLockedFactorIsNotResetWithoutAnExplicitConfirmation`, `…aConfirmedResetOfALockedFactorTellsTheOwnerAfterTheCommit`, `…aConfirmationIsIgnoredForAFactorThatIsNotLocked`; `SymfonySecondStepNoticeEmailSenderTest::testTheResetOfALockedFactorTellsTheOwnerToChangeThePasswordNow` |
+| 5 | A locked factor is reset only on an explicit confirmation (409 otherwise, decided under the lock), and the owner is told to change the password now | `SecondFactorResetConfirmationFunctionalTest::testALockedFactorIsResetOnlyWhenTheCallerConfirmsIt`; `ResetSecondFactorTest::aLockedFactorIsNotResetWithoutAnExplicitConfirmation`, `…aConfirmedResetOfALockedFactorTellsTheOwnerAfterTheCommit`, `…aConfirmationIsIgnoredForAFactorThatIsNotLocked`; `SymfonySecondStepNoticeEmailSenderTest::testTheResetOfALockedFactorTellsTheOwnerToChangeThePasswordNow` |
 | 6 | Self-target: 409 before any transaction, nothing removed, the `SELF_TARGETED_ACT_REFUSED` row written | `ResetSecondFactorTest::aSelfResetIsRefusedBeforeTheTransaction`; `SecondFactorResetFunctionalTest::testASelfResetIsRefusedAndRemovesNothing`; `SelfTargetedActForbiddenTest` |
 | 7 | Caller proof first (budget, password, caller's code) before the id is read | `Unit/…/Controller/UserResetSecondFactorControllerTest`; `SecondFactorResetFunctionalTest::testAWrongCallerPasswordIsRefusedBeforeTheTargetIsRead`, `…testACallerHoldingAFactorMustProveItsCode` |
 | 8 | 409 no/pending factor, 404, 400 after the proof; 403 without the permission | `ResetSecondFactorTest` (`aPendingFactorIsNoReset`, `anIdentityWithoutAFactorIsNoReset`, `anAbsentIdentityIsNotFound`, `aMalformedIdIsRefusedBeforeAnythingIsRead`); `SecondFactorResetFunctionalTest::testAProvenCallerIsToldOfAnAbsentFactorAnAbsentIdentityAndAMalformedId`, `…testAnIdentityWithoutThePermissionIsRefused` |
 | 9 | Audited `SECOND_FACTOR_RESET`, no metadata, actor = caller or `system` | `ResetSecondFactorTest` (metadata `[]`, `theConsolesSystemActorResets`); `SecondFactorResetFunctionalTest` (`resetRowsActedBy`); `ResetSecondFactorCommandTest` (`actor_type = 'system'`) |
 | 10 | Owner mailed after the commit, neutrally, saying the sessions ended, nothing exercisable; a mailer outage keeps the reset | `ResetSecondFactorTest::aConfirmedResetOfALockedFactorTellsTheOwnerAfterTheCommit`, `…aMailerOutageDoesNotUndoTheCommittedReset`; `SymfonySecondStepNoticeEmailSenderTest::testTheResetNoticeSaysTheSessionsEndedAndCarriesWhatTheRowStillOwed`; `SendSecondStepNoticeEmailBestEffortTest` |
-| 11 | ADMIN target: every other active administrator alerted, the caller included, no account named; non-ADMIN: nobody | `ResetSecondFactorTest::anAdministratorsResetAlertsEveryOtherActiveAdministratorTheActingOneIncluded`; `SecondFactorResetFunctionalTest::testAnAdministratorTargetAlertsTheOtherActiveAdministratorsTheCallerIncluded`; `SymfonySecondStepNoticeEmailSenderTest::testTheResetAlertNamesNobody` |
+| 11 | ADMIN target: every other active administrator alerted, the caller included, no account named; non-ADMIN: nobody | `ResetSecondFactorTest::anAdministratorsResetAlertsEveryOtherActiveAdministratorTheActingOneIncluded`; `SecondFactorResetConfirmationFunctionalTest::testAnAdministratorTargetAlertsTheOtherActiveAdministratorsTheCallerIncluded`; `SymfonySecondStepNoticeEmailSenderTest::testTheResetAlertNamesNobody` |
 | 12 | The reconciler stays silent on the reset's tombstone; only the disable, the reset and the reconciler name the label | `SecondFactorResetFunctionalTest` (first case); `Unit/Gate/CredentialRetiredDestroyReasonGateTest` |
 | 13 | Command line: sole administrator reset as `system`, no secret read, sessions ended; an ADMIN target alerts the other active administrators under `system`; case and padding of the address folded | `Functional/…/ResetSecondFactorCommandTest::testItResetsTheSoleAdministratorsFactorAsTheSystemAndEndsItsSessions`, `…testAnAdministratorTargetAlertsTheOtherActiveAdministratorsUnderTheSystemActor`, `…testAnAddressSpelledWithOtherCaseAndPaddingNamesTheSameIdentity` |
 | 14 | Command line: dry run reports the lock and wins over `--force`; locked without `--confirm-locked` (2); unaskable run without `--force` (2); answer "no"; address naming nobody (2); nothing to reset (0) | `ResetSecondFactorCommandTest` (one case each) |
@@ -197,6 +198,7 @@ Every item was applied in the patch round after `80b0a2a0`.
 | F8 | "console" used for the back-office UI; deployment guide | "back-office"; the guide says API now, button with mfa-6 |
 | F9 | Ordinals, the policy header list, a feature comment | erasures are the tenth–twelfth pins; the reset joins the header's authority paragraph; comments updated |
 | F11 | ADR over length | rewrapped and trimmed to 167 lines without dropping a decision |
+| CI-6 | Lint round 2 on `440113a4`: phpcs brace on an empty closure; PHPMD class length (`UserPatchRolesFunctionalTest` 402, `SecondFactorResetFunctionalTest` 461), a 31-character catch variable, CBO 13 on `UserResourceMapperTest` | closure spelled on two lines; the goldens' key list on one line; the reset functional class split in two (`SecondFactorResetConfirmationFunctionalTest` holds the locked-factor and alert cases) over a shared `DrivesTheAdministrativeReset` trait; the exception renamed `LockedFactorResetUnconfirmed` (problem type unchanged); reasoned suppression |
 | O2 / O3 | The caller in the alert; the factorless administrator residual | owner confirmed and accepted (memlog) |
 
 ## Spec Change Log

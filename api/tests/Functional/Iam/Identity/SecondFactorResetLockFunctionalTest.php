@@ -141,8 +141,12 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
         $this->seat();
         $this->seatSession();
 
+        // Nothing to probe under the lock here: this case fails the reset's last write instead.
+        $probeNothing = static function (): void {
+        };
+
         try {
-            $this->reset(static function (): void {}, new FailingAuditLogger())->run($this->userId);
+            $this->reset($probeNothing, new FailingAuditLogger())->run($this->userId);
             $this->fail('The failing audit write must surface.');
         } catch (RuntimeException $runtimeException) {
             $this->assertSame('audit write failed', $runtimeException->getMessage());
