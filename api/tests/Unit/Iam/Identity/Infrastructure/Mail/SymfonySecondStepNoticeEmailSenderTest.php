@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
+use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
@@ -49,19 +50,62 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     }
 
     /**
-     * The use of a recovery code is told with nothing exercisable in it: no code, no link, no count.
+     * The use of recovery codes is told with nothing exercisable in it — no code, no link — and with how many were
+     * used, so a notice that reports several uses since the last one says so.
      */
-    public function testTheRecoveryCodeNoticeCarriesNothingExercisable(): void
+    public function testTheRecoveryCodeNoticeCountsTheUsesAndCarriesNothingExercisable(): void
     {
-        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT);
+        $one = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT, 1);
         });
-        $bodies = $email->getTextBody() . $email->getHtmlBody();
+        $three = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT, 3);
+        });
+        $bodies = $one->getTextBody() . $one->getHtmlBody();
 
-        $this->assertSame('A recovery code was used on your ERPify account', $email->getSubject());
+        $this->assertSame('A recovery code was used on your ERPify account', $one->getSubject());
+        $this->assertStringContainsString('One recovery code', $bodies);
+        $this->assertSame('Recovery codes were used on your ERPify account', $three->getSubject());
+        $this->assertStringContainsString('3 recovery codes', (string) $three->getTextBody());
         $this->assertStringContainsString('Contact ' . self::FROM, $bodies);
         $this->assertStringNotContainsString('href', $bodies);
         $this->assertDoesNotMatchRegularExpression('/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/', $bodies);
+    }
+
+    public function testTheReplacedCodesNoticeSaysTheEarlierCodesStoppedWorking(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendRecoveryCodesReplacedNotice(self::RECIPIENT);
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Your ERPify recovery codes were replaced', $email->getSubject());
+        $this->assertStringContainsString('every earlier code stopped working', $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+    }
+
+    /**
+     * The disable notice carries what the deleted row still owed the owner: the codes used, and the guessing a lock
+     * or cleared refusals were evidence of.
+     */
+    public function testTheDisableNoticeCarriesWhatTheRowStillOwed(): void
+    {
+        $quiet = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 0, false));
+        });
+        $owed = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(1, 10, true));
+        });
+        $cleared = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 4, false));
+        });
+
+        $this->assertStringContainsString('was turned off', $quiet);
+        $this->assertStringNotContainsString('Before that', $quiet);
+        $this->assertStringContainsString('one recovery code', $owed);
+        $this->assertStringContainsString('had locked', $owed);
+        $this->assertStringContainsString('several wrong verification codes', $cleared);
+        $this->assertStringContainsString('contact ' . self::FROM, $owed);
     }
 
     public function testTheAdministratorAlertNamesNobody(): void

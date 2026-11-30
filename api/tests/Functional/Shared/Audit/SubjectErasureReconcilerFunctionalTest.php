@@ -55,23 +55,26 @@ final class SubjectErasureReconcilerFunctionalTest extends KernelTestCase
 
     /**
      * A second factor's key retired by a disable or a reset erased nobody, so it owes no evidence; the same kind of
-     * scope destroyed by an erasure still does.
+     * scope destroyed by an erasure still does, and so does any other scope that carries the retired label.
      */
     public function testItIgnoresARetiredCredentialButNotAnErasureOfTheSameKindOfScope(): void
     {
         $this->inRolledBackTransaction(function (Connection $connection): void {
             $keystore = new DbalKeystore($connection);
 
-            $retired = EncryptionScopeId::of('TotpFactor', Uuid::generate());
-            $erased = EncryptionScopeId::of('TotpFactor', Uuid::generate());
+            $retired = EncryptionScopeId::of(EncryptionScopeId::SECOND_FACTOR_TYPE, Uuid::generate());
+            $erased = EncryptionScopeId::of(EncryptionScopeId::SECOND_FACTOR_TYPE, Uuid::generate());
+            $mislabelled = EncryptionScopeId::forBankAccount(Uuid::generate());
 
             $keystore->destroy($retired, DestroyReason::CredentialRetired);
             $keystore->destroy($erased, DestroyReason::Erasure);
+            $keystore->destroy($mislabelled, DestroyReason::CredentialRetired);
 
             $unreconciled = (new DbalSubjectErasureReconciler($connection))->unreconciledScopes();
 
             $this->assertNotContains($retired->toString(), $unreconciled, 'a retired credential erased nobody');
             $this->assertContains($erased->toString(), $unreconciled, 'an erasure still answers to its evidence');
+            $this->assertContains($mislabelled->toString(), $unreconciled, 'the label alone excuses no other scope');
         });
     }
 

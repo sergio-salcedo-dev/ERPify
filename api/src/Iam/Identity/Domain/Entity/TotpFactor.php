@@ -67,6 +67,7 @@ use LogicException;
  * stands above the default threshold rather than being split into an anaemic holder and a policy around it.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.TooManyMethods") the same two lifecycles, with the recovery codes the enabled one carries
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'identity_totp_factor')]

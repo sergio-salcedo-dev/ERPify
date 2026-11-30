@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
+use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -71,8 +72,18 @@ final class SendSecondStepNoticeEmailBestEffortTest extends TestCase
         ];
         yield 'the recovery-code notice' => [
             static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
-                ->sendRecoveryCodeUsedNotice($to),
+                ->sendRecoveryCodeUsedNotice($to, 2),
             'recovery',
+        ];
+        yield 'the recovery codes replaced notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendRecoveryCodesReplacedNotice($to),
+            'replaced',
+        ];
+        yield 'the factor disabled notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendFactorDisabledNotice($to, new UntoldSecondStepFacts(1, 0, false)),
+            'disabled',
         ];
     }
 }

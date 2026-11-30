@@ -27,6 +27,12 @@ final class InMemoryTotpFactorRepository implements TotpFactorRepository
     /** Set when a test is asserting WHERE this table's lock falls among the others. */
     public ?LockOrderJournal $lockOrderJournal = null;
 
+    /** Set when a test is asserting that a removal happens inside the unit of work. */
+    public ?InlineTransactionManager $transactionWitness = null;
+
+    /** @var list<bool> one entry per removal while a witness is set: whether it ran inside the unit of work */
+    public array $removedInside = [];
+
     /** @var array<string, TotpFactor> keyed by the lower-cased user id */
     private array $byUser = [];
 
@@ -48,6 +54,11 @@ final class InMemoryTotpFactorRepository implements TotpFactorRepository
     public function remove(TotpFactor $factor): void
     {
         $this->removed[] = $factor;
+
+        if ($this->transactionWitness instanceof InlineTransactionManager) {
+            $this->removedInside[] = $this->transactionWitness->inside;
+        }
+
         unset($this->byUser[\strtolower($factor->userId())]);
     }
 

@@ -230,7 +230,9 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
     {
         $codes = $this->jsonBody($client)['recoveryCodes'] ?? null;
         $this->assertIsArray($codes);
-        $this->assertCount(10, \array_unique($codes));
+        $strings = \array_filter($codes, \is_string(...));
+        $this->assertSame($codes, $strings, 'every recovery code is a string');
+        $this->assertCount(10, \array_unique($strings));
         $this->assertStringContainsString('no-store', (string) $client->getResponse()->headers->get('Cache-Control'));
 
         $stored = $this->functionalConnection()->fetchOne(
@@ -239,8 +241,7 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
         );
         $this->assertIsString($stored);
 
-        foreach ($codes as $code) {
-            $this->assertIsString($code);
+        foreach ($strings as $code) {
             $this->assertMatchesRegularExpression('/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/D', $code);
             $this->assertStringNotContainsString(\str_replace('-', '', $code), $stored, 'digests only at rest');
         }

@@ -101,18 +101,19 @@ final class RecoveryCodesFunctionalTest extends WebTestCase
 
         $first = $this->generate($this->currentFactorCode());
 
+        $this->assertSame(1, $this->mailsTitled('Your ERPify recovery codes were replaced'), 'the owner is told');
         $this->assertCount(10, $first);
         $this->assertSame(10, $this->recoveryCodesHeldBy($this->userId));
         $this->assertSame(1, $this->auditRowsOf($this->userId, 'SECOND_FACTOR_RECOVERY_CODES_GENERATED'));
 
-        $second = $this->generate($first[0] ?? '');
+        $second = $this->generate($first[0]);
 
         $this->assertSame([], \array_intersect($first, $second));
         $this->assertSame(10, $this->recoveryCodesHeldBy($this->userId), 'the old codes are gone, the new ones held');
 
         $this->sessionPost(self::GENERATE_ENDPOINT, [
             'currentPassword' => self::SESSION_PASSWORD,
-            'code' => $first[1] ?? '',
+            'code' => $first[1],
         ]);
         $this->assertStatus(Response::HTTP_FORBIDDEN, 'a code of the earlier issue no longer proves anything');
         $this->assertStringContainsString('invalid-second-factor-code', $this->content());
@@ -183,13 +184,21 @@ final class RecoveryCodesFunctionalTest extends WebTestCase
         $this->service(NotifySecondStepNotices::class)->notifyOwners();
 
         $this->assertSame(0, $this->recoveryCodeNoticesOwedTo($this->userId), 'the notice discharged the use');
-        $notices = \array_filter(
+        $this->assertSame(1, $this->mailsTitled('A recovery code was used on your ERPify account'));
+    }
+
+    /**
+     * The mails the container's mailer recorded since the last request that carry `$subject` and are addressed to
+     * this test's identity — other identities' notices may go out from the same tick.
+     */
+    private function mailsTitled(string $subject): int
+    {
+        return \count(\array_filter(
             self::getMailerMessages(),
             fn (object $message): bool => $message instanceof Email
-                && 'A recovery code was used on your ERPify account' === $message->getSubject()
+                && $subject === $message->getSubject()
                 && $this->email === ($message->getTo()[0] ?? null)?->getAddress(),
-        );
-        $this->assertCount(1, $notices);
+        ));
     }
 
     /**

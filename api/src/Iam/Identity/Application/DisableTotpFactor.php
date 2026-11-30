@@ -44,6 +44,14 @@ use SensitiveParameter;
  * D8). The scope is the factor's random id, so the tombstone names nobody. `SECOND_FACTOR_DISABLED` is recorded after
  * the locking read; a failed write rolls back the deletion with it.
  *
+ * **The owner is told, and so is what the deleted row still owed them** (director's decision, 2026-11-30). The
+ * notices a factor's row accumulates go out from the maintenance tick, and deleting the row would drop them — the use
+ * of the very recovery code that proved this disable included. So the owed facts are read under the factor's row lock
+ * just before the deletion ({@see UntoldSecondStepFacts}), and after the commit one best-effort mail tells the owner
+ * that two-step verification was turned off together with those facts, with nothing exercisable in it. No session is
+ * revoked: the act removes a factor rather than replacing a credential an attacker could be holding a session on, and
+ * the mail is the owner's signal (ADR D8).
+ *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
  *                                                   the rest are the ports of one atomic act
  */
@@ -57,6 +65,7 @@ final readonly class DisableTotpFactor
         private ProveCurrentPassword $proveCurrentPassword,
         private Keystore $keystore,
         private AuditLogger $auditLogger,
+        private SendSecondStepNoticeEmailBestEffort $notices,
         private TransactionManager $transactionManager,
     ) {
     }
@@ -83,7 +92,7 @@ final readonly class DisableTotpFactor
             throw new SecondFactorNotEnrolled();
         }
 
-        $this->transactionManager->transactional(function () use ($userId): void {
+        [$ownerEmail, $untold] = $this->transactionManager->transactional(function () use ($userId): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $user->ensureActive();
 
@@ -93,11 +102,18 @@ final readonly class DisableTotpFactor
                 throw new SecondFactorNotEnrolled();
             }
 
+            // Read under the factor's lock, before the row that holds them goes.
+            $untold = UntoldSecondStepFacts::owedBy($factor);
+
             // The row first (the remove flushes), then the key, in the same transaction: both commit or neither.
             $this->factors->remove($factor);
             $this->keystore->destroy(TotpSecretVault::scopeOf($factor->scopeId()), DestroyReason::CredentialRetired);
             $this->auditDisabled($userId);
+
+            return [$user->email(), $untold];
         });
+
+        $this->notices->sendFactorDisabledNotice($ownerEmail, $untold);
     }
 
     private function auditDisabled(string $userId): void

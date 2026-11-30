@@ -18,6 +18,12 @@ final readonly class EncryptionScopeId
 {
     public const string DOCUMENT_TYPE = 'Document';
 
+    /**
+     * The type of a second factor's scope (`Iam/Identity`'s `TotpSecretVault`). Named here, beside the document's,
+     * because the subject-erasure reconciler reads it and the shared kernel may not import a bounded context.
+     */
+    public const string SECOND_FACTOR_TYPE = 'TotpFactor';
+
     private const string SEPARATOR = ':';
 
     private function __construct(

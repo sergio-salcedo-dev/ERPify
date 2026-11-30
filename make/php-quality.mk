@@ -173,9 +173,14 @@ php.lint.audit-resource: ## Person-resource erasure classification gate
 # while going green on a strict subset: rename or delete one and the other still matches, the suite is
 # non-empty, and the target reports success with half the boundary gone. One filter per class makes a
 # vanished class an empty suite, which `failOnEmptyTestSuite` turns into exit 1.
+#
+# A third class rides here because it guards the reconciler's other input: the keystore tombstones it leaves out.
+# A `credential-retired` key on a second-factor scope owes no erasure evidence, so CredentialRetiredDestroyReasonGateTest
+# pins the files that may write that label (the factor's disable, and the reconciler that reads it).
 php.lint.audit-evidence: ## Audit erasure-evidence action classification gate
 	@$(PHP_TEST) bin/phpunit --filter=AuditEvidenceActionRegistryGateTest
 	@$(PHP_TEST) bin/phpunit --filter=AuditEvidenceActionRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=CredentialRetiredDestroyReasonGateTest
 
 ## —— Persistent-transport policy gate ——————————————————————————————————————
 

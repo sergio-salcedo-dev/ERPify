@@ -3188,21 +3188,25 @@ mitigated state. Accepting one means recording who accepted it and against which
       deployment shows locks tripped by anyone but the owner, or when mfa-4 changes what unlocks it.**
 - [ ] **A recovery code that lifts a lock before the next maintenance tick also discharges that lock's own notice.**
       Spending a recovery code clears the lock and its notice stamp, so a lock lifted within the five minutes before
-      the tick is never told as a lock: the owner still gets the cleared-refusals notice (the ten-plus refusals the
-      code cleared, "someone knows your password") and the recovery-code notice, but the other active administrators
-      are not alerted about an `ADMIN` identity whose lock was lifted that fast. Whoever lifted it held a recovery
-      code, i.e. was most likely the owner. **Open — owner: whether the administrators' alert must survive a lift;
-      revisit with mfa-5. ADR `two-step-verification.md` D7.**
-- [ ] **Disabling the factor tells nobody and leaves other sessions alive.** `POST /me/second-factor/totp/disable`
-      needs the session, the password and a code of the factor (an app code or a recovery code), so a phishing kit
-      that relays all three can turn the factor off; the act is audited (`SECOND_FACTOR_DISABLED`) but, unlike an
-      activation, it mails no notice and revokes no other session. **Open — owner: whether a disable is treated like
-      a password change (notice and session revocation, as D2 does for an activation).**
-- [ ] **A key destroyed as `credential-retired` is left out of the subject-erasure reconciliation.** A disable (and
-      mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because nobody was erased; a destroy mislabelled
-      that way would escape the reconciler for ever, the caution `aborted-upload` already carries. The identity
-      erasure keeps labelling its tombstone `erasure`, reconciled against `GDPR_SUBJECT_ERASED`. **Accepted — by
-      design (ADR `two-step-verification.md` D8); only `DisableTotpFactor` and mfa-4's reset pass this reason.**
+      the tick is never told as a lock. The owner is told the refusals the code cleared and the code's use — by the
+      tick, or by the disable's notice when the factor is turned off first — but the other active administrators are
+      not alerted about an `ADMIN` identity whose lock was lifted that fast. Whoever lifted it held a recovery code,
+      i.e. was most likely the owner. **Open — owner: whether the administrators' alert must survive a lift; revisit
+      with mfa-5. ADR `two-step-verification.md` D7.**
+- [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
+      `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
+      kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step
+      verification was turned off, together with what the deleted row still owed (codes used, refusals cleared, a
+      lock not told), nothing exercisable in it; the act is audited `SECOND_FACTOR_DISABLED`. No session is revoked:
+      a disable removes a factor rather than replacing a credential, and the mail is the owner's signal. Regenerating
+      the recovery codes mails the owner the same way. ADR `two-step-verification.md` D7, D8.
+- [ ] **A key destroyed as `credential-retired` on a second-factor scope is left out of the subject-erasure
+      reconciliation.** A disable (and mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because
+      nobody was erased; the reconciler skips only that label on that scope type, so the label on any other scope is
+      still reported, and the identity erasure keeps labelling its tombstone `erasure`, reconciled against
+      `GDPR_SUBJECT_ERASED`. A second-factor key mislabelled `credential-retired` would still escape it for ever, the
+      caution `aborted-upload` carries; `CredentialRetiredDestroyReasonGateTest` pins the files that may write the
+      label (the disable; mfa-4's reset joins it). **Accepted — by design (ADR `two-step-verification.md` D8).**
 - [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
@@ -3229,19 +3233,18 @@ mitigated state. Accepting one means recording who accepted it and against which
       restore to that dump brings the second factor back together with the identity row itself; the identity
       erasure has no ledger replay of the kind the Documents erasure has (`docs/runbooks/documents-erasure-ledger.md`).
       **Open — owner: the backup and restore policy; recorded in `docs/adr/two-step-verification.md` D4.**
-- [x] **The enrolment confirmation re-proves no password — accepted by Sergio on 2026-11-28, against no customer
-      (ERPify has no deployment yet).** `POST …/totp/confirm` is `ordinary`: a stolen session that reaches it during
-      an owner's pending enrolment can at most enable the OWNER's authenticator (the secret was issued behind a
-      password re-proof). The bound is not the rate limiter — `second_factor_code_per_identity` has
-      `lock_factory: null` and lives in the filesystem pool reset on every deploy, so it is an attenuator — but the
-      enrolment itself: a pending factor expires after 10 minutes and admits at most 5 wrong codes, counted in
-      Postgres under the factor's row lock, and only a new enrolment (password re-proof, shared budget) restarts it —
-      at most 1.5×10⁻⁵ per enrolment. The worst outcome is an owner who abandoned an enrolment finding it enabled and
-      needing an administrator reset. **Reopened by mfa-3 (2026-11-30)** when the confirmation began returning the
-      activation's recovery codes: it is now a `code-proof` route — its own budget spent before the use case verifies
-      the code — and the codes go only to whoever computes a code from the secret the enrolment's response alone
-      showed. **Reopen** if any route lets a session start or restart an enrolment without the password. ADR
-      `two-step-verification.md` D3.
+- [x] **The enrolment confirmation re-proves no password — accepted by Sergio on 2026-11-28, re-assessed by mfa-3
+      (2026-11-30), against no customer (ERPify has no deployment yet).** `POST …/totp/confirm` is a `code-proof`
+      route: it spends its own `second_factor_confirm_per_identity` budget before the use case verifies the code, and
+      asks no password. A stolen session that reaches it during an owner's pending enrolment can at most enable the
+      OWNER's authenticator (the secret was issued behind a password re-proof and shown only in that response), and
+      the activation's recovery codes go to whoever computes a code from that secret. The bound is not the budget
+      (`lock_factory: null`, filesystem pool reset on every deploy: an attenuator) but the enrolment itself: a pending
+      factor expires after 10 minutes and admits at most 5 wrong codes, counted in Postgres under the factor's row
+      lock, and only a new enrolment behind the password restarts it — at most 1.5×10⁻⁵ per enrolment. The worst
+      outcome is an owner who abandoned an enrolment finding it enabled and needing a disable with a recovery code or
+      an administrator reset. **Reopen** if any route lets a session start or restart an enrolment without the
+      password. ADR `two-step-verification.md` D3.
 - [x] **A persisted wall bounds guessing an enabled factor's code — closed by mfa-2 (2026-11-29).** Consecutive
       refused codes are counted on the factor row under the identity's and then the factor's row lock and committed
       although each refused request fails; the tenth locks the second step, and only an accepted code zeroes the

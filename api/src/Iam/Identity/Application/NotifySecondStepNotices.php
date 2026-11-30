@@ -15,6 +15,7 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use LogicException;
 
 /**
  * Sends the notices an enabled second factor's row owes, from the identity maintenance tick and never from the
@@ -72,11 +73,13 @@ final readonly class NotifySecondStepNotices
 
         $email = $owed->owner->email();
         $mail = $this->sender;
+        $uses = $owed->recoveryCodesUsed;
         $told = new OwedSecondStepNotice(
             $owed->owner,
+            $owed->factorId,
             $owed->owesLockNotice() && $this->sendLockNotices($owed->owner, $userId) ? $owed->noticedLock : null,
-            self::toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email)),
-            self::toldCount($owed->recoveryCodesUsed, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email)),
+            $this->toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email)),
+            $this->toldCount($uses, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
         );
 
         if ($told->owesAnyNotice()) {
@@ -89,7 +92,7 @@ final readonly class NotifySecondStepNotices
      *
      * @param Closure(): bool $send
      */
-    private static function toldCount(int $owed, Closure $send): int
+    private function toldCount(int $owed, Closure $send): int
     {
         return 0 < $owed && $send() ? $owed : 0;
     }
@@ -110,6 +113,7 @@ final readonly class NotifySecondStepNotices
 
             $owed = new OwedSecondStepNotice(
                 $user,
+                $factor->getId() ?? throw new LogicException('A persisted factor must have an id.'),
                 $factor->awaitsLockNotice() ? $factor->secondStepLockedAt() : null,
                 $factor->clearedFailuresPendingNotice(),
                 $factor->recoveryCodesUsedPendingNotice(),
@@ -121,7 +125,8 @@ final readonly class NotifySecondStepNotices
 
     /**
      * Discharges what was told and nothing more: the lock stamp lands only on the lock that was noticed, and the
-     * cleared refusals and recovery-code uses are reduced by the numbers reported, so any counted since stay owed.
+     * cleared refusals and recovery-code uses are reduced by the numbers reported, so any counted since stay owed;
+     * and only on the factor the notice was read from, never on one enrolled in its place since.
      */
     private function stamp(string $userId, DateTimeImmutable $now, OwedSecondStepNotice $told): void
     {
@@ -130,7 +135,7 @@ final readonly class NotifySecondStepNotices
                 ? $this->factors->findByUserIdForUpdate($userId)
                 : null;
 
-            if (!$factor instanceof TotpFactor) {
+            if (!$factor instanceof TotpFactor || $factor->getId() !== $told->factorId) {
                 return;
             }
 

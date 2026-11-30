@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Application\DisableTotpFactor;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
+use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Infrastructure\Controller\DisableTotpFactorController;
 use Erpify\Iam\Identity\Infrastructure\Http\DisableTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorDisableThrottle;
@@ -23,6 +24,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
@@ -153,13 +155,22 @@ final class TotpDisableFunctionalTest extends WebTestCase
         $this->disable(self::SESSION_PASSWORD, $this->currentFactorCode());
 
         $this->assertStatus(Response::HTTP_FORBIDDEN);
+        $this->assertStringContainsString('invalid-second-factor-code', $this->content());
         $this->assertSame(1, $this->factorRows(), 'a locked factor refuses even the right app code');
+        $this->assertSame(TotpFactor::MAX_FAILED_CODES + 1, $this->failedCodeAttemptsOf($this->userId));
 
         $this->disable(self::SESSION_PASSWORD, $codes[0] ?? '');
 
         $this->assertStatus(Response::HTTP_NO_CONTENT);
         $this->assertSame(0, $this->factorRows());
         $this->assertSame(1, $this->auditRowsOf($this->userId, 'SECOND_FACTOR_RECOVERY_CODE_USED'));
+
+        // The row and what it still owed are gone; the owner is told both, in the one notice of the disable.
+        $notice = $this->mailTitled('Two-step verification was turned off on your ERPify account');
+        $this->assertStringContainsString('one recovery code', $notice);
+        // The recovery code lifted the lock on its way, so the lock's trace is the refusals it cleared.
+        $this->assertStringContainsString('several wrong verification codes', $notice);
+        $this->assertDoesNotMatchRegularExpression('/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/', $notice);
     }
 
     public function testTheRoutesOwnBudgetRefusesBeforeAnythingIsEvaluated(): void
@@ -184,6 +195,24 @@ final class TotpDisableFunctionalTest extends WebTestCase
 
         $this->assertStatus(Response::HTTP_CONFLICT);
         $this->assertStringContainsString('second-factor-not-enrolled', $this->content());
+    }
+
+    /**
+     * The text of the one mail the last request sent this test's identity under `$subject`.
+     */
+    private function mailTitled(string $subject): string
+    {
+        $found = \array_values(\array_filter(
+            self::getMailerMessages(),
+            fn (object $message): bool => $message instanceof Email
+                && $subject === $message->getSubject()
+                && $this->email === ($message->getTo()[0] ?? null)?->getAddress(),
+        ));
+        $this->assertCount(1, $found, $subject);
+        $message = \array_shift($found);
+        $this->assertInstanceOf(Email::class, $message);
+
+        return (string) $message->getTextBody();
     }
 
     private function disable(string $password, ?string $code): void

@@ -66,12 +66,26 @@ final class CodeProofRulesGateTest extends TestCase
         );
     }
 
-    public function testEveryImplementationOfTheBudgetIsRecognised(): void
+    /**
+     * Any implementation of the budget is one, and each route needs one of its own: two routes resolving to the same
+     * budget class red, although each passes alone.
+     */
+    public function testEveryImplementationIsABudgetAndNoTwoRoutesShareOne(): void
     {
         $collaborators = $this->collaborators();
         $collaborators['budget'] = [SecondFactorDisableThrottle::class];
 
         $this->assertSame([], $this->violations(self::CONTROLLER, $collaborators));
+        $this->assertSame(SecondFactorDisableThrottle::class, CodeProofRules::budgetClass($collaborators));
+        $this->assertNull(CodeProofRules::budgetClass(['budget' => [CurrentPasswordProofThrottle::class]]));
+        $this->assertSame([], CodeProofRules::sharedBudgetViolations([
+            'confirm' => SecondFactorConfirmThrottle::class,
+            'disable' => SecondFactorDisableThrottle::class,
+        ]));
+        $this->assertViolation('confirm, disable spend the same', CodeProofRules::sharedBudgetViolations([
+            'confirm' => SecondFactorConfirmThrottle::class,
+            'disable' => SecondFactorConfirmThrottle::class,
+        ]));
     }
 
     public function testAnActionThatNeverSpendsReds(): void

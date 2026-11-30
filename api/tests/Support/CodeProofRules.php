@@ -122,6 +122,51 @@ final class CodeProofRules
     }
 
     /**
+     * No two `code-proof` routes may spend the same budget class: a bucket of its own is what keeps a session that
+     * drains one route's budget from refusing the owner on another, so a second route reusing the first's budget
+     * reds even though each route alone passes.
+     *
+     * @param array<string, string> $budgetByRoute route name => the class of the budget its action injects
+     *
+     * @return list<string>
+     */
+    public static function sharedBudgetViolations(array $budgetByRoute): array
+    {
+        $violations = [];
+
+        foreach (\array_count_values($budgetByRoute) as $budget => $routes) {
+            if (1 < $routes) {
+                $violations[] = \sprintf(
+                    'Routes %s spend the same SecondFactorProofBudget (%s); each code-proof route needs its own.',
+                    \implode(', ', \array_keys($budgetByRoute, $budget, true)),
+                    $budget,
+                );
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * The class of the first constructor parameter whose declared type implements {@see self::BUDGET}, or null.
+     *
+     * @param array<string, list<string>> $collaborators
+     */
+    public static function budgetClass(array $collaborators): ?string
+    {
+        $parameter = self::budgetParameter($collaborators);
+
+        if (null === $parameter) {
+            return null;
+        }
+
+        return \array_find(
+            $collaborators[$parameter] ?? [],
+            static fn (string $type): bool => \is_a($type, self::BUDGET, true),
+        );
+    }
+
+    /**
      * When the verifying use case re-proves the password, the action owes the password half too: the shared budget,
      * the hasher, and the order between them.
      *

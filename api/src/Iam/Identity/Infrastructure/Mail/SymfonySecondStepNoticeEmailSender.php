@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Mail;
 
 use Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender;
+use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
@@ -18,9 +19,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@see SymfonySecondFactorEnabledEmailSender}: no link, no CTA, no token, and nothing that could act on the account
  * from the mail itself.
  *
- * The bodies are static and PII-free by design — no IP, time, device, count or name, the administrator alert
- * included, which does not say whose account locked: the audit trail does, for an administrator who signs in to
- * look. Each states one certain fact and points at the monitored security mailbox.
+ * The bodies are PII-free by design — no IP, time, device or name, the administrator alert included, which does not
+ * say whose account locked: the audit trail does, for an administrator who signs in to look. The one number any of
+ * them carries is how many recovery codes were used, which names nobody and opens nothing. Each states what is
+ * certain and points at the monitored security mailbox.
  */
 #[AsAlias(SecondStepNoticeEmailSender::class)]
 final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNoticeEmailSender
@@ -32,6 +34,15 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
     private const string CLEARED_SUBJECT = 'Wrong verification codes were entered on your ERPify account';
 
     private const string RECOVERY_SUBJECT = 'A recovery code was used on your ERPify account';
+
+    private const string RECOVERIES_SUBJECT = 'Recovery codes were used on your ERPify account';
+
+    private const string REPLACED_SUBJECT = 'Your ERPify recovery codes were replaced';
+
+    private const string DISABLED_SUBJECT = 'Two-step verification was turned off on your ERPify account';
+
+    private const string THEFT_REMEDY = 'If that was not you, someone holds your password and a code of your second'
+        . ' factor. Change your password, and contact %s.';
 
     public function __construct(
         private RedactingMailer $mailer,
@@ -76,14 +87,57 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
     }
 
     #[Override]
-    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): void
     {
         $this->deliver(
             $recipientEmail,
-            self::RECOVERY_SUBJECT,
-            'One of the recovery codes of your ERPify two-step verification was used, and it no longer works.',
-            'If that was not you, someone holds your password and a recovery code. Contact %s.',
+            1 === $uses ? self::RECOVERY_SUBJECT : self::RECOVERIES_SUBJECT,
+            $this->recoveryCodesUsed($uses) . ' No used code works again.',
+            'If that was not you, someone holds your password and your recovery codes. Contact %s.',
         );
+    }
+
+    #[Override]
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->deliver(
+            $recipientEmail,
+            self::REPLACED_SUBJECT,
+            'New recovery codes were issued for your ERPify two-step verification; every earlier code stopped working.',
+            self::THEFT_REMEDY,
+        );
+    }
+
+    #[Override]
+    public function sendFactorDisabledNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void {
+        $facts = ['Two-step verification on your ERPify account was turned off, and its recovery codes with it.'];
+
+        if (0 < $untold->recoveryCodesUsed) {
+            $facts[] = 'Before that: ' . \lcfirst($this->recoveryCodesUsed($untold->recoveryCodesUsed));
+        }
+
+        $guessing = match (true) {
+            $untold->lockUntold => 'Before that, its second step had locked after repeated wrong verification codes.',
+            0 < $untold->clearedFailures => 'Before that, several wrong verification codes had been entered on it.',
+            default => null,
+        };
+
+        if (null !== $guessing) {
+            $facts[] = $guessing;
+        }
+
+        $this->deliver($recipientEmail, self::DISABLED_SUBJECT, \implode(' ', $facts), self::THEFT_REMEDY);
+    }
+
+    private function recoveryCodesUsed(int $uses): string
+    {
+        return 1 === $uses
+            ? 'One recovery code of your ERPify two-step verification was used.'
+            : \sprintf('%d recovery codes of your ERPify two-step verification were used.', $uses);
     }
 
     private function deliver(

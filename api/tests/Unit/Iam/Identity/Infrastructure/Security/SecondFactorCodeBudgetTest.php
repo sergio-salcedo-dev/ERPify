@@ -73,7 +73,7 @@ final class SecondFactorCodeBudgetTest extends TestCase
     }
 
     #[Test]
-    public function theDisableSpendsItsOwnBucketNeverTheSecondStepsOne(): void
+    public function theDisableSpendsItsOwnBucketAtTheControllerEdge(): void
     {
         $types = $this->constructorTypesOf(DisableTotpFactorController::class);
 

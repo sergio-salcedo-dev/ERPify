@@ -35,13 +35,22 @@ use SensitiveParameter;
  *   1. Wall a non-`ACTIVE` identity.
  *   2. Re-prove the password and then the code of the enabled factor ({@see ProveCurrentPassword}) before this unit
  *      opens; the code step commits a unit of its own, and a recovery code presented there is spent there, before
- *      the issue that replaces it.
+ *      the issue that replaces it. A proof that accepted no code — the factor was pending or absent when the step
+ *      read it — issues nothing (409), even if a confirmation enables the factor before this unit opens: codes are
+ *      only ever issued behind a code of the factor they belong to.
  *   3. Lock the identity row and wall it again, then the factor row: user, then factor, the order every path that
  *      takes both agrees on. A factor that is not enabled has no codes to issue (409 `second-factor-not-enrolled`),
  *      answered only to a caller who proved the password.
  *   4. Issue the codes under the factor's opened secret, keep their digests on the row, and record
  *      `SECOND_FACTOR_RECOVERY_CODES_GENERATED` after the locking read; a failed write rolls the issue back before
  *      any code has been shown, so the owner simply retries.
+ *   5. After the commit, mail the owner that the codes were replaced, best effort and with nothing exercisable in
+ *      it (director's decision, 2026-11-30): whoever regenerates the codes holds the password and a code of the
+ *      factor, and the owner hears of it the way an activation is heard of.
+ *
+ * Two requests racing to regenerate both succeed in turn and the one committed last holds the live codes, so the
+ * response that arrived last is the one to keep; the client offers the act once and shows that response
+ * (ADR `two-step-verification.md` D7).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
  *                                                   the rest are the ports of one atomic act
@@ -57,6 +66,7 @@ final readonly class GenerateRecoveryCodes
         private RecoveryCodeAlgorithm $recoveryCodes,
         private TotpSecretVault $vault,
         private AuditLogger $auditLogger,
+        private SendSecondStepNoticeEmailBestEffort $notices,
         private TransactionManager $transactionManager,
         private Clock $clock,
     ) {
@@ -72,7 +82,7 @@ final readonly class GenerateRecoveryCodes
      * @throws InvalidCurrentPassword       when the submitted current password does not match the stored one (403)
      * @throws InvalidSecondFactorCode      when the factor is enabled and the code is missing or refused (403)
      * @throws RateLimitExceeded            when a code is evaluated past the identity's code budget (429)
-     * @throws SecondFactorNotEnrolled      when the identity holds no enabled factor (409)
+     * @throws SecondFactorNotEnrolled      when the identity held no enabled factor when its code was asked for (409)
      * @throws SecondFactorIntegrityFailure when the factor's sealed secret cannot be opened (500)
      * @throws UserNotFound                 when the id resolves to no identity (404)
      *
@@ -83,9 +93,11 @@ final readonly class GenerateRecoveryCodes
         $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
         $user->ensureActive();
 
-        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+        if (!$this->proveCurrentPassword->ensure($user, $verifyCurrent, $code)->codeAccepted) {
+            throw new SecondFactorNotEnrolled();
+        }
 
-        return $this->transactionManager->transactional(
+        [$ownerEmail, $codes] = $this->transactionManager->transactional(
             function () use ($userId): array {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
@@ -101,9 +113,13 @@ final readonly class GenerateRecoveryCodes
                 $this->factors->save($factor);
                 $this->auditGenerated($userId);
 
-                return $issued->codes;
+                return [$user->email(), $issued->codes];
             },
         );
+
+        $this->notices->sendRecoveryCodesReplacedNotice($ownerEmail);
+
+        return $codes;
     }
 
     private function auditGenerated(string $userId): void

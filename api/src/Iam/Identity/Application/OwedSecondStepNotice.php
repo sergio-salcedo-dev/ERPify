@@ -12,12 +12,14 @@ use Erpify\Iam\Identity\Domain\Entity\User;
  * locks: the lock not yet told, as the instant it tripped, and the cleared refusals and recovery-code uses not yet
  * told, as their numbers. Each is what the stamp discharges afterwards, so a lock tripped again, refusals cleared again
  * or a code used again while the mail was in flight stay owed rather than being stamped by a notice that never
- * reported them.
+ * reported them. The factor's id travels with them, so a factor deleted and enrolled again while the mail was in
+ * flight — a new row under the same identity — is never stamped by a notice about the one it replaced.
  */
 final readonly class OwedSecondStepNotice
 {
     public function __construct(
         public User $owner,
+        public string $factorId,
         public ?DateTimeImmutable $noticedLock,
         public int $clearedFailures,
         public int $recoveryCodesUsed,

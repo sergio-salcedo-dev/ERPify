@@ -117,6 +117,7 @@ final class CredentialProofGateTest extends TestCase
         $policy = $this->policy();
         $actions = $policy->actionsByRoute();
         $violations = [];
+        $budgets = [];
 
         foreach ($policy->registry() as $route => $entry) {
             if (CredentialProofRules::CODE_PROOF !== $entry['class']) {
@@ -133,19 +134,23 @@ final class CredentialProofGateTest extends TestCase
                 continue;
             }
 
+            $collaborators = CredentialProofPolicy::collaborators($target['class']);
+            $budgets[$route] = CodeProofRules::budgetClass($collaborators) ?? '';
+
             $violations = [
                 ...$violations,
                 ...CodeProofRules::violations(
                     $route,
                     CredentialProofPolicy::sourceOf($target['class']),
                     $target['method'],
-                    CredentialProofPolicy::collaborators($target['class']),
+                    $collaborators,
                     CredentialProofPolicy::useCasesOf($target['class']),
                 ),
             ];
         }
 
-        $this->assertSame([], $violations);
+        $this->assertCount(2, $budgets, 'the sweep no longer reaches the two code-proof routes');
+        $this->assertSame([], [...$violations, ...CodeProofRules::sharedBudgetViolations($budgets)]);
     }
 
     public function testEveryRouteIsClassifiedAndEveryClassificationStillNamesARoute(): void

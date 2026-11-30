@@ -97,6 +97,10 @@ final class CrockfordRecoveryCodeAlgorithmTest extends TestCase
         yield 'with spaces' => ['7KQ2 M9XH 410A'];
         yield 'I and L for one, O for zero' => ['7KQ2-M9XH-4IOA'];
         yield 'L for one' => ['7KQ2-M9XH-4lOa'];
+        yield 'tabs and a line break' => ["7KQ2\tM9XH\n410A"];
+        yield 'non-breaking spaces' => ["7KQ2\u{00A0}M9XH\u{00A0}410A"];
+        yield 'en and em dashes' => ["7KQ2\u{2013}M9XH\u{2014}410A"];
+        yield 'a trailing newline from a copied line' => ["7KQ2-M9XH-410A\n"];
     }
 
     #[Test]
@@ -116,6 +120,7 @@ final class CrockfordRecoveryCodeAlgorithmTest extends TestCase
         yield 'one character long' => ['7KQ2-M9XH-410AB'];
         yield 'a letter the alphabet leaves out' => ['7KQ2-M9XH-410U'];
         yield 'empty' => [''];
+        yield 'not valid UTF-8' => ["7KQ2-M9XH-410A\xff"];
     }
 
     #[Test]
