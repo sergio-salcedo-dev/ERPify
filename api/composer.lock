@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e691be02bf8db28fc93478841461f443",
+    "content-hash": "986a2e9af073292985d7d67a31439dd5",
     "packages": [
         {
             "name": "behat/gherkin",
@@ -4794,16 +4794,16 @@
         },
         {
             "name": "symfony/intl",
-            "version": "v8.1.12",
+            "version": "v8.2.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/symfony/intl.git",
-                "reference": "227c7412a581e9d2b2f3647c59c9874e1b48be7a"
+                "reference": "6099741ac3427343793574cf568a077ea086b135"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/symfony/intl/zipball/227c7412a581e9d2b2f3647c59c9874e1b48be7a",
-                "reference": "227c7412a581e9d2b2f3647c59c9874e1b48be7a",
+                "url": "https://api.github.com/repos/symfony/intl/zipball/6099741ac3427343793574cf568a077ea086b135",
+                "reference": "6099741ac3427343793574cf568a077ea086b135",
                 "shasum": ""
             },
             "require": {
@@ -4859,7 +4859,7 @@
                 "localization"
             ],
             "support": {
-                "source": "https://github.com/symfony/intl/tree/v8.1.12"
+                "source": "https://github.com/symfony/intl/tree/v8.2.0"
             },
             "funding": [
                 {
@@ -4879,8 +4879,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-23T09:20:57+00:00",
-            "published-time": "2026-11-25T09:30:38+00:00"
+            "time": "2026-11-23T09:50:06+00:00",
+            "published-time": "2026-11-28T12:12:15+00:00"
         },
         {
             "name": "symfony/mailer",

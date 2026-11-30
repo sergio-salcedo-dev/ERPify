@@ -70,27 +70,24 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
             'more than once',
         ];
         yield 'timeout as a duration' => ["MAILER_SMTP_TIMEOUT=10s\n", false, 'plain number of seconds'];
-        yield 'DSN timeout a positive number' => ["MAILER_DSN=smtp://u:p@smtp.example.com:587?timeout=5\n", true, ''];
-        yield 'DSN timeout beside another option' => [
-            "MAILER_DSN=smtp://u:p@smtp.example.com:587?verify_peer=1&timeout=2.5\n",
-            true,
-            '',
-        ];
-        yield 'DSN timeout empty' => [
-            "MAILER_DSN=smtp://u:p@smtp.example.com:587?timeout=\n",
+        $dsn = 'MAILER_DSN=smtp://u:p@smtp.example.com:587';
+
+        yield 'DSN timeout a number of seconds' => [$dsn . "?timeout=5\n", true, ''];
+        yield 'DSN timeout beside another option' => [$dsn . "?verify_peer=1&timeout=2.5\n", true, ''];
+        yield 'DSN option that only starts with timeout' => [$dsn . "?timeout_ms=0\n", true, ''];
+        yield 'DSN timeout only in the fragment' => [$dsn . "#a&timeout=0\n", true, ''];
+        yield 'DSN timeout empty' => [$dsn . "?timeout=\n", false, 'not a number of seconds'];
+        yield 'DSN timeout with no value' => [$dsn . "?timeout&verify_peer=1\n", false, 'not a number of seconds'];
+        yield 'DSN timeout zero' => [$dsn . "?timeout=0\n", false, 'outside 1-300'];
+        yield 'DSN timeout as a duration' => [$dsn . "?timeout=10s\n", false, 'not a number of seconds'];
+        yield 'DSN timeout below the range' => [$dsn . "?timeout=0.5\n", false, 'outside 1-300'];
+        yield 'DSN timeout above the range' => [$dsn . "?timeout=600\n", false, 'outside 1-300'];
+        yield 'DSN timeout repeated, the last one wins upstream' => [
+            $dsn . "?timeout=5&timeout=0\n",
             false,
-            'positive number',
+            'is repeated',
         ];
-        yield 'DSN timeout zero' => [
-            "MAILER_DSN=smtp://u:p@smtp.example.com:587?timeout=0\n",
-            false,
-            'positive number',
-        ];
-        yield 'DSN timeout as a duration' => [
-            "MAILER_DSN=smtp://u:p@smtp.example.com:587?timeout=10s\n",
-            false,
-            'positive number',
-        ];
+        yield 'DSN timeout as an array' => [$dsn . "?timeout[]=5\n", false, 'is an array'];
         yield 'bare memory limit' => ["PWA_MEM_LIMIT=512\n", false, 'PWA_MEM_LIMIT'];
         yield 'rehearsal mailpit limit' => ["REHEARSAL_MAILPIT_MEM_LIMIT=1k\n", false, 'REHEARSAL_MAILPIT_MEM_LIMIT'];
         yield 'memory knob below the Docker minimum' => ["PHP_MEM_LIMIT=5m\n", false, 'below Docker'];

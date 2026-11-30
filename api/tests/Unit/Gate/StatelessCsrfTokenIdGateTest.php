@@ -21,9 +21,8 @@ use Symfony\Component\Yaml\Yaml;
  * from `csrf_protection.stateless_token_ids` falls through to the session-backed token manager. Every surface
  * carrying `#[IsCsrfTokenValid]` here is PRE-IDENTITY by construction — invitation acceptance, password reset,
  * recovery-secret redemption — so their callers hold no session and cannot satisfy that manager at all: the
- * endpoint answers 401 to every legitimate request, not merely to a forged one. Measured on the running stack
- * while `recovery_redeem` was unregistered: a well-formed token got 401 there and the intended opaque 400 on
- * `password_reset`, from requests identical in every other respect. The attribute compiles, the route
+ * endpoint refuses every legitimate request with a 403 `forbidden`, not merely a forged one, where a registered
+ * id lets the same request reach its intended opaque 400. The attribute compiles, the route
  * registers, the access-control exemption is correct, PHPStan and deptrac are green, and the controller is
  * simply never reached — the first reader would have been whoever tried to recover an account.
  *
@@ -61,7 +60,7 @@ final class StatelessCsrfTokenIdGateTest extends TestCase
             "The CSRF token ids controllers declare and the ids registered as stateless have diverged.\n"
             . "An UNREGISTERED id falls to the session-backed manager, which the anonymous caller these\n"
             . "routes exist for cannot satisfy — the endpoint then refuses every legitimate request with a\n"
-            . '401. A REGISTERED id nobody declares is a widened configuration outliving its surface.',
+            . '403. A REGISTERED id nobody declares is a widened configuration outliving its surface.',
         );
     }
 
@@ -71,7 +70,7 @@ final class StatelessCsrfTokenIdGateTest extends TestCase
      * Reading only the `CSRF_TOKEN_ID` constant would reproduce the exact failure this gate exists to refuse:
      * a controller spelling the id inline in the attribute contributes nothing to this set, so if the id is
      * also missing from the YAML both sets stay equal, the gate is green, and every legitimate request to
-     * that endpoint answers 401.
+     * that endpoint answers 403.
      *
      * `preg_match_all`, not `preg_match`: one file may carry more than one, and reading only the first
      * would leave the rest in the same silence.
@@ -113,7 +112,7 @@ final class StatelessCsrfTokenIdGateTest extends TestCase
             "A controller declares #[IsCsrfTokenValid] but this gate cannot read its token id:\n"
             . \implode("\n", $silent)
             . "\nAn id it cannot read is an id it cannot check is registered stateless — and an unregistered"
-            . "\nid makes the endpoint answer 401 to every legitimate request.",
+            . "\nid makes the endpoint answer 403 to every legitimate request.",
         );
 
         $ids = \array_values(\array_unique($ids));

@@ -25,9 +25,9 @@ erpify-local-root-ca.crt
 # API — PHP / Composer / Symfony
 api/vendor/
 api/var/
-# Written by every debug container compile (FrameworkBundle 8.2) next to `reference.php`, for `lint:yaml` and
-# editors. Nothing here reads it and nothing gates it, so tracking 790 KB that drifts with the installed vendor
-# tree would only hand every stale checkout a file to commit by accident.
+# Written by every debug container compile (FrameworkBundle 8.2) next to `reference.php`, for editors and for
+# `lint:yaml`, which reads it only when `opis/json-schema` is installed. Nothing gates it, so tracking 790 KB
+# that drifts with the installed vendor tree would only hand every stale checkout a file to commit by accident.
 api/config/schema.json
 # Image bytes, wherever STORAGE_LOCAL_PATH is pointed. The deployed root is a named volume outside this
 # tree, so this line protects only a workspace someone reconfigured onto it — and it is NOT what makes the

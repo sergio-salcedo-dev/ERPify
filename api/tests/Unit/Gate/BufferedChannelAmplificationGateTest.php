@@ -13,10 +13,12 @@ use ReflectionClass;
 use Symfony\Component\Console\EventListener\ErrorListener as ConsoleErrorListener;
 use Symfony\Component\Messenger\Command\ConsumeMessagesCommand;
 use Symfony\Component\Messenger\Command\FailedMessagesRetryCommand;
+use Symfony\Component\Messenger\Cooldown\MultiplierCooldownStrategy;
 use Symfony\Component\Messenger\EventListener\DispatchOnFailureListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTransportListener;
 use Symfony\Component\Messenger\EventListener\StopWorkerOnRestartSignalListener;
+use Symfony\Component\Messenger\Execution\ParallelExecutionStrategy;
 use Symfony\Component\Messenger\Failure\FailureMessageDispatcher;
 use Symfony\Component\Messenger\Middleware\DispatchOnFailureMiddleware;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
@@ -44,14 +46,15 @@ use Symfony\Component\Yaml\Yaml;
  *    is what closes it. The listener's other path is DEBUG, which buffers without activating.
  *  - `messenger` — the retry listener's CRITICAL when an envelope is dropped after its last retry, the
  *    synchronous transport's CRITICALs when it hands a failure on, the failure-message dispatcher's ERROR when
- *    the failure message cannot be dispatched, and the logging middleware's ERROR when a handler throws. Their
+ *    the failure message cannot be dispatched, the logging middleware's ERROR when a handler throws and the
+ *    parallel execution strategy's ERROR when one of its workers fails. Their
  *    carriers are the message CLASS NAME, the transport `message_id`, the retry count, the duration and memory
  *    of the handling, and the throwable plus its message. The payload is deliberately NOT among them: each
  *    of these binds the message object and puts only its class name into the context
- *    ({@see MessengerRecordPayloadGateTest}). `Worker` and the
- *    failure-transport listener log at INFO alone, so neither activates anything. The framework tags the
- *    logging and inbox middleware onto the channel whether or not a bus runs them, so they are pinned here
- *    rather than left to be noticed the day a bus opts in.
+ *    ({@see MessengerRecordPayloadGateTest}). `Worker`, the cooldown strategy and the failure-transport
+ *    listener log below the threshold, so none of them activates anything. The framework tags the logging and
+ *    inbox middleware onto the channel whether or not a bus runs them, so they are pinned here, and
+ *    {@see MessengerRecordPayloadGateTest} refuses a declared bus that runs either.
  *
  * **The decision this pins is "no exclusion".** Excluding either channel from the buffer was the obvious fix
  * and is the wrong one twice over: it would take every command and worker failure out of the deployed log
@@ -113,6 +116,8 @@ final class BufferedChannelAmplificationGateTest extends TestCase
         SyncTransport::class => ['critical'],
         LoggingMiddleware::class => ['error'],
         InboxMiddleware::class => [],
+        ParallelExecutionStrategy::class => ['error'],
+        MultiplierCooldownStrategy::class => [],
     ];
 
     /**
@@ -122,11 +127,20 @@ final class BufferedChannelAmplificationGateTest extends TestCase
      * `messenger` channel one — so its records land on the channel without the class ever being tagged.
      * `SyncTransport` is built by its tagged factory with that factory's logger, and `FailureMessageDispatcher`
      * is a static helper handed the logger of whichever tagged listener, middleware or transport calls it.
+     * `ParallelExecutionStrategy` is built by the consume command with the command's logger, and runs only
+     * with `--concurrency` above one on a host with `amphp/parallel`; `MultiplierCooldownStrategy` is built
+     * with a logger only where a transport configures a cooldown.
      * Named here rather than folded into the map above, so the completeness check below stays a real question.
      *
      * @var list<class-string>
      */
-    private const array UNTAGGED_PRODUCERS = [Worker::class, SyncTransport::class, FailureMessageDispatcher::class];
+    private const array UNTAGGED_PRODUCERS = [
+        Worker::class,
+        SyncTransport::class,
+        FailureMessageDispatcher::class,
+        ParallelExecutionStrategy::class,
+        MultiplierCooldownStrategy::class,
+    ];
 
     /**
      * Every level a PSR-3 logger exposes as a method, so the census reads what the class CAN do rather than

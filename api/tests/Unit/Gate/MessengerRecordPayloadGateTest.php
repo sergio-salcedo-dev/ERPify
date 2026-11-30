@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use FilesystemIterator;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use ReflectionClass;
+use SplFileInfo;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
+use Symfony\Component\Messenger\Execution\ParallelExecutionStrategy;
 use Symfony\Component\Messenger\Failure\FailureMessageDispatcher;
 use Symfony\Component\Messenger\Middleware\LoggingMiddleware;
 use Symfony\Component\Messenger\Transport\Sync\SyncTransport;
@@ -63,28 +68,33 @@ final class MessengerRecordPayloadGateTest extends TestCase
     }
 
     /**
+     * Every logger call of these emitters is pinned whole, with the context it passes. Pinning only the literal
+     * that opens the context would leave a key appended further down (`$context + [..., 'payload' => ...]`, or
+     * `$context['payload'] = ...` before the call) invisible; pinning the calls as a SET also refuses one added.
+     *
      * @param class-string $emitter
-     * @param list<string> $literals
+     * @param list<string> $calls
      */
     #[Test]
     #[DataProvider('provideEveryOtherEmitterCarriesTheMessageClassAndNotItsPayloadCases')]
-    public function everyOtherEmitterCarriesTheMessageClassAndNotItsPayload(string $emitter, array $literals): void
+    public function everyOtherEmitterCarriesTheMessageClassAndNotItsPayload(string $emitter, array $calls): void
     {
         $source = \preg_replace('/\s+/', ' ', $this->sourceOf($emitter));
         $this->assertIsString($source);
 
-        foreach ($literals as $literal) {
-            $this->assertStringContainsString(
-                $literal,
-                $source,
-                \sprintf(
-                    "%s's log context changed. It holds the message object, so read every key it now carries: "
-                    . 'for an event about a person the aggregate id IS the personal datum, and the payload '
-                    . 'must not be among them.',
-                    $emitter,
-                ),
-            );
-        }
+        $found = [];
+        \preg_match_all('/\$(?:this->)?logger\??->\w+\(.*?\);/', $source, $found);
+
+        $this->assertSame(
+            $calls,
+            $found[0],
+            \sprintf(
+                "%s's log calls changed. It holds the message object, so read every key its context now carries: "
+                . 'for an event about a person the aggregate id IS the personal datum, and the payload '
+                . 'must not be among them.',
+                $emitter,
+            ),
+        );
     }
 
     /**
@@ -92,27 +102,81 @@ final class MessengerRecordPayloadGateTest extends TestCase
      */
     public static function provideEveryOtherEmitterCarriesTheMessageClassAndNotItsPayloadCases(): iterable
     {
+        $thrown = "\$context + ['retryCount' => \$retryCount, 'error' => \$e->getMessage(), 'exception' => \$e]);";
+
         yield LoggingMiddleware::class => [
             LoggingMiddleware::class,
             [
-                "\$context = [ 'class' => get_debug_type(\$envelope->getMessage()), ];",
-                "\$context = [ ...\$context, 'duration_ms' => (int) round((\$endTime - \$startTime) * 1000), "
-                . "'memory_usage' => \$memoryResolver() - \$startMemory, ];",
+                "\$this->logger->error('Unable to handle \"{class}\" message.', \$context);",
+                "\$this->logger->info('\"{class}\" message sent to transport.', \$context);",
+                "\$this->logger->info('\"{class}\" message successfully handled.', \$context);",
             ],
         ];
 
         yield FailureMessageDispatcher::class => [
             FailureMessageDispatcher::class,
             [
-                "\$context = ['class' => \$failedEnvelope->getMessage()::class, "
-                . "'failure_class' => \$envelope->getMessage()::class];",
+                "\$logger?->info('Dispatching {failure_class} because message {class} failed.', \$context);",
+                "\$logger?->error('Failed dispatching {failure_class} after message {class} failed.', "
+                . "\$context + ['exception' => \$e]);",
+            ],
+        ];
+
+        yield ParallelExecutionStrategy::class => [
+            ParallelExecutionStrategy::class,
+            [
+                "\$this->logger?->error('A parallel worker failed: {error}', "
+                . "['error' => \$e->getMessage(), 'exception' => \$e]);",
             ],
         ];
 
         yield SyncTransport::class => [
             SyncTransport::class,
-            ["\$context = ['class' => \$envelope->getMessage()::class];"],
+            [
+                "\$this->logger?->warning('Error thrown while handling message {class}. Retrying #{retryCount} "
+                . "immediately. Error: \"{error}\"', " . $thrown,
+                "\$this->logger?->critical('Error thrown while handling message {class}. Dispatching its failure "
+                . "message after {retryCount} retries. Error: \"{error}\"', " . $thrown,
+                "\$this->logger?->critical('Error thrown while handling message {class}. Sending to the failure "
+                . "transport after {retryCount} retries. Error: \"{error}\"', " . $thrown,
+            ],
         ];
+    }
+
+    /**
+     * The framework tags these two middleware onto the channel whether or not a bus runs them, and the levels
+     * pinned in {@see BufferedChannelAmplificationGateTest} are read off the vendor source, so a bus that starts
+     * running one is invisible there. The declared configuration is read here as text: a name in it is refused.
+     */
+    #[Test]
+    public function noDeclaredBusRunsTheLoggingOrInboxMiddleware(): void
+    {
+        $root = \dirname(__DIR__, 3) . '/config';
+        $names = ['LoggingMiddleware', 'InboxMiddleware', 'messenger.middleware.logging', 'messenger.middleware.inbox'];
+        $hits = [];
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            if (!$file instanceof SplFileInfo || !\in_array($file->getExtension(), ['yaml', 'yml', 'php'], true)) {
+                continue;
+            }
+
+            $contents = \file_get_contents($file->getPathname());
+            $this->assertIsString($contents);
+
+            foreach ($names as $name) {
+                if (\str_contains($contents, $name)) {
+                    $hits[] = \substr($file->getPathname(), \strlen($root) + 1) . ' names ' . $name;
+                }
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $hits,
+            'a bus now runs a middleware that logs at ERROR on every failed handler, which flushes the buffered '
+            . 'handler each time. Read what it carries and pin it in BufferedChannelAmplificationGateTest first.',
+        );
     }
 
     /**

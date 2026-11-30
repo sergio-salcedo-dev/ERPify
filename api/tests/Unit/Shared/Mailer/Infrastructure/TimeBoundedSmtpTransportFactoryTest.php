@@ -30,17 +30,17 @@ use Symfony\Component\Mime\Email;
 final class TimeBoundedSmtpTransportFactoryTest extends TestCase
 {
     /**
-     * Deliberately not 1.0: an array cast to float yields exactly 1.0 and 1.0 sits inside the accepted
-     * range, so a bound of 1.0 would make the `?timeout[]=` case assert its own failure value and pass
-     * whether or not the option is validated at all. It may not go below the factory's 1.0 floor either,
-     * where `factory()` throws, and it sits just above it because the hung-server case waits the whole bound
-     * on the wall clock.
+     * Deliberately not 1.0: that is the floor of the accepted range, so a bound of 1.0 would let a DSN option
+     * that is narrowed to the default pass by landing on the floor. It may not go below the factory's 1.0
+     * floor either, where `factory()` throws, and it sits just above it because the hung-server case waits
+     * the whole bound on the wall clock.
      */
     private const float BOUND = 1.25;
 
     /**
-     * `EsmtpTransportFactory` reads no `timeout` option, and `SocketStream::getTimeout()` falls back to
-     * `default_socket_timeout` — 60 seconds — so without this the socket is unbounded from the app's side.
+     * `EsmtpTransportFactory` applies a `timeout` only when the DSN names one, and
+     * `SocketStream::getTimeout()` otherwise falls back to `default_socket_timeout` — 60 seconds — so without
+     * this the socket is unbounded from the app's side.
      */
     public function testBoundsTheSocketTimeoutOfAnSmtpTransport(): void
     {
@@ -86,6 +86,9 @@ final class TimeBoundedSmtpTransportFactoryTest extends TestCase
         yield 'not a number' => ['soon'];
         yield 'zero gives up before it connects' => ['0'];
         yield 'negative never returns' => ['-1'];
+
+        // `Dsn::fromString` parses the query with `parse_str`, so `?timeout[]=99` arrives as an array.
+        yield 'an array, as ?timeout[]= produces' => [['99']];
     }
 
     #[DataProvider('provideIgnoresADsnOptionOutsideTheAcceptedRangeCases')]

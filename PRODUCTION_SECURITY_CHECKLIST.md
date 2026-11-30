@@ -1732,16 +1732,19 @@ mitigated state. Accepting one means recording who accepted it and against which
       path — whose 4xx line is `warning`, below `action_level`, so it buffers without activating — both
       channels have producers at levels the handler ACTIVATES on. Enumerated against the installed sources:
       on `console`, the error listener's CRITICAL, carrying `exception`, the throwable's `message`, and
-      `command`; on `messenger`, four activating records: the CRITICAL of `SendFailedMessageForRetryListener`
+      `command`; on `messenger`, five activating records: the CRITICAL of `SendFailedMessageForRetryListener`
       when an envelope is dropped after its last retry, the CRITICALs of `SyncTransport` when it hands a
-      failure on, the ERROR of `FailureMessageDispatcher` when a failure message cannot be dispatched, and
-      the ERROR of `LoggingMiddleware` when a handler throws. They carry the message CLASS NAME, the transport
-      `message_id`, the retry count, the duration and memory of the handling, and the throwable plus its
-      message. `Worker`, `InboxMiddleware` and `SendFailedMessageToFailureTransportListener` log below the
-      threshold, so none activates anything. `LoggingMiddleware` and `InboxMiddleware` are tagged onto the
-      channel by the framework but are not in this application's bus stack today; they are pinned so that a
-      bus opting in is a red, and opting in `LoggingMiddleware` would make every failed handler, retried or
-      not, flush the buffer.
+      failure on, the ERROR of `FailureMessageDispatcher` when a failure message cannot be dispatched, the
+      ERROR of `LoggingMiddleware` when a handler throws, and the ERROR of `ParallelExecutionStrategy` when one
+      of its workers fails (reachable only with `--concurrency` above one and `amphp/parallel`, neither of
+      which a worker here uses). They carry the message CLASS NAME, the transport `message_id`, the retry
+      count, the duration and memory of the handling, and the throwable plus its message. `Worker`,
+      `InboxMiddleware`, `MultiplierCooldownStrategy` and `SendFailedMessageToFailureTransportListener` log
+      below the threshold, so none activates anything. `LoggingMiddleware` and `InboxMiddleware` are tagged
+      onto the channel by the framework but are not in this application's bus stack today, and opting in
+      `LoggingMiddleware` would make every failed handler, retried or not, flush the buffer.
+      `MessengerRecordPayloadGateTest` refuses a name of either in `config/`, read as text, so a bus declared
+      to run one is a red; a class name assembled at runtime is not seen.
       **The message PAYLOAD is not among the carriers** — each emitter binds the message object and puts only
       its class name into the record — which matters because for an event about a person the aggregate
       id IS the personal datum. So the only person-data carrier either channel had was `command`, closed
@@ -1759,9 +1762,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       them while a denylist-only check stays green — derives the producer universe from the `monolog.logger`
       tags in the installed vendor configuration rather than keeping a list by hand, refuses the PSR-3
       `log($level, …)` form outright because no per-level matcher can classify it, and asserts the retry
-      listener's log context, and the three other emitters' (`MessengerRecordPayloadGateTest`), as a WHOLE
-      literal rather than denylisting two payload spellings. Every one of those four is a false green an adversarial pass demonstrated against
-      the first version.
+      listener's log context, and every logger call of the other emitters
+      (`MessengerRecordPayloadGateTest`), as a WHOLE literal rather than denylisting two payload spellings.
+      Each of those four is a false green an adversarial pass demonstrated against the first version.
 - [ ] **The container log sink is bounded in SIZE but still has no TTL and no erasure path**
       ([#805](https://github.com/sergio-salcedo-dev/ERPify/issues/805)). No compose file declared a `logging:`
       block, so every container ran Docker's json-file driver at its unbounded default: any record reaching it

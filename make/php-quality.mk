@@ -663,7 +663,7 @@ php.lint.gate-placement: ## Artifact-gate placement classification gate
 # the sink holds.
 # The enrolment gate reads the DUMPED production container, which a prod kernel never revalidates: a cache from an earlier
 # configuration would answer for this one, so the compile target that clears and rebuilds it is a prerequisite.
-php.lint.log-carriers: php.lint.prod-container ## Buffered-log carrier gate (console argv redaction + channel amplification + redaction enrolment)
+php.lint.log-carriers: php.lint.prod-container ## Buffered-log carrier gate (console argv redaction + channel amplification + messenger payload pin + redaction enrolment)
 	@$(PHP_TEST) bin/phpunit --filter=ConsoleCommandCarrierGateTest
 	@$(PHP_TEST) bin/phpunit --filter=BufferedChannelAmplificationGateTest
 	@$(PHP_TEST) bin/phpunit --filter=MessengerRecordPayloadGateTest

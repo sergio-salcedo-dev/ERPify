@@ -136,6 +136,10 @@ final readonly class TimeBoundedSmtpTransportFactory implements TransportFactory
         return $this->decorated->supports($dsn);
     }
 
+    /**
+     * Upstream has already refused an option that is not a positive number, so what arrives here is absent or
+     * numeric; the check is what lets the value be cast.
+     */
     private function timeoutFor(Dsn $dsn): float
     {
         $option = $dsn->getOption(self::TIMEOUT_OPTION);
