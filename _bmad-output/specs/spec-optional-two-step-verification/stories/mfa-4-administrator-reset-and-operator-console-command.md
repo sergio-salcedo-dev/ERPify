@@ -2,7 +2,7 @@
 title: 'mfa-4: Administrator reset and operator console command'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-review'
+status: 'done'
 baseline_commit: '49bce7d7'
 route: 'dispatch'
 review_loop_iteration: 0
