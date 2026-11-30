@@ -415,6 +415,25 @@ travels with the ordinary dump. It has a **ten-year** expiry, visible on the pro
 date; that is the only way it dies without anyone acting, and it is a deliberate, accepted risk
 recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §6.
 
+### Resetting a lost second factor
+
+An identity with two-step verification whose owner has lost both the authenticator and every recovery code is
+reset by **another administrator** from the console (`POST /api/v1/backoffice/users/{id}/second-factor/reset`, the
+administrator's own password and code re-proved). Only when no other administrator exists — the sole administrator
+is the one locked out — does the operator run it:
+
+```bash
+ENV=prod make sf c='identity:second-factor:reset <email> --dry-run'   # who, and whether a factor is enabled
+ENV=prod make sf c='identity:second-factor:reset <email>'             # asks before destroying the factor's key
+```
+
+It asks for no password, deletes the factor and its recovery codes, destroys the key that sealed them, ends every
+session of the identity, records `SECOND_FACTOR_RESET` as `system` and mails the owner; the owner then signs in with
+the password alone and should turn two-step verification on again. Exit codes: `0` reset or nothing to reset, `1`
+the reset failed, `2` nothing was attempted (an address naming no identity, or a run that needs `--force`). It is
+governance, not the customer's recovery path ([`adr/administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D5):
+the record names the process, never the operator.
+
 ## CI/CD
 
 - GitHub Actions workflows under `.github/workflows/`:

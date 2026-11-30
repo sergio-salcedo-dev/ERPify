@@ -307,15 +307,36 @@ code. Disabling answers **204**: the factor row, its codes and its key are gone.
 
 No marker and no `type` is minted.
 
+### Administrative second-factor reset (`POST /api/v1/backoffice/users/{id}/second-factor/reset`)
+
+`users.resetSecondFactor` (ADMIN only). The body is the CALLER's `currentPassword` and, when the caller holds an
+enabled factor, the caller's own `code`; both are proved before the target is read, so every answer below the proof
+reaches only a caller who passed it. **204**: the target's factor row, its recovery codes and its key are gone, and
+every session of the target is ended in the same transaction. Rationale: ADR
+[`two-step-verification.md`](adr/two-step-verification.md) D6.
+
+| Outcome | Wire result | Why |
+|---------|-------------|-----|
+| Caller lacks the permission | **403 `forbidden`** | `#[IsGranted]`, before any budget is spent. |
+| Wrong caller password / caller's code missing or refused | **403 `invalid-current-password`** / **`invalid-second-factor-code`** | `ProveActorPassword`, before the id is validated. |
+| Shared password-proof budget spent | **429 `rate-limited`** | `CurrentPasswordProofThrottle`, shared with every re-proof. |
+| Malformed id | **400 `invalid-uuid`** | `Uuid::ensure()` in the use case, after the proof. |
+| Target is the caller | **409 `self-second-factor-reset-forbidden`** | Before the transaction; the table above. |
+| No identity under the id | **404 `user-not-found`** | Read under the identity's row lock. |
+| Target holds no enabled factor (none, or a pending enrolment) | **409 `second-factor-not-enrolled`** | [`SecondFactorNotEnrolled`](../api/src/Iam/Identity/Domain/Exception/SecondFactorNotEnrolled.php), as the disable answers. |
+| Blank or oversized field, or a member the payload does not declare | **422 `validation-failed`** | `#[StrictRequestPayload]`. |
+
+One `type` is minted, `self-second-factor-reset-forbidden`, on the existing `Conflict` marker; no marker is added.
+
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 
-Three administrative writes refuse a target that is the acting administrator's own identity, and erasure a
-fourth. Each is a `Conflict` (**409**) with a `type()` of its own, raised by the use case **before its
+Four administrative writes refuse a target that is the acting administrator's own identity, and erasure a
+fifth. Each is a `Conflict` (**409**) with a `type()` of its own, raised by the use case **before its
 transaction opens**, so a refused call takes no lock, touches no row and publishes no event. It does leave one
 `audit_log` row: every refusal writes a `SELF_TARGETED_ACT_REFUSED` entry at `security` level, because an
 administrator's session turning the users surface on its own identity is what a stolen session looks like, and a
 409 otherwise reaches no `audit_log` row (the generic hook records successful reads only). The row is written on the way out by `SelfTargetedActRefusalAuditListener`, which
-matches the domain interface `SelfTargetedActForbidden` rather than the four classes. It is resource-less
+matches the domain interface `SelfTargetedActForbidden` rather than the five classes. It is resource-less
 (`actor_id` already seals the target) and its `metadata` holds only the problem `type` and the route. A refused
 or failed write is never swallowed, as no `security` write is: the listener hands it to the event through
 `RequestBoundarySecurityAudit::recordOnException()`, so the responder answers a **5xx** instead of the 409 rather
@@ -332,6 +353,7 @@ the key.
 | `PATCH …/{id}/status` | **409 `self-status-change-forbidden`** | [`SelfStatusChangeForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfStatusChangeForbidden.php), for `SUSPENDED` and `DEACTIVATED` alike. Same teardown, same race; and an identity cannot reinstate itself, so no legitimate self-transition is lost. |
 | `POST …/{id}/unlock` | **409 `self-unlock-forbidden`** | [`SelfUnlockForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfUnlockForbidden.php). Unlocking oneself would be a second, credential-independent way into one's own account. |
 | `POST …/{id}/erase` (erasure) | **409 `self-erasure-forbidden`** | [`SelfErasureForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfErasureForbidden.php). The subject cannot also survive as the actor its own erasure evidence names. |
+| `POST …/{id}/second-factor/reset` | **409 `self-second-factor-reset-forbidden`** | [`SelfSecondFactorResetForbidden`](../api/src/Iam/Identity/Domain/Exception/SelfSecondFactorResetForbidden.php). Aimed at oneself the reset would be the disable without a code of the factor it removes; one's own factor is turned off through `POST /me/second-factor/totp/disable`. |
 
 Each refusal precedes the guard its route would otherwise meet next, with one exception that is a rule rather than
 an oversight: on the routes that re-prove the caller's password (the next section) the proof comes first, so a
@@ -340,8 +362,9 @@ it, and only a caller who has reaches the 409, 400 or 404 below. On the role and
 **409 `last-active-administrator-protected`**, which therefore answers only a target other than the actor — in
 practice the concurrent case, two administrators acting on each other. On erasure it is **409
 `administrator-erasure-requires-demotion`**, since erasure never raises the last-administrator guard; unlock has
-no such guard behind it. No marker
-interface is added (all four reuse `Conflict`; `SelfTargetedActForbidden` classifies the refusal for the audit
+no such guard behind it, and the second-factor reset meets **409 `second-factor-not-enrolled`** for a target holding
+no enabled factor. No marker
+interface is added (all five reuse `Conflict`; `SelfTargetedActForbidden` classifies the refusal for the audit
 trail and maps nothing), so the drift gate does not fire and this table is the manual NFR26 record.
 
 ### Authenticated password change (`POST /api/v1/me/password`)
@@ -359,7 +382,7 @@ Neither type introduces a marker interface (403 reuses `Forbidden`, 422 reuses `
 
 The re-login that follows a successful change is [`ReauthenticateDeviceBestEffort`](../api/src/Iam/Identity/Infrastructure/Security/ReauthenticateDeviceBestEffort.php), shared with the reset and invitation-accept flows. It re-reads the aggregate and applies the same `ensureActive()` wall before minting, because `Security::login()` runs only the `checkPreAuth` half of the admission wall while the session-minting listener fires regardless — so without it the window between the revoke and the login (a blocking, unrouted SMTP send wide) could mint an `ACTIVE` session for an identity just suspended. **All three flows contain that refusal identically:** each reaches the re-login after its own transaction has committed, so none of them may let it decide the status code. The failure goes to the log at `critical` and the response keeps the status its mutation earned. The re-login is a minting like any other, so [`StartSession`](../api/src/Iam/Session/Application/StartSession.php) retires the session the device's cookie still correlates — but it reads that row under its row lock and revokes it only if it is still admissible, and the change's teardown has already revoked it in bulk: the device's earlier session therefore ends **once**, under the teardown's single `erpify.iam.session.all-revoked`, with no per-row `erpify.iam.session.revoked` beside it (pinned by `ReloginRevokesPriorSessionFunctionalTest`). Every login of the `main` firewall — this re-login and `POST /login` alike — also **rotates the native session id**, the same-identity case included: the firewall's own `SessionStrategyListener` skips `migrate(true)` when a device re-signs as the identity it already was, so [`RotateSessionIdOnLogin`](../api/src/Iam/Identity/Infrastructure/Security/RotateSessionIdOnLogin.php) applies the configured strategy whenever the login left the id the request brought in place, before the minting listener runs and never twice (pinned for login, accept, reset, redeem and change by the `AssertsSessionIdRotation` functional trait).
 
-**The same proof guards four administrative writes, with no new marker.** `POST /api/v1/backoffice/invitations` (only when the requested roles carry `ADMIN`), `PATCH /api/v1/backoffice/users/{id}/roles`, `PATCH /api/v1/backoffice/users/{id}/status` and `POST /api/v1/backoffice/users/{id}/erase` re-prove the CALLER's `currentPassword` through [`ProveActorPassword`](../api/src/Iam/Identity/Application/ProveActorPassword.php) and spend the same per-identity budget. A wrong or unreadable credential answers **403 `invalid-current-password`**, an exhausted budget **429 `rate-limited`**, and a missing `currentPassword` **422 `validation-failed`** on that field (for the invitation, only when `ADMIN` is requested), each before any row is written. The permission checks run first, so an unauthorised caller gets the 403 `forbidden` without spending the budget. Rationale: ADR [`administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D11.
+**The same proof guards five administrative writes, with no new marker.** `POST /api/v1/backoffice/invitations` (only when the requested roles carry `ADMIN`), `PATCH /api/v1/backoffice/users/{id}/roles`, `PATCH /api/v1/backoffice/users/{id}/status`, `POST /api/v1/backoffice/users/{id}/erase` and `POST /api/v1/backoffice/users/{id}/second-factor/reset` re-prove the CALLER's `currentPassword` through [`ProveActorPassword`](../api/src/Iam/Identity/Application/ProveActorPassword.php) and spend the same per-identity budget. A wrong or unreadable credential answers **403 `invalid-current-password`**, an exhausted budget **429 `rate-limited`**, and a missing `currentPassword` **422 `validation-failed`** on that field (for the invitation, only when `ADMIN` is requested), each before any row is written. The permission checks run first, so an unauthorised caller gets the 403 `forbidden` without spending the budget. Rationale: ADR [`administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D11.
 
 ### Image writes (the consumer routes of `Shared/Images`: `PUT`/`DELETE` on a logo, an avatar)
 

@@ -52,14 +52,18 @@
 - id: "mfa-4"
   title: Administrator reset and operator console command
   description: >-
-    CAP-5: the admin reset route with caller password re-proof and self-reset refusal, audited, plus the console
-    command for the last-administrator case.
+    CAP-5: the admin reset route with caller password re-proof and self-reset refusal, audited, ending the target's
+    sessions and alerting the other administrators for an ADMIN target, plus the console command for the
+    last-administrator case.
   spec_checkpoint: true
   invoke_dev_with: >-
     Follow UnlockUserAccount for the self-target refusal and ProveActorPassword for the caller proof; model the
     command on organization:administrator:create and add its parameters to .person-address-parameter-policy. A
     reset deletes the factor row and destroys its key in the same transaction, with the evidence or reconciler
-    treatment mfa-3 settles for non-erasure TotpFactor: tombstones.
+    treatment mfa-3 settles for non-erasure TotpFactor: tombstones. It also revokes every session of the target in that
+    transaction (RevokeAllSessions, identity then factor then sessions), mails the owner that the sessions ended, and
+    alerts every other active administrator when the target holds ADMIN, the caller included; GET
+    /backoffice/users/{id} states secondFactorEnabled (owner, 2026-11-30).
 - id: "mfa-5"
   title: Privileged-lockout alert to administrators
   description: >-
@@ -82,4 +86,6 @@
     uniform 401. Every form that re-proves a password (change password, recovery-secret mint and revoke,
     enrolment, the administrative writes and erasures) sends `code` beside `currentPassword` when the user holds
     an enabled factor and shows 403 invalid-second-factor-code persistently; /me must state whether a factor is
-    enabled so those forms know to ask.
+    enabled so those forms know to ask. Add the back-office "reset second factor" action on the user detail page,
+    shown when the detail's secondFactorEnabled is true, posting the caller's currentPassword (and code) to
+    POST /backoffice/users/{id}/second-factor/reset (owner, 2026-11-30).
