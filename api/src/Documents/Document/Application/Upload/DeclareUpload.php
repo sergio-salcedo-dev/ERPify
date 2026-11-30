@@ -166,9 +166,6 @@ final readonly class DeclareUpload
         }
 
         if (null !== $declaration->predecessorId) {
-            // A key a filed version already holds answers that version, even once its intent is pruned: the version
-            // itself now holds the slot, so the early refusal below would otherwise answer its own replay.
-            $this->answerAKeyADocumentHolds($declaration);
             $this->ensureSlotLooksFree($declaration->predecessorId);
         }
 
@@ -266,22 +263,6 @@ final readonly class DeclareUpload
         return DeclareUploadOutcome::replayedDocument($document, $intent);
     }
 
-    /**
-     * @throws DocumentHoldsKey when a filed document already holds the declaration's key
-     */
-    private function answerAKeyADocumentHolds(Declaration $declaration): void
-    {
-        if (null === $declaration->keyHash) {
-            return;
-        }
-
-        $document = $this->documents->findByIdempotencyKeyHash($declaration->keyHash);
-
-        if ($document instanceof Document) {
-            throw new DocumentHoldsKey($document);
-        }
-    }
-
     private function matches(UploadIntent $intent, Declaration $declaration): bool
     {
         return $intent->matchesDeclaration(
@@ -295,20 +276,26 @@ final readonly class DeclareUpload
     }
 
     /**
-     * The new-version declare's early refusal, read without a lock: an absent predecessor, one that is not `Ready` and
-     * one in a series whose erasure has begun answer alike, and a live successor already below it answers the slot
-     * conflict. The commit decides all of it again under the series lock.
+     * The new-version declare's early refusal, read without a lock: an absent predecessor answers
+     * `PredecessorNotReady`, a series closed by its erasure answers `SeriesClosed` whatever state the predecessor is
+     * in (the order the commit and the reopen use under the lock), a predecessor that is not `Ready` answers
+     * `PredecessorNotReady`, and a live successor already below it answers the slot conflict. The commit decides all
+     * of it again under the series lock.
      */
     private function ensureSlotLooksFree(string $predecessorId): void
     {
         $predecessor = $this->documents->findById($predecessorId);
 
-        if (!$predecessor instanceof Document || DocumentState::Ready !== $predecessor->state()) {
+        if (!$predecessor instanceof Document) {
             throw PredecessorNotReady::create();
         }
 
         if ($this->slots->isSeriesClosed($predecessor->seriesId())) {
             throw SeriesClosed::create();
+        }
+
+        if (DocumentState::Ready !== $predecessor->state()) {
+            throw PredecessorNotReady::create();
         }
 
         if ($this->slots->isSlotHeld($predecessorId)) {
