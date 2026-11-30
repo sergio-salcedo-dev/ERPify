@@ -86,7 +86,6 @@ final readonly class GenerateRecoveryCodes
         $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
 
         return $this->transactionManager->transactional(
-            /** @return list<string> */
             function () use ($userId): array {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
