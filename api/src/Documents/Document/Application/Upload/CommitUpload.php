@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Application\Versioning\TakeVersionSlot;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Entity\UploadIntent;
 use Erpify\Documents\Document\Domain\Exception\PredecessorNotReady;
+use Erpify\Documents\Document\Domain\Exception\SeriesClosed;
 use Erpify\Documents\Document\Domain\Exception\UploadAborted;
 use Erpify\Documents\Document\Domain\Exception\VersionSlotTaken;
 use Erpify\Documents\Document\Domain\IntakeMetadata;
@@ -64,6 +65,7 @@ final readonly class CommitUpload
      * @throws UploadAborted       when the intent is gone, no longer live, or its scope is not live
      * @throws PredecessorNotReady when a new version's predecessor is absent or no longer `Ready`
      * @throws VersionSlotTaken    when a live version already succeeds a new version's predecessor
+     * @throws SeriesClosed        when a series erasure has closed the new version's series
      */
     public function commit(ClaimedUpload $claimed, string $digest): Document
     {

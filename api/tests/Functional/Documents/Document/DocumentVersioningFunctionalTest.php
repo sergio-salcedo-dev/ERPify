@@ -282,6 +282,14 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 
         $this->assertDeclareRefused(SeriesClosed::class, Uuid::generate(), $first);
         $this->assertTrue($this->declareVersion(Uuid::generate(), $other)->created, 'another series is not closed');
+
+        // A closed series answers its own type whatever the state of the predecessor; once open, the state decides.
+        $erased = $this->plantVersion(DocumentState::Erased);
+        $this->service(DocumentVersionSlots::class)->closeSeries($erased);
+        $this->assertDeclareRefused(SeriesClosed::class, Uuid::generate(), $erased);
+        $this->service(DocumentVersionSlots::class)->reopenSeries($erased);
+        $this->assertDeclareRefused(PredecessorNotReady::class, Uuid::generate(), $erased);
+
         $this->assertSame(0, $this->intOf($this->connection()->fetchOne(
             'SELECT COUNT(*) FROM upload_intent WHERE predecessor_id = CAST(:id AS UUID)',
             ['id' => $first],
@@ -323,6 +331,12 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $slots->reopenSeries($first);
         $this->assertNull($this->closedAtOf($first), 'reopening an open series changes nothing');
         $this->assertTrue($slots->closeSeries($first), 'it can be closed again');
+
+        $failed = $this->plantVersion(DocumentState::ScanFailed, $first);
+        $this->assertThrows(SeriesClosed::class, fn () => $this->reopen($failed));
+        $slots->reopenSeries($first);
+        $this->reopen($failed);
+        $this->assertSame('received', $this->stateOfDocument($failed), 'a reopened series takes the version again');
     }
 
     #[Test]
@@ -431,7 +445,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 
         $this->assertFalse($replay->created, 'the committed version answers its own declaration');
 
-        // A live version holds the slot itself, so its replay must be answered before the early slot refusal.
+        // A live version holds the slot itself; its key still answers it, with no intent left, rather than slot-taken.
         $this->connection()->executeStatement(
             "UPDATE document SET state = 'ready' WHERE id = CAST(:id AS UUID)",
             ['id' => $held],

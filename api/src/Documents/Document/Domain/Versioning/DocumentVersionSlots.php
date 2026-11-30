@@ -10,7 +10,8 @@ namespace Erpify\Documents\Document\Domain\Versioning;
  * `Quarantined`, `ScanFailed` and `Erased` hold nothing, so a contiguous run of `Erased` versions stops holding the
  * slot the moment its last live descendant is erased or quarantined, and nothing has to be written for that to happen.
  *
- * **Only the two transitions that TAKE the slot lock the series**: filing a new version and reopening a failed one.
+ * **Only the transitions that TAKE the slot, or must refuse a closed series, lock the series**: filing a new version
+ * and reopening a failed one, a first version included.
  * A version becomes live only under that lock; outside it versions only stop being live, so a concurrent free can cost
  * a take a retryable false conflict and never let two successors through. That is why the erasure, the scan's
  * compare-and-sets, the cap sweep and the replayed erasure take no series lock at all.
