@@ -2,7 +2,7 @@
 title: 'mfa-3: Recovery codes and disabling the factor'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-review'
+status: 'done'
 baseline_commit: '40451768'
 route: 'dispatch'
 review_loop_iteration: 0
