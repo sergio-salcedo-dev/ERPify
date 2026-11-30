@@ -104,9 +104,16 @@ final class DisableTotpFactorTest extends TestCase
 
         $this->assertSame(['disabled ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
         $this->assertSame([true], $committedFirst, 'the notice leaves after the commit, never inside it');
-        $this->assertEquals(
-            [new UntoldSecondStepFacts(1, TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD, false)],
-            $this->emails->untold,
+        $this->assertSame(
+            [[1, TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD, false]],
+            \array_map(
+                static fn (UntoldSecondStepFacts $facts): array => [
+                    $facts->recoveryCodesUsed,
+                    $facts->clearedFailures,
+                    $facts->lockUntold,
+                ],
+                $this->emails->untold,
+            ),
         );
     }
 

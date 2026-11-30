@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Tests\Support\ApiSourceFiles;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -60,7 +61,7 @@ final class CredentialRetiredDestroyReasonGateTest extends TestCase
         );
         $this->assertTrue($this->references('<?php DestroyReason :: CredentialRetired;', 'CredentialRetired'));
         $this->assertTrue($this->references(
-            '<?php \Erpify\Shared\Crypto\Domain\DestroyReason::CredentialRetired;',
+            '<?php \\' . DestroyReason::class . '::CredentialRetired;',
             'CredentialRetired',
         ));
         $this->assertFalse($this->references('<?php // DestroyReason::CredentialRetired', 'CredentialRetired'));

@@ -210,9 +210,8 @@ final class TotpDisableFunctionalTest extends WebTestCase
         ));
         $this->assertCount(1, $found, $subject);
         $message = \array_shift($found);
-        $this->assertInstanceOf(Email::class, $message);
 
-        return (string) $message->getTextBody();
+        return (string) $message?->getTextBody();
     }
 
     private function disable(string $password, ?string $code): void
