@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use DateInterval;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
@@ -23,17 +24,23 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
+use Symfony\Component\Mime\Email;
 
 /**
  * The operator's reset for the installation whose last administrator lost both the authenticator and every recovery
  * code: run as `system` against the SOLE active administrator, it deletes the factor and its key and ends every
- * session, asking for no secret; it changes nothing on a dry run, on a run that cannot be asked, on an address naming
- * nobody, or for an identity without an enabled factor, and its exit codes say which.
+ * session, asking for no secret; a locked factor needs `--confirm-locked`; it changes nothing on a dry run, on a run
+ * that cannot be asked, on an address naming nobody, or for an identity without an enabled factor, and its exit codes
+ * say which.
  *
  * Every administrator already in the shared database is parked for the run and put back in `tearDown`, so "no other
  * administrator" is the state the command actually meets.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the console, the identity, its factor, its sessions, the keystore
+ *                                                   and the mailer the reset answers to
  */
 #[CoversClass(ResetSecondFactorCommand::class)]
 final class ResetSecondFactorCommandTest extends KernelTestCase
@@ -42,9 +49,18 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
     use ResolvesContainerServices;
     use SeatsAnEnabledSecondFactor;
 
+    private const string RESET_SUBJECT = 'Two-step verification was reset on your ERPify account';
+
+    private const string ALERT_SUBJECT = 'Two-step verification reset on an ERPify administrator account';
+
     private string $userId = '';
 
     private string $email = '';
+
+    private string $otherAdminId = '';
+
+    /** @var list<string> the keystore scopes the seated factors created, removed in `tearDown` */
+    private array $seatedScopes = [];
 
     #[Override]
     protected function setUp(): void
@@ -55,19 +71,12 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
         $this->userId = Uuid::generate();
         $this->email = \sprintf('sole-admin-%s@erpify.test', \str_replace('-', '', $this->userId));
-
-        $entityManager = $this->service(EntityManagerInterface::class);
-        $entityManager->persist(
-            UserFixtureFactory::create($this->userId, $this->email, 'sole-admin-password', [Role::ADMIN->value]),
-        );
-        $entityManager->flush();
-        $entityManager->clear();
+        $this->persistAdministrator($this->userId, $this->email);
     }
 
     protected function tearDown(): void
     {
         $connection = $this->service(Connection::class);
-
         $subjectColumns = ['iam_session' => 'user_id', 'event_store' => 'aggregate_id', 'audit_log' => 'resource_id'];
 
         foreach ($subjectColumns as $table => $column) {
@@ -77,11 +86,19 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
             );
         }
 
+        foreach ($this->seatedScopes as $scope) {
+            $connection->executeStatement(
+                'DELETE FROM dek_keystore WHERE encryption_scope_id = :scope',
+                ['scope' => $scope],
+            );
+        }
+
         $this->forgetFactorOf($this->userId);
-        $connection->executeStatement(
-            'DELETE FROM identity_user WHERE id = CAST(:id AS uuid)',
-            ['id' => $this->userId],
-        );
+
+        foreach (\array_filter([$this->userId, $this->otherAdminId]) as $id) {
+            $connection->executeStatement('DELETE FROM identity_user WHERE id = CAST(:id AS uuid)', ['id' => $id]);
+        }
+
         $this->restoreParkedAdministrators();
 
         parent::tearDown();
@@ -89,7 +106,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
     public function testItResetsTheSoleAdministratorsFactorAsTheSystemAndEndsItsSessions(): void
     {
-        $this->seatEnabledFactor($this->userId);
+        $this->seat();
         $this->seatSession();
 
         $tester = $this->tester();
@@ -102,22 +119,78 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         $this->assertStringContainsString($this->userId, $tester->getDisplay());
     }
 
-    public function testADryRunReportsTheTargetAndChangesNothing(): void
+    /**
+     * The address is the operator's typing, so it is read the way sign-in reads it: case and edge whitespace folded.
+     */
+    public function testAnAddressSpelledWithOtherCaseAndPaddingNamesTheSameIdentity(): void
     {
-        $this->seatEnabledFactor($this->userId);
+        $this->seat();
 
-        $tester = $this->tester();
-        $exitCode = $tester->execute(['email' => $this->email, '--dry-run' => true]);
+        $exitCode = $this->tester()->execute(
+            ['email' => '  ' . \strtoupper($this->email) . ' ', '--force' => true],
+            ['interactive' => false],
+        );
 
         $this->assertSame(Command::SUCCESS, $exitCode);
-        $this->assertStringContainsString('second factor enabled', $tester->getDisplay());
+        $this->assertSame(0, $this->factorRows());
+    }
+
+    /**
+     * With no administrator but the target active, the command is the only lever; with another one active, that
+     * administrator is alerted just as the back-office reset alerts, the actor being `system`.
+     */
+    public function testAnAdministratorTargetAlertsTheOtherActiveAdministratorsUnderTheSystemActor(): void
+    {
+        $this->otherAdminId = Uuid::generate();
+        $otherAdminEmail = \sprintf('other-admin-%s@erpify.test', \str_replace('-', '', $this->otherAdminId));
+        $this->persistAdministrator($this->otherAdminId, $otherAdminEmail);
+        $this->seat();
+
+        $exitCode = $this->tester()->execute(['email' => $this->email, '--force' => true], ['interactive' => false]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertSame([$this->email], $this->recipientsOf(self::RESET_SUBJECT));
+        $this->assertSame([$otherAdminEmail], $this->recipientsOf(self::ALERT_SUBJECT));
+        $this->assertSame(1, $this->resetRowsBySystem());
+    }
+
+    public function testALockedFactorIsResetOnlyWithConfirmLocked(): void
+    {
+        $this->seat();
+        $this->lockSecondStepOf($this->userId);
+
+        $refused = $this->tester()->execute(['email' => $this->email, '--force' => true], ['interactive' => false]);
+
+        $this->assertSame(Command::INVALID, $refused);
+        $this->assertSame(1, $this->factorRows());
+
+        $confirmed = $this->tester()->execute(
+            ['email' => $this->email, '--force' => true, '--confirm-locked' => true],
+            ['interactive' => false],
+        );
+
+        $this->assertSame(Command::SUCCESS, $confirmed);
+        $this->assertSame(0, $this->factorRows());
+    }
+
+    public function testADryRunReportsTheTargetAndTheLockAndChangesNothingEvenWithForce(): void
+    {
+        $this->seat();
+        $this->lockSecondStepOf($this->userId);
+
+        $tester = $this->tester();
+        $exitCode = $tester->execute(['email' => $this->email, '--dry-run' => true, '--force' => true]);
+
+        $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertStringContainsString('enabled and LOCKED', $tester->getDisplay());
+        $this->assertStringContainsString('nothing was reset', $tester->getDisplay());
         $this->assertSame(1, $this->factorRows());
         $this->assertSame(0, $this->resetRowsBySystem());
     }
 
     public function testARunThatCannotBeAskedIsRefusedWithoutForce(): void
     {
-        $this->seatEnabledFactor($this->userId);
+        $this->seat();
 
         $exitCode = $this->tester()->execute(['email' => $this->email], ['interactive' => false]);
 
@@ -127,7 +200,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
     public function testAnAnswerOfNoChangesNothing(): void
     {
-        $this->seatEnabledFactor($this->userId);
+        $this->seat();
 
         $tester = $this->tester();
         $tester->setInputs(['no']);
@@ -135,6 +208,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         $exitCode = $tester->execute(['email' => $this->email]);
 
         $this->assertSame(Command::SUCCESS, $exitCode);
+        $this->assertStringContainsString('nothing was reset', $tester->getDisplay());
         $this->assertSame(1, $this->factorRows());
     }
 
@@ -164,6 +238,26 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         return new CommandTester($application->find('identity:second-factor:reset'));
     }
 
+    private function persistAdministrator(string $id, string $email): void
+    {
+        $entityManager = $this->service(EntityManagerInterface::class);
+        $entityManager->persist(UserFixtureFactory::create($id, $email, 'admin-password', [Role::ADMIN->value]));
+        $entityManager->flush();
+        $entityManager->clear();
+    }
+
+    private function seat(): void
+    {
+        $this->seatEnabledFactor($this->userId);
+
+        $scopeId = $this->service(Connection::class)->fetchOne(
+            'SELECT scope_id FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $this->userId],
+        );
+        $this->assertIsString($scopeId);
+        $this->seatedScopes[] = TotpSecretVault::scopeOf($scopeId)->toString();
+    }
+
     private function seatSession(): void
     {
         $session = Session::start(
@@ -177,6 +271,27 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         $session->pullDomainEvents();
         $this->service(SessionRepository::class)->save($session);
         $this->assertSame(1, $this->activeSessions());
+    }
+
+    /**
+     * @return list<string> the addresses the run mailed under `$subject`
+     */
+    private function recipientsOf(string $subject): array
+    {
+        $logger = self::getContainer()->get('mailer.message_logger_listener');
+        $this->assertInstanceOf(MessageLoggerListener::class, $logger);
+
+        $recipients = [];
+
+        foreach ($logger->getEvents()->getMessages() as $message) {
+            if ($message instanceof Email && $subject === $message->getSubject()) {
+                foreach ($message->getTo() as $address) {
+                    $recipients[] = $address->getAddress();
+                }
+            }
+        }
+
+        return $recipients;
     }
 
     private function activeSessions(): int

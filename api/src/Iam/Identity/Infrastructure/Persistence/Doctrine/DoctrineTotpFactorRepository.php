@@ -9,6 +9,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Override;
@@ -82,5 +83,27 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         ;
 
         return \is_numeric($enabled) && 0 < (int) $enabled;
+    }
+
+    /**
+     * One statement for both bits, so the back-office detail costs one round trip whatever the factor's state.
+     */
+    #[Override]
+    public function stateOf(string $userId): SecondFactorState
+    {
+        $row = $this->entityManager->createQueryBuilder()
+            ->select('f.enabledAt AS enabledAt', 'f.secondStepLockedAt AS lockedAt')
+            ->from(TotpFactor::class, 'f')
+            ->where('f.userId = :userId')
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->getOneOrNullResult(Query::HYDRATE_ARRAY)
+        ;
+
+        return match (true) {
+            !\is_array($row) || null === ($row['enabledAt'] ?? null) => SecondFactorState::NotEnabled,
+            null === ($row['lockedAt'] ?? null) => SecondFactorState::Enabled,
+            default => SecondFactorState::Locked,
+        };
     }
 }

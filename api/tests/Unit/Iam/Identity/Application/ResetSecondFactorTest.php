@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Exception\LockedSecondFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -111,6 +113,7 @@ final class ResetSecondFactorTest extends TestCase
     {
         $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
         $factors->transactionWitness = $this->transactions;
+
         $keystore = new TransactionWitnessingKeystore($this->keystore, $this->transactions);
 
         $revokedInside = [];
@@ -134,6 +137,7 @@ final class ResetSecondFactorTest extends TestCase
 
         $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
         $factors->lockOrderJournal = $journal;
+
         $this->sessions->lockOrderJournal = $journal;
 
         $this->useCase($factors, users: $users)->run(UserMother::DEFAULT_ID);
@@ -158,8 +162,8 @@ final class ResetSecondFactorTest extends TestCase
                 ->run(\strtoupper(UserMother::DEFAULT_ID))
             ;
             $this->fail('A self-reset must be refused.');
-        } catch (SelfSecondFactorResetForbidden $refusal) {
-            $this->assertSame('self-second-factor-reset-forbidden', $refusal->type());
+        } catch (SelfSecondFactorResetForbidden $selfSecondFactorResetForbidden) {
+            $this->assertSame('self-second-factor-reset-forbidden', $selfSecondFactorResetForbidden->type());
             $this->assertFalse($this->transactions->committed, 'no transaction was opened');
             $this->assertSame([], $factors->removed);
             $this->assertNull($this->keystore->reasonFor($this->scope()));
@@ -216,29 +220,77 @@ final class ResetSecondFactorTest extends TestCase
     }
 
     /**
-     * The owner is told after the commit, and the notice carries what the deleted row still owed: here a lock nobody
-     * had been told about yet, the very lock the reset lifts.
+     * A locked factor is reset only when the caller confirms it, and the refusal is decided under the factor's lock:
+     * nothing is deleted, revoked, recorded or mailed, and the transaction is left as the refusal threw it.
      */
     #[Test]
-    public function theOwnerIsToldAfterTheCommitWithWhatTheRowStillOwed(): void
+    public function aLockedFactorIsNotResetWithoutAnExplicitConfirmation(): void
     {
-        $factor = TotpFactorMother::enabledFor();
+        $journal = new LockOrderJournal();
+        $factors = new InMemoryTotpFactorRepository($this->lockedFactor());
+        $factors->lockOrderJournal = $journal;
 
-        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
-            $factor->recordRefusedCode(new DateTimeImmutable(self::NOW));
+        try {
+            $this->useCase($factors)->run(UserMother::DEFAULT_ID);
+            $this->fail('A locked factor must not be reset without a confirmation.');
+        } catch (LockedSecondFactorResetUnconfirmed $lockedSecondFactorResetUnconfirmed) {
+            $this->assertSame(
+                'second-factor-locked-confirmation-required',
+                $lockedSecondFactorResetUnconfirmed->type(),
+            );
+            $this->assertSame([LockOrderJournal::TOTP_FACTOR], $journal->crossTableOrder(), 'decided under the lock');
+            $this->assertSame([], $factors->removed);
+            $this->assertNull($this->keystore->reasonFor($this->scope()));
+            $this->assertSame(1, $this->activeSessions());
+            $this->assertSame([], $this->audit->records);
+            $this->assertSame([], $this->emails->sent);
         }
+    }
 
+    /**
+     * Confirmed, a locked factor is reset like any other, and the owner is told after the commit — with the lock as a
+     * fact of the reset itself, which is what makes the notice tell them to change the password now.
+     */
+    #[Test]
+    public function aConfirmedResetOfALockedFactorTellsTheOwnerAfterTheCommit(): void
+    {
         $committedFirst = [];
         $this->emails->onSend = function () use (&$committedFirst): void {
             $committedFirst[] = $this->transactions->committed && !$this->transactions->inside;
         };
 
-        $this->useCase(new InMemoryTotpFactorRepository($factor))->run(UserMother::DEFAULT_ID);
+        $factors = new InMemoryTotpFactorRepository($this->lockedFactor());
 
+        $this->useCase($factors)->run(UserMother::DEFAULT_ID, LockedFactorConfirmation::Given);
+
+        $this->assertFalse($factors->hasEnabledFactor(UserMother::DEFAULT_ID));
         $this->assertSame([true], $committedFirst, 'the notice leaves after the commit, never inside it');
         $this->assertSame(
-            [true],
-            \array_map(static fn (UntoldSecondStepFacts $facts): bool => $facts->lockUntold, $this->emails->untold),
+            [[true, true]],
+            \array_map(
+                static fn (UntoldSecondStepFacts $facts): array => [$facts->lockUntold, $facts->lockedWhenDeleted],
+                $this->emails->untold,
+            ),
+        );
+    }
+
+    /**
+     * The confirmation changes nothing for a factor that is not locked: the reset tells the owner no lock.
+     */
+    #[Test]
+    public function aConfirmationIsIgnoredForAFactorThatIsNotLocked(): void
+    {
+        $factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        $this->useCase($factors)->run(UserMother::DEFAULT_ID, LockedFactorConfirmation::Given);
+
+        $this->assertFalse($factors->hasEnabledFactor(UserMother::DEFAULT_ID));
+        $this->assertSame(
+            [false],
+            \array_map(
+                static fn (UntoldSecondStepFacts $facts): bool => $facts->lockedWhenDeleted,
+                $this->emails->untold,
+            ),
         );
     }
 
@@ -318,6 +370,17 @@ final class ResetSecondFactorTest extends TestCase
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             $this->transactions,
         );
+    }
+
+    private function lockedFactor(): TotpFactor
+    {
+        $factor = TotpFactorMother::enabledFor();
+
+        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+            $factor->recordRefusedCode(new DateTimeImmutable(self::NOW));
+        }
+
+        return $factor;
     }
 
     private function activeSessions(): int

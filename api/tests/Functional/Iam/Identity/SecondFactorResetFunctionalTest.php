@@ -69,6 +69,9 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
 
     private string $targetEmail = '';
 
+    /** @var list<string> the keystore scopes the seated factors created, removed with their rows in `tearDown` */
+    private array $seatedScopes = [];
+
     #[Override]
     protected function setUp(): void
     {
@@ -101,6 +104,14 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
             $this->forgetFactorOf($id);
         }
 
+        // The seated keys, live or tombstoned by the reset: a test leaves no keystore row behind.
+        foreach ($this->seatedScopes as $scope) {
+            $connection->executeStatement(
+                'DELETE FROM dek_keystore WHERE encryption_scope_id = :scope',
+                ['scope' => $scope],
+            );
+        }
+
         $this->forgetTheOrganizationMember($this->targetId, $this->targetEmail);
         $connection->executeStatement(
             'DELETE FROM identity_user WHERE id = CAST(:id AS uuid)',
@@ -112,10 +123,10 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
 
     public function testAnotherAdministratorResetsTheFactorEndsTheTargetsSessionsAndRetiresItsKey(): void
     {
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
         $this->seatSessionOf($this->targetId);
         $scope = TotpSecretVault::scopeOf($this->scopeIdOf($this->targetId))->toString();
-        $this->assertTrue($this->detailSaysASecondFactorIsEnabled(), 'the detail offers the reset where it applies');
+        $this->assertSame([true, false], $this->secondFactorShownByTheDetail(), 'enabled and not locked');
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
 
@@ -134,12 +145,12 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
         $this->assertStringContainsString('every session signed in to the account was ended', $notice);
         $this->assertCount(0, $this->mailsTitled(self::ALERT_SUBJECT), 'the target holds no ADMIN: nobody is alerted');
 
-        $this->assertFalse($this->detailSaysASecondFactorIsEnabled());
+        $this->assertSame([false, false], $this->secondFactorShownByTheDetail());
     }
 
     public function testTheTargetThenSignsInWithThePasswordAlone(): void
     {
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
         $this->assertStatus(Response::HTTP_NO_CONTENT);
@@ -161,21 +172,46 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
 
         $this->assertStatus(Response::HTTP_NO_CONTENT);
         $this->assertSame(1, $this->activeSessionsOf($this->targetId));
+
+        // And the owner may enrol again, behind the password alone: a fresh factor under a fresh key.
+        $this->client->request(
+            Request::METHOD_POST,
+            '/api/v1/me/second-factor/totp',
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
+            content: \json_encode(['currentPassword' => self::TARGET_PASSWORD], JSON_THROW_ON_ERROR),
+        );
+
+        $this->assertStatus(Response::HTTP_CREATED);
+        $this->assertSame(1, $this->factorRowsOf($this->targetId));
+        $this->seatedScopes[] = TotpSecretVault::scopeOf($this->scopeIdOf($this->targetId))->toString();
     }
 
     /**
-     * The reset is the one lift of the hard lock besides a recovery code, and the owner is told of the lock it lifted.
+     * The reset is the one lift of the hard lock besides a recovery code, and a locked factor is reset only when the
+     * caller confirms it (owner, 2026-11-30): the detail shows the lock, a reset without the confirmation answers 409
+     * and changes nothing, and the confirmed one tells the owner to change the password now.
      */
-    public function testALockedFactorIsResetAndTheLockIsTold(): void
+    public function testALockedFactorIsResetOnlyWhenTheCallerConfirmsIt(): void
     {
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
         $this->lockSecondStepOf($this->targetId);
+        $this->assertSame([true, true], $this->secondFactorShownByTheDetail());
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
 
+        $this->assertStatus(Response::HTTP_CONFLICT);
+        $this->assertStringContainsString('second-factor-locked-confirmation-required', $this->content());
+        $this->assertSame(1, $this->factorRowsOf($this->targetId));
+        $this->assertSame(0, $this->resetRowsActedBy($this->adminId));
+
+        $this->reset($this->targetId, self::ADMIN_PASSWORD, confirmLockedFactor: true);
+
         $this->assertStatus(Response::HTTP_NO_CONTENT);
         $this->assertSame(0, $this->factorRowsOf($this->targetId));
-        $this->assertStringContainsString('locked', $this->mailTo($this->targetEmail, self::RESET_SUBJECT));
+        $this->assertStringContainsString(
+            'Change your password now',
+            $this->mailTo($this->targetEmail, self::RESET_SUBJECT),
+        );
     }
 
     /**
@@ -188,7 +224,7 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
             'UPDATE identity_user SET roles = \'["ADMIN"]\' WHERE id = CAST(:id AS uuid)',
             ['id' => $this->targetId],
         );
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
 
@@ -210,8 +246,8 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
      */
     public function testACallerHoldingAFactorMustProveItsCode(): void
     {
-        $this->seatEnabledFactor($this->adminId);
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->adminId);
+        $this->seat($this->targetId);
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
 
@@ -231,7 +267,7 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
      */
     public function testASelfResetIsRefusedAndRemovesNothing(): void
     {
-        $this->seatEnabledFactor($this->adminId);
+        $this->seat($this->adminId);
 
         $this->reset($this->adminId, self::ADMIN_PASSWORD, $this->currentFactorCode());
 
@@ -239,11 +275,12 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
         $this->assertStringContainsString('self-second-factor-reset-forbidden', $this->content());
         $this->assertSame(1, $this->factorRowsOf($this->adminId));
         $this->assertSame(0, $this->resetRowsActedBy($this->adminId));
+        $this->assertSame(1, $this->selfRefusalRowsOf($this->adminId), 'the refusal leaves its security row');
     }
 
     public function testAWrongCallerPasswordIsRefusedBeforeTheTargetIsRead(): void
     {
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
 
         foreach ([$this->targetId, $this->adminId, 'not-a-uuid', Uuid::generate()] as $target) {
             $this->reset($target, 'not-the-password');
@@ -272,7 +309,7 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
 
     public function testAnIdentityWithoutThePermissionIsRefused(): void
     {
-        $this->seatEnabledFactor($this->targetId);
+        $this->seat($this->targetId);
         $this->authenticateClient($this->client);
 
         $this->reset($this->targetId, self::ADMIN_PASSWORD);
@@ -282,12 +319,23 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
         $this->assertSame(1, $this->factorRowsOf($this->targetId));
     }
 
-    private function reset(string $targetId, string $password, ?string $code = null): void
-    {
+    /**
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag") mirrors the request's own optional field
+     */
+    private function reset(
+        string $targetId,
+        string $password,
+        ?string $code = null,
+        bool $confirmLockedFactor = false,
+    ): void {
         $body = ['currentPassword' => $password];
 
         if (null !== $code) {
             $body['code'] = $code;
+        }
+
+        if ($confirmLockedFactor) {
+            $body['confirmLockedFactor'] = true;
         }
 
         $this->client->request(
@@ -298,7 +346,16 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
         );
     }
 
-    private function detailSaysASecondFactorIsEnabled(): bool
+    private function seat(string $userId): void
+    {
+        $this->seatEnabledFactor($userId);
+        $this->seatedScopes[] = TotpSecretVault::scopeOf($this->scopeIdOf($userId))->toString();
+    }
+
+    /**
+     * @return array{bool, bool} what the back-office detail says of the target's factor: enabled, locked
+     */
+    private function secondFactorShownByTheDetail(): array
     {
         $this->client->request(
             Request::METHOD_GET,
@@ -312,9 +369,11 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
         $resource = $decoded['data'] ?? null;
         $this->assertIsArray($resource);
         $enabled = $resource['secondFactorEnabled'] ?? null;
+        $locked = $resource['secondFactorLocked'] ?? null;
         $this->assertIsBool($enabled);
+        $this->assertIsBool($locked);
 
-        return $enabled;
+        return [$enabled, $locked];
     }
 
     private function seatSessionOf(string $userId): void
@@ -342,10 +401,8 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
             static fn (Email $message): bool => $recipient === ($message->getTo()[0] ?? null)?->getAddress(),
         ));
         $this->assertCount(1, $found, $subject . ' to ' . $recipient);
-        $message = $found[0] ?? null;
-        $this->assertInstanceOf(Email::class, $message);
 
-        return (string) $message->getTextBody();
+        return (string) $found[0]->getTextBody();
     }
 
     /**
@@ -363,6 +420,18 @@ final class SecondFactorResetFunctionalTest extends WebTestCase
     {
         $count = $this->service(Connection::class)->fetchOne(
             "SELECT count(*) FROM audit_log WHERE action = 'SECOND_FACTOR_RESET' AND actor_id = CAST(:id AS uuid)",
+            ['id' => $actorId],
+        );
+        $this->assertIsNumeric($count);
+
+        return (int) $count;
+    }
+
+    private function selfRefusalRowsOf(string $actorId): int
+    {
+        $count = $this->service(Connection::class)->fetchOne(
+            "SELECT count(*) FROM audit_log WHERE action = 'SELF_TARGETED_ACT_REFUSED' "
+            . "AND actor_id = CAST(:id AS uuid) AND metadata->>'refusal' = 'self-second-factor-reset-forbidden'",
             ['id' => $actorId],
         );
         $this->assertIsNumeric($count);

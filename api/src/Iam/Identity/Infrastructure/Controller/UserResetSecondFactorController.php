@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -33,8 +34,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * {@see ResetSecondFactor} because the operator console drives that use case with no session behind it
  * (`identity:second-factor:reset`).
  *
- * The self-target refusal (409), the `Uuid::ensure` edge (400), the absent identity (404), the absent factor (409),
- * the transaction, the session revocation and the notices all live in {@see ResetSecondFactor}. The proof's three
+ * The self-target refusal (409), the `Uuid::ensure` edge (400), the absent identity (404), the absent factor (409), the
+ * unconfirmed reset of a locked factor (409), the transaction, the session revocation and the notices all live in
+ * {@see ResetSecondFactor}. The proof's three
  * collaborators are named in this body because `make php.lint.credential-proof` reads the calls as tokens inside the
  * bound action, so folding them behind one facade would blind the gate.
  */
@@ -72,7 +74,10 @@ final readonly class UserResetSecondFactorController
             $request->code,
         );
 
-        $this->resetSecondFactor->run($id);
+        $this->resetSecondFactor->run(
+            $id,
+            $request->confirmLockedFactor ? LockedFactorConfirmation::Given : LockedFactorConfirmation::Withheld,
+        );
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

@@ -30,7 +30,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 200
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'SELF_TARGETED_ACT_REFUSED'"
     And there should have 0 records in SQL result
-    And the JSON node "data" should have 7 elements
+    And the JSON node "data" should have 8 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d"
     And the JSON node "data.email" should be equal to "trent@erpify.test"
     And the JSON node "data.roles" should have 2 elements
@@ -62,7 +62,7 @@ Feature: Assign an identity's roles
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
-    # The detail resource reads whether the target holds an enabled second factor: +1.
+    # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
     And 30 requests got executed for doctrine connection "default"
 
   # Roles are orthogonal to the identity lifecycle, so a suspended member is re-roled like any other — the new
@@ -115,7 +115,7 @@ Feature: Assign an identity's roles
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
-    # The detail resource reads whether the target holds an enabled second factor: +1.
+    # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
     And 9 requests got executed for doctrine connection "default"
 
   @anonymous

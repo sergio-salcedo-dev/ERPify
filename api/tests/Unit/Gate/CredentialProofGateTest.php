@@ -90,7 +90,7 @@ final class CredentialProofGateTest extends TestCase
     }
 
     /**
-     * The erasures are the eighth, ninth and tenth pinned routes — one document, every version of a series, and a
+     * The erasures are the tenth, eleventh and twelfth pinned routes — one document, every version of a series, and a
      * person's identity: none can be undone even from a backup, so a stolen session must not be enough.
      * Reclassifying one `ordinary` passes every other assertion here, so the classification itself is pinned.
      */

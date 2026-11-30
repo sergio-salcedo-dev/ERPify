@@ -43,8 +43,9 @@ interface SecondStepNoticeEmailSender
     ): void;
 
     /**
-     * To the owner: an administrator reset two-step verification on the account and every session signed in to it was
-     * ended — with what its row still owed the owner when it went, as the disable notice carries it.
+     * To the owner: two-step verification on the account was reset (by an administrator or by the operator) and every
+     * session signed in to it was ended — with what its row still owed the owner when it went, as the disable notice
+     * carries it, and, when its second step was locked, that someone else very likely knows the password.
      */
     public function sendFactorResetNotice(
         #[SensitiveParameter]

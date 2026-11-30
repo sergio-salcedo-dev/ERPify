@@ -63,16 +63,24 @@ final class UserResetSecondFactorControllerTest extends TestCase
     public function aMalformedOrSelfTargetIsRefusedOnTheProofAndNeverOnTheTarget(): void
     {
         $controller = $this->controller($this->limiter(5));
+        $request = new ResetSecondFactorRequest('not-it', confirmLockedFactor: true);
+        $answers = [];
 
+        // The use case, which owns the id check and the self-target refusal, is never reached: had it been, the
+        // uninitialised instance would have raised an Error rather than the proof's refusal.
         foreach (['not-a-uuid', UserMother::DEFAULT_ID] as $target) {
             try {
-                $controller($this->caller(), $target, new ResetSecondFactorRequest('not-it'));
-                $this->fail('An unproven caller must be refused on the proof.');
-            } catch (InvalidCurrentPassword) {
-                // The use case, which owns the id check and the self-target refusal, was never reached.
-                $this->addToAssertionCount(1);
+                $controller($this->caller(), $target, $request);
+                $answers[$target] = 'reached';
+            } catch (InvalidCurrentPassword $invalidCurrentPassword) {
+                $answers[$target] = $invalidCurrentPassword->type();
             }
         }
+
+        $this->assertSame(
+            ['not-a-uuid' => 'invalid-current-password', UserMother::DEFAULT_ID => 'invalid-current-password'],
+            $answers,
+        );
     }
 
     #[Test]

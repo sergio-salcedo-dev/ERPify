@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Erpify\Iam\Identity\Application\Resource\UserDetailResource;
 use Erpify\Iam\Identity\Application\Resource\UserListResource;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Shared\Access\Domain\Role;
@@ -21,9 +22,9 @@ use LogicException;
  * enum identity `->value` and timestamps to ATOM strings. Neither the User entity nor the projection row
  * reaches the serializer — the credential therefore never leaves the domain.
  *
- * The detail view also states whether the identity holds an enabled second factor, read from the factor's own table
- * without a lock: it is a display hint for the reset action, true only of the instant it was read, and the reset
- * decides on the locked row.
+ * The detail view also states whether the identity holds an enabled second factor and whether it is locked, read from
+ * the factor's own table in one unlocked statement: a display hint for the reset action, true only of the instant it
+ * was read, and the reset decides on the locked row.
  */
 final readonly class UserResourceMapper
 {
@@ -63,6 +64,7 @@ final readonly class UserResourceMapper
     public function toDetailResource(User $user): UserDetailResource
     {
         $id = $this->requireId($user);
+        $secondFactor = $this->factors->stateOf($id);
 
         return new UserDetailResource(
             $id,
@@ -71,7 +73,8 @@ final readonly class UserResourceMapper
             $this->roleValues($user),
             $user->getCreatedAt()->format(DateTimeInterface::ATOM),
             $user->getUpdatedAt()->format(DateTimeInterface::ATOM),
-            $this->factors->hasEnabledFactor($id),
+            SecondFactorState::NotEnabled !== $secondFactor,
+            SecondFactorState::Locked === $secondFactor,
         );
     }
 

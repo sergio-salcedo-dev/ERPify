@@ -139,12 +139,13 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
             $recipientEmail,
             self::RESET_SUBJECT,
             $this->withOwedFacts(
-                'An administrator reset two-step verification on your ERPify account, its recovery codes with it, and'
-                . ' every session signed in to the account was ended. You can sign in with your password alone and turn'
-                . ' two-step verification on again from your profile.',
+                'Two-step verification on your ERPify account was reset, its recovery codes with it, and every session'
+                . ' signed in to the account was ended. Turn two-step verification on again from your profile.',
                 $untold,
             ),
-            'If you did not ask for this, change your password, and contact %s.',
+            $untold->lockedWhenDeleted
+                ? 'Change your password now, and contact %s.'
+                : 'If you did not ask for this, change your password, and contact %s.',
         );
     }
 
@@ -173,6 +174,8 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
         }
 
         $guessing = match (true) {
+            $untold->lockedWhenDeleted => 'Its second step was locked after repeated wrong verification codes, so'
+                . ' someone else very likely knows your password.',
             $untold->lockUntold => 'Before that, its second step had locked after repeated wrong verification codes.',
             0 < $untold->clearedFailures => 'Before that, several wrong verification codes had been entered on it.',
             default => null,

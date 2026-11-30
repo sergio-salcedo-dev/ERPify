@@ -18,10 +18,16 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * it states that sessions were revoked: an identity with none active records nothing, and the call is still
  * a success.
  *
- * The identity is held first, through {@see SessionSubjectLock}, as a login holds it: every caller revokes after
- * its own commit, so an erasure of the same person can land in between, and the event would then append the
- * erased person's id after the erasure rewrote the business log. Held first, the erasure waits for this to
- * commit and rewrites what it wrote; arriving second, this finds no identity and has nothing left to revoke.
+ * The identity is held first, through {@see SessionSubjectLock}, as a login holds it: the best-effort callers
+ * revoke after their own commit, so an erasure of the same person can land in between, and the event would then
+ * append the erased person's id after the erasure rewrote the business log. Held first, the erasure waits for this
+ * to commit and rewrites what it wrote; arriving second, this finds no identity and has nothing left to revoke.
+ *
+ * **One caller runs it INSIDE its own transaction**: the administrative second-factor reset
+ * (`Iam\Identity\Application\ResetSecondFactor`), which already holds the identity's row `FOR UPDATE` and then the
+ * factor's. This unit of work then nests (a savepoint), the subject hold re-reads a row the caller's transaction
+ * already owns, the session rows are locked third — the order identity → factor → sessions — and the UPDATE and the
+ * event commit or roll back with the reset. A failure here is therefore the reset's failure, never swallowed.
  */
 final readonly class RevokeAllSessions
 {

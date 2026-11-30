@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Exception\LockedSecondFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
@@ -24,15 +25,15 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
  * Resets another identity's second factor: the factor's row — the sealed secret and every recovery code with it — is
- * deleted, its key destroyed, and every live session of the identity revoked, so its owner signs in again with the
- * password alone and may enrol again. It is the way back for an owner who lost both the authenticator and the
- * recovery codes, and the one other lift of the second step's hard lock besides a recovery code (ADR
+ * deleted, its key destroyed, and every live session of the identity revoked, so the identity's next sign-in asks for
+ * its password alone and its owner may enrol again. It is the way back for an owner who lost both the authenticator
+ * and the recovery codes, and the one other lift of the second step's hard lock besides a recovery code (ADR
  * `two-step-verification.md` D6).
  *
  * **Two drivers, one rule each, and neither proof lives here.** The back-office route re-proves the CALLER's password
- * and code ({@see ProveActorPassword}) before it calls this, and the operator console calls it as the `system` actor
- * for the installation whose last administrator is the one locked out. A proof inside this use case would refuse the
- * console or need a switch, and a switch is what a stolen session would look for (recovery ADR D11).
+ * and code ({@see ProveActorPassword}) before it calls this, and the operator's command line calls it as the `system`
+ * actor for the installation whose last administrator is the one locked out. A proof inside this use case would refuse
+ * the command line or need a switch, and a switch is what a stolen session would look for (recovery ADR D11).
  *
  * **Never one's own factor**, refused from the trusted actor before the transaction opens, the
  * {@see UnlockUserAccount} pattern: turned on oneself, the reset would be the disable without a code of the factor.
@@ -44,7 +45,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`. The revocation is inside rather than after
  * (owner, 2026-11-30): no credential changes, so no native re-check would sign a session out behind a failed revoke,
  * and a reset that cannot end the sessions does not happen. A factor that is pending or absent is no reset (409), as
- * the disable answers.
+ * the disable answers. **A locked factor is reset only when the caller confirms it** ({@see LockedFactorConfirmation},
+ * owner, 2026-11-30), decided under the factor's row lock: somebody entered ten wrong codes behind the right password,
+ * so the reset leaves the account to that password, and the owner's notice says so.
  *
  * **After the commit, best effort**, the owner is told that the factor was reset and the sessions ended, with what the
  * row still owed, and when the identity holds `ADMIN` every other active administrator is alerted — the acting one
@@ -72,21 +75,28 @@ final readonly class ResetSecondFactor
     }
 
     /**
-     * @throws SelfSecondFactorResetForbidden when the acting administrator targets their own identity (409)
-     * @throws SecondFactorNotEnrolled        when the identity holds no enabled factor (409)
-     * @throws UserNotFound                   when the id resolves to no identity (404)
+     * @throws SelfSecondFactorResetForbidden     when the acting administrator targets their own identity (409)
+     * @throws SecondFactorNotEnrolled            when the identity holds no enabled factor (409)
+     * @throws LockedSecondFactorResetUnconfirmed when the factor is locked and the reset was not confirmed (409)
+     * @throws UserNotFound                       when the id resolves to no identity (404)
      */
-    public function run(string $userId): void
-    {
+    public function run(
+        string $userId,
+        LockedFactorConfirmation $lockedFactor = LockedFactorConfirmation::Withheld,
+    ): void {
         Uuid::ensure($userId);
         $this->refuseSelfReset($userId);
 
-        $outcome = $this->transactionManager->transactional(function () use ($userId): array {
+        $outcome = $this->transactionManager->transactional(function () use ($userId, $lockedFactor): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $factor = $this->factors->findByUserIdForUpdate($userId);
 
             if (!$factor instanceof TotpFactor || !$factor->isEnabled()) {
                 throw new SecondFactorNotEnrolled();
+            }
+
+            if ($factor->isSecondStepLocked() && LockedFactorConfirmation::Given !== $lockedFactor) {
+                throw LockedSecondFactorResetUnconfirmed::forIdentity($userId);
             }
 
             // Read under the factor's lock, before the row that holds them goes.

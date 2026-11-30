@@ -7,6 +7,8 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\Resource\UserDetailResource;
 use Erpify\Iam\Identity\Application\Resource\UserListResource;
+use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
@@ -31,7 +33,7 @@ final class UserResourceMapperTest extends TestCase
 
     private const string ATOM_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/';
 
-    public function testDetailResourcePinsSevenKeysWithEnumValuesAndAtomTimestamps(): void
+    public function testDetailResourcePinsEightKeysWithEnumValuesAndAtomTimestamps(): void
     {
         $user = UserFixtureFactory::create(
             self::USER_ID,
@@ -43,7 +45,16 @@ final class UserResourceMapperTest extends TestCase
         $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
 
         $this->assertSame(
-            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'secondFactorEnabled'],
+            [
+                'id',
+                'email',
+                'status',
+                'roles',
+                'createdAt',
+                'updatedAt',
+                'secondFactorEnabled',
+                'secondFactorLocked',
+            ],
             \array_keys(\get_object_vars($resource)),
         );
         $this->assertSame(self::USER_ID, $resource->id);
@@ -53,20 +64,36 @@ final class UserResourceMapperTest extends TestCase
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $resource->createdAt);
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $resource->updatedAt);
         $this->assertFalse($resource->secondFactorEnabled);
+        $this->assertFalse($resource->secondFactorLocked);
     }
 
     /**
-     * Only an ENABLED factor counts: a pending enrolment gates nothing, and the reset it would offer answers 409.
+     * Only an ENABLED factor counts: a pending enrolment gates nothing, and the reset it would offer answers 409. A
+     * hard-locked factor is enabled AND locked, the state whose reset asks for an explicit confirmation.
      */
-    public function testDetailResourceStatesWhetherTheIdentityHoldsAnEnabledSecondFactor(): void
+    public function testDetailResourceStatesWhetherTheIdentityHoldsAnEnabledOrLockedSecondFactor(): void
     {
         $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
 
-        $enabled = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor(self::USER_ID));
-        $pending = new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor(self::USER_ID));
+        $locked = TotpFactorMother::enabledFor(self::USER_ID);
 
-        $this->assertTrue((new UserResourceMapper($enabled))->toDetailResource($user)->secondFactorEnabled);
-        $this->assertFalse((new UserResourceMapper($pending))->toDetailResource($user)->secondFactorEnabled);
+        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+            $locked->recordRefusedCode(new DateTimeImmutable('2026-11-28T12:00:00+00:00'));
+        }
+
+        $this->assertSame([true, false], $this->secondFactorBits($user, TotpFactorMother::enabledFor(self::USER_ID)));
+        $this->assertSame([false, false], $this->secondFactorBits($user, TotpFactorMother::pendingFor(self::USER_ID)));
+        $this->assertSame([true, true], $this->secondFactorBits($user, $locked));
+    }
+
+    /**
+     * @return array{bool, bool} enabled, locked
+     */
+    private function secondFactorBits(User $user, TotpFactor $factor): array
+    {
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository($factor)))->toDetailResource($user);
+
+        return [$resource->secondFactorEnabled, $resource->secondFactorLocked];
     }
 
     public function testListPagePreservesAffordancesAndCursorsWhileMappingEachRow(): void
