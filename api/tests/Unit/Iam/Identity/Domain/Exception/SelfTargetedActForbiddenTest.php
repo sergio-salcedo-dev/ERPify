@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Domain\Exception;
 
 use Erpify\Iam\Identity\Domain\Exception\SelfErasureForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfRoleChangeForbidden;
+use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfStatusChangeForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfTargetedActForbidden;
 use Erpify\Iam\Identity\Domain\Exception\SelfUnlockForbidden;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(SelfErasureForbidden::class)]
 #[CoversClass(SelfRoleChangeForbidden::class)]
+#[CoversClass(SelfSecondFactorResetForbidden::class)]
 #[CoversClass(SelfStatusChangeForbidden::class)]
 #[CoversClass(SelfUnlockForbidden::class)]
 final class SelfTargetedActForbiddenTest extends TestCase
@@ -47,5 +49,10 @@ final class SelfTargetedActForbiddenTest extends TestCase
         yield 'unlock' => [SelfUnlockForbidden::forActor(self::ACTOR_ID), 'self-unlock-forbidden'];
 
         yield 'erasure' => [SelfErasureForbidden::forActor(self::ACTOR_ID), 'self-erasure-forbidden'];
+
+        yield 'second-factor reset' => [
+            SelfSecondFactorResetForbidden::forActor(self::ACTOR_ID),
+            'self-second-factor-reset-forbidden',
+        ];
     }
 }

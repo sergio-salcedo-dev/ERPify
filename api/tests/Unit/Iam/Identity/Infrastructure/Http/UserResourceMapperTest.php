@@ -13,6 +13,8 @@ use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -29,7 +31,7 @@ final class UserResourceMapperTest extends TestCase
 
     private const string ATOM_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/';
 
-    public function testDetailResourcePinsSixKeysWithEnumValuesAndAtomTimestamps(): void
+    public function testDetailResourcePinsSevenKeysWithEnumValuesAndAtomTimestamps(): void
     {
         $user = UserFixtureFactory::create(
             self::USER_ID,
@@ -38,10 +40,10 @@ final class UserResourceMapperTest extends TestCase
             [Role::ADMIN->value, Role::VIEWER->value],
         );
 
-        $resource = (new UserResourceMapper())->toDetailResource($user);
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
 
         $this->assertSame(
-            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt'],
+            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'secondFactorEnabled'],
             \array_keys(\get_object_vars($resource)),
         );
         $this->assertSame(self::USER_ID, $resource->id);
@@ -50,6 +52,21 @@ final class UserResourceMapperTest extends TestCase
         $this->assertSame(['ADMIN', 'VIEWER'], $resource->roles);
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $resource->createdAt);
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $resource->updatedAt);
+        $this->assertFalse($resource->secondFactorEnabled);
+    }
+
+    /**
+     * Only an ENABLED factor counts: a pending enrolment gates nothing, and the reset it would offer answers 409.
+     */
+    public function testDetailResourceStatesWhetherTheIdentityHoldsAnEnabledSecondFactor(): void
+    {
+        $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
+
+        $enabled = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor(self::USER_ID));
+        $pending = new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor(self::USER_ID));
+
+        $this->assertTrue((new UserResourceMapper($enabled))->toDetailResource($user)->secondFactorEnabled);
+        $this->assertFalse((new UserResourceMapper($pending))->toDetailResource($user)->secondFactorEnabled);
     }
 
     public function testListPagePreservesAffordancesAndCursorsWhileMappingEachRow(): void
@@ -61,7 +78,7 @@ final class UserResourceMapperTest extends TestCase
             nextCursor: 'opaque-next',
         );
 
-        $mapped = (new UserResourceMapper())->toListPage($page);
+        $mapped = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListPage($page);
 
         $this->assertContainsOnlyInstancesOf(UserListResource::class, $mapped->items);
         $this->assertCount(2, $mapped->items);
@@ -86,7 +103,7 @@ final class UserResourceMapperTest extends TestCase
         // error, surfaced as a LogicException rather than emitting a null-id wire row.
         $this->expectException(LogicException::class);
 
-        (new UserResourceMapper())->toDetailResource($user);
+        (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
     }
 
     private function row(string $email): UserRow

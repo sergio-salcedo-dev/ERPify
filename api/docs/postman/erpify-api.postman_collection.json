@@ -337,6 +337,26 @@
               "description": "The one edge a locked-out sole administrator has. No session needed; same-origin is enforced and the stateless CSRF token must be present and well-formed. EVERY refusal answers one byte-identical 400 invalid-token \u2014 malformed, unknown selector, wrong secret, lapsed, budget spent \u2014 because a graded answer would tell a caller which selectors exist and are worth draining. When the identity holds an enabled second factor, code carries the six-digit code from its authenticator or one of its unused recovery codes (XXXX-XXXX-XXXX, spent once) (a missing or refused one answers 401 second-factor-required / the uniform 401 before a session exists, 403 invalid-second-factor-code on a re-proof); leave it empty otherwise."
             },
             "response": []
+          },
+          {
+            "name": "Reset a user's second factor (administrator)",
+            "request": {
+              "method": "POST",
+              "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Accept", "value": "application/json" }],
+              "body": {
+                "mode": "raw",
+                "raw": "{\n  \"currentPassword\": \"\",\n  \"code\": \"\"\n}",
+                "options": { "raw": { "language": "json" } }
+              },
+              "url": {
+                "raw": "{{base_url}}/api/v1/backoffice/users/:id/second-factor/reset",
+                "host": ["{{base_url}}"],
+                "path": ["api", "v1", "backoffice", "users", ":id", "second-factor", "reset"],
+                "variable": [{ "key": "id", "value": "", "description": "UUID of the identity whose second factor is reset (never the caller's own)" }]
+              },
+              "description": "ADMIN only (users.resetSecondFactor). currentPassword is the CALLER's password, and code the code of the CALLER's own second factor when the caller holds one; both are proved before the target is read, so a wrong one answers 403 invalid-current-password / invalid-second-factor-code whatever the id. 204: the target's factor, its recovery codes and its key are gone and every session of the target is ended; the owner is mailed, and every other active administrator too when the target holds ADMIN. 409 self-second-factor-reset-forbidden on one's own id, 409 second-factor-not-enrolled when the target holds no enabled factor, 404 user-not-found, 400 invalid-uuid, 429 rate-limited when the shared password-proof budget is spent. GET /api/v1/backoffice/users/:id states secondFactorEnabled. The console twin for the last administrator is bin/console identity:second-factor:reset followed by the identity's email address."
+            },
+            "response": []
           }
           ]
         }

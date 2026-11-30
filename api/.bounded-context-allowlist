@@ -148,6 +148,13 @@ src/Iam/Invitation/Infrastructure/Http/InviteUserRequest.php => Erpify\Iam\Ident
 # (teardown) direction the AllSessionsRevoked event's own docblock names as its consumer.
 src/Iam/Identity/Application/RevokeSessionsBestEffort.php => Erpify\Iam\Session\Application\RevokeAllSessions
 
+# Administrative second-factor reset → revoke every session, INSIDE the reset's transaction. ResetSecondFactor
+# (Iam/Identity Application) calls the same published RevokeAllSessions use case directly rather than through the
+# best-effort wrapper: no credential changes, so no native re-check would sign a session out behind a failed revoke,
+# and the owner decided (2026-11-30) that a reset which cannot end the sessions does not happen. The use case's own
+# unit of work nests inside the reset's, after the identity row and the factor row are held.
+src/Iam/Identity/Application/ResetSecondFactor.php => Erpify\Iam\Session\Application\RevokeAllSessions
+
 # Recovery-secret redemption → revoke the session THIS request minted. RevokeCurrentSessionBestEffort
 # (Iam/Identity Application) is the compensating counterpart of the teardown above, and the radius is the
 # difference: a credential change makes every session of the identity stale, while a redemption that failed to

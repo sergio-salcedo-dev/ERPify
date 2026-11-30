@@ -24,7 +24,7 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     /** @var list<int> the count each recovery-code notice reported */
     public array $recoveryCodeUses = [];
 
-    /** @var list<UntoldSecondStepFacts> what each disable notice reported */
+    /** @var list<UntoldSecondStepFacts> what each disable or reset notice reported */
     public array $untold = [];
 
     /** Runs inside each send, so a test can commit a write while the mail is in flight, between read and stamp. */
@@ -73,6 +73,22 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     ): void {
         $this->record('disabled', $recipientEmail);
         $this->untold[] = $untold;
+    }
+
+    #[Override]
+    public function sendFactorResetNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void {
+        $this->record('reset', $recipientEmail);
+        $this->untold[] = $untold;
+    }
+
+    #[Override]
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->record('reset-alert', $recipientEmail);
     }
 
     private function record(string $kind, #[SensitiveParameter] string $recipientEmail): void

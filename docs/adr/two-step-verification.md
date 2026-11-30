@@ -1,6 +1,6 @@
 # ADR — Optional two-step verification: where the second step sits, how it meets recovery, and how its secret is sealed and shredded
 
-> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2, D7–D8 and D6's codes by mfa-3; D6's resets built by mfa-4) · **Date:** 2026-11-28, D5 amended 2026-11-29, D7–D8 added 2026-11-30 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
+> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2, D7–D8 and D6's codes by mfa-3, D6's resets by mfa-4) · **Date:** 2026-11-28, D5 amended 2026-11-29, D7–D8 added and D6 amended 2026-11-30 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
 
 ## Context
 
@@ -109,9 +109,25 @@ redemption); an escalating lock (ordinary use misses the bound); auto-expiry; un
 
 **D6 — Recovery never bypasses an enabled factor; losing the device is recovered by codes, by another
 administrator or by the console.** The recovery secret and the reset link may reach the second step, never past it.
-Recovery codes are D7. Another administrator resets a factor after re-proving their own password and never their own
-(409 before the transaction, the `SelfUnlockForbidden` pattern); an operator command covers the last-administrator
-case (mfa-4).
+Recovery codes are D7. *The administrative reset (mfa-4; owner, 2026-11-30).* `POST /backoffice/users/{id}/second-factor/reset`
+(`users.resetSecondFactor`, `credential-affecting`) re-proves the CALLER's password and the caller's own code through
+`ProveActorPassword` before the id is read, and never the caller's own factor (409 `self-second-factor-reset-forbidden`
+before the transaction, the `SelfUnlockForbidden` pattern: aimed at oneself it would be the disable without its code).
+`ResetSecondFactor` then locks the identity row, the factor row and the sessions in that order, deletes the row,
+destroys the key as `credential-retired` (D8), **revokes every session of the target inside the same transaction**
+and records `SECOND_FACTOR_RESET` (`ordinary`); a pending or absent factor is no reset (409). Inside rather than after
+because no credential changes: nothing native signs a session out behind a failed best-effort revoke, so a reset that
+cannot end the sessions does not happen. After the commit, best effort, the owner is mailed that the factor was reset
+and the sessions ended, with what the row still owed (as D8's disable notice), and when the target holds `ADMIN` every
+other active administrator is alerted — **the caller included**, since a caller whose session was stolen is the one
+best placed to notice an act they did not make; no mail names the account or the actor. The operator command
+`identity:second-factor:reset <email>` runs the same use case as `system` for the installation whose last
+administrator is the one locked out: it reads no secret (the operator holds root; recovery ADR D5, governance not
+continuity), takes the erasure commands' confirmation (`--dry-run`, `--force`) and exits 0/1/2.
+`GET /backoffice/users/{id}` states `secondFactorEnabled` so the console offers the reset where it applies (its
+button is mfa-6's). *Discarded:* reusing `users.unlock` (an `ordinary` route that only reopens a sign-in); keeping the
+sessions (a session opened under the factor would outlive the protection it was opened under, and the owner decided
+a reset starts the account clean); a revoke after the commit (it would be the only barrier and could fail silently).
 
 **D7 — Recovery codes are digests on the factor row, keyed by the factor's own secret, presented as a code, and the
 one code a locked factor still takes (owner, 2026-11-28; mfa-3).** Ten codes of twelve Crockford base32 characters
@@ -136,7 +152,8 @@ the row already serialises under its lock); a separate recovery field (a second 
 that also refuses recovery codes (nothing could unlock it); a mail in the request.
 
 **D8 — Disabling deletes the row and retires its key in one transaction, tells the owner what the row still owed,
-and its tombstone is excluded from the subject-erasure reconciliation by reason and scope (mfa-3; mfa-4 reuses it).**
+and its tombstone is excluded from the subject-erasure reconciliation by reason and scope (mfa-3; mfa-4's reset is the
+second writer of the label).**
 `POST /me/second-factor/totp/disable` (`code-proof`, `second_factor_disable_per_identity` plus the shared password
 budget) re-proves the password, then an app or recovery code spending D5's counter (owner, Dc); then, under the
 identity row and the factor row, it reads what the row still owes — codes used, refusals cleared, a lock not told —
@@ -155,7 +172,6 @@ row per disable from the prune for ever and owe mfa-4 a metadata shape.
 ## Consequences
 
 Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock; since mfa-3 a
-recovery code lifts the lock and the owner can disable the factor or reissue its codes. Until mfa-4 merges no
-administrator can reset a factor whose owner holds neither the device nor a code, so no deployment serving the
-enrolment routes, API or PWA, ships before it (`PRODUCTION_SECURITY_CHECKLIST.md` §7). The PWA's second step and
-panel wait for mfa-6. Every story of the epic amends this record rather than opening another.
+recovery code lifts the lock and the owner can disable the factor or reissue its codes; since mfa-4 another
+administrator, or the console for the last one, resets a factor whose owner holds neither the device nor a code. The
+PWA's second step, panel and the back-office reset action wait for mfa-6. Every story of the epic amends this record rather than opening another.

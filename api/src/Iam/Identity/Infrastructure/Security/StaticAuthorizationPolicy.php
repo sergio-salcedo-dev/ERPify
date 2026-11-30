@@ -95,6 +95,7 @@ final readonly class StaticAuthorizationPolicy implements AuthorizationPolicy
         'users.grantAdmin' => [Role::ADMIN->value],
         'users.erase' => [Role::ADMIN->value],
         'users.unlock' => [Role::ADMIN->value],
+        'users.resetSecondFactor' => [Role::ADMIN->value],
     ];
 
     /**

@@ -97,6 +97,7 @@ SECOND_FACTOR_ENROLMENT_STARTED => ordinary
 SECOND_FACTOR_LOCKED           => ordinary
 SECOND_FACTOR_RECOVERY_CODES_GENERATED => ordinary
 SECOND_FACTOR_RECOVERY_CODE_USED => ordinary
+SECOND_FACTOR_RESET            => ordinary
 SELF_TARGETED_ACT_REFUSED      => ordinary
 STORED_IDENTITY_DRIFT_DETECTED => ordinary
 USER_LOCKED                    => ordinary
