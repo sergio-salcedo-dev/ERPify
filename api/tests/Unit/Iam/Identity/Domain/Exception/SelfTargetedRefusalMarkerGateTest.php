@@ -25,7 +25,7 @@ final class SelfTargetedRefusalMarkerGateTest extends TestCase
 {
     private const string SRC = __DIR__ . '/../../../../../../src';
 
-    private const int KNOWN_REFUSALS = 4;
+    private const int KNOWN_REFUSALS = 5;
 
     public function testEverySelfForbiddenDomainExceptionCarriesTheAuditMarker(): void
     {

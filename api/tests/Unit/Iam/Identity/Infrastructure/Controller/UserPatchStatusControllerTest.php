@@ -25,6 +25,7 @@ use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
@@ -165,7 +166,7 @@ final class UserPatchStatusControllerTest extends TestCase
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),
-            new UserResourceMapper(),
+            new UserResourceMapper(new InMemoryTotpFactorRepository()),
             // Never reached on the paths driven here: each one throws before a response is built.
             (new ReflectionClass(ResourceResponder::class))->newInstanceWithoutConstructor(),
         );

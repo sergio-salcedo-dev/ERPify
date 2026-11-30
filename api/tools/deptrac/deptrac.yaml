@@ -677,6 +677,8 @@ deptrac:
             - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
         Erpify\Iam\Identity\Application\RevokeSessionsBestEffort:
             - Erpify\Iam\Session\Application\RevokeAllSessions
+        Erpify\Iam\Identity\Application\ResetSecondFactor:
+            - Erpify\Iam\Session\Application\RevokeAllSessions
         Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort:
             - Erpify\Iam\Session\Application\CurrentSessionReference
             - Erpify\Iam\Session\Application\RevokeSession

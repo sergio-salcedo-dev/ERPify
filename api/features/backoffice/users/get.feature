@@ -4,7 +4,8 @@ Feature: Get a single identity
   I need the detail read-side keyed by id, gated by users.read, with request-target errors distinguished
 
   # ADMIN-only, like the register list. The detail resource is exactly {id, email, status, roles, createdAt,
-  # updatedAt} — no credential, no permissions section (the roles ARE the authorization map). A malformed id
+  # updatedAt, secondFactorEnabled} — no credential, no permissions section (the roles ARE the authorization map),
+  # and of the second factor only whether one is enabled, so the console offers its reset where it applies. A malformed id
   # is a 400 invalid-uuid raised before any lookup; a well-formed id with no row is a 404 user-not-found.
   Background:
     Given I am logged in as an administrator
@@ -15,7 +16,7 @@ Feature: Get a single identity
   Scenario: Get a single identity by id
     When I send a "GET" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e"
     Then the response status code should be 200
-    And the JSON node "data" should have 6 elements
+    And the JSON node "data" should have 7 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e"
     And the JSON node "data.email" should be equal to "victor@erpify.test"
     And the JSON node "data.status" should be equal to "ACTIVE"
@@ -23,11 +24,13 @@ Feature: Get a single identity
     And the JSON node "data.roles[0]" should be equal to "VIEWER"
     And the JSON node "data.createdAt" should not be null
     And the JSON node "data.updatedAt" should not be null
+    And the JSON node "data.secondFactorEnabled" should be false
     And the JSON node "data.password_hash" should not exist
     And the JSON node "data.failedAttempts" should not exist
     And the JSON node "data.lockedUntil" should not exist
     And the JSON node "data.permissions" should not exist
-    And 2 request got executed only for doctrine connection "default"
+    # The identity read, then whether it holds an enabled second factor.
+    And 3 requests got executed only for doctrine connection "default"
 
   Scenario Outline: Get an identity with a malformed id returns a 400 invalid-uuid Problem Details body
     When I send a "GET" request to "/backoffice/users/<userId>"

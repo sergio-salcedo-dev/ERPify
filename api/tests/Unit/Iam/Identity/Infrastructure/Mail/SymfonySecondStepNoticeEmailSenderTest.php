@@ -123,6 +123,39 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     /**
      * @param callable(SymfonySecondStepNoticeEmailSender): void $notice
      */
+    /**
+     * The reset is an act of someone else's: the notice says an administrator did it and that every session ended,
+     * carries what the deleted row still owed as the disable notice does, and names nobody and opens nothing.
+     */
+    public function testTheResetNoticeSaysTheSessionsEndedAndCarriesWhatTheRowStillOwed(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorResetNotice(self::RECIPIENT, new UntoldSecondStepFacts(1, 10, true));
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Two-step verification was reset on your ERPify account', $email->getSubject());
+        $this->assertStringContainsString('An administrator reset two-step verification', $bodies);
+        $this->assertStringContainsString('every session signed in to the account was ended', $bodies);
+        $this->assertStringContainsString('one recovery code', $bodies);
+        $this->assertStringContainsString('had locked', $bodies);
+        $this->assertStringContainsString('contact ' . self::FROM, $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+    }
+
+    public function testTheResetAlertNamesNobody(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorResetAdministratorAlert(self::RECIPIENT);
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Two-step verification reset on an ERPify administrator account', $email->getSubject());
+        $this->assertStringContainsString('review the audit trail', $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+        $this->assertStringNotContainsString(self::RECIPIENT, $bodies, 'no address beyond the sender');
+    }
+
     private function textOf(callable $notice): string
     {
         $text = $this->send($notice)->getTextBody();

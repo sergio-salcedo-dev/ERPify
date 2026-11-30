@@ -61,6 +61,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'RecordLockoutNoticeAuditBestEffort.php' => 'row-lock',
         'RecordRecoverySecretAuditBestEffort.php' => 'row-lock',
         'RecordRecoveryThrottleAuditBestEffort.php' => 'row-lock',
+        'ResetSecondFactor.php' => 'locking-read',
         'ResweepErasedSubjects.php' => 'erasure-pass',
         'UnlockUserAccount.php' => 'locking-read',
         // In a unit of its own, committed before the operation it guards: the identity's row is read under
@@ -68,7 +69,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 14;
+    private const int SITES = 15;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void

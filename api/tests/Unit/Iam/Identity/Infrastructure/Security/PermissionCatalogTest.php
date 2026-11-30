@@ -51,6 +51,7 @@ final class PermissionCatalogTest extends TestCase
         'users.grantAdmin',
         'users.erase',
         'users.unlock',
+        'users.resetSecondFactor',
     ];
 
     public function testItPublishesTheWholeKnownPermissionVocabulary(): void
