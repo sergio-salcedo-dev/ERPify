@@ -98,7 +98,9 @@ final class ConfirmTotpFactorTest extends TestCase
             ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
         ;
 
-        $this->assertSame($factor, $confirmed);
+        $this->assertSame($factor, $confirmed->factor);
+        $this->assertTrue($confirmed->secondStep->codeAccepted, "the confirming code is the re-login's second step");
+        $this->assertTrue($confirmed->secondStep->concerns(UserMother::DEFAULT_ID));
         $this->assertTrue($factor->isEnabled());
         $this->assertSame($this->step(), $factor->lastAcceptedStep());
         $this->assertSame(self::NOW, $factor->enabledAt()?->format(DateTimeInterface::ATOM));

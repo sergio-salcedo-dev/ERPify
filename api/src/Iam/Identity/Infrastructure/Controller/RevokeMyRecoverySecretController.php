@@ -88,6 +88,7 @@ final readonly class RevokeMyRecoverySecretController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         return new Response(status: Response::HTTP_NO_CONTENT);

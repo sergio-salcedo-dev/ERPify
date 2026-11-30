@@ -26,6 +26,9 @@ final readonly class RedeemRecoverySecretRequest
         #[Assert\Length(max: 200)]
         #[SensitiveParameter]
         public string $secret = '',
+        #[Assert\Length(max: ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING)]
+        #[SensitiveParameter]
+        public ?string $code = null,
     ) {
     }
 }

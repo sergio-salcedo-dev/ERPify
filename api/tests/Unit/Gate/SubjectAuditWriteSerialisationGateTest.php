@@ -61,9 +61,12 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'RecordRecoveryThrottleAuditBestEffort.php' => 'row-lock',
         'ResweepErasedSubjects.php' => 'erasure-pass',
         'UnlockUserAccount.php' => 'locking-read',
+        // In a unit of its own, committed before the operation it guards: the identity's row is read under
+        // `FOR UPDATE` by the verifier itself, so its refusal rows are serialised however the caller is shaped.
+        'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 11;
+    private const int SITES = 12;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void

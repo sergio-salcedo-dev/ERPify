@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Application\RevokeRecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
@@ -122,10 +121,11 @@ final class RevokeRecoverySecretTest extends TestCase
         try {
             $this->useCase($users, $secrets)->revoke(UserMother::DEFAULT_ID, $this->refusesTheCurrentPassword());
         } finally {
+            // The proof runs before the revocation's own unit opens, so a refused one locks nothing at all.
             $this->assertSame(
-                [LockOrderJournal::IDENTITY_USER],
+                [],
                 $journal->crossTableOrder(),
-                'the secret row was consulted by a caller who had not proved the credential',
+                'a row was locked, or the secret consulted, for a caller who had not proved the credential',
             );
         }
     }
@@ -221,7 +221,7 @@ final class RevokeRecoverySecretTest extends TestCase
         return new RevokeRecoverySecret(
             $users,
             $secrets,
-            new ProveCurrentPassword(),
+            SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
                 $audit ?? new RecordingAuditLogger(),

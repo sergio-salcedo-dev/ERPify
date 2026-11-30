@@ -32,6 +32,9 @@ final readonly class ChangeMyPasswordRequest
         #[PasswordPolicy]
         #[SensitiveParameter]
         public string $newPassword = '',
+        #[Assert\Length(max: ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING)]
+        #[SensitiveParameter]
+        public ?string $code = null,
     ) {
     }
 }

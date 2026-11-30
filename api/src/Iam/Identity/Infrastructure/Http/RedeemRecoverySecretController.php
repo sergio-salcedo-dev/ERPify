@@ -99,6 +99,7 @@ final readonly class RedeemRecoverySecretController
             $this->redeemRecoverySecret->redeem(
                 $request->secret,
                 $this->reauthenticateDevice->reauthenticate(...),
+                $request->code,
             );
         } catch (TransientTransactionFailure $transientTransactionFailure) {
             // The 503 invites a retry, and this device is signed in over the session another device just revoked.

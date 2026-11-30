@@ -7,12 +7,11 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use DateInterval;
 use Erpify\Iam\Identity\Application\EnrolTotpFactor;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
-use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
@@ -159,6 +158,11 @@ final class EnrolTotpFactorTest extends TestCase
         }
     }
 
+    /**
+     * The password alone does not re-prove an identity whose factor is enabled: its code is part of the proof, so
+     * the request is refused before the enrolment looks at the factor, and nothing is replaced. With the code, the
+     * 409 below the proof answers instead.
+     */
     #[Test]
     public function anEnabledFactorIsNeverReplaced(): void
     {
@@ -166,7 +170,7 @@ final class EnrolTotpFactorTest extends TestCase
         $sealedBefore = $enabled->sealedSecret();
         $factors = new InMemoryTotpFactorRepository($enabled);
 
-        $this->expectException(SecondFactorAlreadyEnabled::class);
+        $this->expectException(InvalidSecondFactorCode::class);
 
         try {
             $this->useCase(new InMemoryUserRepository(UserMother::create()), $factors)
@@ -212,6 +216,26 @@ final class EnrolTotpFactorTest extends TestCase
         $this->assertFalse($pending->pendingEnrolmentClosedAt($now), 'the restart zeroed the count');
     }
 
+    /**
+     * The invariant the invitation's acceptance leans on when it states "not required": an `INVITED` identity cannot
+     * hold a factor, because the only writer of a factor row walls every identity that is not `ACTIVE`.
+     */
+    #[Test]
+    public function anInvitedIdentityCannotStartAnEnrolment(): void
+    {
+        $factors = new InMemoryTotpFactorRepository();
+
+        $this->expectException(AccountDeactivated::class);
+
+        try {
+            $this->useCase(new InMemoryUserRepository(UserMother::invited()), $factors)
+                ->enrol(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword())
+            ;
+        } finally {
+            $this->assertSame([], $factors->saved, 'an invited identity was given a factor row');
+        }
+    }
+
     #[Test]
     public function anIdentityThatResolvedToNoRowIsRefused(): void
     {
@@ -240,8 +264,14 @@ final class EnrolTotpFactorTest extends TestCase
 
         $this->useCase($users, $factors)->enrol(UserMother::DEFAULT_ID, $this->acceptsTheCurrentPassword());
 
+        // Twice, in the same order: once in the code step's own unit, once in the enrolment's.
         $this->assertSame(
-            [LockOrderJournal::IDENTITY_USER, LockOrderJournal::TOTP_FACTOR],
+            [
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+            ],
             $journal->crossTableOrder(),
         );
     }
@@ -296,7 +326,7 @@ final class EnrolTotpFactorTest extends TestCase
         return new EnrolTotpFactor(
             $users,
             $factors,
-            new ProveCurrentPassword(),
+            SecondStepDoubles::proveCurrentPassword($factors, users: $users),
             new Rfc6238TotpAlgorithm(),
             $vault ?? $this->vault(),
             $audit,

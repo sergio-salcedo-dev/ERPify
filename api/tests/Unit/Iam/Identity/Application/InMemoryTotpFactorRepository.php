@@ -59,4 +59,10 @@ final class InMemoryTotpFactorRepository implements TotpFactorRepository
         // Case-insensitive like the Postgres `uuid` column the real adapter matches on.
         return $this->byUser[\strtolower($userId)] ?? null;
     }
+
+    #[Override]
+    public function hasEnabledFactor(string $userId): bool
+    {
+        return true === ($this->byUser[\strtolower($userId)] ?? null)?->isEnabled();
+    }
 }

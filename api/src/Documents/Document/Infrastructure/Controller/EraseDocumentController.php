@@ -90,6 +90,7 @@ final readonly class EraseDocumentController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         $this->eraseDocument->erase($id, $request->reason, $actor->actorId);

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Email;
+use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use LogicException;
 use SensitiveParameter;
@@ -38,9 +40,16 @@ use Symfony\Bundle\SecurityBundle\Security;
  * this method's own re-read plus the redemption's compensating session revoke, which undoes the login when
  * the locked pass refuses the consumption.
  *
- * This is deliberately blind to the flow that calls it. Four of them reach it, and the moment it learns
- * which is which, it stops being one policy in one place and becomes the four-way divergence it exists to
- * prevent.
+ * This is deliberately blind to the flow that calls it. Five of them reach it, and the moment it learns
+ * which is which, it stops being one policy in one place and becomes the divergence it exists to prevent.
+ *
+ * **Every caller states what the second step concluded** ({@see SecondStep}), and the statement travels into the
+ * login as a passport attribute, where {@see SecondStepLoginGate} admits a programmatic login only behind one that
+ * names the identity being signed in. Here it is checked twice before any login is attempted, failing closed: a
+ * statement about another identity is refused, and so is a "not required" statement for an identity whose factor
+ * is enabled — the backstop against a caller that forgot to ask, or a factor enabled since it asked. The refusal is
+ * a raw logic error, contained at `critical` by {@see ReauthenticateDeviceBestEffort} for the callers that reach
+ * this after their commit, because no truthful answer can be given for a request that already succeeded.
  */
 final readonly class ReauthenticateDevice
 {
@@ -48,11 +57,15 @@ final readonly class ReauthenticateDevice
 
     public function __construct(
         private UserRepository $users,
+        private TotpFactorRepository $factors,
         private Security $security,
     ) {
     }
 
-    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier): void
+    /**
+     * @throws LogicException when the identity is gone, or the second step's statement does not cover it
+     */
+    public function reauthenticate(#[SensitiveParameter] string $emailIdentifier, SecondStep $secondStep): void
     {
         $user = $this->users->findByEmail(Email::from($emailIdentifier))
             // Reached only if the row vanished between a committed credential change and this line, which is
@@ -62,10 +75,24 @@ final readonly class ReauthenticateDevice
 
         $user->ensureActive();
 
+        $userId = $user->getId() ?? throw new LogicException('A persisted identity must have an id.');
+
+        if (!$secondStep->concerns($userId)) {
+            throw new LogicException('The second step was proven for another identity than the one signing in.');
+        }
+
+        if (!$secondStep->codeAccepted && $this->factors->hasEnabledFactor($userId)) {
+            throw new LogicException('An identity with an enabled second factor cannot sign in without its code.');
+        }
+
         // The security adapter is built from the aggregate already in hand rather than re-resolved through
         // the user provider: that provider's whole body is this same lookup followed by this same wrapping,
         // so routing through it would run the identity query twice per re-login and give the firewall a
         // second, unlocked read of a row this method has already decided about.
-        $this->security->login(new SecurityUser($user), firewallName: self::FIREWALL);
+        $this->security->login(
+            new SecurityUser($user),
+            firewallName: self::FIREWALL,
+            attributes: [SecondStepLoginGate::PROOF_ATTRIBUTE => $secondStep],
+        );
     }
 }

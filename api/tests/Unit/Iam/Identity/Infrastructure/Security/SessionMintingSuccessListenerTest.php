@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
+use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
 use Erpify\Iam\Session\Application\StartSession;
@@ -22,6 +25,8 @@ use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
@@ -35,6 +40,8 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
+use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 use Throwable;
 
@@ -47,6 +54,8 @@ use Throwable;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per failure the minting translates and per state of the
+ *                                                second step it re-checks
  */
 #[CoversClass(SessionMintingSuccessListener::class)]
 final class SessionMintingSuccessListenerTest extends TestCase
@@ -62,11 +71,14 @@ final class SessionMintingSuccessListenerTest extends TestCase
 
     private Session $nativeSession;
 
+    private InMemoryTotpFactorRepository $factors;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->sessions = new InMemorySessionRepository();
         $this->subjectLock = new RecordingSessionSubjectLock();
+        $this->factors = new InMemoryTotpFactorRepository();
         $this->nativeSession = new Session(new MockArraySessionStorage());
         $this->nativeSession->set(self::TOKEN_KEY, 'serialized-authenticated-token');
     }
@@ -177,6 +189,59 @@ final class SessionMintingSuccessListenerTest extends TestCase
         yield 'a broken membership invariant' => [MembershipCardinalityViolated::severalForOneUser()];
     }
 
+    /**
+     * A factor enabled after the gate decided "not required" is caught at mint time: no session, the uniform refusal.
+     */
+    public function testAFactorEnabledSinceTheGateDecidedRefusesTheMint(): void
+    {
+        $this->factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        $this->expectException(SecondStepRefused::class);
+
+        try {
+            $this->listener($this->memberOfAnOrganization())(
+                $this->loginSuccess(SecondStep::notRequired(UserMother::DEFAULT_ID)),
+            );
+        } finally {
+            $this->assertFailedClosed();
+        }
+    }
+
+    public function testALoginWithoutAnyStatementIsRefusedWhenAFactorIsEnabled(): void
+    {
+        $this->factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        $this->expectException(SecondStepRefused::class);
+
+        try {
+            $this->listener($this->memberOfAnOrganization())($this->loginSuccess());
+        } finally {
+            $this->assertFailedClosed();
+        }
+    }
+
+    public function testAnAcceptedCodeMintsDespiteTheEnabledFactor(): void
+    {
+        $this->factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        $this->listener($this->memberOfAnOrganization())(
+            $this->loginSuccess(SecondStep::accepted(UserMother::DEFAULT_ID)),
+        );
+
+        $this->assertCount(1, $this->sessions->saved);
+    }
+
+    public function testAStatementAboutAnotherIdentityDoesNotCount(): void
+    {
+        $this->factors = new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor());
+
+        $this->expectException(SecondStepRefused::class);
+
+        $this->listener($this->memberOfAnOrganization())(
+            $this->loginSuccess(SecondStep::accepted('0190f500-0000-7000-8000-0000000000ff')),
+        );
+    }
+
     private function failingLogin(MembershipRepository $memberships, ?SessionRepository $store = null): Throwable
     {
         try {
@@ -221,17 +286,25 @@ final class SessionMintingSuccessListenerTest extends TestCase
                 $this->subjectLock,
             ),
             new FindUserOrganizationId($memberships),
+            $this->factors,
         );
     }
 
-    private function loginSuccess(): LoginSuccessEvent
+    private function loginSuccess(?SecondStep $statement = null): LoginSuccessEvent
     {
         $request = new Request();
         $request->setSession($this->nativeSession);
 
+        $passport = new SelfValidatingPassport(new UserBadge(UserMother::DEFAULT_EMAIL));
+
+        if ($statement instanceof SecondStep) {
+            $passport->setAttribute(SecondStepLoginGate::PROOF_ATTRIBUTE, $statement);
+        }
+
         $event = $this->createStub(LoginSuccessEvent::class);
         $event->method('getUser')->willReturn(new SecurityUser(UserMother::create()));
         $event->method('getRequest')->willReturn($request);
+        $event->method('getPassport')->willReturn($passport);
 
         return $event;
     }

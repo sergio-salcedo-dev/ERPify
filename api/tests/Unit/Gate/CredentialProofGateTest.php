@@ -152,6 +152,16 @@ final class CredentialProofGateTest extends TestCase
         $this->assertSame([], $violations);
     }
 
+    public function testTheProofTheseRoutesReachAlsoTakesTheSecondStep(): void
+    {
+        $proof = CredentialProofRules::PROOF;
+
+        $this->assertSame([], CredentialProofRules::secondStepViolations(
+            CredentialProofPolicy::sourceOf($proof),
+            CredentialProofPolicy::collaborators($proof),
+        ));
+    }
+
     private function policy(): CredentialProofPolicy
     {
         return CredentialProofPolicy::fromApiRoot(\dirname(__DIR__, 3));

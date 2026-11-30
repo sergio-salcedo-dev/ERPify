@@ -78,6 +78,7 @@ final readonly class UserPatchStatusController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         $user = match ($request->status) {

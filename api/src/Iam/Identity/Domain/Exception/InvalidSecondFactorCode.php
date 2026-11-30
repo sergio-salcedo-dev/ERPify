@@ -8,12 +8,16 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\Forbidden;
 
 /**
- * A code presented from a live session refused: wrong, outside the accepted window, malformed or already
- * accepted once. One answer for all four, so the response never says which.
+ * A code presented from a live session refused: wrong, outside the accepted window, malformed, already accepted
+ * once, presented to a locked second step, or missing where an enabled factor requires one. One answer for all of
+ * them, so the response never says which.
  *
  * 403 rather than 401 for the reason {@see InvalidCurrentPassword} gives: the PWA's HTTP client diverts any 401
  * outside the login handshake to `/login?reason=session-expired`, so a 401 would sign out someone who merely
- * mistyped. Nothing mutates on this answer.
+ * mistyped.
+ *
+ * When a code was evaluated, the refusal was counted on the factor row in a unit of work of its own that committed
+ * before this is raised; nothing the route guards is written on this answer.
  */
 final class InvalidSecondFactorCode extends DomainException implements Forbidden
 {

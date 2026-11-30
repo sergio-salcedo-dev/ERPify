@@ -2,7 +2,7 @@
 title: 'mfa-1: Second-factor port, sealed aggregate and enrolment'
 type: 'feature'
 created: '2026-11-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: '0d3cbeb'
 route: 'dispatch'
 review_loop_iteration: 0

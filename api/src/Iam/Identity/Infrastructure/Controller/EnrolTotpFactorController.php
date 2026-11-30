@@ -65,6 +65,7 @@ final readonly class EnrolTotpFactorController
                 $request->currentPassword,
                 $stored->toString(),
             ),
+            $request->code,
         );
 
         $response = $this->resourceResponder->respond(

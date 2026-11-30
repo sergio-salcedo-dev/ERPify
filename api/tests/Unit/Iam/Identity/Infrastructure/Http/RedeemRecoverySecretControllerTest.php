@@ -23,8 +23,10 @@ use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
@@ -235,6 +237,7 @@ final class RedeemRecoverySecretControllerTest extends TestCase
             new RecordingEventBus(),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
 
         $perEmail = new RateLimiterFactory(
@@ -250,7 +253,11 @@ final class RedeemRecoverySecretControllerTest extends TestCase
             $useCase,
             // Empty repository: the seam raises if anything reaches it, so a refusal that had already signed
             // somebody in cannot pass for a refusal that never got that far.
-            new ReauthenticateDevice(new InMemoryUserRepository(), new Security(new Container())),
+            new ReauthenticateDevice(
+                new InMemoryUserRepository(),
+                new InMemoryTotpFactorRepository(),
+                new Security(new Container()),
+            ),
             new PasswordRecoveryThrottle($perEmail, $perSelector),
             new TokenStorage(),
         );

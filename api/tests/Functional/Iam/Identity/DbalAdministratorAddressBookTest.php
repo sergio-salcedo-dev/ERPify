@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Iam\Identity;
+
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalAdministratorAddressBook;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * Drives the read of who else must hear about an administrator's locked second step, against real Postgres: every
+ * other `ACTIVE` identity holding `ADMIN`, and nobody else — **a password lockout included**. An administrator whose
+ * password is locked can still read mail, and dropping them from the alert would let an attacker silence every
+ * other administrator by locking their passwords first, so the read must never filter `locked_until`.
+ *
+ * Addresses are generated per run and asserted by containment, so other rows can neither make this pass nor fail it.
+ * Each test runs inside a rolled-back transaction and leaves nothing behind.
+ *
+ * @internal
+ */
+#[CoversClass(DbalAdministratorAddressBook::class)]
+final class DbalAdministratorAddressBookTest extends KernelTestCase
+{
+    private EntityManagerInterface $entityManager;
+
+    private Connection $connection;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        self::bootKernel();
+
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $this->entityManager = $entityManager;
+        $this->connection = $entityManager->getConnection();
+    }
+
+    public function testEveryOtherActiveAdministratorIsAlertedAndNobodyElse(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $subject = $this->seed(Role::ADMIN);
+            $other = $this->seed(Role::ADMIN);
+            $passwordLocked = $this->seed(Role::ADMIN, function (User $user): void {
+                $now = $this->now();
+
+                for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+                    $user->recordFailedAttempt($now);
+                }
+
+                $this->assertTrue($user->isLockedAt($now), 'the aggregate really locked before it was written');
+            });
+            $suspended = $this->seed(Role::ADMIN, static function (User $user): void {
+                $user->suspend();
+            });
+            $viewer = $this->seed(Role::VIEWER);
+
+            $addresses = (new DbalAdministratorAddressBook($this->connection))
+                ->activeAdministratorsOtherThan($subject[0])
+            ;
+
+            $this->assertContains($other[1], $addresses);
+            $this->assertContains($passwordLocked[1], $addresses, 'a password lockout never silences the alert');
+            $this->assertNotContains($subject[1], $addresses, 'the locked identity is told as the owner, not here');
+            $this->assertNotContains($suspended[1], $addresses);
+            $this->assertNotContains($viewer[1], $addresses);
+        });
+    }
+
+    /**
+     * @param (callable(User): void)|null $shape
+     *
+     * @return array{string, string} the identity's id and address
+     */
+    private function seed(Role $role, ?callable $shape = null): array
+    {
+        $id = Uuid::generate();
+        $email = \sprintf('admin-book-%s@erpify.test', \str_replace('-', '', $id));
+        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), $role);
+
+        if (null !== $shape) {
+            $shape($user);
+        }
+
+        $user->pullDomainEvents();
+        $this->entityManager->persist($user);
+        $this->entityManager->flush();
+
+        return [$id, $email];
+    }
+
+    private function now(): DateTimeImmutable
+    {
+        $clock = self::getContainer()->get(Clock::class);
+        $this->assertInstanceOf(Clock::class, $clock);
+
+        return $clock->now();
+    }
+
+    /**
+     * @param callable(): void $testBody
+     */
+    private function inRolledBackTransaction(callable $testBody): void
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            $testBody();
+        } finally {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+
+            $this->entityManager->clear();
+        }
+    }
+}

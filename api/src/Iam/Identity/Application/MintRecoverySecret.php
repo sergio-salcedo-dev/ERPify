@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\RecoverySecretAlreadyExists;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -18,6 +19,7 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use SensitiveParameter;
 
 /**
  * Issues the identity's recovery secret from its own live session, against a re-proof of the password it
@@ -30,14 +32,17 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
  * this layer holds, logs or can leak into an exception context, and the policy that answers an unreadable
  * stored credential as a wrong one is stated in one place instead of two.
  *
- * The ordering inside the transaction is the contract:
- *   1. Load the identity under a pessimistic lock. It is the FIRST of the two locks this flow takes, and that
- *      order — user, then secret — is shared with redemption, which is what makes the absence of an ABBA
- *      deadlock between the two demonstrable rather than hoped for.
- *   2. Wall a non-`ACTIVE` identity, in the vocabulary the rest of the product uses for it.
- *   3. Refuse a wrong current password BEFORE the existence of a secret is consulted. The order is the
- *      security property, not a preference: answering 409 to someone who has not re-proved the credential
- *      would turn a stolen session into an oracle over whether a recovery secret exists to go looking for.
+ * The ordering is the contract:
+ *   1. Wall a non-`ACTIVE` identity, in the vocabulary the rest of the product uses for it.
+ *   2. Refuse a wrong current password, and a missing or refused code, BEFORE the existence of a secret is
+ *      consulted and before the mint's own unit opens: the code step commits a unit of its own first
+ *      ({@see ProveCurrentPassword}). The order is the security property, not a preference: answering 409 to
+ *      someone who has not re-proved the credential would turn a stolen session into an oracle over whether a
+ *      recovery secret exists to go looking for.
+ *   3. Then lock the identity's row and wall it again, since its status may have moved since the proof. It is
+ *      the FIRST of the two locks the mint's unit takes, and that order — user, then secret — is shared with
+ *      redemption, which is what makes the absence of an ABBA deadlock between the two demonstrable rather than
+ *      hoped for.
  *   4. Only then read the existing row under `SELECT … FOR UPDATE` and refuse a second mint.
  *
  * The aggregate mints its own secret, so the entropy, the TTL and the plaintext assembly are all its
@@ -74,23 +79,35 @@ final readonly class MintRecoverySecret
     /**
      * @param Closure(HashedPassword): bool $verifyCurrent whether the submitted current password is the
      *                                                     stored credential
+     * @param string|null                   $code          the code from the identity's second factor, required
+     *                                                     when it holds an enabled one
      *
      * @throws AccountSuspended            when the identity is SUSPENDED (403)
      * @throws AccountDeactivated          when the identity is DEACTIVATED or still INVITED (403)
      * @throws InvalidCurrentPassword      when the submitted current password does not match the stored one (403)
+     * @throws InvalidSecondFactorCode     when the identity holds an enabled factor and the code is missing or
+     *                                     refused (403)
      * @throws RecoverySecretAlreadyExists when the identity already holds one (409)
      * @throws UserNotFound                when the id resolves to no identity (404)
      */
-    public function mint(string $userId, Closure $verifyCurrent): GeneratedRecoverySecret
-    {
+    public function mint(
+        string $userId,
+        Closure $verifyCurrent,
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): GeneratedRecoverySecret {
         $now = $this->clock->now();
 
+        // Proven before the mint's own unit: the password outside any lock, the code in a unit of its own.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
+        $user->ensureActive();
+
+        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+
         $generated = $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $now): GeneratedRecoverySecret {
+            function () use ($userId, $now): GeneratedRecoverySecret {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
-
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent);
 
                 if ($this->secrets->findByUserIdForUpdate($userId) instanceof RecoverySecret) {
                     throw new RecoverySecretAlreadyExists();

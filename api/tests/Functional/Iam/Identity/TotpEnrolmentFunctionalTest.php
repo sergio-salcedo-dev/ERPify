@@ -94,13 +94,15 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
         $this->assertInstanceOf(RawMessage::class, $mail);
         $this->assertStringNotContainsString($secret, $mail->toString(), 'the notice carries nothing exercisable');
 
-        // Once enabled, no route shows the secret again: a second enrolment is refused rather than re-issued.
+        // Once enabled, no route shows the secret again, and the password alone does not re-prove this identity: an
+        // enabled factor makes its code part of every re-proof, so a second enrolment is refused before anything is
+        // re-issued.
         $this->authenticateAs($client, self::EMAIL, [Role::VIEWER->value]);
         $this->post($client, self::ENROL_ENDPOINT, ['currentPassword' => self::CURRENT_PASSWORD]);
 
-        $this->assertStatus($client, Response::HTTP_CONFLICT);
+        $this->assertStatus($client, Response::HTTP_FORBIDDEN);
         $this->assertStringContainsString(
-            'second-factor-already-enabled',
+            'invalid-second-factor-code',
             (string) $client->getResponse()->getContent(),
         );
         $this->assertStringNotContainsString($secret, (string) $client->getResponse()->getContent());

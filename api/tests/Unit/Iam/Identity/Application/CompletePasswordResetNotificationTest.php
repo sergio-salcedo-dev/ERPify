@@ -96,7 +96,7 @@ final class CompletePasswordResetNotificationTest extends TestCase
         [$tokens, $secret] = $this->mintToken();
         $newHash = HashedPassword::fromHash('new-argon2id-hash');
 
-        $email = $this->useCase(
+        $grant = $this->useCase(
             new InMemoryUserRepository($user),
             $tokens,
             $sessions,
@@ -104,7 +104,8 @@ final class CompletePasswordResetNotificationTest extends TestCase
             new InlineTransactionManager(),
         )->complete(self::TOKEN_ID . '.' . $secret, static fn (): HashedPassword => $newHash);
 
-        $this->assertSame(UserMother::DEFAULT_EMAIL, $email);
+        $this->assertSame(UserMother::DEFAULT_EMAIL, $grant->email);
+        $this->assertFalse($grant->secondStep->codeAccepted, 'an identity without a factor is not asked for one');
         $this->assertTrue($user->passwordHash()?->equals($newHash));
         $this->assertCount(1, $tokens->consumed);
         $this->assertSame([UserMother::DEFAULT_ID], $sessions->revokeAllCalls);
@@ -170,6 +171,7 @@ final class CompletePasswordResetNotificationTest extends TestCase
             new RecordingEventBus(),
             $transactions,
             $clock,
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
     }
 

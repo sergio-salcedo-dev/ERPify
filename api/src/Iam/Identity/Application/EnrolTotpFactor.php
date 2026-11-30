@@ -9,6 +9,7 @@ use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -21,22 +22,24 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use SensitiveParameter;
 
 /**
  * Starts the signed-in identity's TOTP enrolment against a re-proof of the password it currently holds, and hands
  * back the shared secret for the one response that will ever carry it. The factor stays PENDING — it gates no
  * login — until {@see ConfirmTotpFactor} accepts a code computed from that secret.
  *
- * The ordering inside the transaction is the contract, the one {@see MintRecoverySecret} follows:
- *   1. Lock the identity row first, then read the factor under `FOR UPDATE`: user, then factor is the order every
- *      path that takes both agrees on ({@see TotpFactorRepository}). Sealing a new factor's secret then INSERTs its
- *      keystore row (a scope no other transaction can know yet); restarting a pending one reads its live key and
- *      locks nothing in the keystore.
- *   2. Wall a non-`ACTIVE` identity.
- *   3. Refuse a wrong current password BEFORE the factor is consulted or locked, the order minting follows: a
- *      refused re-proof takes no lock on the factor and writes nothing, and every answer about the factor goes to
- *      a caller who has proved the password. (The factor's existence is not a secret from the account's own
- *      session: the confirmation route answers it.)
+ * The ordering is the contract, the one {@see MintRecoverySecret} follows:
+ *   1. Wall a non-`ACTIVE` identity.
+ *   2. Refuse a wrong current password, and a missing or refused code when a factor is already enabled, BEFORE the
+ *      enrolment's own unit opens: the code step commits a unit of its own first ({@see ProveCurrentPassword}). A
+ *      refused re-proof takes no lock on the factor beyond that step's and writes nothing else, and every answer
+ *      about the factor goes to a caller who has proved the password. (The factor's existence is not a secret from
+ *      the account's own session: the confirmation route answers it.)
+ *   3. Then lock the identity row and wall it again, since its status may have moved since the proof: user, then
+ *      factor is the order every path that takes both agrees on ({@see TotpFactorRepository}). Sealing a new
+ *      factor's secret INSERTs its keystore row (a scope no other transaction can know yet); restarting a pending
+ *      one reads its live key and locks nothing in the keystore.
  *   4. Only then read the factor under `FOR UPDATE`: an enabled one is refused (replacing it would remove the
  *      owner's authenticator without the code the owner holds); a pending one is restarted under its own scope,
  *      which also restarts the time it stays confirmable; none is created with a fresh random scope.
@@ -68,23 +71,36 @@ final readonly class EnrolTotpFactor
     /**
      * @param Closure(HashedPassword): bool $verifyCurrent whether the submitted current password is the
      *                                                     stored credential
+     * @param string|null                   $code          the code from the identity's second factor, required
+     *                                                     when it already holds an enabled one
      *
      * @throws AccountSuspended           when the identity is SUSPENDED (403)
      * @throws AccountDeactivated         when the identity is DEACTIVATED or still INVITED (403)
      * @throws InvalidCurrentPassword     when the submitted current password does not match the stored one (403)
-     * @throws SecondFactorAlreadyEnabled when the identity's factor is already enabled (409)
+     * @throws InvalidSecondFactorCode    when the identity's factor is enabled and the code is missing or refused
+     *                                    (403)
+     * @throws SecondFactorAlreadyEnabled when the identity's factor is already enabled and the code was accepted
+     *                                    (409)
      * @throws UserNotFound               when the id resolves to no identity (404)
      */
-    public function enrol(string $userId, Closure $verifyCurrent): TotpEnrolment
-    {
+    public function enrol(
+        string $userId,
+        Closure $verifyCurrent,
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): TotpEnrolment {
         $now = $this->clock->now();
 
+        // Proven before the enrolment's own unit: the password outside any lock, the code in a unit of its own.
+        $user = $this->users->findById($userId) ?? throw UserNotFound::withId($userId);
+        $user->ensureActive();
+
+        $this->proveCurrentPassword->ensure($user, $verifyCurrent, $code);
+
         return $this->transactionManager->transactional(
-            function () use ($userId, $verifyCurrent, $now): TotpEnrolment {
+            function () use ($userId, $now): TotpEnrolment {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
-
-                $this->proveCurrentPassword->ensure($user, $verifyCurrent);
 
                 $factor = $this->factors->findByUserIdForUpdate($userId);
 

@@ -10,6 +10,8 @@ use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidRecoverySecret;
+use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
+use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\Repository\RecoverySecretRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -121,23 +123,35 @@ final readonly class RedeemRecoverySecret
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private ProveSecondStepAtSignIn $proveSecondStep,
     ) {
     }
 
     /**
-     * @param Closure(string): void $establishSession receives the identity's canonical email and signs the
-     *                                                device in; anything it raises leaves the secret untouched
+     * @param Closure(string, SecondStep): void $establishSession receives the identity's canonical email and the
+     *                                                            second step's conclusion and signs the device
+     *                                                            in; anything it raises leaves the secret untouched
+     * @param string|null                       $code             the code from the identity's second factor,
+     *                                                            required when it holds an enabled one
      *
      * @throws InvalidRecoverySecret       when the presentation is malformed, unknown, lapsed, wrong or already
      *                                     consumed (uniform)
      * @throws AccountSuspended            when the identity is SUSPENDED (403); the row is not consumed
      * @throws AccountDeactivated          when the identity is DEACTIVATED, INVITED or REVOKED (403); likewise
+     * @throws SecondFactorRequired        when the identity holds an enabled factor and no code came (401);
+     *                                     nothing is established and the secret stays live
+     * @throws SecondStepRefused           when the code is refused (uniform 401); likewise, and it is counted
      * @throws TransientTransactionFailure when the session this call established was revoked before the
      *                                     secret could be consumed (503); every other session is evicted, the
      *                                     secret stays live, and the same presentation can be retried
      */
-    public function redeem(#[SensitiveParameter] string $presented, Closure $establishSession): void
-    {
+    public function redeem(
+        #[SensitiveParameter]
+        string $presented,
+        Closure $establishSession,
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): void {
         $now = $this->clock->now();
         [$selector, $secret] = $this->split($presented);
 
@@ -152,7 +166,12 @@ final readonly class RedeemRecoverySecret
         $user = $this->users->findById($userId) ?? throw new InvalidRecoverySecret();
         $user->ensureActive();
 
-        $establishSession($user->email());
+        // After the secret and the status wall, before anything is established: the recovery secret reaches the
+        // second step and never past it. A code accepted here on a redemption the locked pass later refuses stays
+        // spent, like any accepted code; the secret itself stays live in that case.
+        $secondStep = $this->proveSecondStep->prove($userId, $code);
+
+        $establishSession($user->email(), $secondStep);
 
         try {
             $consumed = $this->consume($userId, $selector, $secret, $now);

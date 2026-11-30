@@ -96,6 +96,7 @@ final readonly class CreateInvitationController
                     $request->currentPassword,
                     $stored->toString(),
                 ),
+                $request->code,
             );
         }
 

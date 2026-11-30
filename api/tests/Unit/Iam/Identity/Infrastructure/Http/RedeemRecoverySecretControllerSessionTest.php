@@ -24,8 +24,10 @@ use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
+use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
@@ -217,6 +219,7 @@ final class RedeemRecoverySecretControllerSessionTest extends TestCase
             new RecordingEventBus(),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
 
         $unbounded = static fn (string $id): RateLimiterFactory => new RateLimiterFactory(
@@ -228,6 +231,7 @@ final class RedeemRecoverySecretControllerSessionTest extends TestCase
             $useCase,
             new ReauthenticateDevice(
                 new InMemoryUserRepository(UserMother::create()),
+                new InMemoryTotpFactorRepository(),
                 $this->mintingSecurity(),
             ),
             new PasswordRecoveryThrottle($unbounded('per_email'), $unbounded('per_selector')),

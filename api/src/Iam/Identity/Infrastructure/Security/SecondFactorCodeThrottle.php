@@ -4,35 +4,40 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Application\SecondFactorCodeBudget;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
+use Override;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
- * The per-identity budget on presenting a SECOND-FACTOR CODE, consumed at the controller edge before the use case
- * runs. Its own bucket rather than {@see CurrentPasswordProofThrottle}'s, because it answers a different question:
- * how many guesses at a six-digit code an identity gets, not how many at its password. A wrong code feeds no
- * persisted lockout, so this limiter is the only ceiling on guessing one.
+ * The per-identity budget on presenting a SECOND-FACTOR CODE at the second step, consumed through
+ * {@see SecondFactorCodeBudget} only once the step knows a code will be evaluated — after the credential it follows
+ * has verified. The enrolment confirmation spends {@see SecondFactorConfirmThrottle} instead, so a session that can
+ * reach that route cannot drain this bucket and refuse the owner's own next sign-in. Its own bucket rather than
+ * {@see CurrentPasswordProofThrottle}'s, because it answers a different question: how many guesses at a six-digit
+ * code an identity gets, not how many at its password. A wrong code feeds no persisted lockout.
  *
- * Every route that verifies a code spends this one bucket, so a stolen session cannot multiply its guesses by
- * spreading them across routes. On a route reachable only through a session it REFUSES OUT LOUD, like the
- * password-proof budget, because the caller already holds the identity it is keyed on; a pre-session surface owes
- * the caller the uniform refusal of the handshake instead and must not surface this 429.
+ * Every route that verifies a code at the second step spends this one bucket, so a holder of the password cannot
+ * multiply its guesses by spreading them across routes. It REFUSES OUT LOUD (429) everywhere, the pre-session flows
+ * included: a code is evaluated there only once the credential it follows has been verified, so the 429 is visible
+ * only to a holder of that credential, who already holds the identity it is keyed on.
  *
  * It is an ATTENUATOR, never the wall: `lock_factory: null` lets a burst of concurrent requests overrun it, and the
- * filesystem cache pool it lives in is reset on every deploy (`rate_limiter.yaml`). The wall for the enrolment's
- * confirmation is the per-enrolment cap counted on the factor row ({@see
- * \Erpify\Iam\Identity\Domain\Entity\TotpFactor::MAX_FAILED_CONFIRMATIONS}); every other route that verifies a
- * code needs a persisted counter of its own on the factor row before it may rely on this bucket.
+ * filesystem cache pool it lives in is reset on every deploy (`rate_limiter.yaml`). The wall is the
+ * consecutive-refusal lock counted on the factor row
+ * ({@see \Erpify\Iam\Identity\Domain\Entity\TotpFactor::MAX_FAILED_CODES}).
  *
  * The refusal reuses {@see RateLimitExceeded} (429 `rate-limited`), so no marker joins the error contract, and it
  * stamps its {@see RateLimitSnapshot} on the request so the 429 carries the headers of the budget that said no.
  * The identity id stays inside the exception as its `limiterKey`, never in the body or the per-error log line.
  */
-final readonly class SecondFactorCodeThrottle
+#[AsAlias(SecondFactorCodeBudget::class)]
+final readonly class SecondFactorCodeThrottle implements SecondFactorCodeBudget
 {
     public function __construct(
         #[Autowire(service: 'limiter.second_factor_code_per_identity')]
@@ -44,7 +49,8 @@ final readonly class SecondFactorCodeThrottle
     /**
      * @throws RateLimitExceeded when this identity has spent its budget for the current window
      */
-    public function ensureWithinBudget(string $identityId): void
+    #[Override]
+    public function spend(string $identityId): void
     {
         $snapshot = RateLimitSnapshot::of($this->perIdentityLimiter->create($identityId)->consume(), $identityId);
 

@@ -210,6 +210,7 @@ trait RedeemsRecoverySecrets
             $eventBus,
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
     }
 

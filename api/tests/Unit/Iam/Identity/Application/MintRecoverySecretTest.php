@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\MintRecoverySecret;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\RecordRecoverySecretAuditBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\RecoverySecret;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -256,7 +255,7 @@ final class MintRecoverySecretTest extends TestCase
         return new MintRecoverySecret(
             $users,
             $secrets,
-            new ProveCurrentPassword(),
+            SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
                 $audit ?? new RecordingAuditLogger(),

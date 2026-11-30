@@ -10,6 +10,8 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
+use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
+use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -52,6 +54,12 @@ use SensitiveParameter;
  * It returns the identity's email so the HTTP adapter can establish the session (programmatic login on the
  * just-set credential, reusing the native id regeneration): a successful reset signs the user in, and every
  * prior session was already revoked above — reset everywhere, then sign in here.
+ *
+ * **A reset link never bypasses an enabled second factor** (owner's decision): the identity's code travels in the
+ * same request and is proven right after the link, before anything is spent.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
+ *                                                   the rest are the ports of one reset
  */
 final readonly class CompletePasswordReset
 {
@@ -63,29 +71,46 @@ final readonly class CompletePasswordReset
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private ProveSecondStepAtSignIn $proveSecondStep,
     ) {
     }
 
     /**
      * @param Closure(): HashedPassword $hashNewPassword defers the KDF of the submitted password; invoked only
-     *                                                   after the token resolves live and the identity passes
-     *                                                   the status wall, so dead links stay KDF-free
+     *                                                   after the token resolves live, the identity passes the
+     *                                                   status wall and the second step is proven, so dead links
+     *                                                   and refused codes stay KDF-free
+     * @param string|null               $code            the code from the identity's second factor, required when
+     *                                                   it holds an enabled one
      *
-     * @throws InvalidResetToken  when the token is malformed, unknown, expired or already consumed (uniform)
-     * @throws AccountSuspended   when the identity is suspended between request and complete (403)
-     * @throws AccountDeactivated when the identity is deactivated between request and complete (403)
+     * @throws InvalidResetToken    when the token is malformed, unknown, expired or already consumed (uniform)
+     * @throws AccountSuspended     when the identity is suspended between request and complete (403)
+     * @throws AccountDeactivated   when the identity is deactivated between request and complete (403)
+     * @throws SecondFactorRequired when the identity holds an enabled factor and no code came (401); the link is
+     *                              not consumed and the password is not changed
+     * @throws SecondStepRefused    when the code is refused (uniform 401); likewise, and the refusal is counted
      *
-     * @return string the identity's canonical email, so the HTTP adapter can establish the post-reset session
-     *                (programmatic login) without handling the identity aggregate across the boundary
+     * @return SignInGrant the identity's canonical email and the second step's conclusion, so the HTTP adapter can
+     *                     establish the post-reset session (programmatic login) without handling the aggregate
      */
-    public function complete(#[SensitiveParameter] string $token, Closure $hashNewPassword): string
-    {
+    public function complete(
+        #[SensitiveParameter]
+        string $token,
+        Closure $hashNewPassword,
+        #[SensitiveParameter]
+        ?string $code = null,
+    ): SignInGrant {
         $resetToken = $this->resolve($token);
         $user = $this->users->findById($resetToken->userId()) ?? throw new InvalidResetToken();
 
         // Cheap first sampling of the wall: the common already-walled case is rejected without paying the
         // KDF or opening a transaction. The authoritative sampling is repeated under the row lock below.
         $user->ensureActive();
+
+        // The second step follows the link it was asked behind and precedes everything the link spends: without a
+        // valid code the link stays live, the password unchanged and no session revoked. A code accepted here and a
+        // completion later refused (the link consumed by a rival, a wall raised in between) leaves the code spent.
+        $secondStep = $this->proveSecondStep->prove($resetToken->userId(), $code);
 
         // The KDF runs outside the transaction (no row lock held for tens of ms); the rare token consumed
         // between here and the conditional delete below is caught by the consume() affected-rows guard.
@@ -115,7 +140,7 @@ final readonly class CompletePasswordReset
         $this->revokeSessions->revoke($resetToken->userId());
         $this->notifyPasswordChanged->send($email);
 
-        return $email;
+        return new SignInGrant($email, $secondStep);
     }
 
     /**

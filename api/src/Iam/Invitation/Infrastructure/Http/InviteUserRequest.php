@@ -17,7 +17,8 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * roles: an `INVITED` identity has no password and no status yet (both are set later, when the invitation is
  * accepted), so neither belongs on this payload. The one exception is `currentPassword`: the CALLER's own
  * password, required exactly when `roles` carries `ADMIN` (see {@see CreateInvitationController}) and ignored
- * otherwise, which is why it is conditional here and not on the routes that always need it.
+ * otherwise, which is why it is conditional here and not on the routes that always need it. `code` rides with it:
+ * the caller's second-factor code, owed beside that password when the caller holds an enabled factor.
  *
  * It bounds the set at the wire edge — a JSON array rather than an object, non-empty, no longer than the
  * vocabulary, and every member inside the {@see Role} vocabulary. The list check is what makes the
@@ -66,6 +67,9 @@ final readonly class InviteUserRequest
         #[Assert\Length(max: ExistingCredential::LENGTH_CEILING)]
         #[SensitiveParameter]
         public string $currentPassword = '',
+        #[Assert\Length(max: ExistingCredential::SECOND_FACTOR_CODE_LENGTH_CEILING)]
+        #[SensitiveParameter]
+        public ?string $code = null,
     ) {
     }
 

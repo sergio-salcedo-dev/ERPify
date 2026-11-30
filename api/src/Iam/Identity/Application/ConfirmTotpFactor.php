@@ -43,9 +43,10 @@ use SensitiveParameter;
  * device that asked back in, so it is the only one left signed in. A session an attacker held alongside the owner
  * does not survive the moment the account tightens, and an activation the owner did not make is announced to them.
  *
- * The controller spends the code budget before this runs ({@see
- * \Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle}), an attenuator in front of the cap
- * this counts. A wrong code here feeds no lockout.
+ * The controller spends the confirmation's own budget before this runs ({@see
+ * \Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle}), an attenuator in front of the cap
+ * this counts, and never the second step's. A wrong code here feeds no lockout. It returns the statement that its
+ * confirming code was accepted, which the device's re-login carries ({@see ConfirmedTotpFactor}).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the seven outcomes it declares are its published failure
  *                                                   vocabulary; the rest are the ports of one atomic act
@@ -76,7 +77,7 @@ final readonly class ConfirmTotpFactor
      * @throws SecondFactorIntegrityFailure when the sealed secret cannot be opened (500)
      * @throws UserNotFound                 when the id resolves to no identity (404)
      */
-    public function enableWithCode(string $userId, #[SensitiveParameter] string $code): TotpFactor
+    public function enableWithCode(string $userId, #[SensitiveParameter] string $code): ConfirmedTotpFactor
     {
         $now = $this->clock->now();
 
@@ -128,7 +129,9 @@ final readonly class ConfirmTotpFactor
         $this->revokeSessions->revoke($userId);
         $this->notifySecondFactorEnabled->send($ownerEmail);
 
-        return $factor;
+        // The confirming code was accepted, and became the factor's last accepted step, in the transaction that
+        // enabled the factor: it is the second step of the device's re-login.
+        return new ConfirmedTotpFactor($factor, SecondStep::accepted($userId));
     }
 
     private function auditEnabled(string $userId): void

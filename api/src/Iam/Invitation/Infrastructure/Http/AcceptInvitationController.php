@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Invitation\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
@@ -77,7 +78,10 @@ final readonly class AcceptInvitationController
         // Post-commit: authenticate the now-ACTIVE identity through the real firewall so LoginSuccessEvent
         // fires once — reusing the native id regeneration and the session-minting listener, and re-reading
         // the aggregate so the admission wall is weighed in full rather than the half a programmatic login runs.
-        $this->reauthenticateDevice->reauthenticate($accepted->email);
+        // An INVITED identity cannot hold a factor — a factor is enrolled only behind `ensureActive()`, and nothing
+        // enters INVITED but a fresh invitation — so there is no second step to ask; the re-login's backstop refuses
+        // the statement if that ever stops being true.
+        $this->reauthenticateDevice->reauthenticate($accepted->email, SecondStep::notRequired($accepted->userId));
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

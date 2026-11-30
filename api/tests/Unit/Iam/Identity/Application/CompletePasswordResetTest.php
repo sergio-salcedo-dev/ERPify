@@ -269,6 +269,7 @@ final class CompletePasswordResetTest extends TestCase
             $eventBus,
             $transactions ?? new InlineTransactionManager(),
             $clock,
+            SecondStepDoubles::proveSecondStepAtSignIn(),
         );
     }
 

@@ -36,6 +36,8 @@ final class CredentialProofRules
 
     public const string HASHER = \Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher::class;
 
+    public const string SECOND_STEP = \Erpify\Iam\Identity\Application\VerifySecondStep::class;
+
     private const string SEPARATOR = ' :: ';
 
     private const string ROUTE_KEY_PREFIX = 'route:';
@@ -244,6 +246,36 @@ final class CredentialProofRules
         }
 
         return [...$violations, ...self::orderViolations($route, $spend, $provingCalls)];
+    }
+
+    /**
+     * The second step, over the proof every `credential-affecting` route reaches: its `ensure()` must call
+     * `verify()` on the injected `VerifySecondStep`, so an identity holding an enabled factor proves the code as
+     * well as the password on every one of those routes (owner's decision of 2026-11-29). Read as a token sequence in
+     * that one body, like the controller rules, so a call moved into a helper reds.
+     *
+     * @param array<string, list<string>> $proofCollaborators
+     *
+     * @return list<string>
+     */
+    public static function secondStepViolations(string $proofSource, array $proofCollaborators): array
+    {
+        $body = PhpCallSites::methodBodies($proofSource)['ensure'] ?? null;
+
+        if (null === $body) {
+            return ['ProveCurrentPassword declares no ensure() method.'];
+        }
+
+        $verifier = self::parameterTyped($proofCollaborators, self::SECOND_STEP);
+
+        if (null === self::firstCall(PhpCallSites::calls($body), $verifier, 'verify')) {
+            return [
+                'ProveCurrentPassword::ensure() never calls verify() on an injected VerifySecondStep, so an'
+                . ' identity with an enabled second factor would re-prove its password alone.',
+            ];
+        }
+
+        return [];
     }
 
     /**

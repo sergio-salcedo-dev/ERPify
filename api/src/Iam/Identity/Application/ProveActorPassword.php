@@ -6,8 +6,10 @@ namespace Erpify\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use SensitiveParameter;
 
 /**
  * Makes the ACTING identity re-prove its own current password before it exercises administrative authority
@@ -27,10 +29,16 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
  * the invitation's so the rule has one reading. `api/.credential-proof-policy` holds the membership of the
  * routes that call it.
  *
- * The identity is read WITHOUT a row lock: the proof reads one column and takes no decision that outlives it,
- * so serialising it against the rows the mutation locks would only widen the lock-order surface. An identity
- * that no longer exists is answered as a wrong password, the same as every other state in which the stored
- * credential cannot be matched ({@see ProveCurrentPassword}).
+ * **When the acting identity holds an enabled second factor, its code is part of the proof** (owner's decision of
+ * 2026-11-29), checked after the password by {@see ProveCurrentPassword}, so a stolen session plus a phished
+ * password still cannot exercise authority without the authenticator.
+ *
+ * The password is verified on an unlocked read, so no key derivation runs under the actor's row lock; only the code
+ * step locks, in a unit of work of its own that commits before the controller runs the act it guards, which then
+ * takes its own locks in a transaction of its own, so the two never nest. An identity that no longer exists is
+ * answered as a wrong password, the same as every other state in which the stored credential cannot be matched
+ * ({@see ProveCurrentPassword}), and nothing is verified for it; one erased between the two reads is refused by the
+ * code step's own locked read.
  */
 final readonly class ProveActorPassword
 {
@@ -42,13 +50,16 @@ final readonly class ProveActorPassword
 
     /**
      * @param Closure(HashedPassword): bool $verify whether the submitted current password is the stored one
+     * @param string|null                   $code   the code from the acting identity's second factor, when it holds one
      *
-     * @throws InvalidCurrentPassword when it is not, or when the acting identity has no readable credential
+     * @throws InvalidCurrentPassword  when it is not, or when the acting identity has no readable credential
+     * @throws InvalidSecondFactorCode when the acting identity holds an enabled factor and the code is missing or
+     *                                 refused (403)
      */
-    public function ensure(string $actorId, Closure $verify): void
+    public function ensure(string $actorId, Closure $verify, #[SensitiveParameter] ?string $code = null): void
     {
         $actor = $this->users->findById($actorId) ?? throw new InvalidCurrentPassword();
 
-        $this->proveCurrentPassword->ensure($actor, $verify);
+        $this->proveCurrentPassword->ensure($actor, $verify, $code);
     }
 }

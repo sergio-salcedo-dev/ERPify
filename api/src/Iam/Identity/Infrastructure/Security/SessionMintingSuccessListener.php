@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
+use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
+use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
+use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
@@ -46,6 +49,10 @@ use Throwable;
  *   rather than an oracle anyone can drive; one erased in that window keeps the mint's own uniform 401. The
  *   reason comes from the locked read, so nothing is re-read here. The re-authentication flows (accept, reset,
  *   redeem, change password) reach this listener too, so they answer the same way;
+ * - an identity that holds an enabled second factor although no code of it was accepted for this login — one enabled
+ *   concurrently after the gate decided "not required" — is refused with the uniform 401 a refused code gets, before
+ *   any session is started. The check is a read, not a lock, so a factor enabled between it and the mint's commit is
+ *   the residual: that window is the mint's own transaction;
  * - anything else — the session store's own 503, a broken membership invariant, a programming error —
  *   propagates as it was raised: relabelling the last two as an outage would invite a retry that cannot
  *   succeed.
@@ -62,6 +69,7 @@ final readonly class SessionMintingSuccessListener
     public function __construct(
         private StartSession $startSession,
         private FindUserOrganizationId $findUserOrganizationId,
+        private TotpFactorRepository $factors,
     ) {
     }
 
@@ -82,6 +90,8 @@ final readonly class SessionMintingSuccessListener
         $request = $event->getRequest();
 
         try {
+            $this->ensureTheSecondStepStillHolds($event, $userId);
+
             $organizationId = $this->findUserOrganizationId->of($userId)
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
@@ -91,6 +101,26 @@ final readonly class SessionMintingSuccessListener
             $request->getSession()->invalidate();
 
             throw $this->answerFor($throwable);
+        }
+    }
+
+    /**
+     * The second step was decided before this listener ran ({@see SecondStepLoginGate}), and a factor can be enabled
+     * between the two. A login whose code was accepted passes; any other — "not required", or no statement at all —
+     * is refused when the identity holds an enabled factor now, the answer a refused code gets.
+     *
+     * @throws SecondStepRefused when the identity holds an enabled factor and no code of it was accepted for this login
+     */
+    private function ensureTheSecondStepStillHolds(LoginSuccessEvent $event, string $userId): void
+    {
+        $statement = $event->getPassport()->getAttribute(SecondStepLoginGate::PROOF_ATTRIBUTE);
+
+        if ($statement instanceof SecondStep && $statement->codeAccepted && $statement->concerns($userId)) {
+            return;
+        }
+
+        if ($this->factors->hasEnabledFactor($userId)) {
+            throw new SecondStepRefused();
         }
     }
 

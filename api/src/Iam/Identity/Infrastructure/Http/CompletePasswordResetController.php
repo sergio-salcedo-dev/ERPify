@@ -64,16 +64,17 @@ final readonly class CompletePasswordResetController
             throw new InvalidResetToken();
         }
 
-        $email = $this->completePasswordReset->complete(
+        $grant = $this->completePasswordReset->complete(
             $request->token,
             fn (): HashedPassword => HashedPassword::fromHash($this->passwordHasher->hash($request->password)),
+            $request->code,
         );
 
         // Post-commit: authenticate the identity with the just-set credential so LoginSuccessEvent fires once,
         // reusing the native id regeneration and the session-minting listener. The aggregate is re-read first,
         // because the two effects above — a session revoke and a blocking SMTP send — are a wide enough window
         // for an administrator to have walled this identity since the transaction committed.
-        $this->reauthenticateDevice->reauthenticate($email);
+        $this->reauthenticateDevice->reauthenticate($grant->email, $grant->secondStep);
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

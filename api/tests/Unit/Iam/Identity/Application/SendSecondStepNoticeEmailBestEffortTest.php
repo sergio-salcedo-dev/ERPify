@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Unit\Iam\Identity\Application;
+
+use Closure;
+use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+/**
+ * Each notice reports whether it reached the mailer, so the sweep stamps only behind a send that succeeded; a failed
+ * send is absorbed with a warning that names the notice and never the address.
+ *
+ * @internal
+ */
+#[CoversClass(SendSecondStepNoticeEmailBestEffort::class)]
+final class SendSecondStepNoticeEmailBestEffortTest extends TestCase
+{
+    private const string RECIPIENT = 'owner@erpify.test';
+
+    #[Test]
+    #[DataProvider('provideNoticeCases')]
+    public function aDeliveredNoticeReportsItWasSent(Closure $notice, string $kind): void
+    {
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $logger = new RecordingLogger();
+
+        $this->assertTrue($notice(new SendSecondStepNoticeEmailBestEffort($emails, $logger), self::RECIPIENT));
+        $this->assertSame([$kind . ' ' . self::RECIPIENT], $emails->sent);
+        $this->assertSame([], $logger->records);
+    }
+
+    #[Test]
+    #[DataProvider('provideNoticeCases')]
+    public function aFailedSendIsAbsorbedReportedAndLeftUnstamped(Closure $notice, string $kind): void
+    {
+        $failure = new RuntimeException('smtp is down');
+        $logger = new RecordingLogger();
+        $sender = new SendSecondStepNoticeEmailBestEffort(new RecordingSecondStepNoticeEmailSender($failure), $logger);
+
+        $this->assertFalse($notice($sender, self::RECIPIENT));
+        $this->assertCount(1, $logger->records, 'one warning for the failed ' . $kind . ' notice');
+        $this->assertSame('warning', $logger->records[0]['level']);
+        $this->assertSame($failure, $logger->records[0]['context']['exception'] ?? null);
+        $this->assertStringNotContainsString(self::RECIPIENT, \json_encode($logger->records, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(SendSecondStepNoticeEmailBestEffort, string): bool, string}>
+     */
+    public static function provideNoticeCases(): iterable
+    {
+        yield 'the lock notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender->sendLockNotice($to),
+            'lock',
+        ];
+        yield 'the administrator alert' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendAdministratorAlert($to),
+            'alert',
+        ];
+        yield 'the cleared-refusals notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendClearedFailuresNotice($to),
+            'cleared',
+        ];
+    }
+}
