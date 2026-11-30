@@ -211,6 +211,7 @@ Both sides follow **DDD + Hexagonal / Clean Architecture**, dependencies pointin
 4. Define success criteria. Loop until verified.
 5. Learn from your errors; don't repeat them. Follow up with a plan or doc when warranted.
 6. **Never self-block** — a missing contract, paper or data is a mock, not a stop (see [`docs/rules/agent-autonomy.md`](docs/rules/agent-autonomy.md)). Only production writes, real money, irreversible acts, published legal text and owner-only decisions (persistence strategy, aggregate boundaries) wait for a person.
+7. **Engineering discipline** — for any task that creates, modifies, fixes or refactors code, apply the `ub-mode` skill (TDD first, smallest edit, quality gates where a tool supports the language; crapper/dryer/mutator do not support PHP). This file and `AGENTS.md` take precedence over it on branches, pushes, merges and deletions.
 
 ---
 
