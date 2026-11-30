@@ -25,6 +25,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(TotpFactorRepository::class)]
 final readonly class DoctrineTotpFactorRepository implements TotpFactorRepository
 {
+    private const string BY_USER = 'f.userId = :userId';
+
     public function __construct(private EntityManagerInterface $entityManager)
     {
     }
@@ -58,7 +60,7 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         $factor = $this->entityManager->createQueryBuilder()
             ->select('f')
             ->from(TotpFactor::class, 'f')
-            ->where('f.userId = :userId')
+            ->where(self::BY_USER)
             ->setParameter('userId', $userId)
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
@@ -75,7 +77,7 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         $enabled = $this->entityManager->createQueryBuilder()
             ->select('COUNT(f.id)')
             ->from(TotpFactor::class, 'f')
-            ->where('f.userId = :userId')
+            ->where(self::BY_USER)
             ->andWhere('f.enabledAt IS NOT NULL')
             ->setParameter('userId', $userId)
             ->getQuery()
@@ -94,7 +96,7 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         $row = $this->entityManager->createQueryBuilder()
             ->select('f.enabledAt AS enabledAt', 'f.secondStepLockedAt AS lockedAt')
             ->from(TotpFactor::class, 'f')
-            ->where('f.userId = :userId')
+            ->where(self::BY_USER)
             ->setParameter('userId', $userId)
             ->getQuery()
             ->getOneOrNullResult(Query::HYDRATE_ARRAY)
