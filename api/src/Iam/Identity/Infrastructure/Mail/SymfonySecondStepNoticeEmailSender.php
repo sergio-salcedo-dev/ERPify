@@ -31,6 +31,8 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
 
     private const string CLEARED_SUBJECT = 'Wrong verification codes were entered on your ERPify account';
 
+    private const string RECOVERY_SUBJECT = 'A recovery code was used on your ERPify account';
+
     public function __construct(
         private RedactingMailer $mailer,
         private SecuritySenderAddress $securityFrom,
@@ -70,6 +72,17 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
             self::CLEARED_SUBJECT,
             'Several wrong verification codes were entered on your ERPify account before a correct one.',
             'If those were not your own attempts, someone knows your password. Change it, and contact %s.',
+        );
+    }
+
+    #[Override]
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->deliver(
+            $recipientEmail,
+            self::RECOVERY_SUBJECT,
+            'One of the recovery codes of your ERPify two-step verification was used, and it no longer works.',
+            'If that was not you, someone holds your password and a recovery code. Contact %s.',
         );
     }
 

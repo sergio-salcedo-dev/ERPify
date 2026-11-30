@@ -15,10 +15,10 @@ use Symfony\Contracts\Cache\CacheInterface;
 /**
  * Identity-owned maintenance schedule, carrying six recurring jobs: a reconciliation of the places that hold
  * a person's id against the identities still alive, the sweep that tells the owner of a locked identity that
- * it is locked, the sweep that sends the notices an enabled second factor's row owes (a locked second step, and
- * refusals an accepted code cleared), an inspection of the identity rows the authentication path reads without
- * complaint, the retention sweep over the session registry, and the re-sweep of recently erased subjects. It gets
- * its own `scheduler_identity_maintenance` transport —
+ * it is locked, the sweep that sends the notices an enabled second factor's row owes (a locked second step,
+ * refusals an accepted code cleared, a recovery code used), an inspection of the identity rows the authentication
+ * path reads without complaint, the retention sweep over the session registry, and the re-sweep of recently erased
+ * subjects. It gets its own `scheduler_identity_maintenance` transport —
  * wired into the `scheduler_worker` (prod) and folded into the `messenger_worker` (dev) `messenger:consume`
  * commands.
  *

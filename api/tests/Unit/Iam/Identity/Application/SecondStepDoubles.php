@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Application\VerifySecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -62,6 +63,7 @@ final class SecondStepDoubles
             $users ?? new InMemoryUserRepository(UserMother::create()),
             $factors,
             new Rfc6238TotpAlgorithm(),
+            new CrockfordRecoveryCodeAlgorithm(),
             $vault ?? self::vault(),
             $budget,
             $auditLogger,

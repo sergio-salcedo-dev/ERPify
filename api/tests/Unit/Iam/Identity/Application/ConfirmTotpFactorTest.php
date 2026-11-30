@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Erpify\Iam\Identity\Application\ConfirmedTotpFactor;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort;
@@ -17,6 +18,7 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -52,6 +54,7 @@ use RuntimeException;
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the confirmation
  */
 #[CoversClass(ConfirmTotpFactor::class)]
+#[CoversClass(ConfirmedTotpFactor::class)]
 #[CoversClass(TotpSecretVault::class)]
 final class ConfirmTotpFactorTest extends TestCase
 {
@@ -108,6 +111,28 @@ final class ConfirmTotpFactorTest extends TestCase
         $this->assertCount(1, $audit->records);
         $this->assertSame('SECOND_FACTOR_ENABLED', $audit->records[0]['action']);
         $this->assertSame([], $audit->records[0]['metadata']);
+    }
+
+    /**
+     * The activation issues the factor's first recovery codes: ten, shown in clear in what it hands back, held on the
+     * row only as digests under the factor's secret.
+     */
+    #[Test]
+    public function anActivationIssuesTenRecoveryCodesHeldAsDigests(): void
+    {
+        $factor = $this->sealedPendingFactor();
+
+        $confirmed = $this->useCase(new InMemoryTotpFactorRepository($factor))
+            ->enableWithCode(UserMother::DEFAULT_ID, $this->codeAt($this->step()))
+        ;
+
+        $this->assertCount(10, \array_unique($confirmed->recoveryCodes));
+        $this->assertSame(10, $factor->recoveryCodesRemaining());
+
+        $algorithm = new CrockfordRecoveryCodeAlgorithm();
+        $digest = $algorithm->digest(self::SECRET, $confirmed->recoveryCodes[0] ?? '');
+        $this->assertIsString($digest);
+        $this->assertTrue($factor->acceptRecoveryCode($digest, new DateTimeImmutable(self::NOW)));
     }
 
     #[Test]
@@ -368,6 +393,7 @@ final class ConfirmTotpFactorTest extends TestCase
             new InMemoryUserRepository($user ?? UserMother::create()),
             $factors,
             new Rfc6238TotpAlgorithm(),
+            new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $audit,
             new RevokeSessionsBestEffort(

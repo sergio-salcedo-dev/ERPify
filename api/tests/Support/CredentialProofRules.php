@@ -26,6 +26,8 @@ final class CredentialProofRules
 {
     public const string CREDENTIAL_AFFECTING = 'credential-affecting';
 
+    public const string CODE_PROOF = 'code-proof';
+
     public const string ORDINARY = 'ordinary';
 
     public const string ANONYMOUS = 'anonymous';
@@ -58,17 +60,18 @@ final class CredentialProofRules
             $reason = isset($fields[2]) ? \trim($fields[2]) : null;
 
             $shapeIsValid = match ($class) {
-                self::CREDENTIAL_AFFECTING, self::ORDINARY => 2 === \count($fields),
+                self::CREDENTIAL_AFFECTING, self::CODE_PROOF, self::ORDINARY => 2 === \count($fields),
                 self::ANONYMOUS => 3 === \count($fields) && '' !== $reason && !\str_contains((string) $reason, '::'),
                 default => false,
             };
 
             if ('' === $route || !$shapeIsValid) {
                 throw new RuntimeException(\sprintf(
-                    'Malformed .credential-proof-policy line "%s": expected "<route> :: %s", "<route> :: %s"'
-                    . ' or "<route> :: %s :: <reason>" (no field may contain "::").',
+                    'Malformed .credential-proof-policy line "%s": expected "<route> :: %s", "<route> :: %s",'
+                    . ' "<route> :: %s" or "<route> :: %s :: <reason>" (no field may contain "::").',
                     $line,
                     self::CREDENTIAL_AFFECTING,
+                    self::CODE_PROOF,
                     self::ORDINARY,
                     self::ANONYMOUS,
                 ));
@@ -327,9 +330,12 @@ final class CredentialProofRules
     }
 
     /**
+     * The position of the first `$this-><property>-><method>(` call in `$calls`, or null; a null property never
+     * matches.
+     *
      * @param list<array{string, string}> $calls
      */
-    private static function firstCall(array $calls, ?string $property, string $method): ?int
+    public static function firstCall(array $calls, ?string $property, string $method): ?int
     {
         if (null === $property) {
             return null;
@@ -345,9 +351,11 @@ final class CredentialProofRules
     }
 
     /**
+     * The first constructor parameter whose declared types include `$type` exactly, or null.
+     *
      * @param array<string, list<string>> $collaborators
      */
-    private static function parameterTyped(array $collaborators, string $type): ?string
+    public static function parameterTyped(array $collaborators, string $type): ?string
     {
         foreach ($collaborators as $parameter => $types) {
             if (\in_array($type, $types, true)) {

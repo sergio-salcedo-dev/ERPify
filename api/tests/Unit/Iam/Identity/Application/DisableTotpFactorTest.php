@@ -1,0 +1,232 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Unit\Iam\Identity\Application;
+
+use Closure;
+use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\DisableTotpFactor;
+use Erpify\Iam\Identity\Application\TotpSecretVault;
+use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
+use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
+use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
+use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
+use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Crypto\Domain\DestroyReason;
+use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
+use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
+use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
+use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
+use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Disabling the factor: the password first, then a code of the factor (an app or a recovery code); then, in one unit,
+ * the identity row and the factor row locked in that order, the row deleted, its key tombstoned `credential-retired`
+ * and the act recorded. A refused re-proof deletes nothing, and a proven password over no enabled factor is told so.
+ *
+ * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the real verifier, algorithms, envelope, keystore and doubles
+ */
+#[CoversClass(DisableTotpFactor::class)]
+final class DisableTotpFactorTest extends TestCase
+{
+    private const string NOW = '2041-03-07T10:15:20+00:00';
+
+    private const string PASSWORD = 'the-current-password';
+
+    private const string SECRET = 'twenty-bytes-secret!';
+
+    private const string KEK = '0123456789abcdef0123456789abcdef';
+
+    private InMemoryKeystore $keystore;
+
+    private TotpSecretVault $vault;
+
+    private RecordingAuditLogger $audit;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        SystemClock::set(FixedClock::at(self::NOW));
+        $this->keystore = new InMemoryKeystore();
+        $this->vault = new TotpSecretVault(new SodiumEnvelopeEncryptor(new ScopeKeyring($this->keystore, self::KEK)));
+        $this->audit = new RecordingAuditLogger();
+    }
+
+    #[Test]
+    public function theRightPasswordThenAnAppCodeDeleteTheFactorAndRetireItsKey(): void
+    {
+        $factors = new InMemoryTotpFactorRepository($this->enabledFactor());
+
+        $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(true), $this->currentCode());
+
+        $this->assertNull($factors->findByUserIdForUpdate(UserMother::DEFAULT_ID));
+        $this->assertSame(DestroyReason::CredentialRetired, $this->keystore->reasonFor($this->scope()));
+        $this->assertSame(['SECOND_FACTOR_DISABLED'], \array_column($this->audit->records, 'action'));
+        $this->assertSame([[]], \array_column($this->audit->records, 'metadata'));
+    }
+
+    #[Test]
+    public function aRecoveryCodeDisablesALockedFactor(): void
+    {
+        $factor = $this->enabledFactor();
+        $issued = (new CrockfordRecoveryCodeAlgorithm())->issue(self::SECRET);
+        $factor->replaceRecoveryCodes($issued->digests, $this->now());
+
+        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+            $factor->recordRefusedCode($this->now());
+        }
+
+        $factors = new InMemoryTotpFactorRepository($factor);
+
+        $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(true), $issued->codes[2] ?? '');
+
+        $this->assertNull($factors->findByUserIdForUpdate(UserMother::DEFAULT_ID));
+    }
+
+    #[Test]
+    public function aWrongPasswordIsRefusedBeforeTheCodeAndDeletesNothing(): void
+    {
+        $factor = $this->enabledFactor();
+        $factors = new InMemoryTotpFactorRepository($factor);
+
+        try {
+            $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(false), '000000');
+            $this->fail('A wrong password must be refused.');
+        } catch (InvalidCurrentPassword) {
+            $this->assertSame(0, $factor->failedCodeAttempts(), 'the code was never evaluated');
+            $this->assertSame([], $factors->removed);
+            $this->assertNull($this->keystore->reasonFor($this->scope()));
+        }
+    }
+
+    #[Test]
+    public function aRefusedCodeIsCountedAndDeletesNothing(): void
+    {
+        $factor = $this->enabledFactor();
+        $factors = new InMemoryTotpFactorRepository($factor);
+
+        try {
+            $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(true), $this->wrongCode());
+            $this->fail('A refused code must be refused.');
+        } catch (InvalidSecondFactorCode) {
+            $this->assertSame(1, $factor->failedCodeAttempts());
+            $this->assertSame([], $factors->removed);
+        }
+    }
+
+    #[Test]
+    public function aProvenPasswordOverNoEnabledFactorIsToldThereIsNone(): void
+    {
+        $factors = new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor());
+
+        $this->expectException(SecondFactorNotEnrolled::class);
+
+        $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(true), '123456');
+    }
+
+    #[Test]
+    public function theIdentityRowIsLockedBeforeTheFactorRow(): void
+    {
+        $journal = new LockOrderJournal();
+        $users = new InMemoryUserRepository($this->identity());
+        $users->lockOrderJournal = $journal;
+        $factors = new InMemoryTotpFactorRepository($this->enabledFactor());
+        $factors->lockOrderJournal = $journal;
+        $proof = SecondStepDoubles::proveCurrentPassword($factors, $this->vault, $users);
+
+        (new DisableTotpFactor($users, $factors, $proof, $this->keystore, $this->audit, new InlineTransactionManager()))
+            ->disable(UserMother::DEFAULT_ID, $this->password(true), $this->currentCode());
+
+        // Two units in sequence, never nested: the second step's, then the disable's, each user then factor.
+        $this->assertSame(
+            [
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+                LockOrderJournal::IDENTITY_USER,
+                LockOrderJournal::TOTP_FACTOR,
+            ],
+            $journal->crossTableOrder(),
+        );
+    }
+
+    private function useCase(InMemoryTotpFactorRepository $factors): DisableTotpFactor
+    {
+        return new DisableTotpFactor(
+            new InMemoryUserRepository($this->identity()),
+            $factors,
+            SecondStepDoubles::proveCurrentPassword($factors, $this->vault),
+            $this->keystore,
+            $this->audit,
+            new InlineTransactionManager(),
+        );
+    }
+
+    private function enabledFactor(): TotpFactor
+    {
+        $factor = TotpFactorMother::pendingFor(
+            sealedSecret: $this->vault->seal(TotpFactorMother::DEFAULT_SCOPE_ID, UserMother::DEFAULT_ID, self::SECRET),
+        );
+        $factor->enable($this->step() - 5, $this->now());
+
+        return $factor;
+    }
+
+    /**
+     * @return Closure(HashedPassword): bool
+     */
+    private function password(bool $correct): Closure
+    {
+        return static fn (HashedPassword $stored): bool => $correct && self::PASSWORD === $stored->toString();
+    }
+
+    private function identity(): User
+    {
+        return UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
+    }
+
+    private function scope(): EncryptionScopeId
+    {
+        return TotpSecretVault::scopeOf(TotpFactorMother::DEFAULT_SCOPE_ID);
+    }
+
+    private function currentCode(): string
+    {
+        return (new Rfc6238TotpAlgorithm())->codeAt(self::SECRET, $this->step());
+    }
+
+    private function wrongCode(): string
+    {
+        $algorithm = new Rfc6238TotpAlgorithm();
+        $window = [
+            $algorithm->codeAt(self::SECRET, $this->step() - 1),
+            $algorithm->codeAt(self::SECRET, $this->step()),
+            $algorithm->codeAt(self::SECRET, $this->step() + 1),
+        ];
+
+        return \in_array('000000', $window, true) ? '111111' : '000000';
+    }
+
+    private function step(): int
+    {
+        return \intdiv($this->now()->getTimestamp(), Rfc6238TotpAlgorithm::PERIOD_SECONDS);
+    }
+
+    private function now(): DateTimeImmutable
+    {
+        return new DateTimeImmutable(self::NOW);
+    }
+}

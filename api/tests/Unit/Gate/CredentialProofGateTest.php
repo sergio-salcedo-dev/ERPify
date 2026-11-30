@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Tests\Support\CodeProofRules;
 use Erpify\Tests\Support\CredentialProofPolicy;
 use Erpify\Tests\Support\CredentialProofRules;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -14,12 +15,15 @@ use PHPUnit\Framework\TestCase;
  * `api/.credential-proof-policy`, no line outlives its route, an `anonymous` route is one the firewall
  * actually exempts, and every `credential-affecting` route's controller spends the shared
  * `CurrentPasswordProofThrottle` budget in the action bound to it, verifies the submitted password, and only
- * then invokes a use-case method that calls `ProveCurrentPassword::ensure()`.
+ * then invokes a use-case method that calls `ProveCurrentPassword::ensure()`; and every `code-proof` route's
+ * controller spends a `SecondFactorProofBudget` of its own before it invokes a use-case method that verifies the
+ * second-factor proof.
  *
  * The failure it exists for is a fourth credential route arriving with every other gate green.
  *
  * @internal
  */
+#[CoversClass(CodeProofRules::class)]
 #[CoversClass(CredentialProofPolicy::class)]
 #[CoversClass(CredentialProofRules::class)]
 final class CredentialProofGateTest extends TestCase
@@ -45,9 +49,9 @@ final class CredentialProofGateTest extends TestCase
     }
 
     /**
-     * The three acts that motivated the rule stay under it, and so does the enrolment of a second factor, which
-     * creates a credential of the caller's own: reclassifying one as `ordinary` would pass every other assertion
-     * here, which is the direction the registry cannot judge on its own.
+     * The three acts that motivated the rule stay under it, and so do the enrolment of a second factor and the issue
+     * of its recovery codes, which create credentials of the caller's own: reclassifying one as `ordinary` would pass
+     * every other assertion here, which is the direction the registry cannot judge on its own.
      */
     public function testTheKnownCredentialActsStayClassifiedAsCredentialAffecting(): void
     {
@@ -57,6 +61,7 @@ final class CredentialProofGateTest extends TestCase
             'iam_me_mint_recovery_secret',
             'iam_me_revoke_recovery_secret',
             'iam_me_enrol_totp',
+            'iam_me_generate_recovery_codes',
         ];
 
         foreach ($routes as $route) {
@@ -92,6 +97,55 @@ final class CredentialProofGateTest extends TestCase
         foreach (['documents_erase', 'documents_series_erase', 'backoffice_user_erase'] as $route) {
             $this->assertSame(CredentialProofRules::CREDENTIAL_AFFECTING, $registry[$route]['class'] ?? null, $route);
         }
+    }
+
+    /**
+     * The two acts proven by the second factor stay in its class: the enrolment's confirmation and the factor's
+     * disable. Reclassifying either `ordinary` passes every other assertion here.
+     */
+    public function testTheSecondFactorActsStayClassifiedAsCodeProof(): void
+    {
+        $registry = $this->policy()->registry();
+
+        foreach (['iam_me_confirm_totp', 'iam_me_disable_totp'] as $route) {
+            $this->assertSame(CredentialProofRules::CODE_PROOF, $registry[$route]['class'] ?? null, $route);
+        }
+    }
+
+    public function testEveryCodeProofRouteSpendsItsOwnBudgetBeforeTheProofIsVerified(): void
+    {
+        $policy = $this->policy();
+        $actions = $policy->actionsByRoute();
+        $violations = [];
+
+        foreach ($policy->registry() as $route => $entry) {
+            if (CredentialProofRules::CODE_PROOF !== $entry['class']) {
+                continue;
+            }
+
+            $targets = $actions[$route] ?? [];
+            $unresolved = CredentialProofRules::actionViolations($route, $targets);
+            $target = $targets[0] ?? null;
+
+            if ([] !== $unresolved || null === $target) {
+                $violations = [...$violations, ...$unresolved];
+
+                continue;
+            }
+
+            $violations = [
+                ...$violations,
+                ...CodeProofRules::violations(
+                    $route,
+                    CredentialProofPolicy::sourceOf($target['class']),
+                    $target['method'],
+                    CredentialProofPolicy::collaborators($target['class']),
+                    CredentialProofPolicy::useCasesOf($target['class']),
+                ),
+            ];
+        }
+
+        $this->assertSame([], $violations);
     }
 
     public function testEveryRouteIsClassifiedAndEveryClassificationStillNamesARoute(): void

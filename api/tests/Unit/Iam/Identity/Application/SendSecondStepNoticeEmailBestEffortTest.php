@@ -69,5 +69,10 @@ final class SendSecondStepNoticeEmailBestEffortTest extends TestCase
                 ->sendClearedFailuresNotice($to),
             'cleared',
         ];
+        yield 'the recovery-code notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendRecoveryCodeUsedNotice($to),
+            'recovery',
+        ];
     }
 }
