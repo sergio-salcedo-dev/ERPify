@@ -3213,7 +3213,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       `ADMIN`, and `SECOND_FACTOR_RESET` names the actor. A member who is not an administrator triggers no alert to
       anyone but themselves. **Accepted — owner, 2026-11-30 (optional factor for everyone, no per-role requirement:
       SPEC non-goal); reopen if a role is ever required to hold a factor. ADR `two-step-verification.md` D6.**
-- [ ] **The console reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
+- [ ] **A confirmed reset of a LOCKED factor leaves the account to whoever holds the password until the owner changes
+      it.** A hard lock means ten wrong codes were entered behind the right password, so somebody else very likely
+      holds it. The reset therefore needs an explicit confirmation (`confirmLockedFactor: true`, `--confirm-locked`;
+      otherwise 409 `second-factor-locked-confirmation-required`), the back-office detail shows `secondFactorLocked`,
+      and the owner's notice tells them that someone else very likely knows the password and to change it now — but
+      between the reset and that change, the password alone signs in, as it did before the factor was enabled.
+      **Accepted — owner, 2026-11-30. ADR `two-step-verification.md` D6.**
+- [ ] **A sign-in whose code was accepted just before a reset still mints its session after it.** The second step
+      commits in its own unit before the mint; a reset landing between the two revokes the sessions that exist, and
+      the mint then opens one more. That sign-in held the password and a valid code, so it gains nothing the
+      password alone would not give once the factor is gone. The per-identity code budget
+      (`second_factor_code_per_identity`, an attenuator reset on deploy) is not cleared by a reset either, so a
+      re-enrolment right after one may meet a spent bucket for at most one window. Refusing an accepted statement
+      at mint time when no factor exists any more was weighed and declined: it adds a read to every second-step
+      sign-in and closes nothing the password does not already open. **Accepted — by design (mfa-4 review).**
+- [ ] **The command-line reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
       `system`, asks for no secret (the operator holds root) and writes `SECOND_FACTOR_RESET` with no actor id, so the
       trail says the installation's operator acted, never which person. It is governance, not continuity (ADR
       `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **Accepted — by design.**

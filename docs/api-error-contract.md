@@ -311,7 +311,9 @@ No marker and no `type` is minted.
 
 `users.resetSecondFactor` (ADMIN only). The body is the CALLER's `currentPassword` and, when the caller holds an
 enabled factor, the caller's own `code`; both are proved before the target is read, so every answer below the proof
-reaches only a caller who passed it. **204**: the target's factor row, its recovery codes and its key are gone, and
+reaches only a caller who passed it. `confirmLockedFactor: true` is the caller's explicit yes to resetting a factor
+whose second step is hard-locked (owner, 2026-11-30); the back-office detail states `secondFactorLocked` so the
+back-office can ask for it. **204**: the target's factor row, its recovery codes and its key are gone, and
 every session of the target is ended in the same transaction. Rationale: ADR
 [`two-step-verification.md`](adr/two-step-verification.md) D6.
 
@@ -324,9 +326,11 @@ every session of the target is ended in the same transaction. Rationale: ADR
 | Target is the caller | **409 `self-second-factor-reset-forbidden`** | Before the transaction; the table above. |
 | No identity under the id | **404 `user-not-found`** | Read under the identity's row lock. |
 | Target holds no enabled factor (none, or a pending enrolment) | **409 `second-factor-not-enrolled`** | [`SecondFactorNotEnrolled`](../api/src/Iam/Identity/Domain/Exception/SecondFactorNotEnrolled.php), as the disable answers. |
+| Target's factor is locked and `confirmLockedFactor` is not `true` | **409 `second-factor-locked-confirmation-required`** | [`LockedSecondFactorResetUnconfirmed`](../api/src/Iam/Identity/Domain/Exception/LockedSecondFactorResetUnconfirmed.php), on the `Conflict` marker. Decided under the factor's row lock, after the caller's proof, so it is no oracle on the lock to anyone who has not proved the password; nothing is written. A lock means somebody entered ten wrong codes behind the right password, so the reset leaves the account to that password and the owner's notice tells them to change it now. |
 | Blank or oversized field, or a member the payload does not declare | **422 `validation-failed`** | `#[StrictRequestPayload]`. |
 
-One `type` is minted, `self-second-factor-reset-forbidden`, on the existing `Conflict` marker; no marker is added.
+Two `type`s are minted, `self-second-factor-reset-forbidden` and `second-factor-locked-confirmation-required`, both
+on the existing `Conflict` marker; no marker is added.
 
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 

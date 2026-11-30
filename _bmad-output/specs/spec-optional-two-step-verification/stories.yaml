@@ -63,7 +63,9 @@
     treatment mfa-3 settles for non-erasure TotpFactor: tombstones. It also revokes every session of the target in that
     transaction (RevokeAllSessions, identity then factor then sessions), mails the owner that the sessions ended, and
     alerts every other active administrator when the target holds ADMIN, the caller included; GET
-    /backoffice/users/{id} states secondFactorEnabled (owner, 2026-11-30).
+    /backoffice/users/{id} states secondFactorEnabled and secondFactorLocked, and a locked factor is reset only on an
+    explicit confirmation (confirmLockedFactor / --confirm-locked, else 409 second-factor-locked-confirmation-required)
+    with the owner told to change the password now (owner, 2026-11-30).
 - id: "mfa-5"
   title: Privileged-lockout alert to administrators
   description: >-
@@ -88,4 +90,6 @@
     an enabled factor and shows 403 invalid-second-factor-code persistently; /me must state whether a factor is
     enabled so those forms know to ask. Add the back-office "reset second factor" action on the user detail page,
     shown when the detail's secondFactorEnabled is true, posting the caller's currentPassword (and code) to
-    POST /backoffice/users/{id}/second-factor/reset (owner, 2026-11-30).
+    POST /backoffice/users/{id}/second-factor/reset; when secondFactorLocked is true it states the lock and asks for
+    an explicit confirmation sent as confirmLockedFactor: true, and shows 409 second-factor-locked-confirmation-required
+    persistently (owner, 2026-11-30).
