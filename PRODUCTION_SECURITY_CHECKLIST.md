@@ -3174,20 +3174,40 @@ mitigated state. Accepting one means recording who accepted it and against which
       password requires the acting identity's code after it. One login-success gate fails closed on a programmatic
       login without a statement, and `ReauthenticateDevice` refuses a "not required" statement for an identity whose
       factor is enabled. ADR `two-step-verification.md` D5.
-- [ ] **No deployment that serves the enrolment routes, API or PWA, before mfa-3 and mfa-4 are merged.** A locked
-      second step is unlocked by nothing in the product until mfa-3 (a recovery code, which also clears the lock)
-      and mfa-4 (an administrator or console reset) ship, no route disables or resets a factor, and a factor enabled
-      now holds no recovery codes until mfa-3's generation route serves it. So an owner who loses the device, or
-      whose second step is locked, is locked out of every password re-proof and every sign-in for good. Safe on
-      `main` only because ERPify has no deployment. **Open — owner: stories mfa-3 and mfa-4; pulling mfa-4's
-      console reset forward is the fallback if a deployment date appears first.**
+- [ ] **No deployment that serves the enrolment routes, API or PWA, before mfa-4 is merged.** Since mfa-3 a recovery
+      code lifts a locked second step, the owner can disable the factor and a factor enabled earlier gets its codes
+      from the generation route; but an owner who has lost both the device and every recovery code is still locked
+      out of every password re-proof and every sign-in for good until mfa-4's administrator or console reset ships.
+      Safe on `main` only because ERPify has no deployment. **Open — owner: story mfa-4; pulling its console reset
+      forward is the fallback if a deployment date appears first.**
 - [ ] **Whoever holds the password, a live reset link or the recovery secret can lock the owner's second step at
       will.** The hard lock trips at 10 consecutive refused codes, and a code is evaluated only behind one of those
-      credentials; the owner's own correct code is then refused until a recovery code or a reset. The owner is told
+      credentials; the owner's own correct app code is then refused until a recovery code (mfa-3) or a reset (mfa-4). The owner is told
       from the identity maintenance tick, once per lock, and every other active administrator too when the identity
       holds `ADMIN`; the lock itself is the wall that bounds guessing, so the denial is the price of the bound, not a
       defect of it. **Accepted risk — owner, 2026-11-29 (Da, hard lock), against no customer; reopen if a
-      deployment shows locks tripped by anyone but the owner, or when mfa-3/mfa-4 change what unlocks it.**
+      deployment shows locks tripped by anyone but the owner, or when mfa-4 changes what unlocks it.**
+- [ ] **A recovery code that lifts a lock before the next maintenance tick also discharges that lock's own notice.**
+      Spending a recovery code clears the lock and its notice stamp, so a lock lifted within the five minutes before
+      the tick is never told as a lock. The owner is told the refusals the code cleared and the code's use — by the
+      tick, or by the disable's notice when the factor is turned off first — but the other active administrators are
+      not alerted about an `ADMIN` identity whose lock was lifted that fast. Whoever lifted it held a recovery code,
+      i.e. was most likely the owner. **Open — owner: whether the administrators' alert must survive a lift; revisit
+      with mfa-5. ADR `two-step-verification.md` D7.**
+- [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
+      `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
+      kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step
+      verification was turned off, together with what the deleted row still owed (codes used, refusals cleared, a
+      lock not told), nothing exercisable in it; the act is audited `SECOND_FACTOR_DISABLED`. No session is revoked:
+      a disable removes a factor rather than replacing a credential, and the mail is the owner's signal. Regenerating
+      the recovery codes mails the owner the same way. ADR `two-step-verification.md` D7, D8.
+- [ ] **A key destroyed as `credential-retired` on a second-factor scope is left out of the subject-erasure
+      reconciliation.** A disable (and mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because
+      nobody was erased; the reconciler skips only that label on that scope type, so the label on any other scope is
+      still reported, and the identity erasure keeps labelling its tombstone `erasure`, reconciled against
+      `GDPR_SUBJECT_ERASED`. A second-factor key mislabelled `credential-retired` would still escape it for ever, the
+      caution `aborted-upload` carries; `CredentialRetiredDestroyReasonGateTest` pins the files that may write the
+      label (the disable; mfa-4's reset joins it). **Accepted — by design (ADR `two-step-verification.md` D8).**
 - [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a
@@ -3214,22 +3234,25 @@ mitigated state. Accepting one means recording who accepted it and against which
       restore to that dump brings the second factor back together with the identity row itself; the identity
       erasure has no ledger replay of the kind the Documents erasure has (`docs/runbooks/documents-erasure-ledger.md`).
       **Open — owner: the backup and restore policy; recorded in `docs/adr/two-step-verification.md` D4.**
-- [x] **The enrolment confirmation re-proves no password — accepted by Sergio on 2026-11-28, against no customer
-      (ERPify has no deployment yet).** `POST …/totp/confirm` is `ordinary`: a stolen session that reaches it during
-      an owner's pending enrolment can at most enable the OWNER's authenticator (the secret was issued behind a
-      password re-proof). The bound is not the rate limiter — `second_factor_code_per_identity` has
-      `lock_factory: null` and lives in the filesystem pool reset on every deploy, so it is an attenuator — but the
-      enrolment itself: a pending factor expires after 10 minutes and admits at most 5 wrong codes, counted in
-      Postgres under the factor's row lock, and only a new enrolment (password re-proof, shared budget) restarts it —
-      at most 1.5×10⁻⁵ per enrolment. The worst outcome is an owner who abandoned an enrolment finding it enabled and
-      needing an administrator reset. **Reopen** if the confirmation ever returns recovery codes, or if any route lets
-      a session start or restart an enrolment without the password. ADR `two-step-verification.md` D3.
+- [x] **The enrolment confirmation re-proves no password — accepted by Sergio on 2026-11-28, re-assessed by mfa-3
+      (2026-11-30), against no customer (ERPify has no deployment yet).** `POST …/totp/confirm` is a `code-proof`
+      route: it spends its own `second_factor_confirm_per_identity` budget before the use case verifies the code, and
+      asks no password. A stolen session that reaches it during an owner's pending enrolment can at most enable the
+      OWNER's authenticator (the secret was issued behind a password re-proof and shown only in that response), and
+      the activation's recovery codes go to whoever computes a code from that secret. The bound is not the budget
+      (`lock_factory: null`, filesystem pool reset on every deploy: an attenuator) but the enrolment itself: a pending
+      factor expires after 10 minutes and admits at most 5 wrong codes, counted in Postgres under the factor's row
+      lock, and only a new enrolment behind the password restarts it — at most 1.5×10⁻⁵ per enrolment. The worst
+      outcome is an owner who abandoned an enrolment finding it enabled and needing a disable with a recovery code or
+      an administrator reset. **Reopen** if any route lets a session start or restart an enrolment without the
+      password. ADR `two-step-verification.md` D3.
 - [x] **A persisted wall bounds guessing an enabled factor's code — closed by mfa-2 (2026-11-29).** Consecutive
       refused codes are counted on the factor row under the identity's and then the factor's row lock and committed
       although each refused request fails; the tenth locks the second step, and only an accepted code zeroes the
       count, never a correct password, a reset, a redemption, an administrator unlock, a deploy or time. It never
       touches `failed_attempts`/`locked_until`. `second_factor_code_per_identity` stays in front as an attenuator.
-      mfa-3's disable route spends the same counter (owner, 2026-11-29). ADR `two-step-verification.md` D5.
+      mfa-3's disable route spends the same counter (owner, 2026-11-29), and a refused recovery code counts on it
+      like a wrong app code. ADR `two-step-verification.md` D5, D7.
 
 ## 8. Deploy & verify
 

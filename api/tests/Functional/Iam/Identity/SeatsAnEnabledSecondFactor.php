@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -34,6 +35,57 @@ trait SeatsAnEnabledSecondFactor
 
         $this->service(TotpFactorRepository::class)->save($factor);
         $this->service(EntityManagerInterface::class)->clear();
+    }
+
+    /**
+     * Issues the seated factor's recovery codes the way the application digests them — under the factor's own
+     * secret — and answers them in clear, as an activation or a generation would have shown them.
+     *
+     * @return list<string>
+     */
+    private function seatRecoveryCodes(string $userId): array
+    {
+        $issued = (new CrockfordRecoveryCodeAlgorithm())->issue(self::FACTOR_SECRET);
+
+        $this->service(Connection::class)->executeStatement(
+            'UPDATE identity_totp_factor SET recovery_code_digests = CAST(:digests AS json) '
+            . 'WHERE user_id = CAST(:id AS uuid)',
+            ['digests' => \json_encode($issued->digests, JSON_THROW_ON_ERROR), 'id' => $userId],
+        );
+
+        return $issued->codes;
+    }
+
+    private function lockSecondStepOf(string $userId): void
+    {
+        $this->service(Connection::class)->executeStatement(
+            'UPDATE identity_totp_factor SET failed_code_attempts = :count, second_step_locked_at = now() '
+            . 'WHERE user_id = CAST(:id AS uuid)',
+            ['count' => TotpFactor::MAX_FAILED_CODES, 'id' => $userId],
+        );
+    }
+
+    private function recoveryCodesHeldBy(string $userId): int
+    {
+        $digests = $this->service(Connection::class)->fetchOne(
+            'SELECT json_array_length(recovery_code_digests) FROM identity_totp_factor '
+            . 'WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $userId],
+        );
+        $this->assertIsNumeric($digests);
+
+        return (int) $digests;
+    }
+
+    private function recoveryCodeNoticesOwedTo(string $userId): int
+    {
+        $owed = $this->service(Connection::class)->fetchOne(
+            'SELECT recovery_codes_used_pending_notice FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $userId],
+        );
+        $this->assertIsNumeric($owed);
+
+        return (int) $owed;
     }
 
     private function currentFactorCode(): string

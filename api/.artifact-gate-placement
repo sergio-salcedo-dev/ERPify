@@ -149,6 +149,7 @@ tests/Unit/Gate/BoundedContextGateTest.php :: home
 tests/Unit/Gate/BufferedChannelAmplificationGateTest.php :: home
 tests/Unit/Gate/CaddyfileAccessLogRedactionGateTest.php :: home
 tests/Unit/Gate/ChangeLevelProvenanceGateTest.php :: home
+tests/Unit/Gate/CodeProofRulesGateTest.php :: home
 tests/Unit/Gate/ComposerStabilityGateTest.php :: home
 tests/Unit/Gate/ConfirmationGuardAdjacencyGateTest.php :: home
 tests/Unit/Gate/ConsoleCommandCarrierGateTest.php :: home
@@ -158,6 +159,7 @@ tests/Unit/Gate/CorrelationIdOwnershipGateTest.php :: home
 tests/Unit/Gate/CredentialProofActionRulesGateTest.php :: home
 tests/Unit/Gate/CredentialProofGateTest.php :: home
 tests/Unit/Gate/CredentialProofRulesGateTest.php :: home
+tests/Unit/Gate/CredentialRetiredDestroyReasonGateTest.php :: home
 tests/Unit/Gate/CryptoReadBoundaryGateTest.php :: home
 tests/Unit/Gate/CryptoReadBoundaryRulesGateTest.php :: home
 tests/Unit/Gate/DeptracBlessedLayerGateTest.php :: home

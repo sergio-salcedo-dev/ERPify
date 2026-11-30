@@ -75,7 +75,13 @@ final class SensitiveRecipientAddressGateTest extends TestCase
             . '::sendAdministratorAlert($recipientEmail)',
         \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
             . '::sendClearedFailuresNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
+            . '::sendFactorDisabledNotice($recipientEmail)',
         \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendLockNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
+            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
+            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
         \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class . '::send($recipientEmail)',
         \Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort::class . '::send($recipientEmail)',
         \Erpify\Iam\Identity\Application\SendPasswordResetEmailBestEffort::class . '::send($recipientEmail)',
@@ -85,7 +91,13 @@ final class SensitiveRecipientAddressGateTest extends TestCase
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
             . '::sendClearedFailuresNotice($recipientEmail)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
+            . '::sendFactorDisabledNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
             . '::sendLockNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
+            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
+            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class . '::send($recipientEmail)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordChangedEmailSender::class . '::send($recipientEmail)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender::class . '::send($recipientEmail)',
@@ -98,7 +110,13 @@ final class SensitiveRecipientAddressGateTest extends TestCase
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
             . '::sendClearedFailuresNotice($recipientEmail)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
+            . '::sendFactorDisabledNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
             . '::sendLockNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
+            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
+            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
         \Erpify\Iam\Invitation\Application\InvitationEmailSender::class . '::send($recipientEmail)',
         \Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort::class . '::send($recipientEmail)',
         \Erpify\Iam\Invitation\Infrastructure\Mail\CurrentTokenInvitationEmailSender::class . '::send($recipientEmail)',

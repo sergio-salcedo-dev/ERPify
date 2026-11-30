@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender;
+use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
@@ -19,6 +20,12 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
 {
     /** @var list<string> */
     public array $sent = [];
+
+    /** @var list<int> the count each recovery-code notice reported */
+    public array $recoveryCodeUses = [];
+
+    /** @var list<UntoldSecondStepFacts> what each disable notice reported */
+    public array $untold = [];
 
     /** Runs inside each send, so a test can commit a write while the mail is in flight, between read and stamp. */
     public ?Closure $onSend = null;
@@ -43,6 +50,29 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     public function sendClearedFailuresNotice(#[SensitiveParameter] string $recipientEmail): void
     {
         $this->record('cleared', $recipientEmail);
+    }
+
+    #[Override]
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): void
+    {
+        $this->record('recovery', $recipientEmail);
+        $this->recoveryCodeUses[] = $uses;
+    }
+
+    #[Override]
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->record('replaced', $recipientEmail);
+    }
+
+    #[Override]
+    public function sendFactorDisabledNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void {
+        $this->record('disabled', $recipientEmail);
+        $this->untold[] = $untold;
     }
 
     private function record(string $kind, #[SensitiveParameter] string $recipientEmail): void

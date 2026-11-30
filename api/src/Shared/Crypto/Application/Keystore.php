@@ -49,6 +49,9 @@ interface Keystore
      * {@see DestroyReason::AbortedUpload} is for a scope that has no record of the thing it protected, which
      * the caller establishes under the locks that keep one from appearing. The reconciler ignores that reason,
      * so a live scope labelled this way raises no alarm, and first-writer-wins makes the label permanent.
+     * {@see DestroyReason::CredentialRetired} is ignored the same way on a second-factor scope and carries the same
+     * caution: it is for the key of a factor removed while its person stays, never for an erasure, which must answer
+     * to its evidence.
      *
      * @return bool true when this call wrote the tombstone (a live key was destroyed, or a scope with no row
      *              was closed), false when a tombstone was already there (idempotent). Never evidence that

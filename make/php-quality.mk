@@ -173,9 +173,14 @@ php.lint.audit-resource: ## Person-resource erasure classification gate
 # while going green on a strict subset: rename or delete one and the other still matches, the suite is
 # non-empty, and the target reports success with half the boundary gone. One filter per class makes a
 # vanished class an empty suite, which `failOnEmptyTestSuite` turns into exit 1.
+#
+# A third class rides here because it guards the reconciler's other input: the keystore tombstones it leaves out.
+# A `credential-retired` key on a second-factor scope owes no erasure evidence, so CredentialRetiredDestroyReasonGateTest
+# pins the files that may write that label (the factor's disable, and the reconciler that reads it).
 php.lint.audit-evidence: ## Audit erasure-evidence action classification gate
 	@$(PHP_TEST) bin/phpunit --filter=AuditEvidenceActionRegistryGateTest
 	@$(PHP_TEST) bin/phpunit --filter=AuditEvidenceActionRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=CredentialRetiredDestroyReasonGateTest
 
 ## —— Persistent-transport policy gate ——————————————————————————————————————
 
@@ -592,13 +597,17 @@ php.lint.public-access: ## Firewall public-exemption classification gate
 # when a `credential-affecting` route's action does not spend CurrentPasswordProofThrottle and call
 # PasswordHasher::verify() BEFORE invoking a use-case method that calls ProveCurrentPassword::ensure().
 # Creating, replacing or destroying the caller's own credential re-proves the current password against the one
-# per-identity budget — a rule that lived in a docblock until a third route shipped without it. Four classes — the tree, the registry-side rules, the proof
-# over an action, and the token reader deciding what a call is — each selected by name in its own run so a
-# vanished one is an empty suite rather than a green subset; the registry header enumerates the blind spots.
+# per-identity budget — a rule that lived in a docblock until a third route shipped without it. A `code-proof`
+# route (an act proven by the second factor) must spend a SecondFactorProofBudget of its own BEFORE invoking a
+# use-case method that verifies the proof, and meets the password rules too when it re-proves the password. Five
+# classes — the tree, the registry-side rules, the password proof over an action, the code proof over an action,
+# and the token reader deciding what a call is — each selected by name in its own run so a vanished one is an
+# empty suite rather than a green subset; the registry header enumerates the blind spots.
 php.lint.credential-proof: ## Credential-affecting route current-password proof gate
 	@$(PHP_TEST) bin/phpunit --filter=CredentialProofGateTest
 	@$(PHP_TEST) bin/phpunit --filter=CredentialProofRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=CredentialProofActionRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=CodeProofRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=PhpCallSitesTest
 
 ## —— Artifact-gate placement gate ——————————————————————————————————————————

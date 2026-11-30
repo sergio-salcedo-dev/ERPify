@@ -35,7 +35,7 @@ use SensitiveParameter;
  */
 final readonly class TotpSecretVault
 {
-    public const string SCOPE_TYPE = 'TotpFactor';
+    public const string SCOPE_TYPE = EncryptionScopeId::SECOND_FACTOR_TYPE;
 
     private const string ASSOCIATED_DATA_PREFIX = 'identity_totp_factor.sealed_secret:';
 

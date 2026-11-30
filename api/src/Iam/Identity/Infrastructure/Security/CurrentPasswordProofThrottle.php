@@ -14,9 +14,9 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 /**
  * The per-identity budget on **re-proving the current password from a live session**, consumed at the
  * controller edge where the other per-target throttles live. Every route that demands that proof — `POST
- * /me/password`, the recovery-secret mint and revoke, `POST /me/second-factor/totp`, and the administrative
- * writes and erasures — shares ONE bucket. The membership is held by `api/.credential-proof-policy`
- * (`make php.lint.credential-proof`).
+ * /me/password`, the recovery-secret mint and revoke, the second factor's enrolment, recovery-code issue and disable,
+ * and the administrative writes and erasures — shares ONE bucket. The membership is held by
+ * `api/.credential-proof-policy` (`make php.lint.credential-proof`).
  *
  * **Sharing it is a security decision, and the name says which question the budget answers rather than which
  * controller reached it first.** A wrong `currentPassword` on any of them deliberately does not feed the

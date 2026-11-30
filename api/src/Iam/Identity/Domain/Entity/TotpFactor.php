@@ -53,14 +53,21 @@ use LogicException;
  * code that cleared {@see CLEARED_FAILURES_NOTICE_THRESHOLD} or more refusals ({@see $clearedFailuresPendingNotice}),
  * which is the trace an attacker staying under the lock leaves.
  *
+ * **An enabled factor carries single-use recovery codes, as digests only** ({@see $recoveryCodeDigests}): an
+ * issue replaces every earlier code, a code is spent by removing its digest under the row lock, so two requests
+ * presenting the same code cannot both spend it, and spending one is the only thing besides an administrator's
+ * reset that lifts the lock. Each use is owed its owner a notice ({@see $recoveryCodesUsedPendingNotice}), sent
+ * from the same tick.
+ *
  * One row per identity ({@see $userId} is unique). No foreign key to `identity_user`, like every person reference
  * in this schema: the identity erasure deletes this row and destroys its key in the same transaction.
  *
  * Its public surface counts the transitions of two lifecycles, the pending enrolment's and the enabled factor's
- * second step with its two notices, plus the read accessors their callers decide on, which is why it stands above
- * the default threshold rather than being split into an anaemic holder and a policy around it.
+ * second step with its notices and recovery codes, plus the read accessors their callers decide on, which is why it
+ * stands above the default threshold rather than being split into an anaemic holder and a policy around it.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.TooManyMethods") the same two lifecycles, with the recovery codes the enabled one carries
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'identity_totp_factor')]
@@ -107,6 +114,13 @@ final class TotpFactor extends AggregateRoot
 
     #[ORM\Column(name: 'cleared_failures_pending_notice', type: Types::INTEGER, options: ['default' => 0])]
     private int $clearedFailuresPendingNotice = 0;
+
+    /** @var list<string> the digests of the recovery codes not yet spent; never a code in clear */
+    #[ORM\Column(name: 'recovery_code_digests', type: Types::JSON, options: ['default' => '[]'])]
+    private array $recoveryCodeDigests = [];
+
+    #[ORM\Column(name: 'recovery_codes_used_pending_notice', type: Types::INTEGER, options: ['default' => 0])]
+    private int $recoveryCodesUsedPendingNotice = 0;
 
     private function __construct(
         string $id,
@@ -203,12 +217,11 @@ final class TotpFactor extends AggregateRoot
 
     /**
      * Records the code its owner presented at the second step as accepted at `$acceptedStep`, which becomes the step
-     * no later code may repeat, and zeroes the consecutive refusals. When those reached
-     * {@see CLEARED_FAILURES_NOTICE_THRESHOLD}, their number is ADDED to what the owner's notice still owes, so a
-     * second clearing before the notice leaves is told too rather than replacing the first.
+     * no later code may repeat, and zeroes the consecutive refusals ({@see clearRefusals()}).
      *
      * @throws SecondFactorNotEnrolled when the factor is not enabled
-     * @throws LogicException          when the second step is locked: no code clears it, so the caller must refuse
+     * @throws LogicException          when the second step is locked: only a recovery code lifts it, so the caller
+     *                                 must refuse
      */
     public function acceptCode(int $acceptedStep, DateTimeImmutable $at): void
     {
@@ -218,12 +231,78 @@ final class TotpFactor extends AggregateRoot
             throw new LogicException('A locked second step accepts no code.');
         }
 
-        if ($this->failedCodeAttempts >= self::CLEARED_FAILURES_NOTICE_THRESHOLD) {
-            $this->clearedFailuresPendingNotice += $this->failedCodeAttempts;
+        $this->lastAcceptedStep = $acceptedStep;
+        $this->clearRefusals($at);
+    }
+
+    /**
+     * Replaces every recovery code with the `$digests` of a fresh issue, so the codes of an earlier issue stop being
+     * accepted in the transaction that saves this.
+     *
+     * @param list<string> $digests
+     *
+     * @throws SecondFactorNotEnrolled when the factor is not enabled
+     */
+    public function replaceRecoveryCodes(array $digests, DateTimeImmutable $at): void
+    {
+        $this->ensureEnabled();
+
+        $this->recoveryCodeDigests = $digests;
+        $this->updatedAt = $at;
+    }
+
+    /**
+     * Spends the recovery code whose digest is `$digest` when this factor still holds it, and reports whether it did.
+     * Every held digest is compared, matched or not, so the time taken does not say which one came close.
+     *
+     * A recovery code is the one code a LOCKED second step still takes, because it is how its owner gets back in
+     * without an administrator (owner's decision of 2026-11-28): spending one lifts the lock and zeroes the refusals as
+     * an accepted code does, the refusals it clears are owed their notice as {@see acceptCode()}'s are, and the use
+     * itself is owed a notice of its own.
+     *
+     * @throws SecondFactorNotEnrolled when the factor is not enabled
+     */
+    public function acceptRecoveryCode(string $digest, DateTimeImmutable $at): bool
+    {
+        $this->ensureEnabled();
+
+        $remaining = \array_values(\array_filter(
+            $this->recoveryCodeDigests,
+            static fn (string $held): bool => !\hash_equals($held, $digest),
+        ));
+
+        if (\count($remaining) === \count($this->recoveryCodeDigests)) {
+            return false;
         }
 
-        $this->lastAcceptedStep = $acceptedStep;
-        $this->failedCodeAttempts = 0;
+        $this->recoveryCodeDigests = $remaining;
+        ++$this->recoveryCodesUsedPendingNotice;
+        $this->secondStepLockedAt = null;
+        $this->secondStepLockNotifiedAt = null;
+        $this->clearRefusals($at);
+
+        return true;
+    }
+
+    public function recoveryCodesRemaining(): int
+    {
+        return \count($this->recoveryCodeDigests);
+    }
+
+    /**
+     * How many recovery codes were spent since the last notice told their owner.
+     */
+    public function recoveryCodesUsedPendingNotice(): int
+    {
+        return $this->recoveryCodesUsedPendingNotice;
+    }
+
+    /**
+     * Discharges the `$told` uses a notice reported; any spent since it was decided stay owed.
+     */
+    public function markRecoveryCodeNoticeSent(int $told, DateTimeImmutable $at): void
+    {
+        $this->recoveryCodesUsedPendingNotice = \max(0, $this->recoveryCodesUsedPendingNotice - $told);
         $this->updatedAt = $at;
     }
 
@@ -336,6 +415,21 @@ final class TotpFactor extends AggregateRoot
     public function lastAcceptedStep(): ?int
     {
         return $this->lastAcceptedStep;
+    }
+
+    /**
+     * Zeroes the consecutive refusals an accepted code ends. When they reached
+     * {@see CLEARED_FAILURES_NOTICE_THRESHOLD}, their number is ADDED to what the owner's notice still owes, so a
+     * second clearing before the notice leaves is told too rather than replacing the first.
+     */
+    private function clearRefusals(DateTimeImmutable $at): void
+    {
+        if ($this->failedCodeAttempts >= self::CLEARED_FAILURES_NOTICE_THRESHOLD) {
+            $this->clearedFailuresPendingNotice += $this->failedCodeAttempts;
+        }
+
+        $this->failedCodeAttempts = 0;
+        $this->updatedAt = $at;
     }
 
     private function ensureEnabled(): void

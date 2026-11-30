@@ -238,7 +238,8 @@ three surfaces, `recovery-secret-already-exists`; every other value here is an e
 Both routes are authenticated and grade per identity; the subject is always the caller. Starting an enrolment
 re-proves the current password and answers **201** with the secret (`secret`, base32, and `provisioningUri`, the
 `otpauth://` URI) — the one response that ever carries it, marked `Cache-Control: no-store` (as is the 201 of
-`POST /api/v1/me/recovery-secret`). Confirming answers **200** with `enabledAt` and never the secret; by then every
+`POST /api/v1/me/recovery-secret`). Confirming answers **200** with `enabledAt` and the factor's ten `recoveryCodes`
+(also `no-store`, the one time they are shown) and never the secret; by then every
 session of the identity has been revoked and the asking device signed back in, and the owner is mailed, both after
 the commit and best effort, so neither can turn the 200 into an error. Rationale: ADR
 [`two-step-verification.md`](adr/two-step-verification.md).
@@ -281,6 +282,30 @@ A `code` member longer than 32 characters is a **422 `validation-failed`** on th
 one bound validation puts on it; the login's body is not, and there the verifier refuses it uncounted. A `code` that
 is not a string is evaluated as a fixed value no code matches, and counted.
 One `type` is minted: `second-factor-required`. `SecondStepRefused` mints none (it reuses `unauthenticated`).
+
+A **recovery code** (ADR D7) is presented in the same `code` member and answers exactly as an app code does: accepted,
+it passes the step; refused — never issued, already spent, or from an issue a later one replaced — it is counted and
+answers the same 401 or 403. It is the one code a locked second step accepts. No `type` is minted for it.
+
+### Recovery codes and disabling the factor (`POST /api/v1/me/second-factor/recovery-codes`, `POST /api/v1/me/second-factor/totp/disable`)
+
+Both re-prove the current password and then a code of the enabled factor, an app code or a recovery code (*Second
+step* above). Issuing answers **201** with ten `recoveryCodes`, `Cache-Control: no-store`, and retires every earlier
+code. Disabling answers **204**: the factor row, its codes and its key are gone. Rationale: ADR
+[`two-step-verification.md`](adr/two-step-verification.md) D7, D8.
+
+| Outcome | Wire result | Why |
+|---------|-------------|-----|
+| Wrong current password | **403 `invalid-current-password`** | Before the code is evaluated: a wrong password spends no code budget and no count. |
+| `code` missing or refused | **403 `invalid-second-factor-code`** | The shared password proof, after the password; a refusal's count commits. |
+| No enabled factor (password proven) | **409 `second-factor-not-enrolled`** | [`SecondFactorNotEnrolled`](../api/src/Iam/Identity/Domain/Exception/SecondFactorNotEnrolled.php), told only to a caller who proved the password. |
+| Password-proof budget spent (either route) | **429 `rate-limited`** | The shared `CurrentPasswordProofThrottle`. |
+| Disable budget spent | **429 `rate-limited`** | `SecondFactorDisableThrottle` (`second_factor_disable_per_identity`, 10 per 15 minutes, its own bucket), spent before the use case: the route is `code-proof`. |
+| Identity not `ACTIVE`, or gone | **403 `account-suspended`** / **`account-deactivated`**, **404 `user-not-found`** | As for the enrolment. |
+| The sealed secret cannot be opened | **500 `second-factor-integrity-failure`** | As for the confirmation. |
+| Blank or oversized field, or a member the payload does not declare | **422 `validation-failed`** | `#[StrictRequestPayload]`. |
+
+No marker and no `type` is minted.
 
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 

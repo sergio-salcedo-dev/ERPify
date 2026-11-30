@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
+use Override;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -24,7 +25,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * {@see RateLimitExceeded} (429 `rate-limited`) and stamps its {@see RateLimitSnapshot} on the request, like the
  * other throttles.
  */
-final readonly class SecondFactorConfirmThrottle
+final readonly class SecondFactorConfirmThrottle implements SecondFactorProofBudget
 {
     public function __construct(
         #[Autowire(service: 'limiter.second_factor_confirm_per_identity')]
@@ -36,6 +37,7 @@ final readonly class SecondFactorConfirmThrottle
     /**
      * @throws RateLimitExceeded when this identity has spent its confirmation budget for the current window
      */
+    #[Override]
     public function ensureWithinBudget(string $identityId): void
     {
         $snapshot = RateLimitSnapshot::of($this->perIdentityLimiter->create($identityId)->consume(), $identityId);

@@ -18,8 +18,13 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * entry is an unreconciled erasure. The reverse (evidence without a destroyed key) is expected — a subject
  * with no personal data ever keyed still records its erasure — so only this direction is a divergence.
  *
- * Two kinds of tombstone are outside this reconciliation by construction. An `aborted-upload` one closes a
- * scope whose write never completed: no erasure happened, so no entry exists to match. A `Document` scope's
+ * Three kinds of tombstone are outside this reconciliation by construction. An `aborted-upload` one closes a
+ * scope whose write never completed, and a `credential-retired` one on a SECOND-FACTOR scope closes the key of a
+ * factor its holder or an administrator removed while the person stays (a disable, a reset): no erasure happened, so
+ * no entry exists to match, and the reason is written by the statement that destroys the key, so no second write can
+ * be missing. Both conditions are required: a `credential-retired` label on any other scope is reported, and a
+ * second-factor scope destroyed by an erasure is labelled `erasure` and stays reconciled. Which classes may write the
+ * label is pinned by `CredentialRetiredDestroyReasonGateTest`. A `Document` scope's
  * erasure is recorded in the document's own custody, not as a `GDPR_SUBJECT_ERASED` audit entry, and is
  * reconciled against the document rows there; read here, every erased document would diverge for ever.
  */
@@ -29,6 +34,8 @@ final readonly class DbalSubjectErasureReconciler implements SubjectErasureRecon
     private const string ERASURE_ACTION = AuditErasureEvidence::SUBJECT_ERASED;
 
     private const string DOCUMENT_SCOPE_PREFIX = EncryptionScopeId::DOCUMENT_TYPE . ':';
+
+    private const string SECOND_FACTOR_SCOPE_PREFIX = EncryptionScopeId::SECOND_FACTOR_TYPE . ':';
 
     public function __construct(
         private Connection $connection,
@@ -42,6 +49,8 @@ final readonly class DbalSubjectErasureReconciler implements SubjectErasureRecon
             'SELECT k.encryption_scope_id FROM dek_keystore k '
             . 'WHERE k.destroyed_at IS NOT NULL '
             . 'AND k.destroy_reason IS DISTINCT FROM :abortedUpload '
+            . 'AND NOT (k.destroy_reason IS NOT DISTINCT FROM :credentialRetired '
+            . 'AND starts_with(k.encryption_scope_id, :secondFactorScopePrefix)) '
             . 'AND NOT starts_with(k.encryption_scope_id, :documentScopePrefix) '
             . 'AND NOT EXISTS ('
             . 'SELECT 1 FROM audit_log a '
@@ -50,6 +59,8 @@ final readonly class DbalSubjectErasureReconciler implements SubjectErasureRecon
             [
                 'action' => self::ERASURE_ACTION,
                 'abortedUpload' => DestroyReason::AbortedUpload->value,
+                'credentialRetired' => DestroyReason::CredentialRetired->value,
+                'secondFactorScopePrefix' => self::SECOND_FACTOR_SCOPE_PREFIX,
                 'documentScopePrefix' => self::DOCUMENT_SCOPE_PREFIX,
             ],
         );

@@ -7,9 +7,11 @@ namespace Erpify\Iam\Identity\Application;
 use SensitiveParameter;
 
 /**
- * The three notices an enabled second factor's row can owe, each a pure heads-up with no link, no token, no code and
- * no secret, sent from the identity maintenance tick ({@see NotifySecondStepNotices}) and never from the request
- * that caused them, so a refused code costs its request no mail work.
+ * The notices an enabled second factor owes, each a pure heads-up with no link, no token, no code and no secret.
+ * The four a factor's row accumulates are sent from the identity maintenance tick ({@see NotifySecondStepNotices}),
+ * never from the request that caused them, so a refused code costs its request no mail work; the two that end a
+ * credential act — the factor turned off, its recovery codes replaced — are sent by that act after its commit,
+ * best effort, because their requester already knows the act happened.
  */
 interface SecondStepNoticeEmailSender
 {
@@ -21,4 +23,20 @@ interface SecondStepNoticeEmailSender
 
     /** To the owner: wrong codes were entered on the account before a correct one. */
     public function sendClearedFailuresNotice(#[SensitiveParameter] string $recipientEmail): void;
+
+    /** To the owner: `$uses` recovery codes of the account's second factor were used since the last such notice. */
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): void;
+
+    /** To the owner: a new set of recovery codes was issued and every earlier code stopped working. */
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): void;
+
+    /**
+     * To the owner: two-step verification was turned off — and what its row still owed the owner when it went: the
+     * recovery codes used, the wrong codes cleared, and a lock not yet told.
+     */
+    public function sendFactorDisabledNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void;
 }
