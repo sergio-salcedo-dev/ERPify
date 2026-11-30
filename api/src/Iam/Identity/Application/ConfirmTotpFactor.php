@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Domain\TotpAlgorithm;
@@ -43,6 +44,10 @@ use SensitiveParameter;
  * device that asked back in, so it is the only one left signed in. A session an attacker held alongside the owner
  * does not survive the moment the account tightens, and an activation the owner did not make is announced to them.
  *
+ * **The activation issues the factor's first recovery codes** ({@see RecoveryCodeAlgorithm::CODES_PER_ISSUE}),
+ * digested under the factor's secret in the transaction that enables it and handed back in clear for the one
+ * response that shows them; an activation that rolls back leaves no code anywhere.
+ *
  * The controller spends the confirmation's own budget before this runs ({@see
  * \Erpify\Iam\Identity\Infrastructure\Security\SecondFactorConfirmThrottle}), an attenuator in front of the cap
  * this counts, and never the second step's. A wrong code here feeds no lockout. It returns the statement that its
@@ -59,6 +64,7 @@ final readonly class ConfirmTotpFactor
         private UserRepository $users,
         private TotpFactorRepository $factors,
         private TotpAlgorithm $totp,
+        private RecoveryCodeAlgorithm $recoveryCodes,
         private TotpSecretVault $vault,
         private AuditLogger $auditLogger,
         private RevokeSessionsBestEffort $revokeSessions,
@@ -82,10 +88,11 @@ final readonly class ConfirmTotpFactor
         $now = $this->clock->now();
 
         $ownerEmail = '';
+        $recoveryCodes = [];
 
         // Null when the code was wrong: the failure is counted and committed, and the refusal follows the commit.
         $factor = $this->transactionManager->transactional(
-            function () use ($userId, $code, $now, &$ownerEmail): ?TotpFactor {
+            function () use ($userId, $code, $now, &$ownerEmail, &$recoveryCodes): ?TotpFactor {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
 
@@ -99,12 +106,8 @@ final readonly class ConfirmTotpFactor
                     throw new SecondFactorNotEnrolled();
                 }
 
-                $step = $this->totp->matchingStep(
-                    $this->vault->open($factor),
-                    $code,
-                    $now,
-                    $factor->lastAcceptedStep(),
-                );
+                $secret = $this->vault->open($factor);
+                $step = $this->totp->matchingStep($secret, $code, $now, $factor->lastAcceptedStep());
 
                 if (null === $step) {
                     $factor->recordFailedConfirmation($now);
@@ -114,7 +117,10 @@ final readonly class ConfirmTotpFactor
                 }
 
                 $factor->enable($step, $now);
+                $issued = $this->recoveryCodes->issue($secret);
+                $factor->replaceRecoveryCodes($issued->digests, $now);
                 $this->factors->save($factor);
+                $recoveryCodes = $issued->codes;
                 $this->auditEnabled($userId);
                 $ownerEmail = $user->email();
 
@@ -131,7 +137,7 @@ final readonly class ConfirmTotpFactor
 
         // The confirming code was accepted, and became the factor's last accepted step, in the transaction that
         // enabled the factor: it is the second step of the device's re-login.
-        return new ConfirmedTotpFactor($factor, SecondStep::accepted($userId));
+        return new ConfirmedTotpFactor($factor, SecondStep::accepted($userId), $recoveryCodes);
     }
 
     private function auditEnabled(string $userId): void

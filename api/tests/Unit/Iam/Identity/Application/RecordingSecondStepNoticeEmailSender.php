@@ -45,6 +45,12 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
         $this->record('cleared', $recipientEmail);
     }
 
+    #[Override]
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->record('recovery', $recipientEmail);
+    }
+
     private function record(string $kind, #[SensitiveParameter] string $recipientEmail): void
     {
         if ($this->failure instanceof RuntimeException) {

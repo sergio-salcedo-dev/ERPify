@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
+use Erpify\Iam\Identity\Application\Resource\TotpFactorEnabledResource;
 use Erpify\Iam\Identity\Infrastructure\Controller\ConfirmTotpFactorController;
 use Erpify\Iam\Identity\Infrastructure\Controller\EnrolTotpFactorController;
 use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
@@ -14,6 +15,7 @@ use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
 use PHPUnit\Framework\Attributes\CoversClass;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,6 +46,7 @@ use Symfony\Component\Mime\RawMessage;
 #[CoversClass(ConfirmTotpFactorController::class)]
 #[CoversClass(EnrolTotpFactorRequest::class)]
 #[CoversClass(ConfirmTotpFactorRequest::class)]
+#[CoversClass(TotpFactorEnabledResource::class)]
 final class TotpEnrolmentFunctionalTest extends WebTestCase
 {
     use AssertsSessionIdRotation;
@@ -83,6 +86,7 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
         $this->assertStatus($client, Response::HTTP_OK);
         $this->assertIsString($this->jsonBody($client)['enabledAt'] ?? null);
         $this->assertStringNotContainsString($secret, (string) $client->getResponse()->getContent());
+        $this->assertActivationShowedTenRecoveryCodesOnce($client);
         $this->assertSame(['enabled'], $this->storedFactorStates());
         $this->assertSame(1, $this->auditRowCount('SECOND_FACTOR_ENABLED'));
         // The activation revokes every session it finds, as a password change does. This harness seats a session
@@ -216,5 +220,33 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
 
         $this->post($client, self::CONFIRM_ENDPOINT, ['code' => '123456', 'force' => 'yes']);
         $this->assertStatus($client, Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * The activation's response carries the factor's ten recovery codes, is kept by no cache, and is the only place
+     * they are legible: the row keeps one digest per code and no code in clear.
+     */
+    private function assertActivationShowedTenRecoveryCodesOnce(KernelBrowser $client): void
+    {
+        $codes = $this->jsonBody($client)['recoveryCodes'] ?? null;
+        $this->assertIsArray($codes);
+        $this->assertCount(10, \array_unique($codes));
+        $this->assertStringContainsString('no-store', (string) $client->getResponse()->headers->get('Cache-Control'));
+
+        $stored = $this->functionalConnection()->fetchOne(
+            'SELECT recovery_code_digests FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $this->identityId()],
+        );
+        $this->assertIsString($stored);
+
+        foreach ($codes as $code) {
+            $this->assertIsString($code);
+            $this->assertMatchesRegularExpression('/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/D', $code);
+            $this->assertStringNotContainsString(\str_replace('-', '', $code), $stored, 'digests only at rest');
+        }
+
+        $digests = \json_decode($stored, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertIsArray($digests);
+        $this->assertCount(10, $digests);
     }
 }

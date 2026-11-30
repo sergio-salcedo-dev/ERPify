@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Application\SecondStepVerdict;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\VerifySecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
@@ -262,6 +263,7 @@ final class VerifySecondStepTest extends TestCase
             $users,
             $factors,
             $this->totp,
+            new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $this->budget,
             $this->audit,
@@ -353,6 +355,7 @@ final class VerifySecondStepTest extends TestCase
             $users ?? new InMemoryUserRepository(UserMother::create()),
             new InMemoryTotpFactorRepository(...($factor instanceof TotpFactor ? [$factor] : [])),
             $this->totp,
+            new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $this->budget,
             $this->audit,
@@ -373,6 +376,7 @@ final class VerifySecondStepTest extends TestCase
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryTotpFactorRepository($factor),
             $this->totp,
+            new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $this->budget,
             $this->audit,

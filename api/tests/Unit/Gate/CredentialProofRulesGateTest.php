@@ -84,6 +84,7 @@ final class CredentialProofRulesGateTest extends TestCase
         yield 'anonymous with a separator inside its reason' => ['identity_login :: anonymous :: :: y'];
         yield 'ordinary with a trailing field' => ['iam_me :: ordinary :: because'];
         yield 'no class' => ['iam_me'];
+        yield 'code-proof with a trailing field' => ['iam_me_disable_totp :: code-proof :: because'];
     }
 
     public function testAProofThatSkipsTheSecondStepReds(): void
@@ -100,6 +101,14 @@ final class CredentialProofRulesGateTest extends TestCase
             CredentialProofRules::secondStepViolations($skipping, $collaborators),
         );
         $this->assertViolation('never calls verify()', CredentialProofRules::secondStepViolations($proving, []));
+    }
+
+    public function testTheCodeProofClassParses(): void
+    {
+        $this->assertSame(
+            ['iam_me_disable_totp' => ['class' => CredentialProofRules::CODE_PROOF, 'reason' => null]],
+            CredentialProofRules::parse(['iam_me_disable_totp :: code-proof']),
+        );
     }
 
     public function testADuplicatedRouteIsRefused(): void

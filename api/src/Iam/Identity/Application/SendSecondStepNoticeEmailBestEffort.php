@@ -69,4 +69,20 @@ final readonly class SendSecondStepNoticeEmailBestEffort
             return false;
         }
     }
+
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail): bool
+    {
+        try {
+            $this->sender->sendRecoveryCodeUsedNotice($recipientEmail);
+
+            return true;
+        } catch (Throwable $throwable) {
+            $this->logger->warning(
+                'Recovery code used; notification skipped (send failed).',
+                ['exception' => $throwable],
+            );
+
+            return false;
+        }
+    }
 }

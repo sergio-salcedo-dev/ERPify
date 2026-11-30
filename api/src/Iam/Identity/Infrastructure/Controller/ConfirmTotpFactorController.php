@@ -23,20 +23,22 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  * `POST /me/second-factor/totp/confirm` — the signed-in identity enables its pending TOTP factor with a code
  * computed from the secret its enrolment showed, resolving to `/api/v1/me/second-factor/totp/confirm`.
  *
- * {@see SecondFactorConfirmThrottle} runs first, as an attenuator on a bucket of its own (never the second step's):
- * `lock_factory: null` lets a burst overrun it and the filesystem pool resets on deploy. The wall on guessing the code
- * is the enrolment itself — a pending factor closes after ten minutes or five wrong codes, counted on its row and
- * committed although each refused request fails, and only a new enrolment behind the password restarts it. It is
- * `ordinary` in `api/.credential-proof-policy` (accepted by the owner, ADR `two-step-verification.md` D3), and the
- * reason is the threat rather than a convenience: the secret it confirms was created behind a password re-proof, so a
- * session that reaches this route without having enrolled can at best enable the OWNER's pending authenticator. A route
- * that removes or bypasses a factor with a code is a different act and is not classified this way.
+ * It is a `code-proof` route of `api/.credential-proof-policy` (owner's decision of 2026-11-28, ADR
+ * `two-step-verification.md` D3): it spends {@see SecondFactorConfirmThrottle}, a bucket of its own (never the second
+ * step's), before the use case verifies the code. That budget is an attenuator: `lock_factory: null` lets a burst
+ * overrun it and the filesystem pool resets on deploy. The wall on guessing the code is the enrolment itself — a
+ * pending factor closes after ten minutes or five wrong codes, counted on its row and committed although each refused
+ * request fails, and only a new enrolment behind the password restarts it. No password is asked: the secret it
+ * confirms was created behind a password re-proof and shown only in that response, so the recovery codes this
+ * answers with go to whoever computes a code from it; a session that reaches this route without having enrolled can
+ * at best enable the OWNER's pending authenticator, and cannot compute the code that would hand it the codes.
  *
  * Once the factor is enabled the use case has revoked every session of the identity; this action then signs the
  * device that asked back in ({@see ReauthenticateDeviceBestEffort}), as `POST /me/password` does, so it is the one
  * device left signed in.
  *
- * Answers **200** with the instant the factor took effect. The secret never appears in this response.
+ * Answers **200** with the instant the factor took effect and the ten recovery codes the activation issued, marked
+ * `Cache-Control: no-store` because it is the one response that shows them. The secret never appears in it.
  */
 #[Route('/me/second-factor/totp/confirm', name: self::ROUTE_NAME, methods: ['POST'])]
 final readonly class ConfirmTotpFactorController
@@ -67,10 +69,13 @@ final readonly class ConfirmTotpFactorController
 
         $this->reauthenticateDevice->reauthenticate($user->getUserIdentifier(), $confirmed->secondStep);
 
-        return $this->resourceResponder->respond(
-            new TotpFactorEnabledResource($this->atom($enabledAt)),
+        $response = $this->resourceResponder->respond(
+            new TotpFactorEnabledResource($this->atom($enabledAt), $confirmed->recoveryCodes),
             Response::HTTP_OK,
         );
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     private function atom(DateTimeImmutable $instant): string

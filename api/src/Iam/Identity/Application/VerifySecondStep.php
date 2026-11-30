@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
+use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Domain\TotpAlgorithm;
@@ -45,6 +47,14 @@ use SensitiveParameter;
  *
  * A missing code evaluates nothing: no budget, no count, no row. Nor does an identity without an enabled factor.
  *
+ * **A recovery code is presented in the same `code` field and told apart by its shape** ({@see RecoveryCodeAlgorithm}):
+ * the secret is opened once either way, and a recovery-shaped code is digested under it instead of matched. It is
+ * spent by removing its digest from the factor row this unit holds, so two requests presenting one code cannot both
+ * spend it; a recovery code that is not held is refused and counted like a wrong code. It is the one code a locked
+ * factor still accepts, which is how its owner lifts the lock without an administrator, and its use is recorded
+ * `SECOND_FACTOR_RECOVERY_CODE_USED` and owed a notice to the owner from the maintenance tick, never from this request.
+ * The shape is the presenter's own choice, so the branch tells them nothing they did not send.
+ *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the identity, the factor, its secret, the algorithm, the budget,
  *                                                   the audit and the unit of work are the participants of one decision
  */
@@ -59,10 +69,13 @@ final readonly class VerifySecondStep
 
     private const string LOCKED_ACTION = 'SECOND_FACTOR_LOCKED';
 
+    private const string RECOVERY_CODE_USED_ACTION = 'SECOND_FACTOR_RECOVERY_CODE_USED';
+
     public function __construct(
         private UserRepository $users,
         private TotpFactorRepository $factors,
         private TotpAlgorithm $totp,
+        private RecoveryCodeAlgorithm $recoveryCodes,
         private TotpSecretVault $vault,
         private SecondFactorCodeBudget $budget,
         private AuditLogger $auditLogger,
@@ -152,8 +165,31 @@ final readonly class VerifySecondStep
         $this->budget->spend($userId);
 
         $now = $this->clock->now();
+        $secret = $this->vault->open($factor);
+        $digest = $this->recoveryCodes->digest($secret, $code);
+
+        if (null !== $digest) {
+            return $factor->acceptRecoveryCode($digest, $now)
+                ? $this->saved($factor, SecondStepVerdict::Accepted, [self::RECOVERY_CODE_USED_ACTION])
+                : $this->refused($factor, $now);
+        }
+
+        return $this->evaluateTotpCode($factor, $secret, $code, $now);
+    }
+
+    /**
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function evaluateTotpCode(
+        TotpFactor $factor,
+        #[SensitiveParameter]
+        string $secret,
+        #[SensitiveParameter]
+        string $code,
+        DateTimeImmutable $now,
+    ): array {
         // Matched with no replay filter, so the step a code matches is known whatever was accepted before.
-        $step = $this->totp->matchingStep($this->vault->open($factor), $code, $now, null);
+        $step = $this->totp->matchingStep($secret, $code, $now, null);
 
         if (null !== $step && $step === $factor->lastAcceptedStep()) {
             return [SecondStepVerdict::Refused, [self::CODE_REPLAYED_ACTION]];
@@ -161,18 +197,39 @@ final readonly class VerifySecondStep
 
         if ($this->accepts($factor, $step)) {
             $factor->acceptCode($step, $now);
-            $this->factors->save($factor);
 
-            return [SecondStepVerdict::Accepted, []];
+            return $this->saved($factor, SecondStepVerdict::Accepted, []);
         }
 
-        $locked = $factor->recordRefusedCode($now);
-        $this->factors->save($factor);
+        return $this->refused($factor, $now);
+    }
 
-        return [
+    /**
+     * Counts the refusal on the factor row; the tenth consecutive one locks it and owes the lock its own row.
+     *
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function refused(TotpFactor $factor, DateTimeImmutable $now): array
+    {
+        $locked = $factor->recordRefusedCode($now);
+
+        return $this->saved(
+            $factor,
             SecondStepVerdict::Refused,
             $locked ? [self::CODE_REFUSED_ACTION, self::LOCKED_ACTION] : [self::CODE_REFUSED_ACTION],
-        ];
+        );
+    }
+
+    /**
+     * @param list<string> $auditActions
+     *
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function saved(TotpFactor $factor, SecondStepVerdict $verdict, array $auditActions): array
+    {
+        $this->factors->save($factor);
+
+        return [$verdict, $auditActions];
     }
 
     /**

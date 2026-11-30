@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -21,15 +22,17 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
  * locked, and — when the locked identity holds `ADMIN` — every other active administrator is alerted too; and the
  * owner is told when an accepted code cleared {@see TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD} or more
  * consecutive refusals — a trace of guessing at that volume, blind to fewer guesses between the owner's successes
- * (`PRODUCTION_SECURITY_CHECKLIST.md` §7). Nothing exercisable is in any of them.
+ * (`PRODUCTION_SECURITY_CHECKLIST.md` §7); and the owner is told when a recovery code was used, outside the timing of
+ * the request that spent it (owner's decision of 2026-11-28). Nothing exercisable is in any of them.
  *
  * **Read under the locks, sent outside them, stamped under them again.** What is owed is read with the identity's
  * row and then the factor's held, in the erasure's lock order, and the transaction ends before any mail leaves, so
  * no row is held across an SMTP exchange. A notice is stamped only behind a send that succeeded, re-reading the rows
- * first, and discharges only what the notice reported — the lock that was in force when it was read, the number of
- * cleared refusals it counted: a mailer outage never buys silence about a live lock, and a delivery whose stamp then
- * fails is sent again on the next tick, the at-least-once side {@see NotifyLockedIdentities} takes too. A factor
- * deleted in between — a disable, a reset, an erasure — stamps nothing.
+ * first, and discharges only what the notice reported — the lock that was in force when it was read, the numbers of
+ * cleared refusals and of recovery-code uses it counted: a mailer outage never buys silence about a live lock, and a
+ * delivery whose stamp then fails is sent again on the next tick, the at-least-once side
+ * {@see NotifyLockedIdentities} takes too. A factor deleted in between — a disable, a reset, an erasure — stamps
+ * nothing.
  *
  * A persistence fault ends the tick rather than being absorbed per row, for the reason {@see NotifyLockedIdentities}
  * records; the next tick finds the same candidates.
@@ -68,21 +71,31 @@ final readonly class NotifySecondStepNotices
         }
 
         $email = $owed->owner->email();
-        $lockNoticeSent = $owed->owesLockNotice() && $this->sendLockNotices($owed->owner, $userId);
-        $clearedNoticeSent = $owed->owesClearedFailuresNotice() && $this->sender->sendClearedFailuresNotice($email);
+        $mail = $this->sender;
+        $told = new OwedSecondStepNotice(
+            $owed->owner,
+            $owed->owesLockNotice() && $this->sendLockNotices($owed->owner, $userId) ? $owed->noticedLock : null,
+            self::toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email)),
+            self::toldCount($owed->recoveryCodesUsed, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email)),
+        );
 
-        if ($lockNoticeSent || $clearedNoticeSent) {
-            $this->stamp(
-                $userId,
-                $now,
-                $lockNoticeSent ? $owed->noticedLock : null,
-                $clearedNoticeSent ? $owed->clearedFailures : 0,
-            );
+        if ($told->owesAnyNotice()) {
+            $this->stamp($userId, $now, $told);
         }
     }
 
     /**
-     * The identity and which of the two notices it is owed, read under its rows' locks; `null` when it owes none,
+     * `$owed` when something is owed and its notice left, zero otherwise: the number the stamp may discharge.
+     *
+     * @param Closure(): bool $send
+     */
+    private static function toldCount(int $owed, Closure $send): int
+    {
+        return 0 < $owed && $send() ? $owed : 0;
+    }
+
+    /**
+     * The identity and which notices it is owed, read under its rows' locks; `null` when it owes none,
      * or is gone.
      */
     private function owedTo(string $userId): ?OwedSecondStepNotice
@@ -99,19 +112,20 @@ final readonly class NotifySecondStepNotices
                 $user,
                 $factor->awaitsLockNotice() ? $factor->secondStepLockedAt() : null,
                 $factor->clearedFailuresPendingNotice(),
+                $factor->recoveryCodesUsedPendingNotice(),
             );
 
-            return $owed->owesLockNotice() || $owed->owesClearedFailuresNotice() ? $owed : null;
+            return $owed->owesAnyNotice() ? $owed : null;
         });
     }
 
     /**
      * Discharges what was told and nothing more: the lock stamp lands only on the lock that was noticed, and the
-     * cleared refusals are reduced by the number reported, so any counted since stay owed.
+     * cleared refusals and recovery-code uses are reduced by the numbers reported, so any counted since stay owed.
      */
-    private function stamp(string $userId, DateTimeImmutable $now, ?DateTimeImmutable $noticedLock, int $told): void
+    private function stamp(string $userId, DateTimeImmutable $now, OwedSecondStepNotice $told): void
     {
-        $this->transactionManager->transactional(function () use ($userId, $now, $noticedLock, $told): void {
+        $this->transactionManager->transactional(function () use ($userId, $now, $told): void {
             $factor = $this->users->findByIdForUpdate($userId) instanceof User
                 ? $this->factors->findByUserIdForUpdate($userId)
                 : null;
@@ -120,12 +134,16 @@ final readonly class NotifySecondStepNotices
                 return;
             }
 
-            if ($noticedLock instanceof DateTimeImmutable) {
-                $factor->markLockNoticeSent($noticedLock, $now);
+            if ($told->noticedLock instanceof DateTimeImmutable) {
+                $factor->markLockNoticeSent($told->noticedLock, $now);
             }
 
-            if (0 < $told) {
-                $factor->markClearedFailuresNoticeSent($told, $now);
+            if ($told->owesClearedFailuresNotice()) {
+                $factor->markClearedFailuresNoticeSent($told->clearedFailures, $now);
+            }
+
+            if ($told->owesRecoveryCodeNotice()) {
+                $factor->markRecoveryCodeNoticeSent($told->recoveryCodesUsed, $now);
             }
 
             $this->factors->save($factor);

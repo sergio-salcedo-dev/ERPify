@@ -1,6 +1,6 @@
 # ADR — Optional two-step verification: where the second step sits, how it meets recovery, and how its secret is sealed and shredded
 
-> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2; D6 decided, built by later stories) · **Date:** 2026-11-28, D5 amended 2026-11-29 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
+> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2, D7–D8 and D6's codes by mfa-3; D6's resets built by mfa-4) · **Date:** 2026-11-28, D5 amended 2026-11-29, D7–D8 added 2026-11-30 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
 
 ## Context
 
@@ -65,12 +65,15 @@ identity holds, so a shared bucket let a stolen session drain the owner's code b
 sign-in with a 429.
 Every route that verifies a code against an ENABLED factor spends the one persisted counter of D5, never this bucket
 alone and never a counter of its own (mfa-3's disable included, owner 2026-11-29).
-**Reopen** the confirmation's classification if it ever returns recovery codes (it becomes `credential-affecting`,
-or `code-proof` once that class exists), or if any route lets a session start or restart an enrolment without the
-password. **Owner, 2026-11-28:** the route that disables the factor with a code is classified by a new `code-proof`
-class of the credential-proof gate — the gate verifies that the action spends the code budget and verifies the code
-before the use case runs — a mechanism a WebAuthn assertion also fits, never a pinned exception; mfa-3 creates the
-class and moves the confirmation into it.
+**Owner, 2026-11-28, built by mfa-3:** the acts proven by the factor itself — the confirmation and the disable — form
+the `code-proof` class of the credential-proof gate: the action spends a budget of its own, recognised by the
+`SecondFactorProofBudget` interface it implements, before it invokes a use case that verifies the proof through the
+factor port (`TotpAlgorithm`) or the one second step (`VerifySecondStep`, or `ProveCurrentPassword` which reaches it);
+a `code-proof` route that also re-proves the password is held to the `credential-affecting` rules too. A WebAuthn
+assertion joins by implementing the budget and adding its verifier; no route is pinned as an exception. The
+confirmation moved into the class when it began returning the activation's recovery codes (D7): they go to whoever
+computes a code from the secret only the enrolment's response showed. **Reopen** if any route lets a session start
+or restart an enrolment without the password.
 
 **D4 — The secret is sealed under a random scope with an identity-bound associated data, and every deletion of a
 factor row destroys its key in the same transaction (random scope confirmed by the owner, 2026-11-28).**
@@ -88,10 +91,9 @@ the tombstone; `FulfilIdentityErasure` writes it as `encryption_scope_id` (with 
 source reports a `user_id` that outlived its identity. Opening is a registered read of the crypto boundary: on this
 path `dek-destroyed` is corruption, not an expected post-erasure outcome, so both crypto outcomes become the
 marker-less `SecondFactorIntegrityFailure` (500). The secret is returned only in the enrolment's 201
-(`Cache-Control: no-store`); no route returns it after, and the aggregate never holds it in clear. **Owed by every
-later path that deletes a factor row** (mfa-3's disable, mfa-4's reset): destroy its key in the same transaction,
-and since that destruction is not an erasure, either write evidence the subject-erasure reconciler accepts for it or
-make the reconciler exclude non-erasure `TotpFactor:` tombstones — one of the two, decided by mfa-3. *Residual:* a
+(`Cache-Control: no-store`); no route returns it after, and the aggregate never holds it in clear. **Every other
+path that deletes a factor row** (the disable, D8; mfa-4's reset) destroys its key in the same transaction, labelled
+`credential-retired` rather than `erasure` (D8). *Residual:* a
 dump taken before the erasure restores the factor with the identity row; the identity erasure has no ledger replay
 (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
@@ -159,11 +161,47 @@ outside the login request's timing, never inside it (mfa-3). Another administrat
 their own password and never their own (409 before the transaction, the `SelfUnlockForbidden` pattern); an operator
 command covers the last-administrator case (mfa-4).
 
+**D7 — Recovery codes are digests on the factor row, keyed by the factor's own secret, told apart from an app code by
+their shape, and the one code a locked factor still takes (mfa-3).** An issue is ten codes of twelve Crockford base32
+characters (60 bits each, shown `XXXX-XXXX-XXXX`, case, hyphens, spaces and `I`/`L`/`O` folded); the activation's
+200 and `POST /me/second-factor/recovery-codes` (`credential-affecting`, password then code) show them once,
+`Cache-Control: no-store`, and an issue replaces every earlier code. The row keeps `recovery_code_digests` (JSON) —
+HMAC-SHA256 under the factor's secret over a purpose label and the folded code — behind the `RecoveryCodeAlgorithm`
+port. *Keyed by the secret* because the secret is held only sealed: a copy of the database alone cannot test a guess,
+and destroying the factor's key shreds the digests too, with no new deployment secret to rotate (an application-wide
+key would unmatch every stored code on rotation). *A fast hash* because 60 bits against ten guesses per fifteen minutes
+and the persisted lock are far out of reach online, while a KDF would add one to every second step. A code travels in
+the same `code` field as an app code; `VerifySecondStep` opens the secret once and digests a recovery-shaped code
+instead of matching it — the shape is the presenter's choice, so the branch tells them nothing. It is spent by removing
+its digest under the factor row's `FOR UPDATE` in the step's own unit (D5), so concurrent requests cannot both spend
+one; a code not held is refused and counted on D5's one counter. Accepting one zeroes the count, lifts the lock — the
+one in-product unlock besides mfa-4's reset (owner, 2026-11-28) — adds the cleared refusals to the owner's pending
+notice (so a lifted lock's trace survives its lifting), is recorded `SECOND_FACTOR_RECOVERY_CODE_USED`, and owes the
+owner a notice (`recovery_codes_used_pending_notice`) sent from the identity maintenance tick, never from the request:
+post-commit and outside its timing, nothing exercisable in it. *Discarded:* a table of code rows (a child aggregate
+and a person reference for ten strings the factor row already serialises under its lock); a dedicated recovery field
+(a second wire contract on every path for no security gain); a lock that also refuses recovery codes (nothing in the
+product could then unlock it); a mail sent in the request (its SMTP time is the request's timing).
+
+**D8 — Disabling deletes the row and retires the key in one transaction, and a retired key is excluded from the
+subject-erasure reconciliation by its tombstone's reason (mfa-3; mfa-4's reset reuses it).**
+`POST /me/second-factor/totp/disable` (`code-proof`, its own `second_factor_disable_per_identity` budget plus the
+shared password budget) re-proves the password and only then a code — app or recovery — through D5's step, spending
+D5's counter (owner, Dc, 2026-11-29); then, under the identity row and the factor row, it deletes the row (codes with
+it) and destroys the key with `DestroyReason::CredentialRetired`, recorded `SECOND_FACTOR_DISABLED`; 204. The
+reconciler's invariant is that every ERASURE tombstone answers to erasure evidence; a disable erased nobody, so its
+tombstone is left out by reason, exactly as an `aborted-upload` one is, and a `TotpFactor:` scope destroyed by the
+identity erasure stays `erasure` and reconciled. The reason is written by the statement that destroys the key, so no
+second write can be missing, and first-writer-wins keeps it. *Discarded:* writing evidence the reconciler accepts — a
+`GDPR_SUBJECT_ERASED` row would assert an erasure that did not happen, and a new evidence action would make the Shared
+reconciler read an Iam action token, exempt one row per disable from the prune for ever, and owe mfa-4 the same
+metadata shape; both enlarge the surface that has to stay right. *Residual:* a destroy mislabelled
+`credential-retired` escapes the reconciliation, the caution `aborted-upload` already carries (`Keystore::destroy()`).
+
 ## Consequences
 
-Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock. Until mfa-3
-and mfa-4 merge nothing unlocks a locked factor, no route disables or resets one, and a factor enabled before mfa-3
-holds no recovery codes, so ten requests by whoever holds the password, a live reset link or the recovery secret end
-the account's second step: no deployment serving the enrolment routes, API or PWA, ships before both
-(`PRODUCTION_SECURITY_CHECKLIST.md` §7). The PWA's second step and panel wait for mfa-6. Every story of the epic
-amends this record rather than opening another.
+Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock; since mfa-3 a
+recovery code lifts the lock and the owner can disable the factor or reissue its codes. Until mfa-4 merges no
+administrator can reset a factor whose owner holds neither the device nor a code, so no deployment serving the
+enrolment routes, API or PWA, ships before it (`PRODUCTION_SECURITY_CHECKLIST.md` §7). The PWA's second step and
+panel wait for mfa-6. Every story of the epic amends this record rather than opening another.

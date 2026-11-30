@@ -190,6 +190,17 @@ framework:
             interval: '15 minutes'
             lock_factory: null
 
+        # `second_factor_disable_per_identity` — per-identity budget on DISABLING THE SECOND FACTOR
+        # (SecondFactorDisableThrottle), spent at the controller edge before the use case, as every `code-proof` route
+        # of `.credential-proof-policy` spends a budget of its own. Its own bucket so a stolen session that drains it
+        # stalls only the owner's disable, never the sign-in or the confirmation. An attenuator: the code is counted on
+        # the factor row by the persisted count the sign-in spends. LITERALS, for the reason the buckets above are.
+        second_factor_disable_per_identity:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '15 minutes'
+            lock_factory: null
+
         # `invitation_resend_per_invitee` — per-TARGET budget on POST /backoffice/users/{userId}/invitation/resend,
         # keyed by an HMAC of the invited person's case-folded id (the column is a Postgres `uuid`, so every
         # spelling of one id is one person and must be one bucket; and the limiter serialises its key into the

@@ -53,6 +53,28 @@ final class SubjectErasureReconcilerFunctionalTest extends KernelTestCase
         });
     }
 
+    /**
+     * A second factor's key retired by a disable or a reset erased nobody, so it owes no evidence; the same kind of
+     * scope destroyed by an erasure still does.
+     */
+    public function testItIgnoresARetiredCredentialButNotAnErasureOfTheSameKindOfScope(): void
+    {
+        $this->inRolledBackTransaction(function (Connection $connection): void {
+            $keystore = new DbalKeystore($connection);
+
+            $retired = EncryptionScopeId::of('TotpFactor', Uuid::generate());
+            $erased = EncryptionScopeId::of('TotpFactor', Uuid::generate());
+
+            $keystore->destroy($retired, DestroyReason::CredentialRetired);
+            $keystore->destroy($erased, DestroyReason::Erasure);
+
+            $unreconciled = (new DbalSubjectErasureReconciler($connection))->unreconciledScopes();
+
+            $this->assertNotContains($retired->toString(), $unreconciled, 'a retired credential erased nobody');
+            $this->assertContains($erased->toString(), $unreconciled, 'an erasure still answers to its evidence');
+        });
+    }
+
     public function testItIgnoresAbortedUploadAndDocumentScopeTombstones(): void
     {
         $this->inRolledBackTransaction(function (Connection $connection): void {

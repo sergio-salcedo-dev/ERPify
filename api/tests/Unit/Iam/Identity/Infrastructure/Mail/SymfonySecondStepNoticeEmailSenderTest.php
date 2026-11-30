@@ -48,6 +48,22 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $this->assertStringContainsString('Change it, and contact ' . self::FROM, $text);
     }
 
+    /**
+     * The use of a recovery code is told with nothing exercisable in it: no code, no link, no count.
+     */
+    public function testTheRecoveryCodeNoticeCarriesNothingExercisable(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT);
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('A recovery code was used on your ERPify account', $email->getSubject());
+        $this->assertStringContainsString('Contact ' . self::FROM, $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+        $this->assertDoesNotMatchRegularExpression('/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/', $bodies);
+    }
+
     public function testTheAdministratorAlertNamesNobody(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {

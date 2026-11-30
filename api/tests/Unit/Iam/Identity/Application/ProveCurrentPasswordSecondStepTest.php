@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
@@ -132,6 +133,7 @@ final class ProveCurrentPasswordSecondStepTest extends TestCase
             new InMemoryUserRepository($this->identity()),
             new InMemoryTotpFactorRepository(...($factor instanceof TotpFactor ? [$factor] : [])),
             new Rfc6238TotpAlgorithm(),
+            new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $this->budget,
             $this->audit,

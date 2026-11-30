@@ -18,7 +18,8 @@ use SensitiveParameter;
 /**
  * The one place an identity re-proves the credentials it already holds: replacing the password
  * ({@see ChangeMyPassword}), minting or revoking a recovery secret ({@see MintRecoverySecret},
- * {@see RevokeRecoverySecret}), enrolling a second factor ({@see EnrolTotpFactor}), and, through
+ * {@see RevokeRecoverySecret}), enrolling a second factor ({@see EnrolTotpFactor}), issuing its recovery codes
+ * ({@see GenerateRecoveryCodes}) and disabling it ({@see DisableTotpFactor}), and, through
  * {@see ProveActorPassword}, every act of administrative authority that re-proves the caller. The membership is the
  * invariant — every act that creates, replaces or destroys a credential, or decides who holds authority, re-proves
  * it, and destroying a capability is as sensitive as granting one. The membership is held by
