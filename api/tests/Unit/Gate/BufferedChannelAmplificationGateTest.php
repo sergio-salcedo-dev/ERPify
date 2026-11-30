@@ -13,11 +13,18 @@ use ReflectionClass;
 use Symfony\Component\Console\EventListener\ErrorListener as ConsoleErrorListener;
 use Symfony\Component\Messenger\Command\ConsumeMessagesCommand;
 use Symfony\Component\Messenger\Command\FailedMessagesRetryCommand;
+use Symfony\Component\Messenger\EventListener\DispatchOnFailureListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTransportListener;
 use Symfony\Component\Messenger\EventListener\StopWorkerOnRestartSignalListener;
+use Symfony\Component\Messenger\Failure\FailureMessageDispatcher;
+use Symfony\Component\Messenger\Middleware\DispatchOnFailureMiddleware;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
+use Symfony\Component\Messenger\Middleware\InboxMiddleware;
+use Symfony\Component\Messenger\Middleware\LoggingMiddleware;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
+use Symfony\Component\Messenger\Transport\Sync\SyncTransport;
+use Symfony\Component\Messenger\Transport\Sync\SyncTransportFactory;
 use Symfony\Component\Messenger\Worker;
 use Symfony\Component\Yaml\Yaml;
 
@@ -35,11 +42,16 @@ use Symfony\Component\Yaml\Yaml;
  *    `message` (the throwable's own) and `command`, the full argv. `command` is the one person-data carrier
  *    either channel has, and {@see \Erpify\Shared\Monitoring\Infrastructure\Monolog\ConsoleCommandRedactionProcessor}
  *    is what closes it. The listener's other path is DEBUG, which buffers without activating.
- *  - `messenger` — one CRITICAL, in the retry listener, when an envelope is dropped after its last retry. Its
- *    carriers are the message CLASS NAME, the transport `message_id`, the retry count, and the throwable
- *    plus its message. The payload is deliberately NOT among them: the listener binds the message object at
- *    the top of the method and puts only `$message::class` into the context. `Worker` and the
- *    failure-transport listener log at INFO alone, so neither activates anything.
+ *  - `messenger` — the retry listener's CRITICAL when an envelope is dropped after its last retry, the
+ *    synchronous transport's CRITICALs when it hands a failure on, the failure-message dispatcher's ERROR when
+ *    the failure message cannot be dispatched, and the logging middleware's ERROR when a handler throws. Their
+ *    carriers are the message CLASS NAME, the transport `message_id`, the retry count, the duration and memory
+ *    of the handling, and the throwable plus its message. The payload is deliberately NOT among them: each
+ *    of these binds the message object and puts only its class name into the context
+ *    ({@see MessengerRecordPayloadGateTest}). `Worker` and the
+ *    failure-transport listener log at INFO alone, so neither activates anything. The framework tags the
+ *    logging and inbox middleware onto the channel whether or not a bus runs them, so they are pinned here
+ *    rather than left to be noticed the day a bus opts in.
  *
  * **The decision this pins is "no exclusion".** Excluding either channel from the buffer was the obvious fix
  * and is the wrong one twice over: it would take every command and worker failure out of the deployed log
@@ -93,18 +105,28 @@ final class BufferedChannelAmplificationGateTest extends TestCase
         ConsumeMessagesCommand::class => [],
         FailedMessagesRetryCommand::class => [],
         Worker::class => [],
+        // These three log nothing themselves: they hand the logger to the class that does, which is pinned below.
+        DispatchOnFailureListener::class => [],
+        DispatchOnFailureMiddleware::class => [],
+        SyncTransportFactory::class => [],
+        FailureMessageDispatcher::class => ['error'],
+        SyncTransport::class => ['critical'],
+        LoggingMiddleware::class => ['error'],
+        InboxMiddleware::class => [],
     ];
 
     /**
-     * The producer no `monolog.logger` tag names, so the derived universe cannot find it.
+     * The producers no `monolog.logger` tag names, so the derived universe cannot find them.
      *
      * `Worker` is constructed by `ConsumeMessagesCommand` and handed that command's logger, which IS the
-     * `messenger` channel one — so its records land on the channel without the class ever being tagged. Named
-     * here rather than folded into the map above, so the completeness check below stays a real question.
+     * `messenger` channel one — so its records land on the channel without the class ever being tagged.
+     * `SyncTransport` is built by its tagged factory with that factory's logger, and `FailureMessageDispatcher`
+     * is a static helper handed the logger of whichever tagged listener, middleware or transport calls it.
+     * Named here rather than folded into the map above, so the completeness check below stays a real question.
      *
      * @var list<class-string>
      */
-    private const array UNTAGGED_PRODUCERS = [Worker::class];
+    private const array UNTAGGED_PRODUCERS = [Worker::class, SyncTransport::class, FailureMessageDispatcher::class];
 
     /**
      * Every level a PSR-3 logger exposes as a method, so the census reads what the class CAN do rather than
@@ -259,39 +281,6 @@ final class BufferedChannelAmplificationGateTest extends TestCase
         foreach (self::ACTIVATING_LEVELS as $emitter => $levels) {
             yield $emitter => [$emitter, $levels];
         }
-    }
-
-    /**
-     * The one carrier that would reopen #804 on its own: the retry listener has the message OBJECT in hand
-     * and puts only its class name into the record. A bump that added the payload back would put a queued
-     * aggregate id — and, for an event about a person, the personal datum itself — into a sink rotated by
-     * volume alone, with no TTL and no owner of erasure, with every other gate green.
-     */
-    #[Test]
-    public function theMessengerRecordCarriesTheMessageClassAndNotItsPayload(): void
-    {
-        $source = $this->sourceOf(SendFailedMessageForRetryListener::class);
-
-        $this->assertStringContainsString(
-            "'class' => \$message::class",
-            $source,
-            'the retry listener no longer identifies the message by class name — read what it writes instead',
-        );
-
-        // The whole literal, not a denylist of spellings. Naming two was measured useless: adding
-        // `'payload' => $message` to the same array left this green, and a denylist can only ever refuse the
-        // spellings somebody thought of — the same failure this change's own processor refuses to repeat.
-        $matched = \preg_match('/\$context = \[(?<body>.*?)\];/s', $source, $captured);
-
-        $this->assertSame(1, $matched, 'the retry listener no longer builds its context as one array literal');
-
-        $this->assertSame(
-            "'class' => \$message::class, 'message_id' => \$envelope->last(TransportMessageIdStamp::class)?->getId(),",
-            \preg_replace('/\s+/', ' ', \trim($captured['body'])),
-            "the retry listener's log context changed. It is the one activating record on the `messenger` "
-            . 'channel, so read every key it now carries: for an event about a person the aggregate id IS '
-            . 'the personal datum, and the payload must not be among them.',
-        );
     }
 
     /**

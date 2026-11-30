@@ -666,6 +666,7 @@ php.lint.gate-placement: ## Artifact-gate placement classification gate
 php.lint.log-carriers: php.lint.prod-container ## Buffered-log carrier gate (console argv redaction + channel amplification + redaction enrolment)
 	@$(PHP_TEST) bin/phpunit --filter=ConsoleCommandCarrierGateTest
 	@$(PHP_TEST) bin/phpunit --filter=BufferedChannelAmplificationGateTest
+	@$(PHP_TEST) bin/phpunit --filter=MessengerRecordPayloadGateTest
 	@$(PHP_TEST) bin/phpunit --filter=PersonDataRedactionEnrolmentGateTest
 
 # RETENTION. No compose file declared a `logging:` block, so every container ran the json-file driver's
