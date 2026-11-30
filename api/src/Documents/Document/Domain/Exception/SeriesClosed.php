@@ -8,10 +8,11 @@ use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 
 /**
- * A series erasure has closed the series for good, so none of its versions can become live again: no new version is
+ * A series erasure has closed the series, so none of its versions can become live while it runs: no new version is
  * filed under any of them and no failed one is reopened. Raised by the new-version declare (without a lock) and,
  * authoritatively, under the series lock by the new-version commit and by every reopen. Unlike a predecessor that is
- * not `Ready` yet, a closed series never opens again, so retrying is pointless.
+ * not `Ready` yet, no caller can open the series again, so retrying is pointless: only the erasure itself does, and
+ * only when its first ledger write failed with nothing erased.
  */
 final class SeriesClosed extends DomainException implements Conflict
 {

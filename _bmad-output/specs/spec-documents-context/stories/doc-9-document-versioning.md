@@ -31,7 +31,7 @@ context:
 
 **Decided here, inside those bounds (named for review — none was settled by the sources):**
 - **Routes.** `POST /api/v1/documents/{id}/versions` (`documents_version_declare`, `document.write`) is the declare with the predecessor in the path; it reuses `DeclareUploadCommand` unchanged, so the declare DTO still has no predecessor field, and the PUT is the existing `PUT …/uploads/{id}/content`. `GET /api/v1/documents/series/{seriesId}` (`documents_series`, `document.custody`, paged by `afterId`/`limit`, 410 under the ledger override like the listing) and `POST /api/v1/documents/series/{seriesId}/erase` (`documents_series_erase`, `document.erase`, re-proves the password, `credential-affecting`, pinned in `CredentialProofGateTest` as the eighth route). The series id is the first version's id; a successor's id answers 404 on both series routes.
-- **Two problem types on `Conflict`:** `document-predecessor-not-ready` (absent, not `Ready`, or — for a reopen — `Erased`) and `document-version-slot-taken`. The declare refuses both early, without a lock and only for a new intent (a replay answers by its intent as before); the commit decides again under the lock.
+- **Three problem types on `Conflict`:** `document-predecessor-not-ready` (absent, not `Ready`, or — for a reopen — `Erased`), `document-version-slot-taken` and `document-series-closed` (the series erasure has begun, whatever the predecessor's state). The declare refuses all three early, without a lock and only for a new intent (a replay answers by its intent as before); the commit decides again under the lock.
 - **Foreign keys:** `document.series_id → document_series.id` (so the take always finds a row) and `document.predecessor_id → document.id` (its index serves the recursive read); neither cascades. The series row is inserted in `DoctrineDocumentRepository::add()` for a first version, through DBAL; `document_series` is an injected table, not an entity.
 - **The new-version declare is behind `documents.ingest_enabled`** like the other two ingest routes.
 - **A new version carries its own retention terms** from the caller, as each version is its own aggregate; nothing is inherited.
@@ -84,7 +84,7 @@ context:
   line of the `PRODUCTION_SECURITY_CHECKLIST.md` §7 entry is gone and the entry is closed. The new-version declare also refuses a closed
   series early, without a lock (`DocumentVersionSlots::isSeriesClosed()`), with the same 409 as the commit.
 
-- 2026-11-21 (a second review, ported from a parallel session's branch at the owner's direction): a closed series answers its own type, `document-series-closed` (`SeriesClosed`, `Conflict`), final where `document-predecessor-not-ready` is not and true for a `Ready` predecessor; the reopen of a failed FIRST version now takes the series row too (`TakeVersionSlot::forFirstVersionReopen()`), so a closed series refuses it — before this, a first version reopened inside a series being erased became readable again; and the declare answers a key a filed version already holds before its early slot refusal, since that version holds the slot and the replay otherwise answered `document-version-slot-taken` once its intent was pruned (the existing replay test used a `Quarantined` version, which holds no slot). KEEP: the reversible closing (`closeSeries()`/`reopenSeries()`), option C, `TRANSACTION_LOCKS` 3.
+- 2026-11-21 (a second review, ported from a parallel session's branch at the owner's direction): a closed series answers its own type, `document-series-closed` (`SeriesClosed`, `Conflict`), which no caller can undo where `document-predecessor-not-ready` may clear; the reopen of a failed FIRST version now takes the series row too (`TakeVersionSlot::forFirstVersionReopen()`), so a closed series refuses it — before this, a first version reopened inside a series being erased became readable again; and the declare answered a key a filed version already holds before its early slot refusal (removed again by the 2026-11-29 review below: `replayFor()` already answers it, intent pruned or not). KEEP: the reversible closing (`closeSeries()`/`reopenSeries()`), option C, `TRANSACTION_LOCKS` 3.
 ### To apply locally with memlog.py
 
 **Applied on 2026-11-28** by the doc-12 session (the three entries through `memlog.py`, the `stories.yaml` wording re-derived; `SPEC.md` already carried the amendment). Kept below as the record of what was applied.
@@ -135,6 +135,24 @@ stated (marked); every other row is "the three-layer review". Patches landed as 
 | `closed_at` is not carried by `ReplayErasure`, nor by a restore to an older dump or a down/up of the migration | three-layer review | Recorded once in section 7 (not a code comment) |
 | `eraseSeries` is synchronous over N versions in one request, a cut-off surfaces as an unmapped exception, and declare and commit do not consult `ErasureLedgerOverride` | three-layer review | Recorded once in section 7 |
 | Two concurrent rescans of one `ScanFailed` successor: the loser got `VersionSlotTaken` instead of `DocumentNotRescannable`, because the slot read counted the version being reopened | Edge Case Hunter (#5) | Applied: the reopen's slot read leaves its own version out (`isSlotHeld($predecessorId, $exceptId)`), the lock order series, predecessor, own row unchanged; test added |
+
+### Review of `a3c89be1` (2026-11-29, after PR #1276 merged)
+
+The three layers (Blind Hunter, Edge Case Hunter, Acceptance Auditor) ran as parallel read-only subagents over the commit
+`a3c89be1` ("refuse a closed series with its own type and on a first version's reopen"), which had landed on PR #1276
+after the layers of the table above and had not been through them. No GRAVE or MAJOR; every finding is MINOR and is applied
+in the follow-up PR `fix/documents-series-closed-review`.
+
+| Finding | Layer | Route |
+|---|---|---|
+| `DeclareUpload::answerAKeyADocumentHolds` was redundant: `replayFor()` already answers a key a document holds when no intent is left, so its test passed without it, and it sat after the 429 cap check | Edge Case Hunter, Acceptance Auditor, Blind Hunter (#5) | Applied: method and call removed; the test keeps its assertions with an accurate comment (the Blind Hunter's claim that the test reached the new method was refuted by reading `replayFor()` lines 212-217) |
+| The declare checked `Ready` before the closed series while the commit and the reopen check the closed series first, so the same cause answered two types | Edge Case Hunter (#4), Blind Hunter (#3) | Applied: `ensureSlotLooksFree` checks absent, then closed, then not `Ready`, then the slot; `aClosedSeriesAnswersSeriesClosedWhateverTheStateOfThePredecessor`; the error contract's re-scan row says "in a series that is not closed" |
+| `SeriesClosed`, the error contract and the ADR called the type final and said a closed series "never opens again", against decision A | Blind Hunter (#1), Acceptance Auditor | Applied: "no caller can open it again; only the erasure itself, when its first ledger write failed with nothing erased"; `aVersionRefusedBecauseItsSeriesWasClosedIsAcceptedOnceTheSeriesIsOpenAgain` |
+| `DeclareVersionController`, `RescanDocumentController`, `CommitUpload::commit` and `DeclareUpload::ensureSlotLooksFree` docblocks omitted `document-series-closed` | Blind Hunter (#2), Edge Case Hunter (#2, #3), Acceptance Auditor | Applied |
+| ADR D12 and `DocumentVersionSlots` said "two transitions" lock the series; three callers do (the third only to refuse a closed series) | Acceptance Auditor | Applied |
+| "No existence oracle" claims did not name `document-series-closed` beside `slot-taken` | Blind Hunter (#4) | Applied: ADR D12, the error contract and the `TakeVersionSlot` / controller docblocks say both tell an ADMIN that the predecessor exists |
+| `PRODUCTION_SECURITY_CHECKLIST.md` §7 residual one: a garbled sentence and a 189-character line | Acceptance Auditor | Applied: rewrapped into two sentences |
+| No test that a reopened series accepts again; no `.feature` scenario for `document-series-closed` | Blind Hunter (#6), Edge Case Hunter (#5) | First half applied; the scenario is not added, since the type is a `Conflict` the error-contract gate already reads and the PHPUnit route test asserts the wire |
 
 ### Open decisions
 

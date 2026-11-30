@@ -28,9 +28,10 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
  * decision: the operator is the custody row's actor, and a console run has no session to name one.
  *
  * Answers 200 with the document in `received` again; 404 for an absent document, 409 `document-not-rescannable` for
- * any state but `ScanFailed`, 422 for a reason outside the list. It re-proves no credential and spends no budget:
- * it creates, replaces and destroys none of the caller's own and decides no administrative authority
- * (`api/.credential-proof-policy`).
+ * any state but `ScanFailed`, 409 `document-predecessor-not-ready`, `document-version-slot-taken` or
+ * `document-series-closed` when the version cannot take its place again, 422 for a reason outside the list. It
+ * re-proves no credential and spends no budget: it creates, replaces and destroys none of the caller's own and
+ * decides no administrative authority (`api/.credential-proof-policy`).
  */
 #[Route('/documents/{id}/rescan', name: UploadRoutes::RESCAN, methods: ['POST'])]
 #[IsGranted(DocumentPermission::RESCAN)]
