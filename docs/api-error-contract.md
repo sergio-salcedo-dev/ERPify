@@ -98,6 +98,7 @@ Marker resolution honours implements-clause order, intersected with the canonica
 | `Validator\Exception\ValidationFailedException` *        | 422                    | `validation-failed` (+ `violations[]`)                                    |
 | `Security\Core\Exception\AccessDeniedException`          | 403                    | `forbidden`                                                               |
 | `Security\Core\Exception\AuthenticationException`        | 401                    | `unauthenticated`                                                         |
+| `Security\Http\Exception\InvalidCsrfTokenException`      | 403                    | `forbidden` — a refused `#[IsCsrfTokenValid]`, never 401                  |
 | `HttpKernel\Exception\UnsupportedMediaTypeHttpException` | 415                    | `unsupported-media-type`                                                  |
 | `HttpKernel\Exception\HttpExceptionInterface`            | from `getStatusCode()` | `HTTP_STATUS_TYPE_MAP` — the marker default per status, else `http-error` |
 | Anything else (`\Throwable`)                             | 500                    | `unhandled-exception`                                                     |

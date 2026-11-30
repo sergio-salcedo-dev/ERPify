@@ -244,7 +244,8 @@ prod_mem_limit_error() {
 
 prod_env_check() {
   local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes
-  local sender domain pw tmo sentry_env bad_mem=""
+  local sender domain pw tmo dsn dsn_timeout sentry_env bad_mem=""
+  local dsn_option='[?&]timeout(=([^&#]*))?([&#]|$)'
   local -a overlays=()
   [[ "$(prod_tls_profile "$file")" == internal ]] && overlays=("$PROD_COMPOSE_REHEARSAL")
   keys="$(prod_required_keys "$root" "${overlays[@]}")" || return 1
@@ -328,6 +329,20 @@ prod_env_check() {
       echo "✗ MAILER_SMTP_TIMEOUT must be between 1 and 300 seconds — got '$tmo'."
       echo "  Below 1 no relay completes a round trip, so mail is discarded while looking configured;"
       echo "  above 300 the bound no longer protects the five-minute lockout tick it exists for."
+      return 1
+    fi
+  fi
+
+  # The `timeout` option of the DSN itself: Symfony 8.2 refuses anything but a positive number of seconds, and does
+  # it when the first email is sent rather than at boot.
+  dsn="$(prod_env_value MAILER_DSN "$file" 2>/dev/null || true)"
+  if [[ "$dsn" =~ $dsn_option ]]; then
+    dsn_timeout="${BASH_REMATCH[2]}"
+    if ! [[ "$dsn_timeout" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
+      || [[ "$(awk -v v="$dsn_timeout" 'BEGIN { print (v > 0) ? 1 : 0 }')" != "1" ]]; then
+      echo "✗ MAILER_DSN carries timeout='$dsn_timeout': it must be a positive number of seconds."
+      echo "  Symfony refuses anything else on the first email sent, not at boot, so the deploy looks healthy"
+      echo "  until somebody asks for a password reset. Remove the option to use MAILER_SMTP_TIMEOUT."
       return 1
     fi
   fi
