@@ -121,8 +121,59 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     }
 
     /**
-     * @param callable(SymfonySecondStepNoticeEmailSender): void $notice
+     * The reset is an act of someone else's — an administrator's or the operator's, so the notice names neither and
+     * promises no sign-in the account's own state may refuse. It says every session ended, carries what the deleted
+     * row still owed as the disable notice does, and names nobody and opens nothing.
      */
+    public function testTheResetNoticeSaysTheSessionsEndedAndCarriesWhatTheRowStillOwed(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorResetNotice(self::RECIPIENT, new UntoldSecondStepFacts(1, 10, true));
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Two-step verification was reset on your ERPify account', $email->getSubject());
+        $this->assertStringContainsString('Two-step verification on your ERPify account was reset', $bodies);
+        $this->assertStringContainsString('every session signed in to the account was ended', $bodies);
+        $this->assertStringNotContainsString('administrator', $bodies);
+        $this->assertStringNotContainsString('password alone', $bodies);
+        $this->assertStringContainsString('one recovery code', $bodies);
+        $this->assertStringContainsString('had locked', $bodies);
+        $this->assertStringContainsString('If you did not ask for this', $bodies);
+        $this->assertStringContainsString('contact ' . self::FROM, $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+    }
+
+    /**
+     * A factor that was locked when it was reset tells the owner plainly that someone else very likely knows the
+     * password, and to change it now — still with nothing exercisable in the mail.
+     */
+    public function testTheResetOfALockedFactorTellsTheOwnerToChangeThePasswordNow(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorResetNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 0, true, true));
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertStringContainsString('someone else very likely knows your password', $bodies);
+        $this->assertStringContainsString('Change your password now', $bodies);
+        $this->assertStringNotContainsString('had locked', $bodies, 'the lock is told once, as the stronger fact');
+        $this->assertStringNotContainsString('href', $bodies);
+    }
+
+    public function testTheResetAlertNamesNobody(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendFactorResetAdministratorAlert(self::RECIPIENT);
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Two-step verification reset on an ERPify administrator account', $email->getSubject());
+        $this->assertStringContainsString('review the audit trail', $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
+        $this->assertStringNotContainsString(self::RECIPIENT, $bodies, 'no address beyond the sender');
+    }
+
     private function textOf(callable $notice): string
     {
         $text = $this->send($notice)->getTextBody();

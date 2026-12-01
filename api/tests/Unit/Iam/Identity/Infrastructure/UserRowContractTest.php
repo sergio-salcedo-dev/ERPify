@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Http\UserResourceMapper;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -26,7 +27,7 @@ final class UserRowContractTest extends TestCase
 
     public function testListResourcePinsSixKeysWithEnumValueAndRolesList(): void
     {
-        $resource = (new UserResourceMapper())->toListResource($this->row(
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
             roles: ['ADMIN', 'VIEWER'],
             status: IdentityStatus::ACTIVE,
         ));
@@ -45,7 +46,7 @@ final class UserRowContractTest extends TestCase
 
     public function testListResourceCarriesAnEmptyRolesListWithoutInventingOne(): void
     {
-        $resource = (new UserResourceMapper())->toListResource($this->row(
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
             roles: [],
             status: IdentityStatus::INVITED,
         ));

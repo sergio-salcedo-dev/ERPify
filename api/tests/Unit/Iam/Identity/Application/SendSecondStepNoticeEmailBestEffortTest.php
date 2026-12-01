@@ -85,5 +85,15 @@ final class SendSecondStepNoticeEmailBestEffortTest extends TestCase
                 ->sendFactorDisabledNotice($to, new UntoldSecondStepFacts(1, 0, false)),
             'disabled',
         ];
+        yield 'the factor reset notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendFactorResetNotice($to, new UntoldSecondStepFacts(0, 0, true)),
+            'reset',
+        ];
+        yield 'the factor reset administrator alert' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendFactorResetAdministratorAlert($to),
+            'reset-alert',
+        ];
     }
 }

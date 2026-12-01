@@ -9,7 +9,8 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * The four modes a run of an irreversible erasure can be in, and the order that decides between them when
+ * The four modes a run of an irreversible act can be in — an erasure, or the reset of a second factor, which destroys
+ * the key that sealed it — and the order that decides between them when
  * more than one applies: the no-op the operator asked for, the run that says up front it needs no answer,
  * the run that cannot be asked, and the question itself.
  *
@@ -26,8 +27,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * precisely where every defect this protocol exists to prevent has lived. It
  * keeps its own pre-flight, in the open, and the confirmation gate holds it to the same two guards.
  *
- * A subclass supplies the sentence it asks and nothing else; the exit code each outcome earns is fixed
- * here, because that code is the contract with an unattended caller reading `$?` rather than the screen.
+ * A subclass supplies the sentence it asks and, when its act is not an erasure, the two words that name it
+ * ({@see actVerb()}, {@see actPastParticiple()}); the exit code each outcome earns is fixed here, because that code is
+ * the contract with an unattended caller reading `$?` rather than the screen.
  *
  * @internal
  */
@@ -38,6 +40,22 @@ abstract class ConfirmedErasureCommand extends Command
      * destroyed is legible without leaving the prompt.
      */
     abstract protected function confirmationQuestion(): string;
+
+    /**
+     * The act as an infinitive, in the refusal of a run that cannot be asked ("Refusing to erase: …").
+     */
+    protected function actVerb(): string
+    {
+        return 'erase';
+    }
+
+    /**
+     * The act as a past participle, in every "nothing was …" the sequence prints.
+     */
+    protected function actPastParticiple(): string
+    {
+        return 'erased';
+    }
 
     /**
      * The mode table. It is a table rather than a sequence of guards because the precedence is the
@@ -62,7 +80,7 @@ abstract class ConfirmedErasureCommand extends Command
 
     private function reportDryRun(SymfonyStyle $io): int
     {
-        $io->note('Dry run: nothing was erased.');
+        $io->note(\sprintf('Dry run: nothing was %s.', $this->actPastParticiple()));
 
         return Command::SUCCESS;
     }
@@ -70,7 +88,12 @@ abstract class ConfirmedErasureCommand extends Command
     /** One sentence for both shapes of unanswered question, so neither can drift away from the other. */
     private function refuseUnaskableRun(SymfonyStyle $io): int
     {
-        return UnattendedRunPolicy::refuse($io, 'erase', 'the target', 'Nothing was erased.');
+        return UnattendedRunPolicy::refuse(
+            $io,
+            $this->actVerb(),
+            'the target',
+            \sprintf('Nothing was %s.', $this->actPastParticiple()),
+        );
     }
 
     /**
@@ -92,7 +115,7 @@ abstract class ConfirmedErasureCommand extends Command
         }
 
         if (!$confirmed) {
-            $io->warning('Aborted — nothing was erased.');
+            $io->warning(\sprintf('Aborted — nothing was %s.', $this->actPastParticiple()));
 
             return Command::SUCCESS;
         }

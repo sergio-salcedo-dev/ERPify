@@ -9,6 +9,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Override;
@@ -24,6 +25,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(TotpFactorRepository::class)]
 final readonly class DoctrineTotpFactorRepository implements TotpFactorRepository
 {
+    private const string BY_USER = 'f.userId = :userId';
+
     public function __construct(private EntityManagerInterface $entityManager)
     {
     }
@@ -57,7 +60,7 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         $factor = $this->entityManager->createQueryBuilder()
             ->select('f')
             ->from(TotpFactor::class, 'f')
-            ->where('f.userId = :userId')
+            ->where(self::BY_USER)
             ->setParameter('userId', $userId)
             ->getQuery()
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
@@ -74,7 +77,7 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         $enabled = $this->entityManager->createQueryBuilder()
             ->select('COUNT(f.id)')
             ->from(TotpFactor::class, 'f')
-            ->where('f.userId = :userId')
+            ->where(self::BY_USER)
             ->andWhere('f.enabledAt IS NOT NULL')
             ->setParameter('userId', $userId)
             ->getQuery()
@@ -82,5 +85,27 @@ final readonly class DoctrineTotpFactorRepository implements TotpFactorRepositor
         ;
 
         return \is_numeric($enabled) && 0 < (int) $enabled;
+    }
+
+    /**
+     * One statement for both bits, so the back-office detail costs one round trip whatever the factor's state.
+     */
+    #[Override]
+    public function stateOf(string $userId): SecondFactorState
+    {
+        $row = $this->entityManager->createQueryBuilder()
+            ->select('f.enabledAt AS enabledAt', 'f.secondStepLockedAt AS lockedAt')
+            ->from(TotpFactor::class, 'f')
+            ->where(self::BY_USER)
+            ->setParameter('userId', $userId)
+            ->getQuery()
+            ->getOneOrNullResult(Query::HYDRATE_ARRAY)
+        ;
+
+        return match (true) {
+            !\is_array($row) || null === ($row['enabledAt'] ?? null) => SecondFactorState::NotEnabled,
+            null === ($row['lockedAt'] ?? null) => SecondFactorState::Enabled,
+            default => SecondFactorState::Locked,
+        };
     }
 }

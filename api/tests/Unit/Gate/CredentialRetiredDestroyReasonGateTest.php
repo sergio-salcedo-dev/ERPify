@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * Pins WHO may label a destroyed key `credential-retired`. The subject-erasure reconciler leaves such a tombstone on a
  * second-factor scope out of its reconciliation, because a disable or a reset erased nobody; so a destroy labelled
  * that way anywhere else would hide a real erasure from the one control that notices an unanswered tombstone, for
- * ever, since the first label written is kept. The set is the disable today, mfa-4's reset next, and the reconciler,
+ * ever, since the first label written is kept. The set is the disable, the administrative reset, and the reconciler,
  * which only reads the label.
  *
  * Read as tokens over every `.php` under `api/src` (`DestroyReason`, `::`, `CredentialRetired`, comments and strings
@@ -32,11 +32,12 @@ final class CredentialRetiredDestroyReasonGateTest extends TestCase
      */
     private const array REFERENCES = [
         'Iam/Identity/Application/DisableTotpFactor.php',
+        'Iam/Identity/Application/ResetSecondFactor.php',
         'Shared/Audit/Infrastructure/Persistence/DbalSubjectErasureReconciler.php',
     ];
 
     #[Test]
-    public function onlyTheDisableAndTheReconcilerNameTheRetiredLabel(): void
+    public function onlyTheDisableTheResetAndTheReconcilerNameTheRetiredLabel(): void
     {
         $this->assertSame(self::REFERENCES, $this->filesReferencing('CredentialRetired'));
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Override;
@@ -75,5 +76,17 @@ final class InMemoryTotpFactorRepository implements TotpFactorRepository
     public function hasEnabledFactor(string $userId): bool
     {
         return true === ($this->byUser[\strtolower($userId)] ?? null)?->isEnabled();
+    }
+
+    #[Override]
+    public function stateOf(string $userId): SecondFactorState
+    {
+        $factor = $this->byUser[\strtolower($userId)] ?? null;
+
+        return match (true) {
+            !$factor instanceof TotpFactor || !$factor->isEnabled() => SecondFactorState::NotEnabled,
+            $factor->isSecondStepLocked() => SecondFactorState::Locked,
+            default => SecondFactorState::Enabled,
+        };
     }
 }
