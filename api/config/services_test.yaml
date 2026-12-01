@@ -19,6 +19,16 @@ services:
 
     Erpify\Tests\Doctrine\TestDebugDataHolder: ~
 
+    # Records the login budget below the throttle, for LoginThrottleSpendFunctionalTest. Declared here because the
+    # main firewall's dispatcher is compiled and takes no listener at runtime.
+    Erpify\Tests\Double\Security\LoginFailureBudgetSpy:
+        tags:
+            -
+                name: kernel.event_listener
+                event: Symfony\Component\Security\Http\Event\LoginFailureEvent
+                priority: !php/const Erpify\Tests\Double\Security\LoginFailureBudgetSpy::PRIORITY
+                dispatcher: security.event_dispatcher.main
+
     # Override the service the doctrine-bundle DebugMiddleware actually consumes
     # so DoctrineContext can read every query through our static-state subclass.
     doctrine.debug_data_holder:

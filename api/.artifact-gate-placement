@@ -182,6 +182,7 @@ tests/Unit/Gate/ImageDeletionRequestedPublisherGateTest.php :: home
 tests/Unit/Gate/ImageWriteRouteAgreementGateTest.php :: home
 tests/Unit/Gate/IntNarrowingConfinementGateTest.php :: home
 tests/Unit/Gate/MailAssemblyBoundaryGateTest.php :: home
+tests/Unit/Gate/MessengerRecordPayloadGateTest.php :: home
 tests/Unit/Gate/MessengerSendBoundaryGateTest.php :: home
 tests/Unit/Gate/MigrationColumnDefaultGateTest.php :: home
 tests/Unit/Gate/MigrationColumnDefaultRulesGateTest.php :: home

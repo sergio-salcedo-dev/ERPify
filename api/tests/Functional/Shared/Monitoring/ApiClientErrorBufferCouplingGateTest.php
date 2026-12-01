@@ -410,7 +410,10 @@ final class ApiClientErrorBufferCouplingGateTest extends KernelTestCase
             }
 
             // A subscription naming no priority runs at zero, which is the dispatcher's own default.
-            return $subscription[1] ?? 0;
+            $priority = $subscription[1] ?? 0;
+            $this->assertIsInt($priority);
+
+            return $priority;
         }
 
         $this->fail(\sprintf(

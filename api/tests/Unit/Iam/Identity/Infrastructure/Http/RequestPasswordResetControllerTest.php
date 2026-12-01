@@ -108,8 +108,8 @@ final class RequestPasswordResetControllerTest extends TestCase
         $throttled = $this->drive($controller, $listener, $resetListener, UserMother::DEFAULT_EMAIL);
 
         foreach (\array_keys($throttled->headers->all()) as $name) {
-            $this->assertStringNotContainsStringIgnoringCase('ratelimit', $name);
-            $this->assertStringNotContainsStringIgnoringCase('retry-after', $name);
+            $this->assertStringNotContainsStringIgnoringCase('ratelimit', (string) $name);
+            $this->assertStringNotContainsStringIgnoringCase('retry-after', (string) $name);
         }
     }
 

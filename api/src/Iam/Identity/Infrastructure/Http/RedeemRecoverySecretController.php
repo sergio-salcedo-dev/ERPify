@@ -46,10 +46,10 @@ use Symfony\Component\Security\Http\Attribute\IsCsrfTokenValid;
  *
  * **That id MUST be listed in `csrf_protection.stateless_token_ids`, and omitting it fails this endpoint
  * completely rather than partially.** An unlisted id falls to the SESSION-backed token manager, which the
- * anonymous caller this route exists for cannot satisfy by construction: every legitimate redemption answers
- * 401, not merely a forged one. Measured against the running stack before the id was registered, and nothing
- * static sees it — the attribute compiles, the route registers, the access-control exemption is right, and
- * the controller is simply never reached. `StatelessCsrfTokenIdGateTest` is what refuses the next omission.
+ * anonymous caller this route exists for cannot satisfy by construction: every legitimate redemption is
+ * refused with a 403 `forbidden`, not merely a forged one. Nothing static sees it — the attribute compiles,
+ * the route registers, the access-control exemption is right, and the controller is simply never reached.
+ * `StatelessCsrfTokenIdGateTest` is what refuses the next omission.
  *
  * The secret rides in the BODY, never the query string.
  *
