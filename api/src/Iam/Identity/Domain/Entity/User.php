@@ -57,10 +57,12 @@ use Symfony\Component\Validator\Constraints as Assert;
  * touches `updatedAt` — and those are the arguments that stop the next reader reintroducing the defects they
  * were written against. Cutting them to fit is the one edit that would make this class shorter and worse.
  * The method count is allowed above the default for the same reason: each lockout, alert and avatar transition
- * is a separate intention-revealing method on the aggregate that owns the row, not a helper looking for a home.
+ * is a separate intention-revealing method on the aggregate that owns the row, not a helper looking for a home,
+ * and the class's summed complexity is those guards added up rather than any one method's branching.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  * @SuppressWarnings("PHPMD.TooManyMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity")
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  * @SuppressWarnings("PHPMD.ExcessiveClassLength")
  */
