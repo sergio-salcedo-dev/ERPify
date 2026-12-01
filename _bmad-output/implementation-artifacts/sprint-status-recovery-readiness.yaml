@@ -11,6 +11,9 @@
 # read from git. The two keys below will read in-progress/backlog for ever by design. Kept as history.
 # CLOSED 2026-10-23 — rr-2 shipped in #1087 and rr-3 in #1093; the spec folder was deleted once both merged
 # (git history keeps it).
+# RETROSPECTIVE 2026-12-01 — epic-recovery-readiness-retrospective is the one key moved after the freeze:
+# the retro ran (epic-recovery-readiness-retro-2026-12-01.md, verdict accepted-with-open-items). It was set by
+# hand because sprint_status.py takes only an integer --epic; the other keys stay as they were at migration.
 #
 # SCOPED SPRINT FILE — the recovery-readiness epic only (the product half of GitHub #602).
 # Separate from sprint-status.yaml on purpose: bmad-build/bmad-sprint-planning resolve the canonical file
@@ -22,7 +25,7 @@
 # RR-2 was `backlog` at migration; its spec now lives in the spec folder (see FROZEN above); #1001, whose behaviour its redemption copy states, merged 2026-09-28.
 
 generated: 2026-09-28
-last_updated: 2026-10-22
+last_updated: 2026-12-01
 project: ERPify
 project_key: NOKEY
 tracking_system: file-system
@@ -32,4 +35,4 @@ development_status:
   epic-recovery-readiness: in-progress
   rr-1-recovery-secret-readiness-warning: done
   rr-2-evict-first-guidance: backlog
-  epic-recovery-readiness-retrospective: optional
+  epic-recovery-readiness-retrospective: done
