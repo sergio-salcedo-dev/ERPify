@@ -194,25 +194,27 @@ final class ResetSecondFactorCommand extends ConfirmedErasureCommand
 
     private function runReset(SymfonyStyle $io, string $userId, LockedFactorConfirmation $lockedFactor): int
     {
+        $status = Command::SUCCESS;
+        $reset = false;
+
         try {
             $this->resetSecondFactor->run($userId, $lockedFactor);
+            $reset = true;
         } catch (SecondFactorNotEnrolled) {
             $io->warning('Nothing to reset: the identity holds no enabled second factor.');
-
-            return Command::SUCCESS;
         } catch (LockedFactorResetUnconfirmed) {
             $io->error(self::LOCKED_REFUSAL);
-
-            return Command::INVALID;
+            $status = Command::INVALID;
         } catch (Throwable $throwable) {
             $io->error(\sprintf('The reset failed: %s', ThrowableSummary::of($throwable)));
-
-            return Command::FAILURE;
+            $status = Command::FAILURE;
         }
 
-        $io->success(\sprintf('Reset the second factor of identity %s and ended its sessions.', $userId));
+        if ($reset) {
+            $io->success(\sprintf('Reset the second factor of identity %s and ended its sessions.', $userId));
+        }
 
-        return Command::SUCCESS;
+        return $status;
     }
 
     private function identityIdOf(#[SensitiveParameter] string $email): ?string

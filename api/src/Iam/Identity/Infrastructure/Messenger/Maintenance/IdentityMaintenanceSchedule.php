@@ -108,6 +108,13 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
      */
     private const string DURABLE_STATE_PERIOD = '1 day';
 
+    /**
+     * The pace the two notice sweeps share on purpose: each reports a state change that is news only while it
+     * is fresh, so they are retuned together. The erased-subject resweep happens to tick every five minutes as
+     * well, for an unrelated reason, and spells its own period so that retuning the notices never retunes it.
+     */
+    private const string NOTICE_PERIOD = '5 minutes';
+
     public function __construct(
         #[Autowire(service: 'cache.scheduler_checkpoint')]
         private CacheInterface $checkpointState,
@@ -120,9 +127,9 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
         return (new Schedule())
             ->stateful($this->checkpointState)
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new ReconcilePersonReferencesMessage()))
-            ->add(RecurringMessage::every('5 minutes', new NotifyLockedIdentitiesMessage()))
-            ->add(RecurringMessage::every('5 minutes', new AlertAdministratorsOfLockoutsMessage()))
-            ->add(RecurringMessage::every('5 minutes', new NotifySecondStepNoticesMessage()))
+            ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifyLockedIdentitiesMessage()))
+            ->add(RecurringMessage::every(self::NOTICE_PERIOD, new AlertAdministratorsOfLockoutsMessage()))
+            ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))

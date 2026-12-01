@@ -131,12 +131,7 @@ final readonly class VerifySecondStep
                 return SecondStepVerdict::NotRequired;
             }
 
-            // Only where a code is asked for: without a factor the session's own wall answers the status.
-            if ($mustBeActive && !$user->isActive()) {
-                return SecondStepVerdict::Unavailable;
-            }
-
-            [$verdict, $auditActions] = $this->evaluate($userId, $factor, $code);
+            [$verdict, $auditActions] = $this->evaluateForCaller($userId, $user, $factor, $code, $mustBeActive);
 
             foreach ($auditActions as $auditAction) {
                 $this->recordAudit($auditAction, $userId);
@@ -144,6 +139,25 @@ final readonly class VerifySecondStep
 
             return $verdict;
         });
+    }
+
+    /**
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function evaluateForCaller(
+        string $userId,
+        User $user,
+        TotpFactor $factor,
+        #[SensitiveParameter]
+        ?string $code,
+        bool $mustBeActive,
+    ): array {
+        // Only where a code is asked for: without a factor the session's own wall answers the status.
+        if ($mustBeActive && !$user->isActive()) {
+            return [SecondStepVerdict::Unavailable, []];
+        }
+
+        return $this->evaluate($userId, $factor, $code);
     }
 
     /**
@@ -168,13 +182,19 @@ final readonly class VerifySecondStep
         $secret = $this->vault->open($factor);
         $digest = $this->recoveryCodes->digest($secret, $code);
 
-        if (null !== $digest) {
-            return $factor->acceptRecoveryCode($digest, $now)
-                ? $this->saved($factor, SecondStepVerdict::Accepted, [self::RECOVERY_CODE_USED_ACTION])
-                : $this->refused($factor, $now);
-        }
+        return null !== $digest
+            ? $this->evaluateRecoveryCode($factor, $digest, $now)
+            : $this->evaluateTotpCode($factor, $secret, $code, $now);
+    }
 
-        return $this->evaluateTotpCode($factor, $secret, $code, $now);
+    /**
+     * @return array{SecondStepVerdict, list<string>}
+     */
+    private function evaluateRecoveryCode(TotpFactor $factor, string $digest, DateTimeImmutable $now): array
+    {
+        return $factor->acceptRecoveryCode($digest, $now)
+            ? $this->saved($factor, SecondStepVerdict::Accepted, [self::RECOVERY_CODE_USED_ACTION])
+            : $this->refused($factor, $now);
     }
 
     /**
