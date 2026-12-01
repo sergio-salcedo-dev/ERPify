@@ -58,7 +58,9 @@ final class UserRowContractTest extends TestCase
 
     public function testListResourceReportsAnAvatarAsAFlagAndNeverAsTheImageId(): void
     {
-        $resource = (new UserResourceMapper())->toListResource($this->rowHoldingAnAvatar());
+        $mapper = new UserResourceMapper(new InMemoryTotpFactorRepository());
+
+        $resource = $mapper->toListResource($this->rowHoldingAnAvatar());
 
         $this->assertTrue($resource->hasAvatar);
         $this->assertSame(

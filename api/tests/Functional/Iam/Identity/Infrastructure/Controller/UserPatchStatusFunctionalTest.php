@@ -71,15 +71,8 @@ final class UserPatchStatusFunctionalTest extends WebTestCase
 
         $this->assertSame(
             [
-                'id',
-                'email',
-                'status',
-                'roles',
-                'createdAt',
-                'updatedAt',
-                'hasAvatar',
-                'secondFactorEnabled',
-                'secondFactorLocked',
+                'id', 'email', 'status', 'roles', 'createdAt', 'updatedAt',
+                'hasAvatar', 'secondFactorEnabled', 'secondFactorLocked',
             ],
             \array_keys($data),
         );

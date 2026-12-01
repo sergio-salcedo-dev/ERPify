@@ -107,7 +107,7 @@ final class UserResourceMapperTest extends TestCase
         $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
         $user->changeAvatar($avatar);
 
-        $resource = (new UserResourceMapper())->toDetailResource($user);
+        $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toDetailResource($user);
 
         $this->assertTrue($resource->hasAvatar);
         $this->assertStringNotContainsString($avatar, \json_encode($resource, JSON_THROW_ON_ERROR));
