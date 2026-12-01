@@ -4,25 +4,16 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
-use Closure;
-use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\DisableTotpFactor;
-use Erpify\Iam\Identity\Application\ProveCurrentPassword;
-use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
-use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
-use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
-use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
 use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
 use Erpify\Tests\Double\Clock\FixedClock;
@@ -34,7 +25,6 @@ use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\NullLogger;
 
 /**
  * Disabling the factor: the password first, then a code of the factor (an app or a recovery code); then, in one unit,
@@ -49,23 +39,7 @@ use Psr\Log\NullLogger;
 #[CoversClass(UntoldSecondStepFacts::class)]
 final class DisableTotpFactorTest extends TestCase
 {
-    private const string NOW = '2041-03-07T10:15:20+00:00';
-
-    private const string PASSWORD = 'the-current-password';
-
-    private const string SECRET = 'twenty-bytes-secret!';
-
-    private const string KEK = '0123456789abcdef0123456789abcdef';
-
-    private InMemoryKeystore $keystore;
-
-    private TotpSecretVault $vault;
-
-    private RecordingAuditLogger $audit;
-
-    private InlineTransactionManager $transactions;
-
-    private RecordingSecondStepNoticeEmailSender $emails;
+    use DrivesTheTotpDisable;
 
     protected function setUp(): void
     {
@@ -234,77 +208,5 @@ final class DisableTotpFactorTest extends TestCase
             ],
             $journal->crossTableOrder(),
         );
-    }
-
-    private function useCase(
-        InMemoryTotpFactorRepository $factors,
-        ?Keystore $keystore = null,
-        ?InMemoryUserRepository $users = null,
-        ?ProveCurrentPassword $proof = null,
-    ): DisableTotpFactor {
-        return new DisableTotpFactor(
-            $users ?? new InMemoryUserRepository($this->identity()),
-            $factors,
-            $proof ?? SecondStepDoubles::proveCurrentPassword($factors, $this->vault),
-            $keystore ?? $this->keystore,
-            $this->audit,
-            new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            $this->transactions,
-        );
-    }
-
-    private function enabledFactor(): TotpFactor
-    {
-        $factor = TotpFactorMother::pendingFor(
-            sealedSecret: $this->vault->seal(TotpFactorMother::DEFAULT_SCOPE_ID, UserMother::DEFAULT_ID, self::SECRET),
-        );
-        $factor->enable($this->step() - 5, $this->now());
-
-        return $factor;
-    }
-
-    /**
-     * @return Closure(HashedPassword): bool
-     */
-    private function password(bool $correct): Closure
-    {
-        return static fn (HashedPassword $stored): bool => $correct && self::PASSWORD === $stored->toString();
-    }
-
-    private function identity(): User
-    {
-        return UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
-    }
-
-    private function scope(): EncryptionScopeId
-    {
-        return TotpSecretVault::scopeOf(TotpFactorMother::DEFAULT_SCOPE_ID);
-    }
-
-    private function currentCode(): string
-    {
-        return (new Rfc6238TotpAlgorithm())->codeAt(self::SECRET, $this->step());
-    }
-
-    private function wrongCode(): string
-    {
-        $algorithm = new Rfc6238TotpAlgorithm();
-        $window = [
-            $algorithm->codeAt(self::SECRET, $this->step() - 1),
-            $algorithm->codeAt(self::SECRET, $this->step()),
-            $algorithm->codeAt(self::SECRET, $this->step() + 1),
-        ];
-
-        return \in_array('000000', $window, true) ? '111111' : '000000';
-    }
-
-    private function step(): int
-    {
-        return \intdiv($this->now()->getTimestamp(), Rfc6238TotpAlgorithm::PERIOD_SECONDS);
-    }
-
-    private function now(): DateTimeImmutable
-    {
-        return new DateTimeImmutable(self::NOW);
     }
 }

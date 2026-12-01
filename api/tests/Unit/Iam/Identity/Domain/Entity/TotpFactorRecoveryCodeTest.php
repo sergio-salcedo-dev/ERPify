@@ -61,7 +61,6 @@ final class TotpFactorRecoveryCodeTest extends TestCase
         $this->assertTrue($factor->acceptRecoveryCode('digest-a', $this->at()));
 
         $this->assertFalse($factor->isSecondStepLocked());
-        $this->assertFalse($factor->awaitsLockNotice());
         $this->assertSame(0, $factor->failedCodeAttempts());
         $this->assertSame(TotpFactor::MAX_FAILED_CODES, $factor->clearedFailuresPendingNotice());
     }

@@ -168,8 +168,10 @@ final class TotpDisableFunctionalTest extends WebTestCase
         // The row and what it still owed are gone; the owner is told both, in the one notice of the disable.
         $notice = $this->mailTitled('Two-step verification was turned off on your ERPify account');
         $this->assertStringContainsString('one recovery code', $notice);
-        // The recovery code lifted the lock on its way, so the lock's trace is the refusals it cleared.
-        $this->assertStringContainsString('several wrong verification codes', $notice);
+        // The recovery code lifted the lock on its way before anyone was told of it: the lock is the fact told, and
+        // it stands for the refusals the code cleared, which are its own.
+        $this->assertStringContainsString('had locked after repeated wrong verification codes', $notice);
+        $this->assertStringNotContainsString('several wrong verification codes', $notice);
         $this->assertDoesNotMatchRegularExpression('/[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/', $notice);
     }
 

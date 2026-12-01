@@ -7,7 +7,8 @@ namespace Erpify\Iam\Identity\Application;
 use SensitiveParameter;
 
 /**
- * Tells the owner of an identity that it has been temporarily locked after repeated failed sign-ins.
+ * Tells the owner of an identity that it has been temporarily locked after repeated failed sign-ins — and, when the
+ * identity held `ADMIN`, tells every other active administrator that an administrator account was.
  *
  * The notice is **detective and nothing more**, and that is a security property rather than a limitation of
  * this port. Its delivery channel is the email address — the same namespace an attacker consumes to trip the
@@ -19,4 +20,10 @@ use SensitiveParameter;
 interface AccountLockedEmailSender
 {
     public function send(#[SensitiveParameter] string $recipientEmail): void;
+
+    /**
+     * To another active administrator: an administrator account was locked. It names no account — the audit trail
+     * does, for an administrator who signs in to look — and, like the owner's notice, carries nothing exercisable.
+     */
+    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void;
 }

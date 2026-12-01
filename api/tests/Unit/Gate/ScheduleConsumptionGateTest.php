@@ -30,7 +30,8 @@ use ReflectionClassConstant;
  * so a second replica *can* duplicate a tick rather than always doing so — `MessageGenerator` re-reads the
  * shared pool each poll and suppresses one the other replica already saved, leaving a window between the
  * winner's `acquire()` and its `save()`, which runs after the handler. That window is widest exactly where it
- * costs most: `NotifyLockedIdentitiesMessage` holds it open for an SMTP exchange and mails a person.
+ * costs most: `NotifyLockedIdentitiesMessage`, `AlertAdministratorsOfLockoutsMessage` and
+ * `NotifySecondStepNoticesMessage` hold it open for an SMTP exchange and mail a person.
  *
  * What a green run does NOT prove, and the distinction matters because this gate is the evidence behind a
  * requirement that alarms have to arrive: it proves a transport name appears in a consume command, and that
@@ -250,8 +251,8 @@ final class ScheduleConsumptionGateTest extends TestCase
         $this->assertContains($declared, [null, ScheduleConsumption::SCHEDULER_CONSUMER_REPLICAS], \sprintf(
             'Service `%s` in %s declares %d replicas, and only %d is permitted. Every tick comes from an '
             . 'in-process clock and no schedule carries `->lock()`, so a second replica can duplicate a tick '
-            . 'rather than share it — and one of the ten mails a person. A count of 0 fails here too: a '
-            . 'scheduler nobody runs is the same ten controls missing, reported by nothing.',
+            . 'rather than share it — and some of them mail a person. A count of 0 fails here too: a '
+            . 'scheduler nobody runs is every control missing, reported by nothing.',
             $consumer,
             $composeFile,
             $declared,

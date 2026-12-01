@@ -13,7 +13,8 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Projects a DELIVERED lockout notice onto the operator's `security` surface — distinct from
+ * Projects a DELIVERED lockout notice — to the owner, or to the other administrators about a privileged
+ * identity — onto the operator's `security` surface, distinct from
  * {@see RecordLockoutAuditBestEffort}'s row for the TRIP. That row answers "the lock was set"; this one
  * answers "the owner was actually told", which a mailer outage or a suppressed retry inside
  * {@see NotifyLockedIdentities}'s window can leave silent while the first stays true. An operator
@@ -57,6 +58,8 @@ final readonly class RecordLockoutNoticeAuditBestEffort
 
     private const string NOTICE_ACTION = 'ACCOUNT_LOCKOUT_NOTIFIED';
 
+    private const string ADMINISTRATORS_ALERTED_ACTION = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED';
+
     public function __construct(
         private IdentityRowLock $identityRows,
         private AuditLogger $auditLogger,
@@ -78,13 +81,38 @@ final readonly class RecordLockoutNoticeAuditBestEffort
         $metadata = $lockedUntil instanceof DateTimeImmutable
             ? ['lockedUntil' => $lockedUntil->format(DateTimeInterface::ATOM)]
             : [];
+
+        $this->write(self::NOTICE_ACTION, $userId, $metadata, 'Lockout notice sent');
+    }
+
+    /**
+     * The same evidence for the administrators' alert ({@see AlertAdministratorsOfLockouts}): the row answers "the
+     * other administrators were actually told about this identity's lockout", on the locked identity's own resource,
+     * with no metadata — who was told is the administrator set of the moment, and naming them would put other
+     * people's identities on this subject's row.
+     */
+    public function recordAdministratorsAlerted(string $userId): void
+    {
+        $this->write(self::ADMINISTRATORS_ALERTED_ACTION, $userId, [], 'Administrators alerted of a lockout');
+    }
+
+    /**
+     * @param array<string, string> $metadata
+     */
+    private function write(string $action, string $userId, array $metadata, string $sent): void
+    {
         $phase = self::PHASE_LOCK;
 
         try {
-            $held = $this->identityRows->whileHeld($userId, function () use ($userId, $metadata, &$phase): void {
+            $held = $this->identityRows->whileHeld($userId, function () use (
+                $action,
+                $userId,
+                $metadata,
+                &$phase,
+            ): void {
                 $phase = self::PHASE_WRITE;
                 $this->auditLogger->log(
-                    self::NOTICE_ACTION,
+                    $action,
                     AuditLevel::SECURITY,
                     AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
                     $metadata,
@@ -93,16 +121,16 @@ final readonly class RecordLockoutNoticeAuditBestEffort
             });
 
             if (!$held) {
-                // The mail has already left: this line is the only trace that a notice was sent to an identity
+                // The mail has already left: this line is the only trace that it was sent about an identity
                 // erased before its row could be written.
                 $this->reportSafely(fn () => $this->logger->info(
-                    'Lockout notice sent; no security audit row owed, the identity is gone.',
+                    $sent . '; no security audit row owed, the identity is gone.',
                     ['phase' => self::PHASE_SUBJECT_ABSENT],
                 ));
             }
         } catch (Throwable $throwable) {
             $this->reportSafely(fn () => $this->logger->error(
-                'Lockout notice sent; security audit projection skipped.',
+                $sent . '; security audit projection skipped.',
                 ['phase' => $phase, 'exception' => $throwable],
             ));
         }

@@ -29,6 +29,8 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
 {
     private const string LOCK_SUBJECT = 'Two-step verification is locked on your ERPify account';
 
+    private const string LIFTED_LOCK_SUBJECT = 'Two-step verification locked on your ERPify account';
+
     private const string ALERT_SUBJECT = 'Two-step verification locked on an ERPify administrator account';
 
     private const string CLEARED_SUBJECT = 'Wrong verification codes were entered on your ERPify account';
@@ -69,12 +71,25 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
     }
 
     #[Override]
+    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->deliver(
+            $recipientEmail,
+            self::LIFTED_LOCK_SUBJECT,
+            'Two-step verification on your ERPify account locked after repeated wrong verification codes, and a'
+            . ' recovery code has since lifted the lock.',
+            'Whoever entered the wrong codes knew your password. If you did not use that recovery code, someone also'
+            . ' holds your recovery codes. Change your password, and contact %s.',
+        );
+    }
+
+    #[Override]
     public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
     {
         $this->deliver(
             $recipientEmail,
             self::ALERT_SUBJECT,
-            'Two-step verification on an ERPify administrator account is locked after repeated wrong codes.',
+            'Two-step verification on an ERPify administrator account locked after repeated wrong codes.',
             "Whoever entered them knew that administrator's password. Review the audit trail, or contact %s.",
         );
     }

@@ -23,8 +23,9 @@ use RuntimeException;
 
 /**
  * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock, the other active
- * administrators too when the locked identity holds `ADMIN`, the owner again when an accepted code cleared enough
- * refusals — each stamped only behind a send that reached someone, so a mailer outage never buys silence.
+ * administrators too when the locked identity holds `ADMIN`, the owner
+ * again when an accepted code cleared enough refusals — each stamped only behind a send that reached someone, so a
+ * mailer outage never buys silence.
  *
  * @internal
  *

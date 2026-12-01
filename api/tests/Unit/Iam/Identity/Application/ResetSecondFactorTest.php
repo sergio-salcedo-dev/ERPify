@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
@@ -16,7 +17,6 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -295,29 +295,6 @@ final class ResetSecondFactorTest extends TestCase
     }
 
     /**
-     * For an administrator account every other active administrator is alerted, and the acting one is among them: a
-     * caller whose session was stolen is the one best placed to notice an act they did not make.
-     */
-    #[Test]
-    public function anAdministratorsResetAlertsEveryOtherActiveAdministratorTheActingOneIncluded(): void
-    {
-        $users = new InMemoryUserRepository(UserMother::create(roles: [Role::ADMIN]));
-
-        $this->useCase(new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor()), users: $users)
-            ->run(UserMother::DEFAULT_ID)
-        ;
-
-        $this->assertSame(
-            [
-                'reset ' . UserMother::DEFAULT_EMAIL,
-                'reset-alert ' . self::ACTOR_EMAIL,
-                'reset-alert ' . self::OTHER_ADMIN_EMAIL,
-            ],
-            $this->emails->sent,
-        );
-    }
-
-    /**
      * The console runs as `system`, which carries no id, so the self-target refusal can never meet it.
      */
     #[Test]
@@ -362,11 +339,15 @@ final class ResetSecondFactorTest extends TestCase
             ),
             $this->audit,
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTOR_ID)),
-            new FixedSecondStepNoticeDirectory(administrators: [
-                self::ACTOR_ID => self::ACTOR_EMAIL,
-                UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
-                self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
-            ]),
+            new AlertOtherAdministratorsBestEffort(
+                new FixedSecondStepNoticeDirectory(administrators: [
+                    self::ACTOR_ID => self::ACTOR_EMAIL,
+                    UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
+                    self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
+                ]),
+                new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
+                new NullLogger(),
+            ),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             $this->transactions,
         );

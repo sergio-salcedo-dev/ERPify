@@ -12,7 +12,8 @@ use RuntimeException;
 use SensitiveParameter;
 
 /**
- * Records each second-step notice as `<kind> <address>`, or refuses every send when a test says the mailer is down.
+ * Records each second-step notice as `<kind> <address>`, or refuses every send when a test says the mailer is down,
+ * or the sends to the addresses a test names.
  *
  * @internal
  */
@@ -27,6 +28,9 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     /** @var list<UntoldSecondStepFacts> what each disable or reset notice reported */
     public array $untold = [];
 
+    /** @var list<string> addresses whose every send is refused, so a test can fail one mailbox and not the others */
+    public array $failFor = [];
+
     /** Runs inside each send, so a test can commit a write while the mail is in flight, between read and stamp. */
     public ?Closure $onSend = null;
 
@@ -38,6 +42,12 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     public function sendLockNotice(#[SensitiveParameter] string $recipientEmail): void
     {
         $this->record('lock', $recipientEmail);
+    }
+
+    #[Override]
+    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->record('lifted-lock', $recipientEmail);
     }
 
     #[Override]
@@ -95,6 +105,10 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     {
         if ($this->failure instanceof RuntimeException) {
             throw $this->failure;
+        }
+
+        if (\in_array($recipientEmail, $this->failFor, true)) {
+            throw new RuntimeException('smtp refused the message');
         }
 
         if ($this->onSend instanceof Closure) {

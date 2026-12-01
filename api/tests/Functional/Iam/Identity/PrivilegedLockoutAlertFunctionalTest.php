@@ -1,0 +1,330 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Iam\Identity;
+
+use Closure;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
+use Erpify\Iam\Identity\Application\LoginAttemptRegistrar;
+use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsHandler;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPrivilegedLockoutDirectory;
+use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
+use Symfony\Component\Mime\Email;
+
+/**
+ * The administrators' lockout alert over the real tick handler, real Postgres and the container's mailer: a failing
+ * sign-in that locks an `ADMIN` stamps its own row and mails nothing, and the tick then alerts every other active
+ * administrator — one whose own sign-in is locked included — once per locked identity per day, also when the lock was
+ * lifted before the tick, and again for a later lockout past the window; a member's lockout alerts nobody; each
+ * delivered alert leaves its row on the trail.
+ *
+ * Addresses are generated per run and read by containment, so other rows can neither make this pass nor fail it.
+ * **The seeds are committed, not rolled back**: the delivery's audit row is written under `IdentityRowLock`, which runs
+ * in a transaction of its own and refuses to start inside an open one, so a test wrapped in an outer transaction would
+ * watch that refusal being swallowed and the row never written. Every seeded identity, its audit rows and its events
+ * are deleted in `tearDown`.
+ *
+ * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the handler, its directory, the aggregate and the mail capture
+ */
+#[CoversClass(AlertAdministratorsOfLockoutsHandler::class)]
+#[CoversClass(AlertAdministratorsOfLockouts::class)]
+#[CoversClass(DbalPrivilegedLockoutDirectory::class)]
+final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
+{
+    use ResolvesContainerServices;
+
+    private const string ALERT_SUBJECT = 'An ERPify administrator account was temporarily locked';
+
+    private EntityManagerInterface $entityManager;
+
+    private Connection $connection;
+
+    /** @var list<string> the identities this test committed, removed in `tearDown` */
+    private array $seeded = [];
+
+    #[Override]
+    protected function setUp(): void
+    {
+        self::bootKernel();
+
+        $this->entityManager = $this->service(EntityManagerInterface::class);
+        $this->connection = $this->entityManager->getConnection();
+
+        // Only the identities this test seeds may be owed an alert, so a lockout another suite left behind is marked
+        // reported here rather than mailed to the administrators this test counts.
+        $this->connection->executeStatement(
+            'UPDATE identity_user SET privileged_lockout_reported_at = privileged_lockout_at '
+            . 'WHERE privileged_lockout_at IS NOT NULL',
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        $subjectColumns = ['audit_log' => 'resource_id', 'event_store' => 'aggregate_id', 'identity_user' => 'id'];
+
+        foreach ($this->seeded as $id) {
+            foreach ($subjectColumns as $table => $column) {
+                $this->connection->executeStatement(
+                    \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS uuid)', $table, $column),
+                    ['id' => $id],
+                );
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testEveryOtherActiveAdministratorIsAlertedOnceAndTheLockedOneIsNot(): void
+    {
+        $this->scene(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+            [, $alsoLockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            [, $viewerEmail] = $this->seed(Role::VIEWER);
+            $seeded = [$lockedEmail, $otherEmail, $alsoLockedEmail, $viewerEmail];
+
+            $this->assertSame([], $this->alertedAmong($seeded), 'the failing sign-in mailed nothing');
+            $this->assertInstanceOf(
+                DateTimeImmutable::class,
+                $this->column($lockedId, 'privileged_lockout_at'),
+                'the lock stamped the row',
+            );
+
+            $this->tick();
+            $this->tick();
+
+            // Two administrators are locked, so each is reported to the other two: the locked recipient included.
+            $this->assertSame(
+                $this->sorted([$otherEmail, $alsoLockedEmail, $otherEmail, $lockedEmail]),
+                $this->sorted($this->alertedAmong($seeded)),
+                'each locked administrator is reported to every other active one, once',
+            );
+            $this->assertInstanceOf(
+                DateTimeImmutable::class,
+                $this->column($lockedId, 'privileged_lockout_alerted_at'),
+            );
+            $this->assertSame(1, $this->alertRows($lockedId), 'the delivered alert is recorded on the locked identity');
+        });
+    }
+
+    /**
+     * Through the sign-in's own failure path: the tenth wrong password on an administrator locks it and stamps the
+     * row inside the request's write, mails nobody, and the next tick alerts.
+     */
+    public function testTheFailingSignInStampsTheRowAndMailsNothing(): void
+    {
+        $this->scene(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN);
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+            $registrar = $this->service(LoginAttemptRegistrar::class);
+
+            for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+                $registrar->recordFailure($lockedEmail);
+            }
+
+            $this->entityManager->clear();
+
+            $this->assertSame([], $this->mailedAmong([$lockedEmail, $otherEmail]), 'the failing sign-in sent mail');
+            $this->assertInstanceOf(DateTimeImmutable::class, $this->column($lockedId, 'privileged_lockout_at'));
+
+            $this->tick();
+
+            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
+        });
+    }
+
+    /**
+     * The re-lock arm: a lockout later than the one reported, once the window lapsed, is alerted again.
+     */
+    public function testALaterLockoutPastTheWindowIsAlertedAgain(): void
+    {
+        $this->scene(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+
+            $this->tick();
+            $this->connection->executeStatement(
+                "UPDATE identity_user SET privileged_lockout_at = privileged_lockout_at + interval '1 hour', "
+                . "privileged_lockout_alerted_at = privileged_lockout_alerted_at - interval '2 days' "
+                . 'WHERE id = CAST(:id AS uuid)',
+                ['id' => $lockedId],
+            );
+            $this->tick();
+
+            $this->assertSame([$otherEmail, $otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
+        });
+    }
+
+    /**
+     * An unlock, a password reset, a redeemed recovery secret or a password change may lift the lock before the tick:
+     * the alert is owed by the lockout stamped on the row, not by the lock.
+     */
+    public function testALockoutLiftedBeforeTheTickIsStillAlerted(): void
+    {
+        $this->scene(function (): void {
+            [, $lockedEmail] = $this->seed(Role::ADMIN, function (User $user): void {
+                $this->lockOut($user);
+                $user->clearLockout();
+            });
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+
+            $this->tick();
+
+            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
+        });
+    }
+
+    public function testAMembersLockoutAlertsNobody(): void
+    {
+        $this->scene(function (): void {
+            [$memberId, $memberEmail] = $this->seed(Role::MANAGER, $this->lockOut(...));
+            [, $adminEmail] = $this->seed(Role::ADMIN);
+
+            $this->tick();
+
+            $this->assertSame([], $this->alertedAmong([$memberEmail, $adminEmail]));
+            $this->assertNull($this->column($memberId, 'privileged_lockout_at'));
+        });
+    }
+
+    private function tick(): void
+    {
+        $this->service(AlertAdministratorsOfLockoutsHandler::class)(new AlertAdministratorsOfLockoutsMessage());
+        $this->entityManager->clear();
+    }
+
+    private function lockOut(User $user): void
+    {
+        $now = $this->service(Clock::class)->now();
+
+        for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+            $user->recordFailedAttempt($now);
+        }
+
+        $this->assertTrue($user->isLockedAt($now));
+    }
+
+    /**
+     * @param (Closure(User): void)|null $shape
+     *
+     * @return array{string, string} the identity's id and address
+     */
+    private function seed(Role $role, ?Closure $shape = null): array
+    {
+        $id = Uuid::generate();
+        $email = \sprintf('lockout-alert-%s@erpify.test', \str_replace('-', '', $id));
+        $user = User::register($id, $email, HashedPassword::fromHash('hashed-' . $id), $role);
+
+        if ($shape instanceof Closure) {
+            $shape($user);
+        }
+
+        $user->pullDomainEvents();
+        $this->entityManager->persist($user);
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+        $this->seeded[] = $id;
+
+        return [$id, $email];
+    }
+
+    /**
+     * @param list<string> $among
+     *
+     * @return list<string> the addresses among `$among` the alert reached, once per mail
+     */
+    private function alertedAmong(array $among): array
+    {
+        return $this->mailedAmong($among, self::ALERT_SUBJECT);
+    }
+
+    /**
+     * @param list<string> $among
+     *
+     * @return list<string> the addresses among `$among` any mail — or one titled `$subject` — reached, once per mail
+     */
+    private function mailedAmong(array $among, ?string $subject = null): array
+    {
+        $logger = self::getContainer()->get('mailer.message_logger_listener');
+        $this->assertInstanceOf(MessageLoggerListener::class, $logger);
+        $recipients = [];
+
+        foreach ($logger->getEvents()->getMessages() as $message) {
+            if (!$message instanceof Email || (null !== $subject && $subject !== $message->getSubject())) {
+                continue;
+            }
+
+            foreach ($message->getTo() as $address) {
+                if (\in_array($address->getAddress(), $among, true)) {
+                    $recipients[] = $address->getAddress();
+                }
+            }
+        }
+
+        return $recipients;
+    }
+
+    /**
+     * @param list<string> $addresses
+     *
+     * @return list<string>
+     */
+    private function sorted(array $addresses): array
+    {
+        \sort($addresses);
+
+        return $addresses;
+    }
+
+    private function alertRows(string $userId): int
+    {
+        $count = $this->connection->fetchOne(
+            "SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED' "
+            . 'AND resource_id = CAST(:id AS uuid)',
+            ['id' => $userId],
+        );
+        $this->assertIsNumeric($count);
+
+        return (int) $count;
+    }
+
+    private function column(string $id, string $column): ?DateTimeImmutable
+    {
+        $value = $this->connection->fetchOne(
+            \sprintf('SELECT %s FROM identity_user WHERE id = CAST(:id AS uuid)', $column),
+            ['id' => $id],
+        );
+
+        return \is_string($value) ? new DateTimeImmutable($value) : null;
+    }
+
+    /**
+     * Runs a scene over committed seeds, clearing the entity manager afterwards so the next read is the database's.
+     *
+     * @param Closure(): void $testBody
+     */
+    private function scene(Closure $testBody): void
+    {
+        try {
+            $testBody();
+        } finally {
+            $this->entityManager->clear();
+        }
+    }
+}

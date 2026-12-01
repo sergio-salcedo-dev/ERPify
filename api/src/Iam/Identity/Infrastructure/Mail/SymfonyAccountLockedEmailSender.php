@@ -37,6 +37,13 @@ final readonly class SymfonyAccountLockedEmailSender implements AccountLockedEma
 {
     private const string SUBJECT = 'Your ERPify account has been temporarily locked';
 
+    private const string ALERT_SUBJECT = 'An ERPify administrator account was temporarily locked';
+
+    private const string ALERT_FACT = 'An ERPify administrator account was temporarily locked after repeated failed'
+        . ' sign-in attempts. A lock does not mean anyone signed in, and it lifts on its own after a short period.';
+
+    private const string ALERT_REMEDY = 'If you do not know why, review the audit trail, or contact %s.';
+
     public function __construct(
         private RedactingMailer $mailer,
         private SecuritySenderAddress $securityFrom,
@@ -58,6 +65,32 @@ final readonly class SymfonyAccountLockedEmailSender implements AccountLockedEma
             subject: self::SUBJECT,
             text: $this->textBody($from),
             html: $this->htmlBody($from),
+        );
+    }
+
+    /**
+     * The alert to the other administrators says what kind of account was locked and nothing about which: no name,
+     * no address, no time — the audit trail holds those for an administrator who signs in to look.
+     */
+    #[Override]
+    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->transport->ensureDeliverable();
+
+        $from = $this->securityFrom->toString();
+        $remedy = \sprintf(self::ALERT_REMEDY, $from);
+
+        $this->mailer->send(
+            from: $from,
+            recipientEmail: $recipientEmail,
+            subject: self::ALERT_SUBJECT,
+            text: \implode("\n", [self::ALERT_FACT, '', $remedy]),
+            html: $this->chrome->render(\sprintf(
+                '<p style="font-size:16px;line-height:1.5;margin:0 0 16px;">%s</p>'
+                . '<p style="font-size:13px;line-height:1.5;color:#6b7280;margin:0;">%s</p>',
+                $this->chrome->escape(self::ALERT_FACT),
+                $this->chrome->escape($remedy),
+            )),
         );
     }
 

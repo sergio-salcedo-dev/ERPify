@@ -56,8 +56,13 @@ use Symfony\Component\Validator\Constraints as Assert;
  * predicate answers which reachable sequence, why the notice stamp survives a recovery, why stamping never
  * touches `updatedAt` — and those are the arguments that stop the next reader reintroducing the defects they
  * were written against. Cutting them to fit is the one edit that would make this class shorter and worse.
+ * The method count is allowed above the default for the same reason: each lockout, alert and avatar transition
+ * is a separate intention-revealing method on the aggregate that owns the row, not a helper looking for a home,
+ * and the class's summed complexity is those guards added up rather than any one method's branching.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.TooManyMethods")
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity")
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  * @SuppressWarnings("PHPMD.ExcessiveClassLength")
  */
@@ -117,6 +122,32 @@ final class User extends AggregateRoot
      */
     #[ORM\Column(name: 'lockout_notified_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
+
+    /**
+     * When a lockout last tripped while this identity held `ADMIN`, or `null` if never: what the other active
+     * administrators are owed an alert about. Written by the failing attempt that trips the lock, in the row write
+     * the lock already takes, so the request does no more work for an administrator than for anyone else and mails
+     * nothing. Untouched by {@see clearLockout()}, so a lock lifted before the maintenance tick — by an unlock, a
+     * password reset, a redeemed recovery secret, a password change — is still alerted.
+     */
+    #[ORM\Column(name: 'privileged_lockout_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutAt = null;
+
+    /**
+     * The lockout the last alert reported, or `null` if none: an alert discharges exactly that lockout, so one tripped
+     * while the alert was in flight stays owed. Both instants are stored at one-second resolution, so a lockout whose
+     * stored second equals the reported one reads as reported. Kept apart from the window's start below.
+     */
+    #[ORM\Column(name: 'privileged_lockout_reported_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutReportedAt = null;
+
+    /**
+     * When the other active administrators were last alerted about this identity's lockout — or found to be none —
+     * or `null` if never: the once-a-day window of that alert. Lives on the subject's own row for the reason
+     * {@see $lockoutNotifiedAt} does.
+     */
+    #[ORM\Column(name: 'privileged_lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutAlertedAt = null;
 
     /**
      * The opaque id of the avatar `Shared/Images` stores, never a reference to its row: no `ManyToOne` and no
@@ -377,6 +408,10 @@ final class User extends AggregateRoot
         if ($this->failedAttempts >= self::MAX_FAILED_ATTEMPTS) {
             $this->lockedUntil = $now->add(new DateInterval(self::LOCK_DURATION));
 
+            if (\in_array(Role::ADMIN->value, $this->roles, true)) {
+                $this->privilegedLockoutAt = $now;
+            }
+
             $this->record(new UserLocked($this->id(), $this->lockedUntil));
         }
 
@@ -419,6 +454,40 @@ final class User extends AggregateRoot
     public function markLockoutNotified(DateTimeImmutable $at): void
     {
         $this->lockoutNotifiedAt = $at;
+    }
+
+    /**
+     * The lockout the other active administrators are owed an alert about now, or `null`: one tripped while this
+     * identity held `ADMIN` and not yet reported, with the last alert out of its window (alerts older than
+     * `$staleFrom` no longer count). A lockout inside the window stays owed rather than dropped, so the next alert —
+     * a day after the last at the earliest — reports it. Whether the lock still holds, or the identity still holds
+     * `ADMIN` or is still `ACTIVE`, does not matter: what is reported is that it was locked while privileged.
+     */
+    public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?DateTimeImmutable
+    {
+        $lockedAt = $this->privilegedLockoutAt;
+        $reportedAt = $this->privilegedLockoutReportedAt;
+        $alertedAt = $this->privilegedLockoutAlertedAt;
+
+        if (!$lockedAt instanceof DateTimeImmutable) {
+            return null;
+        }
+
+        $reported = $reportedAt instanceof DateTimeImmutable && $reportedAt >= $lockedAt;
+        $inWindow = $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom;
+
+        return $reported || $inWindow ? null : $lockedAt;
+    }
+
+    /**
+     * Discharges `$reported`, the lockout the alert told — never one tripped since — and opens the window at `$at`,
+     * when the other active administrators were alerted (or found to be none). Leaves `updatedAt` alone, as
+     * {@see markLockoutNotified()} does and for its reason.
+     */
+    public function markAdministratorsAlertedOfLockout(DateTimeImmutable $reported, DateTimeImmutable $at): void
+    {
+        $this->privilegedLockoutReportedAt = $reported;
+        $this->privilegedLockoutAlertedAt = $at;
     }
 
     /**

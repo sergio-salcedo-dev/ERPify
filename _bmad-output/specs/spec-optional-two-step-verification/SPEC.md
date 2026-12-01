@@ -38,7 +38,7 @@ A pain and a mandate, bounded by an owner decision. Anyone holding an administra
   - **success:** After erasure no TOTP row or recovery code remains, the keystore row for the identity's scope is tombstoned, an evidence audit row exists, and the person-reference reconciliation reports no divergence.
 - **CAP-7**
   - **intent:** Administrators are alerted when a privileged identity is locked out.
-  - **success:** Within one maintenance tick of a lockout on a user holding the ADMIN role, the other active administrators get one notice per locked identity per day, carrying no token or link; the failing login request does no mail work.
+  - **success:** Within one maintenance tick of a sign-in lockout on a user holding the ADMIN role, the other active administrators get one notice per locked identity per day, and of a second-step lock one notice per lock (D5's cadence), carrying no token or link; a lock lifted before the tick is still alerted; each delivered sign-in alert is recorded on the audit trail; the failing login request does no mail work (director under the owner's delegation, 2026-12-01).
 - **CAP-8**
   - **intent:** The PWA offers the second step at login and a profile panel to enrol, see recovery codes once, and disable.
   - **success:** A user can complete enrolment, a login that needs a code, a login with a recovery code, and a disable, and an administrator can reset another user's factor from the user detail page (owner, 2026-11-30), using only the UI, with persistent error surfaces and stable test ids.

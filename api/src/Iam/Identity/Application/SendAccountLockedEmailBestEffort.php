@@ -44,4 +44,20 @@ final readonly class SendAccountLockedEmailBestEffort
             return false;
         }
     }
+
+    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
+    {
+        try {
+            $this->sender->sendAdministratorAlert($recipientEmail);
+
+            return true;
+        } catch (Throwable $throwable) {
+            $this->logger->warning(
+                'Administrator identity locked; administrator alert skipped (send failed).',
+                ['exception' => $throwable],
+            );
+
+            return false;
+        }
+    }
 }

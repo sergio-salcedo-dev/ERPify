@@ -20,8 +20,11 @@ use LogicException;
 /**
  * Sends the notices an enabled second factor's row owes, from the identity maintenance tick and never from the
  * request that caused them (owner's decisions of 2026-11-29): the owner is told once per lock that the second step
- * locked, and — when the locked identity holds `ADMIN` — every other active administrator is alerted too; and the
- * owner is told when an accepted code cleared {@see TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD} or more
+ * locked, and, when the locked identity holds `ADMIN`, every other active administrator is alerted too — both also
+ * when a recovery code lifted the lock before the tick, which leaves them owed rather than discharging them, the
+ * owner's then in one past-tense mail that stands for the refusals the code cleared (director's decision of
+ * 2026-12-01, under the owner's delegation);
+ * and the owner is told when an accepted code cleared {@see TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD} or more
  * consecutive refusals — a trace of guessing at that volume, blind to fewer guesses between the owner's successes
  * (`PRODUCTION_SECURITY_CHECKLIST.md` §7); and the owner is told when a recovery code was used, outside the timing of
  * the request that spent it (owner's decision of 2026-11-28). Nothing exercisable is in any of them.
@@ -74,11 +77,23 @@ final readonly class NotifySecondStepNotices
         $email = $owed->owner->email();
         $mail = $this->sender;
         $uses = $owed->recoveryCodesUsed;
+        $ownerTold = $owed->owesLockNotice() && $this->tellOwnerOfTheLock($owed);
+        $alerted = $owed->owesLockNotice() && $this->alertAdministrators($owed->owner, $userId);
+        // The lifted lock's mail already told its owner the wrong codes the lifting code cleared.
+        $clearedTold = $ownerTold ? $owed->clearedFailures : 0;
+
+        if (!$owed->owedLockWasLifted()) {
+            $clearedTold = $this->toldCount(
+                $owed->clearedFailures,
+                static fn (): bool => $mail->sendClearedFailuresNotice($email),
+            );
+        }
+
         $told = new OwedSecondStepNotice(
             $owed->owner,
             $owed->factorId,
-            $owed->owesLockNotice() && $this->sendLockNotices($owed->owner, $userId) ? $owed->noticedLock : null,
-            $this->toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email)),
+            $ownerTold || $alerted ? $owed->noticedLock : null,
+            $clearedTold,
             $this->toldCount($uses, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
         );
 
@@ -114,9 +129,10 @@ final readonly class NotifySecondStepNotices
             $owed = new OwedSecondStepNotice(
                 $user,
                 $factor->getId() ?? throw new LogicException('A persisted factor must have an id.'),
-                $factor->awaitsLockNotice() ? $factor->secondStepLockedAt() : null,
+                $factor->untoldLock(),
                 $factor->clearedFailuresPendingNotice(),
                 $factor->recoveryCodesUsedPendingNotice(),
+                $factor->secondStepLockedAt(),
             );
 
             return $owed->owesAnyNotice() ? $owed : null;
@@ -156,16 +172,29 @@ final readonly class NotifySecondStepNotices
     }
 
     /**
-     * The owner first, then every other active administrator when the identity holds `ADMIN`. The lock counts as
-     * told when any of them was reached, so an owner's dead mailbox cannot keep the administrators from hearing.
+     * The owner's notice of the lock. A lock a recovery code lifted before this tick is told in the past tense, and
+     * that one mail also tells the wrong codes the lifting code cleared — they are the lock's own refusals — so the
+     * owner gets one mail for the event rather than a lock notice and a cleared-refusals notice about the same codes.
      */
-    private function sendLockNotices(User $user, string $userId): bool
+    private function tellOwnerOfTheLock(OwedSecondStepNotice $owed): bool
     {
-        $reached = $this->sender->sendLockNotice($user->email());
+        return $owed->owedLockWasLifted()
+            ? $this->sender->sendLiftedLockNotice($owed->owner->email())
+            : $this->sender->sendLockNotice($owed->owner->email());
+    }
 
+    /**
+     * Every other active administrator when the identity holds `ADMIN`, whether its lock is still in force or not. The
+     * lock counts as told when the owner or any of them was reached, so an owner's dead mailbox cannot keep the
+     * administrators from hearing.
+     */
+    private function alertAdministrators(User $user, string $userId): bool
+    {
         if (!\in_array(Role::ADMIN, $user->roles(), true)) {
-            return $reached;
+            return false;
         }
+
+        $reached = false;
 
         foreach ($this->administrators->activeAdministratorsOtherThan($userId) as $administrator) {
             $reached = $this->sender->sendAdministratorAlert($administrator) || $reached;

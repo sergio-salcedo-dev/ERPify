@@ -40,6 +40,9 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
     /** @var list<mixed> one entry per attempt, in order */
     public array $samples = [];
 
+    /** @var list<string> recipients of administrator alerts that were not made to fail, in order */
+    public array $alertedTo = [];
+
     /**
      * @param list<string>          $failingRecipients addresses whose send throws
      * @param Closure(): mixed|null $sample
@@ -64,5 +67,23 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
         }
 
         $this->sentTo[] = $recipientEmail;
+    }
+
+    /**
+     * Recorded apart from the owner's notices, so a test of the owners' sweep is not disturbed by alerts and the
+     * alerts' sweep reads exactly what it sent; fails for the same chosen recipients and samples at the same instant.
+     */
+    #[Override]
+    public function sendAdministratorAlert(string $recipientEmail): void
+    {
+        if ($this->sample instanceof Closure) {
+            $this->samples[] = ($this->sample)();
+        }
+
+        if (\in_array($recipientEmail, $this->failingRecipients, true)) {
+            throw new RuntimeException('smtp refused the message');
+        }
+
+        $this->alertedTo[] = $recipientEmail;
     }
 }

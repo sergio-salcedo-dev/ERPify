@@ -218,6 +218,10 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
+    Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort:
         arguments:
             $logger: '@monolog.logger.observability'

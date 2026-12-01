@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
+use Closure;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
@@ -95,6 +96,32 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text, 'No count, duration, IP or timestamp.');
     }
 
+    /**
+     * The other administrators are told what kind of account was locked and nothing about which: no address, no
+     * count, no time, no link — the audit trail holds the rest for one who signs in to look.
+     */
+    public function testTheAdministratorAlertNamesNoAccountAndCarriesNothingExercisable(): void
+    {
+        $email = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
+            $sender->sendAdministratorAlert(self::RECIPIENT);
+        });
+        $text = $email->getTextBody();
+        $html = $email->getHtmlBody();
+
+        $this->assertIsString($text);
+        $this->assertIsString($html);
+        $this->assertSame('An ERPify administrator account was temporarily locked', $email->getSubject());
+        $this->assertSame([self::RECIPIENT], $this->addresses($email->getTo()));
+        $this->assertStringContainsString('review the audit trail, or contact ' . self::FROM, $text);
+        $this->assertStringNotContainsString(self::RECIPIENT, $text);
+        $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text, 'No count, duration, IP or timestamp.');
+
+        foreach ([$html, $text] as $body) {
+            $this->assertStringNotContainsString('href', $body);
+            $this->assertStringNotContainsString('http', $body);
+        }
+    }
+
     /** The transport guard runs before anything is composed, so a discarding deploy never reaches the mailer. */
     public function testItRefusesToComposeOverADiscardingTransport(): void
     {
@@ -114,7 +141,10 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         }
     }
 
-    private function send(): Email
+    /**
+     * @param (Closure(SymfonyAccountLockedEmailSender): void)|null $act the send to make; the owner's notice by default
+     */
+    private function send(?Closure $act = null): Email
     {
         $mailer = new CapturingMailer();
         $sender = new SymfonyAccountLockedEmailSender(
@@ -124,7 +154,10 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
             new DeliverableSecurityTransport('smtp://localhost', 'dev'),
         );
 
-        $sender->send(self::RECIPIENT);
+        $act ??= static function (SymfonyAccountLockedEmailSender $sender): void {
+            $sender->send(self::RECIPIENT);
+        };
+        $act($sender);
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);

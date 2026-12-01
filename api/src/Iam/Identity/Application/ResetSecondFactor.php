@@ -9,7 +9,6 @@ use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
-use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
@@ -52,7 +51,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * **After the commit, best effort**, the owner is told that the factor was reset and the sessions ended, with what the
  * row still owed, and when the identity holds `ADMIN` every other active administrator is alerted — the acting one
  * included, since a caller whose session was stolen is the one best placed to notice an act they did not make
- * (owner, 2026-11-30). Nothing in either mail is exercisable or names the account.
+ * (owner, 2026-11-30) — and alerted of a second-step lock nobody had been told about too, which the deleted row can no
+ * longer owe them. Nothing in any of these mails is exercisable or names the account, and none can fail the reset.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
  *                                                   the rest are the ports of one atomic act and its notices
@@ -68,7 +68,7 @@ final readonly class ResetSecondFactor
         private RevokeAllSessions $revokeAllSessions,
         private AuditLogger $auditLogger,
         private ActorContextFactory $actorContext,
-        private AdministratorAddressBook $administrators,
+        private AlertOtherAdministratorsBestEffort $administrators,
         private SendSecondStepNoticeEmailBestEffort $notices,
         private TransactionManager $transactionManager,
     ) {
@@ -115,8 +115,15 @@ final readonly class ResetSecondFactor
 
         $this->notices->sendFactorResetNotice($ownerEmail, $untold);
 
-        if ($administrator) {
-            $this->alertTheAdministrators($userId);
+        if (!$administrator) {
+            return;
+        }
+
+        $this->administrators->ofFactorReset($userId);
+
+        // The row that owed a lock's alert is gone, so the reset sends it: the tick never will.
+        if ($untold->lockUntold) {
+            $this->administrators->ofSecondStepLock($userId);
         }
     }
 
@@ -134,16 +141,5 @@ final readonly class ResetSecondFactor
             AuditLevel::SECURITY,
             AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
         );
-    }
-
-    /**
-     * Every other active administrator, the acting one included, read without a lock after the commit: a notice
-     * decides nothing ({@see AdministratorAddressBook}).
-     */
-    private function alertTheAdministrators(string $userId): void
-    {
-        foreach ($this->administrators->activeAdministratorsOtherThan($userId) as $administrator) {
-            $this->notices->sendFactorResetAdministratorAlert($administrator);
-        }
     }
 }
