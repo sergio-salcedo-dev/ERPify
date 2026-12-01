@@ -74,11 +74,9 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         );
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $subjectColumns = ['audit_log' => 'resource_id', 'event_store' => 'aggregate_id', 'identity_user' => 'id'];
-
         foreach ($this->seeded as $id) {
             foreach ($subjectColumns as $table => $column) {
                 $this->connection->executeStatement(
@@ -87,7 +85,6 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
                 );
             }
         }
-
         parent::tearDown();
     }
 
