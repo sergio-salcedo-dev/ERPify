@@ -15,6 +15,7 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.roles" should have 2 elements
     And the JSON node "data.roles[0]" should be equal to "AUDIT_READER"
     And the JSON node "data.roles[1]" should be equal to "MANAGER"
+    And the JSON node "data.secondFactorEnabled" should be false
 
   # Permissions are derived from the roles on every read, never stored: MANAGER earns the bank, bankAccount and
   # document tier verbs, AUDIT_READER adds the audit grant, and bankAccount.changeStatus arrives through
@@ -37,11 +38,14 @@ Feature: Server-side session registry and admission gate
       | data.permissions[7] | bankAccount.changeStatus |
       | data.permissions[8] | document.write           |
 
-  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database.
+  # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the two
+  # statements, one is the admission gate's own read of the session; the other is the unlocked read of whether the
+  # caller holds an enabled second factor, which the client needs to know whether a re-proof asks for a code. A
+  # third would be a lookup the permission derivation added.
   Scenario: Deriving the permission set adds no query
     When I send a "GET" request to "/me"
     Then the response status code should be 200
-    And 1 requests got executed only for doctrine connection "default"
+    And 2 requests got executed only for doctrine connection "default"
 
   # The query count is the pin for the OTHER half of the admitted-session publication: the gate already loaded
   # this row at `kernel.request`, so the controller reads it off the Request attribute instead of running the

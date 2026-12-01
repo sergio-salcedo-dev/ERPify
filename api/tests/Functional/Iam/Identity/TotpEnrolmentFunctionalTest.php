@@ -113,6 +113,8 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
 
         $client->request(Request::METHOD_GET, '/api/v1/me');
         $this->assertStringNotContainsString($secret, (string) $client->getResponse()->getContent());
+        // Who-am-I states the enabled factor, which is what tells the client to send a code with every re-proof.
+        $this->assertTrue($this->jsonBody($client)['secondFactorEnabled'] ?? null);
     }
 
     public function testAWrongCurrentPasswordIsRefusedAndNothingIsEnrolled(): void

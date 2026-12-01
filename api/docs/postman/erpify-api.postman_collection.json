@@ -263,7 +263,21 @@
                 "host": ["{{base_url}}"],
                 "path": ["api", "v1", "backoffice", "login"]
               },
-              "description": "204 with the session cookie. Present so the three /me requests below can be run at all \u2014 without it they answer 401 and the folder documents a surface nobody can exercise. When the identity holds an enabled second factor, code carries the six-digit code from its authenticator or one of its unused recovery codes (XXXX-XXXX-XXXX, spent once) (a missing or refused one answers 401 second-factor-required / the uniform 401 before a session exists, 403 invalid-second-factor-code on a re-proof); leave it empty otherwise."
+              "description": "204 with the session cookie. Present so the four /me requests below can be run at all \u2014 without it they answer 401 and the folder documents a surface nobody can exercise. When the identity holds an enabled second factor, code carries the six-digit code from its authenticator or one of its unused recovery codes (XXXX-XXXX-XXXX, spent once) (a missing or refused one answers 401 second-factor-required / the uniform 401 before a session exists, 403 invalid-second-factor-code on a re-proof); leave it empty otherwise."
+            },
+            "response": []
+          },
+          {
+            "name": "Who am I",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Accept", "value": "application/json" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/me",
+                "host": ["{{base_url}}"],
+                "path": ["api", "v1", "me"]
+              },
+              "description": "200 with the signed-in identity: id, email, roles (domain names, no ROLE_ prefix), the permissions those roles grant, hasAvatar, and secondFactorEnabled \u2014 whether the identity holds an ENABLED second factor (a pending enrolment reads as false), which tells a client to send code beside currentPassword on every re-proof. Nothing else about the factor (no lock, no count, no date) is returned. 401 session-expired without a live session."
             },
             "response": []
           },

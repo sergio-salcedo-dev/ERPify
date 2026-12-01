@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\PermissionResolver;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Identity\Infrastructure\Security\StaticAuthorizationPolicy;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -97,6 +98,9 @@ final class MeResourceMapperTest extends TestCase
 
     private function mapper(): MeResourceMapper
     {
-        return new MeResourceMapper(new PermissionResolver(new PermissionCatalog(), new StaticAuthorizationPolicy()));
+        return new MeResourceMapper(
+            new PermissionResolver(new PermissionCatalog(), new StaticAuthorizationPolicy()),
+            new InMemoryTotpFactorRepository(),
+        );
     }
 }
