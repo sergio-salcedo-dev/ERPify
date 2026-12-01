@@ -7,8 +7,9 @@ import type { RedeemRecoverySecretOutcome } from "./RedeemRecoverySecretOutcome"
  * never touch `fetch` / `HttpClient` / status codes.
  *
  * The secret is a plain argument because it comes from a form field and goes nowhere else:
- * it is never parsed, split, stored, or rendered back.
+ * it is never parsed, split, stored, or rendered back. `code` is the second step of an identity
+ * holding an enabled second factor, sent with the same secret again.
  */
 export interface RedeemRecoverySecretRepository {
-  redeem(secret: string): Promise<RedeemRecoverySecretOutcome>;
+  redeem(secret: string, code?: string): Promise<RedeemRecoverySecretOutcome>;
 }

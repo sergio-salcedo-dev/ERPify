@@ -184,6 +184,33 @@ describe("ApiUserRepository response guards", () => {
   });
 });
 
+describe("ApiUserRepository second-factor flags", () => {
+  it("carries the detail's two flags and reads their absence (the register) as false", async () => {
+    const detailClient = httpClientReturning({
+      data: { ...primitives, secondFactorEnabled: true, secondFactorLocked: true },
+    });
+    const detail = await new ApiUserRepository(detailClient).find(primitives.id);
+    expect([detail.secondFactorEnabled, detail.secondFactorLocked]).toEqual([true, true]);
+
+    const listClient = httpClientReturning({ data: [primitives], pagination });
+    const page = await new ApiUserRepository(listClient).search(BASE_CRITERIA);
+    expect([page.items[0].secondFactorEnabled, page.items[0].secondFactorLocked]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("rejects a flag that is not a boolean", async () => {
+    const findClient = httpClientReturning({ data: primitives });
+    await new ApiUserRepository(findClient).find(primitives.id);
+    const findGuard = vi.mocked(findClient.get).mock.calls[0][1];
+    if (!findGuard) throw new Error("expected find() to pass a response guard");
+
+    expect(findGuard({ data: { ...primitives, secondFactorEnabled: "yes" } })).toBe(false);
+    expect(findGuard({ data: { ...primitives, secondFactorLocked: 1 } })).toBe(false);
+  });
+});
+
 describe("ApiUserRepository avatar presence", () => {
   it("reads an absent hasAvatar as false: the key is optional on the wire", async () => {
     const httpClient = httpClientReturning({ data: [primitives], pagination });

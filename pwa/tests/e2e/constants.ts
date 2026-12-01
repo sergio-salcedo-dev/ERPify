@@ -30,5 +30,14 @@ export const E2E_RECOVERY_USER_PASSWORD = "e2eRecoveryPassword123";
 export const E2E_AVATAR_USER_EMAIL = "e2e-avatar@erpify.test";
 export const E2E_AVATAR_USER_PASSWORD = "e2eAvatarPassword123";
 
+/**
+ * The identity `second-factor-real-api.spec.ts` turns two-step verification on and off for. Never the shared
+ * administrator above: once its factor is on every sign-in needs a code, which the per-worker session mint cannot
+ * give, and the enrolment's confirmation ends every other session of the account. Seeded as another installation
+ * administrator by the `E2E_TOTP_*` line of `make/pwa.mk` — keep the values in sync.
+ */
+export const E2E_TOTP_USER_EMAIL = "e2e-totp@erpify.test";
+export const E2E_TOTP_USER_PASSWORD = "e2eTotpPassword123";
+
 export const VIEWPORT_DESKTOP = { width: 1280, height: 720 } as const;
 export const VIEWPORT_MOBILE = { width: 390, height: 844 } as const;

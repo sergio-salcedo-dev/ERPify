@@ -99,6 +99,43 @@ describe("ApiIdentityRepository.me", () => {
     expect(identity?.hasAvatar).toBeUndefined();
   });
 
+  it("carries whether the identity holds an enabled second factor, and reads its absence as unknown", async () => {
+    const base = {
+      id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+      email: "a@b.com",
+      roles: ["ADMIN"],
+      permissions: ["users.read"],
+    };
+    const enabled = vi.fn().mockResolvedValue({ data: { ...base, secondFactorEnabled: true } });
+    const absent = vi.fn().mockResolvedValue({ data: base });
+
+    expect(
+      (await new ApiIdentityRepository(httpClientGetting(enabled)).me())?.secondFactorEnabled,
+    ).toBe(true);
+    expect(
+      (await new ApiIdentityRepository(httpClientGetting(absent)).me())?.secondFactorEnabled,
+    ).toBeUndefined();
+  });
+
+  it("rejects a body whose secondFactorEnabled is not a boolean", async () => {
+    const get = vi.fn().mockImplementation((_url: string, guard: (body: unknown) => boolean) => {
+      const body = {
+        data: {
+          id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+          email: "a@b.com",
+          roles: ["ADMIN"],
+          permissions: ["users.read"],
+          secondFactorEnabled: "yes",
+        },
+      };
+      return guard(body) ? Promise.resolve(body) : Promise.reject(new Error("malformed"));
+    });
+
+    await expect(new ApiIdentityRepository(httpClientGetting(get)).me()).rejects.toThrow(
+      "malformed",
+    );
+  });
+
   it("rejects a body whose hasAvatar is not a boolean", async () => {
     const get = vi.fn().mockImplementation((_url: string, guard: (body: unknown) => boolean) => {
       const body = {

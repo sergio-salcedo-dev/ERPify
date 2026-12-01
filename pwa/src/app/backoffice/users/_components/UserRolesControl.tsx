@@ -11,6 +11,7 @@ import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -23,7 +24,7 @@ import { ROLE_LABEL } from "../_lib/userLabels";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import {
   CurrentPasswordDialog,
-  isInvalidCurrentPassword,
+  isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 /** `"roles[0]"` / `"roles"` → the base field the violation belongs to. */
@@ -99,23 +100,19 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     setPendingRoles(values.roles);
   });
 
-  // A wrong password is the dialog's to show on its field, so it is handed back; every other failure
+  // A refused proof (a wrong password, a missing or refused code) is the dialog's to show on its field, so it is handed back; every other failure
   // is surfaced here and the dialog closes behind it.
-  const confirm = async (currentPassword: string): Promise<void> => {
+  const confirm = async (proof: PasswordProof): Promise<void> => {
     if (pendingRoles === null) return;
     try {
       const useCase = container.get<ChangeUserRoles>("BackOfficeChangeUserRoles");
-      const updated = await useCase.run(
-        user.id,
-        [...pendingRoles, ...unrenderableRoles],
-        currentPassword,
-      );
+      const updated = await useCase.run(user.id, [...pendingRoles, ...unrenderableRoles], proof);
       setProblem(null);
       toastNotifier.success("Roles updated", { description: updated.roles.join(", ") });
       onChanged(updated);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      if (isInvalidCurrentPassword(err)) throw err;
+      if (isRefusedPasswordProof(err)) throw err;
       handleHttpError(err);
     }
   };

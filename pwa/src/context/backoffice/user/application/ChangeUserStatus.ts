@@ -1,4 +1,5 @@
 import { inject, injectable } from "inversify";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { User } from "../domain/User";
 import type { ChangeUserStatusRepository } from "../domain/ChangeUserStatusRepository";
@@ -14,7 +15,7 @@ export class ChangeUserStatus {
     private readonly repository: ChangeUserStatusRepository,
   ) {}
 
-  async run(id: string, status: UserStatus, currentPassword: string): Promise<User> {
-    return this.repository.changeStatus(id, status, currentPassword);
+  async run(id: string, status: UserStatus, proof: PasswordProof): Promise<User> {
+    return this.repository.changeStatus(id, status, proof);
   }
 }

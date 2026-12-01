@@ -46,7 +46,8 @@ function isOptionalBoolean(value: unknown): boolean {
   return value === undefined || typeof value === "boolean";
 }
 
-// The read-side row is exactly `{id, email, status, roles, createdAt, updatedAt, hasAvatar}` —
+// The read-side row is `{id, email, status, roles, createdAt, updatedAt, hasAvatar}` (the detail adds the two optional
+// second-factor flags) —
 // no `password_hash`/`failedAttempts`/`lockedUntil`/`permissions`. The guard proves
 // the shape (types + no legacy fields), not enum membership: the backend sends the
 // same enum values the PWA declares, so `status`/`roles` are trusted as strings.
@@ -59,7 +60,9 @@ function isUserPrimitives(value: unknown): value is UserPrimitives {
     isStringArray(value.roles) &&
     typeof value.createdAt === "string" &&
     typeof value.updatedAt === "string" &&
-    isOptionalBoolean(value.hasAvatar)
+    isOptionalBoolean(value.hasAvatar) &&
+    isOptionalBoolean(value.secondFactorEnabled) &&
+    isOptionalBoolean(value.secondFactorLocked)
   );
 }
 

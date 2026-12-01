@@ -121,6 +121,9 @@ export const API_ENDPOINTS = {
       // GDPR erasure — a POST carrying the caller's `currentPassword` (204, no body). A verb and path of its
       // own, like the document erasure, because the shared HTTP client sends no body with a `DELETE`.
       ERASE: (id: string): string => `${userPath(id)}/erase`,
+      // Reset another identity's second factor (204): the caller's `currentPassword` (and own `code` when the caller
+      // holds a factor) in the body, plus `confirmLockedFactor: true` when the target's factor is hard-locked.
+      RESET_SECOND_FACTOR: (id: string): string => `${userPath(id)}/second-factor/reset`,
       // The avatar: one path, three keys, one verb each. The owner's own session writes it through the
       // `ImageUploader` port (`upload` / `remove`); `AVATAR_READ` is the owner-scoped read an `<img>` loads,
       // answering 404 when none is held. No image id exists on the client: this path is the only address.
@@ -184,6 +187,17 @@ export const API_ENDPOINTS = {
     // path of its own because the proof travels in a body, and the shared `HttpClient` port's
     // `delete` carries none.
     RECOVERY_SECRET_REVOKE: `${API_PREFIX_V1}/me/recovery-secret/revoke`,
+    // The signed-in identity's own second factor. Every route answers a refusal by problem `type`; the two that
+    // return a credential (the enrolment's secret, the recovery codes) mark it `Cache-Control: no-store`.
+    // Start (or restart) an authenticator enrolment behind the password: 201 with the secret, once.
+    SECOND_FACTOR_ENROL: `${API_PREFIX_V1}/me/second-factor/totp`,
+    // Enable it with a code from the authenticator: 200 with the ten recovery codes, once. Every other session of
+    // the identity is ended and this device signed back in.
+    SECOND_FACTOR_CONFIRM: `${API_PREFIX_V1}/me/second-factor/totp/confirm`,
+    // Issue a fresh set of recovery codes behind the password and a code: 201, the earlier codes stop working.
+    SECOND_FACTOR_RECOVERY_CODES: `${API_PREFIX_V1}/me/second-factor/recovery-codes`,
+    // Turn the factor off behind the password and a code (an app code or a recovery code): 204.
+    SECOND_FACTOR_DISABLE: `${API_PREFIX_V1}/me/second-factor/totp/disable`,
     SESSIONS: `${API_PREFIX_V1}/sessions`,
     SESSIONS_REVOKE_OTHERS: `${API_PREFIX_V1}/sessions/revoke-others`,
     SESSIONS_REVOKE_CURRENT: `${API_PREFIX_V1}/sessions/revoke-current`,

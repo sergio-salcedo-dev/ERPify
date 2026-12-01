@@ -10,9 +10,10 @@ export const PERMISSION_WILDCARD = "*" as const;
  * client does not declare are discarded on the way in. Declare a permission here only when something gates on it.
  *
  * Identity administration is not CRUD: the capabilities are invite, change-status, change-roles, revoke or
- * resend a pending invitation, and the separate GDPR erase — each its own permission, none of them a generic write or
- * delete. Granting the ADMIN role is a capability of its own on top of invite/change-roles, so the act of
- * minting another administrator is named rather than implied by whoever may invite.
+ * resend a pending invitation, reset another identity's second factor, and the separate GDPR erase — each its own
+ * permission, none of them a generic write or delete. Granting the ADMIN role is a capability of its own on top
+ * of invite/change-roles, so the act of minting another administrator is named rather than implied by whoever may
+ * invite.
  */
 export const Permission = {
   BANK_WRITE: "bank.write",
@@ -29,6 +30,7 @@ export const Permission = {
   USERS_REVOKE_INVITATION: "users.revokeInvitation",
   USERS_RESEND_INVITATION: "users.resendInvitation",
   USERS_ERASE: "users.erase",
+  USERS_RESET_SECOND_FACTOR: "users.resetSecondFactor",
 } as const;
 export type Permission = (typeof Permission)[keyof typeof Permission];
 /** A held permission may be a concrete permission or the wildcard. */

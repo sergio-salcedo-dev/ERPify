@@ -9,6 +9,7 @@ import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain
 import type { Identity } from "../domain/Identity";
 import { IdentityUnavailableError } from "../domain/IdentityUnavailableError";
 import type { ChangePasswordCommand, IdentityRepository } from "../domain/IdentityRepository";
+import { passwordProofBody, type PasswordProofBody } from "../domain/PasswordProof";
 
 interface MeResponse {
   id: string;
@@ -16,6 +17,7 @@ interface MeResponse {
   roles: string[];
   permissions: string[];
   hasAvatar?: boolean;
+  secondFactorEnabled?: boolean;
 }
 
 interface MeEnvelope {
@@ -32,7 +34,9 @@ function isMeResource(value: unknown): value is MeResponse {
     candidate.roles.every((role) => typeof role === "string") &&
     Array.isArray(candidate.permissions) &&
     candidate.permissions.every((permission) => typeof permission === "string") &&
-    (candidate.hasAvatar === undefined || typeof candidate.hasAvatar === "boolean")
+    (candidate.hasAvatar === undefined || typeof candidate.hasAvatar === "boolean") &&
+    (candidate.secondFactorEnabled === undefined ||
+      typeof candidate.secondFactorEnabled === "boolean")
   );
 }
 
@@ -101,6 +105,7 @@ export class ApiIdentityRepository implements IdentityRepository {
         roles: [...data.roles],
         permissions: knownPermissionsOf(data.permissions),
         hasAvatar: data.hasAvatar,
+        secondFactorEnabled: data.secondFactorEnabled,
       };
     } catch (error) {
       if (error instanceof HttpError && error.problem.status === HttpStatus.UNAUTHORIZED) {
@@ -120,9 +125,9 @@ export class ApiIdentityRepository implements IdentityRepository {
    * never mistakes it for an expired session.
    */
   async changePassword(command: ChangePasswordCommand): Promise<void> {
-    await this.httpClient.post<ChangePasswordCommand, void>(
+    await this.httpClient.post<PasswordProofBody & { newPassword: string }, void>(
       API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
-      command,
+      { ...passwordProofBody(command), newPassword: command.newPassword },
     );
     markCredentialReplaced();
   }

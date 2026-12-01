@@ -25,6 +25,7 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { markRecoveryRedeemed } from "@/context/backoffice/user/application/recoveryRedeemedNotice";
 import { markSessionRedeemed } from "@/context/shared/access/infrastructure/redeemedSession";
+import { SecondStepCodeForm } from "./SecondStepCodeForm";
 
 const REDEEM_REPOSITORY_KEY = "BackOfficeRedeemRecoverySecretRepository";
 const SECRET_FIELD = "secret";
@@ -49,6 +50,10 @@ const emptySubscribe = () => () => {};
  * A dead secret keeps the form on screen with one message, because a typo and a spent secret
  * are indistinguishable here and the typo is the recoverable one. A non-active account is the
  * opposite — no amount of retrying helps — so it gets the matching terminal wall.
+ *
+ * The secret never bypasses an enabled second factor: a live one is answered
+ * `second-factor-required` with nothing spent, and the form asks for a code and presents the
+ * same secret again with it. The secret waits in this component's state for that step only.
  */
 export function RecoveryRedeemForm() {
   const router = useRouter();
@@ -62,6 +67,9 @@ export function RecoveryRedeemForm() {
   // because the recovery is the opposite one: the secret is spent and un-presentable, so
   // "try again" walks the user into the opaque refusal for a credential that already worked.
   const [sessionUnconfirmed, setSessionUnconfirmed] = useState(false);
+  // The secret the second step presents again; null outside that step.
+  const [pendingSecret, setPendingSecret] = useState<string | null>(null);
+  const [codeRefused, setCodeRefused] = useState(false);
 
   // Until React wires the submit handler, a native submit performs a GET that would put the
   // secret in the URL, the history entry and the access log — the one place this flow exists to
@@ -82,31 +90,46 @@ export function RecoveryRedeemForm() {
   const {
     register,
     handleSubmit,
+    resetField,
     formState: { errors, isSubmitting },
   } = useZodForm<RedeemRecoverySecretFormValues>(RedeemRecoverySecretSchema, {
     defaultValues: { secret: "" },
   });
 
-  const submitRedeem = handleSubmit(async (values) => {
+  const attempt = async (
+    secret: string,
+    code?: string,
+  ): Promise<RedeemRecoverySecretOutcome | null> => {
     setInvalidSecret(false);
     setRequestFailed(false);
     setSessionUnconfirmed(false);
+    setCodeRefused(false);
     const repo = container.get<RedeemRecoverySecretRepository>(REDEEM_REPOSITORY_KEY);
-    let outcome: RedeemRecoverySecretOutcome;
     try {
-      outcome = await repo.redeem(values.secret);
+      return await repo.redeem(secret, code);
     } catch {
       // A network/transport failure, or a session store that could not answer, is not a redeem
       // outcome; surface a neutral retryable error rather than blaming the secret.
       setRequestFailed(true);
+      return null;
+    }
+  };
+
+  const settle = async (outcome: RedeemRecoverySecretOutcome, secret: string): Promise<void> => {
+    if (outcome.kind === RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED) {
+      setPendingSecret(secret);
       return;
     }
-
+    if (outcome.kind === RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REFUSED) {
+      setCodeRefused(true);
+      return;
+    }
     if (outcome.kind === RedeemRecoverySecretOutcomeKind.REDEEMED) {
       // The 204 has set the httpOnly session cookie; re-probe `/me` so the AuthProvider is
       // authenticated before leaving, otherwise RequireAuth bounces the stale state straight
       // back out. An unconfirmed probe is reported rather than announced over: the secret is
       // already spent, so a false "Signed in" costs the user the one credential that was left.
+      setPendingSecret(null);
       if (!(await login())) {
         // `login()` answers `null` for any probe failure, transport included — so this branch is
         // reached with the session cookie already set and the one-use secret already spent.
@@ -129,6 +152,7 @@ export function RecoveryRedeemForm() {
       router.push(safeHref(Routes.BACKOFFICE));
       return;
     }
+    setPendingSecret(null);
     if (outcome.kind === RedeemRecoverySecretOutcomeKind.SUSPENDED) {
       setWall(AccessWallVariant.SUSPENDED);
       return;
@@ -138,7 +162,25 @@ export function RecoveryRedeemForm() {
       return;
     }
     setInvalidSecret(true);
+  };
+
+  const submitRedeem = handleSubmit(async (values) => {
+    const outcome = await attempt(values.secret);
+    if (outcome !== null) await settle(outcome, values.secret);
   });
+
+  const submitCode = async (code: string): Promise<void> => {
+    if (pendingSecret === null) return;
+    const outcome = await attempt(pendingSecret, code);
+    if (outcome !== null) await settle(outcome, pendingSecret);
+  };
+
+  const leaveSecondStep = (): void => {
+    setPendingSecret(null);
+    setCodeRefused(false);
+    setRequestFailed(false);
+    resetField(SECRET_FIELD);
+  };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     if (submitting.current) {
@@ -155,6 +197,31 @@ export function RecoveryRedeemForm() {
 
   if (wall) {
     return <AccessWall variant={wall} />;
+  }
+
+  if (pendingSecret !== null) {
+    return (
+      <SecondStepCodeForm
+        testIdPrefix="recovery-redeem-form"
+        description="Your account uses two-step verification, so the recovery secret alone cannot sign you in. Enter the code from your authenticator app, or one of your recovery codes."
+        submitLabel="Verify and sign in"
+        refused={codeRefused}
+        notice={
+          requestFailed ? (
+            <p
+              role="alert"
+              className="text-danger-strong text-sm"
+              data-testid="recovery-redeem-form__second-step-error"
+            >
+              Something went wrong. Please try again.
+            </p>
+          ) : null
+        }
+        onSubmit={submitCode}
+        onCancel={leaveSecondStep}
+        cancelLabel="Back"
+      />
+    );
   }
 
   return (

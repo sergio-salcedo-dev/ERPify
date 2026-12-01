@@ -6,8 +6,12 @@
  * rejection) is not a login outcome and is rethrown. The API refuses a suspended,
  * deactivated or locked identity with the uniform 401 before checking its password;
  * the two walls remain for a suspension that lands while a sign-in is in flight.
+ *
+ * `second-factor-required` is a 401 like a wrong password, and only its type tells the two apart: the password was
+ * right and the identity holds an enabled second factor, so the form asks for a code and repeats the request.
  */
 export const LoginProblemType = {
+  SECOND_FACTOR_REQUIRED: "second-factor-required",
   ACCOUNT_SUSPENDED: "account-suspended",
   ACCOUNT_DEACTIVATED: "account-deactivated",
   FORBIDDEN: "forbidden",
@@ -20,6 +24,7 @@ export type LoginProblemType = (typeof LoginProblemType)[keyof typeof LoginProbl
  */
 export const LoginOutcomeKind = {
   AUTHENTICATED: "authenticated",
+  SECOND_FACTOR_REQUIRED: "second-factor-required",
   INVALID_CREDENTIALS: "invalid-credentials",
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
@@ -36,9 +41,14 @@ export type LoginOutcomeKind = (typeof LoginOutcomeKind)[keyof typeof LoginOutco
  * (e.g. a 503 while finalising the session) the user can retry — kept distinct
  * from `invalid-credentials` so a correct sign-in is never mislabelled as a
  * credentials problem.
+ *
+ * `second-factor-required` is visible only to a holder of the right password: nothing was spent and no session
+ * exists, and the same request repeated with a `code` completes the sign-in. A refused code is answered exactly as a
+ * wrong password, so it comes back as `invalid-credentials` — the form, which knows it sent a code, words it.
  */
 export type LoginOutcome =
   | { kind: typeof LoginOutcomeKind.AUTHENTICATED }
+  | { kind: typeof LoginOutcomeKind.SECOND_FACTOR_REQUIRED }
   | { kind: typeof LoginOutcomeKind.INVALID_CREDENTIALS }
   | { kind: typeof LoginOutcomeKind.SUSPENDED }
   | { kind: typeof LoginOutcomeKind.DEACTIVATED }

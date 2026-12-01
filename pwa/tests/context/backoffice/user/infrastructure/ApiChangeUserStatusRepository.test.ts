@@ -43,7 +43,7 @@ describe("ApiChangeUserStatusRepository", () => {
     const user = await new ApiChangeUserStatusRepository(client).changeStatus(
       USER_ID,
       UserStatus.SUSPENDED,
-      PASSWORD,
+      { currentPassword: PASSWORD },
     );
 
     // The proof rides in the body, beside the status — and nowhere else: the call carries no options
@@ -73,11 +73,9 @@ describe("ApiChangeUserStatusRepository", () => {
     );
 
     await expect(
-      new ApiChangeUserStatusRepository(client).changeStatus(
-        USER_ID,
-        UserStatus.DEACTIVATED,
-        PASSWORD,
-      ),
+      new ApiChangeUserStatusRepository(client).changeStatus(USER_ID, UserStatus.DEACTIVATED, {
+        currentPassword: PASSWORD,
+      }),
     ).rejects.toBeInstanceOf(HttpError);
   });
 });

@@ -21,6 +21,8 @@ function isServerFailure(status: number): boolean {
  * Maps the session sign-in HTTP contract to a {@link LoginOutcome}:
  *
  *  - 204 → authenticated (httpOnly cookie set server-side).
+ *  - 401 + type `second-factor-required` → second-factor-required: the password was right and the identity holds
+ *    an enabled second factor; the caller repeats the same credentials with a `code`.
  *  - 403 + type `account-suspended` → suspended.
  *  - 403 + type `account-deactivated` → deactivated.
  *  - 403 + type `forbidden` → rethrow: a generic origin/CSRF rejection is not a
@@ -45,7 +47,7 @@ export class ApiLoginRepository implements LoginRepository {
     try {
       await this.httpClient.post<LoginCredentials, void>(
         API_ENDPOINTS.BACKOFFICE.LOGIN,
-        credentials,
+        this.body(credentials),
       );
       return { kind: LoginOutcomeKind.AUTHENTICATED };
     } catch (error) {
@@ -56,8 +58,20 @@ export class ApiLoginRepository implements LoginRepository {
     }
   }
 
+  /** A blank code is left out: the API evaluates a code that is present, so an empty one would be a refusal. */
+  private body({ email, password, code }: LoginCredentials): LoginCredentials {
+    const trimmed = code?.trim();
+    return trimmed ? { email, password, code: trimmed } : { email, password };
+  }
+
   private toOutcome(error: HttpError): LoginOutcome {
     const { problem } = error;
+    if (
+      problem.status === HttpStatus.UNAUTHORIZED &&
+      problem.type === LoginProblemType.SECOND_FACTOR_REQUIRED
+    ) {
+      return { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
+    }
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === LoginProblemType.ACCOUNT_SUSPENDED) {
         return { kind: LoginOutcomeKind.SUSPENDED };

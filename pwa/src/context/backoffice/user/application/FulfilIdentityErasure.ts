@@ -1,4 +1,5 @@
 import { inject, injectable } from "inversify";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import type { EraseIdentityRepository } from "../domain/EraseIdentityRepository";
 
 /**
@@ -13,7 +14,7 @@ export class FulfilIdentityErasure {
     private readonly repository: EraseIdentityRepository,
   ) {}
 
-  async run(id: string, currentPassword: string): Promise<void> {
-    return this.repository.erase(id, currentPassword);
+  async run(id: string, proof: PasswordProof): Promise<void> {
+    return this.repository.erase(id, proof);
   }
 }

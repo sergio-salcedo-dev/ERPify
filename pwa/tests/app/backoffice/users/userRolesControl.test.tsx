@@ -172,7 +172,9 @@ describe("UserRolesControl", () => {
     await saveAndConfirm();
 
     await waitFor(() =>
-      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, [Role.VIEWER, Role.MANAGER], PASSWORD),
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, [Role.VIEWER, Role.MANAGER], {
+        currentPassword: PASSWORD,
+      }),
     );
     await waitFor(() => expect(screen.queryByTestId("user-roles__dialog")).not.toBeInTheDocument());
     expect(onChanged).toHaveBeenCalledWith(
@@ -192,7 +194,9 @@ describe("UserRolesControl", () => {
     await saveAndConfirm();
 
     await waitFor(() =>
-      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, [Role.VIEWER, unknown], PASSWORD),
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, [Role.VIEWER, unknown], {
+        currentPassword: PASSWORD,
+      }),
     );
   });
 
@@ -263,7 +267,9 @@ describe("UserRolesControl", () => {
     fireEvent.click(screen.getByTestId("user-roles__confirm"));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(changeRun).toHaveBeenNthCalledWith(2, TARGET_ID, [Role.VIEWER, Role.MANAGER], PASSWORD);
+    expect(changeRun).toHaveBeenNthCalledWith(2, TARGET_ID, [Role.VIEWER, Role.MANAGER], {
+      currentPassword: PASSWORD,
+    });
   });
 
   it("sends the password as the use case's own argument and nowhere on the page", async () => {
@@ -273,8 +279,12 @@ describe("UserRolesControl", () => {
     await saveAndConfirm();
 
     await waitFor(() => expect(changeRun).toHaveBeenCalled());
-    const [id, roles, password] = changeRun.mock.calls[0] as [string, Role[], string];
-    expect(password).toBe(PASSWORD);
+    const [id, roles, proof] = changeRun.mock.calls[0] as [
+      string,
+      Role[],
+      { currentPassword: string },
+    ];
+    expect(proof).toEqual({ currentPassword: PASSWORD });
     expect(JSON.stringify([id, roles])).not.toContain(PASSWORD);
     expect(globalThis.location.href).not.toContain(PASSWORD);
   });

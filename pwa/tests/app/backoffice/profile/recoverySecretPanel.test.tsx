@@ -71,7 +71,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
 
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
 
-    await waitFor(() => expect(revoke).toHaveBeenCalledWith(PASSWORD));
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith({ currentPassword: PASSWORD }));
     await waitFor(() =>
       expect(screen.queryByTestId("recovery-secret__revoke-dialog")).not.toBeInTheDocument(),
     );

@@ -23,6 +23,7 @@ import { RolesBadges } from "./RolesBadges";
 import { UserStatusControl } from "./UserStatusControl";
 import { UserRolesControl } from "./UserRolesControl";
 import { UserEraseControl } from "./UserEraseControl";
+import { UserSecondFactorControl } from "./UserSecondFactorControl";
 
 /**
  * Owns the single-user read path. Mounted only by the `users.read` gate, so its
@@ -227,6 +228,8 @@ export function UserDetailView() {
           <UserRolesControl user={user} onChanged={() => void reload()} />
 
           <UserStatusControl user={user} onChanged={() => void reload()} />
+
+          <UserSecondFactorControl user={user} onChanged={() => void reload()} />
 
           <UserEraseControl user={user} />
         </>

@@ -3,6 +3,7 @@
 import { useState, type ComponentProps } from "react";
 import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import { CurrentPasswordDialog } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 
 type PasswordDialogProps = ComponentProps<typeof CurrentPasswordDialog>;
 
@@ -30,10 +31,10 @@ export function EraseEvidenceDialog({
   onClosed?: () => void;
   finalFocus?: PasswordDialogProps["finalFocus"];
   /**
-   * Erases `target`'s document. Resolving closes the dialog; rejecting with a wrong-password
+   * Erases `target`'s document. Resolving closes the dialog; rejecting with a refused-proof
    * `HttpError` keeps it open with the message on the field.
    */
-  onConfirm: (target: BankAccountEvidence, currentPassword: string) => Promise<void>;
+  onConfirm: (target: BankAccountEvidence, proof: PasswordProof) => Promise<void>;
 }>) {
   const [shown, setShown] = useState<BankAccountEvidence | null>(target);
   if (target !== null && target !== shown) setShown(target);
@@ -62,8 +63,8 @@ export function EraseEvidenceDialog({
       helper="Erasing asks for your password, so a borrowed session cannot do it."
       testIdPrefix="bank-accounts-detail__evidence-erase"
       testIdSeparator="-"
-      onConfirm={async (currentPassword) => {
-        if (shown !== null) await onConfirm(shown, currentPassword);
+      onConfirm={async (proof) => {
+        if (shown !== null) await onConfirm(shown, proof);
       }}
     />
   );

@@ -17,6 +17,7 @@ import {
 interface ResetPasswordRequest {
   token: string;
   password: string;
+  code?: string;
 }
 
 /**
@@ -28,6 +29,11 @@ interface ResetPasswordRequest {
  *  - 403 + type `account-suspended` → suspended.
  *  - 403 + type `account-deactivated` → deactivated.
  *  - type `validation-failed` → validation-error (the password failed policy).
+ *  - type `second-factor-required` → second-factor-required (ask for a code and
+ *    repeat the request).
+ *  - 401 to a request that carried a code → second-factor-refused: the API answers
+ *    a refused code with its uniform 401, which only the sender of a code can read
+ *    as one. Without a code a 401 is not a reset outcome and is rethrown.
  *  - anything else — a generic `forbidden` 403 (an origin/CSRF rejection) or a
  *    transport fault — is rethrown as a generic retryable error; it is not a
  *    reset outcome. The deactivated wall is keyed on the specific
@@ -47,10 +53,10 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async reset(command: ResetPasswordCommand): Promise<ResetPasswordOutcome> {
-    const request: ResetPasswordRequest = {
-      token: command.token,
-      password: command.password,
-    };
+    const code = command.code?.trim();
+    const request: ResetPasswordRequest = code
+      ? { token: command.token, password: command.password, code }
+      : { token: command.token, password: command.password };
     try {
       await this.httpClient.post<ResetPasswordRequest, void>(
         API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD,
@@ -62,16 +68,22 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
       return { kind: ResetPasswordOutcomeKind.RESET };
     } catch (error) {
       if (error instanceof HttpError) {
-        return this.toOutcome(error);
+        return this.toOutcome(error, code !== undefined && code !== "");
       }
       throw error;
     }
   }
 
-  private toOutcome(error: HttpError): ResetPasswordOutcome {
+  private toOutcome(error: HttpError, sentCode: boolean): ResetPasswordOutcome {
     const { problem } = error;
     if (problem.type === ResetPasswordProblemType.INVALID_TOKEN) {
       return { kind: ResetPasswordOutcomeKind.INVALID_LINK };
+    }
+    if (problem.type === ResetPasswordProblemType.SECOND_FACTOR_REQUIRED) {
+      return { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED };
+    }
+    if (sentCode && problem.status === HttpStatus.UNAUTHORIZED) {
+      return { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED };
     }
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === ResetPasswordProblemType.ACCOUNT_SUSPENDED) {

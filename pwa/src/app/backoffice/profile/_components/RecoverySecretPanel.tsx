@@ -33,6 +33,13 @@ import type {
   RecoverySecretStatus,
 } from "@/context/shared/access/domain/RecoverySecret";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  isInvalidSecondFactorCode,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 import { MintRecoverySecretForm } from "./MintRecoverySecretForm";
 
 /** An account holds at most one secret; a second mint is refused with this problem type. */
@@ -64,6 +71,12 @@ export function RecoverySecretPanel() {
   } = useRecoverySecret();
   const [minted, setMinted] = useState<MintedRecoverySecret | null>(null);
   const [mintProblem, setMintProblem] = useState<ProblemDetails | null>(null);
+  const secondFactor = useSecondFactorProof();
+  // A revoke refused for its code means the account holds a factor the session had not said it holds: the dialog
+  // asks for one from then on, as the server just did.
+  const revokeAsksForCode =
+    secondFactor.asksForCode ||
+    (revokeProblem !== null && isInvalidSecondFactorCode(revokeProblem));
 
   const handleMinted = (value: MintedRecoverySecret): void => {
     setMintProblem(null);
@@ -90,6 +103,7 @@ export function RecoverySecretPanel() {
           mintedAt={current.mintedAt}
           expiresAt={current.expiresAt}
           revoking={revoking}
+          asksForCode={revokeAsksForCode}
           onRevoke={revoke}
         />
       );
@@ -249,13 +263,15 @@ function ExistingSecret({
   mintedAt,
   expiresAt,
   revoking,
+  asksForCode,
   onRevoke,
 }: Readonly<{
   live: boolean;
   mintedAt: string;
   expiresAt: string;
   revoking: boolean;
-  onRevoke: (currentPassword: string) => Promise<void>;
+  asksForCode: boolean;
+  onRevoke: (proof: PasswordProof) => Promise<void>;
 }>) {
   return (
     <div
@@ -273,7 +289,11 @@ function ExistingSecret({
           ? "An account holds one recovery secret at a time. To replace this one, revoke it first and then create another."
           : "This recovery secret has expired and no longer signs you in. Revoke it, then create a new one. An account holds one secret at a time."}
       </p>
-      <RevokeRecoverySecretDialog revoking={revoking} onRevoke={onRevoke} />
+      <RevokeRecoverySecretDialog
+        revoking={revoking}
+        asksForCode={asksForCode}
+        onRevoke={onRevoke}
+      />
     </div>
   );
 }
@@ -325,17 +345,23 @@ function SecretInstants({
  */
 function RevokeRecoverySecretDialog({
   revoking,
+  asksForCode,
   onRevoke,
-}: Readonly<{ revoking: boolean; onRevoke: (currentPassword: string) => Promise<void> }>) {
+}: Readonly<{
+  revoking: boolean;
+  asksForCode: boolean;
+  onRevoke: (proof: PasswordProof) => Promise<void>;
+}>) {
   const [open, setOpen] = useState(false);
 
   const {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useZodForm<RevokeRecoverySecretFormValues>(RevokeRecoverySecretSchema, {
-    defaultValues: { currentPassword: "" },
+    defaultValues: { currentPassword: "", code: "" },
   });
 
   // `revoking` is the owner's flag and it is raised only once the async resolver has settled
@@ -349,8 +375,16 @@ function RevokeRecoverySecretDialog({
     reset();
   };
 
-  const onSubmit = handleSubmit(async ({ currentPassword }) => {
-    await onRevoke(currentPassword);
+  const onSubmit = handleSubmit(async ({ currentPassword, code }) => {
+    if (asksForCode && !code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    await onRevoke(asksForCode ? { currentPassword, code } : { currentPassword });
     close();
   });
 
@@ -407,6 +441,14 @@ function RevokeRecoverySecretDialog({
               data-testid="recovery-secret__revoke-password"
             />
           </FormField>
+
+          {asksForCode ? (
+            <SecondFactorCodeField
+              error={errors.code?.message}
+              testId="recovery-secret__revoke-code"
+              {...register("code")}
+            />
+          ) : null}
 
           <DialogFooter>
             <DialogClose

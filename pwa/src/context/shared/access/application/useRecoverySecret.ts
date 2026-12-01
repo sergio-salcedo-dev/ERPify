@@ -7,6 +7,7 @@ import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
+import type { PasswordProof } from "../domain/PasswordProof";
 import {
   RECOVERY_SECRET_REPOSITORY_KEY,
   type RecoverySecretRepository,
@@ -36,8 +37,11 @@ export interface RecoverySecretState {
   problem: ProblemDetails | null;
   revoking: boolean;
   revokeProblem: ProblemDetails | null;
-  /** Destroying the secret is proved with the current password, never with the session alone. */
-  revoke: (currentPassword: string) => Promise<void>;
+  /**
+   * Destroying the secret is proved with the current password (and the code of an enabled second
+   * factor), never with the session alone.
+   */
+  revoke: (proof: PasswordProof) => Promise<void>;
   /** Fold a just-minted secret's instants into the read state without a second round trip. */
   applyMinted: (minted: MintedRecoverySecret) => void;
   dismissRevokeProblem: () => void;
@@ -119,11 +123,11 @@ export function useRecoverySecret(): RecoverySecretState {
     load();
   }, [load]);
 
-  const revoke = useCallback(async (currentPassword: string) => {
+  const revoke = useCallback(async (proof: PasswordProof) => {
     setRevoking(true);
     setRevokeProblem(null);
     try {
-      await repository().revoke(currentPassword);
+      await repository().revoke(proof);
       const gone: RecoverySecretStatus = {
         exists: false,
         live: false,

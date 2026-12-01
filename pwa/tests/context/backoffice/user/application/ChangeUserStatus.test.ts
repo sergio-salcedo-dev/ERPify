@@ -17,17 +17,13 @@ describe("ChangeUserStatus", () => {
     const changeStatus = vi.fn().mockResolvedValue(suspended);
     const repository: ChangeUserStatusRepository = { changeStatus };
 
-    const result = await new ChangeUserStatus(repository).run(
-      suspended.id,
-      UserStatus.SUSPENDED,
-      "callerPassword1",
-    );
+    const result = await new ChangeUserStatus(repository).run(suspended.id, UserStatus.SUSPENDED, {
+      currentPassword: "callerPassword1",
+    });
 
-    expect(changeStatus).toHaveBeenCalledWith(
-      suspended.id,
-      UserStatus.SUSPENDED,
-      "callerPassword1",
-    );
+    expect(changeStatus).toHaveBeenCalledWith(suspended.id, UserStatus.SUSPENDED, {
+      currentPassword: "callerPassword1",
+    });
     expect(result).toBe(suspended);
   });
 });

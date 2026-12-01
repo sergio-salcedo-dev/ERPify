@@ -1,5 +1,10 @@
 import { inject, injectable } from "inversify";
 import {
+  passwordProofBody,
+  type PasswordProof,
+  type PasswordProofBody,
+} from "@/context/shared/access/domain/PasswordProof";
+import {
   MALFORMED_RESPONSE_ENVELOPE,
   type HttpClient,
 } from "@/context/shared/http-client/domain/HttpClient";
@@ -27,11 +32,11 @@ function isUnreadableSuccess(error: unknown): boolean {
 export class ApiDocumentEraser implements DocumentEraser {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
-  async erase(documentId: string, reason: ErasureReason, currentPassword: string): Promise<void> {
+  async erase(documentId: string, reason: ErasureReason, proof: PasswordProof): Promise<void> {
     try {
-      await this.httpClient.post<{ reason: ErasureReason; currentPassword: string }, unknown>(
+      await this.httpClient.post<{ reason: ErasureReason } & PasswordProofBody, unknown>(
         API_ENDPOINTS.DOCUMENTS.ERASE(documentId),
-        { reason, currentPassword },
+        { reason, ...passwordProofBody(proof) },
       );
     } catch (error) {
       if (isUnreadableSuccess(error)) return;

@@ -27,7 +27,7 @@ describe("ApiEraseIdentityRepository", () => {
     vi.mocked(client.post).mockResolvedValue(undefined);
 
     await expect(
-      new ApiEraseIdentityRepository(client).erase(USER_ID, PASSWORD),
+      new ApiEraseIdentityRepository(client).erase(USER_ID, { currentPassword: PASSWORD }),
     ).resolves.toBeUndefined();
 
     expect(client.post).toHaveBeenCalledWith(API_ENDPOINTS.BACKOFFICE.USERS.ERASE(USER_ID), {
@@ -49,7 +49,7 @@ describe("ApiEraseIdentityRepository", () => {
     );
 
     await expect(
-      new ApiEraseIdentityRepository(client).erase(USER_ID, PASSWORD),
+      new ApiEraseIdentityRepository(client).erase(USER_ID, { currentPassword: PASSWORD }),
     ).rejects.toBeInstanceOf(HttpError);
   });
 });

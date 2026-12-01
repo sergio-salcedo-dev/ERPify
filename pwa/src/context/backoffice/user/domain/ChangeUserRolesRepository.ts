@@ -1,3 +1,4 @@
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import type { Role } from "@/context/shared/access/domain/Role";
 import type { User } from "./User";
 
@@ -8,8 +9,9 @@ import type { User } from "./User";
  * same set is a legitimate no-op. Resolves to the re-granted {@link User} so the detail reflects it in place.
  *
  * Re-granting authority is proved with the CALLER's current password, so a borrowed session cannot demote or
- * promote another identity on its own; a wrong password rejects with `invalid-current-password`.
+ * promote another identity on its own; a wrong password rejects with `invalid-current-password`, and a caller holding an enabled second factor also presents its
+ * code (a missing or refused one rejects with `invalid-second-factor-code`).
  */
 export interface ChangeUserRolesRepository {
-  changeRoles(id: string, roles: Role[], currentPassword: string): Promise<User>;
+  changeRoles(id: string, roles: Role[], proof: PasswordProof): Promise<User>;
 }

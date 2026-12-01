@@ -10,6 +10,7 @@ import {
 } from "@/context/backoffice/user/application/schemas/auth/LoginSchema";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import type { LoginRepository } from "@/context/backoffice/user/domain/LoginRepository";
+import type { LoginCredentials } from "@/context/backoffice/user/domain/LoginCredentials";
 import { LoginOutcomeKind, type LoginOutcome } from "@/context/backoffice/user/domain/LoginOutcome";
 import { FormField } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -21,69 +22,151 @@ import { Routes } from "@/context/shared/routing/domain/Routes";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
+import { SecondStepCodeForm } from "./SecondStepCodeForm";
 
+/** The credential the second step repeats. Held in this component's state only, and dropped on leaving the step. */
+interface PendingCredentials {
+  email: string;
+  password: string;
+}
+
+const SECOND_STEP_DESCRIPTION =
+  "Your account uses two-step verification. Enter the code from your authenticator app to finish signing in, or one of your recovery codes if you cannot reach it.";
+
+/**
+ * The back-office sign-in. An identity holding an enabled second factor answers a correct password with
+ * `second-factor-required` and no session; the form then asks for a code and sends the SAME email and password again
+ * with it, because the API keeps no half-finished sign-in. The credential lives in this component's state for the
+ * length of that step — never storage, never the URL — and is dropped when the step is left or completed.
+ */
 export function LoginForm() {
   const router = useRouter();
   const { login } = useSession();
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
   const [credentialsError, setCredentialsError] = useState(false);
   const [requestFailed, setRequestFailed] = useState(false);
+  const [pending, setPending] = useState<PendingCredentials | null>(null);
+  const [codeRefused, setCodeRefused] = useState(false);
   const {
     register,
     handleSubmit,
+    resetField,
     formState: { errors, isSubmitting },
   } = useZodForm<LoginFormValues>(LoginSchema, { defaultValues: { email: "", password: "" } });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const leaveSecondStep = (): void => {
+    setPending(null);
+    setCodeRefused(false);
+    setRequestFailed(false);
+    resetField("password");
+  };
+
+  const attempt = async (credentials: LoginCredentials): Promise<LoginOutcome | null> => {
     setCredentialsError(false);
     setRequestFailed(false);
+    setCodeRefused(false);
     const repo = container.get<LoginRepository>("BackOfficeLoginRepository");
-    let outcome: LoginOutcome;
     try {
-      outcome = await repo.login({ email: values.email, password: values.password });
+      return await repo.login(credentials);
     } catch {
       // A network/transport failure is not a login outcome; surface a neutral,
       // retryable error instead of leaving the form silently unresponsive.
       setRequestFailed(true);
+      return null;
+    }
+  };
+
+  const enter = async (): Promise<void> => {
+    // The 204 has set the httpOnly session cookie; hydrate the real identity
+    // from `/me` (no fabricated ADMIN) before leaving the login page.
+    if (!(await login())) {
+      // The probe answered with no live session, so there is no sign-in to announce:
+      // toasting and navigating here would hand RequireAuth an unauthenticated
+      // provider, which bounces the user straight back to this page.
+      setRequestFailed(true);
       return;
     }
+    setPending(null);
+    toastNotifier.success("Signed in");
+    // Return to the deep link RequireAuth stashed in `?next=`, falling back to
+    // the back-office root. safeInternalPath rejects any off-origin target.
+    const next = new URLSearchParams(globalThis.location.search).get("next");
+    router.push(safeHref(safeInternalPath(next, Routes.BACKOFFICE)));
+  };
 
+  /** The outcomes both steps share; answers whether it handled `outcome`. */
+  const settle = async (outcome: LoginOutcome): Promise<boolean> => {
     if (outcome.kind === LoginOutcomeKind.AUTHENTICATED) {
-      // The 204 has set the httpOnly session cookie; hydrate the real identity
-      // from `/me` (no fabricated ADMIN) before leaving the login page.
-      if (!(await login())) {
-        // The probe answered with no live session, so there is no sign-in to announce:
-        // toasting and navigating here would hand RequireAuth an unauthenticated
-        // provider, which bounces the user straight back to this page.
-        setRequestFailed(true);
-        return;
-      }
-      toastNotifier.success("Signed in");
-      // Return to the deep link RequireAuth stashed in `?next=`, falling back to
-      // the back-office root. safeInternalPath rejects any off-origin target.
-      const next = new URLSearchParams(globalThis.location.search).get("next");
-      router.push(safeHref(safeInternalPath(next, Routes.BACKOFFICE)));
-      return;
+      await enter();
+      return true;
     }
     if (outcome.kind === LoginOutcomeKind.SUSPENDED) {
+      setPending(null);
       setWall(AccessWallVariant.SUSPENDED);
-      return;
+      return true;
     }
     if (outcome.kind === LoginOutcomeKind.DEACTIVATED) {
+      setPending(null);
       setWall(AccessWallVariant.DEACTIVATED);
-      return;
+      return true;
     }
     if (outcome.kind === LoginOutcomeKind.REQUEST_FAILED) {
       // The credentials were accepted but the server hit a transient fault finalising the
       // session (e.g. a 503); surface the neutral retryable error, not "invalid credentials".
       setRequestFailed(true);
+      return true;
+    }
+    return false;
+  };
+
+  const onSubmit = handleSubmit(async (values) => {
+    const credentials = { email: values.email, password: values.password };
+    const outcome = await attempt(credentials);
+    if (outcome === null || (await settle(outcome))) return;
+    if (outcome.kind === LoginOutcomeKind.SECOND_FACTOR_REQUIRED) {
+      setPending(credentials);
       return;
     }
     setCredentialsError(true);
   });
 
+  const submitCode = async (code: string): Promise<void> => {
+    if (pending === null) return;
+    const outcome = await attempt({ ...pending, code });
+    if (outcome === null || (await settle(outcome))) return;
+    // A refused code is answered exactly as a wrong password, and so is a password changed
+    // in between: the step says what the user can act on and keeps the credential for
+    // another code, while "Start over" is the way back to the password.
+    setCodeRefused(true);
+  };
+
   if (wall) {
     return <AccessWall variant={wall} />;
+  }
+
+  if (pending) {
+    return (
+      <SecondStepCodeForm
+        testIdPrefix="login-form"
+        description={SECOND_STEP_DESCRIPTION}
+        submitLabel="Verify and sign in"
+        refused={codeRefused}
+        notice={
+          requestFailed ? (
+            <p
+              role="alert"
+              className="text-danger-strong text-sm"
+              data-testid="login-form__second-step-request-error"
+            >
+              Something went wrong. Please try again.
+            </p>
+          ) : null
+        }
+        onSubmit={submitCode}
+        onCancel={leaveSecondStep}
+        cancelLabel="Start over"
+      />
+    );
   }
 
   return (

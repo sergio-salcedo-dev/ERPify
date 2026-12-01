@@ -3,6 +3,10 @@ import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEn
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { Role } from "@/context/shared/access/domain/Role";
 import { User } from "../domain/User";
+import {
+  passwordProofBody,
+  type PasswordProof,
+} from "@/context/shared/access/domain/PasswordProof";
 import type { ChangeUserRolesRepository } from "../domain/ChangeUserRolesRepository";
 import { isUserSingleResponse } from "./ApiUserRepository";
 
@@ -18,10 +22,10 @@ import { isUserSingleResponse } from "./ApiUserRepository";
 export class ApiChangeUserRolesRepository implements ChangeUserRolesRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
-  async changeRoles(id: string, roles: Role[], currentPassword: string): Promise<User> {
+  async changeRoles(id: string, roles: Role[], proof: PasswordProof): Promise<User> {
     const response = await this.httpClient.patch(
       API_ENDPOINTS.BACKOFFICE.USERS.CHANGE_ROLES(id),
-      { roles, currentPassword },
+      { roles, ...passwordProofBody(proof) },
       isUserSingleResponse,
     );
     return User.fromPrimitives(response.data);

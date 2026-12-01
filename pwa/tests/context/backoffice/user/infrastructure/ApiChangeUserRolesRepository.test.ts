@@ -45,7 +45,7 @@ describe("ApiChangeUserRolesRepository", () => {
     const user = await new ApiChangeUserRolesRepository(client).changeRoles(
       USER_ID,
       [Role.EDITOR, Role.AUDIT_READER],
-      PASSWORD,
+      { currentPassword: PASSWORD },
     );
 
     // The proof rides in the body, beside the roles — and nowhere else: the call carries no options
@@ -75,7 +75,9 @@ describe("ApiChangeUserRolesRepository", () => {
     );
 
     await expect(
-      new ApiChangeUserRolesRepository(client).changeRoles(USER_ID, [Role.VIEWER], PASSWORD),
+      new ApiChangeUserRolesRepository(client).changeRoles(USER_ID, [Role.VIEWER], {
+        currentPassword: PASSWORD,
+      }),
     ).rejects.toBeInstanceOf(HttpError);
   });
 });

@@ -31,6 +31,7 @@ export { MonogramAvatar } from "./MonogramAvatar";
 export { MutationError } from "./MutationError";
 export { NavEntryLink } from "./NavEntryLink";
 export { NoticeBanner } from "./NoticeBanner";
+export { OneTimeCodeInput } from "./OneTimeCodeInput";
 export { SidebarItem } from "./SidebarItem";
 export { SingleLineTextarea } from "./SingleLineTextarea";
 export { StatCard } from "./StatCard";

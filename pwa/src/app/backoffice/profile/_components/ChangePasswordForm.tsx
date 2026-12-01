@@ -19,6 +19,12 @@ import { FormField, MutationError, Spinner } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Routes } from "@/context/shared/routing/domain/Routes";
+import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  isInvalidSecondFactorCode,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 
 const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
@@ -37,7 +43,7 @@ const PASSWORD_CHANGED_TITLE =
 const INVALID_CURRENT_PASSWORD = "invalid-current-password";
 const NEW_PASSWORD_MUST_DIFFER = "new-password-must-differ";
 
-const CHANGE_PASSWORD_FIELDS = ["currentPassword", "newPassword"] as const;
+const CHANGE_PASSWORD_FIELDS = ["currentPassword", "newPassword", "code"] as const;
 type ChangePasswordFieldName = (typeof CHANGE_PASSWORD_FIELDS)[number];
 
 function isChangePasswordField(value: string): value is ChangePasswordFieldName {
@@ -60,6 +66,9 @@ const emptySubscribe = () => () => {};
  * the two policy rejections arrive as problem `type`s and are hung on the field they
  * belong to, so the user reads them where they typed. Anything else stays in the
  * persistent `<MutationError>` banner with its correlation id.
+ *
+ * A user holding an enabled second factor also gives its code, after the password: a
+ * missing or refused one is `invalid-second-factor-code`, hung on the code field.
  */
 export function ChangePasswordForm() {
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
@@ -69,6 +78,7 @@ export function ChangePasswordForm() {
   // button appears to do nothing; parking it here and re-throwing during render hands it to the segment
   // error boundary, which is the surface this application already built for "something broke".
   const [fatal, setFatal] = useState<unknown>(null);
+  const { asksForCode, demandCode } = useSecondFactorProof();
 
   // Until React wires the submit handler, a native submit performs a GET that would put
   // both passwords into the URL, history and access logs. Gating the submit button on
@@ -86,7 +96,7 @@ export function ChangePasswordForm() {
     reset,
     formState: { errors, isSubmitting },
   } = useZodForm<ChangePasswordFormValues>(ChangePasswordSchema, {
-    defaultValues: { currentPassword: "", newPassword: "" },
+    defaultValues: { currentPassword: "", newPassword: "", code: "" },
   });
 
   const failField = (field: ChangePasswordFieldName, problemDetails: ProblemDetails): void => {
@@ -128,6 +138,11 @@ export function ChangePasswordForm() {
       failField("newPassword", problemDetails);
       return;
     }
+    if (isInvalidSecondFactorCode(problemDetails)) {
+      demandCode();
+      failField("code", problemDetails);
+      return;
+    }
     if (
       problemDetails.status === HttpStatus.UNPROCESSABLE_ENTITY &&
       problemDetails.violations?.length
@@ -138,10 +153,20 @@ export function ChangePasswordForm() {
     setProblem(problemDetails);
   };
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit(async ({ currentPassword, newPassword, code }) => {
+    if (asksForCode && !code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
     try {
       const identities = container.get<IdentityRepository>(IDENTITY_REPOSITORY_KEY);
-      await identities.changePassword(values);
+      await identities.changePassword(
+        asksForCode ? { currentPassword, newPassword, code } : { currentPassword, newPassword },
+      );
       setProblem(null);
       setChanged(true);
     } catch (error) {
@@ -249,6 +274,14 @@ export function ChangePasswordForm() {
           data-testid="change-password-form__new-password"
         />
       </FormField>
+
+      {asksForCode ? (
+        <SecondFactorCodeField
+          error={errors.code?.message}
+          testId="change-password-form__code"
+          {...register("code")}
+        />
+      ) : null}
 
       <footer className="change-password-form__footer flex justify-end pt-2">
         <Button
