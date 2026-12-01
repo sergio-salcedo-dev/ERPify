@@ -59,6 +59,10 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
         $this->emails = new RecordingSecondStepNoticeEmailSender();
     }
 
+    /**
+     * For an administrator account every other active administrator is alerted, and the acting one is among them: a
+     * caller whose session was stolen is the one best placed to notice an act they did not make.
+     */
     #[Test]
     public function anAdministratorsResetAlertsEveryOtherActiveAdministratorTheActingOneIncluded(): void
     {

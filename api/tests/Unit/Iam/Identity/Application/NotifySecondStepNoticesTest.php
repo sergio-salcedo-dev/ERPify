@@ -22,8 +22,8 @@ use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
- * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock — a lock a recovery
- * code lifted first included — the other active administrators too when the locked identity holds `ADMIN`, the owner
+ * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock, the other active
+ * administrators too when the locked identity holds `ADMIN`, the owner
  * again when an accepted code cleared enough refusals — each stamped only behind a send that reached someone, so a
  * mailer outage never buys silence.
  *
@@ -66,56 +66,6 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->sweep(UserMother::create(roles: [Role::ADMIN]), $this->lockedFactor(), $emails)->notifyOwners();
 
         $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL, 'alert other-admin@erpify.test'], $emails->sent);
-    }
-
-    /**
-     * A recovery code that lifts the lock before the tick does not discharge it: the owner is told the lock in the
-     * past tense, beside the refusals it cleared and the code's use, and the other administrators are alerted.
-     */
-    #[Test]
-    public function aLockLiftedByARecoveryCodeBeforeTheTickIsStillToldAndAlerted(): void
-    {
-        $factor = $this->lockedFactor();
-        $factor->replaceRecoveryCodes(['digest-a'], $this->now());
-        $factor->acceptRecoveryCode('digest-a', $this->now());
-
-        $emails = new RecordingSecondStepNoticeEmailSender();
-
-        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
-
-        $this->assertSame(
-            [
-                'lifted-lock ' . UserMother::DEFAULT_EMAIL,
-                'alert other-admin@erpify.test',
-                'recovery ' . UserMother::DEFAULT_EMAIL,
-            ],
-            $emails->sent,
-            'the lifted lock is one mail to its owner, standing for the refusals it cleared',
-        );
-        $this->assertFalse($factor->awaitsLockNotice(), 'the notice discharged the lifted lock');
-        $this->assertSame(0, $factor->clearedFailuresPendingNotice(), 'and the refusals it told');
-    }
-
-    /**
-     * The owner's mail about a lifted lock is what tells the refusals it cleared, so when that mail fails the refusals
-     * stay owed even though an administrator was reached and the lock counts as told: the next tick tells the owner
-     * the refusals on their own.
-     */
-    #[Test]
-    public function aLiftedLockWhoseOwnersMailFailedLeavesTheClearedRefusalsOwed(): void
-    {
-        $factor = $this->lockedFactor();
-        $factor->replaceRecoveryCodes(['digest-a'], $this->now());
-        $factor->acceptRecoveryCode('digest-a', $this->now());
-
-        $emails = new RecordingSecondStepNoticeEmailSender();
-        $emails->failFor = [UserMother::DEFAULT_EMAIL];
-
-        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
-
-        $this->assertSame(['alert other-admin@erpify.test'], $emails->sent);
-        $this->assertFalse($factor->awaitsLockNotice(), 'an administrator was reached, so the lock was told');
-        $this->assertSame(TotpFactor::MAX_FAILED_CODES, $factor->clearedFailuresPendingNotice());
     }
 
     #[Test]

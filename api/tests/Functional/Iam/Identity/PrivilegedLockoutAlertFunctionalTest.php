@@ -32,8 +32,11 @@ use Symfony\Component\Mime\Email;
  * lifted before the tick, and again for a later lockout past the window; a member's lockout alerts nobody; each
  * delivered alert leaves its row on the trail.
  *
- * Addresses are generated per run and read by containment, so other rows can neither make this pass nor fail it. Each
- * test runs inside a rolled-back transaction and leaves nothing behind.
+ * Addresses are generated per run and read by containment, so other rows can neither make this pass nor fail it.
+ * **The seeds are committed, not rolled back**: the delivery's audit row is written under `IdentityRowLock`, which runs
+ * in a transaction of its own and refuses to start inside an open one, so a test wrapped in an outer transaction would
+ * watch that refusal being swallowed and the row never written. Every seeded identity, its audit rows and its events
+ * are deleted in `tearDown`.
  *
  * @internal
  *
@@ -52,6 +55,9 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     private Connection $connection;
 
+    /** @var list<string> the identities this test committed, removed in `tearDown` */
+    private array $seeded = [];
+
     #[Override]
     protected function setUp(): void
     {
@@ -59,11 +65,35 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
         $this->entityManager = $this->service(EntityManagerInterface::class);
         $this->connection = $this->entityManager->getConnection();
+
+        // Only the identities this test seeds may be owed an alert, so a lockout another suite left behind is marked
+        // reported here rather than mailed to the administrators this test counts.
+        $this->connection->executeStatement(
+            'UPDATE identity_user SET privileged_lockout_reported_at = privileged_lockout_at '
+            . 'WHERE privileged_lockout_at IS NOT NULL',
+        );
+    }
+
+    #[Override]
+    protected function tearDown(): void
+    {
+        $subjectColumns = ['audit_log' => 'resource_id', 'event_store' => 'aggregate_id', 'identity_user' => 'id'];
+
+        foreach ($this->seeded as $id) {
+            foreach ($subjectColumns as $table => $column) {
+                $this->connection->executeStatement(
+                    \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS uuid)', $table, $column),
+                    ['id' => $id],
+                );
+            }
+        }
+
+        parent::tearDown();
     }
 
     public function testEveryOtherActiveAdministratorIsAlertedOnceAndTheLockedOneIsNot(): void
     {
-        $this->inRolledBackTransaction(function (): void {
+        $this->scene(function (): void {
             [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
             [, $otherEmail] = $this->seed(Role::ADMIN);
             [, $alsoLockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
@@ -100,7 +130,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      */
     public function testTheFailingSignInStampsTheRowAndMailsNothing(): void
     {
-        $this->inRolledBackTransaction(function (): void {
+        $this->scene(function (): void {
             [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN);
             [, $otherEmail] = $this->seed(Role::ADMIN);
             $registrar = $this->service(LoginAttemptRegistrar::class);
@@ -125,7 +155,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      */
     public function testALaterLockoutPastTheWindowIsAlertedAgain(): void
     {
-        $this->inRolledBackTransaction(function (): void {
+        $this->scene(function (): void {
             [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
             [, $otherEmail] = $this->seed(Role::ADMIN);
 
@@ -148,7 +178,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      */
     public function testALockoutLiftedBeforeTheTickIsStillAlerted(): void
     {
-        $this->inRolledBackTransaction(function (): void {
+        $this->scene(function (): void {
             [, $lockedEmail] = $this->seed(Role::ADMIN, function (User $user): void {
                 $this->lockOut($user);
                 $user->clearLockout();
@@ -163,7 +193,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     public function testAMembersLockoutAlertsNobody(): void
     {
-        $this->inRolledBackTransaction(function (): void {
+        $this->scene(function (): void {
             [$memberId, $memberEmail] = $this->seed(Role::MANAGER, $this->lockOut(...));
             [, $adminEmail] = $this->seed(Role::ADMIN);
 
@@ -210,6 +240,7 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         $this->entityManager->persist($user);
         $this->entityManager->flush();
         $this->entityManager->clear();
+        $this->seeded[] = $id;
 
         return [$id, $email];
     }
@@ -285,24 +316,15 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
     }
 
     /**
+     * Runs a scene over committed seeds, clearing the entity manager afterwards so the next read is the database's.
+     *
      * @param Closure(): void $testBody
      */
-    private function inRolledBackTransaction(Closure $testBody): void
+    private function scene(Closure $testBody): void
     {
-        $this->connection->beginTransaction();
-
         try {
-            // Only the identities this test seeds are owed an alert, so a row another suite left cannot answer for it.
-            $this->connection->executeStatement(
-                'UPDATE identity_user SET privileged_lockout_at = NULL WHERE privileged_lockout_at IS NOT NULL',
-            );
-
             $testBody();
         } finally {
-            if ($this->connection->isTransactionActive()) {
-                $this->connection->rollBack();
-            }
-
             $this->entityManager->clear();
         }
     }

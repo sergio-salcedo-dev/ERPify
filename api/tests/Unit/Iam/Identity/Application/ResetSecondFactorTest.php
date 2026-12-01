@@ -295,10 +295,6 @@ final class ResetSecondFactorTest extends TestCase
     }
 
     /**
-     * For an administrator account every other active administrator is alerted, and the acting one is among them: a
-     * caller whose session was stolen is the one best placed to notice an act they did not make.
-     */
-    /**
      * The console runs as `system`, which carries no id, so the self-target refusal can never meet it.
      */
     #[Test]
