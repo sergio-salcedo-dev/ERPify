@@ -87,6 +87,29 @@ final readonly class SendSecondStepNoticeEmailBestEffort
         );
     }
 
+    public function sendFactorResetNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): bool {
+        return $this->attempt(
+            function () use ($recipientEmail, $untold): void {
+                $this->sender->sendFactorResetNotice($recipientEmail, $untold);
+            },
+            'Second factor reset; notification skipped (send failed).',
+        );
+    }
+
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
+    {
+        return $this->attempt(
+            function () use ($recipientEmail): void {
+                $this->sender->sendFactorResetAdministratorAlert($recipientEmail);
+            },
+            'Administrator second factor reset; administrator alert skipped (send failed).',
+        );
+    }
+
     /**
      * @param Closure(): void $send
      */

@@ -21,12 +21,13 @@ use PHPUnit\Framework\TestCase;
  * interposed there is a statement that acts on an answer nobody gave.
  *
  * So this asserts ADJACENCY, and separately that the pre-question refusal is present. It is deliberately a
- * text sweep rather than a behavioural one: what it has to catch is the fourth erasure command, and no
+ * text sweep rather than a behavioural one: what it has to catch is the next irreversible command, and no
  * behavioural test can be written for a command that does not exist yet.
  *
  * **A command can now hold that property by either of two routes, and the sweep counts the UNION.** Two of
- * the three erasures inherit the sequence from {@see ConfirmedErasureCommand}, where they cannot get the
- * order wrong; the audit-trail erasure keeps its own, because it reads a row count between the refusal and
+ * the three erasures, and the second-factor reset (`identity:second-factor:reset`, which destroys the factor's key),
+ * inherit the sequence from {@see ConfirmedErasureCommand}, where they cannot get the order wrong; the audit-trail
+ * erasure keeps its own, because it reads a row count between the refusal and
  * the question and expressing that as a hook would hide a real ordering decision. Inheritance is the
  * stronger route, but only for whoever takes it — so the weaker one stays asserted rather than retired.
  *

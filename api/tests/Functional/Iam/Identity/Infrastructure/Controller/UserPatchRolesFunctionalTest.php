@@ -77,7 +77,10 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
 
         $data = $this->patchRoles(self::TARGET_ID, ['EDITOR', 'AUDIT_READER'], expectedStatusCode: 200);
 
-        $this->assertSame(['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt'], \array_keys($data));
+        $this->assertSame(
+            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'secondFactorEnabled', 'secondFactorLocked'],
+            \array_keys($data),
+        );
         $this->assertSame(self::TARGET_ID, $this->node($data, 'id'));
         $this->assertSame(self::TARGET_EMAIL, $this->node($data, 'email'));
         $this->assertSame(['EDITOR', 'AUDIT_READER'], $this->node($data, 'roles'));

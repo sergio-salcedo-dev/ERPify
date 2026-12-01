@@ -43,6 +43,7 @@ final class StaticAuthorizationPolicyUsersResourceTest extends TestCase
         yield 'grantAdmin' => ['users.grantAdmin'];
         yield 'erase' => ['users.erase'];
         yield 'unlock' => ['users.unlock'];
+        yield 'reset second factor' => ['users.resetSecondFactor'];
     }
 
     public function testTheAdminGrantIsNotEmptyBecauseNothingElseCouldMintASecondAdministrator(): void

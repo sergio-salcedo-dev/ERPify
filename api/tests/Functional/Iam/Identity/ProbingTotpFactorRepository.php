@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Closure;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Override;
 
@@ -53,5 +54,11 @@ final readonly class ProbingTotpFactorRepository implements TotpFactorRepository
     public function hasEnabledFactor(string $userId): bool
     {
         return $this->inner->hasEnabledFactor($userId);
+    }
+
+    #[Override]
+    public function stateOf(string $userId): SecondFactorState
+    {
+        return $this->inner->stateOf($userId);
     }
 }

@@ -69,6 +69,7 @@ final readonly class PermissionCatalog implements PublishedPermissions
         'users.grantAdmin',
         'users.erase',
         'users.unlock',
+        'users.resetSecondFactor',
     ];
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Domain\Repository;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 
 /**
@@ -35,4 +36,10 @@ interface TotpFactorRepository
      * was asked, so it may refuse early and never decide a code: the code is decided under the locks above.
      */
     public function hasEnabledFactor(string $userId): bool;
+
+    /**
+     * Whether the identity holds an enabled factor and whether its second step is locked, in one unlocked read. A
+     * display answer, true only of the instant it was asked: an act on the factor decides under the locks above.
+     */
+    public function stateOf(string $userId): SecondFactorState;
 }

@@ -11,7 +11,9 @@ use SensitiveParameter;
  * The four a factor's row accumulates are sent from the identity maintenance tick ({@see NotifySecondStepNotices}),
  * never from the request that caused them, so a refused code costs its request no mail work; the two that end a
  * credential act — the factor turned off, its recovery codes replaced — are sent by that act after its commit,
- * best effort, because their requester already knows the act happened.
+ * best effort, because their requester already knows the act happened. The administrative reset is a third such act,
+ * and its requester is someone else: it tells the owner, and the other active administrators when the account holds
+ * `ADMIN`.
  */
 interface SecondStepNoticeEmailSender
 {
@@ -39,4 +41,18 @@ interface SecondStepNoticeEmailSender
         string $recipientEmail,
         UntoldSecondStepFacts $untold,
     ): void;
+
+    /**
+     * To the owner: two-step verification on the account was reset (by an administrator or by the operator) and every
+     * session signed in to it was ended — with what its row still owed the owner when it went, as the disable notice
+     * carries it, and, when its second step was locked, that someone else very likely knows the password.
+     */
+    public function sendFactorResetNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void;
+
+    /** To another active administrator: an administrator account's two-step verification was reset. */
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void;
 }

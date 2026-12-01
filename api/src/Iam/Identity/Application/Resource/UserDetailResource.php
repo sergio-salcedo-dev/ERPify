@@ -15,6 +15,12 @@ use SensitiveParameter;
  *
  * It is kept SEPARATE from {@see UserListResource} even though the two shapes coincide today (see that
  * class): the detail view will diverge — hosting per-row action metadata — in a later story. Do NOT fuse.
+ *
+ * `secondFactorEnabled` and `secondFactorLocked` are the first such divergence: whether the identity holds an ENABLED
+ * second factor (a pending enrolment gates nothing and counts as none), and whether its second step is hard-locked
+ * after repeated wrong codes — so the back-office offers the administrative reset only where it applies, and asks for
+ * the explicit confirmation a locked factor's reset needs. Nothing else about the factor reaches the wire: no count,
+ * no date.
  */
 final readonly class UserDetailResource
 {
@@ -29,6 +35,8 @@ final readonly class UserDetailResource
         public array $roles,
         public string $createdAt,
         public string $updatedAt,
+        public bool $secondFactorEnabled,
+        public bool $secondFactorLocked,
     ) {
     }
 }

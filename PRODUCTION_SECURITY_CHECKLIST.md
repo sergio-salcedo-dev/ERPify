@@ -1201,7 +1201,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       the guards close is the exit code as an existence oracle, never the count as information — which is
       also why no separate record is owed for the count surviving on the confirmation path. **No longer
       three copies:** `identity:gdpr:erase-subject` and `bank-account:gdpr:erase-subject` inherit the
-      sequence from `ConfirmedErasureCommand` and cannot order it wrong; `audit:gdpr:erase` keeps its own,
+      sequence from `ConfirmedErasureCommand` and cannot order it wrong (so does `identity:second-factor:reset`,
+      which destroys a factor's key rather than a subject); `audit:gdpr:erase` keeps its own,
       because it reads the row count between the refusal and the question, and
       `ConfirmationGuardAdjacencyGateTest` holds the union of both routes to the same two guards — a text
       sweep over the shape, which never judges the semantics.
@@ -1694,8 +1695,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The argv-carrying commands are not enumerated, and that is the design** — the rule is structural, so
       it covers a command nobody listed. For the record, the ones taking person-valued argv today are
       `identity:gdpr:erase-subject`, `bank-account:gdpr:erase-subject`, `audit:gdpr:erase`,
-      `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke` and
-      `organization:administrator:create`. Closed by
+      `iam:invitation:create`, `iam:invitation:resend`, `iam:invitation:revoke`,
+      `identity:second-factor:reset` and `organization:administrator:create`. Closed by
       `Shared/Monitoring/Infrastructure/Monolog/ConsoleCommandRedactionProcessor`, which reduces the value to
       the command NAME plus a `REDACTED` sentinel and is logger-scoped, so it runs ahead of the buffer and
       ahead of the handler-scoped `PsrLogMessageProcessor` that interpolates `{command}` into the message.
@@ -1732,12 +1733,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       path — whose 4xx line is `warning`, below `action_level`, so it buffers without activating — both
       channels have producers at levels the handler ACTIVATES on. Enumerated against the installed sources:
       on `console`, the error listener's CRITICAL, carrying `exception`, the throwable's `message`, and
-      `command`; on `messenger`, exactly one CRITICAL, in `SendFailedMessageForRetryListener`, when an
-      envelope is dropped after its last retry, carrying the message CLASS NAME, the transport `message_id`,
-      the retry count, and the throwable plus its message. `Worker` and
-      `SendFailedMessageToFailureTransportListener` log at INFO alone, so neither activates anything.
-      **The message PAYLOAD is not among the carriers** — the retry listener binds the message object and puts
-      only `$message::class` into the record — which matters because for an event about a person the aggregate
+      `command`; on `messenger`, five activating records: the CRITICAL of `SendFailedMessageForRetryListener`
+      when an envelope is dropped after its last retry, the CRITICALs of `SyncTransport` when it hands a
+      failure on, the ERROR of `FailureMessageDispatcher` when a failure message cannot be dispatched, the
+      ERROR of `LoggingMiddleware` when a handler throws, and the ERROR of `ParallelExecutionStrategy` when one
+      of its workers fails (reachable only with `--concurrency` above one and `amphp/parallel`, neither of
+      which a worker here uses). They carry the message CLASS NAME, the transport `message_id`, the retry
+      count, the duration and memory of the handling, and the throwable plus its message. `Worker`,
+      `InboxMiddleware`, `MultiplierCooldownStrategy` and `SendFailedMessageToFailureTransportListener` log
+      below the threshold, so none activates anything. `LoggingMiddleware` and `InboxMiddleware` are tagged
+      onto the channel by the framework but are not in this application's bus stack today, and opting in
+      `LoggingMiddleware` would make every failed handler, retried or not, flush the buffer.
+      `MessengerRecordPayloadGateTest` refuses a name of either in `config/`, read as text, so a bus declared
+      to run one is a red; a class name assembled at runtime is not seen.
+      **The message PAYLOAD is not among the carriers** — each emitter binds the message object and puts only
+      its class name into the record — which matters because for an event about a person the aggregate
       id IS the personal datum. So the only person-data carrier either channel had was `command`, closed
       above. **Excluding either channel was the obvious fix and is wrong twice over:** it would remove every
       command and worker failure from the deployed log, which is the only place an operator learns a consumer
@@ -1753,8 +1763,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       them while a denylist-only check stays green — derives the producer universe from the `monolog.logger`
       tags in the installed vendor configuration rather than keeping a list by hand, refuses the PSR-3
       `log($level, …)` form outright because no per-level matcher can classify it, and asserts the retry
-      listener's log context as a WHOLE literal rather than denylisting two payload spellings. Every one of
-      those four is a false green an adversarial pass demonstrated against the first version.
+      listener's log context, and every logger call of the other emitters
+      (`MessengerRecordPayloadGateTest`), as a WHOLE literal rather than denylisting two payload spellings.
+      Each of those four is a false green an adversarial pass demonstrated against the first version.
 - [ ] **The container log sink is bounded in SIZE but still has no TTL and no erasure path**
       ([#805](https://github.com/sergio-salcedo-dev/ERPify/issues/805)). No compose file declared a `logging:`
       block, so every container ran Docker's json-file driver at its unbounded default: any record reaching it
@@ -3174,19 +3185,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       password requires the acting identity's code after it. One login-success gate fails closed on a programmatic
       login without a statement, and `ReauthenticateDevice` refuses a "not required" statement for an identity whose
       factor is enabled. ADR `two-step-verification.md` D5.
-- [ ] **No deployment that serves the enrolment routes, API or PWA, before mfa-4 is merged.** Since mfa-3 a recovery
-      code lifts a locked second step, the owner can disable the factor and a factor enabled earlier gets its codes
-      from the generation route; but an owner who has lost both the device and every recovery code is still locked
-      out of every password re-proof and every sign-in for good until mfa-4's administrator or console reset ships.
-      Safe on `main` only because ERPify has no deployment. **Open — owner: story mfa-4; pulling its console reset
-      forward is the fallback if a deployment date appears first.**
+- [x] **No deployment that serves the enrolment routes, API or PWA, before mfa-4 is merged — closed by mfa-4
+      (2026-11-30).** An owner who has lost both the device and every recovery code is reset by another administrator
+      (`POST /api/v1/backoffice/users/{id}/second-factor/reset`, the caller's password and own code re-proved) or, when
+      no other administrator exists, by the operator (`identity:second-factor:reset <email>`); either deletes the
+      factor and its key, ends every session of the identity and mails the owner, and the identity signs in with its
+      password alone. The condition is lifted for the API; the PWA's back-office reset action is mfa-6's. ADR
+      `two-step-verification.md` D6.
 - [ ] **Whoever holds the password, a live reset link or the recovery secret can lock the owner's second step at
       will.** The hard lock trips at 10 consecutive refused codes, and a code is evaluated only behind one of those
-      credentials; the owner's own correct app code is then refused until a recovery code (mfa-3) or a reset (mfa-4). The owner is told
+      credentials; the owner's own correct app code is then refused until a recovery code (mfa-3) or an administrative
+      or console reset (mfa-4). The owner is told
       from the identity maintenance tick, once per lock, and every other active administrator too when the identity
       holds `ADMIN`; the lock itself is the wall that bounds guessing, so the denial is the price of the bound, not a
       defect of it. **Accepted risk — owner, 2026-11-29 (Da, hard lock), against no customer; reopen if a
-      deployment shows locks tripped by anyone but the owner, or when mfa-4 changes what unlocks it.**
+      deployment shows locks tripped by anyone but the owner.**
 - [ ] **A recovery code that lifts a lock before the next maintenance tick also discharges that lock's own notice.**
       Spending a recovery code clears the lock and its notice stamp, so a lock lifted within the five minutes before
       the tick is never told as a lock. The owner is told the refusals the code cleared and the code's use — by the
@@ -3201,13 +3214,42 @@ mitigated state. Accepting one means recording who accepted it and against which
       lock not told), nothing exercisable in it; the act is audited `SECOND_FACTOR_DISABLED`. No session is revoked:
       a disable removes a factor rather than replacing a credential, and the mail is the owner's signal. Regenerating
       the recovery codes mails the owner the same way. ADR `two-step-verification.md` D7, D8.
+- [ ] **An administrator who holds no second factor resets another person's with the password alone.** The
+      administrative reset re-proves the CALLER through `ProveActorPassword`: the password, and the caller's own code
+      only when the caller holds a factor. A stolen session plus that administrator's password can therefore strip
+      any member's factor and end the member's sessions. It buys the attacker nothing on its own — the target still
+      needs the member's password to sign in — and it is loud: the owner is mailed that the factor was reset and the
+      sessions ended, every other active administrator (the caller included) is alerted when the target holds
+      `ADMIN`, and `SECOND_FACTOR_RESET` names the actor. A member who is not an administrator triggers no alert to
+      anyone but themselves. **Accepted — owner, 2026-11-30 (optional factor for everyone, no per-role requirement:
+      SPEC non-goal); reopen if a role is ever required to hold a factor. ADR `two-step-verification.md` D6.**
+- [ ] **A confirmed reset of a LOCKED factor leaves the account to whoever holds the password until the owner changes
+      it.** A hard lock means ten wrong codes were entered behind the right password, so somebody else very likely
+      holds it. The reset therefore needs an explicit confirmation (`confirmLockedFactor: true`, `--confirm-locked`;
+      otherwise 409 `second-factor-locked-confirmation-required`), the back-office detail shows `secondFactorLocked`,
+      and the owner's notice tells them that someone else very likely knows the password and to change it now — but
+      between the reset and that change, the password alone signs in, as it did before the factor was enabled.
+      **Accepted — owner, 2026-11-30. ADR `two-step-verification.md` D6.**
+- [ ] **A sign-in whose code was accepted just before a reset still mints its session after it.** The second step
+      commits in its own unit before the mint; a reset landing between the two revokes the sessions that exist, and
+      the mint then opens one more. That sign-in held the password and a valid code, so it gains nothing the
+      password alone would not give once the factor is gone. The per-identity code budget
+      (`second_factor_code_per_identity`, an attenuator reset on deploy) is not cleared by a reset either, so a
+      re-enrolment right after one may meet a spent bucket for at most one window. Refusing an accepted statement
+      at mint time when no factor exists any more was weighed and declined: it adds a read to every second-step
+      sign-in and closes nothing the password does not already open. **Accepted — by design (mfa-4 review).**
+- [ ] **The command-line reset is attributed to the process, not to the operator.** `identity:second-factor:reset` runs as
+      `system`, asks for no secret (the operator holds root) and writes `SECOND_FACTOR_RESET` with no actor id, so the
+      trail says the installation's operator acted, never which person. It is governance, not continuity (ADR
+      `administrative-recovery-channel.md` D5), and never the customer's own recovery path. **Accepted — by design.**
 - [ ] **A key destroyed as `credential-retired` on a second-factor scope is left out of the subject-erasure
       reconciliation.** A disable (and mfa-4's reset) labels its `TotpFactor:<scope>` tombstone that way because
       nobody was erased; the reconciler skips only that label on that scope type, so the label on any other scope is
       still reported, and the identity erasure keeps labelling its tombstone `erasure`, reconciled against
       `GDPR_SUBJECT_ERASED`. A second-factor key mislabelled `credential-retired` would still escape it for ever, the
       caution `aborted-upload` carries; `CredentialRetiredDestroyReasonGateTest` pins the files that may write the
-      label (the disable; mfa-4's reset joins it). **Accepted — by design (ADR `two-step-verification.md` D8).**
+      label (the disable and the administrative reset). **Accepted — by design (ADR `two-step-verification.md`
+      D8).**
 - [ ] **The 30-day bound on guessing an enabled factor's code assumes few owner successes.** Each accepted code
       zeroes the count (owner's rule), so over 30 days P ≤ (9k + 10)·3×10⁻⁶, where k is the owner's accepted
       second steps: 3×10⁻⁵ with no owner activity, under 10⁻³ while k ≤ 35 (sessions last seven days, about five a

@@ -19,10 +19,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@see SymfonySecondFactorEnabledEmailSender}: no link, no CTA, no token, and nothing that could act on the account
  * from the mail itself.
  *
- * The bodies are PII-free by design — no IP, time, device or name, the administrator alert included, which does not
- * say whose account locked: the audit trail does, for an administrator who signs in to look. The one number any of
- * them carries is how many recovery codes were used, which names nobody and opens nothing. Each states what is
- * certain and points at the monitored security mailbox.
+ * The bodies are PII-free by design — no IP, time, device or name, the administrator alerts included, which do not
+ * say whose account locked or was reset, nor who reset it: the audit trail does, for an administrator who signs in to
+ * look. The one number any of them carries is how many recovery codes were used, which names nobody and opens
+ * nothing. Each states what is certain and points at the monitored security mailbox.
  */
 #[AsAlias(SecondStepNoticeEmailSender::class)]
 final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNoticeEmailSender
@@ -40,6 +40,10 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
     private const string REPLACED_SUBJECT = 'Your ERPify recovery codes were replaced';
 
     private const string DISABLED_SUBJECT = 'Two-step verification was turned off on your ERPify account';
+
+    private const string RESET_SUBJECT = 'Two-step verification was reset on your ERPify account';
+
+    private const string RESET_ALERT_SUBJECT = 'Two-step verification reset on an ERPify administrator account';
 
     private const string THEFT_REMEDY = 'If that was not you, someone holds your password and a code of your second'
         . ' factor. Change your password, and contact %s.';
@@ -114,13 +118,64 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
         string $recipientEmail,
         UntoldSecondStepFacts $untold,
     ): void {
-        $facts = ['Two-step verification on your ERPify account was turned off, and its recovery codes with it.'];
+        $this->deliver(
+            $recipientEmail,
+            self::DISABLED_SUBJECT,
+            $this->withOwedFacts(
+                'Two-step verification on your ERPify account was turned off, and its recovery codes with it.',
+                $untold,
+            ),
+            self::THEFT_REMEDY,
+        );
+    }
+
+    #[Override]
+    public function sendFactorResetNotice(
+        #[SensitiveParameter]
+        string $recipientEmail,
+        UntoldSecondStepFacts $untold,
+    ): void {
+        $this->deliver(
+            $recipientEmail,
+            self::RESET_SUBJECT,
+            $this->withOwedFacts(
+                'Two-step verification on your ERPify account was reset, its recovery codes with it, and every session'
+                . ' signed in to the account was ended. Turn two-step verification on again from your profile.',
+                $untold,
+            ),
+            $untold->lockedWhenDeleted
+                ? 'Change your password now, and contact %s.'
+                : 'If you did not ask for this, change your password, and contact %s.',
+        );
+    }
+
+    #[Override]
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->deliver(
+            $recipientEmail,
+            self::RESET_ALERT_SUBJECT,
+            'Two-step verification on an ERPify administrator account was reset, and every session signed in to that'
+            . ' account was ended.',
+            'If no administrator meant to do this, review the audit trail, or contact %s.',
+        );
+    }
+
+    /**
+     * The fact a deleted factor's notice states, followed by what its row still owed the owner when it went: the
+     * recovery codes used, and either a lock nobody had been told about or the wrong codes a correct one cleared.
+     */
+    private function withOwedFacts(string $fact, UntoldSecondStepFacts $untold): string
+    {
+        $facts = [$fact];
 
         if (0 < $untold->recoveryCodesUsed) {
             $facts[] = 'Before that: ' . \lcfirst($this->recoveryCodesUsed($untold->recoveryCodesUsed));
         }
 
         $guessing = match (true) {
+            $untold->lockedWhenDeleted => 'Its second step was locked after repeated wrong verification codes, so'
+                . ' someone else very likely knows your password.',
             $untold->lockUntold => 'Before that, its second step had locked after repeated wrong verification codes.',
             0 < $untold->clearedFailures => 'Before that, several wrong verification codes had been entered on it.',
             default => null,
@@ -130,7 +185,7 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
             $facts[] = $guessing;
         }
 
-        $this->deliver($recipientEmail, self::DISABLED_SUBJECT, \implode(' ', $facts), self::THEFT_REMEDY);
+        return \implode(' ', $facts);
     }
 
     private function recoveryCodesUsed(int $uses): string

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\SecondFactorState;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineTotpFactorRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -65,6 +66,46 @@ final class DoctrineTotpFactorRepositoryTest extends KernelTestCase
             $this->connection->rollBack();
             $this->entityManager->clear();
         }
+    }
+
+    /**
+     * The back-office detail reads both bits in one statement: a pending enrolment and no row are both "not enabled",
+     * and a hard-locked enabled factor is told apart from an unlocked one.
+     */
+    public function testTheStateTellsAPendingAnEnabledAndALockedFactorApart(): void
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            $enabled = $this->seed(true);
+            $pending = $this->seed(false);
+            $locked = $this->seedLocked();
+
+            $this->assertSame(SecondFactorState::Enabled, $this->factors->stateOf($enabled));
+            $this->assertSame(SecondFactorState::NotEnabled, $this->factors->stateOf($pending));
+            $this->assertSame(SecondFactorState::NotEnabled, $this->factors->stateOf(Uuid::generate()));
+            $this->assertSame(SecondFactorState::Locked, $this->factors->stateOf($locked));
+        } finally {
+            $this->connection->rollBack();
+            $this->entityManager->clear();
+        }
+    }
+
+    private function seedLocked(): string
+    {
+        $userId = Uuid::generate();
+        $at = new DateTimeImmutable(self::AT);
+        $factor = TotpFactor::enrol(Uuid::generate(), $userId, Uuid::generate(), 'not-a-real-ciphertext', $at);
+        $factor->enable(59_000_000, $at);
+
+        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+            $factor->recordRefusedCode($at);
+        }
+
+        $this->factors->save($factor);
+        $this->entityManager->flush();
+
+        return $userId;
     }
 
     private function seed(bool $enabled): string

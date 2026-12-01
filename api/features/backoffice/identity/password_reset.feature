@@ -305,7 +305,7 @@ Feature: Reset a forgotten password uniformly
     """
     { "token": "0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e01.behat-valid-reset-secret", "password": "brand-new-strong-password" }
     """
-    Then the response status code should be 401
-    And the JSON node "type" should be equal to "unauthenticated"
+    Then the response status code should be 403
+    And the JSON node "type" should be equal to "forbidden"
     And the header "Set-Cookie" should not exist
     And there should be 0 events stored named "erpify.iam.identity.password-reset-completed"

@@ -244,7 +244,7 @@ prod_mem_limit_error() {
 
 prod_env_check() {
   local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes
-  local sender domain pw tmo sentry_env bad_mem=""
+  local sender domain pw tmo dsn dsn_options dsn_timeout dsn_reason sentry_env bad_mem=""
   local -a overlays=()
   [[ "$(prod_tls_profile "$file")" == internal ]] && overlays=("$PROD_COMPOSE_REHEARSAL")
   keys="$(prod_required_keys "$root" "${overlays[@]}")" || return 1
@@ -329,6 +329,37 @@ prod_env_check() {
       echo "  Below 1 no relay completes a round trip, so mail is discarded while looking configured;"
       echo "  above 300 the bound no longer protects the five-minute lockout tick it exists for."
       return 1
+    fi
+  fi
+
+  # The `timeout` option of the DSN itself. Symfony 8.2 refuses anything but a positive number of seconds, and does
+  # it when the first email is sent rather than at boot. It reads the query with `parse_str`, so a second `timeout`
+  # wins over the first and `timeout[]=` is an array; both are refused here rather than read the way bash would.
+  # A key spelled with percent-escapes is not read, and the range is the one TimeBoundedSmtpTransportFactory
+  # applies: outside it the option is dropped in favour of MAILER_SMTP_TIMEOUT.
+  dsn="$(prod_env_value MAILER_DSN "$file" 2>/dev/null || true)"
+  dsn="${dsn%%#*}"
+  if [[ "$dsn" == *\?* ]]; then
+    dsn_options="$(grep -oE '[?&]timeout(\[[^]=&]*\])?(=[^& )]*|&|$)' <<< "?${dsn#*\?}" || true)"
+    if [[ -n "$dsn_options" ]]; then
+      dsn_timeout="${dsn_options##*=}"
+      dsn_reason=""
+      if [[ "$(wc -l <<< "$dsn_options")" -gt 1 ]]; then
+        dsn_reason="is repeated, and Symfony reads the last occurrence"
+      elif [[ "$dsn_options" == *'['* ]]; then
+        dsn_reason="is an array"
+      elif [[ "$dsn_options" != *=* ]] || ! [[ "$dsn_timeout" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+        dsn_reason="is not a number of seconds"
+      elif [[ "$(awk -v v="$dsn_timeout" 'BEGIN { print (v >= 1 && v <= 300) ? 1 : 0 }')" != "1" ]]; then
+        dsn_reason="is outside 1-300 seconds, so it is silently replaced by MAILER_SMTP_TIMEOUT"
+      fi
+      if [[ -n "$dsn_reason" ]]; then
+        echo "✗ MAILER_DSN: its timeout option $dsn_reason (got '${dsn_options//$'\n'/ }')."
+        echo "  Symfony refuses a value that is not a positive number on the first email sent, not at boot, so the"
+        echo "  deploy looks healthy until somebody asks for a password reset. Remove the option to use"
+        echo "  MAILER_SMTP_TIMEOUT."
+        return 1
+      fi
     fi
   fi
 

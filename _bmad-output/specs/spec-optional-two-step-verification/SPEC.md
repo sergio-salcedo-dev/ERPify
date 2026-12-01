@@ -32,7 +32,7 @@ A pain and a mandate, bounded by an owner decision. Anyone holding an administra
   - **success:** A session without a valid code cannot disable it; with a valid app or recovery code the factor and its recovery codes are removed and the identity returns to password-only login.
 - **CAP-5**
   - **intent:** When device and recovery codes are lost, another administrator, or an operator on the console as last resort, can reset a user's TOTP.
-  - **success:** The admin route re-proves the caller's password, refuses self-targeting with a defined problem type before any write, and is audited; the console command reads no secret from argv and works when no other administrator exists; after a reset the user signs in with password only and can enrol again.
+  - **success:** The admin route re-proves the caller's password, refuses self-targeting with a defined problem type before any write, and is audited; the reset ends every session of the target in its transaction, mails the owner, and alerts the other active administrators when the target holds ADMIN, and a locked factor is reset only on an explicit confirmation, the owner then told to change the password (owner, 2026-11-30); the console command reads no secret from argv and works when no other administrator exists; after a reset the user signs in with password only and can enrol again.
 - **CAP-6**
   - **intent:** Erasing an identity deletes its second-factor rows and destroys the key that sealed its secret.
   - **success:** After erasure no TOTP row or recovery code remains, the keystore row for the identity's scope is tombstoned, an evidence audit row exists, and the person-reference reconciliation reports no divergence.
@@ -41,7 +41,7 @@ A pain and a mandate, bounded by an owner decision. Anyone holding an administra
   - **success:** Within one maintenance tick of a lockout on a user holding the ADMIN role, the other active administrators get one notice per locked identity per day, carrying no token or link; the failing login request does no mail work.
 - **CAP-8**
   - **intent:** The PWA offers the second step at login and a profile panel to enrol, see recovery codes once, and disable.
-  - **success:** A user can complete enrolment, a login that needs a code, a login with a recovery code, and a disable, using only the UI, with persistent error surfaces and stable test ids.
+  - **success:** A user can complete enrolment, a login that needs a code, a login with a recovery code, and a disable, and an administrator can reset another user's factor from the user detail page (owner, 2026-11-30), using only the UI, with persistent error surfaces and stable test ids.
 - **CAP-9**
   - **intent:** Every enrolment, activation, disable, reset and refused second step is recorded in the audit trail without secrets or codes.
   - **success:** Each of those events produces an audit row whose metadata contains no secret, code or digest; the new action tokens are classified in the evidence registry.

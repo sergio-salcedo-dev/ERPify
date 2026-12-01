@@ -289,7 +289,7 @@ final class SecondStepLoginGateTest extends TestCase
     private function registeredPriority(string $listener): int
     {
         $priorities = \array_map(
-            static fn (ReflectionAttribute $attribute): int => $attribute->newInstance()->priority,
+            static fn (ReflectionAttribute $attribute): int => $attribute->newInstance()->priority ?? 0,
             (new ReflectionClass($listener))->getAttributes(AsEventListener::class),
         );
         $this->assertCount(1, $priorities, $listener . ' must be registered by exactly one attribute');

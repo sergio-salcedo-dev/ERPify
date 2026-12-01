@@ -45,6 +45,7 @@ make sf.routes.manifest             # Regenerate api/.route-manifest.json from t
 make sf.config.reference            # Regenerate api/config/reference.php from this vendor tree.
 make sf c='organization:provision <name>'              # Bootstrap the installation's single organization (one per install; rejects a 2nd).
 make sf c='organization:administrator:create <email>'  # Bootstrap the first administrator (ADMIN identity + organization membership); hidden password prompt if omitted.
+make sf c='identity:second-factor:reset <email>'         # Last-administrator reset of a lost second factor: deletes the factor and its key, ends every session, mails the owner, as `system`. --dry-run / --force / --confirm-locked (a locked factor); exit 0 reset or nothing to reset / 1 a read or the reset failed / 2 command line to fix.
 make sf c='identity:integrity:inspect'                 # Report identity rows the auth path tolerates silently: role values no Role case backs, credentials HashedPassword refuses. SUCCESS clean / FAILURE finding / INVALID the read failed. Counts, never ids.
 make profiler.open                  # Open the Symfony Profiler UI (/_profiler/latest) in the browser (dev).
 make profiler.dump-server           # Start the var-dumper server: collects dump() out-of-band (dev).

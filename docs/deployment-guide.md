@@ -54,6 +54,8 @@ is not a plain number — `10s` is the spelling that otherwise passes every gate
 and then fails every send. It bounds a single socket operation, not a whole
 send; the arithmetic and the measurement are in
 [docs-info/production-deployment.md](../docs-info/production-deployment.md).
+The same check refuses a `timeout` option inside `MAILER_DSN` that is repeated, an array, or outside the same
+range: Symfony throws on the first email sent, not at boot, for anything that is not a positive number.
 
 The PWA prod image additionally **requires** `NEXT_PUBLIC_SENTRY_DSN` (the
 `erpify-pwa-prod` project's DSN — Sentry → Settings → Client Keys (DSN)); the
@@ -414,6 +416,27 @@ Operationally there is nothing to configure and nothing to back up separately �
 travels with the ordinary dump. It has a **ten-year** expiry, visible on the profile screen beside its minting
 date; that is the only way it dies without anyone acting, and it is a deliberate, accepted risk
 recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §6.
+
+### Resetting a lost second factor
+
+An identity with two-step verification whose owner has lost both the authenticator and every recovery code is
+reset by **another administrator** through the API (`POST /api/v1/backoffice/users/{id}/second-factor/reset`, the
+administrator's own password and code re-proved; the back-office button arrives with mfa-6). Only when no other
+administrator exists — the sole administrator is the one locked out — does the operator run it:
+
+```bash
+ENV=prod make sf c='identity:second-factor:reset <email> --dry-run'   # who, and whether the factor is enabled or locked
+ENV=prod make sf c='identity:second-factor:reset <email>'             # asks before destroying the factor's key
+```
+
+It asks for no password, deletes the factor and its recovery codes, destroys the key that sealed them, ends every
+session of the identity, records `SECOND_FACTOR_RESET` as `system` and mails the owner. **A locked factor** (ten
+wrong codes behind the right password) **is reset only with `--confirm-locked`**: someone else very likely knows the
+password, and the owner is told to change it at once. Exit codes: `0` reset or nothing to reset, `1` a read or the
+reset failed, `2` nothing was attempted (an address naming no identity, a locked factor without `--confirm-locked`,
+or a run that needs `--force`). It is governance, not the customer's recovery path
+([`adr/administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D5): the record names the
+process, never the operator.
 
 ## CI/CD
 

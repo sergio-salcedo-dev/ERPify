@@ -138,7 +138,7 @@ final class BankTest extends TestCase
         $bank = BankMother::create(name: \str_repeat('ß', 200));
 
         $builder = $this->createMock(ConstraintViolationBuilderInterface::class);
-        $builder->method('setParameter')->willReturnSelf();
+        $builder->method('setParameters')->willReturnSelf();
         $builder->expects($this->once())->method('atPath')->with('name')->willReturnSelf();
         $builder->expects($this->once())->method('addViolation');
 

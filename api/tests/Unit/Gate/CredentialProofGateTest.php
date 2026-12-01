@@ -70,23 +70,27 @@ final class CredentialProofGateTest extends TestCase
     }
 
     /**
-     * The three routes through which a stolen administrator session could plant or remove an administrator
-     * stay under the proof. Reclassifying one as `ordinary` passes every other assertion here, so the
-     * classification itself is pinned.
+     * The three routes through which a stolen administrator session could plant or remove an administrator, and the
+     * one through which it could strip another person's second factor, stay under the proof. Reclassifying one as
+     * `ordinary` passes every other assertion here, so the classification itself is pinned.
      */
     public function testTheAdministrativeAuthorityActsStayClassifiedAsCredentialAffecting(): void
     {
         $registry = $this->policy()->registry();
+        $routes = [
+            'backoffice_invitation_create',
+            'backoffice_user_change_roles',
+            'backoffice_user_change_status',
+            'backoffice_user_reset_second_factor',
+        ];
 
-        foreach (
-            ['backoffice_invitation_create', 'backoffice_user_change_roles', 'backoffice_user_change_status'] as $route
-        ) {
+        foreach ($routes as $route) {
             $this->assertSame(CredentialProofRules::CREDENTIAL_AFFECTING, $registry[$route]['class'] ?? null, $route);
         }
     }
 
     /**
-     * The erasures are the eighth, ninth and tenth pinned routes — one document, every version of a series, and a
+     * The erasures are the tenth, eleventh and twelfth pinned routes — one document, every version of a series, and a
      * person's identity: none can be undone even from a backup, so a stolen session must not be enough.
      * Reclassifying one `ordinary` passes every other assertion here, so the classification itself is pinned.
      */
