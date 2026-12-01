@@ -27,7 +27,8 @@ context:
 
 **Always:**
 - The aggregate holds only the opaque id: `private ?string $avatarImageId`, `Types::GUID` column `avatar_image_id`, no `ManyToOne`, no foreign key. `User::changeAvatar()` is a no-op on an equal id, bumps `updatedAt`, records no domain event and `UserSnapshot`-style payloads stay untouched.
-- Write route order: authentication, authorization of the caller for the target, `Uuid::ensure`, owner existence, `ImageRequestThrottle::ensureWithinWriteBudget()`, then `ImageRequestBodyReader::read()`, then `ImageAttachment` over a `UserAvatarHolder` that locks the user row (`UserFinder::findForUpdate` over the existing `findByIdForUpdate`). The route carries `RawBodyRoute::ATTRIBUTE`; the Caddy `@imageWrite` matcher and `UploadRoutePathAgreementGateTest` already admit `users/<uuid>/avatar`, so the path is fixed and `ImageWriteRouteAgreementGateTest` must stay green. Route names do not begin `shared_`.
+- **Decisions (owner, 2026-12-01).** (1) Only the user themself sets, replaces or removes their avatar: the caller's id must equal `{id}`, else `403`; no new permission, and an admin cannot set or clear another person's face. (2) The owner-route read is allowed to the user themself or a caller holding `users.read`, else `403`; it resolves the image only through the target user's current `avatarImageId` and answers `404` when none is held. (3) Avatar bytes are served `no-store` (ADR D3, zero deletion SLA) with the shared body-isolation headers. (4) An avatar read is not audited: the owner route writes no `audit_log` row (the exclusion is explicit in `AuditPolicy`, pinned by a test, recorded in `D1:avatar`), and the write rows are the only trace. (5) One story, one PR.
+- Write route order: authentication, self check (`ActorContextFactory->current()->isUser($id)`), `Uuid::ensure`, owner existence, `ImageRequestThrottle::ensureWithinWriteBudget()`, then `ImageRequestBodyReader::read()`, then `ImageAttachment` over a `UserAvatarHolder` that locks the user row (`UserFinder::findForUpdate` over the existing `findByIdForUpdate`). The route carries `RawBodyRoute::ATTRIBUTE`; the Caddy `@imageWrite` matcher and `UploadRoutePathAgreementGateTest` already admit `users/<uuid>/avatar`, so the path is fixed and `ImageWriteRouteAgreementGateTest` must stay green. Route names do not begin `shared_`.
 - The user Resource DTOs (`UserListResource`, `UserDetailResource`, built from `UserRow` by a DQL boolean expression) expose `hasAvatar`, never the id. `ImageConsumerAuthorizationGateTest` registers `User.php::avatarImageId` and `::column:avatar_image_id` under a new ADR anchor `D1:avatar`.
 - Each write (set, replace, remove) writes one explicit `AuditLogger` row of the person-denoting resource type `UserAvatar`, in the same transaction as the mutation and the queued release, recording operation, actor and subject and never the image id. The type constant lives in `FulfilIdentityErasure`; `.audit-resource-types` registers it `person :: FulfilIdentityErasure.php :: <witness feature>`; the erasure, `ResweepErasedSubjects` and `ReconcileErasedSubjectReferences` each anonymise it like `User`.
 - `EraseIdentitySubject` reads `avatarImageId` under `findByIdForUpdate` before `users->remove`, queues the release in the same transaction through `ImageAttachment::release()`, and `FulfilIdentityErasureResult` gains the category `avatar_release_queued`, worded "queued", never "erased". `ErasureLockOrderTest` keeps its order: user row before image.
@@ -35,12 +36,18 @@ context:
 - PWA: the shared display and upload preview only read the shared route by id, so `ImageDisplay` and `ImageUploadField` gain an optional `src` (through `safeHref`) used by the avatar consumer; `User` gains `hasAvatar` (optional-tolerant guard in `ApiUserRepository`); `API_ENDPOINTS.BACKOFFICE.USERS` gains the avatar keys and `api-endpoint-contract` its method rows; copy is English; no new route, so no new `metadata.title`.
 - The three review layers run on this story (GDPR and audit surface), and the artifact states where each ran. `ub-mode` applies: tests first.
 
-**Never:** No avatar id in any DTO, event, log or audit row. No new domain event. No generic or `shared_` avatar route. No edit to `ImageDeletionRequestedPublisherGateTest` `PUBLISHERS`. No batch avatar endpoint, no variants. No `#[PersonalData]` seal claim (`User` is not an `AuditedEntity`). No bank-account image.
+**Never:** No new permission and no admin write path. No avatar id in any DTO, event, log or audit row. No new domain event. No generic or `shared_` avatar route. No edit to `ImageDeletionRequestedPublisherGateTest` `PUBLISHERS`. No batch avatar endpoint, no variants. No `#[PersonalData]` seal claim (`User` is not an `AuditedEntity`). No bank-account image.
 
 ## I/O & Edge-Case Matrix
 
 | Scenario | Input / State | Expected Output / Behavior | Error Handling |
 |----------|--------------|---------------------------|----------------|
+| Not self | Write by a caller whose id differs from `{id}`, admin included | `403`, nothing stored, body not read | N/A |
+| Read allowed | Self or `users.read`; avatar held | `200`, image bytes, `Cache-Control: no-store`, no audit row | N/A |
+| Read refused | Other session without `users.read` | `403`, nothing served | N/A |
+| Read, none held | Target holds no avatar | `404`, no body | N/A |
+| Set | Valid image by the user themself | `200 {imageId}`; held; `updatedAt` bumped; no domain event; one `UserAvatar` audit row | N/A |
+| Replace | User holds one; valid image | `200`; new id held; exactly one release queued for the old id | N/A |
 | Bad owner | Malformed / absent user id | `400 invalid-uuid` / `404`, nothing stored, body not read | N/A |
 | Bad body | No or unequal `Content-Length`; over cap; non-image; empty | `411` / `413` / `415` / `422`, no row, no object | Problem Details per `wire-contract.md` |
 | Remove, none held | Nothing held | `204`, no row change, no release, no audit row | N/A |
@@ -51,28 +58,6 @@ context:
 | Throttled | Budget spent | `429` + `Retry-After` | N/A |
 
 </frozen-after-approval>
-
-## Open Questions
-
-1. **Who may set, replace or remove an avatar?** The existing Caddy matcher only admits `/backoffice/users/{id}/avatar`, so every option uses that path (a `/me/avatar` would need a Caddyfile and gate edit). All `users.*` grants are ADMIN-only today.
-   - A) **Self only** (caller's id equals `{id}`; no new permission). Least privilege: nobody puts a face on another person. An admin cannot clear an inappropriate avatar except by erasing the identity.
-   - B) **Self, plus an admin on behalf of others** (new permission `users.avatar`, ADMIN-only). Admin moderation works; an admin can now set a face for a person, which is a new authority to classify and audit.
-   - C) **Admin only.** Users cannot manage their own face; weakest fit with "a user sets an avatar".
-2. **Who may read an avatar through the owner route?** (The voter is session-based, so frontoffice or portal sessions follow whatever rule you pick.)
-   - A) **Self, or anyone holding `users.read`.** Covers the profile, the top bar and the admin users list/detail; nothing else reaches it.
-   - B) **Self only.** Admin lists show initials, never a face.
-   - C) **Any authenticated session.** Simplest, but then the owner route protects nothing the shared route does not already.
-3. **Cache window for avatar bytes** (users list fans out N reads; ADR D3: a zero deletion SLA means `no-store`).
-   - A) `private, max-age=3600`, as the shared route. Cheap, but a deleted avatar can stay in a browser up to an hour after erasure was confirmed.
-   - B) `no-store`. Honours the erasure promise literally; every render refetches, bounded by the read budget.
-   - C) `private, no-cache` with a validator (`ETag`/304 through `HttpCacheValidator`). Deletion is immediate and unchanged avatars cost a 304, not a body; the ADR needs a new line since D3 names `no-store`.
-4. **Is an avatar read audited?**
-   - A) **No**: the write row is the only trace (route excluded from the generic read audit, recorded in `D1:avatar`). No volume.
-   - B) **Every read** writes a `UserAvatar` row. Full trail, but one row per avatar on every list render.
-   - C) **Sampled.** Cheaper than B, but a sampled trail proves nothing about a specific read.
-5. **One story or two?** The projection is about 90-100 files (ic-3 was 98, accepted), above the ~70 cut and at the ~100 split line of `SPEC.md`.
-   - A) **One story, one PR** (fewest PRs; the API is unusable without its screen).
-   - B) **Split** into ic-4 (API: attach, owner read, audit, erasure) and a PWA story (screens, seam `src` extension); needs a `stories.yaml` entry and two PRs.
 
 ## Code Map
 
@@ -89,9 +74,9 @@ context:
 
 ## Tasks & Acceptance
 
-**Execution** (final scope settles after the open questions; TDD per task):
+**Execution** (TDD per task):
 - [ ] `api/migrations/2026/` via `make db.diff` -- add `identity_user.avatar_image_id UUID NULL`.
-- [ ] `User`, `UserFinder`, `UserAvatarHolder`, `UserAvatarSetter`, `UserAvatarRemover` + two controllers + read controller and owner voter -- the write and read slice per the answers.
+- [ ] `User`, `UserFinder`, `UserAvatarHolder`, `UserAvatarSetter`, `UserAvatarRemover` + two controllers + read controller and owner voter -- the self-only write slice and the owner read (`self || users.read`, `no-store`, unaudited).
 - [ ] `UserRow`, Resource DTOs, mapper, golden tests -- `hasAvatar`.
 - [ ] `FulfilIdentityErasure` family, result, CLI, `UserEraseController` -- release and `avatar_release_queued`; `UserAvatar` anonymisation in the three sweeps.
 - [ ] Registries, ADR `D1:avatar`, checklist §7, architecture docs, Postman -- as listed under Always.
