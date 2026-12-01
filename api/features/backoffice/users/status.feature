@@ -28,7 +28,7 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 200
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'SELF_TARGETED_ACT_REFUSED'"
     And there should have 0 records in SQL result
-    And the JSON node "data" should have 7 elements
+    And the JSON node "data" should have 9 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
     And the JSON node "data.email" should be equal to "mallory@erpify.test"
     And the JSON node "data.status" should be equal to "SUSPENDED"
@@ -43,7 +43,8 @@ Feature: Change an identity's status (suspend / deactivate)
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
-    And 29 requests got executed for doctrine connection "default"
+    # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
+    And 30 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator

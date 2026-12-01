@@ -68,7 +68,17 @@ final class UserDetailResponseGoldenFunctionalTest extends WebTestCase
         $data = $this->detail(self::TARGET_ID);
 
         $this->assertSame(
-            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'],
+            [
+                'id',
+                'email',
+                'status',
+                'roles',
+                'createdAt',
+                'updatedAt',
+                'hasAvatar',
+                'secondFactorEnabled',
+                'secondFactorLocked',
+            ],
             \array_keys($data),
         );
         $this->assertSame(self::TARGET_ID, $this->node($data, 'id'));
@@ -77,6 +87,9 @@ final class UserDetailResponseGoldenFunctionalTest extends WebTestCase
         $this->assertSame(['EDITOR'], $this->node($data, 'roles'));
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $this->stringNode($data, 'createdAt'));
         $this->assertMatchesRegularExpression(self::ATOM_PATTERN, $this->stringNode($data, 'updatedAt'));
+        // Of the second factor only whether one is enabled and whether it is locked; the target holds none.
+        $this->assertFalse($this->node($data, 'secondFactorEnabled'));
+        $this->assertFalse($this->node($data, 'secondFactorLocked'));
 
         // The credential and lockout columns never reach the wire, and there is no permissions section.
         foreach (['password_hash', 'passwordHash', 'failedAttempts', 'lockedUntil', 'permissions'] as $forbidden) {

@@ -59,16 +59,19 @@ final class UserEntityNeverReachesTheSerializerStructuralTest extends TestCase
 
     /**
      * @param class-string $resourceClass
+     * @param list<string> $wireFields    the ordered wire contract of that view
      */
     #[DataProvider('provideResourceDtosExposeExactlyTheWireFieldsAndNoCredentialCases')]
-    public function testResourceDtosExposeExactlyTheWireFieldsAndNoCredential(string $resourceClass): void
-    {
+    public function testResourceDtosExposeExactlyTheWireFieldsAndNoCredential(
+        string $resourceClass,
+        array $wireFields,
+    ): void {
         $properties = \array_map(
             static fn (ReflectionProperty $property): string => $property->getName(),
             (new ReflectionClass($resourceClass))->getProperties(),
         );
 
-        $this->assertSame(['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'], $properties);
+        $this->assertSame($wireFields, $properties);
 
         foreach (self::CREDENTIAL_FIELDS as $credentialField) {
             $this->assertNotContains($credentialField, $properties);
@@ -76,12 +79,14 @@ final class UserEntityNeverReachesTheSerializerStructuralTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{class-string}>
+     * @return iterable<string, array{class-string, list<string>}>
      */
     public static function provideResourceDtosExposeExactlyTheWireFieldsAndNoCredentialCases(): iterable
     {
-        yield 'list' => [UserListResource::class];
-        yield 'detail' => [UserDetailResource::class];
+        $common = ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'];
+
+        yield 'list' => [UserListResource::class, $common];
+        yield 'detail' => [UserDetailResource::class, [...$common, 'secondFactorEnabled', 'secondFactorLocked']];
     }
 
     /**
