@@ -23,7 +23,7 @@ export interface ContentSecurityPolicyOptions {
 /** 128 bits of CSPRNG output, base64-encoded (alphabet is valid inside a CSP nonce). */
 export function mintNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...bytes));
+  return btoa(String.fromCodePoint(...bytes));
 }
 
 /** Reduces a configured API base URL to its origin; `""` when absent or unparsable. */
