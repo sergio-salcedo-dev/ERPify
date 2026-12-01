@@ -22,7 +22,7 @@ use Symfony\Component\Mime\Email;
 /**
  * @internal
  *
- * @SuppressWarnings("PHPMD.TooManyPublicMethods") three of the eleven are `#[DataProvider]` methods, public
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") four of the thirteen are `#[DataProvider]` methods, public
  * by PHPUnit's contract rather than by design; the class covers one collaborator and splitting it would put
  * the range cases in a different file from the guard they exercise
  */
@@ -30,17 +30,17 @@ use Symfony\Component\Mime\Email;
 final class TimeBoundedSmtpTransportFactoryTest extends TestCase
 {
     /**
-     * Deliberately not 1.0: an array cast to float yields exactly 1.0 and 1.0 sits inside the accepted
-     * range, so a bound of 1.0 would make the `?timeout[]=` case assert its own failure value and pass
-     * whether or not the option is validated at all. It may not go below the factory's 1.0 floor either,
-     * where `factory()` throws, and it sits just above it because the hung-server case waits the whole bound
-     * on the wall clock.
+     * Deliberately not 1.0: that is the floor of the accepted range, so a bound of 1.0 would let a DSN option
+     * that is narrowed to the default pass by landing on the floor. It may not go below the factory's 1.0
+     * floor either, where `factory()` throws, and it sits just above it because the hung-server case waits
+     * the whole bound on the wall clock.
      */
     private const float BOUND = 1.25;
 
     /**
-     * `EsmtpTransportFactory` reads no `timeout` option, and `SocketStream::getTimeout()` falls back to
-     * `default_socket_timeout` — 60 seconds — so without this the socket is unbounded from the app's side.
+     * `EsmtpTransportFactory` applies a `timeout` only when the DSN names one, and
+     * `SocketStream::getTimeout()` otherwise falls back to `default_socket_timeout` — 60 seconds — so without
+     * this the socket is unbounded from the app's side.
      */
     public function testBoundsTheSocketTimeoutOfAnSmtpTransport(): void
     {
@@ -50,8 +50,8 @@ final class TimeBoundedSmtpTransportFactoryTest extends TestCase
     }
 
     /**
-     * `MAILER_DSN=smtp://host?timeout=5` is the spelling an operator reaches for first, and upstream silently
-     * discards it. Honouring it here removes the no-op rather than leaving a second trap beside the new knob.
+     * `MAILER_DSN=smtp://host?timeout=5` is the spelling an operator reaches for first. Upstream applies it too,
+     * and this class narrows it to the accepted range, so the two knobs answer to one range rather than two.
      */
     public function testTheDsnOptionOverridesTheConfiguredDefault(): void
     {
@@ -60,6 +60,35 @@ final class TimeBoundedSmtpTransportFactoryTest extends TestCase
         $transport = $this->factory()->create($dsn);
 
         $this->assertEqualsWithDelta(5.0, $this->socketOf($transport)->getTimeout(), PHP_FLOAT_EPSILON);
+    }
+
+    /**
+     * Upstream refuses these before the bound is applied, so an operator who typed one learns it the first time
+     * mail is sent rather than running on a default they did not choose.
+     */
+    #[DataProvider('provideRefusesADsnOptionThatIsNotAPositiveNumberCases')]
+    public function testRefusesADsnOptionThatIsNotAPositiveNumber(mixed $option): void
+    {
+        $dsn = new Dsn('smtp', 'mail.example.com', null, null, 587, ['timeout' => $option]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains('The "timeout" option is not valid');
+
+        $this->factory()->create($dsn);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideRefusesADsnOptionThatIsNotAPositiveNumberCases(): iterable
+    {
+        yield 'empty' => [''];
+        yield 'not a number' => ['soon'];
+        yield 'zero gives up before it connects' => ['0'];
+        yield 'negative never returns' => ['-1'];
+
+        // `Dsn::fromString` parses the query with `parse_str`, so `?timeout[]=99` arrives as an array.
+        yield 'an array, as ?timeout[]= produces' => [['99']];
     }
 
     #[DataProvider('provideIgnoresADsnOptionOutsideTheAcceptedRangeCases')]
@@ -77,16 +106,6 @@ final class TimeBoundedSmtpTransportFactoryTest extends TestCase
      */
     public static function provideIgnoresADsnOptionOutsideTheAcceptedRangeCases(): iterable
     {
-        yield 'empty' => [''];
-        yield 'not a number' => ['soon'];
-        yield 'zero gives up before it connects' => ['0'];
-        yield 'negative never returns' => ['-1'];
-
-        // `Dsn::fromString` parses the query with `parse_str`, so `?timeout[]=99` arrives as an array — and
-        // casting a non-empty array to float yields 1.0, a value the accepted range would otherwise wave
-        // through as a one-second bound nobody asked for.
-        yield 'an array, as ?timeout[]= produces' => [['99']];
-
         // Accepted by every type check and still unable to complete a round trip against a healthy relay:
         // it would discard mail while looking configured.
         yield 'below the floor no relay can answer within' => ['0.001'];

@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
 use Erpify\Shared\Mailer\Infrastructure\MailDeliveryFailed;
 use Erpify\Shared\Mailer\Infrastructure\RedactingTransport;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -13,7 +14,9 @@ use RuntimeException;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Throwable;
@@ -176,6 +179,31 @@ final class RedactingTransportTest extends TestCase
         $inner->method('__toString')->willReturn('[main]');
 
         $this->assertSame('[main]', (string) (new RedactingTransport($inner)));
+    }
+
+    #[Test]
+    public function closingItStopsTheSmtpConnectionsItWrapsAndIsANoOpForATransportThatHoldsNone(): void
+    {
+        // The container closes `mailer.transports` on shutdown through the `kernel.reset` tag, and this class
+        // decorates that service, so the call lands here and has to reach the connections.
+        $smtp = new class extends SmtpTransport {
+            public int $stopped = 0;
+
+            #[Override]
+            public function stop(): void
+            {
+                ++$this->stopped;
+            }
+        };
+
+        (new RedactingTransport(new Transports(['main' => $smtp])))->close();
+
+        $this->assertSame(1, $smtp->stopped);
+
+        $inner = $this->createMock(TransportInterface::class);
+        $inner->expects($this->never())->method('send');
+
+        (new RedactingTransport($inner))->close();
     }
 
     #[Test]

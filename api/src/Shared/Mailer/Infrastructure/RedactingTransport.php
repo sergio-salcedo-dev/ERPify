@@ -10,6 +10,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mailer\Transport\Transports;
 use Symfony\Component\Mime\RawMessage;
 use Throwable;
 
@@ -51,6 +52,17 @@ final readonly class RedactingTransport implements TransportInterface
     public function __toString(): string
     {
         return (string) $this->inner;
+    }
+
+    /**
+     * The container closes `mailer.transports` when the kernel shuts down, and a decorator inherits that tag, so
+     * the SMTP connections it holds are stopped through this class. Anything else wrapped here holds none.
+     */
+    public function close(): void
+    {
+        if ($this->inner instanceof Transports) {
+            $this->inner->close();
+        }
     }
 
     /**

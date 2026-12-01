@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
 use Erpify\Iam\Identity\Infrastructure\Security\UniformLoginFailureListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Security\LoginFailureBudgetSpy;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use ReflectionProperty;
@@ -46,15 +47,13 @@ final class LoginThrottleSpendFunctionalTest extends WebTestCase
 
     private const string FIREWALL_DISPATCHER = 'security.event_dispatcher.main';
 
-    private const int SPY_PRIORITY = -512;
-
     private KernelBrowser $client;
 
     #[Override]
     protected function setUp(): void
     {
         $this->client = self::createClient();
-        // The spy is registered on this container, so the request must run on it rather than on a rebooted one.
+        // The spy is a service of this container, so the request must run on it rather than on a rebooted one.
         $this->client->disableReboot();
     }
 
@@ -63,23 +62,12 @@ final class LoginThrottleSpendFunctionalTest extends WebTestCase
         $dispatcher = self::getContainer()->get(self::FIREWALL_DISPATCHER);
         $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
 
-        $limiter = $this->loginLimiter($dispatcher);
-        $this->assertGreaterThan(self::SPY_PRIORITY, $this->throttlePriority($dispatcher));
-        $this->assertLessThan(self::SPY_PRIORITY, UniformLoginFailureListener::PRIORITY);
+        $this->assertGreaterThan(LoginFailureBudgetSpy::PRIORITY, $this->throttlePriority($dispatcher));
+        $this->assertLessThan(LoginFailureBudgetSpy::PRIORITY, UniformLoginFailureListener::PRIORITY);
         $this->assertTheUniformAnswerIsTheLastListener($dispatcher);
 
-        $budgets = new class {
-            /** @var list<array{remaining: int, limit: int}> */
-            public array $seen = [];
-        };
-        $dispatcher->addListener(
-            LoginFailureEvent::class,
-            static function (LoginFailureEvent $event) use ($limiter, $budgets): void {
-                $budget = $limiter->peek($event->getRequest());
-                $budgets->seen[] = ['remaining' => $budget->getRemainingTokens(), 'limit' => $budget->getLimit()];
-            },
-            self::SPY_PRIORITY,
-        );
+        $spy = self::getContainer()->get(LoginFailureBudgetSpy::class);
+        $this->assertInstanceOf(LoginFailureBudgetSpy::class, $spy);
 
         $this->client->request(
             Request::METHOD_POST,
@@ -105,8 +93,8 @@ final class LoginThrottleSpendFunctionalTest extends WebTestCase
         $this->assertSame('unauthenticated', $body['type'] ?? null);
         $this->assertSame(UniformLoginFailureListener::GENERIC_FAILURE_MESSAGE, $body['title'] ?? null);
 
-        $this->assertCount(1, $budgets->seen, 'LoginFailureEvent never reached a listener below the throttle.');
-        $spent = $budgets->seen[0];
+        $this->assertCount(1, $spy->seen, 'LoginFailureEvent never reached a listener below the throttle.');
+        $spent = $spy->seen[0];
         $this->assertSame($spent['limit'] - 1, $spent['remaining']);
     }
 
