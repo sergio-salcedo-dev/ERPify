@@ -80,9 +80,15 @@ final readonly class NotifySecondStepNotices
         $ownerTold = $owed->owesLockNotice() && $this->tellOwnerOfTheLock($owed);
         $alerted = $owed->owesLockNotice() && $this->alertAdministrators($owed->owner, $userId);
         // The lifted lock's mail already told its owner the wrong codes the lifting code cleared.
-        $clearedTold = $owed->owedLockWasLifted()
-            ? ($ownerTold ? $owed->clearedFailures : 0)
-            : $this->toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email));
+        $clearedTold = $ownerTold ? $owed->clearedFailures : 0;
+
+        if (!$owed->owedLockWasLifted()) {
+            $clearedTold = $this->toldCount(
+                $owed->clearedFailures,
+                static fn (): bool => $mail->sendClearedFailuresNotice($email),
+            );
+        }
+
         $told = new OwedSecondStepNotice(
             $owed->owner,
             $owed->factorId,
