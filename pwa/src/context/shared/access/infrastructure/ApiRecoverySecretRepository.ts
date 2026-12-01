@@ -3,11 +3,11 @@ import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEn
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
 import type { RecoverySecretRepository } from "../domain/RecoverySecretRepository";
+import type { PasswordProof } from "../domain/PasswordProof";
 import {
   passwordProofBody,
-  type PasswordProof,
   type PasswordProofBody,
-} from "../domain/PasswordProof";
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 
 interface RecoverySecretStatusEnvelope {
   data: RecoverySecretStatus;

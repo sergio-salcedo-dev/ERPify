@@ -427,7 +427,8 @@ recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §6.
 
 An identity with two-step verification whose owner has lost both the authenticator and every recovery code is
 reset by **another administrator** through the API (`POST /api/v1/backoffice/users/{id}/second-factor/reset`, the
-administrator's own password and code re-proved; the back-office button arrives with mfa-6). Only when no other
+administrator's own password and code re-proved; the back-office user detail offers it as "Reset second factor").
+Only when no other
 administrator exists — the sole administrator is the one locked out — does the operator run it:
 
 ```bash

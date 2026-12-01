@@ -70,6 +70,28 @@ one back-office control.
   (`tests/e2e/helpers/totp.ts`), checked here against the RFC's SHA-1 vectors (T=59 → 287082, T=1111111109 → 081804,
   T=2000000000 → 279037); no dependency added.
 
+- **Review round decisions (director, 2026-12-01, under the owner's delegation).**
+  - A spent code is never resent: every form empties its code field after any answer to a request that carried one,
+    except success, and a failure that was not the code's asks for a new one.
+  - The second step's 429 `rate-limited` is its own outcome on login, reset and redeem, worded as "wait". The login
+    reads it so only for a request that carried a code, which keeps the first step's existing neutrality (a 429 to the
+    password alone stays `invalid-credentials`, as its test pins); reset and redeem read it always.
+  - A refused code is the uniform 401 **`unauthenticated`** to a request that carried a code; any other 401 is not
+    read as one.
+  - A credential the server accepted is never posted again: after `AUTHENTICATED`/`RESET` the held credential is
+    dropped and a failed session probe offers only another probe ("Continue"), as the redemption already did.
+  - `demandCode()` also corrects the session's `secondFactorEnabled`, since `invalid-second-factor-code` proves an
+    enabled factor; the revoke dialog demands it from the revoke's own answer (`revoke()` now resolves to its refusal).
+  - While the recovery codes are on screen the credential-replaced reload is held (`holdCredentialReplacementReload()`
+    in `credentialReplacement.ts`, honoured by `FetchHttpClient`) and released on acknowledgement, and `beforeunload`
+    asks before leaving; a 2xx activation whose body cannot be read is `SecondFactorActivationUnreadable`, reported as
+    "very likely on — issue new recovery codes".
+  - `passwordProofBody()`/`PasswordProofBody` moved to `context/shared/access/infrastructure/`; `PasswordProof`
+    stays in the domain.
+  - Accepted residuals, recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7: the second factor's secrets (setup key,
+    `otpauth://` link, recovery codes — and the recovery secret) pass through the system clipboard; the
+    one-time-code field is unmasked.
+
 ## Code map
 
 - API: `api/src/Iam/Identity/Application/Resource/MeResource.php`, `…/Infrastructure/Http/MeResourceMapper.php`;
@@ -114,12 +136,32 @@ one back-office control.
 
 ## Verification record
 
-- PWA (Node 22 on the host, `npm ci` exit 0): `npm run lint` 0, `npm run lint:graph` 0, `npm run format` 0,
-  `npm run typecheck -- --incremental false` 0, `npm run test:unit` 0 (334 files, 2834 passed, 1 skipped).
+- PWA (Node 22 on the host, `npm ci` exit 0), after the review round: `npm run lint` 0, `npm run lint:graph` 0,
+  `npm run format` 0, `npm run typecheck -- --incremental false` 0, `npm run test:unit` 0 (340 files, 2869 passed,
+  1 skipped).
 - API: `php -l` on every changed PHP file; PHPStan, Rector, php-cs-fixer, PHPMD, PHPUnit and Behat **not run** (no
   vendor, no Docker here) — CI is the verifier.
 - E2E: written, **not run** (needs the stack). The TOTP helper was checked against the RFC 6238 vectors above.
 
 ## Review record
 
-The three review layers are owed (none has run).
+The three layers (Blind Hunter, Edge Case Hunter, Acceptance Auditor) ran on 2026-12-01 over `87ccb86f`; every
+finding was applied in the review-round commit. Decisions are the director's under the owner's delegation.
+
+| # | Finding (layer) | Resolution |
+|---|---|---|
+| 1 | E2E spec unsafe under `--repeat-each`/retries; its spend missing from the shared admin's proof-budget ledger (Auditor 1, Edge 1) | `testInfo.skip` on repetitions and retries in `beforeAll`; ledger in `recovery-readiness-real-api.spec.ts` updated (7 fresh, 9 worst, 17 theoretical) |
+| 2 | A spent code stays in the field and is resent (Blind 1) | Code emptied after any non-success answer in `CurrentPasswordDialog`, `ChangePasswordForm`, `MintRecoverySecretForm`, `InviteUserForm`, `SecondStepCodeForm` and the panel's confirmation (the revoke dialog resets on close); `SECOND_FACTOR_CODE_RENEW_MESSAGE` when the failure was not the code's. Tests in the form suites |
+| 3 | 429 on the second step read as a refused code / generic error (Edge 2) | `RATE_LIMITED` outcome on login (with a code), reset and redeem by `problem.type`; `SecondStepCodeForm` "wait" notice. `SecondStepBudget.test.ts`, form tests |
+| 4 | A failed `/me` probe after a successful step re-posts the spent credential (Blind 2) | Credential dropped on `AUTHENTICATED`/`RESET`; "Continue" re-probes only. `loginForm.test.tsx`, `loginFormSecondStep.test.tsx`, `resetPasswordForm.test.tsx`, `tokenFlowsSecondStep.test.tsx` |
+| 5 | Code demand not remembered across forms; revoke derived it; doc wording (Blind 3, Auditor 4, Edge 4) | `demandCode()` overrides the session; revoke dialog demands it from `revoke()`'s result; `docs/architecture-pwa.md` reworded |
+| 6 | Recovery codes destroyed by the credential-replaced reload; unreadable 200 lost silently (Blind 4, Edge 7) | Reload held while codes show + `beforeunload`; `SecondFactorActivationUnreadable`. `credentialReplacementHold.test.ts`, panel tests |
+| 7 | Any 401 to a code read as a refused code (Blind 5) | Keyed on `unauthenticated`. `SecondStepBudget.test.ts` |
+| 8 | Login password kept in RHF state during the step / behind the wall (Blind 6) | `resetField('password')` on entering the step and before the wall. `loginFormSecondStep.test.tsx` |
+| 9 | "Setup closed" shown for a disable's `not-enrolled` (Edge 3) | `enrolmentClosed` state set only by the confirmation. Panel test |
+| 10 | Focus lost after acts and when the code field appears (Edge 5, 6) | Panel heading `tabIndex={-1}` as `finalFocus` after a successful act and after acknowledging codes; `useFocusCodeWhenAsked` in the dialog and the three inline forms. Tests in the reset control, invite and mint suites |
+| 11 | Missing tests (Auditor 3, 6, 7; Edge 9) | `PasswordProofWire.test.ts` (every adapter), `recoverySecretSecondFactor.test.tsx`, `inviteUserFormSecondFactor.test.tsx`, reset-control lock resubmit and permission cases, `OneTimeCodeInput.test.tsx`, the real 403→demand→409 panel path; `pwa/DESIGN.md` entry and `pwa/CLAUDE.md` rule |
+| 12 | Docs still saying the UI waits for mfa-6 (Auditor 2, 5, 8) | ADR `two-step-verification.md`, `docs/architecture-api.md`, `docs/deployment-guide.md`, `PRODUCTION_SECURITY_CHECKLIST.md`, Postman folder description, `ApiInviteUserRepository` docblock |
+| 13 | Wire-shape helper in the domain (Auditor 9) | Moved to `context/shared/access/infrastructure/passwordProofBody.ts` |
+| 14 | Clipboard exposure; unmasked code field (Auditor 10, Blind 7) | Accepted, §7 — director, 2026-12-01, under the owner's delegation |
+| 15 | Story record (coordinator) | This table and the decisions above; status stays `in-review` |

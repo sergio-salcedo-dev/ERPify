@@ -176,7 +176,7 @@ describe("LoginForm — the second step", () => {
 
     await enterCode("123456");
 
-    expect(await screen.findByTestId("login-form__second-step-request-error")).toBeInTheDocument();
+    expect(await screen.findByTestId("login-form__second-step-error")).toBeInTheDocument();
     expect(screen.getByTestId("login-form__code")).toBeInTheDocument();
   });
 
@@ -193,5 +193,64 @@ describe("LoginForm — the second step", () => {
       expect(String(value)).not.toContain("123456");
     }
     setItem.mockRestore();
+  });
+});
+
+describe("LoginForm — after the second step answers", () => {
+  it("empties the code field after a refusal, so a spent code is never resent", async () => {
+    outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
+    render(<LoginForm />);
+    signIn();
+
+    await enterCode("000000");
+
+    await screen.findByTestId("login-form__code-refused");
+    expect(screen.getByTestId("login-form__code")).toHaveValue("");
+  });
+
+  it("says to wait when the code budget is spent", async () => {
+    outcomes.push(
+      { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
+      { kind: LoginOutcomeKind.RATE_LIMITED },
+    );
+    render(<LoginForm />);
+    signIn();
+
+    await enterCode("123456");
+
+    expect(await screen.findByTestId("login-form__code-rate-limited")).toHaveAttribute(
+      "role",
+      "alert",
+    );
+    expect(screen.queryByTestId("login-form__code-refused")).not.toBeInTheDocument();
+    expect(screen.getByTestId("login-form__code")).toHaveValue("");
+  });
+
+  it("never posts an accepted sign-in again when the probe after it fails: it only probes again", async () => {
+    outcomes.push(
+      { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
+      { kind: LoginOutcomeKind.AUTHENTICATED },
+    );
+    login.mockResolvedValueOnce(null);
+    render(<LoginForm />);
+    signIn();
+
+    await enterCode("123456");
+
+    fireEvent.click(await screen.findByTestId("login-form__continue"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/backoffice"));
+    expect(repoLogin).toHaveBeenCalledTimes(2);
+    expect(login).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the password from the form's own state on entering the step", async () => {
+    outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
+    render(<LoginForm />);
+    signIn();
+    await screen.findByTestId("login-form__code");
+
+    fireEvent.click(screen.getByTestId("login-form__code-cancel"));
+
+    expect(await screen.findByTestId("login-form__password")).toHaveValue("");
   });
 });

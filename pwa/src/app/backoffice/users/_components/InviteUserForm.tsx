@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -28,9 +28,13 @@ import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { ROLE_LABEL } from "../_lib/userLabels";
 import { userRoutes } from "../_lib/userRoutes";
-import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
 import {
   isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
@@ -91,6 +95,8 @@ export function InviteUserForm() {
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     watch,
     formState: { errors, isSubmitting },
   } = useZodForm<InviteUserFormValues>(InviteUserSchema, {
@@ -157,6 +163,9 @@ export function InviteUserForm() {
     setProblem(null);
   };
 
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
+
   const submitInvitation = handleSubmit(async (values) => {
     const proven = values.roles.includes(Role.ADMIN);
     if (proven && asksForCode && !values.code?.trim()) {
@@ -187,6 +196,14 @@ export function InviteUserForm() {
       router.refresh();
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent, and a
+      // failure that was not the code's says so on the field.
+      if (proven && asksForCode) {
+        setValue("code", "");
+        if (!isInvalidSecondFactorCode(err.problem)) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
+      }
       handleHttpError(err);
     }
   });

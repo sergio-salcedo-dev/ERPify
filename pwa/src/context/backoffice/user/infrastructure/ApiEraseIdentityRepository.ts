@@ -1,9 +1,9 @@
 import { inject, injectable } from "inversify";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
   passwordProofBody,
-  type PasswordProof,
   type PasswordProofBody,
-} from "@/context/shared/access/domain/PasswordProof";
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { EraseIdentityRepository } from "../domain/EraseIdentityRepository";

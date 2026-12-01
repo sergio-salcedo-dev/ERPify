@@ -31,9 +31,11 @@ interface ResetPasswordRequest {
  *  - type `validation-failed` → validation-error (the password failed policy).
  *  - type `second-factor-required` → second-factor-required (ask for a code and
  *    repeat the request).
- *  - 401 to a request that carried a code → second-factor-refused: the API answers
- *    a refused code with its uniform 401, which only the sender of a code can read
- *    as one. Without a code a 401 is not a reset outcome and is rethrown.
+ *  - 401 `unauthenticated` to a request that carried a code → second-factor-refused:
+ *    the API answers a refused code with its uniform 401, which only the sender of a
+ *    code can read as one. Any other 401, or one without a code, is not a reset
+ *    outcome and is rethrown.
+ *  - type `rate-limited` → rate-limited.
  *  - anything else — a generic `forbidden` 403 (an origin/CSRF rejection) or a
  *    transport fault — is rethrown as a generic retryable error; it is not a
  *    reset outcome. The deactivated wall is keyed on the specific
@@ -82,8 +84,15 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
     if (problem.type === ResetPasswordProblemType.SECOND_FACTOR_REQUIRED) {
       return { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED };
     }
-    if (sentCode && problem.status === HttpStatus.UNAUTHORIZED) {
+    if (
+      sentCode &&
+      problem.status === HttpStatus.UNAUTHORIZED &&
+      problem.type === ResetPasswordProblemType.UNAUTHENTICATED
+    ) {
       return { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED };
+    }
+    if (problem.type === ResetPasswordProblemType.RATE_LIMITED) {
+      return { kind: ResetPasswordOutcomeKind.RATE_LIMITED };
     }
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === ResetPasswordProblemType.ACCOUNT_SUSPENDED) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   RECOVERY_SECRET_REPOSITORY_KEY,
@@ -17,9 +17,13 @@ import {
 import { FormField, Spinner } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
-import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
 import {
   isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
@@ -79,10 +83,15 @@ export function MintRecoverySecretForm({
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useZodForm<MintRecoverySecretFormValues>(MintRecoverySecretSchema, {
     defaultValues: { currentPassword: "", code: "" },
   });
+
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
 
   const submitMint = handleSubmit(async ({ currentPassword, code }) => {
     if (asksForCode && !code?.trim()) {
@@ -102,6 +111,14 @@ export function MintRecoverySecretForm({
         return;
       }
       const { problem } = error;
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent, and a
+      // failure that was not the code's says so on the field.
+      if (asksForCode) {
+        setValue("code", "");
+        if (!isInvalidSecondFactorCode(problem)) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
+      }
       if (isInvalidSecondFactorCode(problem)) {
         demandCode();
         setError(

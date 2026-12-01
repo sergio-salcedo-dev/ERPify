@@ -12,7 +12,8 @@ export const CREDENTIAL_REPLACEMENT_WINDOW_MS = 30_000;
 let actedOn: number | null = null;
 
 /**
- * Called by the flows that replace the signed-in credential (change password, complete a reset),
+ * Called by the flows that replace the signed-in credential (change password, complete a reset, enable a second
+ * factor),
  * which revoke every session and mint a new one onto the requesting tab. The cookie is shared, so
  * every other tab keeps working with the new one — except for requests that were already in flight
  * with the old one, whose 401 is not "the session ended".
@@ -50,7 +51,39 @@ export function takeCredentialReplacement(now: number = Date.now()): boolean {
   return true;
 }
 
-/** Test seam: a fresh document has acted on nothing. */
+// Per document: how many surfaces are holding the reload, and the reload a 401 asked for while they were.
+let holds = 0;
+let deferredReload: (() => void) | null = null;
+
+/**
+ * Holds the reload a credential replacement triggers, for a surface showing something a reload would destroy and that
+ * the user cannot get back — the recovery codes a second-factor activation shows once, on the very activation that
+ * replaced the credential. Returns the release; the last release runs the reload a 401 asked for meanwhile, once.
+ */
+export function holdCredentialReplacementReload(): () => void {
+  holds += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+    if (holds > 0 || deferredReload === null) return;
+    const reload = deferredReload;
+    deferredReload = null;
+    reload();
+  };
+}
+
+/** Runs `reload` now, or keeps it for the last release while a surface holds it; answers whether it was kept. */
+export function deferCredentialReplacementReload(reload: () => void): boolean {
+  if (holds === 0) return false;
+  deferredReload = reload;
+  return true;
+}
+
+/** Test seam: a fresh document has acted on nothing and holds nothing. */
 export function resetCredentialReplacementForTests(): void {
   actedOn = null;
+  holds = 0;
+  deferredReload = null;
 }

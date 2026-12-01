@@ -1,14 +1,33 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
-import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
+import {
+  MALFORMED_RESPONSE_ENVELOPE,
+  type HttpClient,
+  type ResponseGuard,
+} from "@/context/shared/http-client/domain/HttpClient";
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import type { PasswordProof } from "../domain/PasswordProof";
 import {
   passwordProofBody,
-  type PasswordProof,
   type PasswordProofBody,
-} from "../domain/PasswordProof";
-import type { EnabledSecondFactor, TotpEnrolment } from "../domain/SecondFactor";
+} from "@/context/shared/access/infrastructure/passwordProofBody";
+import {
+  SecondFactorActivationUnreadable,
+  type EnabledSecondFactor,
+  type TotpEnrolment,
+} from "../domain/SecondFactor";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { SecondFactorRepository } from "../domain/SecondFactorRepository";
+
+/** A 2xx whose body the transport could not parse: the act committed, only its answer is unreadable. */
+function isUnreadableSuccess(error: unknown): boolean {
+  return (
+    error instanceof HttpError &&
+    error.problem.type === MALFORMED_RESPONSE_ENVELOPE &&
+    error.problem.status >= 200 &&
+    error.problem.status < 300
+  );
+}
 
 interface Envelope<T> {
   data: T;
@@ -68,7 +87,8 @@ const isRecoveryCodesEnvelope: ResponseGuard<Envelope<{ recoveryCodes: string[] 
  *    provisioningUri }`.
  *  - `POST /me/second-factor/totp/confirm` — `{ code }` → 200 `{ enabledAt, recoveryCodes }`. The API ends every
  *    session of the identity and signs this device back in, which replaces its cookie: the replacement is marked so
- *    a request still in flight with the old one reloads rather than reading as an expired session.
+ *    a request still in flight with the old one reloads rather than reading as an expired session. A 2xx whose body
+ *    cannot be read is {@link SecondFactorActivationUnreadable}: on, with its codes lost.
  *  - `POST /me/second-factor/recovery-codes` — the password and a code → 201 `{ recoveryCodes }`.
  *  - `POST /me/second-factor/totp/disable` — the password and a code → 204.
  *
@@ -89,13 +109,22 @@ export class ApiSecondFactorRepository implements SecondFactorRepository {
   }
 
   async confirm(code: string): Promise<EnabledSecondFactor> {
-    const { data } = await this.httpClient.post<{ code: string }, Envelope<EnabledSecondFactor>>(
-      API_ENDPOINTS.IDENTITY.SECOND_FACTOR_CONFIRM,
-      { code: code.trim() },
-      isEnabledEnvelope,
-    );
-    markCredentialReplaced();
-    return data;
+    try {
+      const { data } = await this.httpClient.post<{ code: string }, Envelope<EnabledSecondFactor>>(
+        API_ENDPOINTS.IDENTITY.SECOND_FACTOR_CONFIRM,
+        { code: code.trim() },
+        isEnabledEnvelope,
+      );
+      markCredentialReplaced();
+      return data;
+    } catch (error) {
+      // A 2xx the guard refused still enabled the factor and replaced the cookie; only its codes are lost.
+      if (isUnreadableSuccess(error)) {
+        markCredentialReplaced();
+        throw new SecondFactorActivationUnreadable({ cause: error });
+      }
+      throw error;
+    }
   }
 
   async regenerateRecoveryCodes(proof: PasswordProof): Promise<readonly string[]> {

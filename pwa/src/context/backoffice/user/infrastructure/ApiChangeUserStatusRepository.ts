@@ -3,10 +3,8 @@ import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEn
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { User } from "../domain/User";
-import {
-  passwordProofBody,
-  type PasswordProof,
-} from "@/context/shared/access/domain/PasswordProof";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import type { ChangeUserStatusRepository } from "../domain/ChangeUserStatusRepository";
 import { isUserSingleResponse } from "./ApiUserRepository";
 

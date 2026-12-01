@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AuthContext } from "../infrastructure/ui/AuthProvider";
 import { SecondFactorProblemType } from "../domain/SecondFactor";
 
@@ -9,9 +9,10 @@ export interface SecondFactorProof {
   /** Whether the form shows the code field and refuses to send without a code. */
   asksForCode: boolean;
   /**
-   * Called once the server answered `invalid-second-factor-code`: from then on the form asks, whatever the session
-   * said. It covers a factor enabled in another tab after this one read `/me`, which would otherwise leave a form
-   * that can never succeed and gives no field to type the code into.
+   * Called once the server answered `invalid-second-factor-code`: that answer proves the caller holds an enabled
+   * factor, so the session is corrected (every other re-proving form asks from then on) and this form asks whatever
+   * the session said. It covers a factor enabled in another tab after this one read `/me`, which would otherwise
+   * leave a form that can never succeed and gives no field to type the code into.
    */
   demandCode: () => void;
 }
@@ -31,11 +32,27 @@ export function isInvalidSecondFactorCode(problem: { type: string }): boolean {
  */
 export function useSecondFactorProof(): SecondFactorProof {
   const auth = useContext(AuthContext);
+  const override = auth?.override;
   const [demanded, setDemanded] = useState(false);
-  const demandCode = useCallback(() => setDemanded(true), []);
+  const demandCode = useCallback(() => {
+    setDemanded(true);
+    override?.({ user: { secondFactorEnabled: true } });
+  }, [override]);
 
   return {
     asksForCode: demanded || auth?.session?.user.secondFactorEnabled === true,
     demandCode,
   };
+}
+
+/**
+ * Moves the focus to the code field when it APPEARS — the server asked for a code the form did not show — and never
+ * on mount, where a form that asks from the start must not pull the focus off whatever the user was doing.
+ */
+export function useFocusCodeWhenAsked(asksForCode: boolean, focus: () => void): void {
+  const previous = useRef(asksForCode);
+  useEffect(() => {
+    if (asksForCode && !previous.current) focus();
+    previous.current = asksForCode;
+  }, [asksForCode, focus]);
 }
