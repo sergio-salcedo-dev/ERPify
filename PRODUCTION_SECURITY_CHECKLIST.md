@@ -1275,15 +1275,19 @@ mitigated state. Accepting one means recording who accepted it and against which
       default, never a ceiling.
       **Accepted 2026-11-05 (Sergio), and #864 closed with it.** The supported topology is ONE consumer of
       `scheduler_identity_maintenance`; a second one is unsupported, and the consequence of running it is that
-      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row are delivered twice (no erasure interaction:
-      both rows name an identity that is still live). What a deployment-side count would have bought was
+      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row **may** be delivered twice (both replicas must read before the stamp and both sends succeed), and so may be the
+      administrators' alert and its `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row — each audit row is written best
+      effort, so a row can be absent where its mail went (no erasure interaction: both rows name an identity that
+      is still live). What a deployment-side count would have bought was
       weighed and is not buildable here — nothing in the repository can see a `--scale`. A scheduler lock
       (`symfony/lock`) stays declined for the reasons recorded in #261. A claim-before-send (an atomic
       conditional stamp ahead of the SMTP exchange) was weighed and declined: it replaces a duplicate with a
       lost notice when the process dies between the claim and the send, and the notice's whole job is to
       tell a person about a live lock. **Reopen when** a duplicate is observed — more than one
-      `ACCOUNT_LOCKOUT_NOTIFIED` row for one `resource_id` within one day (a re-notification after a fresh
-      lock comes a day later, so two rows a day apart are not one) — or a deployment scales that consumer past
+      `ACCOUNT_LOCKOUT_NOTIFIED` rows, or more than one `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row, for one
+      `resource_id` within one day (a re-notification after a fresh lock comes a day later, so two rows a day apart
+      are not one, and the row is dated after the send, so two rows under a day apart are a signal to read the mails,
+      not proof; one row of each action is the normal pair) — or a duplicated mail is reported — or a deployment scales that consumer past
       one, or the send-then-stamp race this rides on is picked up for a fix, which closes the audit duplicate
       with it.
 - [x] **`api/storage-test/` was outside `.gitignore` — closed 2026-11-25.** The path is now ignored beside
@@ -3258,7 +3262,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       someone being erased; (6) with no other active administrator the alert is discharged, not kept for one appointed
       later. **Accepted — director under the owner's delegation, 2026-12-01 (ADR `two-step-verification.md` D9);
       reopen if a deployment needs per-lockout alerts or a lockout's time in the mail.**
-- [ ] **What a review of the administrators' alert found that nobody has accepted yet (#1335, 2026-12-01).**
+- [ ] **Seven limits of the administrators' alert found by review (#1335, 2026-12-01): two accepted, one worded away, four to close.**
       (1) **The second-step lock is stamped told when the owner OR any administrator was reached**: if every
       administrator's send fails while the owner's succeeds, the administrators are never alerted; if the owner's fails
       and one administrator is reached, the owner is never told. Closing it needs one stamp per audience. (2) **A
@@ -3270,12 +3274,26 @@ mitigated state. Accepting one means recording who accepted it and against which
       alerted when the day is over. (4) **The replica pin's acceptance names only the owners' notice**: a second clock
       also duplicates the administrators' mail and its audit row, so its reopen condition should count
       `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` beside `ACCOUNT_LOCKOUT_NOTIFIED`. (5) **A tick that has read an owed
-      alert and a disable or reset that commits before it stamps can both send**: at-least-once, to the administrators
-      and to the owner. (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
+      alert and a disable or reset that commits before it stamps can both send**: a duplicate mail to the
+      administrators and to the owner (a loss needs the post-commit send to fail too, which is (2)). (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
       recipients times the socket timeout, in a process that also runs the audit prune and the erasure re-sweep. (7)
       **The instants are one-second columns**: a lockout re-tripped within the stored second of the one an alert is
-      reporting reads as reported; it needs an unlock and ten failures inside that second. Each needs the owner's
-      decision to accept it or to close it.
+      reporting reads as reported; it needs an unlock and ten failures inside that second.
+      **Decided 2026-12-01 (Sergio, on the recommendation of the assistant and of Codex, who each read the code).**
+      *Accepted:* (3), for the sign-in lockout alert: every administrator is tried and the lockout is discharged
+      once any one send succeeded, so a recipient whose send failed is not alerted about that lockout (reopen if
+      per-recipient confirmation is ever required); the second-step lock's single stamp over the owner and the
+      administrators is (1), not this. And (5), the read-then-stamp race with a disable or reset: the cost accepted
+      is a **duplicate** mail, never a loss; the loss is (2). Closing the race would be a claim-before-send, declined
+      at the replica pin for losing the notice when the process dies between the claim and the send.
+      *Closed here:* (4), the replica pin's reopen condition now counts a second row of EITHER action,
+      `ACCOUNT_LOCKOUT_NOTIFIED` or `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, for one `resource_id` within a day;
+      one row of each is the normal pair. Both rows are written best effort, so a duplicated mail reported by a
+      recipient reopens it too. *To close, open until their story merges:* (1) one stamp per audience for the
+      second-step lock; (2) an obligation row written in the transaction of a disable or reset, retried and deleted
+      per subject, so a lost post-commit alert is neither lost nor unrecorded; (6) a wall-clock budget for the mail
+      sweeps, with delivery isolated from the audit prune and the erasure re-sweep that share their process; (7) a
+      per-lockout identity in place of the one-second instants, checked against Postgres. (2) and (6) are one change in two halves.
 - [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
       `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
       kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step
