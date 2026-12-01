@@ -59,11 +59,7 @@ NEXT (in order):
       classifier because it records a decision in the owner's name.
 2. Owner: the doc-7 restore drill on the second host and its restore/drill proof records. doc-7 stays `in-review`
    until the drill record is committed; documents.ingest_enabled / read_enabled stay closed in production until then.
-3. Owner, open items carried over (none approved yet):
-   a) ic-5 ("Bank-account image", spec-images-consumers): what does the image represent? If it has no real use,
-      retire ic-5 (spec + its code residue, own PR with php.quality and pwa.quality) and doc-12 drops the image-control
-      notice but records the reopening condition in ADR D3; if it stays, ic-5 inherits doc-12's D3 guard (stories.yaml
-      doc-12 already says so). Residue map: `git show 98d6d449:_bmad-output/handoffs/documents/general/20261119-081047-session-close-external-consult.md` (KEY PATHS).
+3. Owner, open items carried over (none approved yet; a) was ic-5, "Bank-account image", RESOLVED: dropped 2026-11-28, reopening condition in ADR `images-vs-documents-conservation-contract.md` D3):
    b) the drill proof record gains a `code_ref` (commit) field, because doc-8/doc-9 change the replay and the record is
       bound to no code version (third architect round, recommended, not approved).
    c) the ChatGPT consultation of the session-close handoff is still open (no answer recorded). Its prompt is in that
@@ -82,7 +78,7 @@ ARTIFACTS (re-read):
 - `_bmad-output/specs/spec-documents-context/SPEC.md`, `stories.yaml`, `.memlog.md` (lines 185-192), `evidence-lifecycle.md`
 - `_bmad-output/specs/spec-documents-context/stories/doc-9-document-versioning.md` (once its PR exists)
 - `docs/adr/documents-custody-log.md` (D1, D6, D8, D11 and the doc-9 decision), `docs/adr/images-vs-documents-conservation-contract.md` (D3, D8)
-- `_bmad-output/specs/spec-images-consumers/SPEC.md`, `stories.yaml` (ic-5)
+- the images-consumers `SPEC.md` and `stories.yaml` (ic-5): deleted with the epic, read them from git history
 - `PRODUCTION_SECURITY_CHECKLIST.md` §7
 
 KEY PATHS:
