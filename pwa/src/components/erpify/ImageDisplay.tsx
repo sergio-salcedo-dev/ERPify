@@ -48,6 +48,28 @@ function nonEmpty(value: string): string | null {
   return value === "" ? null : value;
 }
 
+interface PlaceholderProps {
+  alt: string;
+  /** Whether the placeholder is a decoration, so it carries no name of its own. */
+  decorative: boolean;
+  testId?: string;
+  children?: ReactNode;
+}
+
+function Placeholder({ alt, decorative, testId, children }: Readonly<PlaceholderProps>) {
+  return (
+    <span
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : `${alt} (not available)`}
+      aria-hidden={decorative ? "true" : undefined}
+      data-testid={testId ? `${testId}__placeholder` : undefined}
+      className="absolute inset-0 grid place-items-center"
+    >
+      {children ?? <ImageIcon className="size-1/2" aria-hidden="true" />}
+    </span>
+  );
+}
+
 /** What a server-rendered `<img>` already settled to: pixels mean loaded, none mean failed. */
 function settledOutcome(element: HTMLImageElement | null): "pending" | "failed" | "loaded" {
   if (element?.complete !== true) return "pending";
@@ -118,15 +140,9 @@ export function ImageDisplay({
       )}
     >
       {showPlaceholder ? (
-        <span
-          role={placeholderIsDecorative ? undefined : "img"}
-          aria-label={placeholderIsDecorative ? undefined : `${alt} (not available)`}
-          aria-hidden={placeholderIsDecorative ? "true" : undefined}
-          data-testid={testId ? `${testId}__placeholder` : undefined}
-          className="absolute inset-0 grid place-items-center"
-        >
-          {placeholder ?? <ImageIcon className="size-1/2" aria-hidden="true" />}
-        </span>
+        <Placeholder alt={alt} decorative={placeholderIsDecorative} testId={testId}>
+          {placeholder}
+        </Placeholder>
       ) : null}
       {showImage && src !== null ? (
         // A raw <img>: the optimiser would proxy the read through a server that holds no session,
