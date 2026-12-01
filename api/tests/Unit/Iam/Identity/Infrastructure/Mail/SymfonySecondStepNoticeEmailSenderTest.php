@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Email;
 
 /**
- * The three second-step notices: static, PII-free, nothing exercisable, and a remedy the reader can follow. The lock
+ * The second-step notices: static, PII-free, nothing exercisable, and a remedy the reader can follow. The lock
  * notice never sends its owner to change the password first — every password change re-proves the code, which the
  * locked step refuses — while the cleared-refusals notice, whose step is open, does.
  *
@@ -38,6 +38,24 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $this->assertStringContainsString('Contact ' . self::FROM . ' to unlock the second step', $text);
         $this->assertStringContainsString('then change your password', $text);
         $this->assertStringNotContainsString('Change it', $text, 'a locked step refuses the password change');
+    }
+
+    /**
+     * A lock a recovery code lifted before the tick is still told, in the past tense: the step is open again, so the
+     * owner is sent to change the password, and told what an unknown use of the code would mean.
+     */
+    public function testTheLiftedLockNoticeTellsTheLockInThePastAndSendsItsOwnerToChangeThePassword(): void
+    {
+        $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
+            $sender->sendLiftedLockNotice(self::RECIPIENT);
+        });
+        $bodies = $email->getTextBody() . $email->getHtmlBody();
+
+        $this->assertSame('Two-step verification locked on your ERPify account', $email->getSubject());
+        $this->assertStringContainsString('a recovery code has since lifted the lock', (string) $email->getTextBody());
+        $this->assertStringContainsString('Change your password, and contact ' . self::FROM, $bodies);
+        $this->assertStringNotContainsString('to unlock', $bodies);
+        $this->assertStringNotContainsString('href', $bodies);
     }
 
     public function testTheClearedRefusalsNoticeSendsItsOwnerToChangeThePassword(): void

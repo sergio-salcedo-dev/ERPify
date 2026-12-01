@@ -20,7 +20,13 @@ interface SecondStepNoticeEmailSender
     /** To the owner: the second step locked after repeated wrong codes, so someone holds the password. */
     public function sendLockNotice(#[SensitiveParameter] string $recipientEmail): void;
 
-    /** To another active administrator: an administrator account's second step locked. */
+    /**
+     * To the owner: the second step locked after repeated wrong codes, and a recovery code lifted the lock before this
+     * notice could tell the lock itself.
+     */
+    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void;
+
+    /** To another active administrator: an administrator account's second step locked, lifted since or not. */
     public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void;
 
     /** To the owner: wrong codes were entered on the account before a correct one. */

@@ -70,4 +70,22 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
         $this->assertStringNotContainsString(self::RECIPIENT, $record['message']);
         $this->assertSame(['exception'], \array_keys($record['context']));
     }
+
+    /**
+     * The administrators' alert answers the same way: whether it left, and on failure one warning naming nobody.
+     */
+    public function testTheAdministratorAlertReportsItsOutcomeAndLogsAFailureWithoutTheRecipient(): void
+    {
+        $logger = new RecordingLogger();
+        $sender = new RecordingAccountLockedEmailSender(['down@erpify.test']);
+        $wrapper = new SendAccountLockedEmailBestEffort($sender, $logger);
+
+        $this->assertTrue($wrapper->sendAdministratorAlert(self::RECIPIENT));
+        $this->assertFalse($wrapper->sendAdministratorAlert('down@erpify.test'));
+
+        $this->assertSame([self::RECIPIENT], $sender->alertedTo);
+        $this->assertCount(1, $logger->records);
+        $this->assertSame(LogLevel::WARNING, $logger->records[0]['level']);
+        $this->assertStringNotContainsString('down@erpify.test', \json_encode($logger->records, JSON_THROW_ON_ERROR));
+    }
 }

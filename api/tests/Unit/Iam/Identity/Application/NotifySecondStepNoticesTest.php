@@ -22,9 +22,10 @@ use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
- * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock, the other active
- * administrators too when the locked identity holds `ADMIN`, the owner again when an accepted code cleared enough
- * refusals — each stamped only behind a send that reached someone, so a mailer outage never buys silence.
+ * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock — a lock a recovery
+ * code lifted first included — the other active administrators too when the locked identity holds `ADMIN`, the owner
+ * again when an accepted code cleared enough refusals — each stamped only behind a send that reached someone, so a
+ * mailer outage never buys silence.
  *
  * @internal
  *
@@ -65,6 +66,32 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->sweep(UserMother::create(roles: [Role::ADMIN]), $this->lockedFactor(), $emails)->notifyOwners();
 
         $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL, 'alert other-admin@erpify.test'], $emails->sent);
+    }
+
+    /**
+     * A recovery code that lifts the lock before the tick does not discharge it: the owner is told the lock in the
+     * past tense, beside the refusals it cleared and the code's use, and the other administrators are alerted.
+     */
+    #[Test]
+    public function aLockLiftedByARecoveryCodeBeforeTheTickIsStillToldAndAlerted(): void
+    {
+        $factor = $this->lockedFactor();
+        $factor->replaceRecoveryCodes(['digest-a'], $this->now());
+        $factor->acceptRecoveryCode('digest-a', $this->now());
+        $emails = new RecordingSecondStepNoticeEmailSender();
+
+        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
+
+        $this->assertSame(
+            [
+                'lifted-lock ' . UserMother::DEFAULT_EMAIL,
+                'alert other-admin@erpify.test',
+                'cleared ' . UserMother::DEFAULT_EMAIL,
+                'recovery ' . UserMother::DEFAULT_EMAIL,
+            ],
+            $emails->sent,
+        );
+        $this->assertFalse($factor->awaitsLockNotice(), 'the notice discharged the lifted lock');
     }
 
     #[Test]

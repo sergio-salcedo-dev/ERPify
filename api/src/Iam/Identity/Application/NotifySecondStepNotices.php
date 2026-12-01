@@ -20,8 +20,9 @@ use LogicException;
 /**
  * Sends the notices an enabled second factor's row owes, from the identity maintenance tick and never from the
  * request that caused them (owner's decisions of 2026-11-29): the owner is told once per lock that the second step
- * locked, and — when the locked identity holds `ADMIN` — every other active administrator is alerted too; and the
- * owner is told when an accepted code cleared {@see TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD} or more
+ * locked — also when a recovery code lifted it before the tick, which leaves the notice owed rather than
+ * discharging it — and, when the locked identity holds `ADMIN`, every other active administrator is alerted too;
+ * and the owner is told when an accepted code cleared {@see TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD} or more
  * consecutive refusals — a trace of guessing at that volume, blind to fewer guesses between the owner's successes
  * (`PRODUCTION_SECURITY_CHECKLIST.md` §7); and the owner is told when a recovery code was used, outside the timing of
  * the request that spent it (owner's decision of 2026-11-28). Nothing exercisable is in any of them.
@@ -77,7 +78,7 @@ final readonly class NotifySecondStepNotices
         $told = new OwedSecondStepNotice(
             $owed->owner,
             $owed->factorId,
-            $owed->owesLockNotice() && $this->sendLockNotices($owed->owner, $userId) ? $owed->noticedLock : null,
+            $owed->owesLockNotice() && $this->sendLockNotices($owed, $userId) ? $owed->noticedLock : null,
             $this->toldCount($owed->clearedFailures, static fn (): bool => $mail->sendClearedFailuresNotice($email)),
             $this->toldCount($uses, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
         );
@@ -114,9 +115,10 @@ final readonly class NotifySecondStepNotices
             $owed = new OwedSecondStepNotice(
                 $user,
                 $factor->getId() ?? throw new LogicException('A persisted factor must have an id.'),
-                $factor->awaitsLockNotice() ? $factor->secondStepLockedAt() : null,
+                $factor->untoldLock(),
                 $factor->clearedFailuresPendingNotice(),
                 $factor->recoveryCodesUsedPendingNotice(),
+                $factor->secondStepLockedAt(),
             );
 
             return $owed->owesAnyNotice() ? $owed : null;
@@ -157,11 +159,16 @@ final readonly class NotifySecondStepNotices
 
     /**
      * The owner first, then every other active administrator when the identity holds `ADMIN`. The lock counts as
-     * told when any of them was reached, so an owner's dead mailbox cannot keep the administrators from hearing.
+     * told when any of them was reached, so an owner's dead mailbox cannot keep the administrators from hearing. A
+     * lock a recovery code lifted before this tick is told too, in the past tense to its owner; the administrators'
+     * alert reads the same either way.
      */
-    private function sendLockNotices(User $user, string $userId): bool
+    private function sendLockNotices(OwedSecondStepNotice $owed, string $userId): bool
     {
-        $reached = $this->sender->sendLockNotice($user->email());
+        $user = $owed->owner;
+        $reached = $owed->owedLockWasLifted()
+            ? $this->sender->sendLiftedLockNotice($user->email())
+            : $this->sender->sendLockNotice($user->email());
 
         if (!\in_array(Role::ADMIN, $user->roles(), true)) {
             return $reached;

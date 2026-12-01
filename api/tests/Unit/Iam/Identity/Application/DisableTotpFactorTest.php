@@ -19,6 +19,7 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
@@ -56,6 +57,10 @@ final class DisableTotpFactorTest extends TestCase
     private const string SECRET = 'twenty-bytes-secret!';
 
     private const string KEK = '0123456789abcdef0123456789abcdef';
+
+    private const string OTHER_ADMIN_ID = '0190f500-0000-7000-8000-0000000000a9';
+
+    private const string OTHER_ADMIN_EMAIL = 'other-admin@erpify.test';
 
     private InMemoryKeystore $keystore;
 
@@ -115,6 +120,41 @@ final class DisableTotpFactorTest extends TestCase
                 $this->emails->untold,
             ),
         );
+    }
+
+    /**
+     * A recovery code that lifts a lock nobody was told about, and then proves the disable, would retire the
+     * administrators' alert with the row: for an `ADMIN` the disable sends it after the commit, as the tick would have.
+     */
+    #[Test]
+    public function anAdministratorsLockLiftedByTheCodeThatDisablesIsAlertedToTheOtherAdministrators(): void
+    {
+        [$factors, $code] = $this->lockedFactorAndARecoveryCode();
+        $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD), roles: [Role::ADMIN]);
+
+        $this->useCase($factors, users: new InMemoryUserRepository($owner))
+            ->disable(UserMother::DEFAULT_ID, $this->password(true), $code)
+        ;
+
+        $this->assertSame(
+            ['disabled ' . UserMother::DEFAULT_EMAIL, 'alert ' . self::OTHER_ADMIN_EMAIL],
+            $this->emails->sent,
+            'the owner is told by the disable notice, every other active administrator by the alert',
+        );
+        $this->assertSame(
+            [true],
+            \array_map(static fn (UntoldSecondStepFacts $facts): bool => $facts->lockUntold, $this->emails->untold),
+        );
+    }
+
+    #[Test]
+    public function aMembersLockLiftedByTheCodeThatDisablesIsToldToItsOwnerAlone(): void
+    {
+        [$factors, $code] = $this->lockedFactorAndARecoveryCode();
+
+        $this->useCase($factors)->disable(UserMother::DEFAULT_ID, $this->password(true), $code);
+
+        $this->assertSame(['disabled ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
     }
 
     /**
@@ -249,8 +289,30 @@ final class DisableTotpFactorTest extends TestCase
             $keystore ?? $this->keystore,
             $this->audit,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
+            new FixedSecondStepNoticeDirectory([], [
+                UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
+                self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
+            ]),
             $this->transactions,
         );
+    }
+
+    /**
+     * An enabled factor holding recovery codes and hard-locked, and one of its recovery codes.
+     *
+     * @return array{InMemoryTotpFactorRepository, string}
+     */
+    private function lockedFactorAndARecoveryCode(): array
+    {
+        $factor = $this->enabledFactor();
+        $issued = (new CrockfordRecoveryCodeAlgorithm())->issue(self::SECRET);
+        $factor->replaceRecoveryCodes($issued->digests, $this->now());
+
+        for ($refusal = 0; $refusal < TotpFactor::MAX_FAILED_CODES; ++$refusal) {
+            $factor->recordRefusedCode($this->now());
+        }
+
+        return [new InMemoryTotpFactorRepository($factor), $issued->codes[0] ?? ''];
     }
 
     private function enabledFactor(): TotpFactor

@@ -41,6 +41,12 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     }
 
     #[Override]
+    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    {
+        $this->record('lifted-lock', $recipientEmail);
+    }
+
+    #[Override]
     public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
     {
         $this->record('alert', $recipientEmail);

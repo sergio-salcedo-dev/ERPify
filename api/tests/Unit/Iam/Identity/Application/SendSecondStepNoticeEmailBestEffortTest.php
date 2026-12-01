@@ -60,6 +60,11 @@ final class SendSecondStepNoticeEmailBestEffortTest extends TestCase
             static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender->sendLockNotice($to),
             'lock',
         ];
+        yield 'the lifted lock notice' => [
+            static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
+                ->sendLiftedLockNotice($to),
+            'lifted-lock',
+        ];
         yield 'the administrator alert' => [
             static fn (SendSecondStepNoticeEmailBestEffort $sender, string $to): bool => $sender
                 ->sendAdministratorAlert($to),

@@ -13,9 +13,10 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Identity-owned maintenance schedule, carrying six recurring jobs: a reconciliation of the places that hold
+ * Identity-owned maintenance schedule, carrying seven recurring jobs: a reconciliation of the places that hold
  * a person's id against the identities still alive, the sweep that tells the owner of a locked identity that
- * it is locked, the sweep that sends the notices an enabled second factor's row owes (a locked second step,
+ * it is locked, the sweep that alerts the other active administrators when an administrator was locked out, the sweep
+ * that sends the notices an enabled second factor's row owes (a locked second step,
  * refusals an accepted code cleared, a recovery code used), an inspection of the identity rows the authentication
  * path reads without complaint, the retention sweep over the session registry, and the re-sweep of recently erased
  * subjects. It gets its own `scheduler_identity_maintenance` transport —
@@ -24,7 +25,7 @@ use Symfony\Contracts\Cache\CacheInterface;
  *
  * Each tick joins this schedule rather than minting one of its own, and the boundary argument below is what
  * decides it: a separate provider per job would buy a transport to wire, a pairing for the compose gate to
- * check and a way to ship dead — each multiplied by six, for no isolation anyone needs. Only two share a
+ * check and a way to ship dead — each multiplied by seven, for no isolation anyone needs. Only two share a
  * table — the session prune and the re-sweep both delete from `iam_session`, each by its own independent
  * predicate — while the reconciliation reads every person-reference source and two of the others read
  * `identity_user`.
@@ -54,7 +55,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * shares that cadence. The lockout sweep observes a state that lives fifteen minutes
  * ({@see \Erpify\Iam\Identity\Domain\Entity\User::LOCK_DURATION}), so a daily tick would see a given
  * lockout only by coincidence and would usually report nothing about an attack that had already run its
- * course. The second-step notice sweep shares that five minutes for the same reason seen from the owner's side:
+ * course. The administrators' lockout alert shares those five minutes because it reports the same lock to its second
+ * audience. The second-step notice sweep shares that five minutes for the same reason seen from the owner's side:
  * a lock or a cleared run of refusals is news about an attack in progress, and a notice that arrives a day later
  * reports one that has finished. The session prune is daily for a third reason again — not what it observes but
  * what it removes: its windows are 30 and 90 days, so the finest cadence that changes any outcome is a day, and
@@ -66,7 +68,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * A missed tick is caught up rather than dropped (the generator yields one message per elapsed period), so an
  * outage is followed by a burst of sweeps. That is harmless for each of them and deliberately not
  * special-cased, though for different reasons: the lockout sweep carries no payload and its suppression stamp
- * is persisted, so replaying it produces candidate queries and no additional mail; the second-step sweep is the
+ * is persisted, so replaying it produces candidate queries and no additional mail — the administrators' alert alike;
+ * the second-step sweep is the
  * same, its candidates being exactly the rows whose notice is not stamped yet, and each stamp discharging only
  * what its mail reported; while the reconciliation
  * and the stored-identity inspection are read-only and idempotent — a replay repeats their queries and, if
@@ -90,9 +93,9 @@ use Symfony\Contracts\Cache\CacheInterface;
  * is anchored at that instant. The delay is not one period paid once: at a deploy cadence of one period or
  * less the tick is re-anchored before it ever comes due and never fires.
  * `cache.scheduler_checkpoint` is Postgres-backed and outlives the container; the measurement is in
- * `cache.yaml`. `NotifyLockedIdentitiesMessage`, `NotifySecondStepNoticesMessage` and
- * `ResweepErasedSubjectsMessage` are the members of this schedule the defect spares, their five-minute period
- * being far shorter than any deploy.
+ * `cache.yaml`. `NotifyLockedIdentitiesMessage`, `AlertAdministratorsOfLockoutsMessage`,
+ * `NotifySecondStepNoticesMessage` and `ResweepErasedSubjectsMessage` are the members of this schedule the defect
+ * spares, their five-minute period being far shorter than any deploy.
  */
 #[AsSchedule('identity_maintenance')]
 final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInterface
@@ -118,6 +121,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->stateful($this->checkpointState)
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new ReconcilePersonReferencesMessage()))
             ->add(RecurringMessage::every('5 minutes', new NotifyLockedIdentitiesMessage()))
+            ->add(RecurringMessage::every('5 minutes', new AlertAdministratorsOfLockoutsMessage()))
             ->add(RecurringMessage::every('5 minutes', new NotifySecondStepNoticesMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))

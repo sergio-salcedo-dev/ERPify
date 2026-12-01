@@ -119,6 +119,24 @@ final class User extends AggregateRoot
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
 
     /**
+     * When a lockout last tripped while this identity held `ADMIN`, or `null` if never: what the other active
+     * administrators are owed an alert about. Written by the failing attempt that trips the lock, in the row write
+     * the lock already takes, so the request does no more work for an administrator than for anyone else and mails
+     * nothing. Untouched by {@see clearLockout()}, so a lock lifted before the maintenance tick — by an unlock, a
+     * password reset, a redeemed recovery secret, a password change — is still alerted.
+     */
+    #[ORM\Column(name: 'privileged_lockout_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutAt = null;
+
+    /**
+     * When the other active administrators were last alerted about this identity's lockout — or found to be none —
+     * or `null` if never: the once-a-day window of that alert. Lives on the subject's own row for the reason
+     * {@see $lockoutNotifiedAt} does.
+     */
+    #[ORM\Column(name: 'privileged_lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutAlertedAt = null;
+
+    /**
      * Every construction path funnels through here, so the aggregate's invariants — canonical
      * (lower-cased) email and a duplicate-free role set — hold no matter which factory builds it. The
      * credential is nullable so an `INVITED` identity can exist before a password is set.
@@ -348,6 +366,10 @@ final class User extends AggregateRoot
         if ($this->failedAttempts >= self::MAX_FAILED_ATTEMPTS) {
             $this->lockedUntil = $now->add(new DateInterval(self::LOCK_DURATION));
 
+            if (\in_array(Role::ADMIN->value, $this->roles, true)) {
+                $this->privilegedLockoutAt = $now;
+            }
+
             $this->record(new UserLocked($this->id(), $this->lockedUntil));
         }
 
@@ -390,6 +412,34 @@ final class User extends AggregateRoot
     public function markLockoutNotified(DateTimeImmutable $at): void
     {
         $this->lockoutNotifiedAt = $at;
+    }
+
+    /**
+     * Whether the other active administrators still have to be told that this identity was locked while it held
+     * `ADMIN`, given alerts older than `$staleFrom` no longer count: a lockout tripped after the last alert, and that
+     * alert out of its window. A lockout inside the window stays owed rather than dropped, so the next alert — a day
+     * after the last at the earliest — reports it; whether the lock still holds, or the identity is still `ACTIVE`,
+     * does not matter, because what is reported is that it was locked.
+     */
+    public function owesAdministratorsLockoutAlert(DateTimeImmutable $staleFrom): bool
+    {
+        $lockedAt = $this->privilegedLockoutAt;
+        $alertedAt = $this->privilegedLockoutAlertedAt;
+
+        if (!$lockedAt instanceof DateTimeImmutable) {
+            return false;
+        }
+
+        return !$alertedAt instanceof DateTimeImmutable || ($alertedAt < $lockedAt && $alertedAt < $staleFrom);
+    }
+
+    /**
+     * Stamps the instant the other active administrators were alerted (or found to be none), opening the window.
+     * Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its reason.
+     */
+    public function markAdministratorsAlertedOfLockout(DateTimeImmutable $at): void
+    {
+        $this->privilegedLockoutAlertedAt = $at;
     }
 
     /**

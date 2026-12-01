@@ -11,9 +11,9 @@ use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@see SecondStepNoticeDirectory} over `identity_totp_factor`: a lock with no notice stamp, or a cleared-refusal
- * count or a recovery-code use count still waiting for its notice. All are rare, so a scan of the table is the
- * whole plan.
+ * {@see SecondStepNoticeDirectory} over `identity_totp_factor`: a lock with no notice stamp, a lock a recovery code
+ * lifted before it was told, or a cleared-refusal count or a recovery-code use count still waiting for its notice.
+ * All are rare, so a scan of the table is the whole plan.
  */
 #[AsAlias(SecondStepNoticeDirectory::class)]
 final readonly class DbalSecondStepNoticeDirectory implements SecondStepNoticeDirectory
@@ -36,6 +36,7 @@ final readonly class DbalSecondStepNoticeDirectory implements SecondStepNoticeDi
                 SELECT user_id
                 FROM identity_totp_factor
                 WHERE (second_step_locked_at IS NOT NULL AND second_step_lock_notified_at IS NULL)
+                   OR lifted_lock_untold_at IS NOT NULL
                    OR cleared_failures_pending_notice > 0
                    OR recovery_codes_used_pending_notice > 0
                 ORDER BY user_id

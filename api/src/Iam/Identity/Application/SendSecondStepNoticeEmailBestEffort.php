@@ -34,6 +34,16 @@ final readonly class SendSecondStepNoticeEmailBestEffort
         );
     }
 
+    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): bool
+    {
+        return $this->attempt(
+            function () use ($recipientEmail): void {
+                $this->sender->sendLiftedLockNotice($recipientEmail);
+            },
+            'Second step locked and lifted; lock notification skipped (send failed).',
+        );
+    }
+
     public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
     {
         return $this->attempt(

@@ -1,6 +1,6 @@
 # ADR — Optional two-step verification: where the second step sits, how it meets recovery, and how its secret is sealed and shredded
 
-> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2, D7–D8 and D6's codes by mfa-3, D6's resets by mfa-4) · **Date:** 2026-11-28, D5 amended 2026-11-29, D7–D8 added and D6 amended 2026-11-30 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
+> **Status:** accepted (D1–D4 implemented by mfa-1, D5 by mfa-2, D7–D8 and D6's codes by mfa-3, D6's resets by mfa-4, D9 by mfa-5) · **Date:** 2026-11-28, D5 amended 2026-11-29, D7–D8 added and D6 amended 2026-11-30, D9 added 2026-12-01 · **Scope:** `api/src/Iam/Identity`, `api/config/packages/rate_limiter.yaml`, `api/.credential-proof-policy`, and every path that mints a session or re-proves a password.
 
 ## Context
 
@@ -94,11 +94,11 @@ code, never by a password, a password reset, a redemption, an unlock, a deploy o
 app code until a recovery code (D7) or the administrative reset (D6), which deletes the factor. Per guess p ≤ 3×10⁻⁶;
 over 30 days P ≤ (9k + 10)·3×10⁻⁶, under 10⁻³ while k, the owner's accepted second steps, stays ≤ 35. *Notices (owner,
 2026-11-29)* from the identity maintenance tick, never the request: the owner once per lock, the other active
-administrators too for an `ADMIN`, and the owner when an accepted code cleared 3 or more refusals (accumulated until a
-sent notice reports them); an attacker spending at most 2 guesses per owner success stays silent (§7). *Discarded:* a
-stored pending login (a new aggregate or a new anonymous route, and neither can continue a redemption); an escalating
-lock (ordinary use misses the bound); auto-expiry; unlocking through `backoffice_user_unlock` (an `ordinary` route a
-stolen session could drive); a counter per route.
+administrators too for an `ADMIN` — also for a lock a recovery code lifted first (D9) — and the owner when an accepted
+code cleared 3 or more refusals (accumulated until a sent notice reports them); an attacker spending at most 2
+guesses per owner success stays silent (§7). *Discarded:* a stored pending login (a new aggregate or a new anonymous
+route, and neither can continue a redemption); an escalating lock (ordinary use misses the bound); auto-expiry;
+unlocking through `backoffice_user_unlock` (an `ordinary` route a stolen session could drive); a counter per route.
 
 **D6 — Recovery never bypasses an enabled factor; losing the device is recovered by codes, by another administrator or
 by the command line.** The recovery secret and the reset link may reach the second step, never past it. Recovery codes
@@ -159,10 +159,33 @@ first-writer-wins keeps it; `CredentialRetiredDestroyReasonGateTest` pins the fi
 evidence the reconciler accepts (`GDPR_SUBJECT_ERASED` would assert an erasure that did not happen; a new evidence
 action would make the Shared reconciler read an Iam token and keep a row per disable from the prune for ever).
 
+**D9 — A privileged lock is alerted to the other active administrators from the tick, and the obligation outlives the
+lock (mfa-5; CAP-7).** "Locked" covers both locks: the sign-in lockout (`User::lockedUntil`, the CAP-7 case) and
+D5's second-step lock. *Sign-in lockout.* The tenth failed attempt on an identity holding `ADMIN` also stamps
+`privileged_lockout_at` in the row write the lock already takes (no extra statement, no mail: the failing request's
+work does not depend on the role). `AlertAdministratorsOfLockouts`, on its own five-minute message of
+`identity_maintenance`, alerts every `ACTIVE` administrator but the locked one — `AdministratorAddressBook`, which never
+reads `locked_until`, so a locked administrator is still a recipient — at most **once per locked identity per day**
+(`privileged_lockout_alerted_at`, stamped behind a send that reached anyone; with no other administrator the alert is
+discharged). A lockout inside the window is held, not dropped, and the first tick after it reports it. *Second-step
+lock.* Its alert stays D5's once per lock with the owner's notice (owner, Db): a lock is lifted only by a recovery code
+or a reset, so the attacker cannot amplify it, and sharing the sign-in window would let a cheap sign-in lockout silence
+the alert about a known password for a day. *Lifted before the tick.* The obligation is the stamp, never the lock: an
+unlock, a password reset, a redeemed recovery secret or a password change leaves `privileged_lockout_at`; a recovery
+code that lifts an untold second-step lock keeps its instant in `lifted_lock_untold_at` until a notice reports it — the
+owner told in the past tense, the administrators alerted — and a disable proven by that code alerts the administrators
+after its commit, since the row that owed it goes. *Recipients and content:* the alerts name no account, carry nothing
+exercisable, and include the acting administrator where there is one (D6). *Discarded:* filtering `locked_until`
+(closed and rejected: whoever locks the others out would choose who hears); mail in the failing request (timing
+oracle); one window for both locks; a second call in the owners' handler (a closed EntityManager after the owners'
+sweep fails would silence the administrators); an audit row per alert (the trip is already audited, the mail decides
+nothing); a recipient-set decided at trip time.
+
 ## Consequences
 
 Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock; since mfa-3 a
 recovery code lifts the lock and the owner can disable the factor or reissue its codes; since mfa-4 another
-administrator, or the command line for the last one, resets a factor whose owner holds neither the device nor a code.
+administrator, or the command line for the last one, resets a factor whose owner holds neither the device nor a code;
+since mfa-5 the other administrators hear of every locked administrator, a lifted lock included.
 The PWA's second step, panel and the back-office reset action wait for mfa-6. Every story of the epic amends this record
 rather than opening another.
