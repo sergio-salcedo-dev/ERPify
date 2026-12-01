@@ -5,24 +5,25 @@ import { KeyRound, Mail } from "lucide-react";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { CopyButton, StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
+import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
 
 /**
  * The signed-in user's own account view. It renders exactly what `/me` carries —
- * email, id, roles, permissions — and nothing else: the `status` the session object
- * exposes is synthesised client-side from the 200, so showing it would assert
- * something the response never said.
+ * email, id, roles, permissions, and whether an avatar is held — and nothing else: the
+ * `status` the session object exposes is synthesised client-side from the 200, so showing
+ * it would assert something the response never said.
  *
  * No permission gate: every identity reads and changes its own account, and the API
  * scopes both endpoints to the session's own identity.
  */
 export function ProfileView() {
-  const { session } = useSession();
+  const { session, override } = useSession();
 
   if (!session) return null;
 
-  const { email, id, roles, permissions } = session.user;
+  const { email, id, roles, permissions, hasAvatar } = session.user;
 
   return (
     <div className="account-profile flex flex-col gap-6" data-testid="account-profile">
@@ -41,6 +42,28 @@ export function ProfileView() {
           into it.
         </p>
       </header>
+
+      <section
+        className="account-profile__avatar flex flex-col gap-2"
+        aria-labelledby="account-profile__avatar-title"
+        data-testid="account-profile__avatar"
+      >
+        <h2
+          id="account-profile__avatar-title"
+          className="text-foreground text-sm font-semibold"
+          data-testid="account-profile__avatar-title"
+        >
+          Avatar
+        </h2>
+        <AvatarControl
+          key={id}
+          userId={id}
+          email={email}
+          hasAvatar={hasAvatar}
+          onHoldsChange={(holds) => override({ user: { hasAvatar: holds } })}
+          testIdPrefix="account-profile__avatar-field"
+        />
+      </section>
 
       <dl
         className="account-profile__meta border-border bg-card grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"

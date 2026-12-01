@@ -4,7 +4,7 @@ Feature: Get a single identity
   I need the detail read-side keyed by id, gated by users.read, with request-target errors distinguished
 
   # ADMIN-only, like the register list. The detail resource is exactly {id, email, status, roles, createdAt,
-  # updatedAt, secondFactorEnabled, secondFactorLocked} — no credential, no permissions section (the roles ARE the
+  # updatedAt, hasAvatar, secondFactorEnabled, secondFactorLocked} — no credential, no permissions section (the roles ARE the
   # authorization map), and of the second factor only whether one is enabled and whether it is locked, so the
   # back-office offers its reset where it applies and asks for the confirmation a locked factor's reset needs. A malformed id
   # is a 400 invalid-uuid raised before any lookup; a well-formed id with no row is a 404 user-not-found.
@@ -17,7 +17,7 @@ Feature: Get a single identity
   Scenario: Get a single identity by id
     When I send a "GET" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e"
     Then the response status code should be 200
-    And the JSON node "data" should have 8 elements
+    And the JSON node "data" should have 9 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e"
     And the JSON node "data.email" should be equal to "victor@erpify.test"
     And the JSON node "data.status" should be equal to "ACTIVE"
@@ -25,6 +25,8 @@ Feature: Get a single identity
     And the JSON node "data.roles[0]" should be equal to "VIEWER"
     And the JSON node "data.createdAt" should not be null
     And the JSON node "data.updatedAt" should not be null
+    And the JSON node "data.hasAvatar" should be false
+    And the JSON node "data.avatarImageId" should not exist
     And the JSON node "data.secondFactorEnabled" should be false
     And the JSON node "data.secondFactorLocked" should be false
     And the JSON node "data.password_hash" should not exist

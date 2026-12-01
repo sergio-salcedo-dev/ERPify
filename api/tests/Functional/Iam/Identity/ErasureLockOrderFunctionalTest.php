@@ -35,6 +35,7 @@ use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
+use Erpify\Shared\Images\Application\ImageAttachment;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Token\Domain\SingleUseToken;
@@ -324,6 +325,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
                 $this->service(TotpFactorRepository::class),
                 $this->service(Keystore::class),
                 $this->service(TransactionManager::class),
+                $this->service(ImageAttachment::class),
             ),
             $this->service(AuditSubjectTrailErasure::class),
             $this->service(EventStoreSubjectAnonymiser::class),

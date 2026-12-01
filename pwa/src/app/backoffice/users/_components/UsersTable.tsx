@@ -7,6 +7,7 @@ import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/compo
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
 import type { UserColumnKey } from "../_lib/userColumns";
 import { UserStatusBadge } from "./UserStatusBadge";
@@ -26,7 +27,14 @@ interface UsersTableProps {
   onInvitationActionFailed: (problem: ProblemDetails) => void;
 }
 
-const renderEmailCell = (row: User) => <TruncatedText value={row.email} />;
+// The avatar is decorative (alt=""): the email sits beside it, so it adds no second accessible name.
+// Its id is `row.id`-keyed like every other per-row address.
+const renderEmailCell = (row: User) => (
+  <div className="flex min-w-0 items-center gap-2">
+    <UserAvatar user={row} className="size-7 rounded-md" testId={`users-table__avatar-${row.id}`} />
+    <TruncatedText value={row.email} className="min-w-0 flex-1" />
+  </div>
+);
 
 const renderRolesCell = (row: User) => (
   <RolesBadges roles={row.roles} testId={`users-table__roles-${row.id}`} />

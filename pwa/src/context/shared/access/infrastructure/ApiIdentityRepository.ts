@@ -15,6 +15,7 @@ interface MeResponse {
   email: string;
   roles: string[];
   permissions: string[];
+  hasAvatar?: boolean;
 }
 
 interface MeEnvelope {
@@ -30,7 +31,8 @@ function isMeResource(value: unknown): value is MeResponse {
     Array.isArray(candidate.roles) &&
     candidate.roles.every((role) => typeof role === "string") &&
     Array.isArray(candidate.permissions) &&
-    candidate.permissions.every((permission) => typeof permission === "string")
+    candidate.permissions.every((permission) => typeof permission === "string") &&
+    (candidate.hasAvatar === undefined || typeof candidate.hasAvatar === "boolean")
   );
 }
 
@@ -98,6 +100,7 @@ export class ApiIdentityRepository implements IdentityRepository {
         status: UserStatus.ACTIVE,
         roles: [...data.roles],
         permissions: knownPermissionsOf(data.permissions),
+        hasAvatar: data.hasAvatar,
       };
     } catch (error) {
       if (error instanceof HttpError && error.problem.status === HttpStatus.UNAUTHORIZED) {

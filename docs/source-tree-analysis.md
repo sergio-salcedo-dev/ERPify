@@ -25,7 +25,7 @@ ERPify/
 │   │   │   ├── Health/Infrastructure/Controller
 │   │   │   └── Mercure/            # Mercure publishing & JWT (Domain + Infrastructure/Controller)
 │   │   ├── Iam/                    # identity & access — promoted from Backoffice/Identity (adr/auth-rbac-subsystem.md D2 trigger)
-│   │   │   ├── Identity/           # User aggregate + session firewall + parked RBAC core (Permission/AuthorizationPolicy/PermissionVoter) — adr/auth-rbac-subsystem.md, adr/rbac-authorization-model.md
+│   │   │   ├── Identity/           # User aggregate + session firewall + parked RBAC core (Permission/AuthorizationPolicy/PermissionVoter) — adr/auth-rbac-subsystem.md, adr/rbac-authorization-model.md; the avatar: UserAvatarHolder/Setter/Remover (ImageHolder over Shared/Images), UserAvatarVoter, the owner-scoped read controller
 │   │   │   ├── Invitation/         # reserved skeleton — identity/invitation epic
 │   │   │   └── Session/            # reserved skeleton — identity/invitation epic
 │   │   ├── Organization/           # tenancy — multi-tenant-ready, operation deferred (adr/identity-invitation-lifecycle.md D2)
@@ -78,7 +78,7 @@ ERPify/
 │   │   │   ├── _components/        # App-shell components (route-private)
 │   │   │   ├── (auth)/             # Auth route group (login, accept-invitation, forgot/reset-password, recovery)
 │   │   │   ├── (errors)/           # Error/maintenance route group (offline, rate-limited, unauthenticated, …)
-│   │   │   ├── backoffice/         # Backoffice shell + 32 feature route segments (banks, users, invoices, … — many scaffolded shells); the bank logo control is `banks/_components/BankLogoControl.tsx`
+│   │   │   ├── backoffice/         # Backoffice shell + 32 feature route segments (banks, users, invoices, … — many scaffolded shells); the bank logo control is `banks/_components/BankLogoControl.tsx`, the user avatar's `_components/AvatarControl.tsx` (own profile and own detail only)
 │   │   │   └── status/             # Public status page (reuses FrontOffice health use case)
 │   │   ├── components/
 │   │   │   ├── ui/                 # Base UI primitives (@base-ui/react) + shared UI

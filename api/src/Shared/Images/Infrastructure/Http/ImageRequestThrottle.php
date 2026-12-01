@@ -14,7 +14,8 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * The per-identity-and-route budgets of the image surface, spent at the controller edge before the body is read or
- * the image is looked up: one for the write routes, one for `GET /api/v1/images/{imageId}`. The IP-keyed
+ * the image is looked up: one for the write routes, one for the read routes
+ * (`GET /api/v1/images/{imageId}` and the owner-scoped avatar read). The IP-keyed
  * `anonymous_api` bucket stays in front of both and bounds a source; these bound a session, and they key on the
  * ROUTE so one consumer's writes never spend another's.
  *

@@ -41,4 +41,25 @@ final readonly class UserFinder
 
         return $user;
     }
+
+    /**
+     * The identity held under its row lock (`FOR UPDATE`) until the surrounding transaction ends, read from the
+     * database and never from the identity map. Must run inside a transaction. An identity that vanished since an
+     * earlier unlocked read is the same 404 as one that never existed.
+     *
+     * @throws InvalidUuidException when $id is not a well-formed RFC 4122 UUID
+     * @throws UserNotFound         when no user exists for the given $id
+     */
+    public function findForUpdate(string $id): User
+    {
+        Uuid::ensure($id);
+
+        $user = $this->userRepository->findByIdForUpdate($id);
+
+        if (!$user instanceof User) {
+            throw UserNotFound::withId($id);
+        }
+
+        return $user;
+    }
 }

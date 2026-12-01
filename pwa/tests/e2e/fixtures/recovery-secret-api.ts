@@ -48,15 +48,18 @@ export async function revokeRecoverySecret(
  * The minted plaintext is discarded unread: a caller that needs to redeem a secret mints its own
  * through {@link mintFreshRecoverySecret}.
  */
-export async function ensureLiveRecoverySecret(api: APIRequestContext): Promise<void> {
+export async function ensureLiveRecoverySecret(
+  api: APIRequestContext,
+  currentPassword: string = E2E_USER_PASSWORD,
+): Promise<void> {
   const before = await readRecoverySecret(api);
   if (before.live) return;
 
-  if (before.exists) await revokeRecoverySecret(api);
+  if (before.exists) await revokeRecoverySecret(api, currentPassword);
 
   // A 409 is a secret that appeared between the read and the mint (a parallel setup, a retry): not a
   // failure in itself, so the read-back below decides whether the account ended up live.
-  const mint = await api.post(RECOVERY_SECRET_PATH, proof(E2E_USER_PASSWORD));
+  const mint = await api.post(RECOVERY_SECRET_PATH, proof(currentPassword));
   if (mint.status() !== 201 && mint.status() !== 409) {
     throw new Error(`minting the recovery secret failed (${mint.status()})`);
   }

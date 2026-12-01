@@ -56,8 +56,11 @@ use Symfony\Component\Validator\Constraints as Assert;
  * predicate answers which reachable sequence, why the notice stamp survives a recovery, why stamping never
  * touches `updatedAt` — and those are the arguments that stop the next reader reintroducing the defects they
  * were written against. Cutting them to fit is the one edit that would make this class shorter and worse.
+ * The method count is allowed above the default for the same reason: each lockout, alert and avatar transition
+ * is a separate intention-revealing method on the aggregate that owns the row, not a helper looking for a home.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
+ * @SuppressWarnings("PHPMD.TooManyMethods")
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  * @SuppressWarnings("PHPMD.ExcessiveClassLength")
  */
@@ -142,6 +145,15 @@ final class User extends AggregateRoot
      */
     #[ORM\Column(name: 'privileged_lockout_alerted_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $privilegedLockoutAlertedAt = null;
+
+    /**
+     * The opaque id of the avatar `Shared/Images` stores, never a reference to its row: no `ManyToOne` and no
+     * foreign key, so a user and their image live and die by their own protocols. It names an image, not a
+     * person, which is why it is not a person reference. It is changed only through {@see changeAvatar()}, and no
+     * clone path of this aggregate copies it.
+     */
+    #[ORM\Column(name: 'avatar_image_id', type: Types::GUID, nullable: true)]
+    private ?string $avatarImageId = null;
 
     /**
      * Every construction path funnels through here, so the aggregate's invariants — canonical
@@ -334,6 +346,26 @@ final class User extends AggregateRoot
         $this->updatedAt = SystemClock::now();
 
         $this->record(new UserRolesChanged($this->id(), $this->roles()));
+    }
+
+    /**
+     * A decision, not a business event: nothing is recorded, because the explicit `UserAvatar` audit row is the
+     * trace and the release of the replaced image is its own queued request. Holding the id it already holds is a
+     * no-op that bumps nothing, so a repeated write stays idempotent.
+     */
+    public function changeAvatar(?string $avatarImageId): void
+    {
+        if ($this->avatarImageId === $avatarImageId) {
+            return;
+        }
+
+        $this->avatarImageId = $avatarImageId;
+        $this->updatedAt = SystemClock::now();
+    }
+
+    public function getAvatarImageId(): ?string
+    {
+        return $this->avatarImageId;
     }
 
     /**

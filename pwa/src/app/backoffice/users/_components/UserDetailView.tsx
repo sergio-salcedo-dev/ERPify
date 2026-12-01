@@ -13,7 +13,11 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { useSession } from "@/context/shared/access/application/useSession";
+import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
+import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
+import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { RolesBadges } from "./RolesBadges";
 import { UserStatusControl } from "./UserStatusControl";
@@ -30,6 +34,7 @@ import { UserEraseControl } from "./UserEraseControl";
 export function UserDetailView() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
+  const { session } = useSession();
   const {
     item: user,
     state,
@@ -124,18 +129,40 @@ export function UserDetailView() {
             className="users-detail__header flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
             data-testid="users-detail__header"
           >
-            <div className="min-w-0">
-              <h1
-                className="text-foreground min-w-0 text-xl font-semibold tracking-tight break-words sm:text-2xl"
-                data-testid="users-detail__email"
-              >
-                {user.email}
-              </h1>
-              <div className="mt-1 flex min-w-0 items-center gap-2">
-                <UserStatusBadge status={user.status} testId="users-detail__status-badge" />
+            <div className="flex min-w-0 items-start gap-3">
+              {isOwnIdentity(session, user.id) ? null : (
+                <UserAvatar
+                  user={user}
+                  className="size-14 rounded-lg"
+                  testId="users-detail__avatar"
+                />
+              )}
+              <div className="min-w-0">
+                <h1
+                  className="text-foreground min-w-0 text-xl font-semibold tracking-tight break-words sm:text-2xl"
+                  data-testid="users-detail__email"
+                >
+                  {user.email}
+                </h1>
+                <div className="mt-1 flex min-w-0 items-center gap-2">
+                  <UserStatusBadge status={user.status} testId="users-detail__status-badge" />
+                </div>
               </div>
             </div>
           </header>
+
+          {isOwnIdentity(session, user.id) ? (
+            <section className="users-detail__avatar space-y-2">
+              <h2 className="text-foreground text-sm font-semibold">Avatar</h2>
+              <AvatarControl
+                key={user.id}
+                userId={user.id}
+                email={user.email}
+                hasAvatar={user.hasAvatar}
+                testIdPrefix="users-detail__avatar-field"
+              />
+            </section>
+          ) : null}
 
           <dl
             className="users-detail__meta border-border bg-card grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"

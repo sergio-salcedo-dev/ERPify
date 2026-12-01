@@ -53,9 +53,12 @@ final class AuditPolicy
 
     /**
      * Infrastructure and UI-plumbing interactions that never belong to an actor's timeline: health checks,
-     * realtime authorize hops, dev hot-reload, asset/object serving (`shared_*`) and bare count
-     * helpers. Classified by absence of business meaning, not by HTTP method — a count endpoint stays
-     * non-auditable whether it is its own route or later folded into a payload.
+     * realtime authorize hops, dev hot-reload, asset/object serving (`shared_*`, and an owner-scoped image read,
+     * whose route name ends in `_avatar_get`) and bare count helpers. Classified by absence of business meaning, not
+     * by HTTP method — a count endpoint stays non-auditable whether it is its own route or later folded into a
+     * payload. The avatar suffix is the one place a route's audit exclusion is decided by the end of its name: a list
+     * page of N users reads N avatars, and an audited read would write N rows for a fact the write rows already
+     * carry (`docs/adr/image-read-route-contract.md` `D1:avatar`).
      */
     private function lacksBusinessSemantics(string $route): bool
     {
@@ -64,6 +67,7 @@ final class AuditPolicy
             \str_contains($route, 'realtime'),
             \str_contains($route, '_dev_'),
             \str_starts_with($route, 'shared_'),
+            \str_ends_with($route, '_avatar_get'),
             \str_ends_with($route, '_count'),
         ], true);
     }

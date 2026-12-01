@@ -269,12 +269,13 @@ framework:
             interval: '%env(RATE_LIMIT_IMAGE_WRITE_PER_IDENTITY_ROUTE_INTERVAL)%'
             lock_factory: null
 
-        # `image_read_per_identity_route` — budget of one identity on `GET /api/v1/images/{imageId}`, keyed like the
-        # write budget. Sized against a LIST PAGE rather than a navigation: every row of a page is one image read, and
-        # a `304` costs the same read and digest as a `200`, so a loop of matching `If-None-Match` requests is cheap
-        # for the caller and not for the server. 600 per minute admits a page of 100 rows six times over and bounds a
-        # revalidation loop to ten full reads a second. It sits beside, not instead of, the per-IP `anonymous_api`
-        # bucket, which an office behind one address shares.
+        # `image_read_per_identity_route` — budget of one identity on one image read route (`GET
+        # /api/v1/images/{imageId}` and the owner-scoped avatar read), keyed like the write budget. Sized against a LIST
+        # PAGE rather than a navigation: every row of a page is one image read, and a `304` costs the same read and
+        # digest as a `200`, so a loop of matching `If-None-Match` requests is cheap for the caller and not for the
+        # server. 600 per minute admits a page of 100 rows six times over and bounds a revalidation loop to ten full
+        # reads a second. It sits beside, not instead of, the per-IP `anonymous_api` bucket, which an office behind one
+        # address shares.
         image_read_per_identity_route:
             policy: 'sliding_window'
             limit: '%env(int:RATE_LIMIT_IMAGE_READ_PER_IDENTITY_ROUTE_LIMIT)%'

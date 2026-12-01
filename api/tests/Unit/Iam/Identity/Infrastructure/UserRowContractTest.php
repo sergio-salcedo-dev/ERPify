@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Byte-stability gate for the register-row wire contract: pins the EXACT six-key set the list view emits,
+ * Byte-stability gate for the register-row wire contract: pins the EXACT seven-key set the list view emits,
  * the enum-identity `status` value, the roles list carried verbatim, and the ATOM timestamp format — and
  * that the keyset columns never leak a credential field. A key added, removed, renamed or reordered fails
  * here, independent of any HTTP snapshot.
@@ -25,7 +25,7 @@ final class UserRowContractTest extends TestCase
 {
     private const string USER_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
 
-    public function testListResourcePinsSixKeysWithEnumValueAndRolesList(): void
+    public function testListResourcePinsSevenKeysWithEnumValueAndRolesList(): void
     {
         $resource = (new UserResourceMapper(new InMemoryTotpFactorRepository()))->toListResource($this->row(
             roles: ['ADMIN', 'VIEWER'],
@@ -33,9 +33,10 @@ final class UserRowContractTest extends TestCase
         ));
 
         $this->assertSame(
-            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt'],
+            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'],
             \array_keys(\get_object_vars($resource)),
         );
+        $this->assertFalse($resource->hasAvatar);
         $this->assertSame(self::USER_ID, $resource->id);
         $this->assertSame('admin@erpify.test', $resource->email);
         $this->assertSame('ACTIVE', $resource->status);
@@ -55,6 +56,20 @@ final class UserRowContractTest extends TestCase
         $this->assertSame('INVITED', $resource->status);
     }
 
+    public function testListResourceReportsAnAvatarAsAFlagAndNeverAsTheImageId(): void
+    {
+        $mapper = new UserResourceMapper(new InMemoryTotpFactorRepository());
+
+        $resource = $mapper->toListResource($this->rowHoldingAnAvatar());
+
+        $this->assertTrue($resource->hasAvatar);
+        $this->assertSame(
+            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'],
+            \array_keys(\get_object_vars($resource)),
+            'no image id member exists on the list row',
+        );
+    }
+
     /**
      * @param list<string> $roles
      */
@@ -67,6 +82,20 @@ final class UserRowContractTest extends TestCase
             $status,
             new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             new DateTimeImmutable('2026-01-02T00:00:00+00:00'),
+            false,
+        );
+    }
+
+    private function rowHoldingAnAvatar(): UserRow
+    {
+        return new UserRow(
+            self::USER_ID,
+            'admin@erpify.test',
+            ['VIEWER'],
+            IdentityStatus::ACTIVE,
+            new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
+            new DateTimeImmutable('2026-01-02T00:00:00+00:00'),
+            true,
         );
     }
 }

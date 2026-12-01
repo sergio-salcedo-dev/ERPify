@@ -83,7 +83,7 @@ final class UserEntityNeverReachesTheSerializerStructuralTest extends TestCase
      */
     public static function provideResourceDtosExposeExactlyTheWireFieldsAndNoCredentialCases(): iterable
     {
-        $common = ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt'];
+        $common = ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'];
 
         yield 'list' => [UserListResource::class, $common];
         yield 'detail' => [UserDetailResource::class, [...$common, 'secondFactorEnabled', 'secondFactorLocked']];

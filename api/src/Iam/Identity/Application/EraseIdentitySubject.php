@@ -12,6 +12,8 @@ use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
+use Erpify\Shared\Images\Application\ImageAttachment;
+use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
@@ -35,6 +37,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * or the subject-erasure reconciler reports a divergence for ever; {@see FulfilIdentityErasure} writes that entry.
  * The scope is the factor's own random id, so neither the tombstone nor that entry names the person.
  *
+ * The avatar the identity holds is released by the same transaction ({@see releaseAvatarOf()}): the image lives in
+ * `Shared/Images` under its own life-cycle, so the row it hangs from going away cascades nowhere.
+ *
  * It answers for this module's rows alone. A `user_id` held by another context carries no foreign key, so
  * nothing here cascades to it: each such reference is erased by the context that owns it, chained by
  * {@see FulfilIdentityErasure}, and the inventory of every persisted person identifier — with the file
@@ -53,6 +58,13 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  *
  * The asymmetry with {@see \Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject}, which does
  * self-audit, is not an inconsistency: that one is invoked on its own, so nobody else could record it.
+ *
+ * Its object coupling sits one above the default threshold and stays there: every collaborator is one table or
+ * store the erasure reaches (the identity, its reset tokens, recovery secret and second factor, the keystore that
+ * destroys the factor's key, the transaction and the image seam that queues the avatar's release), and the use
+ * case's whole contract is that they are removed together.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final readonly class EraseIdentitySubject
 {
@@ -63,6 +75,7 @@ final readonly class EraseIdentitySubject
         private TotpFactorRepository $totpFactors,
         private Keystore $keystore,
         private TransactionManager $transactionManager,
+        private ImageAttachment $imageAttachment,
     ) {
     }
 
@@ -93,10 +106,18 @@ final readonly class EraseIdentitySubject
             // never nested, so they never wait on each other. This is the one order all of them agree on. No path
             // takes the factor together with a reset token or a recovery secret in one transaction, so its
             // position after those two is free.
-            $user = $this->users->findById($userId);
+            //
+            // The identity row is read FOR UPDATE because the avatar it holds is read from it: a writer that
+            // replaced the avatar a moment earlier has either committed (and the id read here is its new one) or
+            // is waited for, so the release queued below is of the id that was really held and no replaced id is
+            // left unqueued. The image row itself is never locked here — a release only inserts an outbox
+            // message — so the order the chain agrees on (the user row before any image) holds.
+            $user = $this->users->findByIdForUpdate($userId);
             $identityErased = $user instanceof User;
+            $avatarReleaseQueued = 0;
 
             if ($user instanceof User) {
+                $avatarReleaseQueued = $this->releaseAvatarOf($user);
                 $this->users->remove($user);
             }
 
@@ -111,8 +132,29 @@ final readonly class EraseIdentitySubject
                 $recoverySecretsDeleted,
                 $totpFactorsDeleted,
                 $erasedScope,
+                $avatarReleaseQueued,
             );
         });
+    }
+
+    /**
+     * Queues the destruction of the avatar the user holds, in the transaction that removes the row, so the two
+     * commit or roll back together: a rolled-back erasure queues nothing, and a committed one cannot lose the
+     * request to a crash between the two. QUEUED, not done — the bytes stay retrievable until the queue drains.
+     *
+     * @return int 1 when a release was queued, 0 when the user held no avatar
+     */
+    private function releaseAvatarOf(User $user): int
+    {
+        $avatarImageId = $user->getAvatarImageId();
+
+        if (null === $avatarImageId) {
+            return 0;
+        }
+
+        $this->imageAttachment->release(ImageId::fromString($avatarImageId));
+
+        return 1;
     }
 
     /**

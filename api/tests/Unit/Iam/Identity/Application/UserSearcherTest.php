@@ -43,6 +43,7 @@ final class UserSearcherTest extends TestCase
             IdentityStatus::ACTIVE,
             new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
             new DateTimeImmutable('2026-01-02T00:00:00+00:00'),
+            false,
         );
     }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
@@ -19,16 +19,22 @@ const SESSION: Session = {
 };
 
 let session: Session | null = SESSION;
+const override = vi.hoisted(() => vi.fn());
 vi.mock("@/context/shared/access/application/useSession", () => ({
-  useSession: () => ({ session, status: "authenticated" }),
+  useSession: () => ({ session, status: "authenticated", override }),
 }));
 
-// The change-password form resolves its port from the DI container; mock that boundary
-// so mounting the page never reaches the network.
+// The change-password form and the avatar control resolve their ports from the DI container; mock
+// that boundary so mounting the page never reaches the network.
 const changePassword = vi.fn();
+const upload = vi.hoisted(() => vi.fn());
+const remove = vi.hoisted(() => vi.fn());
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
   container: {
-    get: () => ({ changePassword: (...args: unknown[]) => changePassword(...args) }),
+    get: (token: string) =>
+      token === "ImageUploader"
+        ? { upload, remove }
+        : { changePassword: (...args: unknown[]) => changePassword(...args) },
   },
 }));
 
@@ -97,5 +103,101 @@ describe("Backoffice profile page", () => {
 
     expect(mounted).toBeEmptyDOMElement();
     session = SESSION;
+  });
+
+  describe("avatar", () => {
+    const AVATAR_PATH = `/api/v1/backoffice/users/${SESSION.user.id}/avatar`;
+
+    it("offers the signed-in user their own avatar, read from their own route", () => {
+      session = SESSION;
+
+      render(<ProfilePage />);
+
+      expect(screen.getByRole("heading", { level: 2, name: "Avatar" })).toBeInTheDocument();
+      expect(screen.getByTestId("account-profile__avatar-field__preview__image")).toHaveAttribute(
+        "src",
+        AVATAR_PATH,
+      );
+    });
+
+    describe("when the session says whether an avatar is held", () => {
+      const withAvatar = (hasAvatar: boolean): Session => ({
+        ...SESSION,
+        user: { ...SESSION.user, hasAvatar },
+      });
+
+      it("requests no image and offers upload only when none is held", () => {
+        session = withAvatar(false);
+
+        render(<ProfilePage />);
+
+        expect(
+          screen.queryByTestId("account-profile__avatar-field__preview__image"),
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId("account-profile__avatar-field__pick")).toHaveTextContent(
+          "Upload avatar",
+        );
+        expect(
+          screen.queryByTestId("account-profile__avatar-field__remove"),
+        ).not.toBeInTheDocument();
+      });
+
+      it("keeps replace and remove when the read of a held avatar fails, instead of reading it as none", () => {
+        session = withAvatar(true);
+        render(<ProfilePage />);
+
+        fireEvent.error(screen.getByTestId("account-profile__avatar-field__preview__image"));
+
+        expect(
+          screen.getByTestId("account-profile__avatar-field__preview__placeholder"),
+        ).toHaveTextContent("AD");
+        expect(screen.getByTestId("account-profile__avatar-field__pick")).toHaveTextContent(
+          "Replace avatar",
+        );
+        expect(screen.getByTestId("account-profile__avatar-field__remove")).toBeInTheDocument();
+      });
+
+      it("reports a write to the session, so a return to the profile does not seed the old answer", async () => {
+        session = withAvatar(false);
+        override.mockClear();
+        upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
+        remove.mockResolvedValue(undefined);
+        render(<ProfilePage />);
+
+        fireEvent.change(screen.getByTestId("account-profile__avatar-field__input"), {
+          target: {
+            files: [new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" })],
+          },
+        });
+        await waitFor(() =>
+          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: true } }),
+        );
+        fireEvent.click(screen.getByTestId("account-profile__avatar-field__remove"));
+
+        await waitFor(() =>
+          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: false } }),
+        );
+        expect(override).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it("falls back to the initials of the email when the read finds none, and writes to the own route", async () => {
+      session = SESSION;
+      upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
+      render(<ProfilePage />);
+
+      fireEvent.error(screen.getByTestId("account-profile__avatar-field__preview__image"));
+
+      expect(
+        screen.getByTestId("account-profile__avatar-field__preview__placeholder"),
+      ).toHaveTextContent("AD");
+      fireEvent.change(screen.getByTestId("account-profile__avatar-field__input"), {
+        target: {
+          files: [new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" })],
+        },
+      });
+      await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+      expect(upload.mock.calls[0][0]).toBe(AVATAR_PATH);
+    });
   });
 });

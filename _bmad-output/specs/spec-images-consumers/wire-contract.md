@@ -7,9 +7,9 @@ What `ic-1` implements and `ic-2` codes against. Exact public paths come from `m
 | Consumer | Route (suffix on the owner's resource) | Permission |
 |---|---|---|
 | Bank logo | `PUT`/`DELETE …/banks/{id}/logo` | existing bank update permission |
-| User avatar | `PUT`/`DELETE …/users/{id}/avatar` | **open** (self, admin, both) |
+| User avatar | `PUT`/`DELETE …/users/{id}/avatar` | none: only the user themself writes, an administrator included (decided 2026-12-01, `docs/adr/image-read-route-contract.md` `D1:avatar`) |
 
-The suffix never collides with the owner's own update route. Authentication, permission, UUID syntax and owner existence are checked **before** the body is read, so a 404 or 403 stores nothing.
+The suffix never collides with the owner's own update route. Authentication, permission, UUID syntax and owner existence are checked **before** the body is read, so a 404 or 403 stores nothing. The avatar route has no permission: its self check runs first, on the unvalidated id, so any id that is not the caller's — malformed or absent included — answers `403 avatar-owner-only` and never `400 invalid-uuid` or `404`.
 
 ## Requests and responses
 
@@ -43,7 +43,8 @@ A decodable polyglot is not an error: it is re-encoded and stored, and what is g
 ## Reads and the Resource DTO
 
 - The logo is read through the existing shared route (`GET /api/v1/images/{imageId}`), unchanged.
-- The avatar is read through an owner-scoped route, `GET …/users/{id}/avatar`, that resolves the image only through the user's current `avatarImageId`. Its audience, audit type and cache window are **open** (SPEC Open Questions).
+- The avatar is read through an owner-scoped route, `GET …/users/{id}/avatar`, that resolves the image only through the user's current `avatarImageId`. Its audience is the user themself or a holder of `users.read` (403 otherwise; 404 `user-avatar-not-found` when none is held), the read is not audited (the write rows are the only trace) and it is served `no-store` (decided 2026-12-01, `D1:avatar` in `docs/adr/image-read-route-contract.md`).
 - The bank Resource DTO gains one nullable string, `logoImageId`: a presence flag and a cache key, never a URL; the PWA composes the read URL itself through `safeHref`.
+- `GET /me` carries the same boolean `hasAvatar`, read off the identity reloaded for the request, so the profile knows whether to read the owner route at all.
 - The user Resource DTO gains the boolean `hasAvatar` and never the id: the shared route serves any id to any session, so exposing it would bypass the owner route.
 - The PWA shows a placeholder on **any** failure to load the image: an `<img>` does not expose the status, and a fetch-to-blob read would conflict with `safeHref` and the CSP.

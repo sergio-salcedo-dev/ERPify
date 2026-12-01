@@ -24,6 +24,9 @@ use SensitiveParameter;
  * resource pre-formats them. Doctrine applies field-type conversion inside `SELECT NEW`, so the JSON
  * `roles` column hydrates as a `list<string>`, `status` as its {@see IdentityStatus} enum and the two
  * timestamps as `DateTimeImmutable`; the resource mapper resolves the enum and roles to their wire form.
+ *
+ * `hasAvatar` is computed by the query from the nullable `avatarImageId` column, and the id itself is never selected:
+ * a projection that carried it could hand it to a caller, and the shared image route serves any id to any session.
  */
 final readonly class UserRow
 {
@@ -38,6 +41,7 @@ final readonly class UserRow
         public IdentityStatus $status,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
+        public bool $hasAvatar,
     ) {
     }
 }

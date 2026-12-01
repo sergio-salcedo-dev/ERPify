@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Cli;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
@@ -18,6 +19,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasu
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
@@ -135,13 +137,15 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             'resetTokensDeleted' => (string) self::RESET_TOKENS,
             'recoverySecretsDeleted' => '1',
             'anonymizedAuditRows' => (string) self::AUTHORED_ROWS,
-            'anonymizedResourceRows' => (string) self::NAMING_ROWS,
+            // The double answers its count once per audit type naming the subject (the identity's and its avatar's).
+            'anonymizedResourceRows' => (string) (2 * self::NAMING_ROWS),
             'anonymizedEventRows' => (string) self::EVENT_ROWS,
             'sessionsDeleted' => (string) self::SESSIONS,
             'membershipsDeleted' => (string) self::MEMBERSHIPS,
             'invitationsDeleted' => (string) self::INVITATIONS,
             'documentReferencesAnonymised' => (string) self::DOCUMENT_REFERENCES,
             'totpFactorsDeleted' => '1',
+            'avatarReleaseQueued' => '1',
         ];
         $previous = -1;
 
@@ -199,7 +203,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
         }
 
         return $this->commandFor(
-            new InMemoryUserRepository(UserMother::create()),
+            new InMemoryUserRepository($this->userHoldingAnAvatar()),
             new InMemoryPasswordResetTokenRepository(...$tokens),
             new InMemoryRecoverySecretRepository(RecoverySecretMother::mintedFor()),
             new InMemorySessionRepository(...$sessions),
@@ -209,6 +213,14 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             self::DOCUMENT_REFERENCES,
             new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor()),
         );
+    }
+
+    private function userHoldingAnAvatar(): User
+    {
+        $user = UserMother::create();
+        $user->changeAvatar(Uuid::generate());
+
+        return $user;
     }
 
     /**
@@ -233,6 +245,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
                 $factors,
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
+                IdentityImageAttachments::detached(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

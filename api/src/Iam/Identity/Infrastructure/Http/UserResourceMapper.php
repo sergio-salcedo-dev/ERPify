@@ -41,6 +41,7 @@ final readonly class UserResourceMapper
             $row->roles,
             $row->createdAt->format(DateTimeInterface::ATOM),
             $row->updatedAt->format(DateTimeInterface::ATOM),
+            $row->hasAvatar,
         );
     }
 
@@ -73,6 +74,7 @@ final readonly class UserResourceMapper
             $this->roleValues($user),
             $user->getCreatedAt()->format(DateTimeInterface::ATOM),
             $user->getUpdatedAt()->format(DateTimeInterface::ATOM),
+            null !== $user->getAvatarImageId(),
             SecondFactorState::NotEnabled !== $secondFactor,
             SecondFactorState::Locked === $secondFactor,
         );

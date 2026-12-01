@@ -197,7 +197,10 @@ Both sides follow **DDD + Hexagonal / Clean Architecture**, dependencies pointin
   release of the image it stored for the dev worker to drain: what any bank create/delete leaves stays, like the
   session event — `event_store` rows (append-only), `audit_log` change rows, the `bank_count` movement and the
   notification mail `bank.created` sends — and it asserts that the `image` table's id set gains no member, never on
-  `COUNT(*)` of that shared table, which the dev worker moves while it drains a release.
+  `COUNT(*)` of that shared table, which the dev worker moves while it drains a release. The avatar probe
+  (`tests/Functional/Iam/Identity/UserAvatarThroughCaddyTest.php`) writes the e2e administrator's OWN avatar — the only
+  one anybody may write — and clears it from `setUp` and `tearDown`; what its writes leave stays, like the session
+  event: the `UserAvatar` audit rows and the identity's `updated_at`.
 - **Migrations** → generate via `make db.diff`. You may edit a migration created on the current feature branch; once merged into `main` it is immutable — create a new one instead.
 - **Local browser checks** → when a Playwright/browser navigation to the local HTTPS stack fails with `ERR_CERT_AUTHORITY_INVALID` (self-signed dev cert), don't silently downgrade to curl-only: say you hit it and pause — the user accepts the cert manually in the browser, then you retry the navigation. `curl -k` stays the hard gate, but the live visual check is recoverable this way, not abandoned.
 

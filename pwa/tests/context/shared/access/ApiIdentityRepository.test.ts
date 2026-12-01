@@ -68,6 +68,56 @@ describe("ApiIdentityRepository.me", () => {
     });
   });
 
+  it("carries whether the identity holds an avatar, and nothing about which image it is", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: {
+        id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+        email: "a@b.com",
+        roles: ["ADMIN"],
+        permissions: ["users.read"],
+        hasAvatar: true,
+      },
+    });
+
+    const identity = await new ApiIdentityRepository(httpClientGetting(get)).me();
+
+    expect(identity?.hasAvatar).toBe(true);
+  });
+
+  it("reads an absent hasAvatar as unknown rather than as none held", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: {
+        id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+        email: "a@b.com",
+        roles: ["ADMIN"],
+        permissions: ["users.read"],
+      },
+    });
+
+    const identity = await new ApiIdentityRepository(httpClientGetting(get)).me();
+
+    expect(identity?.hasAvatar).toBeUndefined();
+  });
+
+  it("rejects a body whose hasAvatar is not a boolean", async () => {
+    const get = vi.fn().mockImplementation((_url: string, guard: (body: unknown) => boolean) => {
+      const body = {
+        data: {
+          id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+          email: "a@b.com",
+          roles: ["ADMIN"],
+          permissions: ["users.read"],
+          hasAvatar: "yes",
+        },
+      };
+      return guard(body) ? Promise.resolve(body) : Promise.reject(new Error("malformed"));
+    });
+
+    await expect(new ApiIdentityRepository(httpClientGetting(get)).me()).rejects.toThrow(
+      "malformed",
+    );
+  });
+
   // The API publishes permissions for resources this console does not gate on (banks, audit). They are
   // dropped rather than carried, so the session type keeps meaning what it says.
   it("drops permissions the client does not declare", async () => {

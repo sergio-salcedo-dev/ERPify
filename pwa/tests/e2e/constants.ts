@@ -20,5 +20,15 @@ export const E2E_USER_PASSWORD = "e2ePassword123";
 export const E2E_RECOVERY_USER_EMAIL = "e2e-recovery@erpify.test";
 export const E2E_RECOVERY_USER_PASSWORD = "e2eRecoveryPassword123";
 
+/**
+ * The identity `users-avatar-real-api.spec.ts` sets and clears the avatar of. Never the shared administrator
+ * above: the PHP probe `UserAvatarThroughCaddyTest` writes THAT identity's avatar on the same stack, and
+ * `make -j` runs both lanes at once, so sharing it would race the spec's "no avatar yet" and exact-revision
+ * assertions. Seeded as another installation administrator by the `E2E_AVATAR_*` line of `make/pwa.mk` — keep
+ * the values in sync.
+ */
+export const E2E_AVATAR_USER_EMAIL = "e2e-avatar@erpify.test";
+export const E2E_AVATAR_USER_PASSWORD = "e2eAvatarPassword123";
+
 export const VIEWPORT_DESKTOP = { width: 1280, height: 720 } as const;
 export const VIEWPORT_MOBILE = { width: 390, height: 844 } as const;

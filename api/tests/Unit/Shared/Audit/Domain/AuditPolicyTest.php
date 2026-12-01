@@ -88,6 +88,10 @@ final class AuditPolicyTest extends TestCase
         // The `shared_` arm, which until this line no case reached: deleting the branch it guards left the
         // whole suite green while every successful image read started writing an `audit_log` row.
         yield 'shared image serving' => ['shared_image_get', 'GET'];
+        // The `_avatar_get` arm, by the route's name (pinned beside the route itself in
+        // `UserAvatarControllerOrderTest`): a list page reads one avatar per row, so an audited read
+        // would write N rows for a fact the avatar write rows already carry.
+        yield 'owner-scoped avatar read' => ['backoffice_user_avatar_get', 'GET'];
     }
 
     #[DataProvider('provideDoesNotAuditWritesViaTheGenericPathCases')]

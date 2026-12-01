@@ -63,6 +63,38 @@ final class MeResourceMapperTest extends TestCase
         $this->assertSame(['bank.read', 'bankAccount.read'], $resource->permissions);
     }
 
+    /**
+     * The flag is read off the identity the firewall just reloaded, so it is the row's current state and not a
+     * value carried in the session. An identity that never set an avatar reports none.
+     */
+    public function testItReportsNoAvatarForAnIdentityThatHoldsNone(): void
+    {
+        $user = new SecurityUser(UserMother::create());
+
+        $this->assertFalse($this->mapper()->toResource($user)->hasAvatar);
+    }
+
+    public function testItReportsAnAvatarHeldAndNeverWhichImageItIs(): void
+    {
+        $imageId = '0190f300-0000-7000-8000-000000000001';
+        $identity = UserMother::create();
+        $identity->changeAvatar($imageId);
+
+        $resource = $this->mapper()->toResource(new SecurityUser($identity));
+
+        $this->assertTrue($resource->hasAvatar);
+        $this->assertStringNotContainsString($imageId, \json_encode($resource, JSON_THROW_ON_ERROR));
+    }
+
+    public function testItReportsNoAvatarOnceItWasRemoved(): void
+    {
+        $identity = UserMother::create();
+        $identity->changeAvatar('0190f300-0000-7000-8000-000000000001');
+        $identity->changeAvatar(null);
+
+        $this->assertFalse($this->mapper()->toResource(new SecurityUser($identity))->hasAvatar);
+    }
+
     private function mapper(): MeResourceMapper
     {
         return new MeResourceMapper(new PermissionResolver(new PermissionCatalog(), new StaticAuthorizationPolicy()));
