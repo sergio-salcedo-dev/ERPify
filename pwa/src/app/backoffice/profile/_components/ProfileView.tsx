@@ -11,19 +11,19 @@ import { RecoverySecretPanel } from "./RecoverySecretPanel";
 
 /**
  * The signed-in user's own account view. It renders exactly what `/me` carries —
- * email, id, roles, permissions — and nothing else: the `status` the session object
- * exposes is synthesised client-side from the 200, so showing it would assert
- * something the response never said.
+ * email, id, roles, permissions, and whether an avatar is held — and nothing else: the
+ * `status` the session object exposes is synthesised client-side from the 200, so showing
+ * it would assert something the response never said.
  *
  * No permission gate: every identity reads and changes its own account, and the API
  * scopes both endpoints to the session's own identity.
  */
 export function ProfileView() {
-  const { session } = useSession();
+  const { session, override } = useSession();
 
   if (!session) return null;
 
-  const { email, id, roles, permissions } = session.user;
+  const { email, id, roles, permissions, hasAvatar } = session.user;
 
   return (
     <div className="account-profile flex flex-col gap-6" data-testid="account-profile">
@@ -59,6 +59,8 @@ export function ProfileView() {
           key={id}
           userId={id}
           email={email}
+          hasAvatar={hasAvatar}
+          onHoldsChange={(holds) => override({ user: { hasAvatar: holds } })}
           testIdPrefix="account-profile__avatar-field"
         />
       </section>

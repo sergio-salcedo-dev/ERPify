@@ -19,8 +19,9 @@ const SESSION: Session = {
 };
 
 let session: Session | null = SESSION;
+const override = vi.hoisted(() => vi.fn());
 vi.mock("@/context/shared/access/application/useSession", () => ({
-  useSession: () => ({ session, status: "authenticated" }),
+  useSession: () => ({ session, status: "authenticated", override }),
 }));
 
 // The change-password form and the avatar control resolve their ports from the DI container; mock
@@ -117,6 +118,67 @@ describe("Backoffice profile page", () => {
         "src",
         AVATAR_PATH,
       );
+    });
+
+    describe("when the session says whether an avatar is held", () => {
+      const withAvatar = (hasAvatar: boolean): Session => ({
+        ...SESSION,
+        user: { ...SESSION.user, hasAvatar },
+      });
+
+      it("requests no image and offers upload only when none is held", () => {
+        session = withAvatar(false);
+
+        render(<ProfilePage />);
+
+        expect(
+          screen.queryByTestId("account-profile__avatar-field__preview__image"),
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId("account-profile__avatar-field__pick")).toHaveTextContent(
+          "Upload avatar",
+        );
+        expect(
+          screen.queryByTestId("account-profile__avatar-field__remove"),
+        ).not.toBeInTheDocument();
+      });
+
+      it("keeps replace and remove when the read of a held avatar fails, instead of reading it as none", () => {
+        session = withAvatar(true);
+        render(<ProfilePage />);
+
+        fireEvent.error(screen.getByTestId("account-profile__avatar-field__preview__image"));
+
+        expect(
+          screen.getByTestId("account-profile__avatar-field__preview__placeholder"),
+        ).toHaveTextContent("AD");
+        expect(screen.getByTestId("account-profile__avatar-field__pick")).toHaveTextContent(
+          "Replace avatar",
+        );
+        expect(screen.getByTestId("account-profile__avatar-field__remove")).toBeInTheDocument();
+      });
+
+      it("reports a write to the session, so a return to the profile does not seed the old answer", async () => {
+        session = withAvatar(false);
+        override.mockClear();
+        upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
+        remove.mockResolvedValue(undefined);
+        render(<ProfilePage />);
+
+        fireEvent.change(screen.getByTestId("account-profile__avatar-field__input"), {
+          target: {
+            files: [new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" })],
+          },
+        });
+        await waitFor(() =>
+          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: true } }),
+        );
+        fireEvent.click(screen.getByTestId("account-profile__avatar-field__remove"));
+
+        await waitFor(() =>
+          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: false } }),
+        );
+        expect(override).toHaveBeenCalledTimes(2);
+      });
     });
 
     it("falls back to the initials of the email when the read finds none, and writes to the own route", async () => {

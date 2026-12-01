@@ -16,6 +16,8 @@ interface AvatarControlProps {
   email: string;
   /** Whether the user holds an avatar; `undefined` when the screen cannot know and the read decides. */
   hasAvatar?: boolean;
+  /** Called with what a write left held, never for a read, so a screen can keep what it mirrors current. */
+  onHoldsChange?: (holds: boolean) => void;
   testIdPrefix: string;
 }
 
@@ -32,6 +34,7 @@ export function AvatarControl({
   userId,
   email,
   hasAvatar,
+  onHoldsChange,
   testIdPrefix,
 }: Readonly<AvatarControlProps>) {
   const [holds, setHolds] = useState<boolean | null>(hasAvatar ?? null);
@@ -52,6 +55,7 @@ export function AvatarControl({
       onPreviewStateChange={settleFromPreview}
       onImageChange={(next) => {
         setHolds(next !== null);
+        onHoldsChange?.(next !== null);
         if (next !== null) setRevision((current) => current + 1);
       }}
       onUpload={(file) =>

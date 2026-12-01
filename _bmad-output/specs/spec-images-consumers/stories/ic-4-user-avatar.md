@@ -116,7 +116,7 @@ context:
 | `consumer-matrix.md` cells still **open** (Acceptance) | patch | decided cells filled in |
 | Read-only list rows keep a failed URL and a replaced avatar keeps its URL (Edge) | patch | `UserAvatar` uses `revisionOf(updatedAt)` as the URL revision |
 | `UserAvatar` rows are covered by the row lock only through the actor clause (Edge) | patch | stated at `FulfilIdentityErasure::anonymiseResourceRows`; holds while writes are self-only |
-| Profile reads a failed avatar GET as "none held" (Edge, Blind) | residual | `/me` carries no `hasAvatar`; closing it is a payload change no spec asked for. Checklist §7 item thirteen (e) |
+| Profile reads a failed avatar GET as "none held" (Edge, Blind) | patch (owner decision, third round) | The owner asked for `hasAvatar` on `/me`: `MeResource`, `SecurityUser::hasAvatar()`, `Identity.hasAvatar`, seeded into `AvatarControl` and kept current through the session's `override`. What stays is a flag stale across devices, Checklist §7 item thirteen (e) |
 | A list page spends the read budget a row at a time (Edge) | residual | sized in item thirteen (c); a larger bucket is a number to decide against a measured page size |
 | Refused cross-user write leaves no audit row (Blind) | residual | recorded in `D1:avatar` and item thirteen (f) |
 | `changeAvatar()` bumps `updatedAt`, visible to `users.read` (Blind) | residual | required by the spec; item thirteen (g) |
@@ -132,7 +132,7 @@ context:
 | Playwright avatar spec and the PHP through-Caddy probe mutate one identity on one stack (Verification Gap) | medium, patch | `ci.test` is `php.test pwa.test`; the spec asserts "no avatar" and exact `?v=1/2`; the spec gets its own seeded administrator |
 | Triage log cites `ReconcileErasedSubjectReferencesTest` for a method that lives in `…AvatarTest` (Blind, Acceptance) | low, patch | corrected above |
 | "Bad owner" frozen row unreachable on PUT/DELETE: 403 `avatar-owner-only` for any id not the caller's (Edge, Acceptance) | low, not a defect | the frozen Always order (self check first) and Decision 1 allow exactly one reading, so no loopback; the frozen row still reads 400/404 and only the owner can amend it |
-| Profile reads a transient avatar failure as "none held"; `AvatarControl` is keyed on the user id so a changed `hasAvatar` is not picked up (Edge, Blind) | low, residual | same root as thirteen (e); self-heals on reload; closing it adds `hasAvatar` to `/me`, a wire field, put to the owner |
+| Profile reads a transient avatar failure as "none held"; `AvatarControl` is keyed on the user id so a changed `hasAvatar` is not picked up (Edge, Blind) | low, patch | closed with the row above: the control is seeded from the session and reports its own writes back to it, so a return to the profile does not seed the answer given before the write |
 | Order gate reads `strpos` on method text, not tokens (Blind, Acceptance) | low, rejected | each order has a runtime test behind it (Behat 403 for foreign, malformed and absent ids; throttle-before-body 429 with a wrong length; read budget before lookup) |
 | `AuditPolicy` excludes the avatar read by route-name suffix; no sampled alternative (Blind) | false | decision 4 of the frozen block, pinned by `AuditPolicyTest`; the docblock states the reason |
 | No `ETag`/thumbnail, full image per tile, list fan-out cost (Blind) | false | `no-store` and "no variants" are frozen; the cost is sized in item thirteen (c) |

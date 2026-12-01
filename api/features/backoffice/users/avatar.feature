@@ -67,6 +67,23 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And the JSON node "data[0].hasAvatar" should be true
     And the response should not contain "0190f300-0000-7000-8000-000000000001"
 
+  Scenario: Who-am-I says whether the signed-in user holds an avatar, as of the request, and never which image it is
+    Given I am logged in as an editor
+    When I send a "GET" request to "/me"
+    Then the response status code should be 200
+    And the JSON node "data.hasAvatar" should be false
+    And I add "Content-Type" header equal to "image/png"
+    And I send a "PUT" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f/avatar" with the bytes of the image fixture "valid.png"
+    And the response status code should be 200
+    And I send a "GET" request to "/me"
+    And the response status code should be 200
+    And the JSON node "data.hasAvatar" should be true
+    And the response should not contain "avatarImageId"
+    And I send a "DELETE" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f/avatar"
+    And the response status code should be 204
+    And I send a "GET" request to "/me"
+    And the JSON node "data.hasAvatar" should be false
+
   Scenario: Replacing an avatar queues exactly one release of the old image, which stops being retrievable once the queue drains
     Given there is a stored image with its canonical bytes
     And the user "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f" holds that image as its avatar

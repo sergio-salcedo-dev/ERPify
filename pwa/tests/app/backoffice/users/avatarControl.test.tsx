@@ -26,12 +26,13 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 
 const PNG = () => new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" });
 
-function renderControl(hasAvatar?: boolean) {
+function renderControl(hasAvatar?: boolean, onHoldsChange?: (holds: boolean) => void) {
   return render(
     <AvatarControl
       userId={USER_ID}
       email="ada.lovelace@erpify.test"
       hasAvatar={hasAvatar}
+      onHoldsChange={onHoldsChange}
       testIdPrefix={PREFIX}
     />,
   );
@@ -159,6 +160,20 @@ describe("AvatarControl", () => {
       expect(screen.queryByTestId(`${PREFIX}__preview__image`)).not.toBeInTheDocument();
       expect(screen.getByTestId(`${PREFIX}__preview__placeholder`)).toHaveTextContent("AD");
       expect(screen.getByTestId(`${PREFIX}__pick`)).toHaveTextContent("Upload avatar");
+    });
+
+    it("tells its owner what a write left held, and nothing for a read", async () => {
+      const onHoldsChange = vi.fn();
+      renderControl(true, onHoldsChange);
+      fireEvent.error(screen.getByTestId(`${PREFIX}__preview__image`));
+      expect(onHoldsChange).not.toHaveBeenCalled();
+
+      pick(PNG());
+      await waitFor(() => expect(onHoldsChange).toHaveBeenLastCalledWith(true));
+      fireEvent.click(screen.getByTestId(`${PREFIX}__remove`));
+
+      await waitFor(() => expect(onHoldsChange).toHaveBeenLastCalledWith(false));
+      expect(onHoldsChange).toHaveBeenCalledTimes(2);
     });
 
     it("can upload again after a removal", async () => {

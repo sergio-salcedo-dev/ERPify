@@ -98,7 +98,11 @@ export interface AuthContextValue {
    * that resolves.
    */
   logout: (budgetMs?: number) => Promise<void>;
-  /** Dev-only partial override (role/status/permissions), used by the switcher. */
+  /**
+   * Partial override of the in-memory session: the dev switcher's role/status/permissions, and the one fact
+   * a surface has itself just changed and `/me` also carries (`hasAvatar`), so a return to that surface does
+   * not seed the answer the server gave before the write.
+   */
   override: (patch: Omit<Partial<Session>, "user"> & { user?: Partial<Identity> }) => void;
 }
 

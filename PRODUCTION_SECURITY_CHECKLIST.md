@@ -2415,11 +2415,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       of 100 users with avatars spends it a sixth at a time. (d) The `UserAvatar` audit row of a write commits with the
       mutation and a failure to write it fails the write, so no avatar change exists without its row — the converse,
       a row for a change that was later rolled back, cannot exist either, being in the same transaction.
-      (e) The profile screen cannot tell an absent avatar from a failed read: `/me` carries no `hasAvatar` and an
-      `<img>` does not expose a status, so a user who holds an avatar and whose first read fails (a 429, a 5xx,
-      offline) sees the monogram and an Upload control until the next load, and has no Remove until then; a user who
-      holds none costs one 404 per profile visit. Closing it is `hasAvatar` on the `/me` payload, which no spec of
-      this story asked for. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
+      (e) `/me` carries `hasAvatar` (the flag only, never the image id), read off the identity the firewall reloads
+      on every request, so the profile no longer reads a failed first read (a 429, a 5xx, offline) as "none held"
+      and a user who holds none costs no 404 per visit. The flag is the session's copy of a fact another device
+      can change: a write made in another tab or on another machine leaves this tab's flag stale until a reload,
+      which shows the monogram with Upload only (a replace still works, the write route does not read the flag) or
+      a Remove that answers 204 over nothing. The tab's own writes keep it current through `override`. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
       leaves no audit row: the refusal is a `Forbidden` domain exception, and the access-denied audit listener records
       only Symfony's `AccessDeniedException`, so the one boundary this story draws is visible in no trail (a refused
       avatar READ is, through `#[IsGranted]`). (g) A write bumps the user's `updatedAt`, which every `users.read`

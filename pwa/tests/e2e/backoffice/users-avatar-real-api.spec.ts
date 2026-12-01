@@ -62,6 +62,12 @@ test.describe("BackOffice - User avatar (real API)", () => {
 
   const avatarPath = () => `/api/v1/backoffice/users/${self.id}/avatar`;
 
+  async function meHoldsAvatar(): Promise<boolean | undefined> {
+    const response = await api.get("/api/v1/me");
+    expect(response.ok()).toBe(true);
+    return ((await response.json()) as { data: { hasAvatar?: boolean } }).data.hasAvatar;
+  }
+
   test.beforeAll(async () => {
     // An empty inline state: the runner would otherwise load `AVATAR_USER_STATE` (set for the pages below)
     // into this context before the file exists.
@@ -106,6 +112,12 @@ test.describe("BackOffice - User avatar (real API)", () => {
   test("a user holding no avatar sees the initials monogram and an upload on their profile", async ({
     page,
   }) => {
+    // `/me` already says none is held, so the profile has nothing to read: no request to the owner route.
+    const avatarReads: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes(avatarPath())) avatarReads.push(request.url());
+    });
+
     await page.goto("/backoffice/profile");
 
     const field = page.getByTestId("account-profile__avatar-field");
@@ -118,6 +130,8 @@ test.describe("BackOffice - User avatar (real API)", () => {
       "Upload",
     );
     await expect(page.getByTestId("account-profile__avatar-field__remove")).toHaveCount(0);
+    expect(avatarReads).toEqual([]);
+    expect(await meHoldsAvatar()).toBe(false);
     expect((await api.get(avatarPath())).status()).toBe(404);
   });
 
@@ -140,6 +154,7 @@ test.describe("BackOffice - User avatar (real API)", () => {
     expect(first.status()).toBe(200);
     expect(first.headers()["cache-control"]).toContain("no-store");
     const firstBytes = await first.body();
+    expect(await meHoldsAvatar()).toBe(true);
 
     // Replace: a new URL, and different bytes behind the same path.
     await input.setInputFiles(upload("b.png", PNG_B));
@@ -174,6 +189,7 @@ test.describe("BackOffice - User avatar (real API)", () => {
     await expect(
       page.getByTestId("account-profile__avatar-field__preview__placeholder"),
     ).toBeVisible();
+    expect(await meHoldsAvatar()).toBe(false);
     expect((await api.get(avatarPath())).status()).toBe(404);
 
     await page.goto("/backoffice/users");
