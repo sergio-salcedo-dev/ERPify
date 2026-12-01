@@ -2,7 +2,7 @@
 title: 'mfa-5: Privileged-lockout alert to administrators'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 route: 'dispatch'
 context:
   - '{project-root}/_bmad-output/specs/spec-optional-two-step-verification/SPEC.md'
