@@ -96,6 +96,7 @@ final class FulfilIdentityErasureResweepSchedulingTest extends TestCase
                 new InMemoryTotpFactorRepository(),
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
+                IdentityImageAttachments::detached(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

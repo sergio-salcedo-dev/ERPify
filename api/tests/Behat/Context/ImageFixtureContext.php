@@ -122,6 +122,23 @@ final class ImageFixtureContext extends AbstractContext
         }
     }
 
+    /**
+     * The user twin of the bank step: makes an identity the holder of the image this scenario seeded, so a scenario
+     * that replaces, removes or erases it can follow THAT identifier afterwards.
+     */
+    #[Given('the user :userId holds that image as its avatar')]
+    public function theUserHoldsThatImageAsItsAvatar(string $userId): void
+    {
+        $updated = $this->entityManager->getConnection()->executeStatement(
+            'UPDATE identity_user SET avatar_image_id = :image WHERE id = :user',
+            ['image' => $this->identifier()->toString(), 'user' => $userId],
+        );
+
+        if (1 !== $updated) {
+            throw new RuntimeException(\sprintf('No user %s was seeded, so it cannot hold that image.', $userId));
+        }
+    }
+
     #[When('I send a :method request for that image')]
     public function iSendARequestForThatImage(string $method): void
     {

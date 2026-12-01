@@ -238,6 +238,12 @@ const METHOD_BY_KEY: Readonly<Record<string, string>> = {
   "BACKOFFICE.LOGIN": "POST",
   "BACKOFFICE.RECOVERY_REDEEM": "POST",
   "BACKOFFICE.RESET_PASSWORD": "POST",
+  // Read by an `<img src>`, not by `HttpClient`, so only the completeness directions hold it.
+  "BACKOFFICE.USERS.AVATAR_READ": "GET",
+  // Written through the `ImageUploader` port, whose `upload(url)` / `remove(url)` take the URL as a
+  // value, so the call-site walk cannot see either verb; the Playwright and Behat proofs hold them.
+  "BACKOFFICE.USERS.AVATAR_REMOVE": "DELETE",
+  "BACKOFFICE.USERS.AVATAR_SET": "PUT",
   "BACKOFFICE.USERS.CHANGE_ROLES": "PATCH",
   "BACKOFFICE.USERS.CHANGE_STATUS": "PATCH",
   "BACKOFFICE.USERS.DETAILS": "GET",

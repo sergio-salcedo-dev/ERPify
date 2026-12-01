@@ -130,7 +130,11 @@ final readonly class ResweepErasedSubjects
         $subject = AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $subjectId);
 
         $anonymisation = $this->auditTrail->beginForSubject($subject);
-        $resourceRows = $this->auditTrail->completeForSubject($subject, $anonymisation);
+        $resourceRows = $this->auditTrail->completeForSubject($subject, $anonymisation)
+            + $this->auditTrail->completeForSubject(
+                AuditResource::of(FulfilIdentityErasure::AVATAR_RESOURCE_TYPE, $subjectId),
+                $anonymisation,
+            );
         $sessionsDeleted = $this->purgeUserSessions->purge($subjectId);
         $eventRows = $this->eventStoreSubjectAnonymiser->anonymise(SubjectPseudonymisation::of(
             subjectId: $subjectId,

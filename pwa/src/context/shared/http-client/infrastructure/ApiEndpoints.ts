@@ -42,6 +42,10 @@ function userPath(id: string): string {
   return `${BACKOFFICE_PREFIX}/users/${encodeURIComponent(id)}`;
 }
 
+function userAvatarPath(id: string): string {
+  return `${userPath(id)}/avatar`;
+}
+
 export const API_ENDPOINTS = {
   BACKOFFICE: {
     HEALTH: `${BACKOFFICE_PREFIX}/health`,
@@ -117,6 +121,12 @@ export const API_ENDPOINTS = {
       // GDPR erasure — a POST carrying the caller's `currentPassword` (204, no body). A verb and path of its
       // own, like the document erasure, because the shared HTTP client sends no body with a `DELETE`.
       ERASE: (id: string): string => `${userPath(id)}/erase`,
+      // The avatar: one path, three keys, one verb each. The owner's own session writes it through the
+      // `ImageUploader` port (`upload` / `remove`); `AVATAR_READ` is the owner-scoped read an `<img>` loads,
+      // answering 404 when none is held. No image id exists on the client: this path is the only address.
+      AVATAR_SET: userAvatarPath,
+      AVATAR_REMOVE: userAvatarPath,
+      AVATAR_READ: userAvatarPath,
     },
     AUDIT: {
       TIMELINE: `${BACKOFFICE_PREFIX}/audit/timeline`,

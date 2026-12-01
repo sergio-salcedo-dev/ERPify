@@ -319,6 +319,7 @@ the scope of every reaped upload is tombstoned as an aborted upload => used
 the stored events are cleared => used
 the token-action budget is exhausted for selector :selector => used
 the upload reaper runs => used
+the user :userId holds that image as its avatar => used
 the validation error code on :field should be :code => idle
 the validation error on :field should be :message => idle
 the validation error on :field should contain :message => idle

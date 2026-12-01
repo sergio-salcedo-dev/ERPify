@@ -39,6 +39,7 @@ enum AuditMetadataKey: string
             self::MembershipsDeleted,
             self::InvitationsDeleted,
             self::DocumentReferencesAnonymised,
+            self::AvatarReleaseQueued,
             self::OrphanRoleValueCount,
             self::MalformedRoles,
             self::UnreadableCredentials,
@@ -76,6 +77,7 @@ enum AuditMetadataKey: string
     case MembershipsDeleted = 'memberships_deleted';
     case InvitationsDeleted = 'invitations_deleted';
     case DocumentReferencesAnonymised = 'document_references_anonymised';
+    case AvatarReleaseQueued = 'avatar_release_queued';
     case Resweep = 'resweep';
     case EncryptionScopeId = 'encryption_scope_id';
     case PreviousRoles = 'previous_roles';

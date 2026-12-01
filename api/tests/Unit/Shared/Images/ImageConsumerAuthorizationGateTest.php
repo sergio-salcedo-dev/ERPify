@@ -57,6 +57,8 @@ final class ImageConsumerAuthorizationGateTest extends TestCase
         'Backoffice/Bank/Domain/Entity/Bank.php::column:logo_image_id' => 'D1:logo',
         'Backoffice/Bank/Application/Resource/BankListResource.php::logoImageId' => 'D1:logo',
         'Backoffice/Bank/Application/Resource/BankDetailResource.php::logoImageId' => 'D1:logo',
+        'Iam/Identity/Domain/Entity/User.php::avatarImageId' => 'D1:avatar',
+        'Iam/Identity/Domain/Entity/User.php::column:avatar_image_id' => 'D1:avatar',
     ];
 
     /**

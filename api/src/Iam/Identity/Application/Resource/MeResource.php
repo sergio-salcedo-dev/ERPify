@@ -15,6 +15,9 @@ use SensitiveParameter;
  * roles expanded through the authorization policy at the edge, not a stored attribute of the identity — and
  * they are a convenience for rendering only: every route enforces its own `#[IsGranted]` server-side, so a
  * client that ignores or forges this field gains nothing.
+ *
+ * `hasAvatar` says whether the identity holds an avatar as of this request and nothing more: the image id is never
+ * on the wire (`docs/adr/image-read-route-contract.md` D1:avatar), and the bytes are read through the owner route.
  */
 final readonly class MeResource
 {
@@ -28,6 +31,7 @@ final readonly class MeResource
         public string $email,
         public array $roles,
         public array $permissions,
+        public bool $hasAvatar,
     ) {
     }
 }

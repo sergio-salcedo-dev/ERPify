@@ -407,7 +407,16 @@ The re-login that follows a successful change is [`ReauthenticateDeviceBestEffor
 | Storage or processing failure of ours | **5xx**, unchanged: `ImageProcessingFailed` keeps no marker, `ImageStorageException` keeps its own | `ImageProcessingFailed` |
 | A derivative whose origin's guard refuses it (absent, not readable yet, or erased — ADR `images-vs-documents-conservation-contract.md` D8); raised by `MaterialiseDerivative`, which no route calls yet | **409 `image-origin-not-live`** (`Conflict`); no row, and the stored bytes are deleted before it propagates | `DerivativeOriginNotLive` |
 
-No exception above carries a context, so no problem body quotes the bytes, a declared media type or an image id. A decodable polyglot is not an error: it is re-encoded and stored, and what is guaranteed is that the stored bytes carry no trailing payload.
+The avatar adds two answers and no marker (`Forbidden` and `NotFound` are reused), both raised by `Iam/Identity` rather than by this module:
+
+| Situation | Answer | Source |
+|---|---|---|
+| A write whose `{id}` is not the caller's own identity, an administrator included; checked before the id is validated and before the body is read, so for an avatar write a malformed or absent id that is not the caller's answers this and never `400 invalid-uuid` / `404` | **403 `avatar-owner-only`** (`Forbidden`) | `AvatarOwnerOnly` |
+| `GET …/users/{id}/avatar` by a session that is neither that user nor a holder of `users.read` | **403 `forbidden`**, before the user is looked up | `UserAvatarVoter` |
+| `GET …/users/{id}/avatar` for a user who holds no avatar | **404 `user-avatar-not-found`** (`NotFound`); the context carries the user id the caller already named | `UserAvatarNotHeld` |
+| Per-identity-and-route write budget spent on an avatar `PUT`/`DELETE`, or read budget spent on `GET …/users/{id}/avatar` | **429 `rate-limited`** with `Retry-After` (`image_write_per_identity_route`, `image_read_per_identity_route`) | `ImageRequestThrottle` |
+
+No image exception above carries a context, so no problem body quotes the bytes, a declared media type or an image id; the avatar's `UserAvatarNotHeld` carries the user id the caller named in the path, and no image id. A decodable polyglot is not an error: it is re-encoded and stored, and what is guaranteed is that the stored bytes carry no trailing payload.
 
 ### Documents ingest (`POST /api/v1/documents/uploads`, `PUT /api/v1/documents/uploads/{id}/content`)
 

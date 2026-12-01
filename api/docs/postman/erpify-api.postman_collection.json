@@ -339,6 +339,52 @@
             "response": []
           },
           {
+            "name": "Set or replace my avatar",
+            "request": {
+              "method": "PUT",
+              "header": [{ "key": "Content-Type", "value": "image/png", "description": "Optional hint. Only image/jpeg, image/png, image/webp or image/gif exactly is used; a label that contradicts the bytes is a 415." }, { "key": "Accept", "value": "application/json" }],
+              "body": { "mode": "file", "file": { "src": "" } },
+              "url": {
+                "raw": "{{base_url}}/api/v1/backoffice/users/:id/avatar",
+                "host": ["{{base_url}}"],
+                "path": ["api", "v1", "backoffice", "users", ":id", "avatar"],
+                "variable": [{ "key": "id", "value": "", "description": "User UUID" }]
+              },
+              "description": "Sets or replaces YOUR OWN avatar from the raw bytes of the body (no multipart, no query); pick the image file under Body > binary. Only the user themself may write it, an administrator included: another id is 403 avatar-owner-only, answered before the body is read. Content-Length must equal the bytes sent (Postman sets it for a file body): 411 image-length-required otherwise. 200 {\"imageId\": \"<uuid>\"}; the previous avatar, if any, is released. 413 image-too-large, 415 image-unsupported-type, 422 image-invalid, 429 rate-limited with Retry-After. Read it back through Get avatar, never through Get image bytes."
+            },
+            "response": []
+          },
+          {
+            "name": "Remove my avatar",
+            "request": {
+              "method": "DELETE",
+              "header": [{ "key": "Accept", "value": "application/json" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/backoffice/users/:id/avatar",
+                "host": ["{{base_url}}"],
+                "path": ["api", "v1", "backoffice", "users", ":id", "avatar"],
+                "variable": [{ "key": "id", "value": "", "description": "User UUID" }]
+              },
+              "description": "Removes YOUR OWN avatar and queues its release. Idempotent: 204 whether or not one is held. Another id is 403 avatar-owner-only. 429 rate-limited."
+            },
+            "response": []
+          },
+          {
+            "name": "Get avatar",
+            "request": {
+              "method": "GET",
+              "header": [{ "key": "Accept", "value": "image/*, application/problem+json" }],
+              "url": {
+                "raw": "{{base_url}}/api/v1/backoffice/users/:id/avatar",
+                "host": ["{{base_url}}"],
+                "path": ["api", "v1", "backoffice", "users", ":id", "avatar"],
+                "variable": [{ "key": "id", "value": "", "description": "User UUID" }]
+              },
+              "description": "The bytes of the avatar the user holds now. Allowed to the user themself or a caller holding users.read (else 403 forbidden); 404 user-avatar-not-found when none is held, 404 user-not-found, 400 invalid-uuid. Served Cache-Control: no-store with Content-Security-Policy: default-src 'none'; sandbox. The user list and detail report hasAvatar and never the image id, so this is the only way to read one. 429 rate-limited."
+            },
+            "response": []
+          },
+          {
             "name": "Reset a user's second factor (administrator)",
             "request": {
               "method": "POST",

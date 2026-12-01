@@ -34,6 +34,7 @@ final readonly class MeResourceMapper
             email: $user->getUserIdentifier(),
             roles: $roles,
             permissions: $this->permissionResolver->forRoles($roles),
+            hasAvatar: $user->hasAvatar(),
         );
     }
 

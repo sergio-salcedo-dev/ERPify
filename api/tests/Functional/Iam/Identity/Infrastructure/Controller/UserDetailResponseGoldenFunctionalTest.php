@@ -68,7 +68,10 @@ final class UserDetailResponseGoldenFunctionalTest extends WebTestCase
         $data = $this->detail(self::TARGET_ID);
 
         $this->assertSame(
-            ['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'secondFactorEnabled', 'secondFactorLocked'],
+            [
+                'id', 'email', 'status', 'roles', 'createdAt', 'updatedAt',
+                'hasAvatar', 'secondFactorEnabled', 'secondFactorLocked',
+            ],
             \array_keys($data),
         );
         $this->assertSame(self::TARGET_ID, $this->node($data, 'id'));

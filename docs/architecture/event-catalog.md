@@ -121,6 +121,10 @@ attributing that eviction to the recovery channel.
 | `erpify.iam.identity.roles-changed` | 1 | `ChangeUserRoles` (recorded by `User::changeRoles()`) | `roles` (the resulting set) |
 | `erpify.iam.identity.invitation-revoked` | 1 | `RevokeInvitation` (`Iam/Invitation`, recorded by `User::revokeInvitation()`) | *empty* `{}` |
 
+A change of a user's avatar records **no event**: `User::changeAvatar()` is a decision, no identity event carries an
+avatar, and the change is traced by the explicit `UserAvatar` audit row of the write and, for the replaced image, by
+`ImageDeletionRequested`. The identity erasure queues the same request for the avatar the identity holds.
+
 **None of the three recovery-secret events carries the selector, and that is an invariant rather than an
 omission.** The selector is the row's primary key and therefore a denial capability — whoever learns one can
 spend that selector's redemption budget and hold the channel shut in silence — so every event on that

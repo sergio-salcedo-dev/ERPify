@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { imageReadUrl } from "@/context/shared/images/infrastructure/imageReadUrl";
+import {
+  imageReadUrl,
+  ownerImageReadUrl,
+} from "@/context/shared/images/infrastructure/imageReadUrl";
 
 describe("imageReadUrl", () => {
   afterEach(() => {
@@ -34,5 +37,32 @@ describe("imageReadUrl", () => {
 
   it.each([null, undefined, "", "   "])("is null when the owner holds %j", (id) => {
     expect(imageReadUrl(id)).toBeNull();
+  });
+});
+
+describe("ownerImageReadUrl", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("puts the consumer's own path behind the API base", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "https://api.example.test/");
+
+    expect(ownerImageReadUrl("/api/v1/owner/1/avatar")).toBe(
+      "https://api.example.test/api/v1/owner/1/avatar",
+    );
+  });
+
+  it("adds a revision as a query value only once the bytes have changed", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
+
+    expect(ownerImageReadUrl("/api/v1/owner/1/avatar", 0)).toBe("/api/v1/owner/1/avatar");
+    expect(ownerImageReadUrl("/api/v1/owner/1/avatar", 3)).toBe("/api/v1/owner/1/avatar?v=3");
+  });
+
+  it("refuses a base that makes the URL an active scheme", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "javascript:alert(1)//");
+
+    expect(ownerImageReadUrl("/api/v1/owner/1/avatar")).toBeNull();
   });
 });

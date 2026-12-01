@@ -12,6 +12,21 @@ function apiBase(): string {
  */
 export function imageReadUrl(imageId: string | null | undefined): string | null {
   if (typeof imageId !== "string" || imageId.trim() === "") return null;
-  const url = safeHref(`${apiBase()}${API_ENDPOINTS.IMAGES.GET(imageId)}`, "");
+  return safeUrl(`${apiBase()}${API_ENDPOINTS.IMAGES.GET(imageId)}`);
+}
+
+/**
+ * The URL of an image its owner serves at its own path, for a consumer whose bytes are not
+ * readable by id. The `revision` is a cache key and never an id: a path serving `no-store` bytes
+ * stays the same when they change, so a consumer bumps the revision after a write to give the
+ * `<img>` a URL it has not loaded. `null` under the same rule as {@link imageReadUrl}.
+ */
+export function ownerImageReadUrl(path: string, revision = 0): string | null {
+  const suffix = revision > 0 ? `?v=${revision}` : "";
+  return safeUrl(`${apiBase()}${path}${suffix}`);
+}
+
+function safeUrl(candidate: string): string | null {
+  const url = safeHref(candidate, "");
   return url === "" ? null : url;
 }

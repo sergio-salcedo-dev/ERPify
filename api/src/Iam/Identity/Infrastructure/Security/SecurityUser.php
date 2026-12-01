@@ -143,6 +143,16 @@ final readonly class SecurityUser implements UserInterface, PasswordAuthenticate
         return $this->user->getId();
     }
 
+    /**
+     * Whether the identity held an avatar when the provider reloaded it for this request. Not part of
+     * {@see isEqualTo()}: the firewall's question is whether the session may continue, and holding a face
+     * decides nothing about that.
+     */
+    public function hasAvatar(): bool
+    {
+        return null !== $this->user->getAvatarImageId();
+    }
+
     private function sameRolesAs(self $user): bool
     {
         $mine = $this->getRoles();

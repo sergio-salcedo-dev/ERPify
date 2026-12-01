@@ -23,7 +23,7 @@ Feature: Search the identity register
   Scenario: The register returns the read projection with the cursor-only envelope
     When I send a "GET" request to "/backoffice/users?limit=100"
     Then the response status code should be 200
-    And the JSON nodes matching "data[*]" should have 6 children
+    And the JSON nodes matching "data[*]" should have 7 children
     And the JSON nodes matching "data[*].id" should exist
     And the JSON nodes matching "data[*].email" should exist
     And the JSON nodes matching "data[*].status" should exist

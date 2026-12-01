@@ -79,9 +79,10 @@ A back-office user uploads a bank logo and sees it in the list, replaces it and 
 
 ## Open Questions
 
-- Who may set an avatar: the user on their own profile, an administrator on behalf of another user, or both?
-- Who may read an avatar through the owner route: the user, an administrator, any back-office session? Can a session exist outside the back-office (frontoffice, portal)?
-- Cache window for avatars: `private, max-age=3600` or `no-store` (ADR D3: a zero deletion SLA means `no-store`), given the list fan-out.
-- Is the avatar read audited, sampled, or is the write row the only trace? An audited read writes one row per avatar on a user list.
+- Resolved 2026-12-01 (owner), recorded in `docs/adr/image-read-route-contract.md` `D1:avatar`:
+  - Who may set an avatar: only the user themself, an administrator included; no permission is minted, and a caller whose id differs answers `403 avatar-owner-only` before the id is validated.
+  - Who may read it through the owner route: the user themself or a holder of `users.read`; no other session. Whether a session can exist outside the back-office stays outside this epic.
+  - Cache window: `no-store` (ADR D3: a zero deletion SLA admits no finite window).
+  - Whether the read is audited: no. An audited read writes one row per avatar on a user list; the write rows (`UserAvatar`) are the only trace.
 - Logo event contract (`ic-3`): `Bank::rename()` returns early on a no-op and records nothing, so a logo-only change emits no event unless one is added; reusing `BankUpdatedDomainEvent` mails and broadcasts on every logo change; `BankSnapshot::stringField` coerces null to an empty string. No event, or a separate event that preserves null?
 - Per-identity write and read budgets and the global write bound (`ic-1`): the numbers.

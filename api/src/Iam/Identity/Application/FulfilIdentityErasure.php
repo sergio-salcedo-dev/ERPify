@@ -137,6 +137,14 @@ final readonly class FulfilIdentityErasure
      */
     public const string SUBJECT_RESOURCE_TYPE = 'User';
 
+    /**
+     * The audit `resource_type` of an avatar write. The id it carries is the USER's, never the image's, so the type
+     * denotes a natural person and is erased with the identity: the erasure, its re-sweep and the reconciler each
+     * handle it beside {@see self::SUBJECT_RESOURCE_TYPE}. The writers of this type live in this module, which is
+     * where `api/.audit-resource-types` places its erasure owner.
+     */
+    public const string AVATAR_RESOURCE_TYPE = 'UserAvatar';
+
     public function __construct(
         private EraseIdentitySubject $eraseIdentitySubject,
         private AuditSubjectTrailErasure $auditTrail,
@@ -199,7 +207,7 @@ final readonly class FulfilIdentityErasure
 
                 // Same pseudonym for both axes: one person must not split into two anonymous identities.
                 // It re-links nothing, because the original id is gone from both columns.
-                $anonymisedResourceRows = $this->auditTrail->completeForSubject($subject, $anonymisation);
+                $anonymisedResourceRows = $this->anonymiseResourceRows($subjectId, $subject, $anonymisation);
                 [$sessionsDeleted, $eventRows] = $this->purgeSessionsThenBusinessLog($identity, $pseudonymisation);
                 [$membershipsDeleted, $documentReferencesAnonymised] = $this->purgeMembershipThenDocuments($subjectId);
 
@@ -215,6 +223,7 @@ final readonly class FulfilIdentityErasure
                     $invitationsDeleted,
                     $documentReferencesAnonymised,
                     $identity->totpFactorsDeleted,
+                    $identity->avatarReleaseQueued,
                 );
 
                 $this->recordCombinedErasure($result, $anonymisation->pseudonym);
@@ -223,6 +232,28 @@ final readonly class FulfilIdentityErasure
                 return $result;
             },
         );
+    }
+
+    /**
+     * Both audit resource types that name the subject — the identity and its avatar writes — under the pseudonym the
+     * actor pass minted, so one person never splits into two anonymous identities across them.
+     *
+     * The avatar rows need no lock of their own: each is written inside an avatar write that holds the identity row
+     * `FOR UPDATE`, and this chain has taken that same row before it reaches here, so a writer is either committed
+     * (its row is rewritten here) or waits and finds no identity to write about. They are also covered by the actor
+     * clause of the row lock {@see AuditSubjectTrailErasure::beginForSubject()} takes, because a write is self-only:
+     * its actor IS the subject, and an avatar row authored by anyone else would not be.
+     */
+    private function anonymiseResourceRows(
+        string $subjectId,
+        AuditResource $subject,
+        ActorAnonymisationResult $anonymisation,
+    ): int {
+        return $this->auditTrail->completeForSubject($subject, $anonymisation)
+            + $this->auditTrail->completeForSubject(
+                AuditResource::of(self::AVATAR_RESOURCE_TYPE, $subjectId),
+                $anonymisation,
+            );
     }
 
     /**
@@ -397,6 +428,7 @@ final readonly class FulfilIdentityErasure
             'invitations_deleted' => $result->invitationsDeleted,
             'document_references_anonymised' => $result->documentReferencesAnonymised,
             'totp_factors_deleted' => $result->totpFactorsDeleted,
+            'avatar_release_queued' => $result->avatarReleaseQueued,
         ]);
     }
 

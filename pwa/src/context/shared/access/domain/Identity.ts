@@ -19,4 +19,9 @@ export interface Identity {
   status: UserStatus;
   roles: string[];
   permissions: HeldPermission[];
+  /**
+   * Whether the identity holds an avatar as of the last `/me`, never which image it is. Absent means the
+   * server did not say, which a surface must not read as "none held".
+   */
+  hasAvatar?: boolean;
 }

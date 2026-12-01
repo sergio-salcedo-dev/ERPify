@@ -30,7 +30,7 @@ Feature: Assign an identity's roles
     Then the response status code should be 200
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'SELF_TARGETED_ACT_REFUSED'"
     And there should have 0 records in SQL result
-    And the JSON node "data" should have 8 elements
+    And the JSON node "data" should have 9 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d"
     And the JSON node "data.email" should be equal to "trent@erpify.test"
     And the JSON node "data.roles" should have 2 elements

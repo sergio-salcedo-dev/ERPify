@@ -91,6 +91,7 @@ final class FulfilIdentityErasureCredentialArtefactTest extends TestCase
             'invitations_deleted' => 0,
             'document_references_anonymised' => 0,
             'totp_factors_deleted' => 0,
+            'avatar_release_queued' => 0,
         ], $audit->records[1]['metadata']);
     }
 
@@ -127,6 +128,7 @@ final class FulfilIdentityErasureCredentialArtefactTest extends TestCase
                 new InMemoryTotpFactorRepository(),
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
+                IdentityImageAttachments::detached(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

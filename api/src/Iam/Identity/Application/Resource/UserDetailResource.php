@@ -13,6 +13,9 @@ use SensitiveParameter;
  * deliberately NO `permissions` section: the roles ARE the authorization map, and no `User.permissions`
  * exists to serialize. `status` / `roles` carry the enum `->value`; timestamps are ATOM strings.
  *
+ * `hasAvatar` says whether the user holds an avatar and nothing more: the image id is never on the wire, because the
+ * shared image route serves any id to any session, so the avatar is read only through its owner-scoped route.
+ *
  * It is kept SEPARATE from {@see UserListResource} even though the two shapes coincide today (see that
  * class): the detail view will diverge — hosting per-row action metadata — in a later story. Do NOT fuse.
  *
@@ -35,6 +38,7 @@ final readonly class UserDetailResource
         public array $roles,
         public string $createdAt,
         public string $updatedAt,
+        public bool $hasAvatar,
         public bool $secondFactorEnabled,
         public bool $secondFactorLocked,
     ) {

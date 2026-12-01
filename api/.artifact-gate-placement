@@ -233,6 +233,7 @@ tests/Unit/Gate/StepVocabularyRegistryTest.php :: home
 tests/Unit/Gate/StrictRequestPayloadGateTest.php :: home
 tests/Unit/Gate/UploadRoutePathAgreementGateTest.php :: home
 tests/Unit/Gate/UploadSpoolConfinementGateTest.php :: home
+tests/Unit/Gate/UserAvatarControllerOrderTest.php :: home
 
 # Reads no repository artifact: it puts candidate separators through `Assert\Iban` at runtime and requires
 # the canonical form to absorb whatever the validator accepts. Whether the category covers a contract test
@@ -242,6 +243,7 @@ tests/Unit/Gate/IbanSeparatorContractGateTest.php :: undecided :: asks a validat
 # Matched by the shape heuristic (kernel-free, reaching files outside its directory), but its subject is the
 # running Caddy and the dev application behind it, not an artifact read as data.
 tests/Functional/Backoffice/Bank/BankLogoThroughCaddyTest.php :: functional :: the running stack's Caddy, a bank created through its API and the access log
+tests/Functional/Iam/Identity/UserAvatarThroughCaddyTest.php :: functional :: the running stack's Caddy, the e2e administrator's own avatar written through its API and the access log
 tests/Functional/Shared/Monitoring/UploadFilenameAccessLogContainmentGateTest.php :: functional :: the running stack's Caddy, its access log and the container-log mirror
 tests/Functional/Shared/Monitoring/UploadSpoolConcurrencyGateTest.php :: functional :: the running stack's Caddy and two concurrent uploads through it
 

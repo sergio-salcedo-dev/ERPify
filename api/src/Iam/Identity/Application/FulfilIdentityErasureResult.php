@@ -24,6 +24,10 @@ namespace Erpify\Iam\Identity\Application;
  * implies `identityErased`. It is kept in the disjunction rather than dropped because the method states a
  * property of the whole result — "this erasure removed something" — and a term that is currently implied is
  * cheaper to leave than to rediscover the day that pass gains a second trigger.
+ *
+ * @SuppressWarnings("PHPMD.ExcessiveParameterList") one count per link of the chain, as
+ *                                                   {@see self::ERASED_CATEGORIES} enumerates them: grouping them
+ *                                                   would hide that list
  */
 final readonly class FulfilIdentityErasureResult
 {
@@ -59,6 +63,7 @@ final readonly class FulfilIdentityErasureResult
         'invitationsDeleted' => 'every invitation addressed to it',
         'documentReferencesAnonymised' => 'its uploader and custody-actor references on documents',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
+        'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',
     ];
 
     public function __construct(
@@ -73,6 +78,7 @@ final readonly class FulfilIdentityErasureResult
         public int $invitationsDeleted,
         public int $documentReferencesAnonymised,
         public int $totpFactorsDeleted = 0,
+        public int $avatarReleaseQueued = 0,
     ) {
     }
 
@@ -96,6 +102,7 @@ final readonly class FulfilIdentityErasureResult
             + $this->membershipsDeleted
             + $this->invitationsDeleted
             + $this->documentReferencesAnonymised
-            + $this->totpFactorsDeleted;
+            + $this->totpFactorsDeleted
+            + $this->avatarReleaseQueued;
     }
 }
