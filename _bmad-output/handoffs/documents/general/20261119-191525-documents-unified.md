@@ -60,7 +60,7 @@ NEXT (in order):
 2. Owner: the doc-7 restore drill on the second host and its restore/drill proof records. doc-7 stays `in-review`
    until the drill record is committed; documents.ingest_enabled / read_enabled stay closed in production until then.
 3. Owner, open items carried over (none approved yet):
-   a) ic-5 ("Bank-account image", the images-consumers epic; dropped 2026-11-28 and the folder deleted in its closing PR, read it from git history): what does the image represent? If it has no real use,
+   a) ic-5 ("Bank-account image", the images-consumers epic): RESOLVED, dropped 2026-11-28 (the question below is answered; reopening condition in ADR `images-vs-documents-conservation-contract.md` D3): what does the image represent? If it has no real use,
       retire ic-5 (spec + its code residue, own PR with php.quality and pwa.quality) and doc-12 drops the image-control
       notice but records the reopening condition in ADR D3; if it stays, ic-5 inherits doc-12's D3 guard (stories.yaml
       doc-12 already says so). Residue map: `git show 98d6d449:_bmad-output/handoffs/documents/general/20261119-081047-session-close-external-consult.md` (KEY PATHS).
