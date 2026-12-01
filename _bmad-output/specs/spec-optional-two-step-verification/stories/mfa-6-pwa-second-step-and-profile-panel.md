@@ -2,7 +2,7 @@
 title: 'mfa-6: PWA second step and profile panel'
 type: 'feature'
 created: '2026-12-01'
-status: 'in-review'
+status: 'done'
 context:
   - '{project-root}/_bmad-output/specs/spec-optional-two-step-verification/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-optional-two-step-verification/integration-points.md'
