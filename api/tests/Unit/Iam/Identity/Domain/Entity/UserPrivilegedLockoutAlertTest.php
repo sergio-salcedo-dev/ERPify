@@ -30,10 +30,10 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
         $now = $this->now();
         $staleFrom = $this->staleFrom($now);
 
-        $this->assertTrue($this->lockedAt($now, Role::ADMIN)->owesAdministratorsLockoutAlert($staleFrom));
-        $this->assertFalse($this->lockedAt($now, Role::MANAGER)->owesAdministratorsLockoutAlert($staleFrom));
-        $this->assertFalse(
-            UserMother::create(roles: [Role::ADMIN])->owesAdministratorsLockoutAlert($this->staleFrom($now)),
+        $this->assertSame($now, $this->lockedAt($now, Role::ADMIN)->lockoutOwedToAdministrators($staleFrom));
+        $this->assertNull($this->lockedAt($now, Role::MANAGER)->lockoutOwedToAdministrators($staleFrom));
+        $this->assertNull(
+            UserMother::create(roles: [Role::ADMIN])->lockoutOwedToAdministrators($staleFrom),
             'an administrator never locked is owed nothing',
         );
     }
@@ -50,7 +50,7 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
             $user->recordFailedAttempt($this->now());
         }
 
-        $this->assertFalse($user->owesAdministratorsLockoutAlert($this->staleFrom($this->now())));
+        $this->assertNull($user->lockoutOwedToAdministrators($this->staleFrom($this->now())));
     }
 
     #[Test]
@@ -60,10 +60,10 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
         $user = $this->lockedAt($now, Role::ADMIN);
 
         $user->clearLockout();
-        $this->assertTrue($user->owesAdministratorsLockoutAlert($this->staleFrom($now)), 'the lift retired the alert');
+        $this->assertSame($now, $user->lockoutOwedToAdministrators($this->staleFrom($now)), 'the lift retired it');
 
-        $user->markAdministratorsAlertedOfLockout($now);
-        $this->assertFalse($user->owesAdministratorsLockoutAlert($this->staleFrom($now->add(new DateInterval('P2D')))));
+        $user->markAdministratorsAlertedOfLockout($now, $now);
+        $this->assertNull($user->lockoutOwedToAdministrators($this->staleFrom($now->add(new DateInterval('P2D')))));
     }
 
     /**
@@ -75,14 +75,35 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     {
         $now = $this->now();
         $user = $this->lockedAt($now, Role::ADMIN);
-        $user->markAdministratorsAlertedOfLockout($now);
+        $user->markAdministratorsAlertedOfLockout($now, $now);
 
         $later = $now->add(new DateInterval('PT1H'));
         $this->lock($user, $later);
 
-        $this->assertFalse($user->owesAdministratorsLockoutAlert($now), 'a stamp on the cutoff still suppresses');
-        $this->assertFalse($user->owesAdministratorsLockoutAlert($now->sub(new DateInterval('PT1S'))));
-        $this->assertTrue($user->owesAdministratorsLockoutAlert($now->add(new DateInterval('PT1S'))));
+        $this->assertNull($user->lockoutOwedToAdministrators($now), 'a stamp on the cutoff still suppresses');
+        $this->assertNull($user->lockoutOwedToAdministrators($now->sub(new DateInterval('PT1S'))));
+        $this->assertSame($later, $user->lockoutOwedToAdministrators($now->add(new DateInterval('PT1S'))));
+    }
+
+    /**
+     * The alert discharges the lockout it reported, not every lockout up to the instant it was stamped: one tripped
+     * after the read — the same second as the stamp included — stays owed.
+     */
+    #[Test]
+    public function anAlertDischargesOnlyTheLockoutItReported(): void
+    {
+        $now = $this->now();
+        $user = $this->lockedAt($now, Role::ADMIN);
+        $relockedAt = $now->add(new DateInterval('PT20M'));
+        $this->lock($user, $relockedAt);
+
+        $user->markAdministratorsAlertedOfLockout($now, $relockedAt);
+
+        $this->assertSame(
+            $relockedAt,
+            $user->lockoutOwedToAdministrators($relockedAt->add(new DateInterval('PT1S'))),
+            'the lockout tripped in the second the alert was stamped was dropped',
+        );
     }
 
     private function lockedAt(DateTimeImmutable $now, Role $role): User

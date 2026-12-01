@@ -46,6 +46,8 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
 
     private const string ALERT_SUBJECT = 'Two-step verification locked on an ERPify administrator account';
 
+    private const string CLEARED_SUBJECT = 'Wrong verification codes were entered on your ERPify account';
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -74,16 +76,19 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
 
             $this->assertSame(SecondStepVerdict::Accepted, $verdict);
             $this->assertFalse($this->secondStepIsLocked($ownerId), 'the recovery code lifted the lock');
-            $this->assertSame([], $this->recipientsOf(self::LIFTED_SUBJECT), 'the second step mailed nothing');
+            $seeded = [$ownerEmail, $otherEmail];
+            $this->assertSame([], $this->recipientsOf(self::LIFTED_SUBJECT, $seeded), 'the second step mailed nothing');
 
             $this->tick();
             $this->tick();
 
-            $this->assertSame([$ownerEmail], $this->recipientsOf(self::LIFTED_SUBJECT));
-            $this->assertSame([$otherEmail], \array_values(\array_filter(
-                $this->recipientsOf(self::ALERT_SUBJECT),
-                static fn (string $address): bool => \in_array($address, [$ownerEmail, $otherEmail], true),
-            )));
+            $this->assertSame([$ownerEmail], $this->recipientsOf(self::LIFTED_SUBJECT, $seeded));
+            $this->assertSame(
+                [],
+                $this->recipientsOf(self::CLEARED_SUBJECT, $seeded),
+                'the lifted lock is one mail, standing for the refusals the code cleared',
+            );
+            $this->assertSame([$otherEmail], $this->recipientsOf(self::ALERT_SUBJECT, $seeded));
             $this->assertNull($this->liftedLockUntoldAt($ownerId), 'the notice discharged the lifted lock');
         } finally {
             $this->connection->rollBack();
@@ -115,9 +120,13 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
     }
 
     /**
+     * Only the addresses this test seeded: the tick also serves whatever other identity owes a notice.
+     *
+     * @param list<string> $among
+     *
      * @return list<string>
      */
-    private function recipientsOf(string $subject): array
+    private function recipientsOf(string $subject, array $among): array
     {
         $logger = self::getContainer()->get('mailer.message_logger_listener');
         $this->assertInstanceOf(MessageLoggerListener::class, $logger);
@@ -126,7 +135,9 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
         foreach ($logger->getEvents()->getMessages() as $message) {
             if ($message instanceof Email && $subject === $message->getSubject()) {
                 foreach ($message->getTo() as $address) {
-                    $recipients[] = $address->getAddress();
+                    if (\in_array($address->getAddress(), $among, true)) {
+                        $recipients[] = $address->getAddress();
+                    }
                 }
             }
         }

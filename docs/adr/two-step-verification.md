@@ -91,95 +91,76 @@ it, `ProveActorPassword` (403 `invalid-second-factor-code`). *Timing.* The code 
 costs exactly the firewall's one password verification, pinned structurally (`SecondStepKeyDerivationTest`). *The wall.*
 A hard lock at 10 consecutive refusals (`failed_code_attempts`, `second_step_locked_at`), reset only by an accepted
 code, never by a password, a password reset, a redemption, an unlock, a deploy or time; a locked factor refuses every
-app code until a recovery code (D7) or the administrative reset (D6), which deletes the factor. Per guess p ≤ 3×10⁻⁶;
-over 30 days P ≤ (9k + 10)·3×10⁻⁶, under 10⁻³ while k, the owner's accepted second steps, stays ≤ 35. *Notices (owner,
-2026-11-29)* from the identity maintenance tick, never the request: the owner once per lock, the other active
-administrators too for an `ADMIN` — also for a lock a recovery code lifted first (D9) — and the owner when an accepted
-code cleared 3 or more refusals (accumulated until a sent notice reports them); an attacker spending at most 2
-guesses per owner success stays silent (§7). *Discarded:* a stored pending login (a new aggregate or a new anonymous
-route, and neither can continue a redemption); an escalating lock (ordinary use misses the bound); auto-expiry;
-unlocking through `backoffice_user_unlock` (an `ordinary` route a stolen session could drive); a counter per route.
+app code until a recovery code (D7) or the administrative reset (D6), which deletes the factor; the bound it buys is
+worked in §7. *Notices (owner, 2026-11-29)* from the identity maintenance tick, never the request: the owner once per
+lock, the other active administrators too for an `ADMIN` — also for a lock a recovery code lifted first (D9) — and the
+owner when an accepted code cleared 3 or more refusals (accumulated until a sent notice reports them); an attacker
+spending at most 2 guesses per owner success stays silent (§7). *Discarded:* a stored pending login (a new aggregate
+or a new anonymous route, and neither can continue a redemption); an escalating lock (ordinary use misses the bound);
+auto-expiry; unlocking through `backoffice_user_unlock` (an `ordinary` route a stolen session could drive); a counter
+per route.
 
 **D6 — Recovery never bypasses an enabled factor; losing the device is recovered by codes, by another administrator or
-by the command line.** The recovery secret and the reset link may reach the second step, never past it. Recovery codes
-are D7. *The administrative reset (mfa-4; owner, 2026-11-30).* `POST /backoffice/users/{id}/second-factor/reset`
-(`users.resetSecondFactor`, `credential-affecting`) re-proves the CALLER's password and own code (`ProveActorPassword`)
-before the id is read, and never the caller's own factor (409 `self-second-factor-reset-forbidden` before the
-transaction: aimed at oneself it is the disable without its code). `ResetSecondFactor` locks the identity row, the
-factor row, then the sessions; deletes the row, destroys the key as `credential-retired` (D8), **revokes every session
-inside the same transaction** (no credential changes, so nothing native signs a session out behind a failed best-effort
-revoke) and records `SECOND_FACTOR_RESET` (`ordinary`); a pending or absent factor is no reset (409). **A locked factor
-is reset only on an explicit confirmation** (`confirmLockedFactor`, `--confirm-locked`; else 409
-`second-factor-locked-confirmation-required`, decided under the factor's lock after the proof): ten wrong codes behind
-the right password mean the reset leaves the account to that password. After the commit, best effort, the owner is
-mailed neutrally (reset, sessions ended, what the row owed as in D8; for a locked factor: someone else very likely knows
-the password, change it now); for an `ADMIN` target every other active administrator is alerted, **the caller included**
-(a stolen session's real owner is best placed to notice the act); no mail names the account or the actor.
-`identity:second-factor:reset <email>` runs the same use case as `system` for the last administrator: no secret read
-(recovery ADR D5), the erasure commands' confirmation, exits 0/1/2. The back-office detail states `secondFactorEnabled`
-and `secondFactorLocked` (mfa-6 builds the button). *Residuals (§7):* an administrator without a factor of their own
-resets with the password alone; after a locked reset whoever holds the password can sign in until the owner changes it;
-a login whose code was accepted just before the reset still mints a session after it (gaining nothing the password alone
-would not); the code budget is left as it was. *Discarded:* reusing `users.unlock` (an `ordinary` route); keeping the
-sessions (the owner decided a reset starts the account clean); a revoke after the commit (the only barrier, failing
-silently).
+by the command line.** The recovery secret and the reset link may reach the second step, never past it; recovery codes
+are D7. *The administrative reset (mfa-4; owner, 2026-11-30)* — current state in `docs/architecture-api.md` — re-proves
+the CALLER's password and own code (`ProveActorPassword`) before the id is read, refuses the caller's own factor before
+the transaction (aimed at oneself it is the disable without its code), and in one transaction locks the identity row,
+the factor row and then the sessions, deletes the row, retires the key (D8), **revokes every session inside the same
+transaction** (no credential changes, so nothing native signs a session out behind a failed best-effort revoke) and
+records `SECOND_FACTOR_RESET`. **A locked factor is reset only on an explicit confirmation**, decided under the factor's
+lock after the proof: ten wrong codes behind the right password mean the reset leaves the account to that password,
+and the owner's notice says so. After the commit, best effort and unable to fail the reset, the owner is mailed and, for
+an `ADMIN` target, every other active administrator, **the caller included** (a stolen session's real owner is best
+placed to notice the act), plus D9's lock alert when the row still owed it. The command line runs the same use case as
+`system` for the last administrator, reading no secret. *Residuals (§7):* an administrator without a factor of their
+own resets with the password alone; after a locked reset the password alone signs in until it is changed; a login
+whose code was accepted just before the reset still mints after it; the code budget is left as it was.
+*Discarded:* reusing `users.unlock` (an `ordinary` route); keeping the sessions; a revoke after the commit.
 
 **D7 — Recovery codes are digests on the factor row, keyed by the factor's own secret, presented as a code, and the one
-code a locked factor still takes (owner, 2026-11-28; mfa-3).** Ten codes of twelve Crockford base32 characters (60 bits
-each, shown `XXXX-XXXX-XXXX`; case, whitespace and dashes of any kind dropped, `I`/`L`/`O` folded) are shown once
-(`Cache-Control: no-store`) by the activation's 200 and by `POST /me/second-factor/recovery-codes`
-(`credential-affecting`, password then a code — an issue only ever follows an ACCEPTED code, so a factor still pending
-when the step read it issues nothing). An issue replaces every earlier code and mails the owner after its commit; two
-racing issues both succeed in turn and the last committed holds. The row keeps `recovery_code_digests`: HMAC-SHA256
-under the factor's secret over a purpose label and the folded code (`RecoveryCodeAlgorithm`). *Keyed by the secret*
-because it is held only sealed: a copy of the database cannot test a guess, destroying the key shreds the digests too,
-and no deployment secret has to be rotated. *Fast* because 60 bits against the budget and the lock are out of reach
-online, while a KDF would add one to every second step. `VerifySecondStep` opens the secret once and digests a
-recovery-shaped code instead of matching it (the shape is the presenter's choice, so no oracle), and spends it by
-removing its digest under the factor row's lock in its own unit, so two requests cannot both spend one; a code not held
-is refused and counted. Accepting one zeroes the count, lifts the lock, records `SECOND_FACTOR_RECOVERY_CODE_USED` and
-owes the owner a notice the tick sends with the number of codes used, nothing exercisable. A recovery code spent by the
-proof stays spent if the generation or disable that follows fails (D5's cost); with the last code that leaves mfa-4's
-reset. *Discarded:* code rows in a table of their own (a child aggregate for ten strings the row already serialises
-under its lock); a separate recovery field; a lock that also refuses recovery codes; a mail in the request.
+code a locked factor still takes (owner, 2026-11-28; mfa-3).** Ten codes of 60 bits are shown once (`no-store`) by the
+activation and by `POST /me/second-factor/recovery-codes` (`credential-affecting`, password then an ACCEPTED code); an
+issue replaces every earlier code and mails the owner after its commit. The row keeps `recovery_code_digests`, an
+HMAC-SHA256 under the factor's secret (`RecoveryCodeAlgorithm`). *Keyed by the secret* because it is held only sealed: a
+database copy cannot test a guess, destroying the key shreds the digests, and no deployment secret has to rotate. *Fast*
+because 60 bits against the budget and the lock are out of reach online, while a KDF would cost every second step.
+`VerifySecondStep` digests a recovery-shaped code instead of matching it (the shape is the presenter's choice, so no
+oracle) and spends it under the factor row's lock; a code not held is refused and counted. Accepting one zeroes the
+count, lifts the lock (its notice stays owed, D9), records `SECOND_FACTOR_RECOVERY_CODE_USED` and owes the owner a
+notice. A code spent by the proof stays spent if the act that follows fails (D5's cost). *Discarded:* code rows in a
+table of their own; a separate recovery field; a lock that also refuses recovery codes; a mail in the request.
 
 **D8 — Disabling deletes the row and retires its key in one transaction, tells the owner what the row still owed, and
 its tombstone is excluded from the subject-erasure reconciliation by reason and scope (mfa-3; mfa-4's reset is the
-second writer of the label).** `POST /me/second-factor/totp/disable` (`code-proof`, `second_factor_disable_per_identity`
-plus the shared password budget) re-proves the password, then an app or recovery code spending D5's counter (owner, Dc);
-then, under the identity row and the factor row, it reads what the row still owes — codes used, refusals cleared, a lock
-not told — deletes the row and destroys the key as `DestroyReason::CredentialRetired`, records `SECOND_FACTOR_DISABLED`
-(204), and after the commit mails the owner, best effort, that two-step verification was turned off with those facts,
-since the tick can no longer send them (director, 2026-11-30). **No session is revoked**: a disable removes a factor
-rather than replacing a credential an attacker could hold a session by, and the mail is the owner's signal. The
-reconciler's invariant is that every ERASURE tombstone answers to erasure evidence; a disable or a reset erased nobody,
-so a `credential-retired` tombstone on a `TotpFactor:` scope is left out (both conditions required; an identity erasure
-of a factor stays `erasure` and reconciled). The reason is written by the destroying statement itself and
-first-writer-wins keeps it; `CredentialRetiredDestroyReasonGateTest` pins the files that may write it. *Discarded:*
-evidence the reconciler accepts (`GDPR_SUBJECT_ERASED` would assert an erasure that did not happen; a new evidence
-action would make the Shared reconciler read an Iam token and keep a row per disable from the prune for ever).
+second writer of the label).** `POST /me/second-factor/totp/disable` (`code-proof`) re-proves the password, then an app
+or recovery code spending D5's counter (owner, Dc); under the identity and factor rows it reads what the row still owes
+— codes used, refusals cleared, a lock not told — deletes the row, destroys the key as `CredentialRetired` and records
+`SECOND_FACTOR_DISABLED`; after the commit it mails the owner those facts (director, 2026-11-30), and D9's alert when
+the row owed a lock. **No session is revoked**: a disable removes a factor rather than replacing a credential. A disable
+or a reset erased nobody, so a `credential-retired` tombstone on a `TotpFactor:` scope is left out of the reconciliation
+(both conditions required); `CredentialRetiredDestroyReasonGateTest` pins the files that may write the label.
+*Discarded:* evidence the reconciler accepts (`GDPR_SUBJECT_ERASED` would assert an erasure that did not happen; a new
+evidence action would make the Shared reconciler read an Iam token and keep a row per disable for ever).
 
 **D9 — A privileged lock is alerted to the other active administrators from the tick, and the obligation outlives the
-lock (mfa-5; CAP-7).** "Locked" covers both locks: the sign-in lockout (`User::lockedUntil`, the CAP-7 case) and
-D5's second-step lock. *Sign-in lockout.* The tenth failed attempt on an identity holding `ADMIN` also stamps
-`privileged_lockout_at` in the row write the lock already takes (no extra statement, no mail: the failing request's
-work does not depend on the role). `AlertAdministratorsOfLockouts`, on its own five-minute message of
-`identity_maintenance`, alerts every `ACTIVE` administrator but the locked one — `AdministratorAddressBook`, which never
-reads `locked_until`, so a locked administrator is still a recipient — at most **once per locked identity per day**
-(`privileged_lockout_alerted_at`, stamped behind a send that reached anyone; with no other administrator the alert is
-discharged). A lockout inside the window is held, not dropped, and the first tick after it reports it. *Second-step
-lock.* Its alert stays D5's once per lock with the owner's notice (owner, Db): a lock is lifted only by a recovery code
-or a reset, so the attacker cannot amplify it, and sharing the sign-in window would let a cheap sign-in lockout silence
-the alert about a known password for a day. *Lifted before the tick.* The obligation is the stamp, never the lock: an
-unlock, a password reset, a redeemed recovery secret or a password change leaves `privileged_lockout_at`; a recovery
-code that lifts an untold second-step lock keeps its instant in `lifted_lock_untold_at` until a notice reports it — the
-owner told in the past tense, the administrators alerted — and a disable proven by that code alerts the administrators
-after its commit, since the row that owed it goes. *Recipients and content:* the alerts name no account, carry nothing
-exercisable, and include the acting administrator where there is one (D6). *Discarded:* filtering `locked_until`
-(closed and rejected: whoever locks the others out would choose who hears); mail in the failing request (timing
-oracle); one window for both locks; a second call in the owners' handler (a closed EntityManager after the owners'
-sweep fails would silence the administrators); an audit row per alert (the trip is already audited, the mail decides
-nothing); a recipient-set decided at trip time.
+lock (mfa-5; director under the owner's delegation, 2026-12-01).** Both locks count. *Sign-in lockout (CAP-7).* The
+tenth failed attempt on an identity holding `ADMIN` stamps `privileged_lockout_at` in the row write the lock already
+takes: no extra statement, no mail, privilege decided at the trip. `AlertAdministratorsOfLockouts`, on its own
+five-minute message of `identity_maintenance`, alerts every `ACTIVE` administrator but the locked one
+(`AdministratorAddressBook`, which never reads `locked_until`) **at most once per locked identity per day**: it
+discharges the lockout it read (`privileged_lockout_reported_at`) and opens the window when it sent
+(`privileged_lockout_alerted_at`), both behind a send that reached someone, so a lockout tripped in flight, or inside
+the window, is held for the first tick after it; with no other administrator the alert is discharged. Each delivered
+alert is recorded `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` (`ordinary`), as the owner's notice is. *Second-step lock.*
+Owner notice and alert stay **once per lock** (Db), privilege read at the tick: a lock is lifted only by a recovery code
+or a reset, so it cannot be amplified, and sharing the sign-in window would let a cheap sign-in lockout silence the
+alert about a known password for a day. *Lifted before the tick.* An unlock, reset link, recovery secret or password
+change leaves `privileged_lockout_at`; a recovery code lifting an untold lock keeps it in `lifted_lock_untold_at` until
+a notice reports it — the owner then gets one past-tense mail that stands for the refusals the code cleared — and a
+disable or reset deleting a row that still owed it alerts the administrators after its commit, unable to fail the act.
+*Discarded:* filtering `locked_until` (whoever locks the others out would choose who hears); mail in the failing request
+(timing oracle); one window for both locks; a second call in the owners' handler (a failed commit there closes the
+shared EntityManager); dropping a lockout inside the window.
 
 ## Consequences
 

@@ -9,12 +9,12 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
@@ -184,7 +184,7 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
             $this->service(RevokeAllSessions::class),
             $audit ?? new RecordingAuditLogger(),
             $this->service(ActorContextFactory::class),
-            $this->service(AdministratorAddressBook::class),
+            $this->service(AlertOtherAdministratorsBestEffort::class),
             $this->service(SendSecondStepNoticeEmailBestEffort::class),
             $this->service(TransactionManager::class),
         );

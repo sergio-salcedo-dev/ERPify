@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
+use Erpify\Iam\Identity\Application\LoginAttemptRegistrar;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsHandler;
@@ -28,7 +29,8 @@ use Symfony\Component\Mime\Email;
  * The administrators' lockout alert over the real tick handler, real Postgres and the container's mailer: a failing
  * sign-in that locks an `ADMIN` stamps its own row and mails nothing, and the tick then alerts every other active
  * administrator — one whose own sign-in is locked included — once per locked identity per day, also when the lock was
- * lifted before the tick; a member's lockout alerts nobody.
+ * lifted before the tick, and again for a later lockout past the window; a member's lockout alerts nobody; each
+ * delivered alert leaves its row on the trail.
  *
  * Addresses are generated per run and read by containment, so other rows can neither make this pass nor fail it. Each
  * test runs inside a rolled-back transaction and leaves nothing behind.
@@ -69,7 +71,11 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
             $seeded = [$lockedEmail, $otherEmail, $alsoLockedEmail, $viewerEmail];
 
             $this->assertSame([], $this->alertedAmong($seeded), 'the failing sign-in mailed nothing');
-            $this->assertNotNull($this->column($lockedId, 'privileged_lockout_at'), 'the lock stamped the row');
+            $this->assertInstanceOf(
+                DateTimeImmutable::class,
+                $this->column($lockedId, 'privileged_lockout_at'),
+                'the lock stamped the row',
+            );
 
             $this->tick();
             $this->tick();
@@ -80,7 +86,59 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
                 $this->sorted($this->alertedAmong($seeded)),
                 'each locked administrator is reported to every other active one, once',
             );
-            $this->assertNotNull($this->column($lockedId, 'privileged_lockout_alerted_at'));
+            $this->assertInstanceOf(
+                DateTimeImmutable::class,
+                $this->column($lockedId, 'privileged_lockout_alerted_at'),
+            );
+            $this->assertSame(1, $this->alertRows($lockedId), 'the delivered alert is recorded on the locked identity');
+        });
+    }
+
+    /**
+     * Through the sign-in's own failure path: the tenth wrong password on an administrator locks it and stamps the
+     * row inside the request's write, mails nobody, and the next tick alerts.
+     */
+    public function testTheFailingSignInStampsTheRowAndMailsNothing(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN);
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+            $registrar = $this->service(LoginAttemptRegistrar::class);
+
+            for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+                $registrar->recordFailure($lockedEmail);
+            }
+
+            $this->entityManager->clear();
+
+            $this->assertSame([], $this->mailedAmong([$lockedEmail, $otherEmail]), 'the failing sign-in sent mail');
+            $this->assertInstanceOf(DateTimeImmutable::class, $this->column($lockedId, 'privileged_lockout_at'));
+
+            $this->tick();
+
+            $this->assertSame([$otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
+        });
+    }
+
+    /**
+     * The re-lock arm: a lockout later than the one reported, once the window lapsed, is alerted again.
+     */
+    public function testALaterLockoutPastTheWindowIsAlertedAgain(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            [$lockedId, $lockedEmail] = $this->seed(Role::ADMIN, $this->lockOut(...));
+            [, $otherEmail] = $this->seed(Role::ADMIN);
+
+            $this->tick();
+            $this->connection->executeStatement(
+                "UPDATE identity_user SET privileged_lockout_at = privileged_lockout_at + interval '1 hour', "
+                . "privileged_lockout_alerted_at = privileged_lockout_alerted_at - interval '2 days' "
+                . 'WHERE id = CAST(:id AS uuid)',
+                ['id' => $lockedId],
+            );
+            $this->tick();
+
+            $this->assertSame([$otherEmail, $otherEmail], $this->alertedAmong([$lockedEmail, $otherEmail]));
         });
     }
 
@@ -163,12 +221,22 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      */
     private function alertedAmong(array $among): array
     {
+        return $this->mailedAmong($among, self::ALERT_SUBJECT);
+    }
+
+    /**
+     * @param list<string> $among
+     *
+     * @return list<string> the addresses among `$among` any mail — or one titled `$subject` — reached, once per mail
+     */
+    private function mailedAmong(array $among, ?string $subject = null): array
+    {
         $logger = self::getContainer()->get('mailer.message_logger_listener');
         $this->assertInstanceOf(MessageLoggerListener::class, $logger);
         $recipients = [];
 
         foreach ($logger->getEvents()->getMessages() as $message) {
-            if (!$message instanceof Email || self::ALERT_SUBJECT !== $message->getSubject()) {
+            if (!$message instanceof Email || (null !== $subject && $subject !== $message->getSubject())) {
                 continue;
             }
 
@@ -194,6 +262,18 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         return $addresses;
     }
 
+    private function alertRows(string $userId): int
+    {
+        $count = $this->connection->fetchOne(
+            "SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED' "
+            . 'AND resource_id = CAST(:id AS uuid)',
+            ['id' => $userId],
+        );
+        $this->assertIsNumeric($count);
+
+        return (int) $count;
+    }
+
     private function column(string $id, string $column): ?DateTimeImmutable
     {
         $value = $this->connection->fetchOne(
@@ -212,6 +292,11 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
+            // Only the identities this test seeds are owed an alert, so a row another suite left cannot answer for it.
+            $this->connection->executeStatement(
+                'UPDATE identity_user SET privileged_lockout_at = NULL WHERE privileged_lockout_at IS NOT NULL',
+            );
+
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

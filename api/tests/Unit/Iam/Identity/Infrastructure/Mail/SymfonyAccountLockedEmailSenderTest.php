@@ -154,11 +154,10 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
             new DeliverableSecurityTransport('smtp://localhost', 'dev'),
         );
 
-        if ($act instanceof Closure) {
-            $act($sender);
-        } else {
+        $act ??= static function (SymfonyAccountLockedEmailSender $sender): void {
             $sender->send(self::RECIPIENT);
-        }
+        };
+        $act($sender);
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);

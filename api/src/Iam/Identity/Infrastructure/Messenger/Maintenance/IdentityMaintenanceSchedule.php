@@ -25,10 +25,10 @@ use Symfony\Contracts\Cache\CacheInterface;
  *
  * Each tick joins this schedule rather than minting one of its own, and the boundary argument below is what
  * decides it: a separate provider per job would buy a transport to wire, a pairing for the compose gate to
- * check and a way to ship dead — each multiplied by seven, for no isolation anyone needs. Only two share a
- * table — the session prune and the re-sweep both delete from `iam_session`, each by its own independent
- * predicate — while the reconciliation reads every person-reference source and two of the others read
- * `identity_user`.
+ * check and a way to ship dead — once per job, for no isolation anyone needs. Two pairs write a table they share,
+ * each by columns or predicates of its own: the session prune and the re-sweep both delete from `iam_session`, and
+ * the owners' lockout notice and the administrators' lockout alert both stamp `identity_user`, each its own window.
+ * The reconciliation reads every person-reference source, and the stored-identity inspection reads `identity_user`.
  *
  * A schedule of its own rather than more messages on the audit one, and the reason is a boundary rather
  * than the framework's one-provider-per-name rule: five of these controls are `Iam/Identity`'s — it is the

@@ -129,6 +129,13 @@ final class User extends AggregateRoot
     private ?DateTimeImmutable $privilegedLockoutAt = null;
 
     /**
+     * The lockout the last alert reported, or `null` if none: an alert discharges exactly that lockout, so one tripped
+     * while the alert was in flight, or within the same second, stays owed. Kept apart from the window's start below.
+     */
+    #[ORM\Column(name: 'privileged_lockout_reported_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $privilegedLockoutReportedAt = null;
+
+    /**
      * When the other active administrators were last alerted about this identity's lockout — or found to be none —
      * or `null` if never: the once-a-day window of that alert. Lives on the subject's own row for the reason
      * {@see $lockoutNotifiedAt} does.
@@ -415,30 +422,36 @@ final class User extends AggregateRoot
     }
 
     /**
-     * Whether the other active administrators still have to be told that this identity was locked while it held
-     * `ADMIN`, given alerts older than `$staleFrom` no longer count: a lockout tripped after the last alert, and that
-     * alert out of its window. A lockout inside the window stays owed rather than dropped, so the next alert — a day
-     * after the last at the earliest — reports it; whether the lock still holds, or the identity is still `ACTIVE`,
-     * does not matter, because what is reported is that it was locked.
+     * The lockout the other active administrators are owed an alert about now, or `null`: one tripped while this
+     * identity held `ADMIN` and not yet reported, with the last alert out of its window (alerts older than
+     * `$staleFrom` no longer count). A lockout inside the window stays owed rather than dropped, so the next alert —
+     * a day after the last at the earliest — reports it. Whether the lock still holds, or the identity still holds
+     * `ADMIN` or is still `ACTIVE`, does not matter: what is reported is that it was locked while privileged.
      */
-    public function owesAdministratorsLockoutAlert(DateTimeImmutable $staleFrom): bool
+    public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?DateTimeImmutable
     {
         $lockedAt = $this->privilegedLockoutAt;
+        $reportedAt = $this->privilegedLockoutReportedAt;
         $alertedAt = $this->privilegedLockoutAlertedAt;
 
         if (!$lockedAt instanceof DateTimeImmutable) {
-            return false;
+            return null;
         }
 
-        return !$alertedAt instanceof DateTimeImmutable || ($alertedAt < $lockedAt && $alertedAt < $staleFrom);
+        $reported = $reportedAt instanceof DateTimeImmutable && $reportedAt >= $lockedAt;
+        $inWindow = $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom;
+
+        return $reported || $inWindow ? null : $lockedAt;
     }
 
     /**
-     * Stamps the instant the other active administrators were alerted (or found to be none), opening the window.
-     * Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its reason.
+     * Discharges `$reported`, the lockout the alert told — never one tripped since — and opens the window at `$at`,
+     * when the other active administrators were alerted (or found to be none). Leaves `updatedAt` alone, as
+     * {@see markLockoutNotified()} does and for its reason.
      */
-    public function markAdministratorsAlertedOfLockout(DateTimeImmutable $at): void
+    public function markAdministratorsAlertedOfLockout(DateTimeImmutable $reported, DateTimeImmutable $at): void
     {
+        $this->privilegedLockoutReportedAt = $reported;
         $this->privilegedLockoutAlertedAt = $at;
     }
 

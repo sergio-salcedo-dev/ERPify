@@ -112,6 +112,10 @@ final class NotifySecondStepRecoveryNoticesTest extends TestCase
         $this->assertSame(1, $successor->recoveryCodesUsedPendingNotice(), 'the successor was stamped for a stranger');
     }
 
+    /**
+     * One mail for one event: the lock the code lifted before the tick is told in the past tense, and that notice
+     * also stands for the refusals the code cleared, which are the lock's own; the use is told on its own.
+     */
     #[Test]
     public function aCodeThatLiftedALockIsToldWithTheRefusalsItCleared(): void
     {
@@ -128,9 +132,9 @@ final class NotifySecondStepRecoveryNoticesTest extends TestCase
         $this->sweep($factor, $emails)->notifyOwners();
 
         $this->assertSame(
-            ['cleared ' . UserMother::DEFAULT_EMAIL, 'recovery ' . UserMother::DEFAULT_EMAIL],
+            ['lifted-lock ' . UserMother::DEFAULT_EMAIL, 'recovery ' . UserMother::DEFAULT_EMAIL],
             $emails->sent,
-            'the lifted lock is told through the refusals it cleared, the use on its own',
+            'the lifted lock is told once, standing for the refusals it cleared; the use on its own',
         );
         $this->assertFalse($factor->awaitsLockNotice());
         $this->assertSame(0, $factor->clearedFailuresPendingNotice());

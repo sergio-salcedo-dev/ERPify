@@ -102,26 +102,28 @@ final class TotpFactorRecoveryCodeTest extends TestCase
 
     /**
      * Lifted, then tripped again before the tick: the one notice reports the lock in force, and discharges the lifted
-     * one with it; a notice about the lifted lock alone leaves the lock in force owed.
+     * one with it.
      */
     #[Test]
     public function aNoticeOfTheLaterLockAlsoDischargesTheLiftedOne(): void
     {
-        $factor = $this->lockedHolding(['digest-a', 'digest-b']);
-        $firstLock = $factor->secondStepLockedAt();
-        $this->assertInstanceOf(DateTimeImmutable::class, $firstLock);
-        $factor->acceptRecoveryCode('digest-a', $this->at());
-
-        $later = $this->at()->add(new DateInterval('PT1H'));
-        $this->lock($factor, $later);
+        [$factor, , $later] = $this->liftedThenLockedAgain();
 
         $this->assertSame($later, $factor->untoldLock(), 'the lock in force is the one to tell');
 
-        $factor->markLockNoticeSent($firstLock, $this->at());
-        $this->assertTrue($factor->awaitsLockNotice(), 'a notice of the lifted lock told the later one');
-
         $factor->markLockNoticeSent($later, $this->at());
-        $this->assertFalse($factor->awaitsLockNotice());
+
+        $this->assertFalse($factor->awaitsLockNotice(), 'the lifted lock outlived the notice of the later one');
+    }
+
+    #[Test]
+    public function aNoticeOfTheLiftedLockAloneLeavesTheLaterOneOwed(): void
+    {
+        [$factor, $firstLock, $later] = $this->liftedThenLockedAgain();
+
+        $factor->markLockNoticeSent($firstLock, $this->at());
+
+        $this->assertSame($later, $factor->untoldLock(), 'a notice of the lifted lock told the later one');
     }
 
     #[Test]
@@ -198,6 +200,24 @@ final class TotpFactorRecoveryCodeTest extends TestCase
         }
 
         $this->assertTrue($factor->isSecondStepLocked());
+    }
+
+    /**
+     * A factor whose first lock a recovery code lifted untold, locked again an hour later.
+     *
+     * @return array{TotpFactor, DateTimeImmutable, DateTimeImmutable} the factor, the lifted lock and the later one
+     */
+    private function liftedThenLockedAgain(): array
+    {
+        $factor = $this->lockedHolding(['digest-a']);
+        $firstLock = $factor->secondStepLockedAt();
+        $this->assertInstanceOf(DateTimeImmutable::class, $firstLock);
+        $factor->acceptRecoveryCode('digest-a', $this->at());
+
+        $later = $this->at()->add(new DateInterval('PT1H'));
+        $this->lock($factor, $later);
+
+        return [$factor, $firstLock, $later];
     }
 
     private function at(): DateTimeImmutable

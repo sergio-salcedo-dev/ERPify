@@ -263,8 +263,7 @@ final class TotpFactor extends AggregateRoot
      * A recovery code is the one code a LOCKED second step still takes, because it is how its owner gets back in
      * without an administrator (owner's decision of 2026-11-28): spending one lifts the lock and zeroes the refusals as
      * an accepted code does, the refusals it clears are owed their notice as {@see acceptCode()}'s are, and the use
-     * itself is owed a notice of its own. A lock lifted before its notice went out stays owed it: the lift is not
-     * the notice, and whoever lifted it may not be the owner.
+     * itself is owed a notice of its own. A lock lifted untold stays owed: whoever lifted it may not be the owner.
      *
      * @throws SecondFactorNotEnrolled when the factor is not enabled
      */
@@ -283,11 +282,7 @@ final class TotpFactor extends AggregateRoot
 
         $this->recoveryCodeDigests = $remaining;
         ++$this->recoveryCodesUsedPendingNotice;
-
-        if ($this->awaitsInForceLockNotice()) {
-            $this->liftedLockUntoldAt = $this->secondStepLockedAt;
-        }
-
+        $this->liftedLockUntoldAt = $this->untoldLock();
         $this->secondStepLockedAt = null;
         $this->secondStepLockNotifiedAt = null;
         $this->clearRefusals($at);
@@ -346,26 +341,21 @@ final class TotpFactor extends AggregateRoot
         return $this->secondStepLockedAt instanceof DateTimeImmutable;
     }
 
-    /**
-     * Whether a lock has not been told to its owner yet: the one in force, or one a recovery code lifted first.
-     */
+    /** Whether a lock has not been told to its owner yet: the one in force, or one a recovery code lifted first. */
     public function awaitsLockNotice(): bool
     {
         return $this->untoldLock() instanceof DateTimeImmutable;
     }
 
-    /**
-     * The instant of the lock a notice owes: the one in force when it is untold, else a lifted one still untold.
-     */
+    /** The instant of the lock a notice owes: the one in force when it is untold, else a lifted one still untold. */
     public function untoldLock(): ?DateTimeImmutable
     {
         return $this->awaitsInForceLockNotice() ? $this->secondStepLockedAt : $this->liftedLockUntoldAt;
     }
 
     /**
-     * Stamps the notice of the lock it reported, `$noticedLock`: the lock in force when it is that one, and a lifted
-     * lock at or before it, which that notice told as well. A lock tripped again since is a different lock and keeps
-     * owing its own notice.
+     * Stamps the notice of `$noticedLock`: the lock in force when it is that one, and a lifted lock at or before it;
+     * a lock tripped again since keeps owing its own notice.
      */
     public function markLockNoticeSent(DateTimeImmutable $noticedLock, DateTimeImmutable $at): void
     {

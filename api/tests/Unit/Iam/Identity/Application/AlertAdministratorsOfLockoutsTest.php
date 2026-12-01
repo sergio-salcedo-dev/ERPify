@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
+use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -20,12 +24,14 @@ use Psr\Log\NullLogger;
 /**
  * The administrators' lockout alert, driven against a directory that filters nothing, so the aggregate decides alone
  * who is owed it: every other active administrator is alerted about an `ADMIN` identity's lockout once per locked
- * identity per day, a lift before the tick does not retire it, a member's lockout alerts nobody, and the window is
- * stamped only behind a send that reached someone.
+ * identity per day, a lift or a demotion before the tick does not retire it, a member's lockout alerts nobody, the
+ * window is stamped only behind a send that reached someone, a lockout tripped while the alert is in flight stays
+ * owed, and a delivered alert is recorded on the trail.
  *
  * @internal
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's directory, address book, repository, mail and clock
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's directory, address book, repository, mail, audit and
+ *                                                   clock
  */
 #[CoversClass(AlertAdministratorsOfLockouts::class)]
 final class AlertAdministratorsOfLockoutsTest extends TestCase
@@ -44,14 +50,17 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
     private const string SECOND_ADMIN = 'second-admin@erpify.test';
 
+    private RecordingAuditLogger $audit;
+
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
+        $this->audit = new RecordingAuditLogger();
     }
 
     #[Test]
-    public function everyOtherActiveAdministratorIsAlertedAndTheLockedOneIsNot(): void
+    public function everyOtherActiveAdministratorIsAlertedAndTheDeliveryRecorded(): void
     {
         $repository = $this->repositoryOf($this->lockedAt(self::NOW, Role::ADMIN));
         $emails = new RecordingAccountLockedEmailSender();
@@ -59,8 +68,17 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $this->sweep($repository, $emails, self::NOW);
 
         $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo);
-        $this->assertSame([], $emails->sentTo, 'the owner is told by the owners\' sweep, never here');
+        $this->assertSame([], $emails->sentTo, "the owner is told by the owners' sweep, never here");
         $this->assertCount(1, $repository->saved, 'the window is stamped once');
+        $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], \array_column($this->audit->records, 'action'));
+        $this->assertSame([[]], \array_column($this->audit->records, 'metadata'), 'who was told is not recorded');
+        $this->assertSame(
+            [self::LOCKED_ID],
+            \array_map(
+                static fn (?AuditResource $resource): ?string => $resource?->id,
+                \array_column($this->audit->records, 'resource'),
+            ),
+        );
     }
 
     /**
@@ -92,19 +110,54 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     }
 
     /**
-     * An unlock, a password reset, a redeemed recovery secret or a password change may lift the lock before the tick;
-     * the alert is owed by the lockout, not by the lock.
+     * The alert discharges the lockout it read, never one tripped while it was in flight — even in the same second as
+     * the stamp: that one is held for the next window rather than dropped.
      */
     #[Test]
-    public function aLockoutLiftedBeforeTheTickIsStillAlerted(): void
+    public function aLockoutTrippedWhileTheAlertIsInFlightStaysOwed(): void
     {
         $user = $this->lockedAt(self::NOW, Role::ADMIN);
-        $user->clearLockout();
-        $emails = new RecordingAccountLockedEmailSender();
+        $repository = $this->repositoryOf($user);
+        $relockedAt = '2041-03-07T10:45:20+00:00';
+        $emails = new RecordingAccountLockedEmailSender(sample: function () use ($user, $relockedAt): bool {
+            $this->lock($user, $relockedAt);
 
-        $this->sweep($this->repositoryOf($user), $emails, self::NOW);
+            return true;
+        });
 
-        $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo);
+        $this->sweep($repository, $emails, $relockedAt);
+
+        $owed = $user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-08T11:00:00+00:00'));
+
+        $this->assertSame(
+            (new DateTimeImmutable($relockedAt))->format(DateTimeInterface::ATOM),
+            $owed?->format(DateTimeInterface::ATOM),
+            'the lockout tripped during the send is still owed once the window lapses',
+        );
+    }
+
+    /**
+     * An unlock, a password reset, a redeemed recovery secret or a password change may lift the lock before the tick,
+     * and a re-proven administrator may demote or suspend the identity: the alert is owed by the lockout tripped while
+     * it held `ADMIN`, not by the lock or the role at the tick.
+     */
+    #[Test]
+    public function aLockoutLiftedOrAnIdentityDemotedBeforeTheTickIsStillAlerted(): void
+    {
+        $lifted = $this->lockedAt(self::NOW, Role::ADMIN);
+        $lifted->clearLockout();
+
+        $demoted = $this->lockedAt(self::NOW, Role::ADMIN);
+        $demoted->changeRoles(Role::VIEWER);
+        $demoted->suspend();
+
+        foreach ([$lifted, $demoted] as $user) {
+            $emails = new RecordingAccountLockedEmailSender();
+
+            $this->sweep($this->repositoryOf($user), $emails, self::NOW);
+
+            $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo);
+        }
     }
 
     #[Test]
@@ -117,11 +170,13 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
         $this->assertSame([], $emails->alertedTo);
         $this->assertSame([], $repository->saved);
+        $this->assertSame([], $this->audit->records);
     }
 
     /**
-     * A mailer outage never buys a day of silence: nothing reached anyone, so nothing is stamped and the next tick
-     * tries again. One administrator reached is enough to stamp, so one dead mailbox cannot keep the alert owed.
+     * A mailer outage never buys a day of silence: nothing reached anyone, so nothing is stamped or recorded and the
+     * next tick tries again. One administrator reached is enough to stamp, so one dead mailbox cannot keep the alert
+     * owed.
      */
     #[Test]
     public function theWindowIsStampedOnlyBehindASendThatReachedSomeone(): void
@@ -133,6 +188,7 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
         $this->assertSame([], $down->alertedTo);
         $this->assertSame([], $repository->saved, 'a failed alert stamped the window');
+        $this->assertSame([], $this->audit->records, 'a failed alert was recorded as delivered');
 
         $halfDown = new RecordingAccountLockedEmailSender([self::FIRST_ADMIN]);
         $this->sweep($repository, $halfDown, '2041-03-07T10:20:20+00:00');
@@ -142,8 +198,8 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     }
 
     /**
-     * With no other active administrator nobody can be told; the alert is discharged rather than kept for an
-     * administrator appointed later, who would otherwise be told of a lockout long over.
+     * With no other active administrator nobody can be told; the alert is discharged — stamped, recorded as nothing —
+     * rather than kept for an administrator appointed later, who would otherwise be told of a lockout long over.
      */
     #[Test]
     public function withNoOtherAdministratorTheAlertIsDischarged(): void
@@ -152,16 +208,12 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $repository = $this->repositoryOf($user);
         $emails = new RecordingAccountLockedEmailSender();
 
-        (new AlertAdministratorsOfLockouts(
-            new FixedPrivilegedLockoutDirectory([self::LOCKED_ID]),
-            $repository,
-            new FixedSecondStepNoticeDirectory([], [self::LOCKED_ID => self::LOCKED_EMAIL]),
-            new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
-            FixedClock::at(self::NOW),
-        ))->alertAdministrators();
+        $this->sweep($repository, $emails, self::NOW, [self::LOCKED_ID => self::LOCKED_EMAIL]);
 
         $this->assertSame([], $emails->alertedTo);
-        $this->assertFalse($user->owesAdministratorsLockoutAlert(new DateTimeImmutable('2041-03-09T00:00:00+00:00')));
+        $this->assertSame([$user], $repository->saved, 'the discharge was not saved');
+        $this->assertSame([], $this->audit->records);
+        $this->assertNull($user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-09T00:00:00+00:00')));
     }
 
     #[Test]
@@ -176,20 +228,32 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $this->assertSame([], $repository->saved);
     }
 
+    /**
+     * @param array<string, string>|null $administrators id => address; the locked identity and two others by default
+     */
     private function sweep(
         InMemoryUserRepository $repository,
         RecordingAccountLockedEmailSender $emails,
         string $at,
+        ?array $administrators = null,
     ): void {
+        // The subject reads the injected clock and the aggregates the ambient one: both stand at the tick.
+        SystemClock::set(FixedClock::at($at));
+
         (new AlertAdministratorsOfLockouts(
             new FixedPrivilegedLockoutDirectory([self::LOCKED_ID]),
             $repository,
-            new FixedSecondStepNoticeDirectory([], [
+            new FixedSecondStepNoticeDirectory([], $administrators ?? [
                 self::LOCKED_ID => self::LOCKED_EMAIL,
                 self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
             new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($repository),
+                $this->audit,
+                new NullLogger(),
+            ),
             FixedClock::at($at),
         ))->alertAdministrators();
     }

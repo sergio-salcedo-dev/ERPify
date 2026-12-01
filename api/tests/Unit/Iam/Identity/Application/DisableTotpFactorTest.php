@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\DisableTotpFactor;
 use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
@@ -17,6 +18,7 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Access\Domain\Role;
@@ -145,6 +147,26 @@ final class DisableTotpFactorTest extends TestCase
             [true],
             \array_map(static fn (UntoldSecondStepFacts $facts): bool => $facts->lockUntold, $this->emails->untold),
         );
+    }
+
+    /**
+     * The disable has committed when the alert is read: an address book that cannot be read is reported, never thrown,
+     * so the disable does not answer 500 after it happened.
+     */
+    #[Test]
+    public function anUnreadableAddressBookNeverFailsTheCommittedDisable(): void
+    {
+        [$factors, $code] = $this->lockedFactorAndARecoveryCode();
+        $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD), roles: [Role::ADMIN]);
+
+        $users = new InMemoryUserRepository($owner);
+
+        $this->useCase($factors, users: $users, addresses: new UnreadableAdministratorAddressBook())
+            ->disable(UserMother::DEFAULT_ID, $this->password(true), $code)
+        ;
+
+        $this->assertSame(['disabled ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
+        $this->assertFalse($factors->hasEnabledFactor(UserMother::DEFAULT_ID));
     }
 
     #[Test]
@@ -281,18 +303,25 @@ final class DisableTotpFactorTest extends TestCase
         ?Keystore $keystore = null,
         ?InMemoryUserRepository $users = null,
         ?ProveCurrentPassword $proof = null,
+        ?AdministratorAddressBook $addresses = null,
     ): DisableTotpFactor {
+        $notices = new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger());
+
         return new DisableTotpFactor(
             $users ?? new InMemoryUserRepository($this->identity()),
             $factors,
             $proof ?? SecondStepDoubles::proveCurrentPassword($factors, $this->vault),
             $keystore ?? $this->keystore,
             $this->audit,
-            new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            new FixedSecondStepNoticeDirectory([], [
-                UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
-                self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
-            ]),
+            $notices,
+            new AlertOtherAdministratorsBestEffort(
+                $addresses ?? new FixedSecondStepNoticeDirectory([], [
+                    UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
+                    self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
+                ]),
+                $notices,
+                new NullLogger(),
+            ),
             $this->transactions,
         );
     }

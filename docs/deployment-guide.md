@@ -385,11 +385,12 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   address, so a second administrator multiplies their cost by two and nothing else, and it does nothing at
   all if both administrators are locked at once. The channel that does not depend on a peer is the recovery
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
-- **It is who hears when an administrator is locked out.** Within one five-minute tick of an administrator's
-  sign-in lockout — or second-step lock — every other active administrator gets a mail saying an administrator
-  account was locked, at most once a day per locked account, naming no account (the audit trail's `USER_LOCKED`
-  row names it). With a single administrator nobody receives it. Make sure each administrator's address is a
-  mailbox someone reads.
+- **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
+  administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account (a
+  later lockout that day is reported once the day is over); for a **second-step lock**, once per lock. The audit
+  trail names the account (`USER_LOCKED` or `SECOND_FACTOR_LOCKED`) and records each delivered sign-in alert
+  (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`). With a single administrator nobody receives it. Make sure each
+  administrator's address is a mailbox someone reads.
 
 **It is a recommendation and the software does not enforce it** — deliberately. The enforced floor is *at
 least one* active administrator. Raising it to two would make erasing an administrator require a **third**,

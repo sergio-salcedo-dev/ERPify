@@ -14,7 +14,6 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
@@ -71,7 +70,7 @@ final readonly class DisableTotpFactor
         private Keystore $keystore,
         private AuditLogger $auditLogger,
         private SendSecondStepNoticeEmailBestEffort $notices,
-        private AdministratorAddressBook $administrators,
+        private AlertOtherAdministratorsBestEffort $administrators,
         private TransactionManager $transactionManager,
     ) {
     }
@@ -124,14 +123,7 @@ final readonly class DisableTotpFactor
         $this->notices->sendFactorDisabledNotice($ownerEmail, $untold);
 
         if ($untold->lockUntold && $isAdministrator) {
-            $this->alertAdministrators($userId);
-        }
-    }
-
-    private function alertAdministrators(string $userId): void
-    {
-        foreach ($this->administrators->activeAdministratorsOtherThan($userId) as $administrator) {
-            $this->notices->sendAdministratorAlert($administrator);
+            $this->administrators->ofSecondStepLock($userId);
         }
     }
 

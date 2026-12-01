@@ -71,11 +71,15 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
 
     /**
      * Recorded apart from the owner's notices, so a test of the owners' sweep is not disturbed by alerts and the
-     * alerts' sweep reads exactly what it sent; fails for the same chosen recipients.
+     * alerts' sweep reads exactly what it sent; fails for the same chosen recipients and samples at the same instant.
      */
     #[Override]
     public function sendAdministratorAlert(string $recipientEmail): void
     {
+        if ($this->sample instanceof Closure) {
+            $this->samples[] = ($this->sample)();
+        }
+
         if (\in_array($recipientEmail, $this->failingRecipients, true)) {
             throw new RuntimeException('smtp refused the message');
         }

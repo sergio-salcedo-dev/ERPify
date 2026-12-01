@@ -35,6 +35,10 @@ use Erpify\Shared\Clock\Domain\Clock;
  * is discharged rather than kept for an administrator appointed later. A lockout tripped inside the window stays owed,
  * so the first tick after the window reports it. A persistence fault ends the tick, for the reason
  * {@see NotifyLockedIdentities} records; the next tick finds the same candidates.
+ *
+ * A delivered alert is recorded `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` on the locked identity's resource
+ * ({@see RecordLockoutNoticeAuditBestEffort}), so an operator reads in the trail that the other administrators were
+ * told, as `ACCOUNT_LOCKOUT_NOTIFIED` says the owner was.
  */
 final readonly class AlertAdministratorsOfLockouts
 {
@@ -50,6 +54,7 @@ final readonly class AlertAdministratorsOfLockouts
         private UserRepository $users,
         private AdministratorAddressBook $administrators,
         private SendAccountLockedEmailBestEffort $sender,
+        private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
     ) {
     }
@@ -68,36 +73,27 @@ final readonly class AlertAdministratorsOfLockouts
     }
 
     /**
-     * Read without a row lock and stamped by a write of the one column only this sweep writes, as
-     * {@see NotifyLockedIdentities} does: a failing sign-in racing it writes the lockout columns, never this one.
+     * Read without a row lock and stamped by a write of the two columns only this sweep writes, as
+     * {@see NotifyLockedIdentities} does: a failing sign-in racing it writes the lockout columns, never these, and the
+     * stamp discharges the lockout this alert read — a lockout tripped while it was in flight stays owed.
+     *
+     * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
      */
     private function alert(string $userId, DateTimeImmutable $now, DateTimeImmutable $staleFrom): void
     {
         $user = $this->users->findById($userId);
 
-        if (!$user instanceof User || !$user->owesAdministratorsLockoutAlert($staleFrom)) {
+        if (!$user instanceof User) {
+            return;
+        }
+
+        $reported = $user->lockoutOwedToAdministrators($staleFrom);
+
+        if (!$reported instanceof DateTimeImmutable) {
             return;
         }
 
         $recipients = $this->administrators->activeAdministratorsOtherThan($userId);
-
-        if ([] !== $recipients && 0 === $this->sendToEach($recipients)) {
-            return;
-        }
-
-        $user->markAdministratorsAlertedOfLockout($now);
-
-        $this->users->save($user);
-    }
-
-    /**
-     * Sends to every recipient, a failed send included, and answers how many were reached: one dead mailbox never
-     * keeps the others from hearing.
-     *
-     * @param list<string> $recipients
-     */
-    private function sendToEach(array $recipients): int
-    {
         $reached = 0;
 
         foreach ($recipients as $recipient) {
@@ -106,6 +102,17 @@ final readonly class AlertAdministratorsOfLockouts
             }
         }
 
-        return $reached;
+        if ([] !== $recipients && 0 === $reached) {
+            return;
+        }
+
+        $user->markAdministratorsAlertedOfLockout($reported, $now);
+
+        $this->users->save($user);
+
+        // After the stamp committed, as the owner's notice is recorded: a lost row never looks like a lost alert.
+        if (0 < $reached) {
+            $this->audit->recordAdministratorsAlerted($userId);
+        }
     }
 }
