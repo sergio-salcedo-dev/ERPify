@@ -59,8 +59,7 @@ NEXT (in order):
       classifier because it records a decision in the owner's name.
 2. Owner: the doc-7 restore drill on the second host and its restore/drill proof records. doc-7 stays `in-review`
    until the drill record is committed; documents.ingest_enabled / read_enabled stay closed in production until then.
-3. Owner, open items carried over (none approved yet):
-   a) ic-5 ("Bank-account image", images-consumers epic): RESOLVED, dropped 2026-11-28; the reopening condition is in ADR `images-vs-documents-conservation-contract.md` D3, and doc-12 shipped the D3 guard.
+3. Owner, open items carried over (none approved yet; a) was ic-5, "Bank-account image", RESOLVED: dropped 2026-11-28, reopening condition in ADR `images-vs-documents-conservation-contract.md` D3):
    b) the drill proof record gains a `code_ref` (commit) field, because doc-8/doc-9 change the replay and the record is
       bound to no code version (third architect round, recommended, not approved).
    c) the ChatGPT consultation of the session-close handoff is still open (no answer recorded). Its prompt is in that

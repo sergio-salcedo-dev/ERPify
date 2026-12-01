@@ -1275,7 +1275,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       default, never a ceiling.
       **Accepted 2026-11-05 (Sergio), and #864 closed with it.** The supported topology is ONE consumer of
       `scheduler_identity_maintenance`; a second one is unsupported, and the consequence of running it is that
-      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row are delivered twice, and so may be the
+      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row **may** be delivered twice (both replicas must read before the stamp and both sends succeed), and so may be the
       administrators' alert and its `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row — each audit row is written best
       effort, so a row can be absent where its mail went (no erasure interaction: both rows name an identity that
       is still live). What a deployment-side count would have bought was
