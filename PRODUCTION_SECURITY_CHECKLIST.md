@@ -1275,9 +1275,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       default, never a ceiling.
       **Accepted 2026-11-05 (Sergio), and #864 closed with it.** The supported topology is ONE consumer of
       `scheduler_identity_maintenance`; a second one is unsupported, and the consequence of running it is that
-      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row are delivered twice, and so are the
-      administrators' alert and its `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row (no erasure interaction: both
-      rows name an identity that is still live). What a deployment-side count would have bought was
+      the notice **and** its `ACCOUNT_LOCKOUT_NOTIFIED` audit row are delivered twice, and so may be the
+      administrators' alert and its `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row — each audit row is written best
+      effort, so a row can be absent where its mail went (no erasure interaction: both rows name an identity that
+      is still live). What a deployment-side count would have bought was
       weighed and is not buildable here — nothing in the repository can see a `--scale`. A scheduler lock
       (`symfony/lock`) stays declined for the reasons recorded in #261. A claim-before-send (an atomic
       conditional stamp ahead of the SMTP exchange) was weighed and declined: it replaces a duplicate with a
@@ -1285,7 +1286,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       tell a person about a live lock. **Reopen when** a duplicate is observed — more than one
       `ACCOUNT_LOCKOUT_NOTIFIED` rows, or more than one `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row, for one
       `resource_id` within one day (a re-notification after a fresh lock comes a day later, so two rows a day apart
-      are not one; one row of each action is the normal pair) — or a duplicated mail is reported — or a deployment scales that consumer past
+      are not one, and the row is dated after the send, so two rows under a day apart are a signal to read the mails,
+      not proof; one row of each action is the normal pair) — or a duplicated mail is reported — or a deployment scales that consumer past
       one, or the send-then-stamp race this rides on is picked up for a fix, which closes the audit duplicate
       with it.
 - [x] **`api/storage-test/` was outside `.gitignore` — closed 2026-11-25.** The path is now ignored beside
@@ -3272,8 +3274,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       alerted when the day is over. (4) **The replica pin's acceptance names only the owners' notice**: a second clock
       also duplicates the administrators' mail and its audit row, so its reopen condition should count
       `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` beside `ACCOUNT_LOCKOUT_NOTIFIED`. (5) **A tick that has read an owed
-      alert and a disable or reset that commits before it stamps can both send**: at-least-once, to the administrators
-      and to the owner. (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
+      alert and a disable or reset that commits before it stamps can both send**: a duplicate mail to the
+      administrators and to the owner (a loss needs the post-commit send to fail too, which is (2)). (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
       recipients times the socket timeout, in a process that also runs the audit prune and the erasure re-sweep. (7)
       **The instants are one-second columns**: a lockout re-tripped within the stored second of the one an alert is
       reporting reads as reported; it needs an unlock and ten failures inside that second.
