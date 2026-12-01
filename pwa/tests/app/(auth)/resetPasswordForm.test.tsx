@@ -197,15 +197,21 @@ describe("ResetPasswordForm — reset outcomes", () => {
   });
 });
 describe("ResetPasswordForm — the session probe decides whether the sign-in happened", () => {
-  it("keeps the form and its retryable error when the probe cannot confirm the session", async () => {
+  it("offers only another probe, never the spent link, when the probe cannot confirm the session", async () => {
     // The success surface offers a CTA into the ERP. Showing it on an unconfirmed probe hands
-    // the user a door that bounces them, and hides the retry that would have worked.
+    // the user a door that bounces them; offering the form again would re-post a spent link.
     login.mockResolvedValue(null);
     render(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
-    expect(await screen.findByTestId("reset-password-form__error")).toBeInTheDocument();
+    expect(await screen.findByTestId("reset-password-form__unconfirmed")).toBeInTheDocument();
     expect(screen.queryByTestId("reset-password__success")).not.toBeInTheDocument();
-    expect(screen.getByTestId("reset-password-form")).toBeInTheDocument();
+    expect(screen.queryByTestId("reset-password-form")).not.toBeInTheDocument();
+
+    login.mockResolvedValue(SIGNED_IN_SESSION);
+    fireEvent.click(screen.getByTestId("reset-password-form__continue"));
+
+    expect(await screen.findByTestId("reset-password__success")).toBeInTheDocument();
+    expect(repoReset).toHaveBeenCalledTimes(1);
   });
 });

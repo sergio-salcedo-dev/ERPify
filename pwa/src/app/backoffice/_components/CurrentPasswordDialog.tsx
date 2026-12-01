@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { FormField, Spinner } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -22,10 +29,14 @@ import {
   ConfirmCurrentPasswordSchema,
   type ConfirmCurrentPasswordFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/ConfirmCurrentPasswordSchema";
-import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
   isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
@@ -174,10 +185,15 @@ function PasswordProofForm({
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useZodForm<ConfirmCurrentPasswordFormValues>(ConfirmCurrentPasswordSchema, {
     defaultValues: { currentPassword: "", code: "" },
   });
+
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
 
   const submit = handleSubmit(async ({ currentPassword, code }) => {
     if (asksForCode && !code?.trim()) {
@@ -192,6 +208,8 @@ function PasswordProofForm({
       await onConfirm(asksForCode ? { currentPassword, code } : { currentPassword });
       onDone();
     } catch (error) {
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent.
+      if (asksForCode) setValue("code", "");
       if (error instanceof HttpError && isInvalidSecondFactorCode(error.problem)) {
         demandCode();
         setError(
@@ -202,6 +220,9 @@ function PasswordProofForm({
         return;
       }
       if (error instanceof HttpError && isRefusedPasswordProof(error)) {
+        if (asksForCode) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
         setError(
           "currentPassword",
           { type: "server", message: error.problem.detail ?? error.problem.title },

@@ -9,7 +9,10 @@ import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain
 import type { Identity } from "../domain/Identity";
 import { IdentityUnavailableError } from "../domain/IdentityUnavailableError";
 import type { ChangePasswordCommand, IdentityRepository } from "../domain/IdentityRepository";
-import { passwordProofBody, type PasswordProofBody } from "../domain/PasswordProof";
+import {
+  passwordProofBody,
+  type PasswordProofBody,
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 
 interface MeResponse {
   id: string;

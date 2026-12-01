@@ -28,6 +28,11 @@ import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Role } from "@/context/shared/access/domain/Role";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { Identity } from "@/context/shared/access/domain/Identity";
+import { SecondFactorActivationUnreadable } from "@/context/shared/access/domain/SecondFactor";
+import {
+  deferCredentialReplacementReload,
+  resetCredentialReplacementForTests,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
 
 const PASSWORD = "correct-horse-battery";
 const SECRET = "JBSWY3DPEHPK3PXP";
@@ -83,6 +88,7 @@ async function enrolAndConfirm(): Promise<void> {
 describe("<SecondFactorPanel>", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetCredentialReplacementForTests();
     me.mockResolvedValue(ME);
     factors.enrol.mockResolvedValue({ secret: SECRET, provisioningUri: URI });
     factors.confirm.mockResolvedValue({
@@ -190,16 +196,70 @@ describe("<SecondFactorPanel>", () => {
     });
   });
 
-  it("keeps any other refusal on the persistent banner and corrects a stale picture of the factor", async () => {
-    factors.enrol.mockRejectedValueOnce(refusal("second-factor-already-enabled", 409));
+  it("follows a stale session the way the server does: a code demanded, then already enabled", async () => {
+    // The session said "off" while another tab had turned the factor on: the enrolment's re-proof asks for that
+    // factor's code (403), the dialog then asks for it, and behind a valid one the API refuses to re-issue (409).
+    factors.enrol
+      .mockRejectedValueOnce(refusal("invalid-second-factor-code", 403))
+      .mockRejectedValueOnce(refusal("second-factor-already-enabled", 409));
     renderPanel();
 
     fireEvent.click(await screen.findByTestId("second-factor__enable"));
     await prove("enrol");
+    const code = await screen.findByTestId("second-factor__enrol-code");
+    expect(screen.getByTestId("second-factor__state")).toHaveTextContent("On");
+
+    fireEvent.change(code, { target: { value: "123456" } });
+    fireEvent.click(screen.getByTestId("second-factor__enrol-confirm"));
 
     expect(await screen.findByTestId("second-factor__error")).toHaveTextContent(
       "second-factor-already-enabled",
     );
+    expect(factors.enrol).toHaveBeenLastCalledWith({ currentPassword: PASSWORD, code: "123456" });
+    expect(screen.queryByTestId("second-factor__enrolment-closed")).not.toBeInTheDocument();
+  });
+
+  it("does not call a missing factor a closed setup when turning it off", async () => {
+    me.mockResolvedValue({ ...ME, secondFactorEnabled: true });
+    factors.disable.mockRejectedValueOnce(refusal("second-factor-not-enrolled", 409));
+    renderPanel();
+
+    fireEvent.click(await screen.findByTestId("second-factor__disable"));
+    await prove("disable", "123456");
+
+    expect(await screen.findByTestId("second-factor__error")).toBeInTheDocument();
+    expect(screen.queryByTestId("second-factor__enrolment-closed")).not.toBeInTheDocument();
+    expect(screen.getByTestId("second-factor__state")).toHaveTextContent("Off");
+  });
+
+  it("says the factor is very likely on when the activation's answer cannot be read", async () => {
+    factors.confirm.mockRejectedValueOnce(new SecondFactorActivationUnreadable());
+    renderPanel();
+
+    await enrolAndConfirm();
+
+    expect(await screen.findByTestId("second-factor__activation-unreadable")).toBeInTheDocument();
     expect(screen.getByTestId("second-factor__state")).toHaveTextContent("On");
+    expect(screen.getByTestId("second-factor__regenerate")).toBeInTheDocument();
+  });
+
+  it("holds the credential-replaced reload and guards leaving while the codes are shown", async () => {
+    const add = vi.spyOn(globalThis, "addEventListener");
+    const remove = vi.spyOn(globalThis, "removeEventListener");
+    renderPanel();
+    await enrolAndConfirm();
+    await screen.findByTestId("second-factor__codes");
+
+    const reload = vi.fn();
+    expect(deferCredentialReplacementReload(reload)).toBe(true);
+    expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function));
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(remove).toHaveBeenCalledWith("beforeunload", expect.any(Function));
+    expect(screen.getByTestId("second-factor__title")).toHaveFocus();
+    add.mockRestore();
+    remove.mockRestore();
   });
 });

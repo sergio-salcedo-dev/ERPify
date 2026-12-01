@@ -71,12 +71,6 @@ export function RecoverySecretPanel() {
   } = useRecoverySecret();
   const [minted, setMinted] = useState<MintedRecoverySecret | null>(null);
   const [mintProblem, setMintProblem] = useState<ProblemDetails | null>(null);
-  const secondFactor = useSecondFactorProof();
-  // A revoke refused for its code means the account holds a factor the session had not said it holds: the dialog
-  // asks for one from then on, as the server just did.
-  const revokeAsksForCode =
-    secondFactor.asksForCode ||
-    (revokeProblem !== null && isInvalidSecondFactorCode(revokeProblem));
 
   const handleMinted = (value: MintedRecoverySecret): void => {
     setMintProblem(null);
@@ -103,7 +97,6 @@ export function RecoverySecretPanel() {
           mintedAt={current.mintedAt}
           expiresAt={current.expiresAt}
           revoking={revoking}
-          asksForCode={revokeAsksForCode}
           onRevoke={revoke}
         />
       );
@@ -263,15 +256,13 @@ function ExistingSecret({
   mintedAt,
   expiresAt,
   revoking,
-  asksForCode,
   onRevoke,
 }: Readonly<{
   live: boolean;
   mintedAt: string;
   expiresAt: string;
   revoking: boolean;
-  asksForCode: boolean;
-  onRevoke: (proof: PasswordProof) => Promise<void>;
+  onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
 }>) {
   return (
     <div
@@ -289,11 +280,7 @@ function ExistingSecret({
           ? "An account holds one recovery secret at a time. To replace this one, revoke it first and then create another."
           : "This recovery secret has expired and no longer signs you in. Revoke it, then create a new one. An account holds one secret at a time."}
       </p>
-      <RevokeRecoverySecretDialog
-        revoking={revoking}
-        asksForCode={asksForCode}
-        onRevoke={onRevoke}
-      />
+      <RevokeRecoverySecretDialog revoking={revoking} onRevoke={onRevoke} />
     </div>
   );
 }
@@ -341,18 +328,19 @@ function SecretInstants({
  *
  * A failed revoke closes the dialog and leaves the failure on the panel's persistent banner,
  * where a mutation failure belongs; the field only ever carries what this form itself refuses
- * to send.
+ * to send. Closing also empties the code field, so a code that reached the server is never
+ * resent; a refusal for the code tells the session the account holds a factor, so the dialog
+ * asks for one from its next opening.
  */
 function RevokeRecoverySecretDialog({
   revoking,
-  asksForCode,
   onRevoke,
 }: Readonly<{
   revoking: boolean;
-  asksForCode: boolean;
-  onRevoke: (proof: PasswordProof) => Promise<void>;
+  onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
 }>) {
   const [open, setOpen] = useState(false);
+  const { asksForCode, demandCode } = useSecondFactorProof();
 
   const {
     register,
@@ -384,7 +372,8 @@ function RevokeRecoverySecretDialog({
       );
       return;
     }
-    await onRevoke(asksForCode ? { currentPassword, code } : { currentPassword });
+    const refusal = await onRevoke(asksForCode ? { currentPassword, code } : { currentPassword });
+    if (refusal !== null && isInvalidSecondFactorCode(refusal)) demandCode();
     close();
   });
 

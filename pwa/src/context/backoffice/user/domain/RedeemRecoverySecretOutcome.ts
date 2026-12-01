@@ -14,6 +14,9 @@
 export const RedeemRecoverySecretProblemType = {
   INVALID_TOKEN: "invalid-token",
   SECOND_FACTOR_REQUIRED: "second-factor-required",
+  /** The uniform refusal of a code: byte for byte a wrong credential's. */
+  UNAUTHENTICATED: "unauthenticated",
+  RATE_LIMITED: "rate-limited",
   ACCOUNT_SUSPENDED: "account-suspended",
   ACCOUNT_DEACTIVATED: "account-deactivated",
 } as const;
@@ -25,6 +28,7 @@ export const RedeemRecoverySecretOutcomeKind = {
   REDEEMED: "redeemed",
   SECOND_FACTOR_REQUIRED: "second-factor-required",
   SECOND_FACTOR_REFUSED: "second-factor-refused",
+  RATE_LIMITED: "rate-limited",
   INVALID_SECRET: "invalid-secret",
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
@@ -46,8 +50,9 @@ export type RedeemRecoverySecretOutcomeKind =
  *  - `second-factor-required` — the secret is live and the identity holds an enabled second
  *    factor, which the secret never bypasses; nothing was spent, and the same request repeated
  *    with a `code` completes the redemption.
- *  - `second-factor-refused` — a code was sent and the API answered its uniform 401. The secret
- *    is not spent, so another code may be tried.
+ *  - `second-factor-refused` — a code was sent and the API answered its uniform 401
+ *    `unauthenticated`. The secret is not spent, so another code may be tried.
+ *  - `rate-limited` — a budget refused the attempt before it was weighed; waiting is the remedy.
  *
  * Any other HTTP error (origin/CSRF rejection, an unavailable session store, a transport
  * fault) is NOT a redeem outcome and propagates, so the form shows a neutral retryable error.
@@ -56,6 +61,7 @@ export type RedeemRecoverySecretOutcome =
   | { kind: typeof RedeemRecoverySecretOutcomeKind.REDEEMED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REFUSED }
+  | { kind: typeof RedeemRecoverySecretOutcomeKind.RATE_LIMITED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.INVALID_SECRET }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.SUSPENDED }
   | { kind: typeof RedeemRecoverySecretOutcomeKind.DEACTIVATED };

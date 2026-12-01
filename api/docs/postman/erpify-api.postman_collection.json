@@ -246,7 +246,7 @@
         },
         {
           "name": "Identity & recovery",
-          "description": "The self-service credential surface and the anonymous lockout edge. Sign in FIRST: the three /me requests carry no token of their own \u2014 the session is an httpOnly cookie the login response sets, and Postman's cookie jar replays it. Only the redemption is reachable without one. Passwords are left blank on purpose; fill them from your own stack and never commit one.",
+          "description": "The self-service credential surface and the anonymous lockout edge. Sign in FIRST: the four /me requests carry no token of their own \u2014 the session is an httpOnly cookie the login response sets, and Postman's cookie jar replays it. Only the redemption is reachable without one. Passwords are left blank on purpose; fill them from your own stack and never commit one.",
           "item": [
           {
             "name": "Sign in",

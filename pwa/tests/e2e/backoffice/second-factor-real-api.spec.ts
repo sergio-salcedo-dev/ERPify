@@ -20,7 +20,8 @@ import { freshTotpCode, totpCode, totpStep } from "../helpers/totp";
  * the shared per-worker one: with a factor on, a password-only sign-in is refused, and confirming the factor ends
  * every other session of the account. A factor a failed run left behind is reset through the administrative route
  * by the shared administrator before anything starts, so every run starts from "off". Serial: each test leaves the
- * state the next one reads.
+ * state the next one reads. Skipped on `--repeat-each` repetitions and on retries: its spend on the shared
+ * administrator's proof budget is in the ledger of `recovery-readiness-real-api.spec.ts`.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -90,7 +91,13 @@ test.describe("BackOffice - Two-step verification (real API)", () => {
   let recoveryCodes: string[] = [];
   let userId = "";
 
-  test.beforeAll(async ({ workerStorageState }) => {
+  test.beforeAll(async ({ workerStorageState }, testInfo) => {
+    // A repetition or a retry would spend the shared administrator's password-proof budget again (the reset) and
+    // race the first run's sign-ins on the one identity whose factor this file turns on and off.
+    testInfo.skip(
+      testInfo.repeatEachIndex > 0 || testInfo.retry > 0,
+      "each run spends up to two of the shared administrator's password proofs (10 per 15 minutes) and turns one identity's factor on and off, so a repetition or retry would spend the budget again and race the first run on that identity",
+    );
     const admin = await request.newContext({
       baseURL: apiBaseURL(),
       ignoreHTTPSErrors: true,

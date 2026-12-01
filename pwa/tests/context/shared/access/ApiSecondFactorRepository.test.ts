@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiSecondFactorRepository } from "@/context/shared/access/infrastructure/ApiSecondFactorRepository";
-import { passwordProofBody } from "@/context/shared/access/domain/PasswordProof";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 

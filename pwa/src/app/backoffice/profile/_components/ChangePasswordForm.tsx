@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import type { IdentityRepository } from "@/context/shared/access/domain/IdentityRepository";
@@ -19,9 +19,13 @@ import { FormField, MutationError, Spinner } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Routes } from "@/context/shared/routing/domain/Routes";
-import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
 import {
   isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
@@ -93,6 +97,8 @@ export function ChangePasswordForm() {
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     reset,
     formState: { errors, isSubmitting },
   } = useZodForm<ChangePasswordFormValues>(ChangePasswordSchema, {
@@ -153,6 +159,9 @@ export function ChangePasswordForm() {
     setProblem(problemDetails);
   };
 
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
+
   const onSubmit = handleSubmit(async ({ currentPassword, newPassword, code }) => {
     if (asksForCode && !code?.trim()) {
       setError(
@@ -173,6 +182,14 @@ export function ChangePasswordForm() {
       if (!(error instanceof HttpError)) {
         setFatal(() => error);
         return;
+      }
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent, and a
+      // failure that was not the code's says so on the field.
+      if (asksForCode) {
+        setValue("code", "");
+        if (!isInvalidSecondFactorCode(error.problem)) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
       }
       handleHttpError(error);
     }

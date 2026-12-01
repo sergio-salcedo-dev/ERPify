@@ -147,4 +147,60 @@ describe("RecoveryRedeemForm — the second step", () => {
     expect(await screen.findByTestId("recovery-redeem-form__code-refused")).toBeInTheDocument();
     expect(screen.queryByTestId("recovery-redeem-form__invalid")).not.toBeInTheDocument();
   });
+
+  it("says to wait when the code budget is spent", async () => {
+    redeemOutcomes.push(
+      { kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED },
+      { kind: RedeemRecoverySecretOutcomeKind.RATE_LIMITED },
+    );
+    render(<RecoveryRedeemForm />);
+    fireEvent.change(screen.getByTestId("recovery-redeem-form__secret"), {
+      target: { value: SECRET },
+    });
+    fireEvent.click(screen.getByTestId("recovery-redeem-form__submit"));
+
+    await enterCode("recovery-redeem-form", "123456");
+
+    expect(
+      await screen.findByTestId("recovery-redeem-form__code-rate-limited"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ResetPasswordForm — after the second step answers", () => {
+  it("says to wait when the code budget is spent", async () => {
+    resetOutcomes.push(
+      { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED },
+      { kind: ResetPasswordOutcomeKind.RATE_LIMITED },
+    );
+    render(<ResetPasswordForm />);
+    fireEvent.change(screen.getByTestId("reset-password-form__password"), {
+      target: { value: "a-strong-password" },
+    });
+    fireEvent.click(screen.getByTestId("reset-password-form__submit"));
+
+    await enterCode("reset-password-form", "123456");
+
+    expect(await screen.findByTestId("reset-password-form__code-rate-limited")).toBeInTheDocument();
+    expect(screen.getByTestId("reset-password-form__code")).toHaveValue("");
+  });
+
+  it("never posts the spent link again when the probe after the reset fails: it only probes again", async () => {
+    resetOutcomes.push(
+      { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED },
+      { kind: ResetPasswordOutcomeKind.RESET },
+    );
+    login.mockResolvedValueOnce(null);
+    render(<ResetPasswordForm />);
+    fireEvent.change(screen.getByTestId("reset-password-form__password"), {
+      target: { value: "a-strong-password" },
+    });
+    fireEvent.click(screen.getByTestId("reset-password-form__submit"));
+
+    await enterCode("reset-password-form", "123456");
+
+    fireEvent.click(await screen.findByTestId("reset-password-form__continue"));
+    expect(await screen.findByTestId("reset-password__success")).toBeInTheDocument();
+    expect(repoReset).toHaveBeenCalledTimes(2);
+  });
 });

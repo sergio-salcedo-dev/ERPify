@@ -14,6 +14,12 @@ import { Button } from "@/components/ui/button";
 const REFUSED_MESSAGE =
   "That code was not accepted. Enter the code your authenticator app shows now — each one works once — or use one of your recovery codes.";
 
+const RATE_LIMITED_MESSAGE =
+  "Too many attempts. Wait a few minutes, then enter a new code from your authenticator app or a recovery code.";
+
+const REQUEST_FAILED_MESSAGE =
+  "Something went wrong. Enter a new code and try again — each one works once.";
+
 interface SecondStepCodeFormProps {
   /** The owner's testid surface; every testid here is `<prefix>__<element>`. */
   testIdPrefix: string;
@@ -23,8 +29,10 @@ interface SecondStepCodeFormProps {
   submitLabel: string;
   /** The last code was refused: shown until the next submit. */
   refused: boolean;
-  /** Anything else the owner reports above the field (a failed request, an unconfirmed session). */
-  notice?: ReactNode;
+  /** The last attempt was refused by a budget: the code was not looked at, and waiting is the remedy. */
+  rateLimited: boolean;
+  /** The last attempt failed in transit or at the server: retryable, with a new code. */
+  requestFailed: boolean;
   /**
    * Repeats the owner's request with the code. The owner holds the credential the code follows, in its own state, and
    * reports the outcome through its props; this form holds only the code.
@@ -41,14 +49,17 @@ interface SecondStepCodeFormProps {
  * `second-factor-required` to the credential, and the owner sends the SAME request again with the code typed here.
  *
  * The step takes the focus on arrival (its own heading is the page's), and the field is the code alone: an
- * authenticator code or a recovery code, one field for both, because the API tells them apart by their shape.
+ * authenticator code or a recovery code, one field for both, because the API tells them apart by their shape. The
+ * field is emptied after every answer, because a code that reached the server is spent or counted and resending it
+ * would be refused as a replay.
  */
 export function SecondStepCodeForm({
   testIdPrefix,
   description,
   submitLabel,
   refused,
-  notice,
+  rateLimited,
+  requestFailed,
   onSubmit,
   onCancel,
   cancelLabel,
@@ -60,10 +71,16 @@ export function SecondStepCodeForm({
   const {
     register,
     handleSubmit,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useZodForm<SecondStepCodeFormValues>(SecondStepCodeSchema, { defaultValues: { code: "" } });
 
-  const submitCode = handleSubmit(async ({ code }) => onSubmit(code));
+  const submitCode = handleSubmit(async ({ code }) => {
+    await onSubmit(code);
+    setValue("code", "");
+    setFocus("code");
+  });
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     if (submitting.current) {
@@ -95,7 +112,24 @@ export function SecondStepCodeForm({
           {REFUSED_MESSAGE}
         </p>
       ) : null}
-      {notice}
+      {rateLimited ? (
+        <p
+          role="alert"
+          className="text-warning-strong text-sm"
+          data-testid={testId("code-rate-limited")}
+        >
+          {RATE_LIMITED_MESSAGE}
+        </p>
+      ) : null}
+      {requestFailed ? (
+        <p
+          role="alert"
+          className="text-danger-strong text-sm"
+          data-testid={testId("second-step-error")}
+        >
+          {REQUEST_FAILED_MESSAGE}
+        </p>
+      ) : null}
       <SecondFactorCodeField
         // The step exists to collect this one value and replaces the form the user just submitted, so it takes the focus.
         // eslint-disable-next-line jsx-a11y/no-autofocus

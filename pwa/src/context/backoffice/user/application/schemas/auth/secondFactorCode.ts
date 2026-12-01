@@ -10,6 +10,13 @@ export const SECOND_FACTOR_CODE_MAX_LENGTH = 32;
 export const SECOND_FACTOR_CODE_REQUIRED_MESSAGE =
   "Enter the code from your authenticator app, or one of your recovery codes.";
 
+/**
+ * Shown on the code field after a request that carried a code failed for another reason: the field is emptied,
+ * because a code that reached the server may be spent or counted, and resending it would be refused as a replay.
+ */
+export const SECOND_FACTOR_CODE_RENEW_MESSAGE =
+  "Enter a new code from your authenticator app, or another recovery code — each one works once.";
+
 const SECOND_FACTOR_CODE_TOO_LONG_MESSAGE = "The code must not exceed 32 characters.";
 
 /**

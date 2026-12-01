@@ -163,11 +163,18 @@ describe("LoginForm — the session probe decides whether the sign-in happened",
     render(<LoginForm />);
     signIn();
 
-    const error = await screen.findByTestId("login-form__request-error");
-    expect(error).toHaveTextContent("Something went wrong. Please try again.");
+    // The server signed the device in, so the form is never offered again: only another probe is.
+    expect(await screen.findByTestId("login-form__unconfirmed")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(login).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("login-form")).toBeInTheDocument();
+    expect(screen.queryByTestId("login-form")).not.toBeInTheDocument();
+
+    login.mockResolvedValue(SIGNED_IN_SESSION);
+    fireEvent.click(screen.getByTestId("login-form__continue"));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/backoffice"));
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(repoLogin).toHaveBeenCalledTimes(1);
   });
 });
 

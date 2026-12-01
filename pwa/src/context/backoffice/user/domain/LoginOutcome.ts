@@ -12,6 +12,7 @@
  */
 export const LoginProblemType = {
   SECOND_FACTOR_REQUIRED: "second-factor-required",
+  RATE_LIMITED: "rate-limited",
   ACCOUNT_SUSPENDED: "account-suspended",
   ACCOUNT_DEACTIVATED: "account-deactivated",
   FORBIDDEN: "forbidden",
@@ -25,6 +26,7 @@ export type LoginProblemType = (typeof LoginProblemType)[keyof typeof LoginProbl
 export const LoginOutcomeKind = {
   AUTHENTICATED: "authenticated",
   SECOND_FACTOR_REQUIRED: "second-factor-required",
+  RATE_LIMITED: "rate-limited",
   INVALID_CREDENTIALS: "invalid-credentials",
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
@@ -45,10 +47,13 @@ export type LoginOutcomeKind = (typeof LoginOutcomeKind)[keyof typeof LoginOutco
  * `second-factor-required` is visible only to a holder of the right password: nothing was spent and no session
  * exists, and the same request repeated with a `code` completes the sign-in. A refused code is answered exactly as a
  * wrong password, so it comes back as `invalid-credentials` — the form, which knows it sent a code, words it.
+ * `rate-limited` is the second step's per-identity code budget refusing a request that carried a code, before the
+ * code was weighed: waiting is the remedy. A 429 to the password alone stays `invalid-credentials`.
  */
 export type LoginOutcome =
   | { kind: typeof LoginOutcomeKind.AUTHENTICATED }
   | { kind: typeof LoginOutcomeKind.SECOND_FACTOR_REQUIRED }
+  | { kind: typeof LoginOutcomeKind.RATE_LIMITED }
   | { kind: typeof LoginOutcomeKind.INVALID_CREDENTIALS }
   | { kind: typeof LoginOutcomeKind.SUSPENDED }
   | { kind: typeof LoginOutcomeKind.DEACTIVATED }

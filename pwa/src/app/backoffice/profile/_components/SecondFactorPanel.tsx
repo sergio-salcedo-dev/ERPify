@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { CopyButton, MutationError, Spinner, StatusBadge } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,11 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import { useSession } from "@/context/shared/access/application/useSession";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
+  SecondFactorActivationUnreadable,
   SecondFactorProblemType,
   type TotpEnrolment,
 } from "@/context/shared/access/domain/SecondFactor";
+import { holdCredentialReplacementReload } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   SECOND_FACTOR_REPOSITORY_KEY,
   type SecondFactorRepository,
@@ -79,6 +81,9 @@ const PROOF_DIALOG: Record<
 const CODES_SHOWN_ONCE =
   "Save your recovery codes now — this is the only time they are shown. Each one signs you in once if you lose your authenticator.";
 
+const ACTIVATION_UNREADABLE =
+  "Two-step verification is very likely on now, but its recovery codes could not be shown. Issue new recovery codes now, so you are not left without a way back in.";
+
 const ENROLMENT_CLOSED =
   "That setup is no longer open: it closes ten minutes after it starts or after five wrong codes. Start again to get a new secret.";
 
@@ -110,10 +115,25 @@ export function SecondFactorPanel() {
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<readonly string[] | null>(null);
+  // Only the confirmation's own 409 means the setup closed; the same type elsewhere means no factor is on.
+  const [enrolmentClosed, setEnrolmentClosed] = useState(false);
+  const [activationUnreadable, setActivationUnreadable] = useState(false);
+  // Where focus goes when what held it is gone: the dialog's trigger after an act that replaced it, the codes'
+  // acknowledgement once the codes are hidden.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // An act that succeeded replaced the button that opened its dialog, so the focus cannot go back to it.
+  const actSucceeded = useRef(false);
 
   const open = (next: ProofAct): void => {
+    actSucceeded.current = false;
     setShownAct(next);
     setAct(next);
+  };
+
+  const clearNotices = (): void => {
+    setProblem(null);
+    setEnrolmentClosed(false);
+    setActivationUnreadable(false);
   };
 
   const markEnabled = (value: boolean): void => override({ user: { secondFactorEnabled: value } });
@@ -133,6 +153,7 @@ export function SecondFactorPanel() {
         setEnrolment(await secondFactors().enrol(proof));
       } else if (act === ProofAct.REGENERATE) {
         setRecoveryCodes(await secondFactors().regenerateRecoveryCodes(proof));
+        setActivationUnreadable(false);
         toastNotifier.success("New recovery codes issued");
       } else if (act === ProofAct.DISABLE) {
         await secondFactors().disable(proof);
@@ -141,6 +162,8 @@ export function SecondFactorPanel() {
         toastNotifier.success("Two-step verification turned off");
       }
       setProblem(null);
+      setEnrolmentClosed(false);
+      actSucceeded.current = true;
     } catch (error) {
       if (!(error instanceof HttpError) || isRefusedPasswordProof(error)) throw error;
       handleConflict(error.problem);
@@ -150,15 +173,23 @@ export function SecondFactorPanel() {
 
   const handleEnabled = (codes: readonly string[]): void => {
     setEnrolment(null);
-    setProblem(null);
+    clearNotices();
     setRecoveryCodes(codes);
     markEnabled(true);
     toastNotifier.success("Two-step verification is on");
   };
 
+  const handleActivationUnreadable = (): void => {
+    setEnrolment(null);
+    setProblem(null);
+    setActivationUnreadable(true);
+    markEnabled(true);
+  };
+
   const handleEnrolmentProblem = (details: ProblemDetails): void => {
     if (details.type === SecondFactorProblemType.NOT_ENROLLED) {
       setEnrolment(null);
+      setEnrolmentClosed(true);
       setProblem(details);
       return;
     }
@@ -172,7 +203,13 @@ export function SecondFactorPanel() {
   const renderBody = () => {
     if (recoveryCodes) {
       return (
-        <RecoveryCodesNotice codes={recoveryCodes} onAcknowledge={() => setRecoveryCodes(null)} />
+        <RecoveryCodesNotice
+          codes={recoveryCodes}
+          onAcknowledge={() => {
+            setRecoveryCodes(null);
+            headingRef.current?.focus();
+          }}
+        />
       );
     }
     if (enrolment) {
@@ -180,6 +217,7 @@ export function SecondFactorPanel() {
         <EnrolmentStep
           enrolment={enrolment}
           onEnabled={handleEnabled}
+          onUnreadable={handleActivationUnreadable}
           onProblem={handleEnrolmentProblem}
           onCancel={() => setEnrolment(null)}
         />
@@ -245,7 +283,9 @@ export function SecondFactorPanel() {
     >
       <h2
         id="second-factor__title"
-        className="text-foreground flex items-center gap-2 text-lg font-semibold"
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-foreground flex items-center gap-2 text-lg font-semibold outline-none"
         data-testid="second-factor__title"
       >
         <ShieldCheck className="size-4" aria-hidden="true" />
@@ -263,7 +303,16 @@ export function SecondFactorPanel() {
         />
       </div>
 
-      {problem?.type === SecondFactorProblemType.NOT_ENROLLED && !enabled ? (
+      {activationUnreadable ? (
+        <p
+          role="alert"
+          className="text-warning-strong text-sm leading-relaxed"
+          data-testid="second-factor__activation-unreadable"
+        >
+          {ACTIVATION_UNREADABLE}
+        </p>
+      ) : null}
+      {enrolmentClosed ? (
         <p
           className="text-foreground text-sm leading-relaxed"
           data-testid="second-factor__enrolment-closed"
@@ -274,7 +323,10 @@ export function SecondFactorPanel() {
       {problem ? (
         <MutationError
           problem={problem}
-          onDismiss={() => setProblem(null)}
+          onDismiss={() => {
+            setProblem(null);
+            setEnrolmentClosed(false);
+          }}
           testId="second-factor__error"
         />
       ) : null}
@@ -293,6 +345,7 @@ export function SecondFactorPanel() {
         helper={dialog.helper}
         testIdPrefix={`second-factor__${act ?? shownAct}`}
         testIdSeparator="-"
+        finalFocus={() => (actSucceeded.current ? headingRef.current : true)}
         onConfirm={confirmProof}
       />
     </section>
@@ -307,11 +360,13 @@ export function SecondFactorPanel() {
 function EnrolmentStep({
   enrolment,
   onEnabled,
+  onUnreadable,
   onProblem,
   onCancel,
 }: Readonly<{
   enrolment: TotpEnrolment;
   onEnabled: (recoveryCodes: readonly string[]) => void;
+  onUnreadable: () => void;
   onProblem: (problem: ProblemDetails) => void;
   onCancel: () => void;
 }>) {
@@ -323,6 +378,7 @@ function EnrolmentStep({
     register,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useZodForm<SecondStepCodeFormValues>(SecondStepCodeSchema, { defaultValues: { code: "" } });
 
@@ -331,6 +387,12 @@ function EnrolmentStep({
       const enabled = await secondFactors().confirm(code);
       onEnabled(enabled.recoveryCodes);
     } catch (error) {
+      if (error instanceof SecondFactorActivationUnreadable) {
+        onUnreadable();
+        return;
+      }
+      // A code that reached the server is spent or counted: the next try needs a new one.
+      setValue("code", "");
       if (!(error instanceof HttpError)) {
         setFatal(() => error);
         return;
@@ -487,6 +549,21 @@ function RecoveryCodesNotice({
   codes,
   onAcknowledge,
 }: Readonly<{ codes: readonly string[]; onAcknowledge: () => void }>) {
+  // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
+  // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
+  // one — held until they are acknowledged — and leaving the page asks first.
+  useEffect(() => {
+    const release = holdCredentialReplacementReload();
+    const warn = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+    };
+    globalThis.addEventListener("beforeunload", warn);
+    return () => {
+      globalThis.removeEventListener("beforeunload", warn);
+      release();
+    };
+  }, []);
+
   return (
     <div
       className="second-factor__codes border-border bg-card space-y-3 rounded-lg border p-4"

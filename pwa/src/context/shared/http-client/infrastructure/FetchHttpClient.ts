@@ -23,7 +23,10 @@ import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
-import { takeCredentialReplacement } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import {
+  deferCredentialReplacementReload,
+  takeCredentialReplacement,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   claimDeparture,
   releaseDeparture,
@@ -137,9 +140,14 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // that tells them the change they just made threw them out. Taken at most once per replacement, so a
   // document that keeps getting 401 falls through to the bounce below instead of reloading for ever.
   if (takeCredentialReplacement()) {
-    if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
-    const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-    hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
+    const reload = (): void => {
+      if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
+      const here = `${globalThis.location.pathname}${globalThis.location.search}`;
+      hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
+    };
+    // A surface showing a once-only credential holds the reload until it is acknowledged.
+    if (deferCredentialReplacementReload(reload)) return;
+    reload();
     return;
   }
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is

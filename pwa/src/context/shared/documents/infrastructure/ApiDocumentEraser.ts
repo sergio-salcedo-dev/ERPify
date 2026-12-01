@@ -1,9 +1,9 @@
 import { inject, injectable } from "inversify";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import {
   passwordProofBody,
-  type PasswordProof,
   type PasswordProofBody,
-} from "@/context/shared/access/domain/PasswordProof";
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
   type HttpClient,

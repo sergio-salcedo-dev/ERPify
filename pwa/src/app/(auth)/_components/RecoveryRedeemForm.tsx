@@ -70,6 +70,7 @@ export function RecoveryRedeemForm() {
   // The secret the second step presents again; null outside that step.
   const [pendingSecret, setPendingSecret] = useState<string | null>(null);
   const [codeRefused, setCodeRefused] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
 
   // Until React wires the submit handler, a native submit performs a GET that would put the
   // secret in the URL, the history entry and the access log — the one place this flow exists to
@@ -104,6 +105,7 @@ export function RecoveryRedeemForm() {
     setRequestFailed(false);
     setSessionUnconfirmed(false);
     setCodeRefused(false);
+    setRateLimited(false);
     const repo = container.get<RedeemRecoverySecretRepository>(REDEEM_REPOSITORY_KEY);
     try {
       return await repo.redeem(secret, code);
@@ -122,6 +124,10 @@ export function RecoveryRedeemForm() {
     }
     if (outcome.kind === RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REFUSED) {
       setCodeRefused(true);
+      return;
+    }
+    if (outcome.kind === RedeemRecoverySecretOutcomeKind.RATE_LIMITED) {
+      setRateLimited(true);
       return;
     }
     if (outcome.kind === RedeemRecoverySecretOutcomeKind.REDEEMED) {
@@ -179,6 +185,7 @@ export function RecoveryRedeemForm() {
     setPendingSecret(null);
     setCodeRefused(false);
     setRequestFailed(false);
+    setRateLimited(false);
     resetField(SECRET_FIELD);
   };
 
@@ -206,17 +213,8 @@ export function RecoveryRedeemForm() {
         description="Your account uses two-step verification, so the recovery secret alone cannot sign you in. Enter the code from your authenticator app, or one of your recovery codes."
         submitLabel="Verify and sign in"
         refused={codeRefused}
-        notice={
-          requestFailed ? (
-            <p
-              role="alert"
-              className="text-danger-strong text-sm"
-              data-testid="recovery-redeem-form__second-step-error"
-            >
-              Something went wrong. Please try again.
-            </p>
-          ) : null
-        }
+        rateLimited={rateLimited}
+        requestFailed={requestFailed}
         onSubmit={submitCode}
         onCancel={leaveSecondStep}
         cancelLabel="Back"
@@ -244,6 +242,15 @@ export function RecoveryRedeemForm() {
           data-testid="recovery-redeem-form__invalid"
         >
           {INVALID_SECRET_MESSAGE}
+        </p>
+      ) : null}
+      {rateLimited ? (
+        <p
+          role="alert"
+          className="text-warning-strong text-sm"
+          data-testid="recovery-redeem-form__rate-limited"
+        >
+          Too many attempts. Wait a few minutes, then try again.
         </p>
       ) : null}
       {requestFailed ? (

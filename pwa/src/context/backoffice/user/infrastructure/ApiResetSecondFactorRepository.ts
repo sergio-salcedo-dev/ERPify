@@ -4,7 +4,7 @@ import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient"
 import {
   passwordProofBody,
   type PasswordProofBody,
-} from "@/context/shared/access/domain/PasswordProof";
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 import type {
   ResetSecondFactorCommand,
   ResetSecondFactorRepository,

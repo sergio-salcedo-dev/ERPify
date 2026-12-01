@@ -23,6 +23,9 @@ function isServerFailure(status: number): boolean {
  *  - 204 → authenticated (httpOnly cookie set server-side).
  *  - 401 + type `second-factor-required` → second-factor-required: the password was right and the identity holds
  *    an enabled second factor; the caller repeats the same credentials with a `code`.
+ *  - type `rate-limited` to a request that carried a code → rate-limited: the second step's per-identity code
+ *    budget, reachable only behind the right password. A 429 to the password alone keeps collapsing into
+ *    invalid-credentials, as every other 4xx does, so the first step answers nothing new.
  *  - 403 + type `account-suspended` → suspended.
  *  - 403 + type `account-deactivated` → deactivated.
  *  - 403 + type `forbidden` → rethrow: a generic origin/CSRF rejection is not a
@@ -52,7 +55,7 @@ export class ApiLoginRepository implements LoginRepository {
       return { kind: LoginOutcomeKind.AUTHENTICATED };
     } catch (error) {
       if (error instanceof HttpError) {
-        return this.toOutcome(error);
+        return this.toOutcome(error, Boolean(credentials.code?.trim()));
       }
       throw error;
     }
@@ -64,8 +67,11 @@ export class ApiLoginRepository implements LoginRepository {
     return trimmed ? { email, password, code: trimmed } : { email, password };
   }
 
-  private toOutcome(error: HttpError): LoginOutcome {
+  private toOutcome(error: HttpError, sentCode: boolean): LoginOutcome {
     const { problem } = error;
+    if (sentCode && problem.type === LoginProblemType.RATE_LIMITED) {
+      return { kind: LoginOutcomeKind.RATE_LIMITED };
+    }
     if (
       problem.status === HttpStatus.UNAUTHORIZED &&
       problem.type === LoginProblemType.SECOND_FACTOR_REQUIRED

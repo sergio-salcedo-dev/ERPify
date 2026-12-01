@@ -206,4 +206,70 @@ describe("UserSecondFactorControl", () => {
     fireEvent.click(await screen.findByTestId("user-second-factor__reload"));
     expect(onChanged).toHaveBeenCalled();
   });
+
+  it("resubmits a lock it was told about with the explicit confirmation, once it is ticked", async () => {
+    resetRun
+      .mockRejectedValueOnce(refusal("second-factor-locked-confirmation-required", 409))
+      .mockResolvedValueOnce(undefined);
+    renderControl(target({ enabled: true }));
+
+    await openAndType();
+    fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+    await screen.findByTestId("user-second-factor__locked");
+
+    fireEvent.click(screen.getByTestId("user-second-factor__confirm-locked"));
+    await openAndType();
+    fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+
+    await waitFor(() =>
+      expect(resetRun).toHaveBeenLastCalledWith(TARGET_ID, {
+        proof: { currentPassword: PASSWORD },
+        confirmLockedFactor: true,
+      }),
+    );
+  });
+
+  it("is hidden from a session without users.resetSecondFactor", async () => {
+    me.mockResolvedValue({ ...ADMIN, permissions: [Permission.USERS_READ] });
+    render(
+      <AuthProvider>
+        <UserSecondFactorControl user={target({ enabled: true })} onChanged={vi.fn()} />
+        <span data-testid="probe">ready</span>
+      </AuthProvider>,
+    );
+
+    await screen.findByTestId("probe");
+    await waitFor(() => expect(me).toHaveBeenCalled());
+    expect(screen.queryByTestId("user-second-factor")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("user-second-factor__reset")).not.toBeInTheDocument();
+  });
+
+  it("empties the caller's code when the password was wrong, and asks for a new one", async () => {
+    me.mockResolvedValue({ ...ADMIN, secondFactorEnabled: true });
+    resetRun.mockRejectedValueOnce(refusal("invalid-current-password", 403));
+    renderControl(target({ enabled: true }));
+
+    await openAndType();
+    fireEvent.change(await screen.findByTestId("user-second-factor-proof__code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+
+    expect(
+      await screen.findByText(/Enter a new code from your authenticator app/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("user-second-factor-proof__code")).toHaveValue("");
+    expect(screen.getByText("invalid-current-password")).toBeInTheDocument();
+  });
+
+  it("moves the focus to the code field when the server demands one the dialog did not show", async () => {
+    resetRun.mockRejectedValueOnce(refusal("invalid-second-factor-code", 403));
+    renderControl(target({ enabled: true }));
+
+    await openAndType();
+    fireEvent.click(screen.getByTestId("user-second-factor-proof__confirm"));
+
+    const code = await screen.findByTestId("user-second-factor-proof__code");
+    await waitFor(() => expect(code).toHaveFocus());
+  });
 });

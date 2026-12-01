@@ -35,3 +35,17 @@ export interface EnabledSecondFactor {
   readonly enabledAt: string;
   readonly recoveryCodes: readonly string[];
 }
+
+/**
+ * The confirmation answered 2xx and its body could not be read: the factor is very likely on, every other session has
+ * been ended, and the recovery codes it issued were shown to nobody. The remedy is to issue new ones.
+ */
+export class SecondFactorActivationUnreadable extends Error {
+  constructor(options?: { cause?: unknown }) {
+    super(
+      "The second factor's activation answered, but its recovery codes could not be read.",
+      options,
+    );
+    this.name = "SecondFactorActivationUnreadable";
+  }
+}
