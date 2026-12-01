@@ -3243,7 +3243,8 @@ mitigated state. Accepting one means recording who accepted it and against which
 - [ ] **The administrators' alert about a locked administrator is bounded, coarse and per-row.** A sign-in lockout of
       an identity holding `ADMIN` is reported to every other `ACTIVE` administrator (a locked one included,
       `locked_until` never filtered) at most once a day per locked identity, each delivery recorded
-      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`; a second-step lock once per lock. What follows from that shape:
+      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` (a sign-in alert only: the second-step alerts leave no row, see the next
+      item); a second-step lock once per lock. What follows from that shape:
       (1) **a decoy lockout opens the window** — anyone holding an administrator's address can trip the cheap sign-in
       lockout so that a later one that day is reported only once the day is over, and the held alert carries no time,
       so the administrators learn that it happened, not when; the second-step lock, the one that means the password is
@@ -3257,6 +3258,24 @@ mitigated state. Accepting one means recording who accepted it and against which
       someone being erased; (6) with no other active administrator the alert is discharged, not kept for one appointed
       later. **Accepted — director under the owner's delegation, 2026-12-01 (ADR `two-step-verification.md` D9);
       reopen if a deployment needs per-lockout alerts or a lockout's time in the mail.**
+- [ ] **What a review of the administrators' alert found that nobody has accepted yet (#1335, 2026-12-01).**
+      (1) **The second-step lock is stamped told when the owner OR any administrator was reached**: if every
+      administrator's send fails while the owner's succeeds, the administrators are never alerted; if the owner's fails
+      and one administrator is reached, the owner is never told. Closing it needs one stamp per audience. (2) **A
+      disable or a reset alerts after its commit, unable to fail the act, and keeps no obligation**: the row that owed
+      the alert is already deleted, so an unreadable address book or a failed send loses the alert, and the second-step
+      alerts leave no `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row to show whether it went. (3) **Delivery is final once
+      anyone was reached**: an administrator whose send failed while another's succeeded is not alerted about that
+      lockout, and a discharge for want of recipients also opens the day's window, so one appointed within it is first
+      alerted when the day is over. (4) **The replica pin's acceptance names only the owners' notice**: a second clock
+      also duplicates the administrators' mail and its audit row, so its reopen condition should count
+      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` beside `ACCOUNT_LOCKOUT_NOTIFIED`. (5) **A tick that has read an owed
+      alert and a disable or reset that commits before it stamps can both send**: at-least-once, to the administrators
+      and to the owner. (6) **The sweeps have no wall-clock budget**: a blackholed SMTP host costs candidates times
+      recipients times the socket timeout, in a process that also runs the audit prune and the erasure re-sweep. (7)
+      **The instants are one-second columns**: a lockout re-tripped within the stored second of the one an alert is
+      reporting reads as reported; it needs an unlock and ten failures inside that second. Each needs the owner's
+      decision to accept it or to close it.
 - [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
       `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
       kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step

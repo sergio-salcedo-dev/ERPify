@@ -31,7 +31,7 @@ use Symfony\Contracts\Cache\CacheInterface;
  * The reconciliation reads every person-reference source, and the stored-identity inspection reads `identity_user`.
  *
  * A schedule of its own rather than more messages on the audit one, and the reason is a boundary rather
- * than the framework's one-provider-per-name rule: five of these controls are `Iam/Identity`'s — it is the
+ * than the framework's one-provider-per-name rule: all but the session prune are `Iam/Identity`'s — it is the
  * context that can say whether an id still names a live person, the one that owns the lockout and the second
  * factor, and the one that knows what a readable identity row looks like — and hanging them off `Shared/Audit`'s
  * schedule would make a shared capability the owner of an identity concern.

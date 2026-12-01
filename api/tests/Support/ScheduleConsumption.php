@@ -71,7 +71,7 @@ final class ScheduleConsumption
      * Read per file rather than per stack, unlike {@see COMPOSE_STACKS}, and on purpose: here the strictest
      * reading is that no file contradicts the pin, whichever overlay it lands under. `make/config.mk` composes
      * dev as `compose.yaml + compose.dev.yaml`, so a `deploy.replicas: 2` written into the dev overlay runs two
-     * clocks over the same ten ticks. The overlay declares `messenger_worker` in order to extend it, which is
+     * clocks over every tick. The overlay declares `messenger_worker` in order to extend it, which is
      * why the same reader works on all three.
      */
     public const array REPLICA_SCOPE = [

@@ -135,7 +135,8 @@ final class User extends AggregateRoot
 
     /**
      * The lockout the last alert reported, or `null` if none: an alert discharges exactly that lockout, so one tripped
-     * while the alert was in flight, or within the same second, stays owed. Kept apart from the window's start below.
+     * while the alert was in flight stays owed. Both instants are stored at one-second resolution, so a lockout whose
+     * stored second equals the reported one reads as reported. Kept apart from the window's start below.
      */
     #[ORM\Column(name: 'privileged_lockout_reported_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $privilegedLockoutReportedAt = null;

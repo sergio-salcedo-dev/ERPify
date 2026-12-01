@@ -33,7 +33,7 @@ final class IdentityMaintenanceScheduleTest extends TestCase
         // survives the payload becoming another message and it survives `1 day` becoming `1 year`, which
         // are precisely the two ways this control silently stops being the control it is named after.
         //
-        // It is also the ONLY red for the wiring of the six ticks that mint no transport of their own.
+        // It is also the ONLY red for the wiring of the ticks that mint no transport of their own.
         // Folding a tick into an existing schedule adds no transport, so `make php.lint.schedule-consumption`
         // stays green whether the message is registered here or not, and nothing else in the tree would
         // notice its removal.
