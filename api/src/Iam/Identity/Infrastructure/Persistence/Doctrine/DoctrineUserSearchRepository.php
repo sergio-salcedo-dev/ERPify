@@ -50,7 +50,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select(\sprintf(
-                'NEW %s(u.id, u.email, u.roles, u.status, u.createdAt, u.updatedAt)',
+                'NEW %s(u.id, u.email, u.roles, u.status, u.createdAt, u.updatedAt, '
+                . 'CASE WHEN u.avatarImageId IS NOT NULL THEN true ELSE false END)',
                 UserRow::class,
             ))
             ->from(User::class, 'u')

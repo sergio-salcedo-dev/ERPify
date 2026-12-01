@@ -152,7 +152,7 @@ describe("ApiUserRepository response guards", () => {
     expect(guard({ data: [{ ...primitives, id: 42 }], pagination })).toBe(false);
     // An extra column the projection would never select (e.g. a leaked credential)
     // is tolerated: the guard checks only the declared fields, and
-    // `User.fromPrimitives` reads only those six — a stray field never reaches the
+    // `User.fromPrimitives` reads only the declared ones — a stray field never reaches the
     // domain object. The server-side projection is the real defence.
     expect(guard({ data: [{ ...primitives, password_hash: "leak" }], pagination })).toBe(true);
     expect(guard(undefined)).toBe(false);
@@ -181,6 +181,62 @@ describe("ApiUserRepository response guards", () => {
     );
     expect(user).toBeInstanceOf(User);
     expect(user.status).toBe("ACTIVE");
+  });
+});
+
+describe("ApiUserRepository avatar presence", () => {
+  it("reads an absent hasAvatar as false: the key is optional on the wire", async () => {
+    const httpClient = httpClientReturning({ data: [primitives], pagination });
+    const page = await new ApiUserRepository(httpClient).search(BASE_CRITERIA);
+
+    expect(page.items[0].hasAvatar).toBe(false);
+  });
+
+  it("carries hasAvatar through the list and the detail", async () => {
+    const holder = { ...primitives, hasAvatar: true };
+    const listClient = httpClientReturning({
+      data: [
+        holder,
+        { ...primitives, id: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", hasAvatar: false },
+      ],
+      pagination,
+    });
+    const page = await new ApiUserRepository(listClient).search(BASE_CRITERIA);
+    expect(page.items.map((user) => user.hasAvatar)).toEqual([true, false]);
+
+    const detailClient = httpClientReturning({ data: holder });
+    expect((await new ApiUserRepository(detailClient).find(holder.id)).hasAvatar).toBe(true);
+  });
+
+  it("rejects a hasAvatar that is not a boolean, on both guards", async () => {
+    const httpClient = httpClientReturning({ data: [primitives], pagination });
+    const repository = new ApiUserRepository(httpClient);
+    await repository.search(BASE_CRITERIA);
+    const searchGuard = vi.mocked(httpClient.get).mock.calls[0][1];
+    if (!searchGuard) throw new Error("expected search() to pass a response guard");
+
+    expect(searchGuard({ data: [{ ...primitives, hasAvatar: true }], pagination })).toBe(true);
+    expect(searchGuard({ data: [{ ...primitives, hasAvatar: "yes" }], pagination })).toBe(false);
+    expect(searchGuard({ data: [{ ...primitives, hasAvatar: null }], pagination })).toBe(false);
+
+    const findClient = httpClientReturning({ data: primitives });
+    await new ApiUserRepository(findClient).find(primitives.id);
+    const findGuard = vi.mocked(findClient.get).mock.calls[0][1];
+    if (!findGuard) throw new Error("expected find() to pass a response guard");
+    expect(findGuard({ data: { ...primitives, hasAvatar: 1 } })).toBe(false);
+  });
+
+  it("never reads an image id off the wire: a stray key does not reach the User", async () => {
+    const httpClient = httpClientReturning({
+      data: {
+        ...primitives,
+        hasAvatar: true,
+        avatarImageId: "0190e2e5-5050-7050-8050-000000000001",
+      },
+    });
+    const user = await new ApiUserRepository(httpClient).find(primitives.id);
+
+    expect(JSON.stringify(user)).not.toContain("0190e2e5-5050-7050-8050-000000000001");
   });
 });
 

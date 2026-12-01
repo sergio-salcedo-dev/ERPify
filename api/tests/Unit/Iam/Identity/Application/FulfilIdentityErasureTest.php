@@ -87,7 +87,9 @@ final class FulfilIdentityErasureTest extends TestCase
         $this->assertTrue($result->identityErased);
         $this->assertSame(1, $result->resetTokensDeleted);
         $this->assertSame(3, $result->anonymizedAuditRows);
-        $this->assertSame(2, $result->anonymizedResourceRows);
+        // Both audit types naming the subject — the identity's and its avatar's — are rewritten, so the double's count
+        // is reported once per type.
+        $this->assertSame(4, $result->anonymizedResourceRows);
         $this->assertSame(1, $result->sessionsDeleted);
         $this->assertTrue($users->removeCalled);
         $this->assertSame([UserMother::DEFAULT_ID], $anonymiser->anonymisedActorIds);
@@ -95,15 +97,14 @@ final class FulfilIdentityErasureTest extends TestCase
 
         // The resource axis is erased under this context's own type, with the ACTOR pass's pseudonym —
         // minting a second one would split one person into two anonymous identities.
-        $this->assertSame([[
-            'type' => 'User',
-            'id' => UserMother::DEFAULT_ID,
-            'pseudonym' => $anonymiser->pseudonym,
-        ]], $resourceAnonymiser->calls);
+        $this->assertSame([
+            ['type' => 'User', 'id' => UserMother::DEFAULT_ID, 'pseudonym' => $anonymiser->pseudonym],
+            ['type' => 'UserAvatar', 'id' => UserMother::DEFAULT_ID, 'pseudonym' => $anonymiser->pseudonym],
+        ], $resourceAnonymiser->calls);
 
         // Two security rows in order: the subject's erasure record, then the orchestrator's combined one.
         $this->assertCount(2, $audit->records);
-        $this->assertCount(1, $resourceAnonymiser->resources);
+        $this->assertCount(2, $resourceAnonymiser->resources);
         $this->assertSame('GDPR_SUBJECT_ERASED', $audit->records[0]['action']);
         // The subject's real id is written and cleared from ONE value, so the two cannot name different
         // resources. Asserted by identity, not equality: two objects that merely compare equal would let a
@@ -167,7 +168,7 @@ final class FulfilIdentityErasureTest extends TestCase
         )->execute(UserMother::DEFAULT_ID);
 
         $this->assertFalse($result->identityErased);
-        $this->assertSame(4, $result->anonymizedResourceRows);
+        $this->assertSame(8, $result->anonymizedResourceRows, 'four rows under each of the two types');
         $this->assertTrue($result->erasedAnything());
         $this->assertSame(['GDPR_ERASURE_EXECUTED'], \array_column($audit->records, 'action'));
     }
@@ -394,6 +395,7 @@ final class FulfilIdentityErasureTest extends TestCase
                 new InMemoryTotpFactorRepository(),
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
+                IdentityImageAttachments::detached(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

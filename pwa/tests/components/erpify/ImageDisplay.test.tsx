@@ -132,4 +132,90 @@ describe("ImageDisplay", () => {
 
     expect(screen.getByTestId("custom")).toHaveTextContent("AB");
   });
+  describe("an explicit src", () => {
+    it("is read instead of the shared route composed from the id", () => {
+      render(<ImageDisplay imageId={ID} src="/api/v1/owner/avatar" alt="" testId="d" />);
+
+      expect(screen.getByTestId("d__image")).toHaveAttribute("src", "/api/v1/owner/avatar");
+    });
+
+    it("needs no id: the src alone shows the image", () => {
+      render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+
+      expect(screen.getByTestId("d__image")).toHaveAttribute("src", "/api/v1/owner/avatar");
+    });
+
+    it("falls back to the id only when the src is absent: a null src is nothing to read", () => {
+      const { rerender } = render(<ImageDisplay imageId={ID} alt="" testId="d" />);
+      expect(screen.getByTestId("d__image")).toHaveAttribute("src", expect.stringContaining(ID));
+
+      rerender(<ImageDisplay imageId={ID} src={null} alt="" testId="d" />);
+
+      expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
+      expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
+    });
+
+    it.each(["javascript:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd", "  "])(
+      "never reaches an <img> when it is %j",
+      (unsafe) => {
+        render(<ImageDisplay imageId={ID} src={unsafe} alt="" testId="d" />);
+
+        expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
+        expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
+      },
+    );
+
+    it("keeps the placeholder on any load failure", () => {
+      render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+
+      fireEvent.error(screen.getByTestId("d__image"));
+
+      expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
+      expect(screen.getByTestId("d")).toHaveAttribute("data-image-state", "placeholder");
+    });
+
+    it("gives a src that changes at a stable path a clean slate after a failure", () => {
+      const { rerender } = render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+      fireEvent.error(screen.getByTestId("d__image"));
+
+      rerender(<ImageDisplay src="/api/v1/owner/avatar?v=1" alt="" testId="d" />);
+
+      expect(screen.getByTestId("d__image")).toHaveAttribute("src", "/api/v1/owner/avatar?v=1");
+    });
+  });
+
+  describe("onStateChange", () => {
+    it("reports loading, then loaded, then placeholder after a later failure", () => {
+      const onStateChange = vi.fn();
+      const { rerender } = render(
+        <ImageDisplay src="/a" alt="" testId="d" onStateChange={onStateChange} />,
+      );
+      expect(onStateChange).toHaveBeenLastCalledWith("loading");
+
+      fireEvent.load(screen.getByTestId("d__image"));
+      expect(onStateChange).toHaveBeenLastCalledWith("loaded");
+
+      rerender(<ImageDisplay src="/b" alt="" testId="d" onStateChange={onStateChange} />);
+      fireEvent.error(screen.getByTestId("d__image"));
+      expect(onStateChange).toHaveBeenLastCalledWith("placeholder");
+    });
+
+    it("reports placeholder at once when there is nothing to load", () => {
+      const onStateChange = vi.fn();
+      render(<ImageDisplay src={null} alt="" onStateChange={onStateChange} />);
+
+      expect(onStateChange).toHaveBeenCalledTimes(1);
+      expect(onStateChange).toHaveBeenCalledWith("placeholder");
+    });
+
+    it("does not re-report on a re-render with an inline callback", () => {
+      const calls: string[] = [];
+      const { rerender } = render(
+        <ImageDisplay src="/a" alt="" onStateChange={(state) => calls.push(state)} />,
+      );
+      rerender(<ImageDisplay src="/a" alt="" onStateChange={(state) => calls.push(state)} />);
+
+      expect(calls).toEqual(["loading"]);
+    });
+  });
 });

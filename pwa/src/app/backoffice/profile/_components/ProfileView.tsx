@@ -5,6 +5,7 @@ import { KeyRound, Mail } from "lucide-react";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { CopyButton, StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
+import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
 
@@ -41,6 +42,26 @@ export function ProfileView() {
           into it.
         </p>
       </header>
+
+      <section
+        className="account-profile__avatar flex flex-col gap-2"
+        aria-labelledby="account-profile__avatar-title"
+        data-testid="account-profile__avatar"
+      >
+        <h2
+          id="account-profile__avatar-title"
+          className="text-foreground text-sm font-semibold"
+          data-testid="account-profile__avatar-title"
+        >
+          Avatar
+        </h2>
+        <AvatarControl
+          key={id}
+          userId={id}
+          email={email}
+          testIdPrefix="account-profile__avatar-field"
+        />
+      </section>
 
       <dl
         className="account-profile__meta border-border bg-card grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"

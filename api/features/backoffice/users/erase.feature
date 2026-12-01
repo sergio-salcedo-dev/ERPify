@@ -134,10 +134,13 @@ Feature: Erase an identity (GDPR right to erasure)
     # documents and one over their custody rows, each a single statement however many rows it matches.
     # The second factor is +1: one `SELECT … FOR UPDATE` of the subject's `identity_totp_factor` row, which matches
     # nothing here, so neither its delete nor its key's tombstone runs; a subject holding a factor adds both.
+    # The avatar is +1: the second resource type the trail erases (`UserAvatar`) is its own `UPDATE`, which matches
+    # nothing here. Releasing a held avatar adds no statement, since the release is an outbox insert already counted
+    # with the compliance entry's, and the identity row is read `FOR UPDATE` in the statement that read it before.
     # The caller's second step is +4: it runs in a unit of work of its own that commits before the act, so a
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
-    And 32 requests got executed for doctrine connection "default"
+    And 33 requests got executed for doctrine connection "default"
 
   Scenario: Erasure anonymises the subject's document references and never erases the document
     # A document the subject uploaded in the `Erased` state (the one a purge keyed on state would skip), holding

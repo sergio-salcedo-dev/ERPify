@@ -30,6 +30,7 @@ final readonly class UserListResource
         public array $roles,
         public string $createdAt,
         public string $updatedAt,
+        public bool $hasAvatar,
     ) {
     }
 }

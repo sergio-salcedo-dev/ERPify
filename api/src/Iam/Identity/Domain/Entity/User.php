@@ -119,6 +119,15 @@ final class User extends AggregateRoot
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
 
     /**
+     * The opaque id of the avatar `Shared/Images` stores, never a reference to its row: no `ManyToOne` and no
+     * foreign key, so a user and their image live and die by their own protocols. It names an image, not a
+     * person, which is why it is not a person reference. It is changed only through {@see changeAvatar()}, and no
+     * clone path of this aggregate copies it.
+     */
+    #[ORM\Column(name: 'avatar_image_id', type: Types::GUID, nullable: true)]
+    private ?string $avatarImageId = null;
+
+    /**
      * Every construction path funnels through here, so the aggregate's invariants — canonical
      * (lower-cased) email and a duplicate-free role set — hold no matter which factory builds it. The
      * credential is nullable so an `INVITED` identity can exist before a password is set.
@@ -309,6 +318,26 @@ final class User extends AggregateRoot
         $this->updatedAt = SystemClock::now();
 
         $this->record(new UserRolesChanged($this->id(), $this->roles()));
+    }
+
+    /**
+     * A decision, not a business event: nothing is recorded, because the explicit `UserAvatar` audit row is the
+     * trace and the release of the replaced image is its own queued request. Holding the id it already holds is a
+     * no-op that bumps nothing, so a repeated write stays idempotent.
+     */
+    public function changeAvatar(?string $avatarImageId): void
+    {
+        if ($this->avatarImageId === $avatarImageId) {
+            return;
+        }
+
+        $this->avatarImageId = $avatarImageId;
+        $this->updatedAt = SystemClock::now();
+    }
+
+    public function getAvatarImageId(): ?string
+    {
+        return $this->avatarImageId;
     }
 
     /**

@@ -322,4 +322,54 @@ describe("ImageUploadField", () => {
 
     expect(screen.getByTestId("elsewhere")).toHaveFocus();
   });
+
+  describe("a consumer-owned read URL", () => {
+    it("previews the src it is given while the id stays a presence flag", () => {
+      setup({ imageId: "present", src: "/api/v1/owner/avatar?v=2" });
+
+      expect(screen.getByTestId(`${PREFIX}__preview__image`)).toHaveAttribute(
+        "src",
+        "/api/v1/owner/avatar?v=2",
+      );
+      expect(screen.getByTestId(`${PREFIX}__remove`)).toBeInTheDocument();
+    });
+
+    it("previews the src even when no presence flag is held yet", () => {
+      setup({ imageId: null, src: "/api/v1/owner/avatar" });
+
+      expect(screen.getByTestId(`${PREFIX}__preview__image`)).toHaveAttribute(
+        "src",
+        "/api/v1/owner/avatar",
+      );
+      expect(screen.queryByTestId(`${PREFIX}__remove`)).not.toBeInTheDocument();
+    });
+
+    it("reads nothing from the shared route when its src is null, whatever the presence flag", () => {
+      setup({ imageId: "present", src: null });
+
+      expect(screen.queryByTestId(`${PREFIX}__preview__image`)).not.toBeInTheDocument();
+    });
+
+    it("shows the placeholder it is given when the preview fails", () => {
+      setup({
+        imageId: "present",
+        src: "/api/v1/owner/avatar",
+        placeholder: <b data-testid="mono">AB</b>,
+      });
+
+      fireEvent.error(screen.getByTestId(`${PREFIX}__preview__image`));
+
+      expect(screen.getByTestId("mono")).toBeInTheDocument();
+    });
+
+    it("reports the preview state to its owner", () => {
+      const onPreviewStateChange = vi.fn();
+      setup({ imageId: "present", src: "/a", onPreviewStateChange });
+      expect(onPreviewStateChange).toHaveBeenLastCalledWith("loading");
+
+      fireEvent.error(screen.getByTestId(`${PREFIX}__preview__image`));
+
+      expect(onPreviewStateChange).toHaveBeenLastCalledWith("placeholder");
+    });
+  });
 });

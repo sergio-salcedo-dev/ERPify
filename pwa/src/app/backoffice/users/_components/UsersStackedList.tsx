@@ -7,6 +7,7 @@ import { useRowKeyboardNavigation } from "@/context/shared/resource/application/
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { UserRowActions } from "./UserRowActions";
@@ -82,6 +83,11 @@ export function UsersStackedList({
                 data-testid={`users-stacked__select-${user.id}`}
               />
             ) : null}
+            <UserAvatar
+              user={user}
+              className="size-9 rounded-md"
+              testId={`users-stacked__avatar-${user.id}`}
+            />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <UserStatusBadge status={user.status} />

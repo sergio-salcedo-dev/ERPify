@@ -20,6 +20,7 @@ export type { ListDensity } from "./DensityToggle";
 export { EmptyState } from "./EmptyState";
 export { FormField, useFormField } from "./FormField";
 export { ImageDisplay } from "./ImageDisplay";
+export type { ImageState } from "./ImageDisplay";
 export { ImageUploadField } from "./ImageUploadField";
 export { KeysetPagination } from "./KeysetPagination";
 export type { KeysetPaginationLabels } from "./KeysetPagination";

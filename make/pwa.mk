@@ -138,6 +138,14 @@ E2E_SUSPENDABLE_ID ?= 0190e2e5-5050-7050-8050-000000000001
 E2E_RECOVERY_EMAIL ?= e2e-recovery@erpify.test
 E2E_RECOVERY_PASSWORD ?= e2eRecoveryPassword123
 
+# Avatar fixture user — the identity `users-avatar-real-api.spec.ts` signs in as, on a session of its own, to set
+# and clear its own avatar. Never the shared admin above: the PHP probe `UserAvatarThroughCaddyTest` writes that
+# identity's avatar on the same stack and `make -j` runs both lanes at once. Seeded and made idempotent exactly like
+# the recovery user (an ADMIN is needed to read the register the spec asserts against).
+# Keep the values in sync with E2E_AVATAR_USER_* in pwa/tests/e2e/constants.ts.
+E2E_AVATAR_EMAIL ?= e2e-avatar@erpify.test
+E2E_AVATAR_PASSWORD ?= e2eAvatarPassword123
+
 pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI_SHARD=N CI_TOTAL_SHARDS=M for sharded runs; pass c='…' for extra args
 	@echo "[e2e] seeding org + admin $(E2E_USER_EMAIL) (idempotent; non-zero is expected when already seeded)…"
 	@$(MAKE) --no-print-directory sf c='organization:provision $(E2E_ORG_NAME)' >/dev/null 2>&1 || true
@@ -148,6 +156,10 @@ pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI
 	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_RECOVERY_EMAIL) $(E2E_RECOVERY_PASSWORD)' >/dev/null 2>&1 \
 		&& echo "[e2e] recovery-redemption identity seeded." \
 		|| echo "[e2e] recovery seed non-zero: fine if already seeded; if the recovery-redeemed-notice spec then fails to log in, admin-create genuinely failed (check the stack)."
+	@echo "[e2e] seeding avatar identity $(E2E_AVATAR_EMAIL) (idempotent; non-zero is expected when already seeded)…"
+	@$(MAKE) --no-print-directory sf c='organization:administrator:create $(E2E_AVATAR_EMAIL) $(E2E_AVATAR_PASSWORD)' >/dev/null 2>&1 \
+		&& echo "[e2e] avatar identity seeded." \
+		|| echo "[e2e] avatar seed non-zero: fine if already seeded; if the users-avatar spec then fails to log in, admin-create genuinely failed (check the stack)."
 	@echo "[e2e] seeding ACTIVE non-admin $(E2E_SUSPENDABLE_EMAIL) (re-activated each run for the suspend spec)…"
 	@$(MAKE) --no-print-directory sf c="dbal:run-sql \"INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, json_build_array('VIEWER'), 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', roles = json_build_array('VIEWER'), updated_at = NOW()\"" >/dev/null 2>&1 \
 		&& echo "[e2e] suspendable member seeded (ACTIVE, VIEWER)." \

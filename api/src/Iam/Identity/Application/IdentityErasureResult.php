@@ -16,7 +16,9 @@ namespace Erpify\Iam\Identity\Application;
  * `erasedTotpScope` is the encryption scope of the second factor this run deleted, whose key it tombstoned or found
  * tombstoned, or `null`. It is carried so the compliance entry can name it: a destroyed key with no
  * `GDPR_SUBJECT_ERASED` entry carrying its scope is a divergence the subject-erasure reconciler reports for ever.
- * The two trailing members default so a result that erased no second factor reads as one.
+ * `avatarReleaseQueued` is 1 when the identity held an avatar whose destruction this run QUEUED: the bytes are gone
+ * only once the queue drains, so the name says what was done, not what will have happened.
+ * The three trailing members default so a result that erased no second factor and held no avatar reads as one.
  */
 final readonly class IdentityErasureResult
 {
@@ -27,6 +29,7 @@ final readonly class IdentityErasureResult
         public int $recoverySecretsDeleted,
         public int $totpFactorsDeleted = 0,
         public ?string $erasedTotpScope = null,
+        public int $avatarReleaseQueued = 0,
     ) {
     }
 

@@ -2158,11 +2158,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **Expiry: re-assess before the first production deployment or the first customer**, whichever
       comes first.
 
-- [ ] **Image bytes: what the storage root guarantees, and the twelve things it does not.** Residuals of
+- [ ] **Image bytes: what the storage root guarantees, and the thirteen things it does not.** Residuals of
       `Shared/Images`, listed together because each is invisible from the others. One to four are the
       write and deletion paths; five to ten are opened by the authenticated read route
       `GET /api/v1/images/{imageId}` and are not closed by it; eleven is the publish guard's own reach, twelve the upload
-      seam's.
+      seam's, thirteen the avatar's.
       **One — the root is provisioned by the deployment, conditionally, and that condition is the control.**
       `compose.yaml` mounts the named volume `image_storage` at `/app/storage` for both `php` and
       `messenger_worker`, and the entrypoint creates `<STORAGE_LOCAL_PATH>/images` **only when that path is
@@ -2214,9 +2214,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       Messenger picks a transport; identity erasure rewrites by the value of the **subject's** identifier,
       which an `ImageId` is not, so the row survives. Note that no registry in this repository will ever ask
       for an owner here: `api/.person-reference-policy` classifies a column by whether it holds a natural
-      person's identifier, and an image id is not one — so a future `User::$avatarImageId` gets a
+      person's identifier, and an image id is not one — so `User::$avatarImageId` has a
       `non-person` line and no `PersonReferenceSource`. The obligation is the consuming epic's, and it has
-      no detective control. Recorded in
+      no detective control: the identity erasure queues the release of the avatar it holds in its own transaction and
+      reports `avatar_release_queued`, and nothing checks later that the queue drained. Recorded in
       [`docs/adr/image-deletion-signal-transport.md`](docs/adr/image-deletion-signal-transport.md) D3, which
       also states what classifying `Shared.Image` as `person` does **not** buy — it forced the decision into
       a diff, and nothing more. Closing two and three is a reconciliation the consuming epic would have to
@@ -2252,7 +2253,13 @@ mitigated state. Accepting one means recording who accepted it and against which
       deferring the decision. The gate matches a property NAME (or an ORM column name) ending in `image_id`, so a
       reference under another spelling, in a join table or in a JSON column is still invisible to it.
       The first consumer, `Bank::$logoImageId`, is registered under `D1:logo`: audience is the authenticated session,
-      the read is unaudited and the one-hour window stands.
+      the read is unaudited and the one-hour window stands. The second, `User::$avatarImageId`, is registered under
+      `D1:avatar` and is the case the gate was written for: no Resource DTO carries the id (`hasAvatar` only), the
+      avatar is read through an owner-scoped route that takes no image id from the request, its audience is the user or
+      a holder of `users.read`, and it is served `no-store`. **What stays open is the id itself:** a leaked or enumerated
+      avatar id (a Postman export, a copied log line, a screenshot of a network tab) still reaches the shared route
+      for any session, with its one-hour cache, because closing it needs a kind on `Image`, which the module refuses by
+      construction.
       **And the conditional request inverts the usual self-limiting.** A `304` is gated on the same verified
       read as a `200` — the full object off disk plus its SHA-256 — because the storage port exposes no
       existence predicate; the cost is declared at the controller. What is NOT declared there is that the
@@ -2275,7 +2282,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       recorded rather than resolved: the conservation ADR's *"stop being retrievable by any route, cached
       URLs included"* was written about server routes and CDN-fronted variant URLs, and reading it as
       governing the viewer's own browser cache is an INTERPRETATION — if that reading is confirmed, no finite
-      window satisfies it and the answer is `no-store`.
+      window satisfies it and the answer is `no-store`. **The avatar took that answer** (`D1:avatar`): the owner
+      route is `no-store`, so a client that fetched one keeps nothing the cache layer is allowed to reuse. What it does
+      not cover is the same list as above (a download, a screenshot, a page already open), and the shared route, which
+      still serves an avatar whose id someone holds for up to an hour.
       **The bank logo adds a second cost of the same kind, accepted on 2026-11-17 (Sergio): a logo-only change pushes
       nothing.** `Bank::changeLogo()` records no domain event (a decision, not a business fact: the trace is the
       `BANK_UPDATED` audit diff and the release is `ImageDeletionRequested`), so another client with the bank open
@@ -2320,7 +2330,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       successful read writes no `audit_log` row. A single `resource_type` cannot be both person-denoting (an
       avatar) and not (a logo), and the shared route has no consumer relation to vote on (each consumer's policy is
       its `D1:` paragraph). It is a scope boundary, not an oversight — and it means this route has no forensic
-      record of access at all.
+      record of access at all. **The avatar's owner route is unaudited too, by decision** (`D1:avatar`, 2026-12-01): a
+      list page reads one avatar per row, so an audited read would write N rows per page for a fact the write rows
+      already carry. What exists is one `security` row of the person-denoting type `UserAvatar` per WRITE, naming the
+      user and never the image, anonymised with the identity; who READ a face is recorded nowhere.
       **Nine — the container log has no isolation between the application's channels, so a read failure can
       evict unrelated history.** The default channel and `observability` share one retention budget
       (`json-file`, 10m x 5) and eviction is **by volume, not by ownership or age**, so a sustained failure on
@@ -2386,11 +2399,31 @@ mitigated state. Accepting one means recording who accepted it and against which
       would publish no release), and a route carrying the attribute or reaching `ImageAttachment` that no alternative
       of the matcher admits; the matcher's own shape stays in `UploadRoutePathAgreementGateTest`. It does not see the
       ORDER inside a controller: that the throttle is spent before the body is read is pinned by
-      `BankLogoControllerOrderTest` for the bank logo only, so any other consumer that reads the body first spends
-      its budget after the cost with every gate green. Nor does it see a consumer reaching `ImageAttachment` through
-      a path its reflection does not follow (a service locator, a callable, a property it does not take by
-      constructor type). The through-Caddy proof of the lifted bound is `BankLogoThroughCaddyTest` (a 2 MiB image is
-      stored, a cut body is `411` and stores nothing).
+      `BankLogoControllerOrderTest` for the bank logo and `UserAvatarControllerOrderTest` for the avatar, so any other
+      consumer that reads the body first spends its budget after the cost with every gate green. Nor does it see a
+      consumer reaching `ImageAttachment` through a path its reflection does not follow (a service locator, a
+      callable, a property it does not take by constructor type). The through-Caddy proof of the lifted bound is `BankLogoThroughCaddyTest` (a 2 MiB image is
+      stored, a cut body is `411` and stores nothing) and, for the avatar, `UserAvatarThroughCaddyTest`.
+      **Thirteen — the avatar's own residuals (2026-12-01).** (a) The erasure result says `avatar_release_queued`
+      because that is all it can know: the bytes are destroyed when the queue drains, and a request lost from the
+      queue (item two) leaves a face behind with the row that named it gone, with nothing to find it. (b) The write
+      is self-only, so an administrator cannot remove an unsuitable avatar: the remedy is to erase the identity
+      (which releases it) or to reach the database. Suspending the identity clears nothing: the avatar stays held and
+      stays readable on the owner route by any holder of `users.read`. Decided with the owner on 2026-12-01 rather than overlooked. (c) The write
+      route spends the identity's write budget before the body is read and the owner route its read budget, both keyed
+      by an HMAC of the identity and the route; the read budget (600 a minute) is sized against a list page, and a page
+      of 100 users with avatars spends it a sixth at a time. (d) The `UserAvatar` audit row of a write commits with the
+      mutation and a failure to write it fails the write, so no avatar change exists without its row — the converse,
+      a row for a change that was later rolled back, cannot exist either, being in the same transaction.
+      (e) The profile screen cannot tell an absent avatar from a failed read: `/me` carries no `hasAvatar` and an
+      `<img>` does not expose a status, so a user who holds an avatar and whose first read fails (a 429, a 5xx,
+      offline) sees the monogram and an Upload control until the next load, and has no Remove until then; a user who
+      holds none costs one 404 per profile visit. Closing it is `hasAvatar` on the `/me` payload, which no spec of
+      this story asked for. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
+      leaves no audit row: the refusal is a `Forbidden` domain exception, and the access-denied audit listener records
+      only Symfony's `AccessDeniedException`, so the one boundary this story draws is visible in no trail (a refused
+      avatar READ is, through `#[IsGranted]`). (g) A write bumps the user's `updatedAt`, which every `users.read`
+      holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
 
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach

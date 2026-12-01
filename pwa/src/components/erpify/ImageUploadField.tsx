@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
@@ -17,14 +17,23 @@ import {
   MAX_IMAGE_MEGABYTES,
 } from "@/context/shared/images/domain/imageLimits";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
-import { ImageDisplay } from "./ImageDisplay";
+import { ImageDisplay, type ImageState } from "./ImageDisplay";
 import { announce } from "./liveAnnouncer";
 import { MutationError } from "./MutationError";
 import { Spinner } from "./Spinner";
 
 interface ImageUploadFieldProps {
-  /** The id the owner holds now, or `null`/`undefined` when it holds none. */
+  /**
+   * The id the owner holds now, or `null`/`undefined` when it holds none. With `src` it is only the
+   * presence flag that switches between "Upload" and "Replace" and shows the remove action.
+   */
   imageId: string | null | undefined;
+  /** The URL the preview reads, for an owner served by its own route; see `ImageDisplay`. */
+  src?: string | null;
+  /** Shown in the preview when there is no image or it did not load. */
+  placeholder?: ReactNode;
+  /** Called when the preview moves between loading, loaded and placeholder. */
+  onPreviewStateChange?: (state: ImageState) => void;
   /** Called with the new id after a set or replace, and with `null` after a removal. */
   onImageChange: (imageId: string | null) => void;
   /** Writes the file as the owner's image and resolves with the id the owner now holds. */
@@ -97,6 +106,9 @@ function describeFailure(failure: Failure): ProblemDetails {
  */
 export function ImageUploadField({
   imageId,
+  src,
+  placeholder,
+  onPreviewStateChange,
   onImageChange,
   onUpload,
   onRemove,
@@ -169,6 +181,9 @@ export function ImageUploadField({
       <div className="image-upload-field__row flex flex-wrap items-center gap-3">
         <ImageDisplay
           imageId={imageId}
+          src={src}
+          placeholder={placeholder}
+          onStateChange={onPreviewStateChange}
           alt={label}
           className="size-16"
           testId={`${testIdPrefix}__preview`}

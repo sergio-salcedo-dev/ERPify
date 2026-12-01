@@ -149,6 +149,14 @@ final class EraseIdentitySubjectTest extends TestCase
         InMemoryTotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         InMemoryKeystore $keystore = new InMemoryKeystore(),
     ): EraseIdentitySubject {
-        return new EraseIdentitySubject($users, $tokens, $secrets, $factors, $keystore, new InlineTransactionManager());
+        return new EraseIdentitySubject(
+            $users,
+            $tokens,
+            $secrets,
+            $factors,
+            $keystore,
+            new InlineTransactionManager(),
+            IdentityImageAttachments::detached(),
+        );
     }
 }

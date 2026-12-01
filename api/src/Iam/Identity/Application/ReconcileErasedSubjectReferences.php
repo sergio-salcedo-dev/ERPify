@@ -129,12 +129,7 @@ final readonly class ReconcileErasedSubjectReferences
             // pseudonym that resolves to no live identity by design, so including those would report every
             // correct erasure as a divergence. The other places have no equivalent — there the row is
             // deleted rather than pseudonymised, so any surviving id that does not resolve IS the divergence.
-            'ids' => $this->idsHeldBy(
-                self::AUDIT_RESOURCE_AXIS,
-                fn (): array => $this->auditReferences->unerasedIdsOfType(
-                    FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE,
-                ),
-            ),
+            'ids' => $this->idsHeldBy(self::AUDIT_RESOURCE_AXIS, $this->unerasedAuditSubjectIds(...)),
         ]];
 
         foreach ($this->wiredSources() as $personReferenceSource) {
@@ -146,6 +141,21 @@ final readonly class ReconcileErasedSubjectReferences
         }
 
         return $places;
+    }
+
+    /**
+     * The user ids still held in the clear by the audit rows that name a person as their resource: the identity's own
+     * rows and the avatar writes', which carry the same id under a type of their own. One axis, because it is one
+     * column holding one kind of id, and deduplicated so a person with both kinds of row is asked about once.
+     *
+     * @return list<string>
+     */
+    private function unerasedAuditSubjectIds(): array
+    {
+        return [
+            ...$this->auditReferences->unerasedIdsOfType(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE),
+            ...$this->auditReferences->unerasedIdsOfType(FulfilIdentityErasure::AVATAR_RESOURCE_TYPE),
+        ];
     }
 
     /**

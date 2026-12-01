@@ -81,13 +81,12 @@ final class ResweepErasedSubjectsTest extends TestCase
             $audit,
         )->resweep();
 
-        $this->assertSame(7, $rewritten);
+        $this->assertSame(9, $rewritten, 'the resource rows are counted under both the identity and avatar types');
         $this->assertSame([self::SUBJECT_ID], $actor->anonymisedActorIds);
-        $this->assertSame([[
-            'type' => 'User',
-            'id' => self::SUBJECT_ID,
-            'pseudonym' => $actor->pseudonym,
-        ]], $resource->calls);
+        $this->assertSame([
+            ['type' => 'User', 'id' => self::SUBJECT_ID, 'pseudonym' => $actor->pseudonym],
+            ['type' => 'UserAvatar', 'id' => self::SUBJECT_ID, 'pseudonym' => $actor->pseudonym],
+        ], $resource->calls);
         $this->assertSame([['subjectId' => self::SUBJECT_ID, 'pseudonym' => $actor->pseudonym]], $events->calls);
         $this->assertSame([self::SUBJECT_ID], $sessions->deleteAllCalls);
 
@@ -100,7 +99,7 @@ final class ResweepErasedSubjectsTest extends TestCase
         $this->assertSame([
             'affected_rows' => 1,
             'anonymized_actor_id' => $actor->pseudonym,
-            'anonymized_resource_rows' => 2,
+            'anonymized_resource_rows' => 4,
             'anonymized_event_rows' => 3,
             'sessions_deleted' => 1,
             'document_references_anonymised' => 0,

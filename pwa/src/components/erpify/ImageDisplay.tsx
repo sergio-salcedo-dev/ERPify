@@ -4,10 +4,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 import { cn } from "@/components/cn";
 import { imageReadUrl } from "@/context/shared/images/infrastructure/imageReadUrl";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 
 interface ImageDisplayProps {
   /** The id the owner holds — a presence flag and a cache key. `null`/`undefined` when none. */
-  imageId: string | null | undefined;
+  imageId?: string | null;
+  /**
+   * The URL to read the image from, for an owner whose image is served by its own route rather
+   * than the shared one by id. When given it replaces the URL composed from `imageId` outright, and
+   * passes through the same `safeHref` check; `null` means the owner holds nothing to read, never a
+   * fallback to `imageId`. Only `undefined` leaves the URL to `imageId`. A consumer that serves its
+   * bytes at a stable path changes the URL (a query value) when the bytes change, since the load
+   * and failure state are remembered per URL.
+   */
+  src?: string | null;
   /**
    * What the image shows. Pass `""` when the owner's name is rendered beside it, so the image
    * adds no second accessible name (the same rule `<MonogramAvatar>` follows).
@@ -19,9 +29,11 @@ interface ImageDisplayProps {
   className?: string;
   /** Test id of the root; the image and the placeholder derive `__image` / `__placeholder`. */
   testId?: string;
+  /** Called once per change of {@link ImageState}, so an owner can learn whether an image is shown. */
+  onStateChange?: (state: ImageState) => void;
 }
 
-type ImageState = "loaded" | "loading" | "placeholder";
+export type ImageState = "loaded" | "loading" | "placeholder";
 
 function imageStateOf(
   src: string | null,
@@ -30,6 +42,10 @@ function imageStateOf(
 ): ImageState {
   if (src === null || failedSrc === src) return "placeholder";
   return loadedSrc === src ? "loaded" : "loading";
+}
+
+function nonEmpty(value: string): string | null {
+  return value === "" ? null : value;
 }
 
 /** What a server-rendered `<img>` already settled to: pixels mean loaded, none mean failed. */
@@ -52,12 +68,15 @@ function settledOutcome(element: HTMLImageElement | null): "pending" | "failed" 
  */
 export function ImageDisplay({
   imageId,
+  src: explicitSrc,
   alt,
   placeholder,
   className,
   testId,
+  onStateChange,
 }: Readonly<ImageDisplayProps>) {
-  const src = imageReadUrl(imageId);
+  const src =
+    explicitSrc === undefined ? imageReadUrl(imageId) : nonEmpty(safeHref(explicitSrc, ""));
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -73,6 +92,16 @@ export function ImageDisplay({
 
   const decorative = alt === "";
   const state = imageStateOf(src, failedSrc, loadedSrc);
+
+  // The latest callback is read through a ref so an inline function does not re-report on every
+  // render; only a change of state does.
+  const onStateChangeRef = useRef(onStateChange);
+  useEffect(() => {
+    onStateChangeRef.current = onStateChange;
+  });
+  useEffect(() => {
+    onStateChangeRef.current?.(state);
+  }, [state]);
   const showImage = state !== "placeholder";
   const showPlaceholder = state !== "loaded";
   // The "not available" name is true only when there is no image to show or it failed; while the

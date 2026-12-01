@@ -189,3 +189,68 @@ describe("UserDetailPage authorization gate", () => {
     expect(find).not.toHaveBeenCalled();
   });
 });
+
+describe("UserDetailPage avatar", () => {
+  const SELF_ID = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
+  const OWN_SESSION: Identity = { ...ADMIN, id: SELF_ID };
+
+  function holding(hasAvatar: boolean): User {
+    return new User(
+      SUBJECT.id,
+      SUBJECT.email,
+      SUBJECT.status,
+      SUBJECT.roles,
+      SUBJECT.createdAt,
+      SUBJECT.updatedAt,
+      hasAvatar,
+    );
+  }
+
+  function renderDetail() {
+    return render(
+      <AuthProvider>
+        <UserDetailPage />
+      </AuthProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows another user's avatar read-only, with no way to change it", async () => {
+    me.mockResolvedValue(ADMIN);
+    find.mockResolvedValue(holding(true));
+
+    renderDetail();
+
+    const image = await screen.findByTestId("users-detail__avatar__image");
+    expect(image).toHaveAttribute(
+      "src",
+      `/api/v1/backoffice/users/${SUBJECT.id}/avatar?v=${Date.parse(SUBJECT.updatedAt)}`,
+    );
+    expect(screen.queryByTestId("users-detail__avatar-field")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("users-detail__avatar-field__input")).not.toBeInTheDocument();
+  });
+
+  it("shows the monogram, and reads no image, for a user holding none", async () => {
+    me.mockResolvedValue(ADMIN);
+    find.mockResolvedValue(holding(false));
+
+    renderDetail();
+
+    expect(await screen.findByTestId("users-detail__avatar__placeholder")).toHaveTextContent("ME");
+    expect(screen.queryByTestId("users-detail__avatar__image")).not.toBeInTheDocument();
+  });
+
+  it("offers the user their own avatar control, seeded from the row", async () => {
+    me.mockResolvedValue(OWN_SESSION);
+    find.mockResolvedValue(holding(true));
+
+    renderDetail();
+
+    expect(await screen.findByTestId("users-detail__avatar-field")).toBeInTheDocument();
+    expect(screen.getByTestId("users-detail__avatar-field__remove")).toBeInTheDocument();
+    expect(screen.queryByTestId("users-detail__avatar__image")).not.toBeInTheDocument();
+  });
+});

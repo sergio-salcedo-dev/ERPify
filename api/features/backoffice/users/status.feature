@@ -28,7 +28,7 @@ Feature: Change an identity's status (suspend / deactivate)
     Then the response status code should be 200
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'SELF_TARGETED_ACT_REFUSED'"
     And there should have 0 records in SQL result
-    And the JSON node "data" should have 6 elements
+    And the JSON node "data" should have 7 elements
     And the JSON node "data.id" should be equal to "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
     And the JSON node "data.email" should be equal to "mallory@erpify.test"
     And the JSON node "data.status" should be equal to "SUSPENDED"

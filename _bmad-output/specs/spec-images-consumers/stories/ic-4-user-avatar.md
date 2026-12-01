@@ -2,7 +2,8 @@
 title: 'ic-4 User avatar'
 type: 'feature'
 created: '2026-12-01'
-status: 'ready-for-dev'
+status: 'done'
+baseline_commit: 'be707638156623c59efaa2b7c113f9670d1c61c6'
 route: 'dispatch'
 review_loop_iteration: 0
 context:
@@ -75,13 +76,13 @@ context:
 ## Tasks & Acceptance
 
 **Execution** (TDD per task):
-- [ ] `api/migrations/2026/` via `make db.diff` -- add `identity_user.avatar_image_id UUID NULL`.
-- [ ] `User`, `UserFinder`, `UserAvatarHolder`, `UserAvatarSetter`, `UserAvatarRemover` + two controllers + read controller and owner voter -- the self-only write slice and the owner read (`self || users.read`, `no-store`, unaudited).
-- [ ] `UserRow`, Resource DTOs, mapper, golden tests -- `hasAvatar`.
-- [ ] `FulfilIdentityErasure` family, result, CLI, `UserEraseController` -- release and `avatar_release_queued`; `UserAvatar` anonymisation in the three sweeps.
-- [ ] Registries, ADR `D1:avatar`, checklist §7, architecture docs, Postman -- as listed under Always.
-- [ ] Behat (`users/avatar.feature`, erase scenario with the audit witness), functional (throttle, audit, through-Caddy over 1 MB, erasure rollback and race), unit (holder, clone tripwire, controller order gate).
-- [ ] PWA: `src` on the seam, `User.hasAvatar`, `AvatarControl`, screens, Vitest and a Playwright spec of set, replace, remove.
+- [x] `api/migrations/2026/` via `make db.diff` -- add `identity_user.avatar_image_id UUID NULL`.
+- [x] `User`, `UserFinder`, `UserAvatarHolder`, `UserAvatarSetter`, `UserAvatarRemover` + two controllers + read controller and owner voter -- the self-only write slice and the owner read (`self || users.read`, `no-store`, unaudited).
+- [x] `UserRow`, Resource DTOs, mapper, golden tests -- `hasAvatar`.
+- [x] `FulfilIdentityErasure` family, result, CLI, `UserEraseController` -- release and `avatar_release_queued`; `UserAvatar` anonymisation in the three sweeps.
+- [x] Registries, ADR `D1:avatar`, checklist §7, architecture docs, Postman -- as listed under Always.
+- [x] Behat (`users/avatar.feature`, erase scenario with the audit witness), functional (throttle, audit, through-Caddy over 1 MB, erasure rollback and race), unit (holder, clone tripwire, controller order gate).
+- [x] PWA: `src` on the seam, `User.hasAvatar`, `AvatarControl`, screens, Vitest and a Playwright spec of set, replace, remove.
 
 **Acceptance Criteria:**
 - Given a user holding an avatar, when their identity is erased and the queue drains, then the owner route and `GET /api/v1/images/{id}` answer 404, no `UserAvatar` audit row names them, and the result reports `avatar_release_queued`.
@@ -91,9 +92,57 @@ context:
 
 ## Implementation Notes
 
+- **Holder and audit.** `UserAvatarHolder` (`Iam/Identity/Application`, beside the erasure that owns the `UserAvatar` type) implements `ImageHolder` over `UserFinder::findForUpdate` and writes the explicit `security` row from `attach()`, so the row commits with the mutation and the queued release. The operation is the action name (`USER_AVATAR_SET`, `_REPLACED`, `_REMOVED`), the row has no metadata, and removing nothing writes no row. No new `AuditMetadataKey` was needed for the write; `avatar_release_queued` (a count) is a key of the erasure's combined row.
+- **Self check before `Uuid::ensure`.** The write order of the spec puts the owner check first, so a malformed or absent id that is not the caller's answers `403 avatar-owner-only`, not `400`/`404`; the I/O matrix row "Bad owner" holds only for the caller's own id. Pinned in `avatar.feature` and recorded in `docs/api-error-contract.md`. `wire-contract.md` still describes the generic order.
+- **Read side.** `UserAvatarVoter` (attribute `USER_AVATAR_READ`, not shaped like a permission so `/me` and `PermissionVoter` ignore it) decides before the action; the controller serves `no-store` through the new `ImageBodyIsolationHeaders` extracted from `ImageGetController`. `AuditPolicy` excludes route names ending `_avatar_get`.
+- **Erasure.** `EraseIdentitySubject` reads the identity `FOR UPDATE` and queues the release through `ImageAttachment::release()`; the `UserAvatar` audit rows are anonymised beside the `User` ones in the erasure, `ResweepErasedSubjects` and (as a second reader of the same axis) the reconciler. The erasure's Behat query budget went 32 to 33 (the second resource `UPDATE`).
+- **PWA.** `ImageDisplay`/`ImageUploadField` take an optional owner-supplied `src`; the client never holds an image id. The profile cannot tell an absent avatar from a failed read (residual (e) in the checklist). The optional top-bar monogram swap was not done.
+- **Review layers.** Blind Hunter, Edge Case Hunter and Acceptance Auditor ran as three parallel read-only subagents on this worktree, in one session, before any pull request existed (so no review threads to read). Their triage is below.
+
 ## Spec Change Log
 
+- 2026-12-01 (implementation): the I/O matrix row "Bad owner" is narrowed to the caller's own id, because the spec's own write order puts the self check before id validation. No frozen text was edited.
+
 ## Review Triage Log
+
+| Finding | Verdict | Evidence / route |
+|---|---|---|
+| Reconciler's avatar half pinned by no test (Acceptance) | patch | `ReconcileErasedSubjectReferencesAvatarTest::itAsksForTheAvatarRowsOfTheAuditTrailAndReportsAnIdHeldOnlyThere` over a type-keyed double |
+| "Bad owner" matrix row contradicts the write order, undocumented (Acceptance, Edge) | patch | Implementation Notes and `docs/api-error-contract.md`; the order is the spec's, the matrix row narrowed |
+| Error-contract paragraph says no exception carries a context; the 429 answers missing (Acceptance) | patch | reworded; 429 row added |
+| False comments "a write view never carries `hasAvatar`" (Acceptance) | patch | PATCH roles and status return `UserDetailResource`; both comments reworded |
+| Checklist 13(b) says suspending clears the avatar (Acceptance) | patch | reworded: erasure or database; suspension leaves it readable |
+| Docblocks and ADR say the read budget is the shared route's alone (Acceptance) | patch | `ImageRequestThrottle`, `rate_limiter.yaml`, ADR bullet |
+| `consumer-matrix.md` cells still **open** (Acceptance) | patch | decided cells filled in |
+| Read-only list rows keep a failed URL and a replaced avatar keeps its URL (Edge) | patch | `UserAvatar` uses `revisionOf(updatedAt)` as the URL revision |
+| `UserAvatar` rows are covered by the row lock only through the actor clause (Edge) | patch | stated at `FulfilIdentityErasure::anonymiseResourceRows`; holds while writes are self-only |
+| Profile reads a failed avatar GET as "none held" (Edge, Blind) | residual | `/me` carries no `hasAvatar`; closing it is a payload change no spec asked for. Checklist §7 item thirteen (e) |
+| A list page spends the read budget a row at a time (Edge) | residual | sized in item thirteen (c); a larger bucket is a number to decide against a measured page size |
+| Refused cross-user write leaves no audit row (Blind) | residual | recorded in `D1:avatar` and item thirteen (f) |
+| `changeAvatar()` bumps `updatedAt`, visible to `users.read` (Blind) | residual | required by the spec; item thirteen (g) |
+
+**Second round (step-04, four layers on the finished diff: Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor; each read-only, over the diff file, on this worktree, before any ready PR).** No review thread existed on PR #1334 beyond the Sonar pass on the docs-only head.
+
+| Finding | Verdict | Evidence / route |
+|---|---|---|
+| Behat set scenario asserts 0 events named `erpify.iam.identity.user.updated` (Acceptance) | medium, patch | the name exists nowhere in `api/src` (real names are `…roles-changed`, `…deactivated`); the line cannot fail |
+| `UserAvatarVoterTest::testTheAttributeIsNotAPermissionShape` ends on `class_exists` and never shows the permission voter abstains; `'users.read'` is a literal (Blind, Verification Gap) | low, patch | `PermissionVoter::supports()` is `permissions->contains()`, so a catalog assertion is the real claim and also pins the literal |
+| Added comment lines over 120 columns in `rate_limiter.yaml` and `FulfilIdentityErasure` (Blind) | low, patch | measured on the diff: two lines |
+| `wire-contract.md` and `SPEC.md` Open Questions still say the avatar audience, audit and cache are open (Acceptance) | medium, patch | the next story reads them as undecided; decisions are in the frozen block and ADR `D1:avatar` |
+| Playwright avatar spec and the PHP through-Caddy probe mutate one identity on one stack (Verification Gap) | medium, patch | `ci.test` is `php.test pwa.test`; the spec asserts "no avatar" and exact `?v=1/2`; the spec gets its own seeded administrator |
+| Triage log cites `ReconcileErasedSubjectReferencesTest` for a method that lives in `…AvatarTest` (Blind, Acceptance) | low, patch | corrected above |
+| "Bad owner" frozen row unreachable on PUT/DELETE: 403 `avatar-owner-only` for any id not the caller's (Edge, Acceptance) | low, not a defect | the frozen Always order (self check first) and Decision 1 allow exactly one reading, so no loopback; the frozen row still reads 400/404 and only the owner can amend it |
+| Profile reads a transient avatar failure as "none held"; `AvatarControl` is keyed on the user id so a changed `hasAvatar` is not picked up (Edge, Blind) | low, residual | same root as thirteen (e); self-heals on reload; closing it adds `hasAvatar` to `/me`, a wire field, put to the owner |
+| Order gate reads `strpos` on method text, not tokens (Blind, Acceptance) | low, rejected | each order has a runtime test behind it (Behat 403 for foreign, malformed and absent ids; throttle-before-body 429 with a wrong length; read budget before lookup) |
+| `AuditPolicy` excludes the avatar read by route-name suffix; no sampled alternative (Blind) | false | decision 4 of the frozen block, pinned by `AuditPolicyTest`; the docblock states the reason |
+| No `ETag`/thumbnail, full image per tile, list fan-out cost (Blind) | false | `no-store` and "no variants" are frozen; the cost is sized in item thirteen (c) |
+| `PUT` returns `{imageId}` (Blind) | false | the I/O matrix and `wire-contract.md` require `200 {imageId}` on every image write |
+| `User`/`UserAvatar` hand-listed in the three sweeps (Blind) | low, rejected | each site uses the pair differently (`begin` then `complete`); the registry and the Behat witness cover a missing one |
+| `avatarReleaseQueued` summed into the result total, thirteenth constructor parameter, PHPMD suppressions (Blind) | low, rejected | the field is a labelled category like its siblings; suppressions carry reasons as the rule asks |
+| `revisionOf(updatedAt)` has one-second resolution (Blind) | low, rejected | needs two avatar changes inside a second after a failed load; the control's own counter covers the writer |
+| Sentinel `"avatar"` imageId in `AvatarControl` (Blind) | low, rejected | developer-only, no caller will diverge: the value never leaves the component |
+| `GET` between a replace and its release answers `image-not-available` (Edge) | low, rejected | the window is the replace commit; the next load reads the new id |
+| No test pins that the avatar release never locks the image row (Acceptance) | low, rejected | `ErasureLockOrderTest` runs over the journaling double that records the identity lock; the release inserts an outbox row only |
 
 ## Verification
 

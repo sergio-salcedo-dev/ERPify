@@ -68,7 +68,7 @@ final class UserEntityNeverReachesTheSerializerStructuralTest extends TestCase
             (new ReflectionClass($resourceClass))->getProperties(),
         );
 
-        $this->assertSame(['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt'], $properties);
+        $this->assertSame(['id', 'email', 'status', 'roles', 'createdAt', 'updatedAt', 'hasAvatar'], $properties);
 
         foreach (self::CREDENTIAL_FIELDS as $credentialField) {
             $this->assertNotContains($credentialField, $properties);

@@ -40,7 +40,13 @@ function isStringOrNull(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-// The read-side row is exactly `{id, email, status, roles, createdAt, updatedAt}` —
+// An absent `hasAvatar` reads as "none held": a missing optional field must not fail the whole page.
+// Any other non-boolean is a malformed row.
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === "boolean";
+}
+
+// The read-side row is exactly `{id, email, status, roles, createdAt, updatedAt, hasAvatar}` —
 // no `password_hash`/`failedAttempts`/`lockedUntil`/`permissions`. The guard proves
 // the shape (types + no legacy fields), not enum membership: the backend sends the
 // same enum values the PWA declares, so `status`/`roles` are trusted as strings.
@@ -52,7 +58,8 @@ function isUserPrimitives(value: unknown): value is UserPrimitives {
     typeof value.status === "string" &&
     isStringArray(value.roles) &&
     typeof value.createdAt === "string" &&
-    typeof value.updatedAt === "string"
+    typeof value.updatedAt === "string" &&
+    isOptionalBoolean(value.hasAvatar)
   );
 }
 

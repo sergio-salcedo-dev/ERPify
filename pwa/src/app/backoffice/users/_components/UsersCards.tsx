@@ -9,6 +9,7 @@ import { useIsTruncated } from "@/components/erpify";
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { RolesBadges } from "./RolesBadges";
@@ -104,8 +105,15 @@ export function UsersCards({
                   className="users-cards__actions relative z-10 ml-auto"
                 />
               </div>
-              <div className="users-cards__title px-4 group-data-[size=sm]/card:px-3">
-                <UserCardEmail user={user} detailHref={detailHref} />
+              <div className="users-cards__title flex items-start gap-3 px-4 group-data-[size=sm]/card:px-3">
+                <UserAvatar
+                  user={user}
+                  className="size-10 rounded-md"
+                  testId={`users-cards__avatar-${user.id}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <UserCardEmail user={user} detailHref={detailHref} />
+                </div>
               </div>
               <div className="users-cards__roles px-4 group-data-[size=sm]/card:px-3">
                 <RolesBadges roles={user.roles} testId={`users-cards__roles-${user.id}`} />
