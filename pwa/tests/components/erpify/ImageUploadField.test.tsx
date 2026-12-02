@@ -307,7 +307,10 @@ describe("ImageUploadField", () => {
       </>,
     );
     pick(png());
-    await screen.findByTestId(`${PREFIX}__error`);
+    const error = await screen.findByTestId(`${PREFIX}__error`);
+    // The error takes focus from a passive effect that can run after the element is found; moving
+    // focus before it has run lets that effect steal it back and fails the test for the wrong reason.
+    await waitFor(() => expect(error).toHaveFocus());
     screen.getByTestId("elsewhere").focus();
     expect(screen.getByTestId("elsewhere")).toHaveFocus();
 
