@@ -11,8 +11,8 @@ use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@see PrivilegedLockoutDirectory} over `identity_user`: a privileged lockout later than the one the last alert
- * reported, or never reported. Rare by construction — an administrator's lock — so a scan of the table is the whole
+ * {@see PrivilegedLockoutDirectory} over `identity_user`: a privileged lockout whose ordinal is past the one the
+ * last alert reported. Rare by construction — an administrator's lock — so a scan of the table is the whole
  * plan, as for {@see DoctrineLockedIdentityDirectory}.
  */
 #[AsAlias(PrivilegedLockoutDirectory::class)]
@@ -35,11 +35,7 @@ final readonly class DbalPrivilegedLockoutDirectory implements PrivilegedLockout
             <<<'SQL'
                 SELECT id
                 FROM identity_user
-                WHERE privileged_lockout_at IS NOT NULL
-                  AND (
-                      privileged_lockout_reported_at IS NULL
-                      OR privileged_lockout_reported_at < privileged_lockout_at
-                  )
+                WHERE privileged_lockout_seq > privileged_lockout_reported_seq
                 ORDER BY id
                 SQL,
         );

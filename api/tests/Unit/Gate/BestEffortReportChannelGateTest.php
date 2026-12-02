@@ -87,7 +87,6 @@ final class BestEffortReportChannelGateTest extends TestCase
      * observation about this tree rather than a design goal.
      */
     private const array REPORTERS = [
-        'AlertOtherAdministratorsBestEffort.php',
         'CompleteInterruptedErasuresHandler.php',
         'DbalAuditLogPruner.php',
         'DbalFailedMessagePruner.php',

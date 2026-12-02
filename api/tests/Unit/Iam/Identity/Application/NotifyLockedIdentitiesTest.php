@@ -155,6 +155,8 @@ final class NotifyLockedIdentitiesTest extends TestCase
     /**
      * One `now` for the execution, asserted rather than merely implemented. A {@see FixedClock} cannot see
      * this: it answers the same instant however often it is read, so a per-row read produces identical output.
+     * Here every read is a second later than the one before, and the sweep's wall-clock budget reads the clock
+     * too, so what is pinned is the instant itself: the query and every stamp carry the first one.
      */
     #[Test]
     public function readsTheClockOnceForTheWholeSweep(): void
@@ -172,8 +174,16 @@ final class NotifyLockedIdentitiesTest extends TestCase
             ->notifyLockedOwners()
         ;
 
-        $this->assertSame(1, $clock->calls, 'A clock read per row makes predicate and stamp disagree.');
         $this->assertSame([$now], $directory->queriedAt);
+        $this->assertCount(3, $repository->saved);
+
+        foreach ($repository->saved as $user) {
+            $this->assertFalse(
+                $user->awaitsLockoutNoticeAt($now, $now),
+                'A clock read per row makes predicate and stamp disagree.',
+            );
+            $this->assertTrue($user->awaitsLockoutNoticeAt($now, $now->add(new DateInterval('PT1S'))));
+        }
     }
 
     /**

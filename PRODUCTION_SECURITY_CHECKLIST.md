@@ -1287,7 +1287,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       `ACCOUNT_LOCKOUT_NOTIFIED` rows, or more than one `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` row, for one
       `resource_id` within one day (a re-notification after a fresh lock comes a day later, so two rows a day apart
       are not one, and the row is dated after the send, so two rows under a day apart are a signal to read the mails,
-      not proof; one row of each action is the normal pair) — or a duplicated mail is reported — or a deployment scales that consumer past
+      not proof; one row of each action is the normal pair) — or, on one `resource_id`, more
+      `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` rows than `SECOND_FACTOR_LOCKED` rows, or more
+      `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED` rows than `SECOND_FACTOR_RESET` rows (each owed alert is one row
+      of `identity_owed_administrator_alert` born of one such act, and the delivery that deletes it writes one;
+      mfa-7) — or a duplicated mail is reported — or a deployment scales that consumer past
       one, or the send-then-stamp race this rides on is picked up for a fix, which closes the audit duplicate
       with it.
 - [x] **`api/storage-test/` was outside `.gitignore` — closed 2026-11-25.** The path is now ignored beside
@@ -3242,27 +3246,29 @@ mitigated state. Accepting one means recording who accepted it and against which
       closed by mfa-5 (director under the owner's delegation, 2026-12-01).** The lift keeps the untold lock's instant
       (`identity_totp_factor.lifted_lock_untold_at`) until a notice reports it: the tick tells the owner in one
       past-tense mail that also stands for the refusals the code cleared, and alerts every other active administrator
-      of an `ADMIN`; a disable or an administrative reset deleting a row that still owed it sends the administrators'
-      alert after its commit, unable to fail the act. ADR `two-step-verification.md` D9.
+      of an `ADMIN`. Since mfa-7 the administrators' half lives in a row of its own, written by the refusal that
+      locked, which neither the lift nor a disable or reset deleting the factor reaches; nothing is sent after a
+      disable's or a reset's commit any more. ADR `two-step-verification.md` D9, D10.
 - [ ] **The administrators' alert about a locked administrator is bounded, coarse and per-row.** A sign-in lockout of
       an identity holding `ADMIN` is reported to every other `ACTIVE` administrator (a locked one included,
       `locked_until` never filtered) at most once a day per locked identity, each delivery recorded
-      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` (a sign-in alert only: the second-step alerts leave no row, see the next
-      item); a second-step lock once per lock. What follows from that shape:
+      `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`; a second-step lock once per lock, each delivery recorded
+      `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` (mfa-7). What follows from that shape:
       (1) **a decoy lockout opens the window** — anyone holding an administrator's address can trip the cheap sign-in
       lockout so that a later one that day is reported only once the day is over, and the held alert carries no time,
       so the administrators learn that it happened, not when; the second-step lock, the one that means the password is
       known, is not windowed and cannot be silenced this way; (2) **volume** is bounded by N·(N−1) mails a day for N
       administrators from sign-in lockouts, plus one per second-step lock, which needs a recovery code or a reset to
       re-arm; (3) **privilege is read at different moments** — at the trip for a sign-in lockout (a demoted or
-      suspended identity is still reported), at the tick or the deleting act for a second-step lock (an identity
-      demoted before it is not), and demotion needs a re-proven administrator; (4) **one tick serves candidates in id
-      order**, so a row whose processing keeps failing ends the tick for the rest, as the owners' lockout notice already
-      accepts; (5) **an identity erasure drops every owed alert** with the rows that held it — nothing is said about
+      suspended identity is still reported), at delivery for a second-step lock (an identity demoted before it is
+      not), at the act for a reset, and demotion needs a re-proven administrator; (4) **one tick serves the sign-in
+      lockouts in id order**, so a row whose processing keeps failing ends the tick for the rest, as the owners'
+      lockout notice already accepts — the owed alerts are served earliest due first, a failed delivery putting its
+      row off, and every mail sweep stops at its one-minute budget (mfa-7); (5) **an identity erasure drops every owed alert** with the rows that held it — nothing is said about
       someone being erased; (6) with no other active administrator the alert is discharged, not kept for one appointed
       later. **Accepted — director under the owner's delegation, 2026-12-01 (ADR `two-step-verification.md` D9);
       reopen if a deployment needs per-lockout alerts or a lockout's time in the mail.**
-- [ ] **Seven limits of the administrators' alert found by review (#1335, 2026-12-01): two accepted, one worded away, four to close.**
+- [x] **Seven limits of the administrators' alert found by review (#1335, 2026-12-01): two accepted, one worded away, four closed by mfa-7.**
       (1) **The second-step lock is stamped told when the owner OR any administrator was reached**: if every
       administrator's send fails while the owner's succeeds, the administrators are never alerted; if the owner's fails
       and one administrator is reached, the owner is never told. Closing it needs one stamp per audience. (2) **A
@@ -3294,6 +3300,27 @@ mitigated state. Accepting one means recording who accepted it and against which
       per subject, so a lost post-commit alert is neither lost nor unrecorded; (6) a wall-clock budget for the mail
       sweeps, with delivery isolated from the audit prune and the erasure re-sweep that share their process; (7) a
       per-lockout identity in place of the one-second instants, checked against Postgres. (2) and (6) are one change in two halves.
+      **Closed by mfa-7 (2026-12-02; the obligation table is the owner's decision, the rest director under the owner's
+      delegation; ADR `two-step-verification.md` D9, D10).** (1) The factor's lock stamp is now the owner's alone; the
+      administrators' alert of a lock is a row of `identity_owed_administrator_alert` written by the refusal that
+      locked, so reaching one audience never discharges the other. (2) That row, and a `factor-reset` row written in
+      the reset's transaction, carry the obligation: nothing is sent after a disable's or a reset's commit, a refused
+      reset owes nothing, a delivery that reached nobody is counted and put off (5 minutes doubling to 6 hours) and
+      never dropped, one that reached someone deletes the row and records `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`
+      or `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`, and the identity erasure deletes what is still owed
+      (`api/.person-reference-policy`, `DbalOwedAdministratorAlertPersonReferences`). (6) The four mail sweeps stop
+      starting candidates after a one-minute wall-clock budget (`MailSweepBudget`) and leave the rest owed, so the
+      worker the audit prune and the erasure re-sweep share is held at most a minute and one candidate's sends per
+      sweep, and the owed rows' backoff keeps a dead mailer from costing a timeout per row per tick; isolation in a
+      separate worker was declined as a transport and a replica pin more for what the budget bounds.
+      (7) `privileged_lockout_at`/`privileged_lockout_reported_at` are replaced by the ordinals
+      `privileged_lockout_seq`/`privileged_lockout_reported_seq`, pinned against Postgres with two lockouts at one
+      frozen instant (`PrivilegedLockoutAlertFunctionalTest`). *What stays open:* (3) and (5) as accepted above —
+      (5) now only for the owner's notice, since no disable or reset sends the administrators anything; the owner's
+      second-step notice still compares one-second instants, so a lock re-tripped after a recovery code inside the
+      second of the one being told is told as one lock — the administrators' rows count both; and a row whose
+      delivery keeps failing is retried at most every six hours for as long as the mail server refuses it, with no
+      alarm on the age of the oldest row.
 - [x] **Disabling the factor tells the owner and revokes no session — decided 2026-11-30 (director, mfa-3 review).**
       `POST /me/second-factor/totp/disable` needs the session, the password and a code of the factor, so a phishing
       kit relaying all three can turn it off. After the commit the owner is mailed, best effort, that two-step

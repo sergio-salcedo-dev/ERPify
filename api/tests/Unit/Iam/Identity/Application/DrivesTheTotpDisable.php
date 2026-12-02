@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\DisableTotpFactor;
 use Erpify\Iam\Identity\Application\ProveCurrentPassword;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
@@ -14,7 +13,6 @@ use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -43,10 +41,6 @@ trait DrivesTheTotpDisable
 
     private const string KEK = '0123456789abcdef0123456789abcdef';
 
-    private const string OTHER_ADMIN_ID = '0190f500-0000-7000-8000-0000000000a9';
-
-    private const string OTHER_ADMIN_EMAIL = 'other-admin@erpify.test';
-
     private InMemoryKeystore $keystore;
 
     private TotpSecretVault $vault;
@@ -62,25 +56,14 @@ trait DrivesTheTotpDisable
         ?Keystore $keystore = null,
         ?InMemoryUserRepository $users = null,
         ?ProveCurrentPassword $proof = null,
-        ?AdministratorAddressBook $addresses = null,
     ): DisableTotpFactor {
-        $notices = new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger());
-
         return new DisableTotpFactor(
             $users ?? new InMemoryUserRepository($this->identity()),
             $factors,
             $proof ?? SecondStepDoubles::proveCurrentPassword($factors, $this->vault),
             $keystore ?? $this->keystore,
             $this->audit,
-            $notices,
-            new AlertOtherAdministratorsBestEffort(
-                $addresses ?? new FixedSecondStepNoticeDirectory([], [
-                    UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
-                    self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
-                ]),
-                $notices,
-                new NullLogger(),
-            ),
+            new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             $this->transactions,
         );
     }

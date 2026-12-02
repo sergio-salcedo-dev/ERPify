@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
-use DateTimeInterface;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
@@ -127,13 +126,52 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
         $this->sweep($repository, $emails, $relockedAt);
 
-        $owed = $user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-08T11:00:00+00:00'));
-
         $this->assertSame(
-            (new DateTimeImmutable($relockedAt))->format(DateTimeInterface::ATOM),
-            $owed?->format(DateTimeInterface::ATOM),
+            2,
+            $user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-08T11:00:00+00:00')),
             'the lockout tripped during the send is still owed once the window lapses',
         );
+    }
+
+    /**
+     * Past its wall-clock budget the sweep starts on no further candidate: the one it did not reach is neither sent
+     * to nor stamped, and the next tick finds it owed.
+     */
+    #[Test]
+    public function pastItsBudgetTheSweepLeavesTheRestOwedForTheNextTick(): void
+    {
+        $first = $this->lockedAt(self::NOW, Role::ADMIN);
+        $second = UserMother::create(self::FIRST_ADMIN_ID, self::FIRST_ADMIN, roles: [Role::ADMIN]);
+        $this->lock($second, self::NOW);
+        $repository = $this->repositoryOf($first);
+        $repository->seeded[] = $second;
+        $clock = ManualClock::at(self::NOW);
+        $emails = new RecordingAccountLockedEmailSender(sample: static function () use ($clock): bool {
+            $clock->advance('PT31S');
+
+            return true;
+        });
+
+        (new AlertAdministratorsOfLockouts(
+            new FixedPrivilegedLockoutDirectory([self::LOCKED_ID, self::FIRST_ADMIN_ID]),
+            $repository,
+            new FixedSecondStepNoticeDirectory([], [
+                self::LOCKED_ID => self::LOCKED_EMAIL,
+                self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
+                self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
+            ]),
+            new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($repository),
+                $this->audit,
+                new NullLogger(),
+            ),
+            $clock,
+        ))->alertAdministrators();
+
+        $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo, 'only the first candidate');
+        $this->assertNull($first->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
+        $this->assertSame(1, $second->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
     }
 
     /**

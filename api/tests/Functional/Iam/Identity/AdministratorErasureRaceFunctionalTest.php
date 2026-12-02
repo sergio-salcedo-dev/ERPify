@@ -15,6 +15,7 @@ use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
 use Erpify\Iam\Identity\Domain\Repository\ErasureResweepRepository;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\RecoverySecretRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
@@ -164,6 +165,7 @@ final class AdministratorErasureRaceFunctionalTest extends KernelTestCase
                 $this->service(Keystore::class),
                 $this->service(TransactionManager::class),
                 $this->service(ImageAttachment::class),
+                $this->service(OwedAdministratorAlertRepository::class),
             ),
             $this->service(AuditSubjectTrailErasure::class),
             $this->service(EventStoreSubjectAnonymiser::class),

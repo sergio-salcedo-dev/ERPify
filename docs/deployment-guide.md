@@ -387,10 +387,13 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
   administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account (a
-  later lockout that day is reported once the day is over); for a **second-step lock**, once per lock. The audit
-  trail names the account (`USER_LOCKED` or `SECOND_FACTOR_LOCKED`) and records each delivered sign-in alert
-  (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`). With a single administrator nobody receives it. Make sure each
-  administrator's address is a mailbox someone reads.
+  later lockout that day is reported once the day is over); for a **second-step lock**, once per lock; and for a
+  **reset of an administrator's second factor**, once per reset. The audit trail names the account
+  (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
+  (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
+  `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
+  backing off to every six hours, until one administrator is reached. With a single administrator nobody receives
+  it. Make sure each administrator's address is a mailbox someone reads.
 
 **It is a recommendation and the software does not enforce it** — deliberately. The enforced floor is *at
 least one* active administrator. Raising it to two would make erasing an administrator require a **third**,

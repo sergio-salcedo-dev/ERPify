@@ -139,6 +139,7 @@ final class ProveCurrentPasswordSecondStepTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new InMemoryOwedAdministratorAlertRepository(),
         ));
     }
 

@@ -9,8 +9,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\NotifySecondStepNotices;
 use Erpify\Iam\Identity\Application\SecondStepVerdict;
 use Erpify\Iam\Identity\Application\VerifySecondStep;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesHandler;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalSecondStepNoticeDirectory;
@@ -25,8 +30,9 @@ use Symfony\Component\Mime\Email;
 
 /**
  * A recovery code that lifts an administrator's second-step lock before the maintenance tick does not retire the
- * lock's notices: over the real second step, the real tick handler and Postgres, the owner is told the lock in the past
- * tense and every other active administrator is alerted, once.
+ * lock's notices: over the real second step, the real tick handlers and Postgres, the owner is told the lock in the
+ * past tense, and the alert the locking refusal owed every other active administrator is delivered from its own row,
+ * once. The lock is seated by statement, so the row the locking refusal writes is seated beside it.
  *
  * Each test runs inside a rolled-back transaction and leaves nothing behind, the sealed key included.
  *
@@ -71,6 +77,10 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
             $this->seatEnabledFactor($ownerId);
             $codes = $this->seatRecoveryCodes($ownerId);
             $this->lockSecondStepOf($ownerId);
+            $this->service(OwedAdministratorAlertRepository::class)->owe(
+                OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, $ownerId),
+            );
+            $this->entityManager->clear();
 
             $verdict = $this->service(VerifySecondStep::class)->verify($ownerId, $codes[0] ?? '');
 
@@ -99,6 +109,8 @@ final class LiftedSecondStepLockNoticeFunctionalTest extends KernelTestCase
     private function tick(): void
     {
         $this->service(NotifySecondStepNoticesHandler::class)(new NotifySecondStepNoticesMessage());
+        $this->entityManager->clear();
+        $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
         $this->entityManager->clear();
     }
 

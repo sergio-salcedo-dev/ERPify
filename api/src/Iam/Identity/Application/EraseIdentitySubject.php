@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\RecoverySecretRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
@@ -21,8 +22,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * GDPR "right to erasure" for an identity subject — the identity-context counterpart to
  * {@see \Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject} (kept per-module: each context
  * owns forgetting its own subject data). It hard-deletes the identity aggregate (the module's PII is the
- * user row itself — email and credential hash), every pending password-reset token, the recovery secret AND the
- * second factor, in one transaction, so no credential artefact outlives the subject.
+ * user row itself — email and credential hash), every pending password-reset token, the recovery secret, the
+ * second factor AND the alerts still owed to the other administrators about them, in one transaction, so no
+ * credential artefact and no obligation naming them outlives the subject.
  *
  * The recovery secret is the one whose absence would be least visible and most durable: it has a ten-year
  * TTL and no retention sweep to age it out, so a `user_id` left behind here would outlive the erasure by a
@@ -59,9 +61,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * The asymmetry with {@see \Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject}, which does
  * self-audit, is not an inconsistency: that one is invoked on its own, so nobody else could record it.
  *
- * Its object coupling sits one above the default threshold and stays there: every collaborator is one table or
- * store the erasure reaches (the identity, its reset tokens, recovery secret and second factor, the keystore that
- * destroys the factor's key, the transaction and the image seam that queues the avatar's release), and the use
+ * Its object coupling sits above the default threshold and stays there: every collaborator is one table or
+ * store the erasure reaches (the identity, its reset tokens, recovery secret, second factor and owed administrators'
+ * alerts, the keystore that destroys the factor's key, the transaction and the image seam that queues the avatar's
+ * release), and the use
  * case's whole contract is that they are removed together.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
@@ -76,6 +79,7 @@ final readonly class EraseIdentitySubject
         private Keystore $keystore,
         private TransactionManager $transactionManager,
         private ImageAttachment $imageAttachment,
+        private OwedAdministratorAlertRepository $owedAdministratorAlerts,
     ) {
     }
 
@@ -124,6 +128,9 @@ final readonly class EraseIdentitySubject
             $tokensDeleted = $this->resetTokens->deleteAllForUser($userId);
             $recoverySecretsDeleted = $this->recoverySecrets->deleteAllForUser($userId);
             [$totpFactorsDeleted, $erasedScope] = $this->eraseTotpFactor($userId);
+            // The alerts the other administrators were still owed about this person go with them: an alert that
+            // names nobody tells nothing, and the row would otherwise keep the id until a delivery found it gone.
+            $this->owedAdministratorAlerts->deleteAllForUser($userId);
 
             return new IdentityErasureResult(
                 $userId,

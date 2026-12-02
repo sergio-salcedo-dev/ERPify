@@ -21,9 +21,9 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * A second-step lock a recovery code lifted before the tick is still owed its notices: one past-tense mail to the
- * owner that stands for the refusals the code cleared, the other active administrators alerted for an `ADMIN`, and the
- * refusals left owed on their own when the owner's mail is the one that failed.
+ * A second-step lock a recovery code lifted before the tick is still owed its owner's notice: one past-tense mail that
+ * stands for the refusals the code cleared, and the lock and the refusals left owed when that mail failed. The other
+ * administrators' alert is an obligation row written by the refusal that locked, so the lift never reaches it.
  *
  * @internal
  *
@@ -45,11 +45,10 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
 
     /**
      * A recovery code that lifts the lock before the tick does not discharge it: the owner is told the lock in one
-     * past-tense mail that stands for the refusals the code cleared, the use on its own, and the other administrators
-     * are alerted.
+     * past-tense mail that stands for the refusals the code cleared, and the use on its own.
      */
     #[Test]
-    public function aLockLiftedByARecoveryCodeBeforeTheTickIsStillToldAndAlerted(): void
+    public function aLockLiftedByARecoveryCodeBeforeTheTickIsStillToldToItsOwner(): void
     {
         $factor = $this->lockedFactor();
         $factor->replaceRecoveryCodes(['digest-a'], $this->now());
@@ -62,7 +61,6 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
         $this->assertSame(
             [
                 'lifted-lock ' . UserMother::DEFAULT_EMAIL,
-                'alert other-admin@erpify.test',
                 'recovery ' . UserMother::DEFAULT_EMAIL,
             ],
             $emails->sent,
@@ -73,12 +71,11 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
     }
 
     /**
-     * The owner's mail about a lifted lock is what tells the refusals it cleared, so when that mail fails the refusals
-     * stay owed even though an administrator was reached and the lock counts as told: the next tick tells the owner
-     * the refusals on their own.
+     * The owner's mail about a lifted lock is what tells the lock and the refusals it cleared, so when that mail fails
+     * both stay owed to the owner, whoever else heard of the lock.
      */
     #[Test]
-    public function aLiftedLockWhoseOwnersMailFailedLeavesTheClearedRefusalsOwed(): void
+    public function aLiftedLockWhoseOwnersMailFailedStaysOwedWithItsClearedRefusals(): void
     {
         $factor = $this->lockedFactor();
         $factor->replaceRecoveryCodes(['digest-a'], $this->now());
@@ -89,8 +86,8 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
 
         $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
 
-        $this->assertSame(['alert other-admin@erpify.test'], $emails->sent);
-        $this->assertFalse($factor->awaitsLockNotice(), 'an administrator was reached, so the lock was told');
+        $this->assertSame([], $emails->sent);
+        $this->assertTrue($factor->awaitsLockNotice(), 'the owner was not reached, so the lifted lock is still owed');
         $this->assertSame(TotpFactor::MAX_FAILED_CODES, $factor->clearedFailuresPendingNotice());
     }
 
@@ -108,7 +105,6 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
             $directory,
             new InMemoryUserRepository($owner),
             new InMemoryTotpFactorRepository($factor),
-            $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),

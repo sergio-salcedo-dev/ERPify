@@ -124,22 +124,24 @@ final class User extends AggregateRoot
     private ?DateTimeImmutable $lockoutNotifiedAt = null;
 
     /**
-     * When a lockout last tripped while this identity held `ADMIN`, or `null` if never: what the other active
-     * administrators are owed an alert about. Written by the failing attempt that trips the lock, in the row write
-     * the lock already takes, so the request does no more work for an administrator than for anyone else and mails
-     * nothing. Untouched by {@see clearLockout()}, so a lock lifted before the maintenance tick — by an unlock, a
-     * password reset, a redeemed recovery secret, a password change — is still alerted.
+     * How many lockouts have tripped while this identity held `ADMIN`: the ordinal of the latest is the identity of
+     * the lockout the other active administrators are owed an alert about. Counted by the failing attempt that trips
+     * the lock, in the row write the lock already takes, so the request does no more work for an administrator than
+     * for anyone else and mails nothing. An ordinal rather than an instant because a stored instant has one-second
+     * resolution, and two lockouts inside one second would read as one. Untouched by {@see clearLockout()}, so a
+     * lock lifted before the maintenance tick — by an unlock, a password reset, a redeemed recovery secret, a
+     * password change — is still alerted.
      */
-    #[ORM\Column(name: 'privileged_lockout_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $privilegedLockoutAt = null;
+    #[ORM\Column(name: 'privileged_lockout_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $privilegedLockoutSeq = 0;
 
     /**
-     * The lockout the last alert reported, or `null` if none: an alert discharges exactly that lockout, so one tripped
-     * while the alert was in flight stays owed. Both instants are stored at one-second resolution, so a lockout whose
-     * stored second equals the reported one reads as reported. Kept apart from the window's start below.
+     * The ordinal of the lockout the last alert reported, `0` if none: an alert discharges exactly that lockout, so
+     * one tripped while the alert was in flight, the same second included, stays owed. Kept apart from the window's
+     * start below.
      */
-    #[ORM\Column(name: 'privileged_lockout_reported_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $privilegedLockoutReportedAt = null;
+    #[ORM\Column(name: 'privileged_lockout_reported_seq', type: Types::INTEGER, options: ['default' => 0])]
+    private int $privilegedLockoutReportedSeq = 0;
 
     /**
      * When the other active administrators were last alerted about this identity's lockout — or found to be none —
@@ -409,7 +411,7 @@ final class User extends AggregateRoot
             $this->lockedUntil = $now->add(new DateInterval(self::LOCK_DURATION));
 
             if (\in_array(Role::ADMIN->value, $this->roles, true)) {
-                $this->privilegedLockoutAt = $now;
+                ++$this->privilegedLockoutSeq;
             }
 
             $this->record(new UserLocked($this->id(), $this->lockedUntil));
@@ -457,36 +459,32 @@ final class User extends AggregateRoot
     }
 
     /**
-     * The lockout the other active administrators are owed an alert about now, or `null`: one tripped while this
-     * identity held `ADMIN` and not yet reported, with the last alert out of its window (alerts older than
+     * The ordinal of the lockout the other active administrators are owed an alert about now, or `null`: one tripped
+     * while this identity held `ADMIN` and not yet reported, with the last alert out of its window (alerts older than
      * `$staleFrom` no longer count). A lockout inside the window stays owed rather than dropped, so the next alert —
      * a day after the last at the earliest — reports it. Whether the lock still holds, or the identity still holds
      * `ADMIN` or is still `ACTIVE`, does not matter: what is reported is that it was locked while privileged.
      */
-    public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?DateTimeImmutable
+    public function lockoutOwedToAdministrators(DateTimeImmutable $staleFrom): ?int
     {
-        $lockedAt = $this->privilegedLockoutAt;
-        $reportedAt = $this->privilegedLockoutReportedAt;
         $alertedAt = $this->privilegedLockoutAlertedAt;
 
-        if (!$lockedAt instanceof DateTimeImmutable) {
+        if ($this->privilegedLockoutSeq <= $this->privilegedLockoutReportedSeq) {
             return null;
         }
 
-        $reported = $reportedAt instanceof DateTimeImmutable && $reportedAt >= $lockedAt;
-        $inWindow = $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom;
-
-        return $reported || $inWindow ? null : $lockedAt;
+        return $alertedAt instanceof DateTimeImmutable && $alertedAt >= $staleFrom ? null : $this->privilegedLockoutSeq;
     }
 
     /**
-     * Discharges `$reported`, the lockout the alert told — never one tripped since — and opens the window at `$at`,
-     * when the other active administrators were alerted (or found to be none). Leaves `updatedAt` alone, as
-     * {@see markLockoutNotified()} does and for its reason.
+     * Discharges the lockouts up to `$reported`, the ordinal the alert told — never one tripped since, and never
+     * below one an earlier alert discharged — and opens the window at `$at`, when the other active administrators
+     * were alerted (or found to be none). Leaves `updatedAt` alone, as {@see markLockoutNotified()} does and for its
+     * reason.
      */
-    public function markAdministratorsAlertedOfLockout(DateTimeImmutable $reported, DateTimeImmutable $at): void
+    public function markAdministratorsAlertedOfLockout(int $reported, DateTimeImmutable $at): void
     {
-        $this->privilegedLockoutReportedAt = $reported;
+        $this->privilegedLockoutReportedSeq = \max($this->privilegedLockoutReportedSeq, $reported);
         $this->privilegedLockoutAlertedAt = $at;
     }
 

@@ -16,7 +16,6 @@ use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
@@ -51,10 +50,10 @@ use SensitiveParameter;
  * just before the deletion ({@see UntoldSecondStepFacts}), and after the commit one best-effort mail tells the owner
  * that two-step verification was turned off together with those facts, with nothing exercisable in it. No session is
  * revoked: the act removes a factor rather than replacing a credential an attacker could be holding a session on, and
- * the mail is the owner's signal (ADR D8). A lock nobody had been told about is the one owed fact that has a second
- * audience: when the identity holds `ADMIN`, every other active administrator is alerted after the commit too, as the
- * tick would have done, because a recovery code that lifts a lock and then proves this disable would otherwise retire
- * the administrators' alert along with the row.
+ * the mail is the owner's signal (ADR D8). A lock nobody had been told about has a second audience, and it is not
+ * this act's: the refusal that locked owed the other administrators their alert in a row of its own
+ * ({@see \Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert}), which neither the recovery code that
+ * lifts the lock and proves this disable nor the deletion of the factor reaches.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
  *                                                   the rest are the ports of one atomic act
@@ -70,7 +69,6 @@ final readonly class DisableTotpFactor
         private Keystore $keystore,
         private AuditLogger $auditLogger,
         private SendSecondStepNoticeEmailBestEffort $notices,
-        private AlertOtherAdministratorsBestEffort $administrators,
         private TransactionManager $transactionManager,
     ) {
     }
@@ -97,7 +95,7 @@ final readonly class DisableTotpFactor
             throw new SecondFactorNotEnrolled();
         }
 
-        [$ownerEmail, $untold, $isAdministrator] = $this->transactionManager->transactional(function () use (
+        [$ownerEmail, $untold] = $this->transactionManager->transactional(function () use (
             $userId,
         ): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
@@ -117,14 +115,10 @@ final readonly class DisableTotpFactor
             $this->keystore->destroy(TotpSecretVault::scopeOf($factor->scopeId()), DestroyReason::CredentialRetired);
             $this->auditDisabled($userId);
 
-            return [$user->email(), $untold, \in_array(Role::ADMIN, $user->roles(), true)];
+            return [$user->email(), $untold];
         });
 
         $this->notices->sendFactorDisabledNotice($ownerEmail, $untold);
-
-        if ($untold->lockUntold && $isAdministrator) {
-            $this->administrators->ofSecondStepLock($userId);
-        }
     }
 
     private function auditDisabled(string $userId): void

@@ -72,6 +72,10 @@ trait DrivesTheAdministrativeReset
         foreach ([$this->targetId, $this->adminId] as $id) {
             $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
             $connection->executeStatement(
+                'DELETE FROM identity_owed_administrator_alert WHERE user_id = CAST(:id AS uuid)',
+                ['id' => $id],
+            );
+            $connection->executeStatement(
                 'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid) OR actor_id = CAST(:id AS uuid)',
                 ['id' => $id],
             );

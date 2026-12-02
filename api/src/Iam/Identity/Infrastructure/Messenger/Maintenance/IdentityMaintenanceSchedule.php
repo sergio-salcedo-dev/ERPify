@@ -13,13 +13,14 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Identity-owned maintenance schedule, carrying seven recurring jobs: a reconciliation of the places that hold
+ * Identity-owned maintenance schedule, carrying eight recurring jobs: a reconciliation of the places that hold
  * a person's id against the identities still alive, the sweep that tells the owner of a locked identity that
  * it is locked, the sweep that alerts the other active administrators when an administrator was locked out, the sweep
- * that sends the notices an enabled second factor's row owes (a locked second step,
- * refusals an accepted code cleared, a recovery code used), an inspection of the identity rows the authentication
- * path reads without complaint, the retention sweep over the session registry, and the re-sweep of recently erased
- * subjects. It gets its own `scheduler_identity_maintenance` transport —
+ * that sends the notices an enabled second factor's row owes its owner (a locked second step,
+ * refusals an accepted code cleared, a recovery code used), the delivery of the alerts the other administrators are
+ * owed in rows of their own (a second step that locked, an administrator's factor reset), an inspection of the
+ * identity rows the authentication path reads without complaint, the retention sweep over the session registry, and
+ * the re-sweep of recently erased subjects. It gets its own `scheduler_identity_maintenance` transport —
  * wired into the `scheduler_worker` (prod) and folded into the `messenger_worker` (dev) `messenger:consume`
  * commands.
  *
@@ -29,6 +30,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * each by columns or predicates of its own: the session prune and the re-sweep both delete from `iam_session`, and
  * the owners' lockout notice and the administrators' lockout alert both stamp `identity_user`, each its own window.
  * The reconciliation reads every person-reference source, and the stored-identity inspection reads `identity_user`.
+ * The four mail sweeps share the worker with every other schedule, so each stops at a wall-clock
+ * {@see \Erpify\Iam\Identity\Application\MailSweepBudget} and leaves what it did not reach owed.
  *
  * A schedule of its own rather than more messages on the audit one, and the reason is a boundary rather
  * than the framework's one-provider-per-name rule: all but the session prune are `Iam/Identity`'s — it is the
@@ -56,7 +59,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * ({@see \Erpify\Iam\Identity\Domain\Entity\User::LOCK_DURATION}), so a daily tick would see a given
  * lockout only by coincidence and would usually report nothing about an attack that had already run its
  * course. The administrators' lockout alert shares those five minutes because it reports the same lock to its second
- * audience. The second-step notice sweep shares that five minutes for the same reason seen from the owner's side:
+ * audience, and the delivery of the owed alerts because it reports the second-step lock to that audience. The
+ * second-step notice sweep shares that five minutes for the same reason seen from the owner's side:
  * a lock or a cleared run of refusals is news about an attack in progress, and a notice that arrives a day later
  * reports one that has finished. The session prune is daily for a third reason again — not what it observes but
  * what it removes: its windows are 30 and 90 days, so the finest cadence that changes any outcome is a day, and
@@ -68,7 +72,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * A missed tick is caught up rather than dropped (the generator yields one message per elapsed period), so an
  * outage is followed by a burst of sweeps. That is harmless for each of them and deliberately not
  * special-cased, though for different reasons: the lockout sweep carries no payload and its suppression stamp
- * is persisted, so replaying it produces candidate queries and no additional mail — the administrators' alert alike;
+ * is persisted, so replaying it produces candidate queries and no additional mail — the administrators' alert alike,
+ * and the owed alerts, each discharged by deleting the row it delivered;
  * the second-step sweep is the
  * same, its candidates being exactly the rows whose notice is not stamped yet, and each stamp discharging only
  * what its mail reported; while the reconciliation
@@ -94,7 +99,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * less the tick is re-anchored before it ever comes due and never fires.
  * `cache.scheduler_checkpoint` is Postgres-backed and outlives the container; the measurement is in
  * `cache.yaml`. `NotifyLockedIdentitiesMessage`, `AlertAdministratorsOfLockoutsMessage`,
- * `NotifySecondStepNoticesMessage` and `ResweepErasedSubjectsMessage` are the members of this schedule the defect
+ * `NotifySecondStepNoticesMessage`, `DeliverOwedAdministratorAlertsMessage` and `ResweepErasedSubjectsMessage` are
+ * the members of this schedule the defect
  * spares, their five-minute period being far shorter than any deploy.
  */
 #[AsSchedule('identity_maintenance')]
@@ -109,7 +115,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
     private const string DURABLE_STATE_PERIOD = '1 day';
 
     /**
-     * The pace the two notice sweeps share on purpose: each reports a state change that is news only while it
+     * The pace the notice sweeps share on purpose: each reports a state change that is news only while it
      * is fresh, so they are retuned together. The erased-subject resweep happens to tick every five minutes as
      * well, for an unrelated reason, and spells its own period so that retuning the notices never retunes it.
      */
@@ -130,6 +136,7 @@ final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInte
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifyLockedIdentitiesMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new AlertAdministratorsOfLockoutsMessage()))
             ->add(RecurringMessage::every(self::NOTICE_PERIOD, new NotifySecondStepNoticesMessage()))
+            ->add(RecurringMessage::every(self::NOTICE_PERIOD, new DeliverOwedAdministratorAlertsMessage()))
             ->add(RecurringMessage::every(self::DURABLE_STATE_PERIOD, new InspectStoredIdentityMessage()))
             ->add(RecurringMessage::every('1 day', new PruneRetiredSessionsMessage()))
             ->add(RecurringMessage::every('5 minutes', new ResweepErasedSubjectsMessage()))

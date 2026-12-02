@@ -99,6 +99,7 @@ final class EraseIdentitySubjectAvatarTest extends TestCase
             new InMemoryKeystore(),
             $transactions,
             IdentityImageAttachments::over($bus, $transactions),
+            new InMemoryOwedAdministratorAlertRepository(),
         );
     }
 }

@@ -55,14 +55,21 @@ final readonly class NotifyLockedIdentities
      * **One `now` for the whole sweep**, read once and used for the candidate query, for the staleness cutoff
      * and for the stamp. Reading the clock per row would let a row be selected as locked against one instant
      * and stamped with another, so a sweep that straddled a suppression boundary would leave stamps that
-     * disagree with the query that produced them.
+     * disagree with the query that produced them. The wall-clock {@see MailSweepBudget} is the one exception, read
+     * before each candidate: past it the candidates left are not reached, stay unstamped, and the next tick finds
+     * them.
      */
     public function notifyLockedOwners(): void
     {
         $now = $this->clock->now();
         $staleFrom = $now->sub(new DateInterval(self::NOTICE_INTERVAL));
+        $budget = MailSweepBudget::startingNow($this->clock);
 
         foreach ($this->lockedIdentities->findLockedAt($now) as $userId) {
+            if (!$budget->allowsAnother()) {
+                return;
+            }
+
             $this->notifyOwner($userId, $now, $staleFrom);
         }
     }

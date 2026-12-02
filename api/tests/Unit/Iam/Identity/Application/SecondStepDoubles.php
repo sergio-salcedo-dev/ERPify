@@ -69,6 +69,7 @@ final class SecondStepDoubles
             $auditLogger,
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
+            new InMemoryOwedAdministratorAlertRepository(),
         );
     }
 

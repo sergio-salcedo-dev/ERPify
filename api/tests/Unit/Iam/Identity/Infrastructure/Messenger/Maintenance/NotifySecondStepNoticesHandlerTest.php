@@ -58,7 +58,6 @@ final class NotifySecondStepNoticesHandlerTest extends TestCase
             $directory,
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryTotpFactorRepository($factor),
-            $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::AT),

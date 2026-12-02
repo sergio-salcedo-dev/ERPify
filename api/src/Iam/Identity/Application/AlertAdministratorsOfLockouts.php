@@ -60,14 +60,20 @@ final readonly class AlertAdministratorsOfLockouts
     }
 
     /**
-     * One `now` for the whole sweep, for the reason {@see NotifyLockedIdentities::notifyLockedOwners()} gives.
+     * One `now` for the whole sweep, for the reason {@see NotifyLockedIdentities::notifyLockedOwners()} gives, and a
+     * {@see MailSweepBudget} past which the candidates left wait, still owed, for the next tick.
      */
     public function alertAdministrators(): void
     {
         $now = $this->clock->now();
         $staleFrom = $now->sub(new DateInterval(self::ALERT_INTERVAL));
+        $budget = MailSweepBudget::startingNow($this->clock);
 
         foreach ($this->lockouts->owedAlerts() as $userId) {
+            if (!$budget->allowsAnother()) {
+                return;
+            }
+
             $this->alert($userId, $now, $staleFrom);
         }
     }
@@ -75,7 +81,8 @@ final readonly class AlertAdministratorsOfLockouts
     /**
      * Read without a row lock and stamped by a write of the two columns only this sweep writes, as
      * {@see NotifyLockedIdentities} does: a failing sign-in racing it writes the lockout columns, never these, and the
-     * stamp discharges the lockout this alert read — a lockout tripped while it was in flight stays owed.
+     * stamp discharges the lockout this alert read, by its ordinal — a lockout tripped while it was in flight, in the
+     * same second or not, stays owed.
      *
      * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
      */
@@ -89,7 +96,7 @@ final readonly class AlertAdministratorsOfLockouts
 
         $reported = $user->lockoutOwedToAdministrators($staleFrom);
 
-        if (!$reported instanceof DateTimeImmutable) {
+        if (null === $reported) {
             return;
         }
 

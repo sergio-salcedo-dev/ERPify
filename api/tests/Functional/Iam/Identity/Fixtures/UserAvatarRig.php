@@ -10,6 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\UserAvatarHolder;
 use Erpify\Iam\Identity\Application\UserFinder;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\RecoverySecretRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
@@ -126,6 +127,7 @@ trait UserAvatarRig
             $this->service(Keystore::class),
             $this->transactions(),
             $this->attachment(),
+            $this->service(OwedAdministratorAlertRepository::class),
         );
     }
 

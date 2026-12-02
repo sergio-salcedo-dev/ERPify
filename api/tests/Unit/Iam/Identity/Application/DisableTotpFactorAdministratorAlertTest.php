@@ -21,9 +21,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * What a disable tells the other active administrators after its commit: a lock nobody had been told about, which
- * a recovery code lifted on its way to proving the disable and which the deleted row can no longer owe them — for an
- * `ADMIN` only, and never at the price of failing the committed disable.
+ * What a disable tells the other active administrators: nothing. A lock nobody had told them about was owed to them
+ * by the refusal that locked it, in a row of its own that neither the recovery code proving the disable nor the
+ * deletion of the factor reaches, so the disable has no administrators' alert to send or to lose; its owner's notice
+ * still reports the lock as untold to its owner.
  *
  * @internal
  *
@@ -45,12 +46,8 @@ final class DisableTotpFactorAdministratorAlertTest extends TestCase
         $this->emails = new RecordingSecondStepNoticeEmailSender();
     }
 
-    /**
-     * A recovery code that lifts a lock nobody was told about, and then proves the disable, would retire the
-     * administrators' alert with the row: for an `ADMIN` the disable sends it after the commit, as the tick would have.
-     */
     #[Test]
-    public function anAdministratorsLockLiftedByTheCodeThatDisablesIsAlertedToTheOtherAdministrators(): void
+    public function anAdministratorsDisableMailsTheOwnerAloneAndReportsTheUntoldLock(): void
     {
         [$factors, $code] = $this->lockedFactorAndARecoveryCode();
         $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD), roles: [Role::ADMIN]);
@@ -60,34 +57,14 @@ final class DisableTotpFactorAdministratorAlertTest extends TestCase
         ;
 
         $this->assertSame(
-            ['disabled ' . UserMother::DEFAULT_EMAIL, 'alert ' . self::OTHER_ADMIN_EMAIL],
+            ['disabled ' . UserMother::DEFAULT_EMAIL],
             $this->emails->sent,
-            'the owner is told by the disable notice, every other active administrator by the alert',
+            'no administrator is mailed from the request',
         );
         $this->assertSame(
             [true],
             \array_map(static fn (UntoldSecondStepFacts $facts): bool => $facts->lockUntold, $this->emails->untold),
         );
-    }
-
-    /**
-     * The disable has committed when the alert is read: an address book that cannot be read is reported, never thrown,
-     * so the disable does not answer 500 after it happened.
-     */
-    #[Test]
-    public function anUnreadableAddressBookNeverFailsTheCommittedDisable(): void
-    {
-        [$factors, $code] = $this->lockedFactorAndARecoveryCode();
-        $owner = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD), roles: [Role::ADMIN]);
-
-        $users = new InMemoryUserRepository($owner);
-
-        $this->useCase($factors, users: $users, addresses: new UnreadableAdministratorAddressBook())
-            ->disable(UserMother::DEFAULT_ID, $this->password(true), $code)
-        ;
-
-        $this->assertSame(['disabled ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
-        $this->assertFalse($factors->hasEnabledFactor(UserMother::DEFAULT_ID));
     }
 
     #[Test]

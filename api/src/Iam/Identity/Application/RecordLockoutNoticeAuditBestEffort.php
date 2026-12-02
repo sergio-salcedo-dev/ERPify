@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
@@ -14,7 +15,7 @@ use Throwable;
 
 /**
  * Projects a DELIVERED lockout notice — to the owner, or to the other administrators about a privileged
- * identity — onto the operator's `security` surface, distinct from
+ * identity, its second-step lock or its factor's reset — onto the operator's `security` surface, distinct from
  * {@see RecordLockoutAuditBestEffort}'s row for the TRIP. That row answers "the lock was set"; this one
  * answers "the owner was actually told", which a mailer outage or a suppressed retry inside
  * {@see NotifyLockedIdentities}'s window can leave silent while the first stays true. An operator
@@ -60,6 +61,10 @@ final readonly class RecordLockoutNoticeAuditBestEffort
 
     private const string ADMINISTRATORS_ALERTED_ACTION = 'ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED';
 
+    private const string SECOND_STEP_LOCK_ALERTED_ACTION = 'SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED';
+
+    private const string FACTOR_RESET_ALERTED_ACTION = 'SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED';
+
     public function __construct(
         private IdentityRowLock $identityRows,
         private AuditLogger $auditLogger,
@@ -94,6 +99,22 @@ final readonly class RecordLockoutNoticeAuditBestEffort
     public function recordAdministratorsAlerted(string $userId): void
     {
         $this->write(self::ADMINISTRATORS_ALERTED_ACTION, $userId, [], 'Administrators alerted of a lockout');
+    }
+
+    /**
+     * The same evidence for an owed alert {@see DeliverOwedAdministratorAlerts} delivered, one action per kind and no
+     * metadata, on the identity the alert is about. Each owed alert is born of one act the trail already records — a
+     * `SECOND_FACTOR_LOCKED` or a `SECOND_FACTOR_RESET` row on the same resource — so more of these rows than of
+     * those is a delivery made twice.
+     */
+    public function recordAdministratorsAlertedOf(AdministratorAlertKind $kind, string $userId): void
+    {
+        $action = match ($kind) {
+            AdministratorAlertKind::SecondStepLock => self::SECOND_STEP_LOCK_ALERTED_ACTION,
+            AdministratorAlertKind::FactorReset => self::FACTOR_RESET_ALERTED_ACTION,
+        };
+
+        $this->write($action, $userId, [], "Administrators' owed alert delivered");
     }
 
     /**

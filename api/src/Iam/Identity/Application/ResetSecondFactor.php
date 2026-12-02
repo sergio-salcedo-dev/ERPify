@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
@@ -41,7 +44,11 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * then the sessions ({@see RevokeAllSessions} takes them under the identity it finds held). Under those locks it reads
  * what the factor's row still owes its owner ({@see UntoldSecondStepFacts}), deletes the row, destroys the key as
  * {@see DestroyReason::CredentialRetired} — nobody was erased, so the subject-erasure reconciler leaves the tombstone
- * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`. The revocation is inside rather than after
+ * out (ADR D8) — revokes the sessions and records `SECOND_FACTOR_RESET`, and when the identity holds `ADMIN` owes
+ * every other active administrator an alert of the reset ({@see OwedAdministratorAlert}): the obligation commits
+ * with the act, so no fault after the commit can lose it, and the maintenance tick delivers it — to the acting
+ * administrator too, since a caller whose session was stolen is the one best placed to notice an act they did not
+ * make (owner, 2026-11-30). The revocation is inside rather than after
  * (owner, 2026-11-30): no credential changes, so no native re-check would sign a session out behind a failed revoke,
  * and a reset that cannot end the sessions does not happen. A factor that is pending or absent is no reset (409), as
  * the disable answers. **A locked factor is reset only when the caller confirms it** ({@see LockedFactorConfirmation},
@@ -49,10 +56,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * so the reset leaves the account to that password, and the owner's notice says so.
  *
  * **After the commit, best effort**, the owner is told that the factor was reset and the sessions ended, with what the
- * row still owed, and when the identity holds `ADMIN` every other active administrator is alerted — the acting one
- * included, since a caller whose session was stolen is the one best placed to notice an act they did not make
- * (owner, 2026-11-30) — and alerted of a second-step lock nobody had been told about too, which the deleted row can no
- * longer owe them. Nothing in any of these mails is exercisable or names the account, and none can fail the reset.
+ * row still owed. A second-step lock nobody had told the other administrators about is not this act's to owe: the
+ * refusal that locked owed it in a row of its own, which deleting the factor leaves in place. Nothing in any of these
+ * mails is exercisable or names the account, and none can fail the reset.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the refusals it declares are its published failure vocabulary;
  *                                                   the rest are the ports of one atomic act and its notices
@@ -68,7 +74,7 @@ final readonly class ResetSecondFactor
         private RevokeAllSessions $revokeAllSessions,
         private AuditLogger $auditLogger,
         private ActorContextFactory $actorContext,
-        private AlertOtherAdministratorsBestEffort $administrators,
+        private OwedAdministratorAlertRepository $administratorAlerts,
         private SendSecondStepNoticeEmailBestEffort $notices,
         private TransactionManager $transactionManager,
     ) {
@@ -108,23 +114,18 @@ final readonly class ResetSecondFactor
             $this->revokeAllSessions->revoke($userId);
             $this->auditReset($userId);
 
-            return [$user->email(), $untold, \in_array(Role::ADMIN, $user->roles(), true)];
+            if (\in_array(Role::ADMIN, $user->roles(), true)) {
+                $this->administratorAlerts->owe(
+                    OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $userId),
+                );
+            }
+
+            return [$user->email(), $untold];
         });
 
-        [$ownerEmail, $untold, $administrator] = $outcome;
+        [$ownerEmail, $untold] = $outcome;
 
         $this->notices->sendFactorResetNotice($ownerEmail, $untold);
-
-        if (!$administrator) {
-            return;
-        }
-
-        $this->administrators->ofFactorReset($userId);
-
-        // The row that owed a lock's alert is gone, so the reset sends it: the tick never will.
-        if ($untold->lockUntold) {
-            $this->administrators->ofSecondStepLock($userId);
-        }
     }
 
     private function refuseSelfReset(string $userId): void

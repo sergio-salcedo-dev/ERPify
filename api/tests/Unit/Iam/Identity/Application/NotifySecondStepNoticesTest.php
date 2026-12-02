@@ -22,10 +22,9 @@ use Psr\Log\NullLogger;
 use RuntimeException;
 
 /**
- * The notices a second factor's row owes, sent from the maintenance tick: the owner once per lock, the other active
- * administrators too when the locked identity holds `ADMIN`, the owner
- * again when an accepted code cleared enough refusals — each stamped only behind a send that reached someone, so a
- * mailer outage never buys silence.
+ * The notices a second factor's row owes its owner, sent from the maintenance tick: once per lock, and again when an
+ * accepted code cleared enough refusals — each stamped only behind a send that reached the owner, so a mailer outage
+ * never buys silence. The other administrators' alert about a lock is an obligation row of its own, never this sweep's.
  *
  * @internal
  *
@@ -58,14 +57,27 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->assertFalse($factor->awaitsLockNotice());
     }
 
+    /**
+     * The lock's two audiences are stamped apart: this sweep tells the owner and stamps the owner's notice alone, so
+     * an administrator reached elsewhere never discharges it and the owner's dead mailbox leaves it owed.
+     */
     #[Test]
-    public function anAdministratorsLockAlsoAlertsTheOtherActiveAdministrators(): void
+    public function anAdministratorsLockIsToldToTheOwnerAloneAndStaysOwedWhenTheOwnerIsNotReached(): void
     {
+        $factor = $this->lockedFactor();
         $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->failFor = [UserMother::DEFAULT_EMAIL];
 
-        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $this->lockedFactor(), $emails)->notifyOwners();
+        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
 
-        $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL, 'alert other-admin@erpify.test'], $emails->sent);
+        $this->assertSame([], $emails->sent, 'the administrators are not alerted from here');
+        $this->assertTrue($factor->awaitsLockNotice(), 'the owner was not reached, so the lock is still owed to them');
+
+        $emails->failFor = [];
+        $this->sweep(UserMother::create(roles: [Role::ADMIN]), $factor, $emails)->notifyOwners();
+
+        $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL], $emails->sent);
+        $this->assertFalse($factor->awaitsLockNotice());
     }
 
     #[Test]
@@ -205,7 +217,6 @@ final class NotifySecondStepNoticesTest extends TestCase
             $directory,
             $users ?? new InMemoryUserRepository($owner),
             $factors ?? new InMemoryTotpFactorRepository($factor),
-            $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),

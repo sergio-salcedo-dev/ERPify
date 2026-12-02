@@ -363,6 +363,7 @@ final class ErasureLockOrderTest extends TestCase
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
                 IdentityImageAttachments::detached(),
+                new InMemoryOwedAdministratorAlertRepository(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 $trailLock ?? new RecordingAuditSubjectRowLock(),

@@ -396,6 +396,7 @@ final class FulfilIdentityErasureTest extends TestCase
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
                 IdentityImageAttachments::detached(),
+                new InMemoryOwedAdministratorAlertRepository(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

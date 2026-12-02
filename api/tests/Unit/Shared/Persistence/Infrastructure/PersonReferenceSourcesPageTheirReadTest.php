@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentCu
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentUploaderPersonReferences;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalUploadIntentActorPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalErasureResweepPersonReferences;
+use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalOwedAdministratorAlertPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPasswordResetTokenPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalRecoverySecretPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalTotpFactorPersonReferences;
@@ -44,6 +45,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DbalPasswordResetTokenPersonReferences::class)]
 #[CoversClass(DbalRecoverySecretPersonReferences::class)]
 #[CoversClass(DbalTotpFactorPersonReferences::class)]
+#[CoversClass(DbalOwedAdministratorAlertPersonReferences::class)]
 #[CoversClass(DbalErasureResweepPersonReferences::class)]
 #[CoversClass(DbalPersonResourceReferences::class)]
 #[CoversClass(DbalDocumentUploaderPersonReferences::class)]
@@ -158,6 +160,14 @@ final class PersonReferenceSourcesPageTheirReadTest extends TestCase
             DbalTotpFactorPersonReferences::class,
             static fn (Connection $connection): array => (new DbalTotpFactorPersonReferences($connection, 1))
                 ->retainedPersonIds(),
+        ];
+
+        yield 'owed administrator alert' => [
+            DbalOwedAdministratorAlertPersonReferences::class,
+            static fn (Connection $connection): array => (new DbalOwedAdministratorAlertPersonReferences(
+                $connection,
+                1,
+            ))->retainedPersonIds(),
         ];
 
         yield 'erasure resweep' => [
