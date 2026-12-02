@@ -2,7 +2,7 @@
 title: 'mfa-7: Close the four open limits of the administrators'' lockout alert'
 type: 'feature'
 created: '2026-12-02'
-status: 'in-review'
+status: 'done'
 route: 'dispatch'
 context:
   - '{project-root}/_bmad-output/specs/spec-optional-two-step-verification/SPEC.md'
