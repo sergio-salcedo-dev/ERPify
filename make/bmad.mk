@@ -10,7 +10,7 @@ BMAD_SKILLS_SYNC := scripts/bmad-skills-sync.sh
 
 ## —— BMad ——
 
-bmad.status.audit: ## Report stale markers across every sprint-status board (canonical + scoped)
+bmad.status.audit: ## Report stale markers across every sprint-status board (canonical + scoped) and spec folder
 	@cd "$(PROJECT_ROOT)" && $(BMAD_STATUS_AUDIT) $(c)
 
 # The script exits 1 on drift, which is this target's NORMAL and useful outcome —

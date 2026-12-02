@@ -26,13 +26,16 @@
 # file is created by whoever starts an epic, and a name they have to remember to
 # add somewhere is a name that will be missing exactly when it matters.
 #
-# Two checks, both offline (no network, no gh, no YAML parser):
+# Three checks, all offline (no network, no gh, no YAML parser):
 #
 #   A. Epic consistency  — an epic marked `in-progress` whose stories are all
 #      `done`. Pure bookkeeping, needs nothing but the file itself.
 #   B. Shipped story     — a story at `review`/`in-progress` whose tag (RM-6,
 #      U-4, II-5, AF-1.1…) appears in a commit subject on the base branch AND
 #      that commit changed something other than documentation.
+#   C. Spec folder       — under `_bmad-output/specs/spec-*/`, every story file
+#      reads `done` while `stories.yaml` names an id that has no story file at
+#      all. Such a folder looks closed and is not. (Comment above the check.)
 #
 # The second half of B is not a refinement, it is what makes B mean anything. A
 # tag in a subject is a REFERENCE, not evidence: a story is named by the commit
@@ -300,9 +303,63 @@ done
 
 done
 
+# --- Check C: spec folder that looks closed while an id has no story file -----
+# A spec-folder epic has no board. Its dispatch state is `stories/<id>-*.md`, and
+# an absent file means a story nobody started. So a folder whose story files all
+# read `done` looks finished, even when `stories.yaml` still names an id with no
+# file. Measured: `spec-optional-two-step-verification` looked closed for a day
+# with mfa-7 in that state, and only its retrospective noticed. Check C fires on
+# exactly that shape. A folder where some story is still open is ordinary work in
+# progress, and reporting it at every session start would bury the one signal
+# that matters.
+
+spec_drift=()
+specs_read=0
+spec_nullglob_was="$(shopt -p nullglob)"
+shopt -s nullglob
+spec_dirs=("${REPO_ROOT}/_bmad-output/specs"/spec-*/)
+eval "$spec_nullglob_was"
+
+for spec_dir in ${spec_dirs[@]+"${spec_dirs[@]}"}; do
+	stories_yaml="${spec_dir}stories.yaml"
+	[[ -f "$stories_yaml" ]] || continue
+	specs_read=$(( specs_read + 1 ))
+
+	# `- id: "mfa-7"` at column 0, the shape `bmad-spec` writes; quotes optional.
+	ids=()
+	while IFS= read -r id_value; do
+		[[ -n "$id_value" ]] && ids+=("$id_value")
+	done < <(sed -nE 's/^-[[:space:]]+id:[[:space:]]*"?([A-Za-z0-9._-]+)"?[[:space:]]*$/\1/p' "$stories_yaml")
+	(( ${#ids[@]} == 0 )) && continue
+
+	files_seen=0
+	open_seen=0
+	missing=()
+	for id_value in "${ids[@]}"; do
+		story_nullglob_was="$(shopt -p nullglob)"
+		shopt -s nullglob
+		story_files=("${spec_dir}stories/${id_value}"-*.md)
+		eval "$story_nullglob_was"
+
+		if (( ${#story_files[@]} == 0 )); then
+			missing+=("$id_value")
+			continue
+		fi
+
+		files_seen=$(( files_seen + 1 ))
+		# The status is the frontmatter's, read before the closing `---`.
+		story_status="$(awk 'NR==1 && /^---/{fm=1; next} fm && /^---/{exit} fm && /^status:/{sub(/^status:[[:space:]]*/, ""); gsub(/["\047[:space:]]/, ""); print; exit}' "${story_files[0]}")"
+		[[ "$story_status" == "done" ]] || open_seen=$(( open_seen + 1 ))
+	done
+
+	if (( files_seen > 0 && open_seen == 0 && ${#missing[@]} > 0 )); then
+		spec_drift+=("${spec_dir#"${REPO_ROOT}/"}${REC_SEP}${files_seen}${REC_SEP}${missing[*]}")
+	fi
+done
+
 # --- Report -------------------------------------------------------------------
 
-drift_count=$(( ${#epic_drift[@]} + ${#story_drift[@]} ))
+drift_count=$(( ${#epic_drift[@]} + ${#story_drift[@]} + ${#spec_drift[@]} ))
 
 # The clean line says what was read and what was checked, and it counts files it
 # actually PARSED — not files it found. It used to read "sprint-status.yaml matches
@@ -328,7 +385,7 @@ if (( drift_count == 0 )); then
 		if (( parsed_count == 0 )); then
 			echo "⚠ bmad-status-audit: parsed no sprint-status file; nothing was checked"
 		else
-			echo "✓ bmad-status-audit: no stale markers in ${parsed_count} sprint-status file(s), checked against ${base_label}"
+			echo "✓ bmad-status-audit: no stale markers in ${parsed_count} sprint-status file(s) and ${specs_read} spec folder(s), checked against ${base_label}"
 			(( ${#unchecked[@]} > 0 )) && echo "  (${#unchecked[@]} story key(s) carry no commit tag and were not checked)"
 		fi
 		for file in ${skipped_files[@]+"${skipped_files[@]}"}; do
@@ -368,11 +425,19 @@ for entry in "${story_drift[@]}"; do
 	echo "        ${file}"
 done
 
-echo
-echo "  Fix: set the affected keys to 'done' in:"
-for file in "${drift_files[@]}"; do
-	echo "    ${file}"
+for entry in ${spec_drift[@]+"${spec_drift[@]}"}; do
+	IFS="$REC_SEP" read -r folder done_count missing_ids <<<"$entry"
+	echo "  spec  ${folder}: all ${done_count} story file(s) are done, yet no story file exists for: ${missing_ids}"
+	echo "        the epic is open; build those ids or remove them from stories.yaml before retiring the folder"
 done
+
+if (( ${#drift_files[@]} > 0 )); then
+	echo
+	echo "  Fix: set the affected keys to 'done' in:"
+	for file in "${drift_files[@]}"; do
+		echo "    ${file}"
+	done
+fi
 
 if (( ${#unchecked[@]} > 0 )); then
 	echo
