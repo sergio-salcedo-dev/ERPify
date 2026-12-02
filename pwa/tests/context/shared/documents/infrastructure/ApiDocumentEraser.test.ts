@@ -21,11 +21,9 @@ function httpClient(overrides: Partial<HttpClient> = {}): HttpClient {
 describe("ApiDocumentEraser", () => {
   it("POSTs the reason and the current password in the body, never the URL", async () => {
     const client = httpClient();
-    await new ApiDocumentEraser(client).erase(
-      DOCUMENT_ID,
-      ErasureReason.UPLOADED_IN_ERROR,
-      "s3cret-pass",
-    );
+    await new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, {
+      currentPassword: "s3cret-pass",
+    });
     const [url, body] = vi.mocked(client.post).mock.calls[0];
     expect(url).toBe(`/api/v1/documents/${DOCUMENT_ID}/erase`);
     expect(url).not.toContain("s3cret-pass");
@@ -34,7 +32,9 @@ describe("ApiDocumentEraser", () => {
 
   it("encodes the document id in the path", async () => {
     const client = httpClient();
-    await new ApiDocumentEraser(client).erase("a/b", ErasureReason.UPLOADED_IN_ERROR, "p");
+    await new ApiDocumentEraser(client).erase("a/b", ErasureReason.UPLOADED_IN_ERROR, {
+      currentPassword: "p",
+    });
     expect(vi.mocked(client.post).mock.calls[0][0]).toBe("/api/v1/documents/a%2Fb/erase");
   });
 
@@ -48,7 +48,9 @@ describe("ApiDocumentEraser", () => {
     });
     const client = httpClient({ post: vi.fn().mockRejectedValue(unreadable) });
     await expect(
-      new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, "p"),
+      new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, {
+        currentPassword: "p",
+      }),
     ).resolves.toBeUndefined();
   });
 
@@ -62,7 +64,9 @@ describe("ApiDocumentEraser", () => {
     });
     const client = httpClient({ post: vi.fn().mockRejectedValue(refusal) });
     await expect(
-      new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, "p"),
+      new ApiDocumentEraser(client).erase(DOCUMENT_ID, ErasureReason.UPLOADED_IN_ERROR, {
+        currentPassword: "p",
+      }),
     ).rejects.toBe(refusal);
   });
 });

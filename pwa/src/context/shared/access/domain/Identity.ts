@@ -24,4 +24,10 @@ export interface Identity {
    * server did not say, which a surface must not read as "none held".
    */
   hasAvatar?: boolean;
+  /**
+   * Whether the identity holds an ENABLED second factor as of the last `/me` — what tells a re-proving form to ask
+   * for a code beside the password. Absent means the server did not say; a form then asks only once the server
+   * answers `invalid-second-factor-code`.
+   */
+  secondFactorEnabled?: boolean;
 }

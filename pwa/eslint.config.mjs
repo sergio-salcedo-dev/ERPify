@@ -254,6 +254,7 @@ const eslintConfig = [
           Input: "input",
           Label: "label",
           Link: "a",
+          OneTimeCodeInput: "input",
           SingleLineTextarea: "textarea",
         },
       },

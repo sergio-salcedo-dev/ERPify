@@ -22,6 +22,7 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -29,7 +30,7 @@ import { userRoutes } from "../_lib/userRoutes";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import {
   CurrentPasswordDialog,
-  isInvalidCurrentPassword,
+  isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 const INPUT_CLASS =
@@ -82,19 +83,19 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
     setProving(true);
   };
 
-  // A wrong password is the dialog's to show on its field, so it is handed back; every other failure is
+  // A refused proof (a wrong password, a missing or refused code) is the dialog's to show on its field, so it is handed back; every other failure is
   // surfaced here and the dialog closes behind it.
-  const erase = async (currentPassword: string): Promise<void> => {
+  const erase = async (proof: PasswordProof): Promise<void> => {
     try {
       await container
         .get<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure")
-        .run(user.id, currentPassword);
+        .run(user.id, proof);
       setProblem(null);
       toastNotifier.success("User erased", { description: user.email });
       router.push(safeHref(userRoutes.list));
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      if (isInvalidCurrentPassword(err)) throw err;
+      if (isRefusedPasswordProof(err)) throw err;
       setConfirmText("");
       setProblem(err.problem);
       toastNotifier.error("Couldn't erase user — see error details");

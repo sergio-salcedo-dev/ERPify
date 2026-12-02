@@ -14,6 +14,7 @@ import {
 /** The wire body the redeem endpoint expects. */
 interface RedeemRecoverySecretRequest {
   secret: string;
+  code?: string;
 }
 
 /**
@@ -22,6 +23,10 @@ interface RedeemRecoverySecretRequest {
  *  - 204 → redeemed (httpOnly session cookie set server-side).
  *  - type `invalid-token` → invalid-secret. This is the whole failure space of the secret,
  *    collapsed on purpose by the API; routed by type, never by the status alone.
+ *  - type `second-factor-required` → second-factor-required (ask for a code, repeat).
+ *  - 401 `unauthenticated` to a request that carried a code → second-factor-refused, the API's
+ *    uniform answer to a refused code. Any other 401, or one without a code, is rethrown.
+ *  - type `rate-limited` → rate-limited.
  *  - 403 + type `account-suspended` / `account-deactivated` → the matching wall. A generic
  *    `forbidden` 403 is an origin/CSRF rejection rather than an account state, so it falls
  *    through and is rethrown — otherwise a stripped `Origin` would render the terminal
@@ -40,8 +45,9 @@ interface RedeemRecoverySecretRequest {
 export class ApiRedeemRecoverySecretRepository implements RedeemRecoverySecretRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
-  async redeem(secret: string): Promise<RedeemRecoverySecretOutcome> {
-    const request: RedeemRecoverySecretRequest = { secret };
+  async redeem(secret: string, code?: string): Promise<RedeemRecoverySecretOutcome> {
+    const trimmed = code?.trim();
+    const request: RedeemRecoverySecretRequest = trimmed ? { secret, code: trimmed } : { secret };
     try {
       await this.httpClient.post<RedeemRecoverySecretRequest, void>(
         API_ENDPOINTS.BACKOFFICE.RECOVERY_REDEEM,
@@ -52,16 +58,29 @@ export class ApiRedeemRecoverySecretRepository implements RedeemRecoverySecretRe
       return { kind: RedeemRecoverySecretOutcomeKind.REDEEMED };
     } catch (error) {
       if (error instanceof HttpError) {
-        return this.toOutcome(error);
+        return this.toOutcome(error, trimmed !== undefined && trimmed !== "");
       }
       throw error;
     }
   }
 
-  private toOutcome(error: HttpError): RedeemRecoverySecretOutcome {
+  private toOutcome(error: HttpError, sentCode: boolean): RedeemRecoverySecretOutcome {
     const { problem } = error;
     if (problem.type === RedeemRecoverySecretProblemType.INVALID_TOKEN) {
       return { kind: RedeemRecoverySecretOutcomeKind.INVALID_SECRET };
+    }
+    if (problem.type === RedeemRecoverySecretProblemType.SECOND_FACTOR_REQUIRED) {
+      return { kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED };
+    }
+    if (
+      sentCode &&
+      problem.status === HttpStatus.UNAUTHORIZED &&
+      problem.type === RedeemRecoverySecretProblemType.UNAUTHENTICATED
+    ) {
+      return { kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REFUSED };
+    }
+    if (problem.type === RedeemRecoverySecretProblemType.RATE_LIMITED) {
+      return { kind: RedeemRecoverySecretOutcomeKind.RATE_LIMITED };
     }
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === RedeemRecoverySecretProblemType.ACCOUNT_SUSPENDED) {

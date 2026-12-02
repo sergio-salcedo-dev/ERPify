@@ -3228,8 +3228,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`POST /api/v1/backoffice/users/{id}/second-factor/reset`, the caller's password and own code re-proved) or, when
       no other administrator exists, by the operator (`identity:second-factor:reset <email>`); either deletes the
       factor and its key, ends every session of the identity and mails the owner, and the identity signs in with its
-      password alone. The condition is lifted for the API; the PWA's back-office reset action is mfa-6's. ADR
-      `two-step-verification.md` D6.
+      password alone. The condition is lifted for the API, and mfa-6 ships the PWA's back-office reset action on the
+      user detail. ADR `two-step-verification.md` D6.
 - [ ] **Whoever holds the password, a live reset link or the recovery secret can lock the owner's second step at
       will.** The hard lock trips at 10 consecutive refused codes, and a code is evaluated only behind one of those
       credentials; the owner's own correct app code is then refused until a recovery code (mfa-3) or an administrative
@@ -3317,6 +3317,19 @@ mitigated state. Accepting one means recording who accepted it and against which
       and the owner's notice tells them that someone else very likely knows the password and to change it now — but
       between the reset and that change, the password alone signs in, as it did before the factor was enabled.
       **Accepted — owner, 2026-11-30. ADR `two-step-verification.md` D6.**
+- [ ] **The second factor's secrets pass through the system clipboard.** The profile panel offers a copy control for
+      the authenticator's setup key, its `otpauth://` link and the whole set of recovery codes (one per line), and the
+      recovery-secret panel the same for the recovery secret — through `<CopyButton>` and the async Clipboard API only.
+      Once copied, a value sits in the operating system's clipboard and its history, synced clipboards and clipboard
+      managers included, out of the application's reach and for as long as the person leaves it there; nothing in a
+      browser can clear it reliably. Withholding the copy control would push people to retype a 32-character key or
+      ten codes by hand, or to screenshot them, which is worse. **Accepted — director, 2026-12-01, under the owner's
+      delegation (mfa-6 review).**
+- [ ] **The one-time-code field is not masked.** `<OneTimeCodeInput>` shows what is typed, so a recovery code typed into
+      the second step, a re-proof or the disable can be read over the shoulder before it is spent. A code is spent on
+      acceptance and is read off another screen while it is typed; masking it would trade a typo-free entry for a
+      shoulder-surfing window that closes on the first accepted use. The text-assist attributes are off, so no cloud
+      spell checker receives it. **Accepted — director, 2026-12-01, under the owner's delegation (mfa-6 review).**
 - [ ] **A sign-in whose code was accepted just before a reset still mints its session after it.** The second step
       commits in its own unit before the mint; a reset landing between the two revokes the sessions that exist, and
       the mint then opens one more. That sign-in held the password and a valid code, so it gains nothing the

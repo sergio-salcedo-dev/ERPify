@@ -10,8 +10,8 @@ describe("FulfilIdentityErasure", () => {
     const erase = vi.fn().mockResolvedValue(undefined);
     const repository: EraseIdentityRepository = { erase };
 
-    await new FulfilIdentityErasure(repository).run(USER_ID, PASSWORD);
+    await new FulfilIdentityErasure(repository).run(USER_ID, { currentPassword: PASSWORD });
 
-    expect(erase).toHaveBeenCalledWith(USER_ID, PASSWORD);
+    expect(erase).toHaveBeenCalledWith(USER_ID, { currentPassword: PASSWORD });
   });
 });

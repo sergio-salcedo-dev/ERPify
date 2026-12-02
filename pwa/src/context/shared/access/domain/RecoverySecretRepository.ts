@@ -1,3 +1,4 @@
+import type { PasswordProof } from "./PasswordProof";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "./RecoverySecret";
 
 /**
@@ -17,17 +18,18 @@ export interface RecoverySecretRepository {
   read(): Promise<RecoverySecretStatus>;
 
   /**
-   * Mint the account's secret, proving ownership with the current password, and return the
-   * plaintext — the only time it is ever returned. Rejects with `invalid-current-password`,
-   * `recovery-secret-already-exists` (an account holds at most one), or `rate-limited`.
+   * Mint the account's secret, proving ownership with the current password (and the code of an
+   * enabled second factor), and return the plaintext — the only time it is ever returned. Rejects
+   * with `invalid-current-password`, `invalid-second-factor-code`, `recovery-secret-already-exists`
+   * (an account holds at most one), or `rate-limited`.
    */
-  mint(currentPassword: string): Promise<MintedRecoverySecret>;
+  mint(proof: PasswordProof): Promise<MintedRecoverySecret>;
 
   /**
    * Destroy the account's secret, proving ownership with the current password: a session on
    * its own may not remove the account's last way back in. Irreversible — nothing recovers the
-   * destroyed secret, only a fresh mint replaces it. Rejects with `invalid-current-password`
-   * or `rate-limited`.
+   * destroyed secret, only a fresh mint replaces it. Rejects with `invalid-current-password`,
+   * `invalid-second-factor-code` or `rate-limited`.
    */
-  revoke(currentPassword: string): Promise<void>;
+  revoke(proof: PasswordProof): Promise<void>;
 }

@@ -1,4 +1,9 @@
 import { inject, injectable } from "inversify";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import {
+  passwordProofBody,
+  type PasswordProofBody,
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { EraseIdentityRepository } from "../domain/EraseIdentityRepository";
@@ -14,10 +19,10 @@ import type { EraseIdentityRepository } from "../domain/EraseIdentityRepository"
 export class ApiEraseIdentityRepository implements EraseIdentityRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
-  async erase(id: string, currentPassword: string): Promise<void> {
-    await this.httpClient.post<{ currentPassword: string }, void>(
+  async erase(id: string, proof: PasswordProof): Promise<void> {
+    await this.httpClient.post<PasswordProofBody, void>(
       API_ENDPOINTS.BACKOFFICE.USERS.ERASE(id),
-      { currentPassword },
+      passwordProofBody(proof),
     );
   }
 }

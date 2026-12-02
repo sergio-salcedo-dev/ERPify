@@ -10,12 +10,13 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import {
   CurrentPasswordDialog,
-  isInvalidCurrentPassword,
+  isRefusedPasswordProof,
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 /** The two legal transitions out of ACTIVE — the identity lifecycle is unidirectional, so there is no reinstate. */
@@ -75,18 +76,18 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
     );
   }
 
-  // A wrong password is the dialog's to show on its field, so it is handed back; every other failure
+  // A refused proof (a wrong password, a missing or refused code) is the dialog's to show on its field, so it is handed back; every other failure
   // is surfaced here and the dialog closes behind it.
-  const confirm = async (currentPassword: string): Promise<void> => {
+  const confirm = async (proof: PasswordProof): Promise<void> => {
     try {
       const useCase = container.get<ChangeUserStatus>("BackOfficeChangeUserStatus");
-      const updated = await useCase.run(user.id, selected, currentPassword);
+      const updated = await useCase.run(user.id, selected, proof);
       setProblem(null);
       toastNotifier.success("Status updated", { description: updated.status });
       onChanged(updated);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      if (isInvalidCurrentPassword(err)) throw err;
+      if (isRefusedPasswordProof(err)) throw err;
       setProblem(err.problem);
     }
   };

@@ -144,7 +144,9 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
     await openAndSubmit();
 
     await waitFor(() =>
-      expect(erase).toHaveBeenCalledWith(EVIDENCE.documentId, "uploaded_in_error", PASSWORD),
+      expect(erase).toHaveBeenCalledWith(EVIDENCE.documentId, "uploaded_in_error", {
+        currentPassword: PASSWORD,
+      }),
     );
     await dialogGone();
     expect(toast.success).toHaveBeenCalledWith("Document erased", {
@@ -204,7 +206,9 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
     fireEvent.click(screen.getByTestId("bank-accounts-detail__evidence-erase-confirm"));
 
     await waitFor(() =>
-      expect(erase).toHaveBeenLastCalledWith(EVIDENCE.documentId, "uploaded_in_error", PASSWORD),
+      expect(erase).toHaveBeenLastCalledWith(EVIDENCE.documentId, "uploaded_in_error", {
+        currentPassword: PASSWORD,
+      }),
     );
     await dialogGone();
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   RECOVERY_SECRET_REPOSITORY_KEY,
@@ -17,6 +17,16 @@ import {
 import { FormField, Spinner } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 
 /** The problem type the API hangs on the password field rather than on a `violations[]` entry. */
 const INVALID_CURRENT_PASSWORD = "invalid-current-password";
@@ -52,6 +62,7 @@ export function MintRecoverySecretForm({
   // broke"; throwing from the submit callback would only reject a promise nobody awaits, and
   // the button would appear to do nothing.
   const [fatal, setFatal] = useState<unknown>(null);
+  const { asksForCode, demandCode } = useSecondFactorProof();
 
   // Until React wires the submit handler, a native submit performs a GET that would put the
   // password into the URL, history and access logs. Gating the submit button on hydration stops
@@ -72,21 +83,51 @@ export function MintRecoverySecretForm({
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useZodForm<MintRecoverySecretFormValues>(MintRecoverySecretSchema, {
-    defaultValues: { currentPassword: "" },
+    defaultValues: { currentPassword: "", code: "" },
   });
 
-  const submitMint = handleSubmit(async (values) => {
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
+
+  const submitMint = handleSubmit(async ({ currentPassword, code }) => {
+    if (asksForCode && !code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
     try {
       const secrets = container.get<RecoverySecretRepository>(RECOVERY_SECRET_REPOSITORY_KEY);
-      onMinted(await secrets.mint(values.currentPassword));
+      onMinted(await secrets.mint(asksForCode ? { currentPassword, code } : { currentPassword }));
     } catch (error) {
       if (!(error instanceof HttpError)) {
         setFatal(() => error);
         return;
       }
       const { problem } = error;
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent, and a
+      // failure that was not the code's says so on the field.
+      if (asksForCode) {
+        setValue("code", "");
+        if (!isInvalidSecondFactorCode(problem)) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
+      }
+      if (isInvalidSecondFactorCode(problem)) {
+        demandCode();
+        setError(
+          "code",
+          { type: "server", message: problem.detail ?? problem.title },
+          { shouldFocus: true },
+        );
+        return;
+      }
       if (problem.type === INVALID_CURRENT_PASSWORD) {
         setError(
           "currentPassword",
@@ -137,6 +178,14 @@ export function MintRecoverySecretForm({
           data-testid="mint-recovery-secret__current-password"
         />
       </FormField>
+
+      {asksForCode ? (
+        <SecondFactorCodeField
+          error={errors.code?.message}
+          testId="mint-recovery-secret__code"
+          {...register("code")}
+        />
+      ) : null}
 
       <footer className="mint-recovery-secret__footer flex justify-end pt-2">
         <Button

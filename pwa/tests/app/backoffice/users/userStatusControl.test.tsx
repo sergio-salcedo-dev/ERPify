@@ -135,7 +135,9 @@ describe("UserStatusControl", () => {
     await openAndConfirm();
 
     await waitFor(() =>
-      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.SUSPENDED, PASSWORD),
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.SUSPENDED, {
+        currentPassword: PASSWORD,
+      }),
     );
     expect(onChanged).toHaveBeenCalledWith(
       expect.objectContaining({ status: UserStatus.SUSPENDED }),
@@ -152,7 +154,9 @@ describe("UserStatusControl", () => {
     await openAndConfirm();
 
     await waitFor(() =>
-      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.DEACTIVATED, PASSWORD),
+      expect(changeRun).toHaveBeenCalledWith(TARGET_ID, UserStatus.DEACTIVATED, {
+        currentPassword: PASSWORD,
+      }),
     );
   });
 
@@ -215,7 +219,9 @@ describe("UserStatusControl", () => {
     fireEvent.click(screen.getByTestId("user-status__confirm"));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    expect(changeRun).toHaveBeenNthCalledWith(2, TARGET_ID, UserStatus.SUSPENDED, PASSWORD);
+    expect(changeRun).toHaveBeenNthCalledWith(2, TARGET_ID, UserStatus.SUSPENDED, {
+      currentPassword: PASSWORD,
+    });
   });
 
   it("closes the dialog on a spent proof budget and shows it where the other failures go", async () => {

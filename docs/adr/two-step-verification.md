@@ -167,6 +167,8 @@ shared EntityManager); dropping a lockout inside the window.
 Since mfa-2 an enabled factor is asked for on every path and its code is bounded by the persisted lock; since mfa-3 a
 recovery code lifts the lock and the owner can disable the factor or reissue its codes; since mfa-4 another
 administrator, or the command line for the last one, resets a factor whose owner holds neither the device nor a code;
-since mfa-5 the other administrators hear of every locked administrator, a lifted lock included.
-The PWA's second step, panel and the back-office reset action wait for mfa-6. Every story of the epic amends this record
+since mfa-5 the other administrators hear of every locked administrator, a lifted lock included;
+since mfa-6 the PWA asks for the code at sign-in, reset completion and recovery redemption, beside the password on every
+re-proof (`GET /me` states `secondFactorEnabled`), offers the profile panel to enrol, see the recovery codes once and
+disable, and the back-office reset on the user detail. Every story of the epic amends this record
 rather than opening another.

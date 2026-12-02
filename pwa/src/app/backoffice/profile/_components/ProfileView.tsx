@@ -8,6 +8,7 @@ import { cn } from "@/components/cn";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
+import { SecondFactorPanel } from "./SecondFactorPanel";
 
 /**
  * The signed-in user's own account view. It renders exactly what `/me` carries —
@@ -38,8 +39,8 @@ export function ProfileView() {
           My profile
         </h1>
         <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-          Your account as the server sees it, and where you keep the two credentials that get you
-          into it.
+          Your account as the server sees it, and where you keep the credentials that get you into
+          it.
         </p>
       </header>
 
@@ -139,6 +140,8 @@ export function ProfileView() {
         </p>
         <ChangePasswordForm />
       </section>
+
+      <SecondFactorPanel />
 
       <RecoverySecretPanel />
     </div>

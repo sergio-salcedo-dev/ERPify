@@ -33,6 +33,13 @@ import type {
   RecoverySecretStatus,
 } from "@/context/shared/access/domain/RecoverySecret";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import { SECOND_FACTOR_CODE_REQUIRED_MESSAGE } from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  isInvalidSecondFactorCode,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 import { MintRecoverySecretForm } from "./MintRecoverySecretForm";
 
 /** An account holds at most one secret; a second mint is refused with this problem type. */
@@ -255,7 +262,7 @@ function ExistingSecret({
   mintedAt: string;
   expiresAt: string;
   revoking: boolean;
-  onRevoke: (currentPassword: string) => Promise<void>;
+  onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
 }>) {
   return (
     <div
@@ -321,21 +328,28 @@ function SecretInstants({
  *
  * A failed revoke closes the dialog and leaves the failure on the panel's persistent banner,
  * where a mutation failure belongs; the field only ever carries what this form itself refuses
- * to send.
+ * to send. Closing also empties the code field, so a code that reached the server is never
+ * resent; a refusal for the code tells the session the account holds a factor, so the dialog
+ * asks for one from its next opening.
  */
 function RevokeRecoverySecretDialog({
   revoking,
   onRevoke,
-}: Readonly<{ revoking: boolean; onRevoke: (currentPassword: string) => Promise<void> }>) {
+}: Readonly<{
+  revoking: boolean;
+  onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
+}>) {
   const [open, setOpen] = useState(false);
+  const { asksForCode, demandCode } = useSecondFactorProof();
 
   const {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useZodForm<RevokeRecoverySecretFormValues>(RevokeRecoverySecretSchema, {
-    defaultValues: { currentPassword: "" },
+    defaultValues: { currentPassword: "", code: "" },
   });
 
   // `revoking` is the owner's flag and it is raised only once the async resolver has settled
@@ -349,8 +363,17 @@ function RevokeRecoverySecretDialog({
     reset();
   };
 
-  const onSubmit = handleSubmit(async ({ currentPassword }) => {
-    await onRevoke(currentPassword);
+  const onSubmit = handleSubmit(async ({ currentPassword, code }) => {
+    if (asksForCode && !code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
+    const refusal = await onRevoke(asksForCode ? { currentPassword, code } : { currentPassword });
+    if (refusal !== null && isInvalidSecondFactorCode(refusal)) demandCode();
     close();
   });
 
@@ -407,6 +430,14 @@ function RevokeRecoverySecretDialog({
               data-testid="recovery-secret__revoke-password"
             />
           </FormField>
+
+          {asksForCode ? (
+            <SecondFactorCodeField
+              error={errors.code?.message}
+              testId="recovery-secret__revoke-code"
+              {...register("code")}
+            />
+          ) : null}
 
           <DialogFooter>
             <DialogClose

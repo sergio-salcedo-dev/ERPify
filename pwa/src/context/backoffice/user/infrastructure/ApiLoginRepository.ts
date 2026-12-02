@@ -21,6 +21,11 @@ function isServerFailure(status: number): boolean {
  * Maps the session sign-in HTTP contract to a {@link LoginOutcome}:
  *
  *  - 204 → authenticated (httpOnly cookie set server-side).
+ *  - 401 + type `second-factor-required` → second-factor-required: the password was right and the identity holds
+ *    an enabled second factor; the caller repeats the same credentials with a `code`.
+ *  - type `rate-limited` to a request that carried a code → rate-limited: the second step's per-identity code
+ *    budget, reachable only behind the right password. A 429 to the password alone keeps collapsing into
+ *    invalid-credentials, as every other 4xx does, so the first step answers nothing new.
  *  - 403 + type `account-suspended` → suspended.
  *  - 403 + type `account-deactivated` → deactivated.
  *  - 403 + type `forbidden` → rethrow: a generic origin/CSRF rejection is not a
@@ -45,19 +50,34 @@ export class ApiLoginRepository implements LoginRepository {
     try {
       await this.httpClient.post<LoginCredentials, void>(
         API_ENDPOINTS.BACKOFFICE.LOGIN,
-        credentials,
+        this.body(credentials),
       );
       return { kind: LoginOutcomeKind.AUTHENTICATED };
     } catch (error) {
       if (error instanceof HttpError) {
-        return this.toOutcome(error);
+        return this.toOutcome(error, Boolean(credentials.code?.trim()));
       }
       throw error;
     }
   }
 
-  private toOutcome(error: HttpError): LoginOutcome {
+  /** A blank code is left out: the API evaluates a code that is present, so an empty one would be a refusal. */
+  private body({ email, password, code }: LoginCredentials): LoginCredentials {
+    const trimmed = code?.trim();
+    return trimmed ? { email, password, code: trimmed } : { email, password };
+  }
+
+  private toOutcome(error: HttpError, sentCode: boolean): LoginOutcome {
     const { problem } = error;
+    if (sentCode && problem.type === LoginProblemType.RATE_LIMITED) {
+      return { kind: LoginOutcomeKind.RATE_LIMITED };
+    }
+    if (
+      problem.status === HttpStatus.UNAUTHORIZED &&
+      problem.type === LoginProblemType.SECOND_FACTOR_REQUIRED
+    ) {
+      return { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
+    }
     if (problem.status === HttpStatus.FORBIDDEN) {
       if (problem.type === LoginProblemType.ACCOUNT_SUSPENDED) {
         return { kind: LoginOutcomeKind.SUSPENDED };

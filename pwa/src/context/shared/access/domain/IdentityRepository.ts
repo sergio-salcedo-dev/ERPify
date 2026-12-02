@@ -1,8 +1,11 @@
 import type { Identity } from "./Identity";
+import type { PasswordProof } from "./PasswordProof";
 
-/** The credential change a signed-in identity performs on itself. */
-export interface ChangePasswordCommand {
-  currentPassword: string;
+/**
+ * The credential change a signed-in identity performs on itself: the proof of the current credential (the password
+ * and, when the identity holds an enabled second factor, its code) and the new password.
+ */
+export interface ChangePasswordCommand extends PasswordProof {
   newPassword: string;
 }
 
@@ -26,7 +29,7 @@ export interface IdentityRepository {
    * Replace the signed-in identity's password, proving ownership with the
    * current one. Resolves on the 204; every rejection is the transport's
    * `HttpError`, so the caller reads the problem `type` (`invalid-current-password`,
-   * `new-password-must-differ`) rather than a bespoke outcome union.
+   * `invalid-second-factor-code`, `new-password-must-differ`) rather than a bespoke outcome union.
    */
   changePassword(command: ChangePasswordCommand): Promise<void>;
 }

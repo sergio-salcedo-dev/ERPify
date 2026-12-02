@@ -10,6 +10,10 @@ import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDeta
  */
 export const ResetPasswordProblemType = {
   INVALID_TOKEN: "invalid-token",
+  SECOND_FACTOR_REQUIRED: "second-factor-required",
+  /** The uniform refusal of a code: byte for byte a wrong credential's. */
+  UNAUTHENTICATED: "unauthenticated",
+  RATE_LIMITED: "rate-limited",
   ACCOUNT_SUSPENDED: "account-suspended",
   ACCOUNT_DEACTIVATED: "account-deactivated",
   VALIDATION_FAILED: "validation-failed",
@@ -24,6 +28,9 @@ export type ResetPasswordProblemType =
  */
 export const ResetPasswordOutcomeKind = {
   RESET: "reset",
+  SECOND_FACTOR_REQUIRED: "second-factor-required",
+  SECOND_FACTOR_REFUSED: "second-factor-refused",
+  RATE_LIMITED: "rate-limited",
   INVALID_LINK: "invalid-link",
   SUSPENDED: "suspended",
   DEACTIVATED: "deactivated",
@@ -44,12 +51,23 @@ export type ResetPasswordOutcomeKind =
  *    and the screen shows the matching access wall.
  *  - `validation-error` — the password failed the server policy (422); the
  *    per-field violations surface on the form.
+ *  - `second-factor-required` — the link and the password were accepted and the
+ *    identity holds an enabled second factor; nothing was spent, and the same
+ *    request repeated with a `code` completes the reset.
+ *  - `second-factor-refused` — a code was sent and the API answered its uniform
+ *    401 `unauthenticated`: the code was refused (or the identity changed in
+ *    between). The link is not spent, so another code may be tried.
+ *  - `rate-limited` — a budget refused the attempt before it was weighed; waiting
+ *    is the remedy.
  *
  * Any other HTTP error (origin/CSRF rejection, transport fault) is NOT a reset
  * outcome and propagates so the form shows a generic, retryable error.
  */
 export type ResetPasswordOutcome =
   | { kind: typeof ResetPasswordOutcomeKind.RESET }
+  | { kind: typeof ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED }
+  | { kind: typeof ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED }
+  | { kind: typeof ResetPasswordOutcomeKind.RATE_LIMITED }
   | { kind: typeof ResetPasswordOutcomeKind.INVALID_LINK }
   | { kind: typeof ResetPasswordOutcomeKind.SUSPENDED }
   | { kind: typeof ResetPasswordOutcomeKind.DEACTIVATED }

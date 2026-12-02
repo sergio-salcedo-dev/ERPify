@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -28,8 +28,18 @@ import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { ROLE_LABEL } from "../_lib/userLabels";
 import { userRoutes } from "../_lib/userRoutes";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import {
+  isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 
-const INVITE_FIELD_NAMES = ["email", "roles", "currentPassword"] as const;
+const INVITE_FIELD_NAMES = ["email", "roles", "currentPassword", "code"] as const;
 type InviteFieldName = (typeof INVITE_FIELD_NAMES)[number];
 
 /**
@@ -80,14 +90,17 @@ export function InviteUserForm() {
     () => false,
   );
 
+  const { asksForCode, demandCode } = useSecondFactorProof();
   const {
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     watch,
     formState: { errors, isSubmitting },
   } = useZodForm<InviteUserFormValues>(InviteUserSchema, {
-    defaultValues: { email: "", roles: [], currentPassword: "" },
+    defaultValues: { email: "", roles: [], currentPassword: "", code: "" },
   });
 
   const selectedRoles = watch("roles");
@@ -96,6 +109,16 @@ export function InviteUserForm() {
   const handleHttpError = (err: HttpError) => {
     // A wrong password is a field error, never a denial: the 403 says the proof failed, not that the
     // inviter may not invite.
+    if (isInvalidSecondFactorCode(err.problem)) {
+      demandCode();
+      setError(
+        "code",
+        { type: "server", message: err.problem.detail ?? err.problem.title },
+        { shouldFocus: true },
+      );
+      setProblem(null);
+      return;
+    }
     if (err.problem.type === UserProblemType.INVALID_CURRENT_PASSWORD) {
       setError(
         "currentPassword",
@@ -140,14 +163,31 @@ export function InviteUserForm() {
     setProblem(null);
   };
 
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
+
   const submitInvitation = handleSubmit(async (values) => {
+    const proven = values.roles.includes(Role.ADMIN);
+    if (proven && asksForCode && !values.code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
     try {
       const useCase = container.get<InviteUser>("BackOfficeInviteUser");
-      // The password is the inviter's proof for an ADMIN grant and nothing else: any other invitation
-      // leaves it out of the request entirely, whatever was typed before ADMIN was unchecked.
+      // The password (and the inviter's code) is the proof for an ADMIN grant and nothing else: any other
+      // invitation leaves it out of the request entirely, whatever was typed before ADMIN was unchecked.
       await useCase.run(
-        values.roles.includes(Role.ADMIN)
-          ? { email: values.email, roles: values.roles, currentPassword: values.currentPassword }
+        proven
+          ? {
+              email: values.email,
+              roles: values.roles,
+              currentPassword: values.currentPassword,
+              ...(asksForCode ? { code: values.code?.trim() } : {}),
+            }
           : { email: values.email, roles: values.roles },
       );
       setProblem(null);
@@ -156,6 +196,14 @@ export function InviteUserForm() {
       router.refresh();
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent, and a
+      // failure that was not the code's says so on the field.
+      if (proven && asksForCode) {
+        setValue("code", "");
+        if (!isInvalidSecondFactorCode(err.problem)) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
+      }
       handleHttpError(err);
     }
   });
@@ -294,6 +342,15 @@ export function InviteUserForm() {
             data-testid="invite-user-form__current-password"
           />
         </FormField>
+      ) : null}
+
+      {grantsAdmin && asksForCode ? (
+        <SecondFactorCodeField
+          error={errors.code?.message}
+          helper="The code from your own authenticator app, or one of your recovery codes."
+          testId="invite-user-form__code"
+          {...register("code", { shouldUnregister: true })}
+        />
       ) : null}
 
       <footer className="invite-user-form__footer flex flex-col-reverse items-stretch gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">

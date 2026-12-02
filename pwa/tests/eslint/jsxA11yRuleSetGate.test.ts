@@ -86,6 +86,7 @@ const MAPPED_COMPONENTS: Readonly<Record<string, string>> = {
   Input: "input",
   Label: "label",
   Link: "a",
+  OneTimeCodeInput: "input",
   SingleLineTextarea: "textarea",
 };
 

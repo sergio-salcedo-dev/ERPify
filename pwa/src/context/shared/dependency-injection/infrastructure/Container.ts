@@ -66,6 +66,9 @@ import { ResendInvitation } from "../../../backoffice/user/application/ResendInv
 import { ApiEraseIdentityRepository } from "../../../backoffice/user/infrastructure/ApiEraseIdentityRepository";
 import type { EraseIdentityRepository } from "../../../backoffice/user/domain/EraseIdentityRepository";
 import { FulfilIdentityErasure } from "../../../backoffice/user/application/FulfilIdentityErasure";
+import { ApiResetSecondFactorRepository } from "../../../backoffice/user/infrastructure/ApiResetSecondFactorRepository";
+import type { ResetSecondFactorRepository } from "../../../backoffice/user/domain/ResetSecondFactorRepository";
+import { ResetUserSecondFactor } from "../../../backoffice/user/application/ResetUserSecondFactor";
 import { ApiIdentityRepository } from "@/context/shared/access/infrastructure/ApiIdentityRepository";
 import type { IdentityRepository } from "@/context/shared/access/domain/IdentityRepository";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
@@ -75,6 +78,11 @@ import {
   RECOVERY_SECRET_REPOSITORY_KEY,
   type RecoverySecretRepository,
 } from "@/context/shared/access/domain/RecoverySecretRepository";
+import { ApiSecondFactorRepository } from "@/context/shared/access/infrastructure/ApiSecondFactorRepository";
+import {
+  SECOND_FACTOR_REPOSITORY_KEY,
+  type SecondFactorRepository,
+} from "@/context/shared/access/domain/SecondFactorRepository";
 import { ApiImageUploader } from "@/context/shared/images/infrastructure/ApiImageUploader";
 import {
   IMAGE_UPLOADER_KEY,
@@ -302,6 +310,14 @@ container
   .inSingletonScope();
 container.bind<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure").to(FulfilIdentityErasure);
 
+// Identity write side: the administrative reset of another identity's second factor, an authority write proved by
+// the caller like the role and status changes. Stateless adapter singleton; transient use case.
+container
+  .bind<ResetSecondFactorRepository>("BackOfficeResetSecondFactorRepository")
+  .to(ApiResetSecondFactorRepository)
+  .inSingletonScope();
+container.bind<ResetUserSecondFactor>("BackOfficeResetUserSecondFactor").to(ResetUserSecondFactor);
+
 // Session sign-in: a real HTTP adapter over the injected HttpClient,
 // which the container binds to MockHttpClient under test.
 container
@@ -352,6 +368,13 @@ container
 container
   .bind<RecoverySecretRepository>(RECOVERY_SECRET_REPOSITORY_KEY)
   .to(ApiRecoverySecretRepository)
+  .inSingletonScope();
+
+// The same identity's second factor: enrolled, confirmed, given fresh recovery codes and turned off from the
+// profile surface. A port of its own for the reason the recovery secret has one.
+container
+  .bind<SecondFactorRepository>(SECOND_FACTOR_REPOSITORY_KEY)
+  .to(ApiSecondFactorRepository)
   .inSingletonScope();
 
 // Writing and removing the single image a consumer holds. The consumer passes its own write URL;

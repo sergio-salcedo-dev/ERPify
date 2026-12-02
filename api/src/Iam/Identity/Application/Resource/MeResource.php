@@ -18,6 +18,12 @@ use SensitiveParameter;
  *
  * `hasAvatar` says whether the identity holds an avatar as of this request and nothing more: the image id is never
  * on the wire (`docs/adr/image-read-route-contract.md` D1:avatar), and the bytes are read through the owner route.
+ *
+ * `secondFactorEnabled` says whether the identity holds an ENABLED second factor as of this request — a pending
+ * enrolment gates nothing and reads as none — so the client knows to ask for a code beside the password on every
+ * re-proof and offers the enrolment or the disable, never both. It is a rendering hint about the caller's own
+ * account, which its session already learns from the re-proofs' answers; nothing about the factor itself (no lock,
+ * no count, no date) reaches this view.
  */
 final readonly class MeResource
 {
@@ -32,6 +38,7 @@ final readonly class MeResource
         public array $roles,
         public array $permissions,
         public bool $hasAvatar,
+        public bool $secondFactorEnabled,
     ) {
     }
 }

@@ -21,6 +21,7 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { useOnlineStatus } from "@/context/shared/connectivity/infrastructure/useOnlineStatus";
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 import { OfflineNotice } from "@/context/shared/connectivity/infrastructure/ui/OfflineNotice";
+import { SecondStepCodeForm } from "./SecondStepCodeForm";
 
 const RESET_REPOSITORY_KEY = "BackOfficeResetPasswordRepository";
 const PASSWORD_FIELD = "password";
@@ -36,6 +37,11 @@ const PASSWORD_CHANGED_TITLE = "Password updated. We've signed out your other op
  * a successful reset signs the user in and hands off to the
  * {@link SecuritySignal} success surface (which reports that other sessions
  * were closed).
+ *
+ * The link never bypasses an enabled second factor: the API answers
+ * `second-factor-required` to a live token and an accepted password, spending
+ * nothing, and the form asks for a code and repeats the same token and password
+ * with it. The new password waits in this component's state for that step only.
  */
 export function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -52,6 +58,13 @@ export function ResetPasswordForm() {
   const [reset, setReset] = useState(false);
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
   const [requestFailed, setRequestFailed] = useState(false);
+  // The new password the second step repeats; null outside that step.
+  const [pendingPassword, setPendingPassword] = useState<string | null>(null);
+  const [codeRefused, setCodeRefused] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
+  // The password WAS changed and the probe after it could not confirm the session: the link is spent, so only a new
+  // probe is offered, never the form again.
+  const [sessionUnconfirmed, setSessionUnconfirmed] = useState(false);
   // In-flight latch: ConnectivityButton disables only the button, so pressing
   // Enter in the password field while a submit runs would re-fire the form and
   // reset the same token twice — the loser's 400 invalid-token would then tap
@@ -62,39 +75,50 @@ export function ResetPasswordForm() {
     register,
     handleSubmit,
     setError,
+    resetField,
     formState: { errors, isSubmitting },
   } = useZodForm<ResetPasswordFormValues>(ResetPasswordSchema, {
     defaultValues: { password: "" },
   });
 
-  const submitReset = handleSubmit(async (values) => {
+  const attempt = async (password: string, code?: string): Promise<ResetPasswordOutcome | null> => {
     // Render already guards `!token`; this keeps the closure total for TS.
-    if (!token) return;
+    if (!token) return null;
     setRequestFailed(false);
+    setCodeRefused(false);
+    setRateLimited(false);
     const repo = container.get<ResetPasswordRepository>(RESET_REPOSITORY_KEY);
-    let outcome: ResetPasswordOutcome;
     try {
-      outcome = await repo.reset({ token, password: values.password });
+      return await repo.reset({ token, password, code });
     } catch {
       // A network/transport failure is not a reset outcome; surface a neutral,
       // retryable error instead of leaving the form silently unresponsive.
       setRequestFailed(true);
-      return;
+      return null;
     }
+  };
 
-    if (outcome.kind === ResetPasswordOutcomeKind.RESET) {
-      // The 204 has set the httpOnly session cookie; re-probe `/me` so the
-      // AuthProvider is authenticated before the success CTA enters the ERP
-      // (otherwise RequireAuth would bounce the stale unauthenticated state).
-      // An unconfirmed probe keeps the form on screen with the retryable error
-      // rather than handing the user a CTA that cannot enter.
-      if (!(await login())) {
-        setRequestFailed(true);
-        return;
-      }
-      setReset(true);
+  const settle = async (outcome: ResetPasswordOutcome, password: string): Promise<void> => {
+    if (outcome.kind === ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED) {
+      setPendingPassword(password);
       return;
     }
+    if (outcome.kind === ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED) {
+      setCodeRefused(true);
+      return;
+    }
+    if (outcome.kind === ResetPasswordOutcomeKind.RATE_LIMITED) {
+      setRateLimited(true);
+      return;
+    }
+    if (outcome.kind === ResetPasswordOutcomeKind.RESET) {
+      // The password is changed and the link spent: neither is ever sent again.
+      setPendingPassword(null);
+      resetField(PASSWORD_FIELD);
+      await confirmSession();
+      return;
+    }
+    setPendingPassword(null);
     if (outcome.kind === ResetPasswordOutcomeKind.INVALID_LINK) {
       setWall(AccessWallVariant.INVALID_RESET_LINK);
       return;
@@ -122,7 +146,38 @@ export function ResetPasswordForm() {
       }
     }
     if (!mappedAny) setRequestFailed(true);
+  };
+
+  // The 204 has set the httpOnly session cookie; re-probe `/me` so the AuthProvider is authenticated before the
+  // success CTA enters the ERP (otherwise RequireAuth would bounce the stale unauthenticated state). An unconfirmed
+  // probe offers another probe, never the form: the link is spent.
+  const confirmSession = async (): Promise<void> => {
+    if (!(await login())) {
+      setSessionUnconfirmed(true);
+      return;
+    }
+    setSessionUnconfirmed(false);
+    setReset(true);
+  };
+
+  const submitReset = handleSubmit(async (values) => {
+    const outcome = await attempt(values.password);
+    if (outcome !== null) await settle(outcome, values.password);
   });
+
+  const submitCode = async (code: string): Promise<void> => {
+    if (pendingPassword === null) return;
+    const outcome = await attempt(pendingPassword, code);
+    if (outcome !== null) await settle(outcome, pendingPassword);
+  };
+
+  const leaveSecondStep = (): void => {
+    setPendingPassword(null);
+    setCodeRefused(false);
+    setRequestFailed(false);
+    setRateLimited(false);
+    resetField(PASSWORD_FIELD);
+  };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     if (submitting.current) {
@@ -150,6 +205,44 @@ export function ResetPasswordForm() {
     return <SecuritySignal title={PASSWORD_CHANGED_TITLE} testId="reset-password__success" />;
   }
 
+  if (sessionUnconfirmed) {
+    return (
+      <div className="space-y-4" data-testid="reset-password-form__unconfirmed">
+        <h1 className="text-foreground text-xl font-semibold">Password updated</h1>
+        <p role="alert" className="text-warning-strong text-sm">
+          Your password was changed, but we could not confirm the session. Do not use the link again
+          — it only works once. Continue instead.
+        </p>
+        <button
+          type="button"
+          className="text-sm underline underline-offset-2"
+          onClick={() => void confirmSession()}
+          aria-label="Continue"
+          title="Continue"
+          data-testid="reset-password-form__continue"
+        >
+          Continue
+        </button>
+      </div>
+    );
+  }
+
+  if (pendingPassword !== null) {
+    return (
+      <SecondStepCodeForm
+        testIdPrefix="reset-password-form"
+        description="Your account uses two-step verification, so the link alone cannot change your password. Enter the code from your authenticator app, or one of your recovery codes."
+        submitLabel="Verify and update password"
+        refused={codeRefused}
+        rateLimited={rateLimited}
+        requestFailed={requestFailed}
+        onSubmit={submitCode}
+        onCancel={leaveSecondStep}
+        cancelLabel="Back"
+      />
+    );
+  }
+
   return (
     <form
       onSubmit={onSubmit}
@@ -169,6 +262,15 @@ export function ResetPasswordForm() {
           data-testid="reset-password-form__error"
         >
           Something went wrong. Please try again.
+        </p>
+      ) : null}
+      {rateLimited ? (
+        <p
+          role="alert"
+          className="text-warning-strong text-sm"
+          data-testid="reset-password-form__rate-limited"
+        >
+          Too many attempts. Wait a few minutes, then try again.
         </p>
       ) : null}
       <FormField

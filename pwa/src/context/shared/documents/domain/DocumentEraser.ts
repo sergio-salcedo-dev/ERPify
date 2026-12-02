@@ -1,3 +1,5 @@
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+
 /** The container key the {@link DocumentEraser} port is bound under. */
 export const DOCUMENT_ERASER_KEY = "DocumentEraser";
 
@@ -29,11 +31,12 @@ export const DocumentErasureProblemType = {
 
 /**
  * Port for erasing a document for good: the server destroys its key, so the original can never be
- * read again, not even from a backup. The CALLER's current password travels with the request, so a
- * borrowed session cannot erase anything; it is passed through and never kept, logged or echoed.
+ * read again, not even from a backup. The CALLER's current password — and the code of the caller's enabled second
+ * factor, when it holds one — travels with the request, so a borrowed session cannot erase anything; it is passed
+ * through and never kept, logged or echoed.
  * Erasing an already-erased document succeeds and changes nothing. Rejections surface as the
  * transport's `HttpError`.
  */
 export interface DocumentEraser {
-  erase(documentId: string, reason: ErasureReason, currentPassword: string): Promise<void>;
+  erase(documentId: string, reason: ErasureReason, proof: PasswordProof): Promise<void>;
 }

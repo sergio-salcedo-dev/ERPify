@@ -232,7 +232,7 @@ describe("<RecoveryEnrolmentGate> — minting", () => {
     expect(await screen.findByTestId("recovery-secret__value")).toHaveTextContent(SECRET);
     expect(screen.queryByTestId("page")).not.toBeInTheDocument();
     expect(screen.queryByTestId("mint-recovery-secret")).not.toBeInTheDocument();
-    expect(repo.mint).toHaveBeenCalledWith(PASSWORD);
+    expect(repo.mint).toHaveBeenCalledWith({ currentPassword: PASSWORD });
 
     fireEvent.click(screen.getByTestId("recovery-secret__acknowledge"));
 

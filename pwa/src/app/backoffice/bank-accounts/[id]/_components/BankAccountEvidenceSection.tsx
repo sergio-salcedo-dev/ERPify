@@ -48,7 +48,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { isInvalidCurrentPassword } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { isRefusedPasswordProof } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { EraseEvidenceDialog } from "./EraseEvidenceDialog";
 
 /** The section's anchor; it is focusable so an erasure that removes the focused control lands here. */
@@ -356,20 +357,16 @@ export function BankAccountEvidenceSection({
    * without waiting for the reload it starts: the list then shows the document erased or, after a
    * failure, is the truth about it.
    */
-  async function confirmErase(target: BankAccountEvidence, currentPassword: string): Promise<void> {
+  async function confirmErase(target: BankAccountEvidence, proof: PasswordProof): Promise<void> {
     setEraseProblem(null);
     try {
-      await documentEraser().erase(
-        target.documentId,
-        ErasureReason.UPLOADED_IN_ERROR,
-        currentPassword,
-      );
+      await documentEraser().erase(target.documentId, ErasureReason.UPLOADED_IN_ERROR, proof);
       eraseOutcome.current = { kind: "erased" };
       toastNotifier.success("Document erased", {
         description: target.documentName ?? "Unnamed document",
       });
     } catch (error) {
-      if (isInvalidCurrentPassword(error)) throw error;
+      if (isRefusedPasswordProof(error)) throw error;
       eraseOutcome.current = { kind: "failed", problem: describeEraseFailure(error) };
       toastNotifier.error("Couldn't erase the document — see error details");
     }

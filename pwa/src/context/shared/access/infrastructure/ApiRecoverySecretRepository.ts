@@ -3,6 +3,11 @@ import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEn
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
 import type { RecoverySecretRepository } from "../domain/RecoverySecretRepository";
+import type { PasswordProof } from "../domain/PasswordProof";
+import {
+  passwordProofBody,
+  type PasswordProofBody,
+} from "@/context/shared/access/infrastructure/passwordProofBody";
 
 interface RecoverySecretStatusEnvelope {
   data: RecoverySecretStatus;
@@ -54,16 +59,6 @@ const isMintedEnvelope: ResponseGuard<MintedRecoverySecretEnvelope> = (
   );
 };
 
-/** The wire body the mint endpoint expects. */
-interface MintRecoverySecretRequest {
-  currentPassword: string;
-}
-
-/** The wire body the revoke endpoint expects. */
-interface RevokeRecoverySecretRequest {
-  currentPassword: string;
-}
-
 /**
  * HTTP adapter over the signed-in identity's own recovery secret:
  *
@@ -92,18 +87,19 @@ export class ApiRecoverySecretRepository implements RecoverySecretRepository {
     return data;
   }
 
-  async mint(currentPassword: string): Promise<MintedRecoverySecret> {
-    const { data } = await this.httpClient.post<
-      MintRecoverySecretRequest,
-      MintedRecoverySecretEnvelope
-    >(API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_MINT, { currentPassword }, isMintedEnvelope);
+  async mint(proof: PasswordProof): Promise<MintedRecoverySecret> {
+    const { data } = await this.httpClient.post<PasswordProofBody, MintedRecoverySecretEnvelope>(
+      API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_MINT,
+      passwordProofBody(proof),
+      isMintedEnvelope,
+    );
     return data;
   }
 
-  async revoke(currentPassword: string): Promise<void> {
-    await this.httpClient.post<RevokeRecoverySecretRequest, void>(
+  async revoke(proof: PasswordProof): Promise<void> {
+    await this.httpClient.post<PasswordProofBody, void>(
       API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_REVOKE,
-      { currentPassword },
+      passwordProofBody(proof),
     );
   }
 }

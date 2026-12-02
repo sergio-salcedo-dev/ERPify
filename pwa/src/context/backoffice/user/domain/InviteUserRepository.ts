@@ -13,6 +13,8 @@ export interface InviteUserInput {
    * another administrator is authority the session alone does not prove — and omitted otherwise.
    */
   currentPassword?: string;
+  /** The inviting administrator's own second-factor code, sent beside the password when they hold a factor. */
+  code?: string;
 }
 
 /**

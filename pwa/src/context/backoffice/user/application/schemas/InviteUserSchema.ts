@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Role } from "@/context/shared/access/domain/Role";
 import { USER_EMAIL_MAX_LENGTH } from "./UserCreateSchema";
 import { existingPasswordSchema } from "./auth/passwordPolicy";
+import { optionalSecondFactorCodeSchema } from "./auth/secondFactorCode";
 
 /**
  * Invitation alta form: an email plus at least one role. No password for the invitee (they set it on accept)
@@ -12,7 +13,8 @@ import { existingPasswordSchema } from "./auth/passwordPolicy";
  * `currentPassword` is the INVITER's own password, and it is required if and only if ADMIN is among the roles:
  * granting administrator is authority a session alone does not prove, while every other role is not. It reuses
  * `existingPasswordSchema` (presence and the API's ceiling, never the new-password policy), because the only
- * thing that can be wrong with a working password is that it does not match.
+ * thing that can be wrong with a working password is that it does not match. `code` is the inviter's own
+ * second-factor code, asked for beside that password when the inviter holds an enabled factor.
  */
 export const InviteUserSchema = z
   .object({
@@ -24,6 +26,7 @@ export const InviteUserSchema = z
       .email("Enter a valid email address."),
     roles: z.array(z.enum(Role)).min(1, "Select at least one role."),
     currentPassword: z.string().optional(),
+    code: optionalSecondFactorCodeSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.roles.includes(Role.ADMIN)) return;

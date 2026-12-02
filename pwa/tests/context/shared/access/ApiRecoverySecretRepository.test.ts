@@ -39,7 +39,7 @@ async function mintedGuard(): Promise<CapturedGuard> {
   const post = vi
     .fn()
     .mockResolvedValue({ data: { secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT } });
-  await new ApiRecoverySecretRepository(httpClient({ post })).mint("s3cr3t");
+  await new ApiRecoverySecretRepository(httpClient({ post })).mint({ currentPassword: "s3cr3t" });
   return post.mock.calls[0][2] as CapturedGuard;
 }
 
@@ -58,7 +58,9 @@ describe("ApiRecoverySecretRepository", () => {
     const minted = { secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT };
     const post = vi.fn().mockResolvedValue({ data: minted });
 
-    const result = await new ApiRecoverySecretRepository(httpClient({ post })).mint("s3cr3t");
+    const result = await new ApiRecoverySecretRepository(httpClient({ post })).mint({
+      currentPassword: "s3cr3t",
+    });
 
     expect(result).toBe(minted);
     // The proof rides in the body for the same reason the revoke's does: a path or a query
@@ -74,16 +76,18 @@ describe("ApiRecoverySecretRepository", () => {
     const rejection = new Error("403");
     const post = vi.fn().mockRejectedValue(rejection);
 
-    await expect(new ApiRecoverySecretRepository(httpClient({ post })).mint("wrong")).rejects.toBe(
-      rejection,
-    );
+    await expect(
+      new ApiRecoverySecretRepository(httpClient({ post })).mint({ currentPassword: "wrong" }),
+    ).rejects.toBe(rejection);
   });
 
   it("revoke() posts the current password to the revoke path", async () => {
     const post = vi.fn().mockResolvedValue(undefined);
     const remove = vi.fn();
 
-    await new ApiRecoverySecretRepository(httpClient({ post, delete: remove })).revoke("s3cr3t");
+    await new ApiRecoverySecretRepository(httpClient({ post, delete: remove })).revoke({
+      currentPassword: "s3cr3t",
+    });
 
     // The credential rides in the body, which is the whole reason this is a POST on a path of
     // its own: a DELETE would have to carry the proof in the URL, where the access log keeps it.
@@ -96,7 +100,9 @@ describe("ApiRecoverySecretRepository", () => {
   it("revoke() asks for no response guard, so an empty 204 is not a malformed envelope", async () => {
     const post = vi.fn().mockResolvedValue(undefined);
 
-    await new ApiRecoverySecretRepository(httpClient({ post })).revoke("s3cr3t");
+    await new ApiRecoverySecretRepository(httpClient({ post })).revoke({
+      currentPassword: "s3cr3t",
+    });
 
     expect(post.mock.calls[0]).toHaveLength(2);
   });
@@ -112,7 +118,7 @@ describe("ApiRecoverySecretRepository", () => {
     const post = vi.fn().mockRejectedValue(rejection);
 
     await expect(
-      new ApiRecoverySecretRepository(httpClient({ post })).revoke("wrong"),
+      new ApiRecoverySecretRepository(httpClient({ post })).revoke({ currentPassword: "wrong" }),
     ).rejects.toBe(rejection);
   });
 });

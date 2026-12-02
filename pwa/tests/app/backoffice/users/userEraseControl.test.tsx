@@ -168,7 +168,9 @@ describe("UserEraseControl", () => {
     fireEvent.change(password, { target: { value: PASSWORD } });
     fireEvent.click(screen.getByTestId("user-erase-proof__confirm"));
 
-    await waitFor(() => expect(eraseRun).toHaveBeenCalledWith(TARGET_ID, PASSWORD));
+    await waitFor(() =>
+      expect(eraseRun).toHaveBeenCalledWith(TARGET_ID, { currentPassword: PASSWORD }),
+    );
     await waitFor(() => expect(push).toHaveBeenCalled());
   });
 
@@ -187,7 +189,9 @@ describe("UserEraseControl", () => {
     });
     fireEvent.click(screen.getByTestId("user-erase-proof__confirm"));
 
-    await waitFor(() => expect(eraseRun).toHaveBeenLastCalledWith(TARGET_ID, PASSWORD));
+    await waitFor(() =>
+      expect(eraseRun).toHaveBeenLastCalledWith(TARGET_ID, { currentPassword: PASSWORD }),
+    );
     await waitFor(() => expect(push).toHaveBeenCalled());
   });
 

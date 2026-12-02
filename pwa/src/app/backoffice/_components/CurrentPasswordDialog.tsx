@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { FormField, Spinner } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -22,13 +29,29 @@ import {
   ConfirmCurrentPasswordSchema,
   type ConfirmCurrentPasswordFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/ConfirmCurrentPasswordSchema";
+import {
+  SECOND_FACTOR_CODE_RENEW_MESSAGE,
+  SECOND_FACTOR_CODE_REQUIRED_MESSAGE,
+} from "@/context/backoffice/user/application/schemas/auth/secondFactorCode";
+import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import {
+  isInvalidSecondFactorCode,
+  useFocusCodeWhenAsked,
+  useSecondFactorProof,
+} from "@/context/shared/access/application/useSecondFactorProof";
+import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 
 const DEFAULT_HELPER = "This change asks for your password, so a borrowed session cannot make it.";
 
-/** True for the one failure this dialog owns: the password typed here did not match the caller's. */
-export function isInvalidCurrentPassword(error: unknown): boolean {
+/**
+ * True for the failures this dialog owns: the password typed here did not match the caller's, or the code of the
+ * caller's own second factor was missing or refused. Both are field errors on the dialog, never a denial of the act.
+ */
+export function isRefusedPasswordProof(error: unknown): boolean {
   return (
-    error instanceof HttpError && error.problem.type === UserProblemType.INVALID_CURRENT_PASSWORD
+    error instanceof HttpError &&
+    (error.problem.type === UserProblemType.INVALID_CURRENT_PASSWORD ||
+      isInvalidSecondFactorCode(error.problem))
   );
 }
 
@@ -59,12 +82,13 @@ interface CurrentPasswordDialogProps {
   testIdPrefix: string;
   testIdSeparator?: "__" | "-";
   /**
-   * Runs the write with the typed password. Resolving closes the dialog — whether the write succeeded or the
-   * owner has already surfaced its failure in its persistent error surface. Rejecting with a wrong-password
-   * `HttpError` (see {@link isInvalidCurrentPassword}) keeps the dialog open with the message on the field; any
-   * other rejection is a defect and goes to the segment error boundary.
+   * Runs the write with the typed proof: the password and, when the caller holds an enabled second factor, its
+   * code. Resolving closes the dialog — whether the write succeeded or the owner has already surfaced its failure
+   * in its persistent error surface. Rejecting with a refused-proof `HttpError` (see {@link isRefusedPasswordProof})
+   * keeps the dialog open with the message on the field it belongs to; any other rejection is a defect and goes to
+   * the segment error boundary.
    */
-  onConfirm: (currentPassword: string) => Promise<void>;
+  onConfirm: (proof: PasswordProof) => Promise<void>;
 }
 
 /**
@@ -78,6 +102,10 @@ interface CurrentPasswordDialogProps {
  * exactly one component's state for exactly as long as the dialog is on screen: every exit — cancel, Esc, an
  * overlay click, success — discards it. The same mount is why no unhydrated form can exist to perform a
  * native GET carrying the password in the URL.
+ *
+ * A caller holding an enabled second factor is asked for its code beside the password (owner, 2026-11-29): the API
+ * checks the password first, so a wrong password stays on the password field and a missing or refused code on the
+ * code field, which appears from then on even if the session had not said the caller holds a factor.
  */
 export function CurrentPasswordDialog({
   open,
@@ -151,22 +179,50 @@ function PasswordProofForm({
   // during render hands it to the segment error boundary; throwing from the submit callback would only
   // reject a promise nobody awaits and the button would appear to do nothing.
   const [fatal, setFatal] = useState<unknown>(null);
+  const { asksForCode, demandCode } = useSecondFactorProof();
 
   const {
     register,
     handleSubmit,
     setError,
+    setValue,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useZodForm<ConfirmCurrentPasswordFormValues>(ConfirmCurrentPasswordSchema, {
-    defaultValues: { currentPassword: "" },
+    defaultValues: { currentPassword: "", code: "" },
   });
 
-  const submit = handleSubmit(async ({ currentPassword }) => {
+  const focusCode = useCallback(() => setFocus("code"), [setFocus]);
+  useFocusCodeWhenAsked(asksForCode, focusCode);
+
+  const submit = handleSubmit(async ({ currentPassword, code }) => {
+    if (asksForCode && !code?.trim()) {
+      setError(
+        "code",
+        { type: "required", message: SECOND_FACTOR_CODE_REQUIRED_MESSAGE },
+        { shouldFocus: true },
+      );
+      return;
+    }
     try {
-      await onConfirm(currentPassword);
+      await onConfirm(asksForCode ? { currentPassword, code } : { currentPassword });
       onDone();
     } catch (error) {
-      if (error instanceof HttpError && isInvalidCurrentPassword(error)) {
+      // A code that reached the server is spent or counted: the field is emptied so it is never resent.
+      if (asksForCode) setValue("code", "");
+      if (error instanceof HttpError && isInvalidSecondFactorCode(error.problem)) {
+        demandCode();
+        setError(
+          "code",
+          { type: "server", message: error.problem.detail ?? error.problem.title },
+          { shouldFocus: true },
+        );
+        return;
+      }
+      if (error instanceof HttpError && isRefusedPasswordProof(error)) {
+        if (asksForCode) {
+          setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
+        }
         setError(
           "currentPassword",
           { type: "server", message: error.problem.detail ?? error.problem.title },
@@ -241,6 +297,15 @@ function PasswordProofForm({
           data-testid={testId("password")}
         />
       </FormField>
+
+      {asksForCode ? (
+        <SecondFactorCodeField
+          error={errors.code?.message}
+          helper="The code from your own authenticator app, or one of your recovery codes."
+          testId={testId("code")}
+          {...register("code")}
+        />
+      ) : null}
 
       <DialogFooter>
         <DialogClose

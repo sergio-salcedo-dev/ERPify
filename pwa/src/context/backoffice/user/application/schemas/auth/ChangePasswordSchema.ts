@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { existingPasswordSchema, newPasswordSchema } from "./passwordPolicy";
+import { optionalSecondFactorCodeSchema } from "./secondFactorCode";
 
 /**
  * Self-service credential change: prove ownership with the current password, then set
@@ -15,9 +16,13 @@ import { existingPasswordSchema, newPasswordSchema } from "./passwordPolicy";
  * "The new password must differ from the current one" is deliberately absent — the
  * server owns that rule and answers `new-password-must-differ`, which the form hangs
  * on the field. Restating it here would fork the policy.
+ *
+ * `code` is the caller's second-factor code, asked for only when the caller holds an enabled factor
+ * (`useSecondFactorProof`); the schema bounds it and leaves its presence to that decision.
  */
 export const ChangePasswordSchema = z.object({
   currentPassword: existingPasswordSchema,
   newPassword: newPasswordSchema,
+  code: optionalSecondFactorCodeSchema.optional(),
 });
 export type ChangePasswordFormValues = z.infer<typeof ChangePasswordSchema>;
