@@ -17,6 +17,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Randomizer;
 use RuntimeException;
 
 /**
@@ -185,10 +186,10 @@ final class NotifySecondStepRecoveryNoticesTest extends TestCase
             $directory,
             new InMemoryUserRepository(UserMother::create()),
             $factors ?? new InMemoryTotpFactorRepository($factor),
-            $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new Randomizer(),
         );
     }
 

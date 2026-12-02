@@ -150,6 +150,7 @@ final class VerifySecondStepRecoveryCodeTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new InMemoryOwedAdministratorAlertRepository(),
         ))->verify(UserMother::DEFAULT_ID, $code);
     }
 

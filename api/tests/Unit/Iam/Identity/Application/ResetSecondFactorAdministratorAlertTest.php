@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
-use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -29,9 +29,10 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * What the reset of an administrator's factor tells the other active administrators after its commit: the reset, the
- * acting one included; a second-step lock nobody had been told about, which the deleted row can no longer owe them;
- * and nothing that could fail the committed reset when the address book cannot be read.
+ * What the reset of an administrator's factor owes the other active administrators: an alert of the reset, written in
+ * the reset's own transaction so it commits with the act and outlives any fault after it — and nothing after the
+ * commit that a failing mailer or address book could lose. A lock the deleted row had not told is not the reset's to
+ * owe: the refusal that locked owed it already.
  *
  * @internal
  *
@@ -44,84 +45,77 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
 
     private const string ACTOR_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
 
-    private const string ACTOR_EMAIL = 'boss@erpify.test';
-
-    private const string OTHER_ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a67';
-
-    private const string OTHER_ADMIN_EMAIL = 'carol@erpify.test';
-
     private RecordingSecondStepNoticeEmailSender $emails;
+
+    private InMemoryOwedAdministratorAlertRepository $alerts;
+
+    private InlineTransactionManager $transactions;
 
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
         $this->emails = new RecordingSecondStepNoticeEmailSender();
+        $this->transactions = new InlineTransactionManager();
+        $this->alerts = new InMemoryOwedAdministratorAlertRepository();
+        $this->alerts->transactionWitness = $this->transactions;
     }
 
     /**
-     * For an administrator account every other active administrator is alerted, and the acting one is among them: a
-     * caller whose session was stolen is the one best placed to notice an act they did not make.
+     * The alert is owed inside the unit of work, and nothing is mailed to an administrator from the request: the tick
+     * delivers it, to every other active administrator, the acting one included.
      */
     #[Test]
-    public function anAdministratorsResetAlertsEveryOtherActiveAdministratorTheActingOneIncluded(): void
+    public function anAdministratorsResetOwesTheAlertInsideItsUnitAndMailsNoAdministrator(): void
     {
         $this->reset(TotpFactorMother::enabledFor(), Role::ADMIN);
 
         $this->assertSame(
-            [
-                'reset ' . UserMother::DEFAULT_EMAIL,
-                'reset-alert ' . self::ACTOR_EMAIL,
-                'reset-alert ' . self::OTHER_ADMIN_EMAIL,
-            ],
-            $this->emails->sent,
+            [AdministratorAlertKind::FactorReset],
+            $this->alerts->kindsOwedAbout(UserMother::DEFAULT_ID),
         );
+        $this->assertSame([true], $this->alerts->owedInside);
+        $this->assertSame(['reset ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
     }
 
     /**
-     * A confirmed reset of a locked factor whose lock was never told: the tick will never send that alert now, so the
-     * reset does, after its own.
+     * A confirmed reset of a locked factor whose lock was never told owes only its own alert: the lock's was owed by
+     * the refusal that locked it, in a row the deleted factor never held.
      */
     #[Test]
-    public function aResetOfAnUntoldLockAlsoAlertsTheLock(): void
+    public function aResetOfAnUntoldLockOwesOnlyItsOwnAlert(): void
     {
         $this->reset($this->lockedFactor(), Role::ADMIN);
 
         $this->assertSame(
-            [
-                'reset ' . UserMother::DEFAULT_EMAIL,
-                'reset-alert ' . self::ACTOR_EMAIL,
-                'reset-alert ' . self::OTHER_ADMIN_EMAIL,
-                'alert ' . self::ACTOR_EMAIL,
-                'alert ' . self::OTHER_ADMIN_EMAIL,
-            ],
-            $this->emails->sent,
+            [AdministratorAlertKind::FactorReset],
+            $this->alerts->kindsOwedAbout(UserMother::DEFAULT_ID),
         );
     }
 
     #[Test]
-    public function aMembersResetOfAnUntoldLockAlertsNobody(): void
+    public function aMembersResetOwesNoAlert(): void
     {
         $this->reset($this->lockedFactor(), Role::MANAGER);
 
+        $this->assertSame([], $this->alerts->all());
         $this->assertSame(['reset ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
     }
 
     /**
-     * The reset has committed when the alerts are read: an address book that cannot be read is reported, never
-     * thrown, so the act does not answer 500 after it happened.
+     * A reset refused inside its unit owes nothing: the obligation is decided after every refusal of the act.
      */
     #[Test]
-    public function anUnreadableAddressBookNeverFailsTheCommittedReset(): void
+    public function aRefusedResetOwesNothing(): void
     {
         $factors = new InMemoryTotpFactorRepository($this->lockedFactor());
 
-        $this->useCase($factors, Role::ADMIN, new UnreadableAdministratorAddressBook())
-            ->run(UserMother::DEFAULT_ID, LockedFactorConfirmation::Given)
-        ;
-
-        $this->assertFalse($factors->hasEnabledFactor(UserMother::DEFAULT_ID));
-        $this->assertSame(['reset ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
+        try {
+            $this->useCase($factors, Role::ADMIN)->run(UserMother::DEFAULT_ID);
+            $this->fail('an unconfirmed reset of a locked factor went through');
+        } catch (LockedFactorResetUnconfirmed) {
+            $this->assertSame([], $this->alerts->all());
+        }
     }
 
     private function reset(TotpFactor $factor, Role $role): void
@@ -131,13 +125,8 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
         ;
     }
 
-    private function useCase(
-        InMemoryTotpFactorRepository $factors,
-        Role $role,
-        ?AdministratorAddressBook $addresses = null,
-    ): ResetSecondFactor {
-        $notices = new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger());
-
+    private function useCase(InMemoryTotpFactorRepository $factors, Role $role): ResetSecondFactor
+    {
         return new ResetSecondFactor(
             new InMemoryUserRepository(UserMother::create(roles: [$role])),
             $factors,
@@ -151,17 +140,9 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
             ),
             new RecordingAuditLogger(),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTOR_ID)),
-            new AlertOtherAdministratorsBestEffort(
-                $addresses ?? new FixedSecondStepNoticeDirectory(administrators: [
-                    self::ACTOR_ID => self::ACTOR_EMAIL,
-                    UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
-                    self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
-                ]),
-                $notices,
-                new NullLogger(),
-            ),
-            $notices,
-            new InlineTransactionManager(),
+            $this->alerts,
+            new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
+            $this->transactions,
         );
     }
 

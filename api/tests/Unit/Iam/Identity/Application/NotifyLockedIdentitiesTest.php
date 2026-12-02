@@ -8,6 +8,7 @@ use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\NotifyLockedIdentities;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Repository\LockedIdentityDirectory;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -26,6 +27,8 @@ use RuntimeException;
  * than reserving it, and that a fault on one row does not consume the rest.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per property of the sweep
  */
 #[CoversClass(NotifyLockedIdentities::class)]
 final class NotifyLockedIdentitiesTest extends TestCase
@@ -155,6 +158,8 @@ final class NotifyLockedIdentitiesTest extends TestCase
     /**
      * One `now` for the execution, asserted rather than merely implemented. A {@see FixedClock} cannot see
      * this: it answers the same instant however often it is read, so a per-row read produces identical output.
+     * Here every read is a second later than the one before, and the sweep's wall-clock budget reads the clock
+     * too, so what is pinned is the instant itself: the query and every stamp carry the first one.
      */
     #[Test]
     public function readsTheClockOnceForTheWholeSweep(): void
@@ -172,8 +177,78 @@ final class NotifyLockedIdentitiesTest extends TestCase
             ->notifyLockedOwners()
         ;
 
-        $this->assertSame(1, $clock->calls, 'A clock read per row makes predicate and stamp disagree.');
         $this->assertSame([$now], $directory->queriedAt);
+        $this->assertCount(3, $repository->saved);
+
+        foreach ($repository->saved as $user) {
+            $this->assertFalse(
+                $user->awaitsLockoutNoticeAt($now, $now),
+                'A clock read per row makes predicate and stamp disagree.',
+            );
+            $this->assertTrue($user->awaitsLockoutNoticeAt($now, $now->add(new DateInterval('PT1S'))));
+        }
+    }
+
+    /**
+     * Past its wall-clock budget the sweep makes no further send: the first one it refuses ends the tick, and the
+     * owners it did not reach are neither mailed nor stamped, so the next tick finds them owed.
+     */
+    #[Test]
+    public function pastItsBudgetTheSweepStopsAtTheFirstSendItRefusesAndLeavesTheRestOwed(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $repository = $this->repositoryOf(
+            $this->lockedAt($now, self::FIRST_ID),
+            $this->lockedAt($now, self::SECOND_ID),
+            $this->lockedAt($now, self::THIRD_ID),
+        );
+        $clock = ManualClock::at(self::NOW);
+        $sender = new RecordingAccountLockedEmailSender(sample: static function () use ($clock): bool {
+            $clock->advance('PT16S');
+
+            return true;
+        });
+
+        $this->sweep($repository, $sender, $clock, self::FIRST_ID, self::SECOND_ID, self::THIRD_ID);
+
+        $this->assertSame($this->emailsOf(self::FIRST_ID), $sender->attempted, 'one send, then the budget was spent');
+        $this->assertSame([self::FIRST_ID], $this->idsOf($repository->saved));
+        $this->assertSame(
+            [self::FIRST_ID, self::SECOND_ID],
+            \array_values(\array_unique($repository->findByIdCalls)),
+            'the first refusal ended the tick',
+        );
+    }
+
+    /**
+     * The obligation lives only while the lock does, so the sweep serves the candidates in the order the directory
+     * hands them — the lock nearest to lapsing first ({@see LockedIdentityDirectory}) — and never re-sorts them: when
+     * the budget allows one send, it is the one whose notice would otherwise be lost first.
+     */
+    #[Test]
+    public function theLockNearestToLapsingIsServedFirstWhenTheBudgetAllowsOne(): void
+    {
+        $now = new DateTimeImmutable(self::NOW);
+        $lapsesLater = $this->lockedAt($now, self::FIRST_ID);
+        $lapsesFirst = $this->lockedAt($now->sub(new DateInterval('PT10M')), self::SECOND_ID);
+        $this->assertLessThan($lapsesLater->lockedUntil(), $lapsesFirst->lockedUntil());
+        $repository = $this->repositoryOf($lapsesLater, $lapsesFirst);
+        $clock = ManualClock::at(self::NOW);
+        $sender = new RecordingAccountLockedEmailSender(sample: static function () use ($clock): bool {
+            $clock->advance('PT16S');
+
+            return true;
+        });
+
+        $this->notifierWith(
+            $repository,
+            $sender,
+            $clock,
+            new InMemoryLockedIdentityDirectory([self::SECOND_ID, self::FIRST_ID]),
+        )->notifyLockedOwners();
+
+        $this->assertSame($this->emailsOf(self::SECOND_ID), $sender->attempted);
+        $this->assertSame([self::SECOND_ID], $this->idsOf($repository->saved));
     }
 
     /**

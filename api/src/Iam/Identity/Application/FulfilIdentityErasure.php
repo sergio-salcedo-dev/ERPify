@@ -224,6 +224,7 @@ final readonly class FulfilIdentityErasure
                     $documentReferencesAnonymised,
                     $identity->totpFactorsDeleted,
                     $identity->avatarReleaseQueued,
+                    $identity->owedAdministratorAlertsDeleted,
                 );
 
                 $this->recordCombinedErasure($result, $anonymisation->pseudonym);
@@ -429,6 +430,7 @@ final readonly class FulfilIdentityErasure
             'document_references_anonymised' => $result->documentReferencesAnonymised,
             'totp_factors_deleted' => $result->totpFactorsDeleted,
             'avatar_release_queued' => $result->avatarReleaseQueued,
+            'owed_administrator_alerts_deleted' => $result->owedAdministratorAlertsDeleted,
         ]);
     }
 

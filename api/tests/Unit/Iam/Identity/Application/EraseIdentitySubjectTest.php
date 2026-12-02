@@ -6,6 +6,8 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\WrappedDek;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
@@ -119,6 +121,50 @@ final class EraseIdentitySubjectTest extends TestCase
         $this->assertNotEmpty($collaborators, 'No constructor parameter type resolved, so the rule has no subject.');
     }
 
+    /**
+     * The alerts the other administrators are still owed about the subject name them, so they go in the erasure's
+     * transaction; an alert about somebody else stays owed.
+     */
+    public function testDeletesTheAlertsStillOwedAboutTheSubjectAndNoOtherOnes(): void
+    {
+        $other = '0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e99';
+        $alerts = new InMemoryOwedAdministratorAlertRepository(
+            OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, UserMother::DEFAULT_ID),
+            OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, \strtoupper(UserMother::DEFAULT_ID)),
+            OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $other),
+        );
+
+        $result = $this->useCase(
+            new InMemoryUserRepository(UserMother::create()),
+            new InMemoryPasswordResetTokenRepository(),
+            new InMemoryRecoverySecretRepository(),
+            alerts: $alerts,
+        )->execute(UserMother::DEFAULT_ID);
+
+        $this->assertSame(2, $result->owedAdministratorAlertsDeleted, 'the operator is told how many alerts went');
+        $this->assertSame([], $alerts->kindsOwedAbout(UserMother::DEFAULT_ID));
+        $this->assertSame([AdministratorAlertKind::FactorReset], $alerts->kindsOwedAbout($other));
+    }
+
+    /**
+     * An alert row can outlive its identity — a delivery is what notices the identity gone — so a run that finds
+     * nothing else but such a row still erased something, and says so.
+     */
+    public function testARunThatDeletesOnlyAnOwedAlertStillErasedSomething(): void
+    {
+        $result = $this->useCase(
+            new InMemoryUserRepository(),
+            new InMemoryPasswordResetTokenRepository(),
+            new InMemoryRecoverySecretRepository(),
+            alerts: new InMemoryOwedAdministratorAlertRepository(
+                OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID),
+            ),
+        )->execute(UserMother::DEFAULT_ID);
+
+        $this->assertSame(1, $result->owedAdministratorAlertsDeleted);
+        $this->assertTrue($result->erasedAnything());
+    }
+
     public function testARerunWithNothingLeftErasesNothing(): void
     {
         $users = new InMemoryUserRepository();
@@ -148,6 +194,7 @@ final class EraseIdentitySubjectTest extends TestCase
         InMemoryRecoverySecretRepository $secrets,
         InMemoryTotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
         InMemoryKeystore $keystore = new InMemoryKeystore(),
+        InMemoryOwedAdministratorAlertRepository $alerts = new InMemoryOwedAdministratorAlertRepository(),
     ): EraseIdentitySubject {
         return new EraseIdentitySubject(
             $users,
@@ -157,6 +204,7 @@ final class EraseIdentitySubjectTest extends TestCase
             $keystore,
             new InlineTransactionManager(),
             IdentityImageAttachments::detached(),
+            $alerts,
         );
     }
 }

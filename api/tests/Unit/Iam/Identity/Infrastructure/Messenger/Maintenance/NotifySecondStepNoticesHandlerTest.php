@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Randomizer;
 
 /**
  * Each tick runs the sweep: a pure edge, so the one thing to prove is that the message reaches it.
@@ -58,10 +59,10 @@ final class NotifySecondStepNoticesHandlerTest extends TestCase
             $directory,
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryTotpFactorRepository($factor),
-            $directory,
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::AT),
+            new Randomizer(),
         )))(new NotifySecondStepNoticesMessage());
 
         $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL], $emails->sent);

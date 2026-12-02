@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Domain\TotpAlgorithm;
@@ -39,7 +42,9 @@ use SensitiveParameter;
  *
  * **Every counted refusal does the same work.** Once a code is evaluated the budget is spent, the secret is opened and
  * the code matched once — also when the second step is locked, where the match is discarded — and the refusal is
- * counted on the factor row with one audit row; only the tenth consecutive refusal adds the lock and its row. Two
+ * counted on the factor row with one audit row; only the tenth consecutive refusal adds the lock, its row and the
+ * alert the other administrators are owed about it ({@see OwedAdministratorAlert}), written in this unit so the lock
+ * and its obligation commit together and whatever later happens to the factor's row leaves the alert owed. Two
  * refusals are not counted, and are answered alike: a code longer than any code is refused before anything is spent
  * (the request bodies of the session routes refuse it with a 422 that counts nothing either), and the code of the
  * step already accepted — its owner's own code repeated, not a guess — is refused with an audit row of its own and
@@ -56,7 +61,8 @@ use SensitiveParameter;
  * The shape is the presenter's own choice, so the branch tells them nothing they did not send.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the identity, the factor, its secret, the algorithm, the budget,
- *                                                   the audit and the unit of work are the participants of one decision
+ *                                                   the audit, the owed alert and the unit of work are the
+ *                                                   participants of one decision
  */
 final readonly class VerifySecondStep
 {
@@ -81,6 +87,7 @@ final readonly class VerifySecondStep
         private AuditLogger $auditLogger,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private OwedAdministratorAlertRepository $administratorAlerts,
     ) {
     }
 
@@ -225,13 +232,21 @@ final readonly class VerifySecondStep
     }
 
     /**
-     * Counts the refusal on the factor row; the tenth consecutive one locks it and owes the lock its own row.
+     * Counts the refusal on the factor row; the tenth consecutive one locks it, owes the lock its own row and owes
+     * the other administrators their alert. Every lock owes one, whatever the identity's roles: whether it holds
+     * `ADMIN` is read when the alert is delivered, and the refusal does the same work for every identity.
      *
      * @return array{SecondStepVerdict, list<string>}
      */
     private function refused(TotpFactor $factor, DateTimeImmutable $now): array
     {
         $locked = $factor->recordRefusedCode($now);
+
+        if ($locked) {
+            $this->administratorAlerts->owe(
+                OwedAdministratorAlert::owe(AdministratorAlertKind::SecondStepLock, $factor->userId()),
+            );
+        }
 
         return $this->saved(
             $factor,

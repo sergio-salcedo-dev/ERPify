@@ -30,7 +30,7 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
         $now = $this->now();
         $staleFrom = $this->staleFrom($now);
 
-        $this->assertSame($now, $this->lockedAt($now, Role::ADMIN)->lockoutOwedToAdministrators($staleFrom));
+        $this->assertSame(1, $this->lockedAt($now, Role::ADMIN)->lockoutOwedToAdministrators($staleFrom));
         $this->assertNull($this->lockedAt($now, Role::MANAGER)->lockoutOwedToAdministrators($staleFrom));
         $this->assertNull(
             UserMother::create(roles: [Role::ADMIN])->lockoutOwedToAdministrators($staleFrom),
@@ -60,9 +60,9 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
         $user = $this->lockedAt($now, Role::ADMIN);
 
         $user->clearLockout();
-        $this->assertSame($now, $user->lockoutOwedToAdministrators($this->staleFrom($now)), 'the lift retired it');
+        $this->assertSame(1, $user->lockoutOwedToAdministrators($this->staleFrom($now)), 'the lift retired it');
 
-        $user->markAdministratorsAlertedOfLockout($now, $now);
+        $user->markAdministratorsAlertedOfLockout(1, $now);
         $this->assertNull($user->lockoutOwedToAdministrators($this->staleFrom($now->add(new DateInterval('P2D')))));
     }
 
@@ -75,14 +75,14 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
     {
         $now = $this->now();
         $user = $this->lockedAt($now, Role::ADMIN);
-        $user->markAdministratorsAlertedOfLockout($now, $now);
+        $user->markAdministratorsAlertedOfLockout(1, $now);
 
         $later = $now->add(new DateInterval('PT1H'));
         $this->lock($user, $later);
 
         $this->assertNull($user->lockoutOwedToAdministrators($now), 'a stamp on the cutoff still suppresses');
         $this->assertNull($user->lockoutOwedToAdministrators($now->sub(new DateInterval('PT1S'))));
-        $this->assertSame($later, $user->lockoutOwedToAdministrators($now->add(new DateInterval('PT1S'))));
+        $this->assertSame(2, $user->lockoutOwedToAdministrators($now->add(new DateInterval('PT1S'))));
     }
 
     /**
@@ -97,13 +97,46 @@ final class UserPrivilegedLockoutAlertTest extends TestCase
         $relockedAt = $now->add(new DateInterval('PT20M'));
         $this->lock($user, $relockedAt);
 
-        $user->markAdministratorsAlertedOfLockout($now, $relockedAt);
+        $user->markAdministratorsAlertedOfLockout(1, $relockedAt);
 
         $this->assertSame(
-            $relockedAt,
+            2,
             $user->lockoutOwedToAdministrators($relockedAt->add(new DateInterval('PT1S'))),
             'the lockout tripped in the second the alert was stamped was dropped',
         );
+    }
+
+    /**
+     * Each privileged lockout has an identity of its own, its ordinal, so two lockouts tripped at the same instant
+     * — an unlock and ten more failures inside one stored second — are two: the alert that reported the first
+     * leaves the second owed.
+     */
+    #[Test]
+    public function aSecondLockoutAtTheSameInstantStaysOwedAfterTheFirstIsReported(): void
+    {
+        $now = $this->now();
+        $user = $this->lockedAt($now, Role::ADMIN);
+        $reported = $user->lockoutOwedToAdministrators($this->staleFrom($now));
+        $this->assertSame(1, $reported);
+
+        $user->clearLockout();
+        $this->lock($user, $now);
+        $user->markAdministratorsAlertedOfLockout($reported, $now);
+
+        $pastTheWindow = $now->add(new DateInterval('PT1S'));
+        $this->assertSame(2, $user->lockoutOwedToAdministrators($pastTheWindow), 'the same-second lockout was lost');
+    }
+
+    /** A late stamp never rolls the reported lockout back below one an earlier alert already discharged. */
+    #[Test]
+    public function aStaleReportNeverReopensALockoutAlreadyReported(): void
+    {
+        $now = $this->now();
+        $user = $this->lockedAt($now, Role::ADMIN);
+        $user->markAdministratorsAlertedOfLockout(1, $now);
+        $user->markAdministratorsAlertedOfLockout(0, $now);
+
+        $this->assertNull($user->lockoutOwedToAdministrators($now->add(new DateInterval('P2D'))));
     }
 
     private function lockedAt(DateTimeImmutable $now, Role $role): User

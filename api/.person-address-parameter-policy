@@ -120,6 +120,7 @@ Erpify\Iam\Identity\Application\Resource\UserListResource::__construct($email) =
 Erpify\Iam\Identity\Domain\Projection\UserRow::__construct($email) => sensitive
 Erpify\Iam\Invitation\Application\AcceptedInvitation::__construct($email) => sensitive
 Erpify\Iam\Identity\Application\SignInGrant::__construct($email) => sensitive
+Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts::send($recipient) => sensitive
 Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged::__construct($notifyTo) => excluded :: env-derived operational mailbox (%env(DEFAULT_NOTIFICATION_EMAIL)%), not a person's address — see #769's second comment for why this exclusion is a property of today's call graph (the only caller) and not of the parameter itself, and stays reviewable rather than silently assumed
 Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer::__construct($mailFrom) => excluded :: env-derived sender mailbox (%env(MAILER_FROM)%), not a person's address
 Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress::__construct($address) => excluded :: env-derived operational mailbox (%env(MAILER_SECURITY_FROM)%), not a person's address — same shape as PlainTextNotificationMailer::$mailFrom above

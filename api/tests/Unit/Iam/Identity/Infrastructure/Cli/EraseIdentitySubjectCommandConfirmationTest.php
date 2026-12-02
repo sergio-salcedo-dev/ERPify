@@ -17,6 +17,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryOwedAdministratorAlertRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryPasswordResetTokenRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -190,6 +191,7 @@ final class EraseIdentitySubjectCommandConfirmationTest extends TestCase
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
                 IdentityImageAttachments::detached(),
+                new InMemoryOwedAdministratorAlertRepository(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),

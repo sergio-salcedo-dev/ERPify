@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use DateTimeImmutable;
-use Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort;
 use Erpify\Iam\Identity\Application\LockedFactorConfirmation;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
@@ -42,8 +41,8 @@ use RuntimeException;
 /**
  * The administrative reset of another identity's second factor: refused against oneself before any transaction; then,
  * in one unit, the identity row, the factor row and the sessions locked in that order, the row deleted, its key
- * tombstoned `credential-retired`, every session revoked and the act recorded; after the commit the owner is told,
- * and for an administrator account every other active administrator — the acting one included — is alerted.
+ * tombstoned `credential-retired`, every session revoked and the act recorded — and, for an administrator account,
+ * the other administrators' alert owed; after the commit the owner is told.
  *
  * @internal
  *
@@ -56,12 +55,6 @@ final class ResetSecondFactorTest extends TestCase
     private const string NOW = '2041-03-07T10:15:20+00:00';
 
     private const string ACTOR_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
-
-    private const string ACTOR_EMAIL = 'boss@erpify.test';
-
-    private const string OTHER_ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a67';
-
-    private const string OTHER_ADMIN_EMAIL = 'carol@erpify.test';
 
     private InMemoryKeystore $keystore;
 
@@ -339,15 +332,7 @@ final class ResetSecondFactorTest extends TestCase
             ),
             $this->audit,
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTOR_ID)),
-            new AlertOtherAdministratorsBestEffort(
-                new FixedSecondStepNoticeDirectory(administrators: [
-                    self::ACTOR_ID => self::ACTOR_EMAIL,
-                    UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL,
-                    self::OTHER_ADMIN_ID => self::OTHER_ADMIN_EMAIL,
-                ]),
-                new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-                new NullLogger(),
-            ),
+            new InMemoryOwedAdministratorAlertRepository(),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             $this->transactions,
         );

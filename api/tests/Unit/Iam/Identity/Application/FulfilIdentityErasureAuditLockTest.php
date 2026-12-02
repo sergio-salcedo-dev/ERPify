@@ -96,6 +96,7 @@ final class FulfilIdentityErasureAuditLockTest extends TestCase
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
                 IdentityImageAttachments::detached(),
+                new InMemoryOwedAdministratorAlertRepository(),
             ),
             new OrderedAuditSubjectTrailErasure(
                 $rowLock,

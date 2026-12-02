@@ -21,7 +21,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * Drives the candidate query against REAL Postgres, which is the only layer where its three load-bearing
  * details can go red: the instant bound as `DATETIME_IMMUTABLE` rather than as a pre-formatted string, the
- * strict `>` that makes an expiry exclusive, and the `ORDER BY id` the sweep's determinism rests on. Every
+ * strict `>` that makes an expiry exclusive, and the `ORDER BY locked_until, id` the sweep's budget and its
+ * determinism rest on. Every
  * one of them is invisible to a unit test, whose directory double deliberately reimplements none of it.
  *
  * Ids are generated per run and asserted by containment, so the shared dev database's own rows — which may
@@ -96,8 +97,35 @@ final class DoctrineLockedIdentityDirectoryTest extends KernelTestCase
     }
 
     /**
-     * The sweep's work has to be deterministic across ticks, which is what lets a per-row fault cost one
-     * notice instead of starving whatever the arbitrary order happened to put behind it.
+     * The notice is owed only while the lock holds, so the lock nearest to lapsing comes first: when the sweep's
+     * budget allows one send, it is spent on the notice that would be lost soonest.
+     *
+     * Seeded so that id order and expiry order disagree — ascending ids, descending expiries — so an `ORDER BY id`
+     * alone, or no clause at all, produces the reverse of the assertion.
+     */
+    public function testItOrdersTheIdentitiesByTheLockNearestToLapsing(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $probe = new DateTimeImmutable(self::PROBE);
+            $ids = [Uuid::generate(), Uuid::generate(), Uuid::generate()];
+            \sort($ids, SORT_STRING);
+
+            foreach ($ids as $position => $id) {
+                $this->seedLockedUntil($probe->add(new DateInterval(\sprintf('PT%dM', 10 - $position))), $id);
+            }
+
+            $mine = \array_values(\array_filter(
+                $this->directory->findLockedAt($probe),
+                static fn (string $id): bool => \in_array($id, $ids, true),
+            ));
+
+            $this->assertSame(\array_reverse($ids), $mine, 'the lock that lapses first is served first');
+        });
+    }
+
+    /**
+     * Between locks that lapse at the same second the id decides, so the sweep's work stays deterministic across
+     * ticks.
      *
      * **Seeded in descending id order, and that is the whole test.** UUIDv7 is time-ordered, so ids minted in
      * sequence are already ascending and a scan returning them in physical order looks perfectly sorted —
@@ -105,7 +133,7 @@ final class DoctrineLockedIdentityDirectoryTest extends KernelTestCase
      * makes physical order and id order disagree, so the clause is the only thing that can produce the
      * assertion below.
      */
-    public function testItOrdersTheIdentitiesById(): void
+    public function testItBreaksAnExpiryTieById(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $probe = new DateTimeImmutable(self::PROBE);

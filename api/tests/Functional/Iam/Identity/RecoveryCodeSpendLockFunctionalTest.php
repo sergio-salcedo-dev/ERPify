@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Application\VerifySecondStep;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
@@ -123,6 +124,7 @@ final class RecoveryCodeSpendLockFunctionalTest extends KernelTestCase
             new RecordingAuditLogger(),
             $this->service(TransactionManager::class),
             $this->service(Clock::class),
+            $this->service(OwedAdministratorAlertRepository::class),
         );
     }
 

@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  * What an erasure reports it did, and the one question the CLI asks it.
  *
  * `erasedAnything()` decides whether an operator is told the subject was erased or told there was nothing to
- * erase, so each of its three inputs has to be able to carry the answer ALONE: a run that removed only a
+ * erase, so each of its inputs has to be able to carry the answer ALONE: a run that removed only a
  * recovery secret erased something, and reporting "nothing to erase" there would tell an operator their GDPR
  * request had no subject when it had one.
  *
@@ -32,14 +32,21 @@ final class IdentityErasureResultTest extends TestCase
         int $resetTokens,
         int $recoverySecrets,
         bool $expected,
+        int $owedAlerts = 0,
     ): void {
-        $result = new IdentityErasureResult(self::USER_ID, $identityErased, $resetTokens, $recoverySecrets);
+        $result = new IdentityErasureResult(
+            self::USER_ID,
+            $identityErased,
+            $resetTokens,
+            $recoverySecrets,
+            owedAdministratorAlertsDeleted: $owedAlerts,
+        );
 
         $this->assertSame($expected, $result->erasedAnything());
     }
 
     /**
-     * @return iterable<string, array{bool, int, int, bool}>
+     * @return iterable<string, array{0: bool, 1: int, 2: int, 3: bool, 4?: int}>
      */
     public static function provideEachRemovalCarriesTheAnswerOnItsOwnCases(): iterable
     {
@@ -47,7 +54,8 @@ final class IdentityErasureResultTest extends TestCase
         yield 'the identity alone' => [true, 0, 0, true];
         yield 'a reset token alone' => [false, 1, 0, true];
         yield 'a recovery secret alone' => [false, 0, 1, true];
-        yield 'all three' => [true, 2, 1, true];
+        yield "an owed administrators' alert alone" => [false, 0, 0, true, 1];
+        yield 'all of them' => [true, 2, 1, true, 1];
     }
 
     #[Test]

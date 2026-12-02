@@ -9,6 +9,8 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Infrastructure\Cli\ResetSecondFactorCommand;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -77,7 +79,12 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
     protected function tearDown(): void
     {
         $connection = $this->service(Connection::class);
-        $subjectColumns = ['iam_session' => 'user_id', 'event_store' => 'aggregate_id', 'audit_log' => 'resource_id'];
+        $subjectColumns = [
+            'iam_session' => 'user_id',
+            'event_store' => 'aggregate_id',
+            'audit_log' => 'resource_id',
+            'identity_owed_administrator_alert' => 'user_id',
+        ];
 
         foreach ($subjectColumns as $table => $column) {
             $connection->executeStatement(
@@ -137,7 +144,8 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
     /**
      * With no administrator but the target active, the command is the only lever; with another one active, that
-     * administrator is alerted just as the back-office reset alerts, the actor being `system`.
+     * administrator is owed the alert just as the back-office reset owes it, the actor being `system`, and the tick
+     * delivers it.
      */
     public function testAnAdministratorTargetAlertsTheOtherActiveAdministratorsUnderTheSystemActor(): void
     {
@@ -150,6 +158,10 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $exitCode);
         $this->assertSame([$this->email], $this->recipientsOf(self::RESET_SUBJECT));
+        $this->assertSame([], $this->recipientsOf(self::ALERT_SUBJECT), 'the command mailed an administrator');
+
+        $this->service(DeliverOwedAdministratorAlertsHandler::class)(new DeliverOwedAdministratorAlertsMessage());
+
         $this->assertSame([$otherAdminEmail], $this->recipientsOf(self::ALERT_SUBJECT));
         $this->assertSame(1, $this->resetRowsBySystem());
     }

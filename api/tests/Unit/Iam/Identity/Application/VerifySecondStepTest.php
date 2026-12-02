@@ -269,6 +269,7 @@ final class VerifySecondStepTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new InMemoryOwedAdministratorAlertRepository(),
         ))->verify(UserMother::DEFAULT_ID, $this->wrongCode());
 
         $this->assertSame(
@@ -361,6 +362,7 @@ final class VerifySecondStepTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new InMemoryOwedAdministratorAlertRepository(),
         );
     }
 
@@ -382,6 +384,7 @@ final class VerifySecondStepTest extends TestCase
             $this->audit,
             new InlineTransactionManager(),
             $clock,
+            new InMemoryOwedAdministratorAlertRepository(),
         );
     }
 

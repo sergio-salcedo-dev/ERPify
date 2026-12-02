@@ -137,6 +137,12 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
+    # A scheduled tick rather than a request, but the same arrival rule: a row whose delivery threw is put off and
+    # reported by its exception's class, and the tick goes on, so nothing on that path reaches `error` elsewhere.
+    Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     Erpify\Iam\Identity\Application\RevokeSessionsBestEffort:
         arguments:
             $logger: '@monolog.logger.observability'
@@ -215,10 +221,6 @@ services:
             $logger: '@monolog.logger.observability'
 
     Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort:
-        arguments:
-            $logger: '@monolog.logger.observability'
-
-    Erpify\Iam\Identity\Application\AlertOtherAdministratorsBestEffort:
         arguments:
             $logger: '@monolog.logger.observability'
 
@@ -301,3 +303,9 @@ services:
 
     Erpify\Shared\Monitoring\Infrastructure\Monolog\ConsoleCommandRedactionProcessor:
         tags: ['monolog.processor']
+
+    # PHP's own randomizer, for the mail sweeps that serve their candidates in a fresh order each tick
+    # (`AlertAdministratorsOfLockouts`, `NotifySecondStepNotices`): neither backs off a candidate that keeps
+    # failing, so a fixed order would let one hanging mailbox spend every tick's budget. No engine argument —
+    # the default is the CSPRNG, and nothing outside a test needs the order to be reproducible.
+    Random\Randomizer: ~

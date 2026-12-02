@@ -91,10 +91,10 @@ final class ScheduleConsumption
      * winner's `acquire()` and its `save()`, which runs after the handler.
      *
      * That window is why the count is one rather than why it is nearly harmless. The idempotent sweeps would
-     * mostly collapse; `NotifyLockedIdentitiesMessage`, `AlertAdministratorsOfLockoutsMessage` and
-     * `NotifySecondStepNoticesMessage` mail a person and hold the window open for an SMTP exchange, sending
-     * BEFORE stamping what they discharge — so two clocks deliver a notice twice to someone whose account an
-     * attacker is already driving.
+     * mostly collapse; `NotifyLockedIdentitiesMessage`, `AlertAdministratorsOfLockoutsMessage`,
+     * `NotifySecondStepNoticesMessage` and `DeliverOwedAdministratorAlertsMessage` mail a person and hold the window
+     * open for an SMTP exchange, sending BEFORE stamping or deleting what they discharge — so two clocks deliver a
+     * notice twice to someone whose account an attacker is already driving.
      */
     public const int SCHEDULER_CONSUMER_REPLICAS = 1;
 

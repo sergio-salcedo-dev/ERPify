@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Messenger\Maintenance;
 
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage;
+use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\IdentityMaintenanceSchedule;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage;
 use Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesMessage;
@@ -47,6 +48,7 @@ final class IdentityMaintenanceScheduleTest extends TestCase
             [
                 // Sorted by the helper, so the order here is alphabetical and not the declaration order.
                 AlertAdministratorsOfLockoutsMessage::class . ' @ every 5 minutes',
+                DeliverOwedAdministratorAlertsMessage::class . ' @ every 5 minutes',
                 InspectStoredIdentityMessage::class . ' @ every 1 day',
                 NotifyLockedIdentitiesMessage::class . ' @ every 5 minutes',
                 NotifySecondStepNoticesMessage::class . ' @ every 5 minutes',

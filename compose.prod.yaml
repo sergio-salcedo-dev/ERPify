@@ -267,7 +267,8 @@ services:
   # ReportDeadLetterBacklogMessage, the audit retention PruneAuditLogMessage, ReconcileSubjectErasuresMessage,
   # the person-reference ReconcilePersonReferencesMessage, the stored-identity InspectStoredIdentityMessage,
   # the session PruneRetiredSessionsMessage, the five-minute NotifyLockedIdentitiesMessage,
-  # AlertAdministratorsOfLockoutsMessage and NotifySecondStepNoticesMessage, the five-minute
+  # AlertAdministratorsOfLockoutsMessage, NotifySecondStepNoticesMessage and
+  # DeliverOwedAdministratorAlertsMessage, the five-minute
   # erasure ResweepErasedSubjectsMessage, and the Documents upload reaper ReapUploadIntentsMessage, the
   # RollForwardPromotionsMessage, the SweepStagedOrphansMessage, the PruneCommittedIntentsMessage and the daily
   # ReportDocumentStorageMessage) from an
@@ -284,8 +285,9 @@ services:
   # exclusion. `MessageGenerator` re-reads the pool each poll and suppresses a tick the other replica already
   # saved, so a second replica CAN duplicate rather than always duplicating — the window runs from the
   # winner's `acquire()` to its `save()`, which happens after the handler returns. The idempotent sweeps
-  # would mostly collapse in that race; the lockout notice, the administrators' lockout alert and the
-  # second-step notices hold the window open for an SMTP exchange, which is why they decide the pin.
+  # would mostly collapse in that race; the lockout notice, the administrators' lockout alert, the
+  # second-step notices and the administrators' owed alerts hold the window open for an SMTP exchange,
+  # which is why they decide the pin.
   # Isolating the `scheduler_maintenance` + `scheduler_audit_maintenance` + `scheduler_identity_maintenance` +
   # `scheduler_documents_maintenance` transports on this single instance is what keeps the clock count at one. Every #[AsSchedule] in src/ owes
   # its transport a slot in BOTH consume commands (this one and the dev messenger_worker's) — a schedule whose

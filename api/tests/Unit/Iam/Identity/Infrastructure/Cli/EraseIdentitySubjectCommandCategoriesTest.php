@@ -7,7 +7,9 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Cli;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
@@ -23,6 +25,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\IdentityImageAttachments;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryErasureResweepRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryOwedAdministratorAlertRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryPasswordResetTokenRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -83,6 +86,8 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
     private const int INVITATIONS = 7;
 
     private const int DOCUMENT_REFERENCES = 8;
+
+    private const int OWED_ALERTS = 9;
 
     public function testTheHelpNamesEveryCategoryTheResultReports(): void
     {
@@ -146,6 +151,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             'documentReferencesAnonymised' => (string) self::DOCUMENT_REFERENCES,
             'totpFactorsDeleted' => '1',
             'avatarReleaseQueued' => '1',
+            'owedAdministratorAlertsDeleted' => (string) self::OWED_ALERTS,
         ];
         $previous = -1;
 
@@ -202,6 +208,12 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             );
         }
 
+        $alerts = new InMemoryOwedAdministratorAlertRepository();
+
+        for ($i = 0; $i < self::OWED_ALERTS; ++$i) {
+            $alerts->owe(OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID));
+        }
+
         return $this->commandFor(
             new InMemoryUserRepository($this->userHoldingAnAvatar()),
             new InMemoryPasswordResetTokenRepository(...$tokens),
@@ -212,6 +224,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             new InMemoryInvitationRepository(...$invitations),
             self::DOCUMENT_REFERENCES,
             new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor()),
+            $alerts,
         );
     }
 
@@ -236,6 +249,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
         InMemoryInvitationRepository $invitations = new InMemoryInvitationRepository(),
         int $documentReferences = 0,
         InMemoryTotpFactorRepository $factors = new InMemoryTotpFactorRepository(),
+        InMemoryOwedAdministratorAlertRepository $alerts = new InMemoryOwedAdministratorAlertRepository(),
     ): EraseIdentitySubjectCommand {
         return new EraseIdentitySubjectCommand(new FulfilIdentityErasure(
             new EraseIdentitySubject(
@@ -246,6 +260,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
                 new InMemoryKeystore(),
                 new InlineTransactionManager(),
                 IdentityImageAttachments::detached(),
+                $alerts,
             ),
             new OrderedAuditSubjectTrailErasure(
                 new RecordingAuditSubjectRowLock(),
