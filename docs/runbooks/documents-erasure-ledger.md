@@ -22,6 +22,8 @@ Measured by the spike behind D11 (rest-server and restic 0.18.1, local):
 | Does it fail `restic snapshots`? | **No.** It prints `Ignoring "<id>": failed to load snapshot …` on stderr, skips the entry and exits 0 (with the local cache disabled; with it, the listing is served from the cache). "Read in full" is therefore `check --read-data` exit 0 **and** a listing with no `Ignoring` line, both with `--no-cache`. |
 | Can the write credential remove the repository key? | No: `restic key remove` is refused. |
 
+The image pins restic 0.19.1. What the ledger calls on it — `backup --stdin --tag`, `snapshots --json`, `check --read-data`, all with `--no-cache` — was re-run against a local repository on 0.19.1 and answers as the rows above say for a corrupt entry (the listing exits 0 with an `Ignoring` line, the full read exits 1). The `403` rows need `rest-server` and are measured on 0.18.1 only; restic's changelog says `forget` exits 3 from 0.19.0 when it cannot remove a snapshot, so the proof above stays the refusal text plus an unchanged count, whatever the exit code.
+
 ## Set it up
 
 1. On the ledger host run `rest-server --append-only --path <dir> --htpasswd-file <file>` behind TLS, with one user.
