@@ -39,7 +39,13 @@ interface LockedIdentityDirectory
      * account locked out and never signed into again keeps its expiry forever, because
      * {@see \Erpify\Iam\Identity\Domain\Entity\User::clearLockout()} only runs on a successful login.
      *
-     * @return list<string> ordered by id, so a sweep's work is deterministic across ticks
+     * Ordered by the lock's expiry, then by id. The notice is owed only while the lock holds, so a sweep whose
+     * budget runs out reaches first the locks that would lapse, and take their notice with them, soonest; the id
+     * breaks ties so a sweep's work stays deterministic across ticks. Whether a candidate is already notified for
+     * the lock it holds is the aggregate's to say, for the reason above, and costs the sweep a row read rather than
+     * a send.
+     *
+     * @return list<string>
      */
     public function findLockedAt(DateTimeImmutable $now): array;
 }

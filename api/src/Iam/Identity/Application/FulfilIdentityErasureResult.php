@@ -64,6 +64,7 @@ final readonly class FulfilIdentityErasureResult
         'documentReferencesAnonymised' => 'its uploader and custody-actor references on documents',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
         'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',
+        'owedAdministratorAlertsDeleted' => 'the alerts still owed to the other administrators about it',
     ];
 
     public function __construct(
@@ -79,6 +80,7 @@ final readonly class FulfilIdentityErasureResult
         public int $documentReferencesAnonymised,
         public int $totpFactorsDeleted = 0,
         public int $avatarReleaseQueued = 0,
+        public int $owedAdministratorAlertsDeleted = 0,
     ) {
     }
 
@@ -103,6 +105,7 @@ final readonly class FulfilIdentityErasureResult
             + $this->invitationsDeleted
             + $this->documentReferencesAnonymised
             + $this->totpFactorsDeleted
-            + $this->avatarReleaseQueued;
+            + $this->avatarReleaseQueued
+            + $this->owedAdministratorAlertsDeleted;
     }
 }

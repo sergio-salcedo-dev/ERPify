@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Iam\Identity;
 
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts;
@@ -192,6 +193,35 @@ final class OwedAdministratorAlertFunctionalTest extends KernelTestCase
 
         $this->assertSame([], $this->kindsOwedAbout($erasedId));
         $this->assertSame(['factor-reset'], $this->kindsOwedAbout($keptId));
+    }
+
+    /**
+     * A kind this release does not know — written by a later release and read by an earlier one after a rollback —
+     * is skipped by the due rows rather than failing the hydration of the whole batch, and stays owed for the release
+     * that knows it.
+     */
+    public function testARowOfAnUnknownKindIsSkippedAndTheOthersAreStillDue(): void
+    {
+        [$subjectId] = $this->seed();
+        $known = OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $subjectId);
+        $this->service(OwedAdministratorAlertRepository::class)->owe($known);
+        $unknownId = Uuid::generate();
+        $this->connection->executeStatement(
+            'INSERT INTO identity_owed_administrator_alert (id, user_id, kind, created_at, attempts, next_attempt_at) '
+            . "VALUES (CAST(:id AS uuid), CAST(:user AS uuid), 'a-kind-from-a-later-release', "
+            . "TIMESTAMP '2000-01-01 00:00:00', 0, TIMESTAMP '2000-01-01 00:00:00')",
+            ['id' => $unknownId, 'user' => $subjectId],
+        );
+        $this->entityManager->clear();
+
+        $due = $this->service(OwedAdministratorAlertRepository::class)
+            ->due(new DateTimeImmutable('2999-01-01T00:00:00+00:00'), DeliverOwedAdministratorAlerts::BATCH)
+        ;
+        $dueIds = \array_map(static fn (OwedAdministratorAlert $alert): ?string => $alert->getId(), $due);
+
+        $this->assertContains($known->getId(), $dueIds);
+        $this->assertNotContains($unknownId, $dueIds);
+        $this->assertSame(['a-kind-from-a-later-release', 'factor-reset'], $this->kindsOwedAbout($subjectId));
     }
 
     private function tick(): void

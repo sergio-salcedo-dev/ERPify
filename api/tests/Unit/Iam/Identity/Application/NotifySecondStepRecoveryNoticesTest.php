@@ -17,6 +17,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Randomizer;
 use RuntimeException;
 
 /**
@@ -188,6 +189,7 @@ final class NotifySecondStepRecoveryNoticesTest extends TestCase
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new Randomizer(),
         );
     }
 

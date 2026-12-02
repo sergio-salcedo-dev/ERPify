@@ -56,8 +56,14 @@ final readonly class NotifyLockedIdentities
      * and for the stamp. Reading the clock per row would let a row be selected as locked against one instant
      * and stamped with another, so a sweep that straddled a suppression boundary would leave stamps that
      * disagree with the query that produced them. The wall-clock {@see MailSweepBudget} is the one exception, read
-     * before each candidate: past it the candidates left are not reached, stay unstamped, and the next tick finds
-     * them.
+     * before each send: the first send it refuses ends the tick, and the owners left are not reached and stay
+     * unstamped.
+     *
+     * **This notice is owed only while the lock holds**, so a candidate the budget leaves behind is found again by
+     * the next tick only if its lock has not lapsed by then; one that lapses first is never told. The directory
+     * therefore hands the candidates over with the lock nearest to lapsing first, so the budget is spent on the
+     * notices that would be lost soonest — which narrows that loss to sustained mailer slowness, and does not close
+     * it (ADR `two-step-verification.md` D10).
      */
     public function notifyLockedOwners(): void
     {
@@ -66,11 +72,11 @@ final readonly class NotifyLockedIdentities
         $budget = MailSweepBudget::startingNow($this->clock);
 
         foreach ($this->lockedIdentities->findLockedAt($now) as $userId) {
-            if (!$budget->allowsAnother()) {
+            $this->notifyOwner($userId, $now, $staleFrom, $budget);
+
+            if ($budget->refusedASend()) {
                 return;
             }
-
-            $this->notifyOwner($userId, $now, $staleFrom);
         }
     }
 
@@ -86,8 +92,8 @@ final readonly class NotifyLockedIdentities
      * `failed`, so Messenger logs the throw at `critical` and Sentry captures it — the same asymmetry
      * {@see \Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler}
      * takes, where a control that cannot run is an engineering fault rather than a domain outcome. Stopping
-     * costs nothing: no unsent identity was stamped, so the next tick finds exactly the same candidates five
-     * minutes later.
+     * stamps nothing that was not sent, so the next tick finds the same candidates five minutes later — those whose
+     * lock still holds then.
      *
      * The one failure that genuinely is per-row is the send, and it never reaches here — the mailer sits
      * behind {@see SendAccountLockedEmailBestEffort}, which swallows it and reports `false`.
@@ -101,8 +107,12 @@ final readonly class NotifyLockedIdentities
      * erased, about a lock on their account — which is a notification, not a record, and leaves nothing behind in
      * this application.
      */
-    private function notifyOwner(string $userId, DateTimeImmutable $now, DateTimeImmutable $staleFrom): void
-    {
+    private function notifyOwner(
+        string $userId,
+        DateTimeImmutable $now,
+        DateTimeImmutable $staleFrom,
+        MailSweepBudget $budget,
+    ): void {
         $user = $this->users->findById($userId);
 
         // Re-read rather than trusted from the query: an owner who signs in between the two clears the
@@ -111,7 +121,7 @@ final readonly class NotifyLockedIdentities
             return;
         }
 
-        if (!$this->sender->send($user->email())) {
+        if (!$budget->allowsAnotherSend() || !$this->sender->send($user->email())) {
             return;
         }
 

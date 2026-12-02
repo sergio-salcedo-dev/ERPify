@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use LogicException;
+use Random\Randomizer;
 
 /**
  * Sends the notices an enabled second factor's row owes its owner, from the identity maintenance tick and never from
@@ -41,10 +42,14 @@ use LogicException;
  * nothing.
  *
  * A persistence fault ends the tick rather than being absorbed per row, for the reason {@see NotifyLockedIdentities}
- * records; the next tick finds the same candidates, as it finds those a spent {@see MailSweepBudget} left.
+ * records; the next tick finds the same candidates, as it finds those a spent {@see MailSweepBudget} left. The budget
+ * is read before each of a candidate's up to three mails, and the stamp discharges the ones that left before it ran
+ * out. Candidates are served in a fresh random order each tick: a notice is stamped only behind a send that
+ * succeeded and is backed off by nothing, so in a fixed order an owner whose mailbox hangs for the whole budget would
+ * be first on every tick and every owner behind them would never be told.
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the directory, the two repositories, the mail and the unit of
- *                                                   work are the participants of one sweep
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the directory, the two repositories, the mail, the unit of
+ *                                                   work, the clock and the shuffle are the participants of one sweep
  */
 final readonly class NotifySecondStepNotices
 {
@@ -55,6 +60,7 @@ final readonly class NotifySecondStepNotices
         private SendSecondStepNoticeEmailBestEffort $sender,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private Randomizer $randomizer,
     ) {
     }
 
@@ -63,16 +69,16 @@ final readonly class NotifySecondStepNotices
         $now = $this->clock->now();
         $budget = MailSweepBudget::startingNow($this->clock);
 
-        foreach ($this->directory->owedNotices() as $userId) {
-            if (!$budget->allowsAnother()) {
+        foreach ($this->randomizer->shuffleArray($this->directory->owedNotices()) as $userId) {
+            $this->notify($userId, $now, $budget);
+
+            if ($budget->refusedASend()) {
                 return;
             }
-
-            $this->notify($userId, $now);
         }
     }
 
-    private function notify(string $userId, DateTimeImmutable $now): void
+    private function notify(string $userId, DateTimeImmutable $now, MailSweepBudget $budget): void
     {
         $owed = $this->owedTo($userId);
 
@@ -83,13 +89,14 @@ final readonly class NotifySecondStepNotices
         $email = $owed->owner->email();
         $mail = $this->sender;
         $uses = $owed->recoveryCodesUsed;
-        $ownerTold = $owed->owesLockNotice() && $this->tellOwnerOfTheLock($owed);
+        $ownerTold = $owed->owesLockNotice() && $budget->allowsAnotherSend() && $this->tellOwnerOfTheLock($owed);
         // The lifted lock's mail already told its owner the wrong codes the lifting code cleared.
         $clearedTold = $ownerTold ? $owed->clearedFailures : 0;
 
         if (!$owed->owedLockWasLifted()) {
             $clearedTold = $this->toldCount(
                 $owed->clearedFailures,
+                $budget,
                 static fn (): bool => $mail->sendClearedFailuresNotice($email),
             );
         }
@@ -99,7 +106,7 @@ final readonly class NotifySecondStepNotices
             $owed->factorId,
             $ownerTold ? $owed->noticedLock : null,
             $clearedTold,
-            $this->toldCount($uses, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
+            $this->toldCount($uses, $budget, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
         );
 
         if ($told->owesAnyNotice()) {
@@ -108,13 +115,14 @@ final readonly class NotifySecondStepNotices
     }
 
     /**
-     * `$owed` when something is owed and its notice left, zero otherwise: the number the stamp may discharge.
+     * `$owed` when something is owed and its notice left within the budget, zero otherwise: the number the stamp may
+     * discharge.
      *
      * @param Closure(): bool $send
      */
-    private function toldCount(int $owed, Closure $send): int
+    private function toldCount(int $owed, MailSweepBudget $budget, Closure $send): int
     {
-        return 0 < $owed && $send() ? $owed : 0;
+        return 0 < $owed && $budget->allowsAnotherSend() && $send() ? $owed : 0;
     }
 
     /**

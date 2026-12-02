@@ -96,6 +96,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
             'document_references_anonymised' => 0,
             'totp_factors_deleted' => 0,
             'avatar_release_queued' => 0,
+            'owed_administrator_alerts_deleted' => 0,
         ], $audit->records[1]['metadata']);
     }
 

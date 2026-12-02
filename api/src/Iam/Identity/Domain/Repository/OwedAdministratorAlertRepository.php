@@ -18,7 +18,7 @@ interface OwedAdministratorAlertRepository
     /** Records `$alert` in the caller's unit of work. */
     public function owe(OwedAdministratorAlert $alert): void;
 
-    /** Persists a counted attempt and its next due instant. */
+    /** Persists a counted attempt and its next due instant on an alert {@see due()} returned. */
     public function save(OwedAdministratorAlert $alert): void;
 
     /** Discharges `$alert`; a row an erasure deleted first is no fault. */

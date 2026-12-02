@@ -34,6 +34,12 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     /** Runs inside each send, so a test can commit a write while the mail is in flight, between read and stamp. */
     public ?Closure $onSend = null;
 
+    /**
+     * Runs at the start of every send, a refused one included, so a test can spend a sweep's wall-clock budget on a
+     * mailbox that never answers.
+     */
+    public ?Closure $onAttempt = null;
+
     public function __construct(private readonly ?RuntimeException $failure = null)
     {
     }
@@ -103,6 +109,10 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
 
     private function record(string $kind, #[SensitiveParameter] string $recipientEmail): void
     {
+        if ($this->onAttempt instanceof Closure) {
+            ($this->onAttempt)($recipientEmail);
+        }
+
         if ($this->failure instanceof RuntimeException) {
             throw $this->failure;
         }

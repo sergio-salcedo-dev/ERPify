@@ -44,8 +44,8 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
     public array $alertedTo = [];
 
     /**
-     * @param list<string>          $failingRecipients addresses whose send throws
-     * @param Closure(): mixed|null $sample
+     * @param list<string>                $failingRecipients addresses whose send throws
+     * @param Closure(string): mixed|null $sample            given the recipient of the send it samples
      */
     public function __construct(
         private readonly array $failingRecipients = [],
@@ -59,7 +59,7 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
         $this->attempted[] = $recipientEmail;
 
         if ($this->sample instanceof Closure) {
-            $this->samples[] = ($this->sample)();
+            $this->samples[] = ($this->sample)($recipientEmail);
         }
 
         if (\in_array($recipientEmail, $this->failingRecipients, true)) {
@@ -77,7 +77,7 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
     public function sendAdministratorAlert(string $recipientEmail): void
     {
         if ($this->sample instanceof Closure) {
-            $this->samples[] = ($this->sample)();
+            $this->samples[] = ($this->sample)($recipientEmail);
         }
 
         if (\in_array($recipientEmail, $this->failingRecipients, true)) {

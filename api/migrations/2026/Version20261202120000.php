@@ -23,9 +23,22 @@ use Doctrine\Migrations\AbstractMigration;
  * reported earlier) becomes ordinal 1 against 0; one they read as reported becomes 1 against 1. `down()` restores the
  * instants at the migration's own second, the same instant on both sides when the lockout was reported, so what was
  * owed stays owed; the instants themselves are not recoverable.
+ *
+ * **What `down()` cannot carry back.** The old schema had one stamp on the factor for the owner and the administrators
+ * together, so a lock still owed to the administrators is handed back by clearing that stamp on the factor of every
+ * identity with an owed `second-step-lock` row: the old sweep then tells both audiences, and an owner already told is
+ * told twice — a duplicate rather than a lost alert, the direction `PRODUCTION_SECURITY_CHECKLIST.md` §7 accepts. A
+ * lock a recovery code lifted and whose owner was already told has no such stamp left to clear, and a `factor-reset`
+ * obligation has no old-schema form at all: the old code alerted after the reset's commit and kept nothing. Both are
+ * lost on rollback.
+ *
+ * Instants are taken in UTC — `(NOW() AT TIME ZONE 'UTC')::timestamp(0)` — because every timestamp column here holds
+ * UTC wall-clock time and `LOCALTIMESTAMP` would follow the session's time zone.
  */
 final class Version20261202120000 extends AbstractMigration
 {
+    private const string NOW_UTC = "(NOW() AT TIME ZONE 'UTC')::timestamp(0)";
+
     public function getDescription(): string
     {
         return 'Create identity_owed_administrator_alert and count privileged lockouts by ordinal on identity_user.';
@@ -34,21 +47,22 @@ final class Version20261202120000 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->addSql(
-            'CREATE TABLE identity_owed_administrator_alert (id UUID NOT NULL, user_id UUID NOT NULL, '
+            'CREATE TABLE IF NOT EXISTS identity_owed_administrator_alert (id UUID NOT NULL, user_id UUID NOT NULL, '
             . 'kind VARCHAR(32) NOT NULL, created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, '
             . 'attempts INT DEFAULT 0 NOT NULL, next_attempt_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL, '
             . 'PRIMARY KEY (id))',
         );
         $this->addSql(
-            'CREATE INDEX idx_identity_owed_administrator_alert_user_id ON identity_owed_administrator_alert (user_id)',
+            'CREATE INDEX IF NOT EXISTS idx_identity_owed_administrator_alert_user_id '
+            . 'ON identity_owed_administrator_alert (user_id)',
         );
         $this->addSql(
-            'CREATE INDEX idx_identity_owed_administrator_alert_due '
+            'CREATE INDEX IF NOT EXISTS idx_identity_owed_administrator_alert_due '
             . 'ON identity_owed_administrator_alert (next_attempt_at, id)',
         );
         $this->addSql(
             'INSERT INTO identity_owed_administrator_alert (id, user_id, kind, created_at, attempts, next_attempt_at) '
-            . "SELECT uuidv7(), user_id, 'second-step-lock', LOCALTIMESTAMP(0), 0, LOCALTIMESTAMP(0) "
+            . "SELECT uuidv7(), user_id, 'second-step-lock', " . self::NOW_UTC . ', 0, ' . self::NOW_UTC . ' '
             . 'FROM identity_totp_factor '
             . 'WHERE (second_step_locked_at IS NOT NULL AND second_step_lock_notified_at IS NULL) '
             . 'OR lifted_lock_untold_at IS NOT NULL',
@@ -62,8 +76,8 @@ final class Version20261202120000 extends AbstractMigration
             . 'THEN 1 ELSE 0 END '
             . 'WHERE privileged_lockout_at IS NOT NULL',
         );
-        $this->addSql('ALTER TABLE identity_user DROP COLUMN privileged_lockout_at');
-        $this->addSql('ALTER TABLE identity_user DROP COLUMN privileged_lockout_reported_at');
+        $this->addSql('ALTER TABLE identity_user DROP COLUMN IF EXISTS privileged_lockout_at');
+        $this->addSql('ALTER TABLE identity_user DROP COLUMN IF EXISTS privileged_lockout_reported_at');
     }
 
     public function down(Schema $schema): void
@@ -75,13 +89,18 @@ final class Version20261202120000 extends AbstractMigration
             'ALTER TABLE identity_user ADD privileged_lockout_reported_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL',
         );
         $this->addSql(
-            'UPDATE identity_user SET privileged_lockout_at = LOCALTIMESTAMP(0), '
+            'UPDATE identity_user SET privileged_lockout_at = ' . self::NOW_UTC . ', '
             . 'privileged_lockout_reported_at = CASE '
-            . 'WHEN privileged_lockout_reported_seq >= privileged_lockout_seq THEN LOCALTIMESTAMP(0) END '
+            . 'WHEN privileged_lockout_reported_seq >= privileged_lockout_seq THEN ' . self::NOW_UTC . ' END '
             . 'WHERE privileged_lockout_seq > 0',
         );
-        $this->addSql('ALTER TABLE identity_user DROP COLUMN privileged_lockout_reported_seq');
-        $this->addSql('ALTER TABLE identity_user DROP COLUMN privileged_lockout_seq');
-        $this->addSql('DROP TABLE identity_owed_administrator_alert');
+        $this->addSql('ALTER TABLE identity_user DROP COLUMN IF EXISTS privileged_lockout_reported_seq');
+        $this->addSql('ALTER TABLE identity_user DROP COLUMN IF EXISTS privileged_lockout_seq');
+        $this->addSql(
+            'UPDATE identity_totp_factor SET second_step_lock_notified_at = NULL '
+            . 'WHERE user_id IN (SELECT user_id FROM identity_owed_administrator_alert '
+            . "WHERE kind = 'second-step-lock')",
+        );
+        $this->addSql('DROP TABLE IF EXISTS identity_owed_administrator_alert');
     }
 }

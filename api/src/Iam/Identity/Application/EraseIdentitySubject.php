@@ -130,7 +130,7 @@ final readonly class EraseIdentitySubject
             [$totpFactorsDeleted, $erasedScope] = $this->eraseTotpFactor($userId);
             // The alerts the other administrators were still owed about this person go with them: an alert that
             // names nobody tells nothing, and the row would otherwise keep the id until a delivery found it gone.
-            $this->owedAdministratorAlerts->deleteAllForUser($userId);
+            $owedAlertsDeleted = $this->owedAdministratorAlerts->deleteAllForUser($userId);
 
             return new IdentityErasureResult(
                 $userId,
@@ -140,6 +140,7 @@ final readonly class EraseIdentitySubject
                 $totpFactorsDeleted,
                 $erasedScope,
                 $avatarReleaseQueued,
+                $owedAlertsDeleted,
             );
         });
     }

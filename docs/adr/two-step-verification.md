@@ -164,8 +164,8 @@ cleared — while the administrators' alert lives in its own row (D10), which no
 shared EntityManager); dropping a lockout inside the window.
 
 **D10 — The administrators' alerts of a second-step lock and of a reset are rows written by the act, and every mail
-sweep is budgeted (mfa-7; the table is the owner's decision of 2026-12-02, the rest director under the owner's
-delegation, 2026-12-02).** `identity_owed_administrator_alert` holds one state-oriented row per owed alert: `id`,
+sweep is budgeted (mfa-7; the table, the lock's row written by the locking refusal and the per-send budget are the
+owner's decisions of 2026-12-02, the rest director under the owner's delegation, 2026-12-02).** `identity_owed_administrator_alert` holds one state-oriented row per owed alert: `id`,
 `user_id`, `kind` (`second-step-lock`, `factor-reset`), `created_at`, `attempts`, `next_attempt_at`, nothing more.
 *Written by the act, in its unit.* The refusal that locks writes `second-step-lock` for every identity (the request
 does the same work whatever the roles; privilege is read at delivery); the reset of an `ADMIN` writes `factor-reset`
@@ -176,14 +176,26 @@ own message of `identity_maintenance`, earliest due first: reaching one administ
 `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED` (`ordinary`, no
 metadata; one per owed alert, so more of them than of `SECOND_FACTOR_LOCKED` / `SECOND_FACTOR_RESET` on a resource is
 a duplicate); reaching nobody counts an attempt and puts the row off 5 minutes, doubling to 6 hours, never dropping
-it; nobody to tell, an identity gone or a lock of a non-`ADMIN` deletes it unrecorded. The identity erasure deletes
-the subject's rows; `DbalOwedAdministratorAlertPersonReferences` reports any it missed. *Budget.* The four mail sweeps
-read the clock before each candidate and stop after one minute (`MailSweepBudget`), leaving the rest owed, so a
-blackholed mail host costs the shared single-replica worker — and the audit prune and erasure re-sweep behind it —
-at most a minute and one candidate's sends per sweep. *Discarded:* columns on `identity_user` or the factor (the
-owner); the Messenger outbox (a person's id on a persisted transport); a second stamp column per audience on the
-factor (a row cannot outlive its factor); a separate worker for the mail sweeps (a transport, a pairing and a replica
-pin more, for isolation the budget already bounds).
+it; nobody to tell, an identity gone or a lock of a non-`ADMIN` deletes it unrecorded. A row whose delivery throws
+is reported on `observability` by its exception's class and put off on the same backoff, so it falls behind the
+others; only a row that cannot even be put off (the unit of work is gone) ends the tick. A row of a kind this release
+does not know is skipped by `due()`, not hydrated. The identity erasure deletes the subject's rows and counts them
+(`owedAdministratorAlertsDeleted`, `owed_administrator_alerts_deleted` on `GDPR_ERASURE_EXECUTED`);
+`DbalOwedAdministratorAlertPersonReferences` reports any it missed. *Budget (owner, 2026-12-02).* Every send of the
+four mail sweeps is checked against a 15-second wall-clock budget (`MailSweepBudget`); the first refusal ends the
+sweep, a candidate cut short after reaching someone is discharged, one cut short before reaching anyone stays owed
+(an owed row counts the attempt). The bound is four × 15 s plus one send's overrun per sweep, a send being an SMTP
+conversation whose every operation `MAILER_SMTP_TIMEOUT` (3 s) bounds — not a bound on the conversation. *Order.* The
+owner's lockout notice is owed only while the lock holds, so its candidates come lock-nearest-to-lapsing first; a
+notice whose lock lapses before a budget reaches it is still lost under sustained mailer slowness (§7). The
+administrators' lockout alert and the second-step notices stamp only on success and back off nothing, so they serve
+their candidates in a fresh random order each tick and one hanging mailbox cannot starve the rest. *Discarded:*
+columns on `identity_user` or the factor (the owner); the Messenger outbox (a person's id on a persisted transport);
+a second stamp column per audience on the factor (a row cannot outlive its factor); a separate worker for the mail
+sweeps (owner, 2026-12-02: a transport, a pairing and a replica pin more, for what a per-send budget bounds); a
+budget read only before each candidate (one candidate's recipients × a send was unbounded); an attempt cap on owed
+rows (the owner's "retried, never dropped"; the missing alarm on the oldest row's age is in §7); privilege recorded
+at owe time (mfa-5 D-d reads it at delivery); a per-row claim (the replica pin is the accepted control).
 
 ## Consequences
 

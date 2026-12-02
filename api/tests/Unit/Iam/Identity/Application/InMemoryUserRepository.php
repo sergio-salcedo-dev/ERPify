@@ -44,6 +44,13 @@ final class InMemoryUserRepository implements UserRepository
      */
     public array $forUpdateCalls = [];
 
+    /**
+     * Ids the unlocked read was asked for, so a sweep test can prove it read no candidate past the point it stopped.
+     *
+     * @var list<string>
+     */
+    public array $findByIdCalls = [];
+
     /** Simulates a user hard-deleted between the unlocked read and the locked re-fetch. */
     public bool $goneUnderLock = false;
 
@@ -85,6 +92,10 @@ final class InMemoryUserRepository implements UserRepository
         $this->saved[] = $user;
     }
 
+    /**
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter") the port names the user removed; this double records only
+     *                                                  that a removal happened
+     */
     #[Override]
     public function remove(User $user): void
     {
@@ -101,6 +112,8 @@ final class InMemoryUserRepository implements UserRepository
     #[Override]
     public function findById(string $id): ?User
     {
+        $this->findByIdCalls[] = $id;
+
         foreach ($this->all() as $user) {
             if ($user->getId() === $id) {
                 return $user;
@@ -121,7 +134,17 @@ final class InMemoryUserRepository implements UserRepository
             ($this->onFindByIdForUpdate)();
         }
 
-        return $this->goneUnderLock ? null : $this->preset;
+        if ($this->goneUnderLock) {
+            return null;
+        }
+
+        foreach ($this->all() as $user) {
+            if (\strtolower((string) $user->getId()) === \strtolower($id)) {
+                return $user;
+            }
+        }
+
+        return null;
     }
 
     #[Override]

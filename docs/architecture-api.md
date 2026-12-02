@@ -357,10 +357,13 @@ Full reference (mapping table, header rules, observability, code map, test surfa
   `DeliverOwedAdministratorAlerts` on `DeliverOwedAdministratorAlertsMessage`: a delivery that reached someone
   deletes the row and records `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`, one that reached nobody counts an attempt and puts the row off
-  (5 minutes doubling to 6 hours), and the identity erasure deletes what is still owed. The four mail sweeps stop
-  at a one-minute wall-clock budget (`MailSweepBudget`) and leave what they did not reach owed, so a mail host that
-  answers nothing holds the shared single-replica worker for minutes, not for candidates × recipients × the SMTP
-  timeout (ADR `two-step-verification.md` D9, D10).
+  (5 minutes doubling to 6 hours), a row whose delivery throws is reported on `observability` by class and put off
+  the same way, and the identity erasure deletes what is still owed. Every send of the four mail sweeps is checked
+  against a 15-second wall-clock budget (`MailSweepBudget`); the first send it refuses ends the sweep and leaves what
+  it did not reach owed, so a tick spends at most four budgets plus one send's overrun each. The sign-in lockout
+  notice serves the lock nearest to lapsing first; the administrators' lockout alert and the second-step notices
+  serve their candidates in a fresh random order, since neither backs off one that keeps failing (ADR
+  `two-step-verification.md` D9, D10).
 - **A person's aggregate id may not ride a persisted transport.** `async` and `failed` are Doctrine tables no
   erasure path touches — `async` unbounded, `failed` swept at 30 days by `DbalFailedMessagePruner`, which
   bounds the window without closing it — so an id queued there outlives the erasure the application

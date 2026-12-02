@@ -134,15 +134,35 @@ final class EraseIdentitySubjectTest extends TestCase
             OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, $other),
         );
 
-        $this->useCase(
+        $result = $this->useCase(
             new InMemoryUserRepository(UserMother::create()),
             new InMemoryPasswordResetTokenRepository(),
             new InMemoryRecoverySecretRepository(),
             alerts: $alerts,
         )->execute(UserMother::DEFAULT_ID);
 
+        $this->assertSame(2, $result->owedAdministratorAlertsDeleted, 'the operator is told how many alerts went');
         $this->assertSame([], $alerts->kindsOwedAbout(UserMother::DEFAULT_ID));
         $this->assertSame([AdministratorAlertKind::FactorReset], $alerts->kindsOwedAbout($other));
+    }
+
+    /**
+     * An alert row can outlive its identity — a delivery is what notices the identity gone — so a run that finds
+     * nothing else but such a row still erased something, and says so.
+     */
+    public function testARunThatDeletesOnlyAnOwedAlertStillErasedSomething(): void
+    {
+        $result = $this->useCase(
+            new InMemoryUserRepository(),
+            new InMemoryPasswordResetTokenRepository(),
+            new InMemoryRecoverySecretRepository(),
+            alerts: new InMemoryOwedAdministratorAlertRepository(
+                OwedAdministratorAlert::owe(AdministratorAlertKind::FactorReset, UserMother::DEFAULT_ID),
+            ),
+        )->execute(UserMother::DEFAULT_ID);
+
+        $this->assertSame(1, $result->owedAdministratorAlertsDeleted);
+        $this->assertTrue($result->erasedAnything());
     }
 
     public function testARerunWithNothingLeftErasesNothing(): void

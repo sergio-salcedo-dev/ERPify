@@ -393,7 +393,12 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
   backing off to every six hours, until one administrator is reached. With a single administrator nobody receives
-  it. Make sure each administrator's address is a mailbox someone reads.
+  it. Make sure each administrator's address is a mailbox someone reads. An owed alert whose delivery fails for a
+  reason other than the mail server writes `An administrators' owed alert could not be delivered; it is put off to
+  a later tick.` on the `observability` stream, with the exception's class only, and is retried on the same backoff;
+  the same line on every tick for hours is a row nothing will deliver, and its class says where to look. Every mail
+  sweep stops sending after 15 seconds of its tick and leaves the rest for the next one, so a slow mail server delays
+  these notices rather than holding the maintenance worker.
 
 **It is a recommendation and the software does not enforce it** — deliberately. The enforced floor is *at
 least one* active administrator. Raising it to two would make erasing an administrator require a **third**,

@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\PrivilegedLockoutDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
+use Random\Randomizer;
 
 /**
  * Alerts every other active administrator when an identity holding `ADMIN` was locked out of signing in, at most once
@@ -36,6 +37,11 @@ use Erpify\Shared\Clock\Domain\Clock;
  * so the first tick after the window reports it. A persistence fault ends the tick, for the reason
  * {@see NotifyLockedIdentities} records; the next tick finds the same candidates.
  *
+ * **Served in a fresh random order each tick.** A candidate whose alert reaches nobody is stamped with nothing and
+ * backed off by nothing, so in a fixed order one whose recipients hang until the {@see MailSweepBudget} is spent would
+ * be first again on every tick, and every lockout behind it would wait for ever. Shuffled, it spends one tick's budget
+ * now and then rather than all of them.
+ *
  * A delivered alert is recorded `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED` on the locked identity's resource
  * ({@see RecordLockoutNoticeAuditBestEffort}), so an operator reads in the trail that the other administrators were
  * told, as `ACCOUNT_LOCKOUT_NOTIFIED` says the owner was.
@@ -56,12 +62,14 @@ final readonly class AlertAdministratorsOfLockouts
         private SendAccountLockedEmailBestEffort $sender,
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
+        private Randomizer $randomizer,
     ) {
     }
 
     /**
      * One `now` for the whole sweep, for the reason {@see NotifyLockedIdentities::notifyLockedOwners()} gives, and a
-     * {@see MailSweepBudget} past which the candidates left wait, still owed, for the next tick.
+     * {@see MailSweepBudget} read before each send: the first send it refuses ends the tick, and the candidates left
+     * wait, still owed, for the next one.
      */
     public function alertAdministrators(): void
     {
@@ -69,12 +77,12 @@ final readonly class AlertAdministratorsOfLockouts
         $staleFrom = $now->sub(new DateInterval(self::ALERT_INTERVAL));
         $budget = MailSweepBudget::startingNow($this->clock);
 
-        foreach ($this->lockouts->owedAlerts() as $userId) {
-            if (!$budget->allowsAnother()) {
+        foreach ($this->randomizer->shuffleArray($this->lockouts->owedAlerts()) as $userId) {
+            $this->alert($userId, $now, $staleFrom, $budget);
+
+            if ($budget->refusedASend()) {
                 return;
             }
-
-            $this->alert($userId, $now, $staleFrom);
         }
     }
 
@@ -84,10 +92,16 @@ final readonly class AlertAdministratorsOfLockouts
      * stamp discharges the lockout this alert read, by its ordinal — a lockout tripped while it was in flight, in the
      * same second or not, stays owed.
      *
-     * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
+     * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing —
+     * until the budget refuses a send. What was sent by then is the outcome: reaching anyone discharges the lockout,
+     * reaching nobody leaves it owed.
      */
-    private function alert(string $userId, DateTimeImmutable $now, DateTimeImmutable $staleFrom): void
-    {
+    private function alert(
+        string $userId,
+        DateTimeImmutable $now,
+        DateTimeImmutable $staleFrom,
+        MailSweepBudget $budget,
+    ): void {
         $user = $this->users->findById($userId);
 
         if (!$user instanceof User) {
@@ -104,6 +118,10 @@ final readonly class AlertAdministratorsOfLockouts
         $reached = 0;
 
         foreach ($recipients as $recipient) {
+            if (!$budget->allowsAnotherSend()) {
+                break;
+            }
+
             if ($this->sender->sendAdministratorAlert($recipient)) {
                 ++$reached;
             }

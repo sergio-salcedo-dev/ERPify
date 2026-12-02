@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
@@ -11,6 +12,7 @@ use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditResource;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -19,16 +21,22 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * The administrators' lockout alert, driven against a directory that filters nothing, so the aggregate decides alone
  * who is owed it: every other active administrator is alerted about an `ADMIN` identity's lockout once per locked
  * identity per day, a lift or a demotion before the tick does not retire it, a member's lockout alerts nobody, the
  * window is stamped only behind a send that reached someone, a lockout tripped while the alert is in flight stays
- * owed, and a delivered alert is recorded on the trail.
+ * owed, a delivered alert is recorded on the trail, every send is within the sweep's budget, and a candidate that
+ * keeps failing does not starve the others.
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the sweep
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the budget and the rotation need the same seeded lockouts and the
+ *                                                 same assembly as the window, so they live beside it
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's directory, address book, repository, mail, audit and
  *                                                   clock
  */
@@ -48,6 +56,8 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     private const string SECOND_ADMIN_ID = '0190f500-0000-7000-8000-0000000000a3';
 
     private const string SECOND_ADMIN = 'second-admin@erpify.test';
+
+    private const int SEED = 20_261_202;
 
     private RecordingAuditLogger $audit;
 
@@ -134,44 +144,117 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
     }
 
     /**
-     * Past its wall-clock budget the sweep starts on no further candidate: the one it did not reach is neither sent
-     * to nor stamped, and the next tick finds it owed.
+     * Past its wall-clock budget the sweep makes no further send, and the first send it refuses ends the tick: the
+     * candidate it did not reach is neither sent to nor stamped, and the next tick finds it owed.
      */
     #[Test]
     public function pastItsBudgetTheSweepLeavesTheRestOwedForTheNextTick(): void
     {
+        $repository = $this->repositoryOf($this->lockedAt(self::NOW, Role::ADMIN));
+
+        $others = [self::FIRST_ADMIN_ID => self::FIRST_ADMIN, self::SECOND_ADMIN_ID => self::SECOND_ADMIN];
+
+        foreach ($others as $id => $email) {
+            $administrator = UserMother::create($id, $email, roles: [Role::ADMIN]);
+            $this->lock($administrator, self::NOW);
+            $repository->seeded[] = $administrator;
+        }
+
+        $owed = [self::LOCKED_ID, self::FIRST_ADMIN_ID, self::SECOND_ADMIN_ID];
+        [$served, $refused, $neverRead] = $this->inServedOrder($owed);
+        $clock = ManualClock::at(self::NOW);
+        $emails = new RecordingAccountLockedEmailSender(sample: $this->spending($clock, 'PT8S'));
+
+        $this->sweepOf($owed, $repository, $emails, $clock);
+
+        $this->assertCount(2, $emails->alertedTo, 'only the first candidate, to both its recipients');
+        $read = \array_values(\array_unique($repository->findByIdCalls));
+        $this->assertSame([$served, $refused], $read, 'the first refusal ended the tick');
+        $this->assertNotContains($neverRead, $repository->findByIdCalls);
+        $this->assertNull($this->owedOf($repository, $served));
+        $this->assertSame(1, $this->owedOf($repository, $refused));
+        $this->assertSame(1, $this->owedOf($repository, $neverRead));
+    }
+
+    /**
+     * The budget is read before every send: one that runs out between two recipients stops there, and the lockout is
+     * discharged because one administrator was reached — one row, one outcome.
+     */
+    #[Test]
+    public function aBudgetSpentMidCandidateAfterReachingSomeoneStampsAndRecordsIt(): void
+    {
+        $user = $this->lockedAt(self::NOW, Role::ADMIN);
+        $clock = ManualClock::at(self::NOW);
+        $emails = new RecordingAccountLockedEmailSender(sample: $this->spending($clock, 'PT16S'));
+
+        $this->sweepOf([self::LOCKED_ID], $this->repositoryOf($user), $emails, $clock);
+
+        $this->assertSame([self::FIRST_ADMIN], $emails->alertedTo, 'the second recipient was past budget');
+        $this->assertNull($user->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
+        $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], \array_column($this->audit->records, 'action'));
+    }
+
+    /**
+     * A candidate whose budget ran out after sends that all failed reached nobody, so nothing is stamped or recorded
+     * and the next tick tries it again.
+     */
+    #[Test]
+    public function aBudgetSpentMidCandidateWithNobodyReachedLeavesItOwed(): void
+    {
+        $user = $this->lockedAt(self::NOW, Role::ADMIN);
+        $repository = $this->repositoryOf($user);
+        $clock = ManualClock::at(self::NOW);
+        $emails = new RecordingAccountLockedEmailSender([self::FIRST_ADMIN], $this->spending($clock, 'PT16S'));
+
+        $this->sweepOf([self::LOCKED_ID], $repository, $emails, $clock);
+
+        $this->assertCount(1, $emails->samples, 'the second recipient was past budget');
+        $this->assertSame([], $repository->saved);
+        $this->assertSame(1, $user->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
+        $this->assertSame([], $this->audit->records);
+    }
+
+    /**
+     * Nothing here backs off a candidate that keeps failing, so the candidates are served in a fresh random order
+     * each tick: one whose recipient never answers can spend a tick's budget, never every tick's, and the candidate
+     * behind it is reached.
+     */
+    #[Test]
+    public function aCandidateWhoseSendsAlwaysFailDoesNotStarveTheOthersAcrossTicks(): void
+    {
+        // The second identity's alert goes to the first and to the third administrator; the first's goes to the
+        // second, whose mailbox hangs for the whole budget and then refuses.
         $first = $this->lockedAt(self::NOW, Role::ADMIN);
         $second = UserMother::create(self::FIRST_ADMIN_ID, self::FIRST_ADMIN, roles: [Role::ADMIN]);
         $this->lock($second, self::NOW);
         $repository = $this->repositoryOf($first);
         $repository->seeded[] = $second;
         $clock = ManualClock::at(self::NOW);
-        $emails = new RecordingAccountLockedEmailSender(sample: static function () use ($clock): bool {
-            $clock->advance('PT31S');
-
-            return true;
-        });
-
-        (new AlertAdministratorsOfLockouts(
-            new FixedPrivilegedLockoutDirectory([self::LOCKED_ID, self::FIRST_ADMIN_ID]),
+        $emails = new RecordingAccountLockedEmailSender(
+            [self::FIRST_ADMIN],
+            static function (string $recipient) use ($clock): void {
+                if (self::FIRST_ADMIN === $recipient) {
+                    $clock->advance('PT16S');
+                }
+            },
+        );
+        $sweep = $this->sweepWith(
+            [self::LOCKED_ID, self::FIRST_ADMIN_ID],
             $repository,
-            new FixedSecondStepNoticeDirectory([], [
-                self::LOCKED_ID => self::LOCKED_EMAIL,
-                self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
-                self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
-            ]),
-            new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
-            new RecordLockoutNoticeAuditBestEffort(
-                new InMemoryIdentityRowLock($repository),
-                $this->audit,
-                new NullLogger(),
-            ),
+            $emails,
             $clock,
-        ))->alertAdministrators();
+            $this->randomizer(),
+        );
 
-        $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo, 'only the first candidate');
-        $this->assertNull($first->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
-        $this->assertSame(1, $second->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
+        for ($tick = 0; $tick < 4; ++$tick) {
+            $sweep->alertAdministrators();
+        }
+
+        $this->assertNull(
+            $second->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)),
+            'the candidate behind the hanging one was never served',
+        );
+        $this->assertSame(1, $first->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW)));
     }
 
     /**
@@ -278,8 +361,42 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         // The subject reads the injected clock and the aggregates the ambient one: both stand at the tick.
         SystemClock::set(FixedClock::at($at));
 
-        (new AlertAdministratorsOfLockouts(
-            new FixedPrivilegedLockoutDirectory([self::LOCKED_ID]),
+        $this->sweepWith(
+            [self::LOCKED_ID],
+            $repository,
+            $emails,
+            FixedClock::at($at),
+            $this->randomizer(),
+            $administrators,
+        )->alertAdministrators();
+    }
+
+    /**
+     * @param list<string> $owed the ids the directory hands over
+     */
+    private function sweepOf(
+        array $owed,
+        InMemoryUserRepository $repository,
+        RecordingAccountLockedEmailSender $emails,
+        ManualClock $clock,
+    ): void {
+        $this->sweepWith($owed, $repository, $emails, $clock, $this->randomizer())->alertAdministrators();
+    }
+
+    /**
+     * @param list<string>               $owed           the ids the directory hands over
+     * @param array<string, string>|null $administrators id => address; the locked identity and two others by default
+     */
+    private function sweepWith(
+        array $owed,
+        InMemoryUserRepository $repository,
+        RecordingAccountLockedEmailSender $emails,
+        Clock $clock,
+        Randomizer $randomizer,
+        ?array $administrators = null,
+    ): AlertAdministratorsOfLockouts {
+        return new AlertAdministratorsOfLockouts(
+            new FixedPrivilegedLockoutDirectory($owed),
             $repository,
             new FixedSecondStepNoticeDirectory([], $administrators ?? [
                 self::LOCKED_ID => self::LOCKED_EMAIL,
@@ -292,8 +409,54 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
                 $this->audit,
                 new NullLogger(),
             ),
-            FixedClock::at($at),
-        ))->alertAdministrators();
+            $clock,
+            $randomizer,
+        );
+    }
+
+    /**
+     * The order a fresh sweep serves three candidates in.
+     *
+     * @param list<string> $ids
+     *
+     * @return array{string, string, string}
+     */
+    private function inServedOrder(array $ids): array
+    {
+        $order = $this->randomizer()->shuffleArray($ids);
+
+        return [
+            $order[0] ?? $this->fail('three candidates were expected'),
+            $order[1] ?? $this->fail('three candidates were expected'),
+            $order[2] ?? $this->fail('three candidates were expected'),
+        ];
+    }
+
+    /**
+     * A seeded engine, so a test knows the order a fresh sweep serves its candidates in: a twin built from the same
+     * seed shuffles the same list the same way.
+     */
+    private function randomizer(): Randomizer
+    {
+        return new Randomizer(new Mt19937(self::SEED));
+    }
+
+    /** @return Closure(string): bool advancing `$clock` by `$interval` on each send attempt */
+    private function spending(ManualClock $clock, string $interval): Closure
+    {
+        return static function () use ($clock, $interval): bool {
+            $clock->advance($interval);
+
+            return true;
+        };
+    }
+
+    private function owedOf(InMemoryUserRepository $repository, string $id): ?int
+    {
+        $user = $repository->findById($id);
+        $this->assertInstanceOf(User::class, $user);
+
+        return $user->lockoutOwedToAdministrators(new DateTimeImmutable(self::NOW));
     }
 
     private function repositoryOf(User $user): InMemoryUserRepository

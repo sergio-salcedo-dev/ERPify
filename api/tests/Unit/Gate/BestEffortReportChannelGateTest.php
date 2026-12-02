@@ -91,6 +91,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'DbalAuditLogPruner.php',
         'DbalFailedMessagePruner.php',
         'DeleteErasedObjects.php',
+        'DeliverOwedAdministratorAlerts.php',
         'DoctrineDatabaseHealthChecker.php',
         'EraseDocument.php',
         'ExpireScanLeases.php',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
@@ -21,6 +22,9 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
 
     /** @var list<bool> one entry per obligation written while a witness is set: whether it was inside the unit */
     public array $owedInside = [];
+
+    /** Runs before each save, so a test can make the write fail as a flush on a closed unit of work does. */
+    public ?Closure $onSave = null;
 
     /** @var list<OwedAdministratorAlert> the alerts discharged, in order */
     public array $removed = [];
@@ -48,6 +52,10 @@ final class InMemoryOwedAdministratorAlertRepository implements OwedAdministrato
     #[Override]
     public function save(OwedAdministratorAlert $alert): void
     {
+        if ($this->onSave instanceof Closure) {
+            ($this->onSave)($alert);
+        }
+
         $this->rows[(string) $alert->getId()] = $alert;
     }
 

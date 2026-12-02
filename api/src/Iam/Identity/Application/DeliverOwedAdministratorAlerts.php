@@ -13,7 +13,9 @@ use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
+use Psr\Log\LoggerInterface;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Delivers the alerts the other active administrators are owed ({@see OwedAdministratorAlert}), from the identity
@@ -34,12 +36,23 @@ use SensitiveParameter;
  * administrator, an identity no longer privileged or gone — is discharged with no row. A discharge whose delete then
  * fails leaves the row due, so the next tick sends it again: at least once, the side every sweep here takes.
  *
- * Rows are served earliest due first, at most {@see BATCH} a tick and within a {@see MailSweepBudget}, so one that
- * keeps failing moves behind the others instead of being retried ahead of them. A persistence fault ends the tick,
- * for the reason {@see NotifyLockedIdentities} records.
+ * Rows are served earliest due first, at most {@see BATCH} a tick, so one that keeps failing moves behind the others
+ * instead of being retried ahead of them. **Every send is within a {@see MailSweepBudget}**, read before it: a row the
+ * budget cut short after reaching someone is discharged, one it cut short before reaching anyone is put off like any
+ * delivery that reached nobody, one it refused before its first send is left untouched, and the first refusal ends
+ * the tick.
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the rows, the identity, the address book, the mail, the audit and
- *                                                   the clock are the participants of one sweep
+ * **A row whose delivery throws is put off, not allowed to end the tick.** Rows are served in a stable order, so a
+ * row that fails the same way on every attempt — an identity that no longer hydrates, a fault reading the address
+ * book for it — would otherwise be first on every tick and hold every alert behind it. It is reported on the
+ * `observability` channel by its exception's class alone (the message could carry an address), and put off by the
+ * same backoff as a delivery that reached nobody, so it falls behind the others. **The one fault that still ends the
+ * tick is a row that cannot even be put off**: that save is the write every later row would need too, and once it
+ * fails — a failed flush closes Doctrine's unit of work, as {@see NotifyLockedIdentities} records — the original
+ * fault leaves the sweep.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the rows, the identity, the address book, the mail, the audit,
+ *                                                   the clock and the report are the participants of one sweep
  */
 final readonly class DeliverOwedAdministratorAlerts
 {
@@ -53,6 +66,7 @@ final readonly class DeliverOwedAdministratorAlerts
         private SendSecondStepNoticeEmailBestEffort $sender,
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -62,18 +76,19 @@ final readonly class DeliverOwedAdministratorAlerts
         $budget = MailSweepBudget::startingNow($this->clock);
 
         foreach ($this->alerts->due($now, self::BATCH) as $alert) {
-            if (!$budget->allowsAnother()) {
-                return;
+            try {
+                $this->deliverOne($alert, $now, $budget);
+            } catch (Throwable $throwable) {
+                $this->putOff($alert, $now, $throwable);
             }
 
-            $this->deliverOne($alert, $now);
+            if ($budget->refusedASend()) {
+                return;
+            }
         }
     }
 
-    /**
-     * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
-     */
-    private function deliverOne(OwedAdministratorAlert $alert, DateTimeImmutable $now): void
+    private function deliverOne(OwedAdministratorAlert $alert, DateTimeImmutable $now, MailSweepBudget $budget): void
     {
         $userId = $alert->userId();
         $subject = $this->users->findById($userId);
@@ -85,12 +100,11 @@ final readonly class DeliverOwedAdministratorAlerts
         }
 
         $recipients = $this->administrators->activeAdministratorsOtherThan($userId);
-        $reached = 0;
+        $reached = $this->sendTo($recipients, $alert->kind(), $budget);
 
-        foreach ($recipients as $recipient) {
-            if ($this->send($alert->kind(), $recipient)) {
-                ++$reached;
-            }
+        if (null === $reached) {
+            // Refused before its first send: nothing was tried, so nothing is counted.
+            return;
         }
 
         if ([] !== $recipients && 0 === $reached) {
@@ -104,6 +118,54 @@ final readonly class DeliverOwedAdministratorAlerts
 
         if (0 < $reached) {
             $this->audit->recordAdministratorsAlertedOf($alert->kind(), $userId);
+        }
+    }
+
+    /**
+     * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing —
+     * until the budget refuses a send.
+     *
+     * @param list<string> $recipients
+     *
+     * @return int|null how many were reached, or `null` when the budget refused the very first send
+     */
+    private function sendTo(array $recipients, AdministratorAlertKind $kind, MailSweepBudget $budget): ?int
+    {
+        $reached = 0;
+
+        foreach ($recipients as $position => $recipient) {
+            if (!$budget->allowsAnotherSend()) {
+                return 0 === $position ? null : $reached;
+            }
+
+            if ($this->send($kind, $recipient)) {
+                ++$reached;
+            }
+        }
+
+        return $reached;
+    }
+
+    /**
+     * Puts off a row whose delivery threw, after reporting the fault's class — never its message, never the row's
+     * identity. The report is guarded because a sink failing its own write must not end the tick either.
+     */
+    private function putOff(OwedAdministratorAlert $alert, DateTimeImmutable $now, Throwable $throwable): void
+    {
+        try {
+            $this->logger->error(
+                "An administrators' owed alert could not be delivered; it is put off to a later tick.",
+                ['exception_class' => $throwable::class],
+            );
+        } catch (Throwable) {
+            // The line is lost with its sink; the row is still put off below.
+        }
+
+        try {
+            $alert->recordFailedDelivery($now);
+            $this->alerts->save($alert);
+        } catch (Throwable) {
+            throw $throwable;
         }
     }
 

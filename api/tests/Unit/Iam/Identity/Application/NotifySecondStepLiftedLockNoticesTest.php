@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Random\Randomizer;
 
 /**
  * A second-step lock a recovery code lifted before the tick is still owed its owner's notice: one past-tense mail that
@@ -108,6 +109,7 @@ final class NotifySecondStepLiftedLockNoticesTest extends TestCase
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
+            new Randomizer(),
         );
     }
 

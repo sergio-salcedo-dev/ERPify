@@ -44,7 +44,7 @@ final readonly class DoctrineLockedIdentityDirectory implements LockedIdentityDi
     public function findLockedAt(DateTimeImmutable $now): array
     {
         $ids = $this->connection->fetchFirstColumn(
-            'SELECT id FROM identity_user WHERE locked_until > :now ORDER BY id',
+            'SELECT id FROM identity_user WHERE locked_until > :now ORDER BY locked_until, id',
             ['now' => $now],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
