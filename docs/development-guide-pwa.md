@@ -6,7 +6,7 @@ All commands below are run from the **repo root** via the root `Makefile`. The M
 
 - Docker + Docker Compose (v2) — default flow runs Next inside the container.
 - GNU Make.
-- **Node.js ≥ 24.15.0 + npm 12 on the host** — required. Vitest and Playwright run host-only via `$(pwa_cmd)`; there is no container variant (rationale: `make/CONVENTIONS.md` §8). Versions are pinned in `.nvmrc` (Node) and `pwa/package.json#engines`; `nvm use` reads the former. 24.15.0 is the floor npm 12 declares for the 24.x line.
+- **Node.js 26 + npm 12 on the host** — required. Vitest and Playwright run host-only via `$(pwa_cmd)`; there is no container variant (rationale: `make/CONVENTIONS.md` §8). Versions are pinned in `.nvmrc` (Node) and `pwa/package.json#engines`; `nvm use` reads the former. `engines.node` still admits the 24.x line (floor 24.15.0, the one npm 12 declares), but `.nvmrc` and CI use 26.
 
 ### Node/npm across host, CI and container
 
@@ -16,7 +16,7 @@ npm is pinned to **12.0.1** on all three surfaces — the host (`.nvmrc` + `engi
 
 `npm install-scripts approve|deny <pkg>` writes a pinned entry to `allowScripts`. Approve only after reading the script — the default-deny is a supply-chain control, not friction to route around.
 
-**Node major is deliberately *not* aligned.** The `pwa` image pins upstream Node by digest, currently **26.x on Debian 13**, while host and CI run the **24 LTS** line. Both satisfy `engines.node` (`^24.15.0 || >=26.0.0`) and npm 12's own range, so dependency resolution is identical — but the runtime executing `next build` and `node server.js` in containers is a different Node major from the one the unit suite validates on the host. Weigh that when debugging a failure that reproduces in Docker but not locally (or vice versa). corepack is unavailable in the image (Node no longer bundles it), which is why the npm pin is an explicit global install rather than a `packageManager` field.
+**Node major is aligned.** The `pwa` image pins upstream Node by digest, currently **26.x on Debian 13**, and host (`.nvmrc`) and CI run Node **26** too. The `engines` range also admits 24.15+, which is why a contributor on 24 still installs; both satisfy `engines.node` (`^24.15.0 || >=26.0.0`) and npm 12's own range, so dependency resolution is identical. corepack is unavailable in the image (Node no longer bundles it), which is why the npm pin is an explicit global install rather than a `packageManager` field.
 
 ## First-time setup (Docker flow, default)
 
