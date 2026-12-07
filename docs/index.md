@@ -108,6 +108,7 @@ Detailed exhaustive analysis of specific areas:
 - **[vps-deployment.md](./vps-deployment.md)** — Promote to a public VPS + remote database access (CLI / GUI over SSH)
 - **[background-jobs-and-scheduling.md](./background-jobs-and-scheduling.md)** — Decision record: supervised `messenger_worker` over host crontab; how to add periodic jobs (Symfony Scheduler) and scale to many daemons
 - **[saas-production-roadmap.md](./saas-production-roadmap.md)** — Forward plan: registry publishing, safe migrations, zero-downtime, rollback, staging/prod split (planning only)
+- **[erpifai-convergence-roadmap.md](./erpifai-convergence-roadmap.md)** — Forward plan: phased improvements ERPify shares with its TypeScript sister project (time, authority, settings, contract) (proposal)
 - **[development-guide-api.md](./development-guide-api.md)** — Day-to-day API workflow via `make`
 - **[development-guide-pwa.md](./development-guide-pwa.md)** — Day-to-day PWA workflow via `make`
 
