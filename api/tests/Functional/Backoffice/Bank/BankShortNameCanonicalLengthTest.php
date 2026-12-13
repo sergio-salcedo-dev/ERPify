@@ -37,6 +37,7 @@ final class BankShortNameCanonicalLengthTest extends KernelTestCase
         // expansion explicitly so a mis-chosen input fails loudly instead of passing by accident.
         $rawShortName = \str_repeat('ß', 40);
         $canonical = NormalizedText::toAsciiUpper($rawShortName);
+        // @phpstan-ignore method.alreadyNarrowedType (the assertion IS the test — pins the raw length)
         $this->assertLessThanOrEqual(50, \mb_strlen($rawShortName));
         $this->assertGreaterThan(50, \mb_strlen($canonical));
 

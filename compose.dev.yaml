@@ -47,7 +47,7 @@ services:
   # server runs with: the property under test. Defined without a `command` so the profile stays readable by the compose gates.
   ledger:
     profiles: ["ledger"]
-    image: restic/rest-server:0.14.0@sha256:d2aff06f47eb38637dff580c3e6bce4af98f386c396a25d32eb6727ec96214a5
+    image: restic/rest-server:0.15.0@sha256:5922067eb6f1ed8a632bc56101677ab4968a3b88a28806423e95ebb5eeecdebb
     restart: "no"
     logging: *bounded-logging
     environment:
@@ -68,7 +68,7 @@ services:
         limits:
           memory: ${DEV_MAILPIT_MEM_LIMIT:-256m}
     memswap_limit: ${DEV_MAILPIT_MEM_LIMIT:-256m}
-    image: axllent/mailpit:v1.34.0@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     logging: *bounded-logging
     ports:
       - "${MAILPIT_UI_PORT:-8025}:8025"

@@ -58,9 +58,10 @@ final class StorageBootProbeFunctionalTest extends KernelTestCase
     private function assertNothingLeftBy(ScriptedDocumentStorage $storage): void
     {
         $this->assertCount(1, $storage->staged, 'the probe staged one object');
+        $object = $storage->staged[0];
 
         foreach (StorageArea::cases() as $area) {
-            $this->assertFalse($storage->has($area, $storage->staged[0]), \sprintf('left in %s', $area->value));
+            $this->assertFalse($storage->has($area, $object), \sprintf('left in %s', $area->value));
         }
     }
 }

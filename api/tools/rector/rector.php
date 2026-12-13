@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Rector\Arguments\Rector\ClassMethod\ArgumentAdderRector;
 use Rector\Config\RectorConfig;
+use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
 use Rector\Doctrine\Orm37\Rector\MethodCall\DoctrineQueryBuilderSortDirectionRector;
 use Rector\Php83\Rector\Class_\ReadOnlyAnonymousClassRector;
 use Rector\Php84\Rector\MethodCall\NewMethodCallWithoutParenthesesRector;
@@ -96,5 +98,21 @@ return RectorConfig::configure()
         // resolves. Adopt a one-segment test namespace and the rule would fire across `src` with this
         // blanket skip silently suppressing it.
         AddSeeTestAnnotationRector::class,
+        // The composer-based Symfony set "adds" the `?AccessDecision` / `?TokenInterface` argument to
+        // implementations that already declare it, and rewrites the existing short type to a
+        // fully-qualified one the fixer's import rule then reverses: it never converges and adds nothing.
+        // Skipped only where that happens, so a genuinely missing argument elsewhere is still reported.
+        ArgumentAdderRector::class => [
+            __DIR__ . '/../../src/Iam/Identity/Infrastructure/Security/UserChecker.php',
+            __DIR__ . '/../../tests/Unit/Iam/Identity/Infrastructure/Security/Fixtures/ScriptedAccessDecisionManager.php',
+            __DIR__ . '/../../tests/Unit/Iam/Invitation/Infrastructure/Http/RecordingAuthorizationChecker.php',
+        ],
+        // The anonymous class under test declares one method per port shape (`encrypt`, `open`,
+        // `__invoke`, a protected one) and the assertion reads them back by reflection, so the empty
+        // bodies ARE the fixture; stripping them leaves the test asserting against an empty class (the
+        // `open` read method the assertion expects would be gone).
+        RemoveEmptyClassMethodRector::class => [
+            __DIR__ . '/../../tests/Unit/Gate/CryptoReadBoundaryRulesGateTest.php',
+        ],
     ])
 ;
