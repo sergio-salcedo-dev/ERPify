@@ -1,6 +1,6 @@
 # Database Configuration, Migrations & Fixtures
 
-ERPify uses PostgreSQL 18 managed by Docker Compose. This document covers
+ERPify uses PostgreSQL 19 managed by Docker Compose. This document covers
 credentials, data persistence, backups, port security, and how Doctrine
 migrations and fixtures behave in production.
 
@@ -21,7 +21,7 @@ override is provided:
 | `POSTGRES_USER`     | `erpify_user`            |
 | `POSTGRES_PASSWORD` | `erpify_password`        |
 | `POSTGRES_DB`       | `erpify_db`              |
-| `POSTGRES_VERSION`  | `18` (see note below)    |
+| `POSTGRES_VERSION`  | `19` (see note below)    |
 | `POSTGRES_PORT`     | `15432` (host-side only) |
 
 These values appear in:
@@ -63,14 +63,14 @@ POSTGRES_USER=erpify_prod
 POSTGRES_PASSWORD=<strong-random-password>
 POSTGRES_DB=erpify_prod
 # serverVersion= for Doctrine only; the image tag is pinned in compose.yaml — keep the two in step
-POSTGRES_VERSION=18
+POSTGRES_VERSION=19
 ```
 
 `compose.yaml` will automatically assemble `DATABASE_URL` inside the `php`
 container from these values:
 
 ```text
-postgresql://erpify_prod:<password>@database:5432/erpify_prod?serverVersion=18&charset=utf8
+postgresql://erpify_prod:<password>@database:5432/erpify_prod?serverVersion=19&charset=utf8
 ```
 
 Generate a safe password (alphanumeric only — avoids URL-encoding issues):

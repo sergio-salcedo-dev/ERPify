@@ -1,7 +1,7 @@
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
-        server_version: '18'
+        server_version: '19'
         # Introspect jsonb as the JSONB type: DBAL otherwise maps it to JSON plus a deprecated `jsonb` platform option.
         mapping_types:
             jsonb: jsonb

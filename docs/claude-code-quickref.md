@@ -232,7 +232,7 @@ To claim a story, push its branch and open a draft pull request whose title name
 |--------------------|--------------------------------------|--------------------------------------|----------------------------------------------|
 | `php`              | `./api` (FrankenPHP worker)          | `:80` / `:443` / `:443/udp` (HTTP/3) | Symfony API + reverse proxy to PWA + Mercure |
 | `pwa`              | `./pwa` (Next.js 16)                 | internal `:3000`                     | App Router HTML, served via FrankenPHP       |
-| `database`         | `postgres:18-alpine` (sha256-pinned) | internal `:5432`                     | Main app DB                                  |
+| `database`         | `postgres:19-alpine` (sha256-pinned) | internal `:5432`                     | Main app DB                                  |
 | `messenger_worker` | reuses `php` image                   | —                                    | Async Symfony Messenger consumer             |
 
 Compose base images are sha256-pinned; Dependabot tracks digest bumps. `compose.yaml` + `compose.dev.yaml` / `compose.prod.yaml` overlays live at the repo root.
