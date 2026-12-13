@@ -122,16 +122,24 @@ dump and restore, in this order:
    `pg_restore --clean --if-exists --single-transaction` against the `database` service of the Compose
    project it selects, so pointing it at the old project overwrites the old database. Bring the new
    image up on a **new** volume with an empty database, check which project and volume the script will
-   address, and keep the image and document storage volumes: their files are outside the dump.
+   address, and keep the image and document storage volumes: their files are outside the dump. The
+   script ends with `compose start`, so `php`, `messenger_worker` and `scheduler_worker` must already be
+   created and stopped in the target. A second project on the same host also has to resolve the fixed
+   production subnet and be given those two storage volumes, which Compose names per project.
 3. Restore. The script verifies the archive, replays the erasure ledger and restarts the writers itself;
    validate the application before reopening traffic, because that restart is not a validation.
-4. Nothing needs reindexing after this path: the dump carries the definitions of the `pg_trgm` indexes and
+4. **Run `ANALYZE` and re-check the plans.** A dump carries no optimizer statistics, and the
+   `ORDER BY id LIMIT … FOR UPDATE` deletes of `audit_log` and `messenger_messages` are pinned by plan
+   gates that read seeded, analysed data only; a first prune on production-sized data is the first look
+   at the real plan.
+5. Nothing needs reindexing after this path: the dump carries the definitions of the `pg_trgm` indexes and
    `pg_restore` builds them with the target cluster's locale. Reindex only after a physical upgrade
    (`pg_upgrade`), where the old index files are reused.
-5. Rollback is the old image on the old volume, at the state of the cutover; every write accepted by the
-   new cluster afterwards is lost unless reconciled by hand. Loading a dump from the newer major into the
-   older one is not supported by PostgreSQL: it loaded here (19.0 into 18.7, this schema) only because the
-   schema uses nothing 19-specific.
+6. Rollback is the old image on the old volume, at the state of the cutover; every write accepted by the
+   new cluster afterwards is lost unless reconciled by hand, and a document erased there would have its key
+   back: replay the erasure ledger with the writers stopped before reopening. Loading a dump from the newer
+   major into the older one is not supported by PostgreSQL; it loaded here (19.0 into 18.7, this schema)
+   and that proves nothing for another one.
 
 Rehearsed on 2026-12-13 for 18.7 → 19.0 with the repository's migrations, 200 bank rows and 300 audit rows:
 `pg_dump -Fc` on 18, then the exact `pg_restore` of `restore-prod.sh` into 19 — onto an empty and onto an
