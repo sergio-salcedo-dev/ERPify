@@ -108,6 +108,23 @@ docker volume ls | grep database_data
 > destroys** the `database_data` volume and all data in it.
 > Never run these commands on a production server.
 
+### Changing the PostgreSQL major
+
+A data directory written by one major does not start under the next: the new container refuses the
+`database_data` volume. The image pin and the `serverVersion` defaults (`compose.yaml`,
+`compose.prod.yaml`, `api/.env`, `doctrine.yaml`) move together; the data does not.
+
+1. Take a backup with `scripts/deploy/backup-prod.sh` and keep the old volume untouched.
+2. Start the new image on a **new** volume and load the dump with `scripts/deploy/restore-prod.sh`.
+3. Rebuild the `pg_trgm` indexes (the bank-account and audit migrations create them) when the
+   locale provider or `LC_CTYPE` of the new cluster differs from the old one, because the character
+   classification they were built with can change between majors.
+4. Rollback is the old image on the old volume. A dump taken from the new major does not load into the
+   old one, so after the first write on the new cluster the way back is closed.
+
+First releases of a major (`.0`) are where planner and extension defects surface: rehearse the whole
+sequence on a copy of production data before the real cutover.
+
 ---
 
 ## Backups
