@@ -96,7 +96,7 @@ Golden rule: *contexts reference each other's identities and react to each other
 
 ## Data architecture
 
-- **Primary store**: PostgreSQL 18 via Doctrine ORM.
+- **Primary store**: PostgreSQL 19 via Doctrine ORM.
 - **Migrations**: `api/migrations/2026/Version<timestamp>.php` (organised by year). Generate via `make db.diff`; never hand-edit applied migrations.
 - **Fixtures**: Hautelook Alice — `make db.load.fixtures`; destructive reset via `make db.reset` (drop → migrate → fixtures).
   Seeding is three pieces, because a fixture aggregate is built through its domain factory and therefore *records*

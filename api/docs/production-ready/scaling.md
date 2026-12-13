@@ -107,7 +107,7 @@ set `DATABASE_URL` directly in `.env.prod.local` (or as a K8s Secret) to point
 at the managed endpoint:
 
 ```dotenv
-DATABASE_URL="postgresql://erpify_prod:<password>@<managed-host>:5432/erpify_prod?serverVersion=18&charset=utf8"
+DATABASE_URL="postgresql://erpify_prod:<password>@<managed-host>:5432/erpify_prod?serverVersion=19&charset=utf8"
 ```
 
 Managed databases handle backups, replication, automated failover, and security

@@ -45,7 +45,7 @@ Majors only; the exact versions live in [`project-context.md`](project-context.m
 
 | Part | Role | Language / Runtime | Framework | Key infrastructure |
 |---|---|---|---|---|
-| `api/` | HTTP API + async workers | PHP 8.5 | Symfony 8 | FrankenPHP (Caddy), Doctrine ORM 3 / DBAL 4, PostgreSQL 18, Symfony Messenger, Mercure Hub, Monolog, Symfony UID |
+| `api/` | HTTP API + async workers | PHP 8.5 | Symfony 8 | FrankenPHP (Caddy), Doctrine ORM 3 / DBAL 4, PostgreSQL 19, Symfony Messenger, Mercure Hub, Monolog, Symfony UID |
 | `pwa/` | Web UI | TypeScript 6 / Node 26 | Next.js 16 (App Router) + React 19 | Tailwind 4, Shadcn 4, Inversify 8, Base UI 1, Vitest 5, Playwright 1 |
 
 ## Architecture type

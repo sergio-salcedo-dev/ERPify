@@ -14,7 +14,7 @@ FROM dunglas/frankenphp@sha256:8a7a935deb33959200628497b8201423c8b777d513a62ac1b
 # pinned by the digest of that image rather than by a checksum written by hand: a tag can move, a digest cannot. The tag
 # beside the digest is what names the version and lets dependabot's docker ecosystem propose a release instead of
 # following `latest`.
-FROM restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510 AS restic_upstream
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic_upstream
 
 # Base FrankenPHP image
 FROM frankenphp_upstream AS frankenphp_base
@@ -151,7 +151,7 @@ RUN <<-'EOF'
 EOF
 
 # Prod FrankenPHP image
-FROM debian@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6 AS frankenphp_prod
+FROM debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS frankenphp_prod
 
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 

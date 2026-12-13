@@ -47,7 +47,7 @@ SERVER_NAME=api.your-domain.com
 POSTGRES_USER=erpify_prod
 POSTGRES_PASSWORD=<strong-random-password>
 POSTGRES_DB=erpify_prod
-POSTGRES_VERSION=18
+POSTGRES_VERSION=19
 
 CADDY_MERCURE_JWT_SECRET=<32-char-hex>
 ```
@@ -89,7 +89,7 @@ interpolation.
 | `POSTGRES_USER`            | DB + php      | Yes      | `erpify_user`                        | Change to a dedicated prod user                                          |
 | `POSTGRES_PASSWORD`        | DB + php      | Yes      | `erpify_password`                    | Strong random password — see [database.md](database.md)                  |
 | `POSTGRES_DB`              | DB + php      | Yes      | `erpify_db`                          | Change to a dedicated prod database name                                 |
-| `POSTGRES_VERSION`         | php           | No       | `18`                                 | Only `serverVersion=` in `DATABASE_URL`; the image tag is pinned literally in `compose.yaml`, so this does not select it — keep the two in step |
+| `POSTGRES_VERSION`         | php           | No       | `19`                                 | Only `serverVersion=` in `DATABASE_URL`; the image tag is pinned literally in `compose.yaml`, so this does not select it — keep the two in step |
 | `POSTGRES_PORT`            | host only     | No       | `15432`                              | Dev overlay only; not published by `compose.yaml` or `compose.prod.yaml` |
 | `POSTGRES_CHARSET`         | php           | No       | `utf8`                               |                                                                          |
 | `CADDY_MERCURE_JWT_SECRET` | Caddy/Mercure | Yes      | `!ChangeThisMercureHubJWTSecretKey!` | Random string ≥ 32 chars                                                 |

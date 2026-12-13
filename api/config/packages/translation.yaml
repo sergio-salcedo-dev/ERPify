@@ -5,7 +5,17 @@
 # test but not under `composer install --no-dev` — and `RequestPayloadValueResolver` renders violation
 # messages through the translator when one exists and through `strtr()` when it does not. That is a
 # divergence between the tree the acceptance suite pins the error contract against and the tree
-# production runs. Disabling it explicitly keeps one rendering path in every environment.
-framework:
-    translator:
-        enabled: false
+# production runs. Disabling it explicitly in the environments that install the package leaves Symfony's
+# identity translator in place, which renders the violation messages that motivate this file the same
+# `strtr()` way as the absent service (it also expands `%count%` plurals, which none of them use). A
+# console task booting `prod` against a dev vendor tree still gets the catalogue translator.
+#
+# The block is scoped to those environments because FrameworkBundle 8.2 refuses a `framework.translator`
+# key, even a disabled one, when the translation extension is not registered: declared globally it
+# stops the production container compiling under `--no-dev`.
+when@dev: &translator_off
+    framework:
+        translator:
+            enabled: false
+
+when@test: *translator_off

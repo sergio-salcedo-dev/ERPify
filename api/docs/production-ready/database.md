@@ -1,6 +1,6 @@
 # Database Configuration, Migrations & Fixtures
 
-ERPify uses PostgreSQL 18 managed by Docker Compose. This document covers
+ERPify uses PostgreSQL 19 managed by Docker Compose. This document covers
 credentials, data persistence, backups, port security, and how Doctrine
 migrations and fixtures behave in production.
 
@@ -21,7 +21,7 @@ override is provided:
 | `POSTGRES_USER`     | `erpify_user`            |
 | `POSTGRES_PASSWORD` | `erpify_password`        |
 | `POSTGRES_DB`       | `erpify_db`              |
-| `POSTGRES_VERSION`  | `18` (see note below)    |
+| `POSTGRES_VERSION`  | `19` (see note below)    |
 | `POSTGRES_PORT`     | `15432` (host-side only) |
 
 These values appear in:
@@ -63,14 +63,14 @@ POSTGRES_USER=erpify_prod
 POSTGRES_PASSWORD=<strong-random-password>
 POSTGRES_DB=erpify_prod
 # serverVersion= for Doctrine only; the image tag is pinned in compose.yaml — keep the two in step
-POSTGRES_VERSION=18
+POSTGRES_VERSION=19
 ```
 
 `compose.yaml` will automatically assemble `DATABASE_URL` inside the `php`
 container from these values:
 
 ```text
-postgresql://erpify_prod:<password>@database:5432/erpify_prod?serverVersion=18&charset=utf8
+postgresql://erpify_prod:<password>@database:5432/erpify_prod?serverVersion=19&charset=utf8
 ```
 
 Generate a safe password (alphanumeric only — avoids URL-encoding issues):
@@ -107,6 +107,47 @@ docker volume ls | grep database_data
 > Running `docker compose down --volumes` or `make docker.down.clean-volumes` **permanently
 > destroys** the `database_data` volume and all data in it.
 > Never run these commands on a production server.
+
+### Changing the PostgreSQL major
+
+A data directory written by one major does not start under the next: the new container refuses the
+`database_data` volume. The image pin and the `serverVersion` defaults (`compose.yaml`,
+`compose.prod.yaml`, `api/.env`, `doctrine.yaml`) move together; the data does not. The move is a logical
+dump and restore, in this order:
+
+1. **Close writes first.** `backup-prod.sh` dumps a live database from an MVCC snapshot, so a write
+   accepted after it is lost. Stop public traffic and drain the writers and workers of the old stack, keep
+   its `database` service running, then take the final backup.
+2. **Prepare the target before confirming anything.** `restore-prod.sh` runs
+   `pg_restore --clean --if-exists --single-transaction` against the `database` service of the Compose
+   project it selects, so pointing it at the old project overwrites the old database. Bring the new
+   image up on a **new** volume with an empty database, check which project and volume the script will
+   address, and keep the image and document storage volumes: their files are outside the dump. The
+   script ends with `compose start`, so `php`, `messenger_worker` and `scheduler_worker` must already be
+   created and stopped in the target. A second project on the same host also has to resolve the fixed
+   production subnet and be given those two storage volumes, which Compose names per project.
+3. Restore. The script verifies the archive, replays the erasure ledger and restarts the writers itself;
+   validate the application before reopening traffic, because that restart is not a validation.
+4. **Run `ANALYZE` and re-check the plans.** A dump carries no optimizer statistics, and the
+   `ORDER BY id LIMIT … FOR UPDATE` deletes of `audit_log` and `messenger_messages` are pinned by plan
+   gates that read seeded, analysed data only; a first prune on production-sized data is the first look
+   at the real plan.
+5. Nothing needs reindexing after this path: the dump carries the definitions of the `pg_trgm` indexes and
+   `pg_restore` builds them with the target cluster's locale. Reindex only after a physical upgrade
+   (`pg_upgrade`), where the old index files are reused.
+6. Rollback is the old image on the old volume, at the state of the cutover; every write accepted by the
+   new cluster afterwards is lost unless reconciled by hand, and a document erased there would have its key
+   back: replay the erasure ledger with the writers stopped before reopening. Loading a dump from the newer
+   major into the older one is not supported by PostgreSQL; it loaded here (19.0 into 18.7, this schema)
+   and that proves nothing for another one.
+
+Rehearsed on 2026-12-13 for 18.7 → 19.0 with the repository's migrations, 200 bank rows and 300 audit rows:
+`pg_dump -Fc` on 18, then the exact `pg_restore` of `restore-prod.sh` into 19 — onto an empty and onto an
+already populated database — gave identical row counts and the `audit_log` trigram index was still chosen by
+the planner. Not rehearsed: production-sized data, `pg_upgrade`, and the scripts themselves.
+
+First releases of a major (`.0`) are where planner and extension defects surface: rehearse the whole
+sequence on a copy of production data before the real cutover.
 
 ---
 

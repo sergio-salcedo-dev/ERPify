@@ -118,7 +118,7 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
         $this->assertPromotedOnce($document, 'sealed');
         $this->assertSame(
             [$document->scopeId()],
-            $this->promoting?->synced,
+            $this->syncedByPromotion(),
             'the final name is made durable before the staged one goes',
         );
     }
@@ -143,7 +143,7 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
         $this->assertPromotedOnce($document, 'sealed');
         $this->assertSame(
             [$document->scopeId()],
-            $this->promoting?->synced,
+            $this->syncedByPromotion(),
             'a final object found already moved is synced before it is reported promoted',
         );
     }
@@ -350,5 +350,11 @@ final class UploadRecoveryFunctionalTest extends KernelTestCase
     private function storage(): DocumentStorage
     {
         return $this->service(DocumentStorage::class);
+    }
+
+    /** @return list<string>|null null while no promotion has run */
+    private function syncedByPromotion(): ?array
+    {
+        return $this->promoting?->synced;
     }
 }

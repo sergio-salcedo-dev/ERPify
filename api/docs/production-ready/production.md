@@ -1,7 +1,7 @@
 # Deploying ERPify to Production
 
 This index links to every topic you need to deploy ERPify securely. The stack
-is **FrankenPHP + Caddy**, **PostgreSQL 18**, **Symfony 8**, **Next.js PWA**, and
+is **FrankenPHP + Caddy**, **PostgreSQL 19**, **Symfony 8**, **Next.js PWA**, and
 **Messenger workers**, run via Docker Compose from the **repository root**
 (`compose.yaml` + `compose.prod.yaml`; API image build context is `api/`).
 

@@ -60,7 +60,8 @@
 #     checked against anything; it is a statement made where a reviewer will see it, not a proof.
 #   - Nothing about anything pinned by digest rather than by manifest — Node and the base images. Nor
 #     about the fourth pinned image, `postgres:...` in the root `compose.yaml`, which sits outside the
-#     `/api` and `/pwa` directories `.github/dependabot.yaml` tracks.
+#     `/api` and `/pwa` directories and is watched only by the root `docker-compose` lane of
+#     `.github/dependabot.yaml`.
 #   - A dotted path cannot address a manifest key that itself contains a dot. None does today. And
 #     composer.lock, where a transitive version lives, exposes no STABLE path — its packages are a
 #     positional list, so `packages.N.version` resolves and means nothing.
