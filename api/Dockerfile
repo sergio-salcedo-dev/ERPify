@@ -16,6 +16,11 @@ FROM dunglas/frankenphp@sha256:8a7a935deb33959200628497b8201423c8b777d513a62ac1b
 # following `latest`.
 FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic_upstream
 
+# Composer, pinned the same way. The version writes `composer.lock`'s format (`plugin-api-version`, `published-time`),
+# so it must match the one that wrote the committed lock: an unpinned install takes whatever was current when the layer
+# was cached, and a stale one rewrites the lock's header on every `composer update`.
+FROM composer/composer:2.11.3-bin@sha256:2990de2e55e336422625cdac47b76dcf66a19e5b624d9c8b2f2c30a016242a58 AS composer_upstream
+
 # Base FrankenPHP image
 FROM frankenphp_upstream AS frankenphp_base
 
@@ -33,7 +38,6 @@ RUN <<-EOF
 		file \
 		git
 	install-php-extensions \
-		@composer \
 		apcu \
 		bcmath \
 		exif \
@@ -50,6 +54,8 @@ RUN <<-EOF
 		xml
 	rm -rf /var/lib/apt/lists/*
 EOF
+
+COPY --from=composer_upstream --link /composer /usr/local/bin/composer
 
 # https://getcomposer.org/doc/03-cli.md#composer-allow-superuser
 ENV COMPOSER_ALLOW_SUPERUSER=1
