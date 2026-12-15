@@ -321,7 +321,10 @@ Three things a dependabot composer PR gets wrong, each measured in #1295:
   `main`'s 2.11 had written. Taking its lock means churn that the next 2.11 run reverts. Resolve
   with the version that wrote `main` (`git show origin/main:api/composer.lock | grep
   plugin-api-version`), and pin each target with `update <pkg>:<version>` so the cooldown
-  holds.
+  holds. The `php` image carries that version: `api/Dockerfile` pins it by digest in the
+  `composer_upstream` stage, so `make composer` writes the lock's format only while that pin
+  and the lock agree. A dependabot bump of that pin that crosses a Composer **minor** changes
+  `plugin-api-version`, so take it in a batch that also re-resolves the lock.
 - **`--with-dependencies` does not move a root requirement.** `doctrine/dbal`, `sentry/sentry`
   and `guzzlehttp/psr7` arrived inside other PRs' locks but are root requirements, so the
   update printed `is also a root requirement … keeping locked at old version` and left them

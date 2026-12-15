@@ -60,7 +60,6 @@ If you need to add an extension (e.g. `redis`):
 ```dockerfile
 # Dockerfile — frankenphp_base stage
 RUN install-php-extensions \
-    @composer \
     apcu \
     intl \
     opcache \
@@ -70,6 +69,10 @@ RUN install-php-extensions \
 ```
 
 Then rebuild with `--no-cache`.
+
+Composer is not installed through `install-php-extensions`: the `composer_upstream` stage pins it by digest
+(`composer/composer:<version>-bin`) and `frankenphp_base` copies the binary, so its version — which writes
+`composer.lock`'s format — moves only through that pin.
 
 ---
 
