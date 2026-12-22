@@ -157,8 +157,8 @@ final class ImageFixtureContext extends AbstractContext
     }
 
     /**
-     * The same body with NO `Content-Length` of its own: the refusal the edge's mandatory length exists to make, since
-     * a body Caddy cut at its bound reaches the application as a clean, shorter stream.
+     * The same body with NO `Content-Length` of its own: refused, because
+     * nothing in the request then says how long the image was meant to be.
      */
     #[When('I send a :method request to :url with the bytes of the image fixture :name and no Content-Length')]
     public function iSendARequestToWithTheBytesOfTheImageFixtureAndNoContentLength(

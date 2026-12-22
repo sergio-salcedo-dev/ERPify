@@ -14,10 +14,9 @@ use Symfony\Component\HttpFoundation\Request;
  * Reads the raw body of an image write into bytes. Called by a consumer's controller AFTER it has authenticated,
  * authorised, validated the owner's id syntax and found the owner, so a refusal on any of those never costs a read.
  *
- * **`Content-Length` is mandatory and must equal the bytes read.** A body the edge cut at its bound (Caddy applies
- * one as the body is read and promises no 413) reaches PHP as a clean, shorter end of stream — indistinguishable
- * from a complete shorter image, and a truncated image can still decode. The declared length is the only thing that
- * tells the two apart, so a missing header, a malformed one, and one that is not the number of bytes read are all
+ * **`Content-Length` is mandatory and must equal the bytes read.** FrankenPHP raises an exception
+ * from the read of a body cut short, but a truncated image can still decode, so the check does not rest on the server
+ * alone: a missing header, a malformed one, and one that is not the number of bytes read are all
  * refused before anything is stored.
  *
  * **The read is capped before it allocates.** A declared length above the byte cap is refused without reading a

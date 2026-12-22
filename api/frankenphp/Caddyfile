@@ -177,9 +177,7 @@
 		# An image write is the one other body PHP is asked to take whole: the raw bytes of a logo or an avatar, up
 		# to `erpify.images.max_input_bytes`. Matched like the evidence PUT — original path,
 		# anchored pattern on a canonical UUID, session cookie required — and bounded in bytes at that parameter's
-		# value. The bound is not what refuses a long body: Caddy cuts it and PHP sees a clean, shorter stream
-		# (measured on the evidence PUT), so the mandatory Content-Length equal to the bytes read is, and a body
-		# whose declared length is over the cap is refused before a byte is read.
+		# value, so a body whose declared length is over the cap is a bare 413 from the edge before PHP runs.
 		@imageWrite {
 			path index.php
 			method PUT
@@ -192,10 +190,11 @@
 		# worker more than this; the largest legitimate payload is a few kilobytes. The PWA and the Sentry tunnel
 		# are proxied above and the hub is its own handler, so they keep their own sizes.
 		#
-		# Caddy applies a bound as the body is read and promises no 413: a body it cuts reaches PHP as a clean,
-		# shorter end of stream (measured: the app answered 200 over a body cut at exactly 1,000,000 bytes). On the
-		# evidence PUT the mandatory Content-Length and the end-of-stream count are what refuse it; anywhere else,
-		# the JSON decoder does.
+		# A body past its bound is a 413 with no Problem Details body (measured to the byte on FrankenPHP 1.14): with a
+		# declared length PHP never runs, and a chunked one raises `FrankenPHP\RequestBodyTooLargeException` from the
+		# read that crosses the bound. A body that ends before its declared length raises
+		# `FrankenPHP\RequestBodyIncompleteException` and is answered 400. `InterruptedRequestBodyListener` classifies
+		# both, so neither is logged as a fault of the server.
 		@boundedBody {
 			path index.php
 			not {

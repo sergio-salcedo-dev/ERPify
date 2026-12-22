@@ -220,8 +220,8 @@ final class UploadRoutePathAgreementGateTest extends TestCase
 
     /**
      * Forward guard, by name: a `PUT` the router declares on `…/{id}/logo`, `…/{id}/avatar` or `…/{id}/image` is an
-     * image write, so its public path must be one the matcher lifts the bound for — otherwise the edge cuts the body at
-     * 1MB and the application sees a clean, shorter stream. The name-free guard over what a route carries is
+     * image write, so its public path must be one the matcher lifts the bound for — otherwise the edge refuses any
+     * image over 1MB with a 413. The name-free guard over what a route carries is
      * `ImageWriteRouteAgreementGateTest`.
      */
     #[Test]

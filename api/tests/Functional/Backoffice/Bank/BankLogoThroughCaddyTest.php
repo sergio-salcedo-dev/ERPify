@@ -21,16 +21,15 @@ use RuntimeException;
  * Two facts, each the reason a matcher exists:
  *  - a valid image over 1 MB is stored whole and answered `200`, so the 1 MB bound every other route carries is NOT
  *    applied to an image write (`@imageWrite` lifts it to `erpify.images.max_input_bytes`);
- *  - a body that ends short of its declared length — the shape Caddy gives PHP when it cuts a body, a clean, shorter
- *    stream — is a `411` and stores nothing, so a truncated image is never filed.
+ *  - a body that ends short of its declared length is a `400` and stores nothing, so a truncated image is never filed:
+ *    FrankenPHP raises an exception from the read and answers the request itself.
  *
  * The bank is created on the dev stack through the API as the e2e administrator and deleted through the API afterwards,
  * which queues the release of its logo; no other row is touched ({@see DevStackUploadRows}).
  *
  * **What a green does NOT prove.** It observes the development Caddy, not the prod image. The cut body is a client that
- * stops sending (a body Caddy truncates at its own bound is refused by the declared length before it is read, so the
- * two cannot be told apart from outside), and its `411` is read from the access log, because that client is gone before
- * any answer.
+ * stops sending (a body whose declared length is over the bound is a `413` before PHP runs), and its `400` is read from
+ * the access log, because that client is gone before any answer.
  *
  * @internal
  *
@@ -124,7 +123,7 @@ final class BankLogoThroughCaddyTest extends TestCase
     }
 
     #[Test]
-    public function aBodyThatEndsShortOfItsDeclaredLengthIsA411AndStoresNothing(): void
+    public function aBodyThatEndsShortOfItsDeclaredLengthIsA400AndStoresNothing(): void
     {
         $rows = new DevStackUploadRows();
         $before = $rows->imageIds();
@@ -134,7 +133,7 @@ final class BankLogoThroughCaddyTest extends TestCase
         $this->putShortBody($anchor);
 
         $written = DevStackLogs::accessLogWrittenSince($position, $anchor);
-        $this->assertSame(411, $this->statusLoggedFor($written, $anchor), 'a cut image body is refused for its length');
+        $this->assertSame(400, $this->statusLoggedFor($written, $anchor), 'a cut image body is refused');
         // The dev worker may drain an earlier probe's released logo meanwhile, so the set may shrink; it must not grow.
         $this->assertSame([], \array_diff($rows->imageIds(), $before), 'a truncated image was filed');
 
@@ -160,7 +159,7 @@ final class BankLogoThroughCaddyTest extends TestCase
     }
 
     /**
-     * Declares more than it sends and then stops, so the application is handed a stream that ends short.
+     * Declares more than it sends and then stops, so the body ends short of its declared length.
      *
      * @param non-empty-string $anchor
      *

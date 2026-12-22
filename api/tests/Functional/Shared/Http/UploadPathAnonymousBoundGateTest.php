@@ -16,8 +16,8 @@ use RuntimeException;
  * could hold a worker thread for as long as it trickled 100 MiB, ahead of authentication.
  *
  * Asserted as an effect through the running Caddy, on its own access log: an anonymous over-1MB PUT to the
- * canonical upload path is read only up to the generic 1MB bound, while the same PUT carrying a session cookie —
- * any value: the application, not Caddy, judges the session — is read whole. The second is the control that makes
+ * canonical upload path is never read past the generic 1MB bound (its declared length refuses it), while the same PUT
+ * carrying a session cookie — any value: the application, not Caddy, judges the session — is read whole. The second is the control that makes
  * the first mean the bound, not a short body.
  *
  * @internal
@@ -29,7 +29,7 @@ final class UploadPathAnonymousBoundGateTest extends TestCase
 
     private const int BODY_BYTES = 3_000_000;
 
-    /** Caddy's `1MB` is 10^6 bytes; it stops reading one byte past it. */
+    /** Caddy's `1MB` is 10^6 bytes; a body of undeclared length is read at most one byte past it. */
     private const int GENERIC_BOUND_BYTES = 1_000_001;
 
     private const string ACCESS_LOG = '/var/log/caddy/access.log';

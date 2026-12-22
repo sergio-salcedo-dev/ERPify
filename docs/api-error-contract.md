@@ -389,6 +389,17 @@ The re-login that follows a successful change is [`ReauthenticateDeviceBestEffor
 
 **The same proof guards five administrative writes, with no new marker.** `POST /api/v1/backoffice/invitations` (only when the requested roles carry `ADMIN`), `PATCH /api/v1/backoffice/users/{id}/roles`, `PATCH /api/v1/backoffice/users/{id}/status`, `POST /api/v1/backoffice/users/{id}/erase` and `POST /api/v1/backoffice/users/{id}/second-factor/reset` re-prove the CALLER's `currentPassword` through [`ProveActorPassword`](../api/src/Iam/Identity/Application/ProveActorPassword.php) and spend the same per-identity budget. A wrong or unreadable credential answers **403 `invalid-current-password`**, an exhausted budget **429 `rate-limited`**, and a missing `currentPassword` **422 `validation-failed`** on that field (for the invitation, only when `ADMIN` is requested), each before any row is written. The permission checks run first, so an unauthorised caller gets the 403 `forbidden` without spending the budget. Rationale: ADR [`administrative-recovery-channel.md`](adr/administrative-recovery-channel.md) D11.
 
+### Request bodies the server itself refuses
+
+Two answers under `/api` never carry a Problem Details body, because FrankenPHP (1.14) replaces whatever the application returns:
+
+| Situation | Answer on the wire | In the application |
+|---|---|---|
+| Body past its `request_body` bound in `api/frankenphp/Caddyfile` | bare **413** | A declared length over the bound: PHP never runs. Undeclared length: the read raises, classified as [`RequestBodyTooLarge`](../api/src/Shared/Http/Domain/Exception/RequestBodyTooLarge.php) (`ContentTooLarge`) |
+| Body that ends before it is complete | bare **400** | The read raises, classified as [`RequestBodyIncomplete`](../api/src/Shared/Http/Domain/Exception/RequestBodyIncomplete.php) (`InvalidInput`) |
+
+[`InterruptedRequestBodyListener`](../api/src/Shared/Http/Infrastructure/InterruptedRequestBodyListener.php) does the classifying, so both are logged as `warning` and not sent to Sentry. It adds no marker.
+
 ### Image writes (the consumer routes of `Shared/Images`: `PUT`/`DELETE` on a logo, an avatar)
 
 `ContentTooLarge` (413) and `UnsupportedMediaType` (415) were introduced by the image write, which needs both statuses and has no existing marker for either. Both extend `ClientError` and sit on the Sentry filter's expected-outcome list. `ContentTooLarge` is the endpoint's own declared bound — the byte cap, known before the body is decoded, and the pixel and dimension limits checked once the header is read; a body that is merely malformed stays an `InvariantViolation`. A framework-raised 413 is typed `content-too-large`; nothing in `pwa/src` or `pwa/tests` treats 413 or `http-error` specially. `UnsupportedMediaType` is a domain-side refusal raised after the content was recognised; the framework's own 415 for a request payload of the wrong content type keeps `unsupported-media-type` while the image refusal overrides the marker default with `image-unsupported-type` — two `type` values on one status, so a client switching on `type` needs both. The `type` set below is the contract a client maps; it is declared once, in `ImageProblemType`.
@@ -399,7 +410,7 @@ The re-login that follows a successful change is [`ReauthenticateDeviceBestEffor
 | Not authenticated / not permitted | **401** / **403**, before the body is read | firewall, the consumer's voter |
 | Owner absent | **404**, the owner's own not-found `type` | the consumer's `ImageHolder` |
 | `Content-Length` missing, malformed, or not equal to the bytes read | **411 `image-length-required`** (`LengthRequired`); nothing stored | `ImageLengthRequired` |
-| Body over `erpify.images.max_input_bytes`, or over the decoded pixel and dimension limits | **413 `image-too-large`** (`ContentTooLarge`); a declared length over the cap is refused before a byte is read | `ImageResourceLimitExceeded` |
+| Body over `erpify.images.max_input_bytes`, or over the decoded pixel and dimension limits | **413 `image-too-large`** (`ContentTooLarge`) for the pixel and dimension limits. **A body over the byte cap is a 413 with no Problem Details body**: the edge refuses it before PHP runs, and the application's own check is the second line | `ImageResourceLimitExceeded` |
 | Format outside the allowlist, or a declared media type that contradicts the detected one | **415 `image-unsupported-type`** (`UnsupportedMediaType`) | `UnsupportedImageFormat` |
 | Empty body, or bytes that do not decode | **422 `image-invalid`** (`InvariantViolation`) | `EmptyImageInput`, `ImageDecodingFailed` |
 | Per-identity-and-route write budget spent | **429 `rate-limited`** with `Retry-After` (`image_write_per_identity_route`) | `ImageRequestThrottle` |
