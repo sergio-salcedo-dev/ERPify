@@ -23,7 +23,7 @@ use RuntimeException;
  *    every other route does not apply here;
  *  - aborted mid-body: the client stops sending and the application, reading a body shorter than declared,
  *    aborts the upload (its intent ends `expired`);
- *  - past the bound: one byte more than the route's cap.
+ *  - past the bound: one byte more than the route's cap, which the server refuses without running the application.
  * Each carries a distinctive name, and both sinks are searched for it, encoded and decoded; and once the request
  * has ended, no spool of its body remains in `upload_tmp_dir`.
  *
@@ -63,7 +63,7 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
         'completed' => 201,
         'gone' => 410,
         'refused slowly' => 410,
-        'oversized' => 422,
+        'oversized' => 413,
     ];
 
     /** @var non-empty-string|null */
@@ -124,6 +124,10 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
         $token = \random_bytes(16);
         $status = $this->put($upload, $name, $anchor, $ending, $token);
 
+        if ('oversized' === $ending) {
+            $this->markTheContainerLog();
+        }
+
         $written = DevStackLogs::accessLogWrittenSince($position, $anchor);
         $mirrored = DevStackLogs::mirrorWrittenSince($mirrorOffset);
         $this->assertNoSpoolHolds($token);
@@ -170,10 +174,19 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
         };
     }
 
+    /**
+     * A body refused by its declared length never reaches PHP, so it leaves no line in the container log. A second,
+     * unrelated PUT does, which shows the log is being read before its silence about the name means anything.
+     */
+    private function markTheContainerLog(): void
+    {
+        $this->put($this->uploadFor('gone'), 'witness.pdf', 'witness', 'gone', \random_bytes(16));
+    }
+
     private function assertEnding(string $ending, int $status, string $written, string $anchor, string $upload): void
     {
         if (isset(self::EXPECTED_STATUS[$ending])) {
-            $this->assertSame(self::EXPECTED_STATUS[$ending], $status, 'the answer the application owes ' . $ending);
+            $this->assertSame(self::EXPECTED_STATUS[$ending], $status, 'the answer owed to ' . $ending);
         }
 
         if ('oversized' === $ending) {
