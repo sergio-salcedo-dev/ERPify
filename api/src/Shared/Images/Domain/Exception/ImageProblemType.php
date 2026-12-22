@@ -13,7 +13,7 @@ final readonly class ImageProblemType
     /** Empty body, or bytes the decoder cannot read: 422. */
     public const string INVALID = 'image-invalid';
 
-    /** Over the byte cap, or over the decoded pixel and dimension limits: 413. */
+    /** Over the decoded pixel and dimension limits, or a byte cap the edge usually refuses first: 413. */
     public const string TOO_LARGE = 'image-too-large';
 
     /** A format outside the allowlist, or one that contradicts the declared media type: 415. */

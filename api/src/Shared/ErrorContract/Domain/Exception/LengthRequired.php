@@ -6,8 +6,8 @@ namespace Erpify\Shared\ErrorContract\Domain\Exception;
 
 /**
  * Marker for a request whose body is only acceptable with a declared length and arrived without one: 411. Raised
- * before any byte of the body is read, by an endpoint that cannot tell a body cut short in transit from a
- * complete shorter one unless the length was declared up front.
+ * before any byte of the body is read, by an endpoint that holds the bytes it receives
+ * against the length declared up front.
  */
 interface LengthRequired extends ClientError
 {

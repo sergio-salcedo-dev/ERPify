@@ -7,7 +7,7 @@
 export const ImageProblemType = {
   /** `Content-Length` missing, malformed, or not equal to the bytes read (411). */
   LENGTH_REQUIRED: "image-length-required",
-  /** Over the byte cap, or over the decoded pixel and dimension limits (413). */
+  /** Over the decoded pixel and dimension limits; the edge refuses a body over the byte cap first, untyped (413). */
   TOO_LARGE: "image-too-large",
   /** Format outside the allowlist, or a declared media type that contradicts the detected one (415). */
   UNSUPPORTED_TYPE: "image-unsupported-type",

@@ -158,8 +158,8 @@ final class ImageRouteAgreement
         }
 
         return \sprintf(
-            'The @imageWrite matcher does not admit the PUT route %s (%s), which %s: the edge would cut its body at '
-            . '1MB and the application would store a truncated image.',
+            'The @imageWrite matcher does not admit the PUT route %s (%s), which %s: the edge would refuse '
+            . 'every image over 1MB.',
             $name,
             $fact['path'],
             $fact['carriesRawBody'] ? 'carries ' . RawBodyRoute::ATTRIBUTE : 'reaches ImageAttachment',

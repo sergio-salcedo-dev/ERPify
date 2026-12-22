@@ -391,14 +391,16 @@ The re-login that follows a successful change is [`ReauthenticateDeviceBestEffor
 
 ### Request bodies the server itself refuses
 
-Two answers under `/api` never carry a Problem Details body, because FrankenPHP (1.14) replaces whatever the application returns:
+These answers under `/api` never carry a Problem Details body, because FrankenPHP (1.14) replaces whatever the application returns:
 
 | Situation | Answer on the wire | In the application |
 |---|---|---|
 | Body past its `request_body` bound in `api/frankenphp/Caddyfile` | bare **413** | A declared length over the bound: PHP never runs. Undeclared length: the read raises, classified as [`RequestBodyTooLarge`](../api/src/Shared/Http/Domain/Exception/RequestBodyTooLarge.php) (`ContentTooLarge`) |
-| Body that ends before it is complete | bare **400** | The read raises, classified as [`RequestBodyIncomplete`](../api/src/Shared/Http/Domain/Exception/RequestBodyIncomplete.php) (`InvalidInput`) |
+| Body that ends before its declared length, or stalls for 60 s (`request_body_timeout`) | bare **400**, or **408** when it stalled | The read raises the same exception for both, classified as [`RequestBodyIncomplete`](../api/src/Shared/Http/Domain/Exception/RequestBodyIncomplete.php) (`InvalidInput`) |
 
-[`InterruptedRequestBodyListener`](../api/src/Shared/Http/Infrastructure/InterruptedRequestBodyListener.php) does the classifying, so both are logged as `warning` and not sent to Sentry. It adds no marker.
+[`InterruptedRequestBodyListener`](../api/src/Shared/Http/Infrastructure/InterruptedRequestBodyListener.php) does the classifying, so both are logged as `warning` and not sent to Sentry. A stalled body is therefore logged as a 400 while the wire says 408. It adds no marker.
+
+Two kinds of request never reach it. A `POST` with a `Content-Type` (a normal JSON login) has its body read before the application starts, so the server answers and nothing is logged by the application. A form-typed `PUT`, `PATCH` or `DELETE` is parsed while the `Request` is being built, outside the kernel: the exception is reported as an uncaught PHP error, and the worker carries on (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
 
 ### Image writes (the consumer routes of `Shared/Images`: `PUT`/`DELETE` on a logo, an avatar)
 
@@ -409,7 +411,7 @@ Two answers under `/api` never carry a Problem Details body, because FrankenPHP 
 | Owner id not a UUID | **400 `invalid-uuid`** (`InvalidInput`), before the body is read | `Uuid::ensure()` in the consumer's controller |
 | Not authenticated / not permitted | **401** / **403**, before the body is read | firewall, the consumer's voter |
 | Owner absent | **404**, the owner's own not-found `type` | the consumer's `ImageHolder` |
-| `Content-Length` missing, malformed, or not equal to the bytes read | **411 `image-length-required`** (`LengthRequired`); nothing stored | `ImageLengthRequired` |
+| `Content-Length` missing, malformed, or not equal to the bytes read | **411 `image-length-required`** (`LengthRequired`); nothing stored. A body cut in transit is the server's own 400 or 408 first (above) | `ImageLengthRequired` |
 | Body over `erpify.images.max_input_bytes`, or over the decoded pixel and dimension limits | **413 `image-too-large`** (`ContentTooLarge`) for the pixel and dimension limits. **A body over the byte cap is a 413 with no Problem Details body**: the edge refuses it before PHP runs, and the application's own check is the second line | `ImageResourceLimitExceeded` |
 | Format outside the allowlist, or a declared media type that contradicts the detected one | **415 `image-unsupported-type`** (`UnsupportedMediaType`) | `UnsupportedImageFormat` |
 | Empty body, or bytes that do not decode | **422 `image-invalid`** (`InvariantViolation`) | `EmptyImageInput`, `ImageDecodingFailed` |
@@ -431,7 +433,7 @@ No image exception above carries a context, so no problem body quotes the bytes,
 
 ### Documents ingest (`POST /api/v1/documents/uploads`, `PUT /api/v1/documents/uploads/{id}/content`)
 
-`Gone` and `LengthRequired` were introduced by the evidence upload, which needs both statuses and has no existing marker for either. `Gone` (410) tells a client to stop retrying the target and start over, where a 404 invites it to check the address; it is also what an access check answers when "absent" and "forbidden" must be indistinguishable on a target the caller holds an id for. `LengthRequired` (411) is raised before any byte of a body is read, by an endpoint that cannot tell a body cut short in transit from a complete shorter one unless the length was declared. Both extend `ClientError` and sit on the Sentry filter's expected-outcome list. `DekDestroyed` and `DecryptionFailed` stay marker-less (below): the read side's `dek-destroyed` status is the read route's to assign.
+`Gone` and `LengthRequired` were introduced by the evidence upload, which needs both statuses and has no existing marker for either. `Gone` (410) tells a client to stop retrying the target and start over, where a 404 invites it to check the address; it is also what an access check answers when "absent" and "forbidden" must be indistinguishable on a target the caller holds an id for. `LengthRequired` (411) is raised before any byte of a body is read, by an endpoint that holds the bytes it receives against the declared length. Both extend `ClientError` and sit on the Sentry filter's expected-outcome list. `DekDestroyed` and `DecryptionFailed` stay marker-less (below): the read side's `dek-destroyed` status is the read route's to assign.
 
 | Situation | Answer | Source |
 |---|---|---|
@@ -446,7 +448,7 @@ No image exception above carries a context, so no problem body quotes the bytes,
 | PUT without `Content-Length` | **411 `length-required`**; the upload stays `Declared` | `ContentLengthRequired` |
 | `Content-Length` not equal to the declared size | **422 `content-length-mismatch`** (`InvariantViolation`); the upload stays `Declared` | `ContentLengthMismatch` |
 | `filename` missing, repeated, or breaking a rule (UTF-8, NFC, 1–255 bytes, not blank, no Cc/Cs/Co/Cn/Zl/Zp, no Cf but ZWJ/ZWNJ) | **422 `invalid-filename`** (`InvariantViolation`), never quoting the value; the upload stays `Declared` | `InvalidOriginalFilename` |
-| Body short of or past its declared size, digest mismatch, lease or deadline lost, commit refused | **422 `aborted-upload`** (`InvariantViolation`); the staged object is deleted, the upload expired, the scope tombstoned by the reaper | `UploadAborted` |
+| Body short of or past its declared size, digest mismatch, lease or deadline lost, commit refused | **422 `aborted-upload`** (`InvariantViolation`); the staged object is deleted, the upload expired, the scope tombstoned by the reaper. A body cut in transit is the server's own 400 or 408 (above), with the same clean-up | `UploadAborted` |
 | Ingest switched off (`documents.ingest_enabled` false) | **404 `not-found`** on both routes, before authentication | `DocumentsIngestGate` |
 
 No exception above carries a context, so no problem body names an id, a parameter, a filename or a key. A sink fault while sealing (a disk that refuses the write) and a database error — one raised while renewing the lease mid-stream included — are not an aborted upload: they propagate as themselves (5xx), since the caller could not have avoided them, and the upload is expired all the same.

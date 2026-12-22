@@ -193,8 +193,9 @@
 		# A body past its bound is a 413 with no Problem Details body (measured to the byte on FrankenPHP 1.14): with a
 		# declared length PHP never runs, and a chunked one raises `FrankenPHP\RequestBodyTooLargeException` from the
 		# read that crosses the bound. A body that ends before its declared length raises
-		# `FrankenPHP\RequestBodyIncompleteException` and is answered 400. `InterruptedRequestBodyListener` classifies
-		# both, so neither is logged as a fault of the server.
+		# `FrankenPHP\RequestBodyIncompleteException` and is answered 400, or 408 when it stalled for FrankenPHP's
+		# `request_body_timeout` (60 s by default). `InterruptedRequestBodyListener` classifies both exceptions when the
+		# read happens inside the kernel, so neither is logged as a fault of the server.
 		@boundedBody {
 			path index.php
 			not {

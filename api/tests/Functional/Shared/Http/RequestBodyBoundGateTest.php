@@ -16,8 +16,8 @@ use RuntimeException;
  *
  * The oracle is the anonymous login route, because it is the one an attacker reaches without a session and
  * because it reads the body whole: `json_login` decodes it, so a complete body — however large its password —
- * answers the uniform 401, while a truncated one is not JSON and answers 400 `invalid-input` (or Caddy refuses
- * it with 413 before PHP sees it). A 401 past the bound is therefore the regression: the whole body arrived.
+ * answers the uniform 401, while one declared over the bound is a 413 before PHP sees it. A 401 past the bound is
+ * therefore the regression: the whole body arrived.
  *
  * Both spellings are probed because Symfony routes on REQUEST_URI: a bound keyed on an `/api*` spelling would
  * leave `/index.php/api/…` reaching the same route with no bound at all.
@@ -29,7 +29,7 @@ use RuntimeException;
  * the PWA or the hub (both routed before the bound), or about a deployment whose
  * `{$CADDY_SERVER_EXTRA_DIRECTIVES}` or `{$CADDY_EXTRA_CONFIG}` adds its own `request_body`. It observes the
  * development Caddy, not the prod image. It proves the bound sits between 0.9 MB and 2 MB, not where exactly,
- * and a guard added later that reads the whole body and answers 400 `invalid-input` would pass for the bound.
+ * and a guard added later that reads the whole body and answers 413 would pass for the bound.
  *
  * @internal
  */
@@ -43,14 +43,16 @@ final class RequestBodyBoundGateTest extends TestCase
 
     private const int CREDENTIALS_REFUSED = 401;
 
+    private const int CONTENT_TOO_LARGE = 413;
+
     #[Test]
     #[DataProvider('provideLoginSpellingCases')]
     public function aBodyUnderTheBoundReachesTheLoginWhole(string $path): void
     {
         [$status] = $this->postLogin($path, self::UNDER_BOUND_PASSWORD_BYTES);
 
-        // The control the bounded case leans on: without it, a 400 below could be any refusal rather than a
-        // truncation, and the gate would pass over a route that never read the body at all.
+        // The control the bounded case leans on: without it, the refusal below could be of any login rather
+        // than of its size, and the gate would pass over a route that never read the body at all.
         $this->assertSame(self::CREDENTIALS_REFUSED, $status, \sprintf(
             'A %d-byte login body to %s was expected to arrive whole and be refused as bad credentials (401), '
                 . 'which is what makes the over-bound case below mean anything. Got %d.',
@@ -64,7 +66,7 @@ final class RequestBodyBoundGateTest extends TestCase
     #[DataProvider('provideLoginSpellingCases')]
     public function aBodyOverTheBoundNeverReachesTheLoginWhole(string $path): void
     {
-        [$status, $body] = $this->postLogin($path, self::OVER_BOUND_PASSWORD_BYTES);
+        [$status] = $this->postLogin($path, self::OVER_BOUND_PASSWORD_BYTES);
 
         $this->assertNotSame(self::CREDENTIALS_REFUSED, $status, \sprintf(
             'A %d-byte login body to %s reached Symfony whole: an anonymous caller can make a worker read as '
@@ -73,22 +75,12 @@ final class RequestBodyBoundGateTest extends TestCase
             self::OVER_BOUND_PASSWORD_BYTES,
             $path,
         ));
-        $this->assertContains($status, [400, 413], \sprintf(
-            'A %d-byte login body to %s was expected to be truncated (400, not JSON) or refused at the edge '
-                . '(413). Got %d, which this gate cannot read as either.',
+        $this->assertSame(self::CONTENT_TOO_LARGE, $status, \sprintf(
+            'A %d-byte login body to %s was expected to be refused at the edge (413). Got %d.',
             self::OVER_BOUND_PASSWORD_BYTES,
             $path,
             $status,
         ));
-
-        if (400 === $status) {
-            // Any 400 would otherwise read as truncation; only the malformed-JSON refusal is one.
-            $this->assertStringContainsString('"invalid-input"', $body, \sprintf(
-                'The over-bound login to %s answered 400 for a reason other than a truncated body: %s',
-                $path,
-                $body,
-            ));
-        }
     }
 
     /**

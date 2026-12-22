@@ -45,8 +45,8 @@ use Throwable;
  *
  * Any failure between the claim and the commit ends the upload: {@see ExpireUpload} removes the staged object
  * and expires the intent, and the reaper tombstones the scope. A body that is not the declared one, a lost
- * lease and a refused commit answer {@see UploadAborted}; a fault of the server's own (a sink that cannot be
- * written, a database error) propagates as itself, since the caller could not have avoided it.
+ * lease and a refused commit answer {@see UploadAborted}; a body the client stopped sending throws from the read and
+ * propagates, like a fault of the server's own (a sink that cannot be written, a database error).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the orchestrator of the four phases
  */

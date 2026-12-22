@@ -314,7 +314,8 @@ final class UploadEvidenceFunctionalTest extends WebTestCase
         $scope = $this->stringOf('SELECT scope_id FROM upload_intent WHERE id = :id', ['id' => $upload]);
         $this->scopes[] = $scope;
 
-        // The transport cut the body: the declared length arrived, fewer bytes did.
+        // Fewer bytes than declared and no exception from the read. Behind FrankenPHP the read of a cut body throws
+        // instead, so this holds the application's own check, the second line.
         $this->put($upload, '01234', 'a.txt', contentLength: 10);
 
         $this->assertSame(

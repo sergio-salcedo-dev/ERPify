@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Http\Infrastructure\Upload;
 
+use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
+use Erpify\Shared\Http\Infrastructure\InterruptedRequestBody;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Throwable;
 
 use const PHP_SAPI;
 
@@ -25,6 +28,11 @@ use const PHP_SAPI;
  * armed to outlast it by {@see LIMIT_MARGIN_SECONDS} and re-armed with what is left at every chunk: a refused body read
  * under whatever limit was armed before would end in a fatal error, turning the answer into a 500 and keeping the
  * spool. Past the deadline it stops reading, and a spool read only in part is matched on the prefix that was read.
+ *
+ * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
+ * before it raises. The throw must not leave this listener, because the kernel swallows an exception from the response
+ * phase of an error response and then never dispatches `kernel.finish_request`, which is where the firewall lets go of
+ * the request: every refused upload cut mid-body would stay in the worker's memory.
  */
 final readonly class DiscardRawBodySpoolListener
 {
@@ -86,11 +94,17 @@ final readonly class DiscardRawBodySpoolListener
                     $head .= \substr($chunk, 0, PhpUploadBodySpool::HEAD_BYTES - \strlen($head));
                 }
             }
+        } catch (Throwable $throwable) {
+            if (!InterruptedRequestBody::classify($throwable) instanceof DomainException) {
+                throw $throwable;
+            }
+
+            return;
         } finally {
             \fclose($body);
+            $this->armTimeLimit(self::AFTER_DRAIN_SECONDS);
         }
 
-        $this->armTimeLimit(self::AFTER_DRAIN_SECONDS);
         $this->spool->discard($bytes, \hash_final($hash), \hash('sha256', $head));
     }
 

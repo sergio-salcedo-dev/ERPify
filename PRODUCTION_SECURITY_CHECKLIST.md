@@ -1923,11 +1923,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       `publisher_jwt`/`subscriber_jwt` unless compatibility mode is named, and refuses two unnamed hubs —
       `SERVER_NAME` lists the origin and `php:80`, so the site block yields two servers. `frankenphp/Caddyfile`
       therefore sets `protocol_version_compatibility 8` and `name erpify`; the shared name is also what pools
-      both servers onto one bolt transport. Measured against the v1.13.2 binary and the image's own binary
-      (same mercure version and build tags): a `mercure`-claim token is validated with no `aud` and no
+      both servers onto one bolt transport. Measured against the image's own binary on
+      mercure v1.1.4 (FrankenPHP 1.13.2): a `mercure`-claim token is validated with no `aud` and no
       `exp` required, as the 0.x hub did; a wrong key, a missing token, an expired `exp` and a foreign
       `Origin` on a cookie publish are refused; a private update reaches the `mercureAuthorization` cookie
-      on `?topic=` and never an anonymous subscriber, across both servers. **What it accepts beyond that:**
+      on `?topic=` and never an anonymous subscriber, across both servers. The refusals and the private update
+      were measured again on v1.1.9; what follows was not. **What it accepts beyond that:**
       a well-formed protocol-1.0 token (`typ at+jwt`, `authorization_details`) whose `aud` names the hub,
       for publish and for subscribe, through the `__Secure-mercure_access_token` cookie it reads first.
       **What it serves beyond that:** an unauthenticated
@@ -2565,8 +2566,15 @@ mitigated state. Accepting one means recording who accepted it and against which
       with its `@boundedBody` exclusion and the three planned public paths by `UploadRoutePathAgreementGateTest`;
       **the matcher is proved on text, and its through-Caddy measurement (a body over 1 MB reaching PHP whole)
       is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body that ends before
-      its declared length is refused by FrankenPHP (400, an exception from the read), and `ImageRequestBodyReader`
+      its declared length is refused by FrankenPHP (400, or 408 when it stalls for 60 s; an exception from the read),
+      and `ImageRequestBodyReader`
       still demands a `Content-Length` equal to the bytes read (411 `image-length-required`).
+- [ ] **A cut form-typed `PUT`, `PATCH` or `DELETE` body is logged as an uncaught PHP error.** Symfony parses such a
+      body while building the `Request`, before the kernel, and catches only `RequestParseBodyException`; FrankenPHP
+      1.14's own body exceptions (measured from `request_parse_body()`) pass through it. The client still gets the bare
+      400, 408 or 413 and, by the server's source, the worker survives, but the error record is written with no
+      correlation id and before any rate limiter, and an anonymous client can repeat it. Closing it needs a runtime
+      runner of our own around `Request::createFromGlobals()`; revisit if Symfony catches these exceptions itself.
 
 - [x] **The persisted lockout confirmed a correct password, and so did the suspended and deactivated walls,
       closed 2026-11-02.** Each was read AFTER the firewall verified the password, so the right password was the

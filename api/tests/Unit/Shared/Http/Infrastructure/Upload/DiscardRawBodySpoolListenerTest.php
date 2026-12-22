@@ -7,11 +7,14 @@ namespace Erpify\Tests\Unit\Shared\Http\Infrastructure\Upload;
 use Erpify\Shared\Http\Infrastructure\Upload\DiscardRawBodySpoolListener;
 use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
 use Erpify\Shared\Http\Infrastructure\Upload\RawBodyRoute;
+use Erpify\Tests\Double\Http\ServerBodyException;
+use Erpify\Tests\Double\Stream\InterruptedBody;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
+use RuntimeException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -94,6 +97,26 @@ final class DiscardRawBodySpoolListenerTest extends TestCase
 
         $this->assertFileDoesNotExist($ownSpool, 'the spool holding exactly the drained bytes is destroyed');
         $this->assertFileExists($anotherSpool, "one that differs is another request's and stays");
+    }
+
+    public function testABodyTheClientStoppedSendingDoesNotThrowOutOfTheResponse(): void
+    {
+        $spool = $this->plantedSpool();
+        $input = InterruptedBody::failingWith(ServerBodyException::incomplete());
+
+        $this->listenerReading($input)->onResponse($this->eventFor(true, HttpKernelInterface::MAIN_REQUEST));
+
+        $this->assertFileExists($spool);
+    }
+
+    public function testAnyOtherReadFailurePropagates(): void
+    {
+        $failure = new RuntimeException('not the body');
+        $listener = $this->listenerReading(InterruptedBody::failingWith($failure));
+
+        $this->expectExceptionObject($failure);
+
+        $listener->onResponse($this->eventFor(true, HttpKernelInterface::MAIN_REQUEST));
     }
 
     public function testItRunsLastOfTheResponseListeners(): void

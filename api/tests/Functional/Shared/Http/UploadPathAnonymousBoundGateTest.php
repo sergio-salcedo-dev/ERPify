@@ -17,8 +17,8 @@ use RuntimeException;
  *
  * Asserted as an effect through the running Caddy, on its own access log: an anonymous over-1MB PUT to the
  * canonical upload path is never read past the generic 1MB bound (its declared length refuses it), while the same PUT
- * carrying a session cookie — any value: the application, not Caddy, judges the session — is read whole. The second is the control that makes
- * the first mean the bound, not a short body.
+ * carrying a session cookie — any value: the application, not Caddy, judges the session — is read whole. The second is
+ * the control that makes the first mean the bound, not a short body.
  *
  * @internal
  */
