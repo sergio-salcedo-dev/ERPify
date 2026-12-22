@@ -136,6 +136,7 @@ ERPify/
 ├── compose.dev.yaml                # Dev overlay (bind mounts, hot reload)
 ├── compose.prod.yaml               # Prod overlay (worker, mailer)
 ├── compose.rehearsal.yaml          # Local prod rehearsal overlay (mailpit; tls-internal env file only)
+├── compose.ci.yaml                 # CI overlay (ports on 127.0.0.1 only; added by make on a GitHub runner)
 ├── CLAUDE.md                       # Project-wide Claude Code guidance
 └── README.md                       # Repo entry point
 ```

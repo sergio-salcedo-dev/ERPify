@@ -121,12 +121,8 @@ docker.up.wait: $(DOCKER_UP_GUARDS) ## Start stack detached with --wait health g
 # The retry itself: print php's log BEFORE settling, because a retry that passes leaves no other trace of
 # why the first --wait aborted (the CI failure dump runs only on `failure()`), and that log is the only
 # evidence of which cold-boot step exited non-zero. `$(1)` is the target name, `$(2)` the services to start.
-#
-# A php container whose host port was taken is left `created`, and started again as it is it comes up unable to
-# resolve `database`, so it can only fail a second time. `rm --force` without `--stop` drops that one and leaves a
-# running one alone, so the retry creates it afresh. The socket listing is the only record of who held the port.
 define docker_up_wait_retry
-{ echo '[$(1)] first --wait aborted (cold-boot restart or a taken port); https-port sockets and php log follow, then retrying once after settle...'; ss -Htanp "sport = :$${HTTPS_PORT:-443}" || true; $(DOCKER_COMPOSE) logs --tail=50 php || true; $(DOCKER_COMPOSE) rm --force php || true; sleep 10; $(DOCKER_COMPOSE) up --wait --no-build --detach $(2); }
+{ echo '[$(1)] first --wait aborted (cold-boot restart); php log follows, then retrying once after settle...'; $(DOCKER_COMPOSE) logs --tail=50 php || true; sleep 10; $(DOCKER_COMPOSE) up --wait --no-build --detach $(2); }
 endef
 
 # In a linked worktree the image is tagged `<slug>-app-php-dev` (config.mk), so a worktree that has not
