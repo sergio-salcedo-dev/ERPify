@@ -45,7 +45,7 @@ final class InterruptedRequestBodyListenerTest extends TestCase
      * @param class-string<Throwable> $expected
      */
     #[Test]
-    #[DataProvider('provideInterruptedBodyCases')]
+    #[DataProvider('provideAnInterruptedBodyIsAClientErrorAndIsNotReportedCases')]
     public function anInterruptedBodyIsAClientErrorAndIsNotReported(
         Throwable $throwable,
         string $expected,
@@ -77,7 +77,7 @@ final class InterruptedRequestBodyListenerTest extends TestCase
     /**
      * @return iterable<string, array{Throwable, class-string<Throwable>, int, string}>
      */
-    public static function provideInterruptedBodyCases(): iterable
+    public static function provideAnInterruptedBodyIsAClientErrorAndIsNotReportedCases(): iterable
     {
         $incomplete = ServerBodyException::incomplete();
         $tooLarge = ServerBodyException::tooLarge();
