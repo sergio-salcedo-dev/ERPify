@@ -10,6 +10,7 @@ use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
 use Erpify\Tests\Double\Stream\InterruptedBody;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,28 +26,32 @@ final class DiscardUploadSpoolInterruptedBodyTest extends TestCase
 {
     public function testABodyTheClientStoppedSendingDoesNotThrowOutOfTheResponse(): void
     {
-        $this->drain(InterruptedBody::cutByTheClient(), $budget = new RecordingTimeBudget());
+        $this->drain(InterruptedBody::cutByTheClient(), $budget = new RecordingTimeBudget(), new NullLogger());
 
         $armed = $budget->armed();
         $this->assertSame(60, \end($armed), "the thread's next request does not inherit the drain's own limit");
     }
 
-    public function testAnyOtherReadFailurePropagates(): void
+    public function testAnyOtherReadFailureIsLoggedAndDoesNotThrowEither(): void
     {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())
+            ->method('warning')
+            ->with($this->anything(), ['exceptionClass' => RuntimeException::class])
+        ;
+
         $failure = new RuntimeException('not the body');
 
-        $this->expectExceptionObject($failure);
-
-        $this->drain(InterruptedBody::failingWith($failure), new RecordingTimeBudget());
+        $this->drain(InterruptedBody::failingWith($failure), new RecordingTimeBudget(), $logger);
     }
 
-    private function drain(string $input, RecordingTimeBudget $budget): void
+    private function drain(string $input, RecordingTimeBudget $budget, LoggerInterface $logger): void
     {
         $request = new Request();
         $request->attributes->set('_route', UploadRoutes::CONTENT);
 
         $listener = new DiscardUploadSpoolListener(
-            new PhpUploadBodySpool(new NullLogger(), \sys_get_temp_dir()),
+            new PhpUploadBodySpool($logger, \sys_get_temp_dir()),
             $budget,
             $input,
         );

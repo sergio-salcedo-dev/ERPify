@@ -84,6 +84,16 @@ final readonly class PhpUploadBodySpool
     }
 
     /**
+     * The body could not be read to its end for a reason other than the client's, so its spool cannot be identified.
+     */
+    public function leaveUnread(Throwable $throwable): void
+    {
+        $this->logger->warning('An upload body could not be drained, so its spool was left.', [
+            'exceptionClass' => $throwable::class,
+        ]);
+    }
+
+    /**
      * Another thread's spool can vanish while it is being looked at — its request ended — so any failure to read a
      * candidate means it is not this request's.
      */

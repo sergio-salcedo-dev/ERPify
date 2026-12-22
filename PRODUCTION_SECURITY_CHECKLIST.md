@@ -2566,7 +2566,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       with its `@boundedBody` exclusion and the three planned public paths by `UploadRoutePathAgreementGateTest`;
       **the matcher is proved on text, and its through-Caddy measurement (a body over 1 MB reaching PHP whole)
       is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body that ends before
-      its declared length is refused by FrankenPHP (400, or 408 when it stalls for 60 s; an exception from the read),
+      its declared length is refused by FrankenPHP (400, or 408 when it stalls for 25 s; an exception from the read),
       and `ImageRequestBodyReader`
       still demands a `Content-Length` equal to the bytes read (411 `image-length-required`).
 - [ ] **A cut form-typed `PUT`, `PATCH` or `DELETE` body is logged as an uncaught PHP error.** Symfony parses such a

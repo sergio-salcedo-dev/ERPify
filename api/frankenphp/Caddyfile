@@ -193,8 +193,8 @@
 		# A body past its bound is a 413 with no Problem Details body (measured to the byte on FrankenPHP 1.14): with a
 		# declared length PHP never runs, and a chunked one raises `FrankenPHP\RequestBodyTooLargeException` from the
 		# read that crosses the bound. A body that ends before its declared length raises
-		# `FrankenPHP\RequestBodyIncompleteException` and is answered 400, or 408 when it stalled for FrankenPHP's
-		# `request_body_timeout` (60 s by default). `InterruptedRequestBodyListener` classifies both exceptions when the
+		# `FrankenPHP\RequestBodyIncompleteException` and is answered 400, or 408 when it stalled for
+		# `request_body_timeout`. `InterruptedRequestBodyListener` classifies both exceptions when the
 		# read happens inside the kernel, so neither is logged as a fault of the server.
 		@boundedBody {
 			path index.php
@@ -219,6 +219,11 @@
 			max_size 1MB
 		}
 		php @frontController {
+			# How long one read waits for a silent client. Below PHP's `max_execution_time` (30 s) and below the margin a
+			# body reader arms its limit with (`RequestTimeLimit::BODY_READ_MARGIN_SECONDS`): PHP's limit counts the wait
+			# too, and when it runs out first the read ends in a fatal error and a worker restart instead of the
+			# exception above (measured at the default of 60 s).
+			request_body_timeout 25s
 			{$FRANKENPHP_SITE_CONFIG}
 		}
 

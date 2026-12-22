@@ -16,12 +16,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use ReflectionClass;
 use RuntimeException;
 use Sentry\Event;
 use Sentry\EventHint;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
 
 /**
@@ -101,6 +104,19 @@ final class InterruptedRequestBodyListenerTest extends TestCase
         (new InterruptedRequestBodyListener())($event);
 
         $this->assertSame($unrelated, $event->getThrowable());
+    }
+
+    #[Test]
+    public function itRunsBeforeSentryReadsTheException(): void
+    {
+        $attributes = (new ReflectionClass(InterruptedRequestBodyListener::class))
+            ->getAttributes(AsEventListener::class)
+        ;
+        $this->assertCount(1, $attributes);
+        $listener = $attributes[0]->newInstance();
+
+        $this->assertSame(KernelEvents::EXCEPTION, $listener->event);
+        $this->assertGreaterThan(128, $listener->priority, "Sentry's own listener runs at 128");
     }
 
     private function eventFor(Throwable $throwable): ExceptionEvent

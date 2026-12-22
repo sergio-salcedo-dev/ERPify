@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Http\Infrastructure\InterruptedRequestBody;
 use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -33,16 +34,14 @@ use Throwable;
  * this one, instead of being left at whatever the last chunk armed.
  *
  * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
- * before it raises. The throw must not leave this listener, because the kernel swallows an exception from the response
- * phase of an error response and then never dispatches `kernel.finish_request`, which is where the firewall lets go of
- * the request: every refused upload cut mid-body would stay in the worker's memory.
+ * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the
+ * kernel swallows an exception from the response phase of an error response and then never dispatches
+ * `kernel.finish_request`, which is where the firewall lets go of the request: every refused upload whose drain failed
+ * would stay in the worker's memory.
  */
 final readonly class DiscardUploadSpoolListener
 {
     private const int READ_CHUNK_BYTES = 1_048_576;
-
-    /** Seconds the time limit is armed past the drain's own deadline, so the drain stops before PHP does. */
-    private const int LIMIT_MARGIN_SECONDS = 5;
 
     /** The time limit once the body is drained: room to match a spool and for the listeners that run after. */
     private const int AFTER_DRAIN_SECONDS = 60;
@@ -89,7 +88,7 @@ final readonly class DiscardUploadSpoolListener
                     break;
                 }
 
-                $this->timeBudget->arm($left + self::LIMIT_MARGIN_SECONDS);
+                $this->timeBudget->arm($left + RequestTimeLimit::BODY_READ_MARGIN_SECONDS);
                 $chunk = \fread($body, self::READ_CHUNK_BYTES);
 
                 if (false === $chunk || '' === $chunk) {
@@ -105,7 +104,7 @@ final readonly class DiscardUploadSpoolListener
             }
         } catch (Throwable $throwable) {
             if (!InterruptedRequestBody::classify($throwable) instanceof DomainException) {
-                throw $throwable;
+                $this->spool->leaveUnread($throwable);
             }
 
             return;

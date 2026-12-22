@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Shared\ErrorContract\Application\RequestUriRedaction;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -364,6 +365,18 @@ final class UploadRoutePathAgreementGateTest extends TestCase
         );
 
         return $pattern[1];
+    }
+
+    /**
+     * PHP's limit counts the wait for a silent client, so the edge must give up on one before any limit can expire.
+     */
+    #[Test]
+    public function theEdgeGivesUpOnAStalledBodyBeforePhpDoes(): void
+    {
+        $this->assertSame(1, \preg_match('~^\s*request_body_timeout (\d+)s$~m', $this->caddyfile(), $timeout));
+
+        $this->assertLessThan(RequestTimeLimit::BODY_READ_MARGIN_SECONDS, (int) $timeout[1]);
+        $this->assertLessThan(30, (int) $timeout[1], "php.ini's own max_execution_time");
     }
 
     /**

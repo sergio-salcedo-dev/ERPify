@@ -69,6 +69,7 @@ describe("isEvidenceRetryable", () => {
     ["an expired intent", "gone", 410, UPLOAD_SENT],
     ["an aborted upload", "aborted-upload", 422, UPLOAD_SENT],
     ["no length", "length-required", 411, UPLOAD_SENT],
+    ["a stalled body", "about:blank", 408, UPLOAD_SENT],
   ] as const)("re-uploads after %s", (_l, type, status, context) => {
     expect(isEvidenceRetryable(problem(type, status), context)).toBe(true);
   });
@@ -131,6 +132,15 @@ describe("evidenceAttachProblemMessage", () => {
   it("never advises checking the list, which shows attached evidence only", () => {
     expect(evidenceAttachProblemMessage(problem("request-timeout", 0), "upload")).not.toMatch(
       /list/i,
+    );
+  });
+
+  it("reads a bare 408 as an interrupted upload, and only at the upload", () => {
+    expect(evidenceAttachProblemMessage(problem("about:blank", 408), "upload")).toBe(
+      "The upload was interrupted, so nothing was kept. Try again.",
+    );
+    expect(evidenceAttachProblemMessage(problem("about:blank", 408), "attach")).toBe(
+      "The document could not be attached.",
     );
   });
 

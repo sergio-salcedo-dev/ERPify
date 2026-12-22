@@ -77,7 +77,7 @@ by hand is the only way to see how much either is actually removing.
 | Shell into `php` container     | `make php.bash`                  |
 | **Destructive** — drop volumes | `make docker.down.clean-volumes` |
 
-Switch overlay: `make docker.up ENV=ci|staging|prod` (default `dev`).
+Switch overlay: `make docker.up ENV=staging|prod` (default `dev`).
 
 ## Profiler & debug toolbar (dev only)
 

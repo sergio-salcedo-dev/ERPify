@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Images\Infrastructure\Http;
 
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Images\Domain\Exception\ImageLengthRequired;
 use Erpify\Shared\Images\Domain\Exception\ImageResourceLimitExceeded;
 use Erpify\Shared\Images\Infrastructure\ImagePreflightGuard;
@@ -23,6 +24,9 @@ use Symfony\Component\HttpFoundation\Request;
  * byte; otherwise at most one byte past the declared length is read, which is enough to see a body longer than it
  * said and never more memory than the cap.
  *
+ * **The read has its own deadline.** The body arrives at the client's pace, so PHP's time limit is re-armed with what
+ * is left at every chunk; past {@see READ_DEADLINE_SECONDS} the read stops and the length no longer matches.
+ *
  * **The session lock is not held while the body streams.** The session is saved before the read, so a slow `PUT`
  * does not make every other request of the same caller wait behind it. The session may be opened again afterwards —
  * the security layer saves the token on the response — which is why no claim is made about what writes it later.
@@ -40,7 +44,16 @@ final readonly class ImageRequestBodyReader
     /** More significant digits than this cannot be held in an int, and no cap is that large. */
     private const int MAX_DECLARED_DIGITS = 18;
 
+    /** Longest an image may take to arrive. */
+    private const int READ_DEADLINE_SECONDS = 120;
+
+    /** The time limit once the body is read: room to process the image and store it. */
+    private const int AFTER_READ_SECONDS = 60;
+
+    private const int READ_CHUNK_BYTES = 65_536;
+
     public function __construct(
+        private RequestTimeLimit $timeLimit,
         #[Autowire(param: 'erpify.images.max_input_bytes')]
         private int $maxBytes,
     ) {
@@ -98,9 +111,29 @@ final readonly class ImageRequestBodyReader
     private function readAtMost(Request $request, int $limit): string
     {
         $stream = $request->getContent(true);
-        $bytes = \stream_get_contents($stream, $limit);
+        $deadline = \hrtime(true) / 1e9 + self::READ_DEADLINE_SECONDS;
+        $bytes = '';
 
-        return false === $bytes ? '' : $bytes;
+        while (\strlen($bytes) < $limit && !\feof($stream)) {
+            $left = (int) \ceil($deadline - \hrtime(true) / 1e9);
+
+            if ($left <= 0) {
+                break;
+            }
+
+            $this->timeLimit->arm($left + RequestTimeLimit::BODY_READ_MARGIN_SECONDS);
+            $chunk = \fread($stream, \max(1, \min(self::READ_CHUNK_BYTES, $limit - \strlen($bytes))));
+
+            if (false === $chunk || '' === $chunk) {
+                break;
+            }
+
+            $bytes .= $chunk;
+        }
+
+        $this->timeLimit->arm(self::AFTER_READ_SECONDS);
+
+        return $bytes;
     }
 
     private function cleanMediaTypeHint(?string $contentType): ?string

@@ -10,6 +10,7 @@ use Erpify\Shared\Images\Domain\Exception\ImageLengthRequired;
 use Erpify\Shared\Images\Domain\Exception\ImageProblemType;
 use Erpify\Shared\Images\Domain\Exception\ImageResourceLimitExceeded;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestBodyReader;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -211,9 +212,19 @@ final class ImageRequestBodyReaderTest extends TestCase
         $this->assertTrue($session->isStarted());
     }
 
+    #[Test]
+    public function theTimeLimitOutlastsTheReadAndIsArmedAgainForWhatFollows(): void
+    {
+        $limit = new RecordingTimeLimit();
+
+        (new ImageRequestBodyReader($limit, self::CAP))->read($this->request('xx', '2'));
+
+        $this->assertSame([150, 60], $limit->armed());
+    }
+
     private function reader(): ImageRequestBodyReader
     {
-        return new ImageRequestBodyReader(self::CAP);
+        return new ImageRequestBodyReader(new RecordingTimeLimit(), self::CAP);
     }
 
     private function request(string $body, string $declaredLength): Request
