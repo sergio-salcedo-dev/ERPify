@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Double\Stream;
 
+use Erpify\Tests\Double\Http\ServerBodyException;
 use Throwable;
 
 // phpcs:disable PSR1.Methods.CamelCapsMethodName -- the `stream_*` names are the streamWrapper protocol's
@@ -37,6 +38,12 @@ final class InterruptedBody
         self::$failure = $failure;
 
         return self::PROTOCOL . '://body';
+    }
+
+    /** The address of a body whose client stopped sending. */
+    public static function cutByTheClient(): string
+    {
+        return self::failingWith(ServerBodyException::incomplete());
     }
 
     public function stream_open(): bool

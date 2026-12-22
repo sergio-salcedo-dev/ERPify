@@ -63,10 +63,16 @@ final readonly class DiscardRawBodySpoolListener
 
         $body = \fopen($this->input, 'r');
 
-        if (false === $body) {
-            return;
+        if (false !== $body) {
+            $this->drain($body);
         }
+    }
 
+    /**
+     * @param resource $body
+     */
+    private function drain(mixed $body): void
+    {
         $hash = \hash_init('sha256');
         $head = '';
         $bytes = 0;

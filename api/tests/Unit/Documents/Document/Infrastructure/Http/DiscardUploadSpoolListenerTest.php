@@ -7,14 +7,11 @@ namespace Erpify\Tests\Unit\Documents\Document\Infrastructure\Http;
 use Erpify\Documents\Document\Infrastructure\Http\DiscardUploadSpoolListener;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
-use Erpify\Tests\Double\Http\ServerBodyException;
-use Erpify\Tests\Double\Stream\InterruptedBody;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
-use RuntimeException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -87,34 +84,11 @@ final class DiscardUploadSpoolListenerTest extends TestCase
         $this->assertSame([], \glob($this->directory . '/*'));
     }
 
-    public function testABodyTheClientStoppedSendingDoesNotThrowOutOfTheResponse(): void
-    {
-        $input = InterruptedBody::failingWith(ServerBodyException::incomplete());
-
-        $this->listener($budget = new RecordingTimeBudget(), $input)->onResponse(
-            $this->eventFor(UploadRoutes::CONTENT, HttpKernelInterface::MAIN_REQUEST),
-        );
-
-        $armed = $budget->armed();
-        $this->assertSame(60, \end($armed), "the thread's next request does not inherit the drain's own limit");
-    }
-
-    public function testAnyOtherReadFailurePropagates(): void
-    {
-        $failure = new RuntimeException('not the body');
-        $listener = $this->listener(new RecordingTimeBudget(), InterruptedBody::failingWith($failure));
-
-        $this->expectExceptionObject($failure);
-
-        $listener->onResponse($this->eventFor(UploadRoutes::CONTENT, HttpKernelInterface::MAIN_REQUEST));
-    }
-
-    private function listener(RecordingTimeBudget $budget, string $input = 'php://input'): DiscardUploadSpoolListener
+    private function listener(RecordingTimeBudget $budget): DiscardUploadSpoolListener
     {
         return new DiscardUploadSpoolListener(
             new PhpUploadBodySpool(new NullLogger(), $this->directory),
             $budget,
-            $input,
         );
     }
 
