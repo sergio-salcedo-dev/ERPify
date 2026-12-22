@@ -70,6 +70,14 @@ const RETRYABLE_UPLOAD_TYPES: ReadonlySet<string> = new Set([
   DocumentProblemType.UPLOAD_IN_PROGRESS,
 ]);
 
+/**
+ * The server gave up on a body that stopped arriving. It answers a bare 408 in place of the
+ * application's own `aborted-upload`, and nothing was filed.
+ */
+function isStalledUpload(problem: ProblemDetails, stage: EvidenceAttachStage): boolean {
+  return stage === EvidenceAttachStage.UPLOAD && problem.status === HttpStatus.REQUEST_TIMEOUT;
+}
+
 function isTransportUnknown(problem: ProblemDetails): boolean {
   return problem.type === NETWORK_ERROR || problem.type === REQUEST_TIMEOUT;
 }
@@ -129,7 +137,9 @@ export function isEvidenceRetryable(
     problem.status === HttpStatus.TOO_MANY_REQUESTS ||
     problem.type === GONE;
   if (context.stage === EvidenceAttachStage.ATTACH) return transient;
-  return transient || RETRYABLE_UPLOAD_TYPES.has(problem.type);
+  return (
+    transient || isStalledUpload(problem, context.stage) || RETRYABLE_UPLOAD_TYPES.has(problem.type)
+  );
 }
 
 /**
@@ -145,7 +155,11 @@ export function evidenceAttachProblemMessage(
   if (stage === EvidenceAttachStage.ATTACH && problem.type === GONE) {
     return "Documents are read-only right now, so the document could not be attached.";
   }
-  const uploadMessage = documentUploadProblemMessage(problem);
+  const uploadMessage = documentUploadProblemMessage(
+    isStalledUpload(problem, stage)
+      ? { ...problem, type: DocumentProblemType.ABORTED_UPLOAD }
+      : problem,
+  );
   if (uploadMessage !== null) return uploadMessage;
   const byStatus = STATUS_MESSAGE[problem.status];
   if (byStatus !== undefined) return byStatus;

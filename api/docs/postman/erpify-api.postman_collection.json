@@ -189,7 +189,7 @@
                     }
                   ]
                 },
-                "description": "Sets or replaces the bank's logo from the raw bytes of the body (no multipart, no query); pick the image file under Body > binary. Needs bank.write. Content-Length must equal the bytes sent (Postman sets it for a file body): 411 image-length-required otherwise. 200 {\"imageId\": \"<uuid>\"}; the previous logo, if any, is released. 400 invalid-uuid, 404 bank-not-found, 413 image-too-large, 415 image-unsupported-type, 422 image-invalid, 429 rate-limited with Retry-After. The image is read back through Get image bytes."
+                "description": "Sets or replaces the bank's logo from the raw bytes of the body (no multipart, no query); pick the image file under Body > binary. Needs bank.write. Content-Length must equal the bytes sent (Postman sets it for a file body): 411 image-length-required otherwise. 200 {\"imageId\": \"<uuid>\"}; the previous logo, if any, is released. 400 invalid-uuid, 404 bank-not-found, 413 image-too-large (over 20 MiB: a 413 with no problem body), 415 image-unsupported-type, 422 image-invalid, 429 rate-limited with Retry-After. The image is read back through Get image bytes."
               },
               "response": []
             },
@@ -364,7 +364,7 @@
                 "path": ["api", "v1", "backoffice", "users", ":id", "avatar"],
                 "variable": [{ "key": "id", "value": "", "description": "User UUID" }]
               },
-              "description": "Sets or replaces YOUR OWN avatar from the raw bytes of the body (no multipart, no query); pick the image file under Body > binary. Only the user themself may write it, an administrator included: another id is 403 avatar-owner-only, answered before the body is read. Content-Length must equal the bytes sent (Postman sets it for a file body): 411 image-length-required otherwise. 200 {\"imageId\": \"<uuid>\"}; the previous avatar, if any, is released. 413 image-too-large, 415 image-unsupported-type, 422 image-invalid, 429 rate-limited with Retry-After. Read it back through Get avatar, never through Get image bytes."
+              "description": "Sets or replaces YOUR OWN avatar from the raw bytes of the body (no multipart, no query); pick the image file under Body > binary. Only the user themself may write it, an administrator included: another id is 403 avatar-owner-only, answered before the body is read. Content-Length must equal the bytes sent (Postman sets it for a file body): 411 image-length-required otherwise. 200 {\"imageId\": \"<uuid>\"}; the previous avatar, if any, is released. 413 image-too-large (over 20 MiB: a 413 with no problem body), 415 image-unsupported-type, 422 image-invalid, 429 rate-limited with Retry-After. Read it back through Get avatar, never through Get image bytes."
             },
             "response": []
           },

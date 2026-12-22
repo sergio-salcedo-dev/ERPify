@@ -8,9 +8,9 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\LengthRequired;
 
 /**
- * An image body arrived without a usable `Content-Length`, or with one that is not the number of bytes read. A body
- * the transport cut short reads as a complete shorter one, and storing it would store a truncated image, so the
- * declared length is what tells the two apart.
+ * An image body arrived without a usable `Content-Length`, or with one that is not the number of bytes read. A
+ * truncated image can still decode, so the declared length is what the bytes are held against before anything is
+ * stored.
  */
 final class ImageLengthRequired extends DomainException implements LengthRequired
 {

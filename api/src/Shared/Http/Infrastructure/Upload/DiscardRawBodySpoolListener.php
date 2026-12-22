@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Http\Infrastructure\Upload;
 
+use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
+use Erpify\Shared\Http\Infrastructure\InterruptedRequestBody;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
-
-use const PHP_SAPI;
+use Throwable;
 
 /**
  * Destroys the server's plaintext copy of a raw-body upload's body before its response leaves, whatever that
@@ -22,16 +23,20 @@ use const PHP_SAPI;
  * reads the body again.
  *
  * The rest of the body arrives at the client's pace, so the drain stops at its own deadline, and the time limit is
- * armed to outlast it by {@see LIMIT_MARGIN_SECONDS} and re-armed with what is left at every chunk: a refused body read
- * under whatever limit was armed before would end in a fatal error, turning the answer into a 500 and keeping the
- * spool. Past the deadline it stops reading, and a spool read only in part is matched on the prefix that was read.
+ * armed to outlast it by {@see RequestTimeLimit::BODY_READ_MARGIN_SECONDS} and re-armed with what is left at every
+ * chunk: a refused body read under whatever limit was armed before would end in a fatal error, turning the answer into
+ * a 500 and keeping the spool. Past the deadline it stops reading, and a spool read only in part is matched on the
+ * prefix that was read.
+ *
+ * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
+ * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the
+ * kernel swallows an exception from the response phase of an error response and then never dispatches
+ * `kernel.finish_request`, which is where the firewall lets go of the request: every refused upload whose drain failed
+ * would stay in the worker's memory.
  */
 final readonly class DiscardRawBodySpoolListener
 {
     private const int READ_CHUNK_BYTES = 1_048_576;
-
-    /** Seconds the time limit is armed past the drain's own deadline, so the drain stops before PHP does. */
-    private const int LIMIT_MARGIN_SECONDS = 5;
 
     /** The time limit once the body is drained: room to match a spool and for the listeners that run after. */
     private const int AFTER_DRAIN_SECONDS = 60;
@@ -42,8 +47,11 @@ final readonly class DiscardRawBodySpoolListener
     /**
      * @param string $input where the request body is read from; the SAPI's own stream in production, a file in a test
      */
-    public function __construct(private PhpUploadBodySpool $spool, private string $input = 'php://input')
-    {
+    public function __construct(
+        private PhpUploadBodySpool $spool,
+        private RequestTimeLimit $timeLimit,
+        private string $input = 'php://input',
+    ) {
     }
 
     #[AsEventListener(event: KernelEvents::RESPONSE, priority: -4096)]
@@ -55,10 +63,16 @@ final readonly class DiscardRawBodySpoolListener
 
         $body = \fopen($this->input, 'r');
 
-        if (false === $body) {
-            return;
+        if (false !== $body) {
+            $this->drain($body);
         }
+    }
 
+    /**
+     * @param resource $body
+     */
+    private function drain(mixed $body): void
+    {
         $hash = \hash_init('sha256');
         $head = '';
         $bytes = 0;
@@ -72,7 +86,7 @@ final readonly class DiscardRawBodySpoolListener
                     break;
                 }
 
-                $this->armTimeLimit($left + self::LIMIT_MARGIN_SECONDS);
+                $this->timeLimit->arm($left + RequestTimeLimit::BODY_READ_MARGIN_SECONDS);
                 $chunk = \fread($body, self::READ_CHUNK_BYTES);
 
                 if (false === $chunk || '' === $chunk) {
@@ -86,24 +100,17 @@ final readonly class DiscardRawBodySpoolListener
                     $head .= \substr($chunk, 0, PhpUploadBodySpool::HEAD_BYTES - \strlen($head));
                 }
             }
+        } catch (Throwable $throwable) {
+            if (!InterruptedRequestBody::classify($throwable) instanceof DomainException) {
+                $this->spool->leaveUnread($throwable);
+            }
+
+            return;
         } finally {
             \fclose($body);
+            $this->timeLimit->arm(self::AFTER_DRAIN_SECONDS);
         }
 
-        $this->armTimeLimit(self::AFTER_DRAIN_SECONDS);
         $this->spool->discard($bytes, \hash_final($hash), \hash('sha256', $head));
-    }
-
-    /**
-     * Wall-clock under FrankenPHP's threads, blocked reads included, and inert on the CLI where a limit armed by a
-     * test or a console command would outlive it and cut the process short.
-     */
-    private function armTimeLimit(int $seconds): void
-    {
-        if (PHP_SAPI === 'cli') {
-            return;
-        }
-
-        \set_time_limit($seconds);
     }
 }

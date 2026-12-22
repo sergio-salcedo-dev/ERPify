@@ -60,7 +60,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
 
 | Concern                        | Value                                                             | Key Constraint                                                                                                                                |
 |--------------------------------|-------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
-| Compose entrypoint             | `compose.yaml` + `compose.dev.yaml` / `compose.prod.yaml`         | Run from **repo root only**. Switch overlays with `ENV=dev\|ci\|staging\|prod`.                                                               |
+| Compose entrypoint             | `compose.yaml` + `compose.dev.yaml` / `compose.prod.yaml`         | Run from **repo root only**. Switch overlays with `ENV=dev\|staging\|prod`.                                                                   |
 | Canonical commands             | Root `Makefile` + `make/*.mk`                                     | Prefer `make <target>` over raw `docker compose` / `composer` / `npm`. The Make layer handles container routing via `ENV` and `IN_CONTAINER`. |
 | Passthrough args               | `c=`                                                              | Examples: `make composer c='req vendor/pkg'`, `make php.unit c='--filter SomeTest'`, `make pwa.test.unit c='path/to/file.test.ts'`.           |
 | Base images (pinned by digest) | `dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie` | Dependabot tracks `/api` and `/pwa` — do not unpin.                                                                                           |
@@ -301,7 +301,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
 #### Deployment
 
 - Dev: `make docker.up` from repo root.
-- CI/Staging/Prod: `make docker.up ENV=ci|staging|prod` — overlays `compose.dev.yaml` or `compose.prod.yaml` accordingly.
+- Staging/Prod: `make docker.up ENV=staging|prod` — overlays `compose.prod.yaml`. CI runs with `ENV` unset, on `compose.dev.yaml` plus `compose.ci.yaml`.
 - **Prod requirements** (missing any → start fails): `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`.
 - Prod Compose runs a separate `messenger_worker` service and a mailer pipeline — see `docs/deployment-guide.md` before deploying behavior changes that touch async flows.
 - Base images are pinned by sha256 digest (`dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie`); Dependabot at `/api` and `/pwa` handles digest bumps. Do not unpin.

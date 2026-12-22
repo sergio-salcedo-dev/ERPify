@@ -86,7 +86,10 @@ final class DiscardUploadSpoolListenerTest extends TestCase
 
     private function listener(RecordingTimeBudget $budget): DiscardUploadSpoolListener
     {
-        return new DiscardUploadSpoolListener(new PhpUploadBodySpool(new NullLogger(), $this->directory), $budget);
+        return new DiscardUploadSpoolListener(
+            new PhpUploadBodySpool(new NullLogger(), $this->directory),
+            $budget,
+        );
     }
 
     private function eventFor(string $route, int $type): ResponseEvent

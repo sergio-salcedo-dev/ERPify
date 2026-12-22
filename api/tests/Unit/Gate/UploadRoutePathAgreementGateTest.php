@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Shared\ErrorContract\Application\RequestUriRedaction;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -220,8 +221,8 @@ final class UploadRoutePathAgreementGateTest extends TestCase
 
     /**
      * Forward guard, by name: a `PUT` the router declares on `…/{id}/logo`, `…/{id}/avatar` or `…/{id}/image` is an
-     * image write, so its public path must be one the matcher lifts the bound for — otherwise the edge cuts the body at
-     * 1MB and the application sees a clean, shorter stream. The name-free guard over what a route carries is
+     * image write, so its public path must be one the matcher lifts the bound for — otherwise the edge refuses any
+     * image over 1MB with a 413. The name-free guard over what a route carries is
      * `ImageWriteRouteAgreementGateTest`.
      */
     #[Test]
@@ -364,6 +365,18 @@ final class UploadRoutePathAgreementGateTest extends TestCase
         );
 
         return $pattern[1];
+    }
+
+    /**
+     * PHP's limit counts the wait for a silent client, so the edge must give up on one before any limit can expire.
+     */
+    #[Test]
+    public function theEdgeGivesUpOnAStalledBodyBeforePhpDoes(): void
+    {
+        $this->assertSame(1, \preg_match('~^\s*request_body_timeout (\d+)s$~m', $this->caddyfile(), $timeout));
+
+        $this->assertLessThan(RequestTimeLimit::BODY_READ_MARGIN_SECONDS, (int) $timeout[1]);
+        $this->assertLessThan(30, (int) $timeout[1], "php.ini's own max_execution_time");
     }
 
     /**

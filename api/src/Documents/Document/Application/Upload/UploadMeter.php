@@ -15,9 +15,9 @@ use Throwable;
  *
  * **The first extra byte is never sealed.** A read that would carry the count past the declared size is not
  * returned at all: the meter records an overflow and answers a failed read, so the sealer stops before that
- * chunk is sealed or staged. A body that ends short is the opposite case and needs no help here — the caller
- * compares {@see bytesRead()} with the declared size once the stream ends, because a body the transport cut
- * off ends with a clean end-of-stream that nothing at this layer can tell from a complete one (measured).
+ * chunk is sealed or staged. A body that ends short needs no help here: the server throws from the read of one the
+ * client stopped sending, and the caller compares {@see bytesRead()} with the declared size once the stream ends, so
+ * the check does not rest on the server raising it.
  *
  * **The heartbeat runs between reads**, at most once per {@see UploadLimits::HEARTBEAT_INTERVAL_SECONDS}: it
  * renews the lease under the intent row's lock and re-arms the request's time budget. When it reports the

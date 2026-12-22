@@ -14,7 +14,7 @@ namespace Erpify\Documents\Document\Domain;
  *  - {@see MAX_ORIGINAL_BYTES}: 100 MiB, decided; exactly that many bytes are accepted.
  *  - {@see MIN_THROUGHPUT_BYTES_PER_SECOND}: 256 KiB/s, decided; with {@see DEADLINE_MARGIN_SECONDS} a
  *    100 MiB upload gets 460 s.
- *  - {@see LEASE_SECONDS}: 90 s, above the 60 s idle cut measured on a stalled body read plus a heartbeat gap.
+ *  - {@see LEASE_SECONDS}: 90 s, above the edge's 25 s idle cut on a stalled body read plus a heartbeat gap.
  *  - {@see HEARTBEAT_INTERVAL_SECONDS}: 10 s, checked after each {@see READ_CHUNK_BYTES} read.
  *  - {@see STAGING_ORPHAN_AGE_SECONDS}: 20 min, above deadline (460 s) + lease (90 s) + reaper cadence (60 s).
  */

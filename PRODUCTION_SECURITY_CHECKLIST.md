@@ -1918,16 +1918,17 @@ mitigated state. Accepting one means recording who accepted it and against which
       only, with no TTL and no erasure path, and it is pre-existing rather than introduced. Closing it needs
       a `log` override for the `http.handlers.mercure` logger, or dropping `subscriptions`.
 - [ ] **The embedded Mercure 1.x hub runs in compatibility mode, which accepts more than the
-      application speaks.** The FrankenPHP 1.13 image (taken for PHP 8.5.12, CVE-2026-109618 /
-      CVE-2026-109619, #1072) embeds dunglas/mercure v1.1.4, which refuses top-level
+      application speaks.** The FrankenPHP image has embedded dunglas/mercure 1.x since PHP 8.5.12
+      (CVE-2026-109618 / CVE-2026-109619, #1072) and holds v1.1.9 with FrankenPHP 1.14.2; it refuses top-level
       `publisher_jwt`/`subscriber_jwt` unless compatibility mode is named, and refuses two unnamed hubs —
       `SERVER_NAME` lists the origin and `php:80`, so the site block yields two servers. `frankenphp/Caddyfile`
       therefore sets `protocol_version_compatibility 8` and `name erpify`; the shared name is also what pools
-      both servers onto one bolt transport. Measured against the v1.13.2 binary and the image's own binary
-      (same mercure version and build tags): a `mercure`-claim token is validated with no `aud` and no
+      both servers onto one bolt transport. Measured against the image's own binary on
+      mercure v1.1.4 (FrankenPHP 1.13.2): a `mercure`-claim token is validated with no `aud` and no
       `exp` required, as the 0.x hub did; a wrong key, a missing token, an expired `exp` and a foreign
       `Origin` on a cookie publish are refused; a private update reaches the `mercureAuthorization` cookie
-      on `?topic=` and never an anonymous subscriber, across both servers. **What it accepts beyond that:**
+      on `?topic=` and never an anonymous subscriber, across both servers. The refusals and the private update
+      were measured again on v1.1.9; what follows was not. **What it accepts beyond that:**
       a well-formed protocol-1.0 token (`typ at+jwt`, `authorization_details`) whose `aud` names the hub,
       for publish and for subscribe, through the `__Secure-mercure_access_token` cookie it reads first.
       **What it serves beyond that:** an unauthenticated
@@ -2415,7 +2416,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       consumer that reads the body first spends its budget after the cost with every gate green. Nor does it see a
       consumer reaching `ImageAttachment` through a path its reflection does not follow (a service locator, a
       callable, a property it does not take by constructor type). The through-Caddy proof of the lifted bound is `BankLogoThroughCaddyTest` (a 2 MiB image is
-      stored, a cut body is `411` and stores nothing) and, for the avatar, `UserAvatarThroughCaddyTest`.
+      stored, a cut body is `400` and stores nothing) and, for the avatar, `UserAvatarThroughCaddyTest`.
       **Thirteen — the avatar's own residuals (2026-12-01).** (a) The erasure result says `avatar_release_queued`
       because that is all it can know: the bytes are destroyed when the queue drains, and a request lost from the
       queue (item two) leaves a face behind with the row that named it gone, with nothing to find it. (b) The write
@@ -2559,13 +2560,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       development Caddy, never the prod image, and pins the bound between 0.9 MB and 2 MB, not where exactly;
       `{$CADDY_SERVER_EXTRA_DIRECTIVES}` and `{$CADDY_EXTRA_CONFIG}` can add a `request_body` of their own from a
       deployment's environment; bodies to the PWA, the Sentry tunnel and the hub are outside the bound; a client
-      past it sees its request fail rather than a guaranteed 413. The image write routes have their own
+      past it gets a bare 413 from the edge, with no Problem Details body (FrankenPHP 1.14, measured). The image
+      write routes have their own
       cookie-gated matcher, `@imageWrite`, bounded at `erpify.images.max_input_bytes` (20 MiB) and kept in step
       with its `@boundedBody` exclusion and the three planned public paths by `UploadRoutePathAgreementGateTest`;
       **the matcher is proved on text, and its through-Caddy measurement (a body over 1 MB reaching PHP whole)
-      is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body Caddy cuts reaches PHP
-      as a clean, shorter stream, so what refuses a truncated image is the mandatory `Content-Length` equal to the
-      bytes read (`ImageRequestBodyReader`, 411 `image-length-required`), not the bound.
+      is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body that ends before
+      its declared length is refused by FrankenPHP (400, or 408 when it stalls for 25 s; an exception from the read),
+      and `ImageRequestBodyReader`
+      still demands a `Content-Length` equal to the bytes read (411 `image-length-required`).
+- [ ] **A cut form-typed `PUT`, `PATCH` or `DELETE` body is logged as an uncaught PHP error.** Symfony parses such a
+      body while building the `Request`, before the kernel, and catches only `RequestParseBodyException`; FrankenPHP
+      1.14's own body exceptions (measured from `request_parse_body()`) pass through it. The client still gets the bare
+      400, 408 or 413 and, by the server's source, the worker survives, but the error record is written with no
+      correlation id and before any rate limiter, and an anonymous client can repeat it. Closing it needs a runtime
+      runner of our own around `Request::createFromGlobals()`; revisit if Symfony catches these exceptions itself.
 
 - [x] **The persisted lockout confirmed a correct password, and so did the suspended and deactivated walls,
       closed 2026-11-02.** Each was read AFTER the firewall verified the password, so the right password was the
@@ -3179,7 +3188,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       a client trickling a body pins a worker thread for as long as it trickles, outside the Streaming caps the
       thread-pin entry counts on. **Mitigated:** the Caddyfile lifts the 100 MiB bound on that path only for a
       request carrying the session cookie (`PHPSESSID`); without it the PUT falls to the 1MB bound every other route
-      has — measured, an anonymous 3 MB PUT is read to 1,000,001 bytes and the same PUT with a cookie to 3,000,000
+      has — measured on FrankenPHP 1.14, an anonymous 3 MB PUT is a 413 with 0 bytes read and the same PUT with a
+      cookie is read to 3,000,000
       (`UploadPathAnonymousBoundGateTest`), while an authenticated 1.1 MB upload is filed
       (`UploadFilenameAccessLogContainmentGateTest`); `UploadRoutePathAgreementGateTest` pins the condition in both
       matchers against the cookie name the application issues. **What remains:** Caddy does not judge the cookie, so

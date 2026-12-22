@@ -6,10 +6,14 @@ namespace Erpify\Documents\Document\Infrastructure\Http;
 
 use Erpify\Documents\Document\Application\Upload\UploadTimeBudget;
 use Erpify\Documents\Document\Domain\UploadLimits;
+use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
+use Erpify\Shared\Http\Infrastructure\InterruptedRequestBody;
 use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Throwable;
 
 /**
  * Destroys the server's plaintext copy of an evidence PUT's body before its response leaves, whatever that response
@@ -28,20 +32,27 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Past that deadline it stops reading, and a spool read only in part is matched on the prefix that was read. Once
  * the drain ends the limit is re-armed to {@see AFTER_DRAIN_SECONDS}, for the matching and for every listener after
  * this one, instead of being left at whatever the last chunk armed.
+ *
+ * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
+ * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the
+ * kernel swallows an exception from the response phase of an error response and then never dispatches
+ * `kernel.finish_request`, which is where the firewall lets go of the request: every refused upload whose drain failed
+ * would stay in the worker's memory.
  */
 final readonly class DiscardUploadSpoolListener
 {
     private const int READ_CHUNK_BYTES = 1_048_576;
 
-    /** Seconds the time limit is armed past the drain's own deadline, so the drain stops before PHP does. */
-    private const int LIMIT_MARGIN_SECONDS = 5;
-
     /** The time limit once the body is drained: room to match a spool and for the listeners that run after. */
     private const int AFTER_DRAIN_SECONDS = 60;
 
+    /**
+     * @param string $input where the request body is read from; the SAPI's own stream in production, another in a test
+     */
     public function __construct(
         private PhpUploadBodySpool $spool,
         private UploadTimeBudget $timeBudget,
+        private string $input = 'php://input',
     ) {
     }
 
@@ -52,12 +63,18 @@ final readonly class DiscardUploadSpoolListener
             return;
         }
 
-        $body = \fopen('php://input', 'r');
+        $body = \fopen($this->input, 'r');
 
-        if (false === $body) {
-            return;
+        if (false !== $body) {
+            $this->drain($body);
         }
+    }
 
+    /**
+     * @param resource $body
+     */
+    private function drain(mixed $body): void
+    {
         $hash = \hash_init('sha256');
         $head = '';
         $bytes = 0;
@@ -71,7 +88,7 @@ final readonly class DiscardUploadSpoolListener
                     break;
                 }
 
-                $this->timeBudget->arm($left + self::LIMIT_MARGIN_SECONDS);
+                $this->timeBudget->arm($left + RequestTimeLimit::BODY_READ_MARGIN_SECONDS);
                 $chunk = \fread($body, self::READ_CHUNK_BYTES);
 
                 if (false === $chunk || '' === $chunk) {
@@ -85,11 +102,17 @@ final readonly class DiscardUploadSpoolListener
                     $head .= \substr($chunk, 0, PhpUploadBodySpool::HEAD_BYTES - \strlen($head));
                 }
             }
+        } catch (Throwable $throwable) {
+            if (!InterruptedRequestBody::classify($throwable) instanceof DomainException) {
+                $this->spool->leaveUnread($throwable);
+            }
+
+            return;
         } finally {
             \fclose($body);
+            $this->timeBudget->arm(self::AFTER_DRAIN_SECONDS);
         }
 
-        $this->timeBudget->arm(self::AFTER_DRAIN_SECONDS);
         $this->spool->discard($bytes, \hash_final($hash), \hash('sha256', $head));
     }
 }

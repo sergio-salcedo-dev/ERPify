@@ -21,9 +21,9 @@ use RuntimeException;
  * GET-only) in the three shapes a body can end, each against an upload it declared first:
  *  - completed: a body just over 1 MB on the canonical path, which must be filed (201) — so the 1MB bound of
  *    every other route does not apply here;
- *  - aborted mid-body: the client stops sending and the application, reading a body shorter than declared,
- *    aborts the upload (its intent ends `expired`);
- *  - past the bound: one byte more than the route's cap.
+ *  - aborted mid-body: the client stops sending, the read throws, and the application expires the upload's intent;
+ *  - refused and aborted mid-body: the same cut, met by the drain of an upload already refused;
+ *  - past the bound: one byte more than the route's cap, which the server refuses without running the application.
  * Each carries a distinctive name, and both sinks are searched for it, encoded and decoded; and once the request
  * has ended, no spool of its body remains in `upload_tmp_dir`.
  *
@@ -33,8 +33,9 @@ use RuntimeException;
  *
  * Two sinks are read: Caddy's access log, and the container's own log. The latter lives on the host (Docker's
  * json-file driver), so the dev entrypoint tees everything PID 1 writes into `CONTAINER_LOG_MIRROR`
- * (compose.dev.yaml) and this reads that copy; it must show the probe arriving (the router records the
- * route path on stderr in dev) before its silence about the name means anything.
+ * (compose.dev.yaml) and this reads that copy; it must show the upload route being matched (the router records it on
+ * stderr in dev), by the probe or by a second PUT where the probe never reaches PHP, before its silence about the
+ * name means anything.
  *
  * @internal
  *
@@ -58,12 +59,15 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
 
     private const int SLOW_BYTES_PER_SECOND = 35_000;
 
-    /** The answer each ending must get, the aborted one excepted: its client is gone before any answer. */
+    /** The endings whose client is gone before any answer. */
+    private const array CUT_BY_THE_CLIENT = ['aborted', 'refused and aborted'];
+
+    /** The answer each other ending must get. */
     private const array EXPECTED_STATUS = [
         'completed' => 201,
         'gone' => 410,
         'refused slowly' => 410,
-        'oversized' => 422,
+        'oversized' => 413,
     ];
 
     /** @var non-empty-string|null */
@@ -124,13 +128,18 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
         $token = \random_bytes(16);
         $status = $this->put($upload, $name, $anchor, $ending, $token);
 
+        if ('oversized' === $ending) {
+            $this->markTheContainerLog();
+        }
+
         $written = DevStackLogs::accessLogWrittenSince($position, $anchor);
         $mirrored = DevStackLogs::mirrorWrittenSince($mirrorOffset);
         $this->assertNoSpoolHolds($token);
 
         $this->assertEnding($ending, $status, $written, $anchor, $upload);
 
-        $this->assertStringContainsString('documents_upload_content', $mirrored, 'the probe reached the container log');
+        $this->assertStringContainsString('documents_upload_content', $mirrored, 'the route reached the container log');
+        $this->assertStringNotContainsString('unhandled-exception', $mirrored, 'logged as a server fault');
         $this->assertStringContainsString('/api/v1/documents/uploads/', $written, 'the probe line arrived');
 
         foreach (
@@ -152,6 +161,7 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
     {
         yield 'completed' => ['completed'];
         yield 'aborted mid-body' => ['aborted'];
+        yield 'refused, then aborted mid-body' => ['refused and aborted'];
         yield 'past the bound' => ['oversized'];
         yield 'refused, on a real session' => ['gone'];
         yield "refused, sent slower than PHP's default limit" => ['refused slowly'];
@@ -163,24 +173,33 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
     private function uploadFor(string $ending): string
     {
         return match ($ending) {
-            'gone', 'refused slowly' => '0190e9c2-7b5a-7d40-9c8f-' . \bin2hex(\random_bytes(6)),
+            'gone', 'refused slowly', 'refused and aborted' => '0190e9c2-7b5a-7d40-9c8f-' . \bin2hex(\random_bytes(6)),
             'completed' => $this->declare(self::OVER_ONE_MEGABYTE),
             'aborted' => $this->declare(self::ABORTED_SIZE),
             default => $this->declare(UploadLimits::MAX_ORIGINAL_BYTES),
         };
     }
 
+    /**
+     * A body refused by its declared length never reaches PHP, so it leaves no line in the container log. A second,
+     * unrelated PUT does, which shows the log is being read before its silence about the name means anything.
+     */
+    private function markTheContainerLog(): void
+    {
+        $this->put($this->uploadFor('gone'), 'witness.pdf', 'witness', 'gone', \random_bytes(16));
+    }
+
     private function assertEnding(string $ending, int $status, string $written, string $anchor, string $upload): void
     {
         if (isset(self::EXPECTED_STATUS[$ending])) {
-            $this->assertSame(self::EXPECTED_STATUS[$ending], $status, 'the answer the application owes ' . $ending);
+            $this->assertSame(self::EXPECTED_STATUS[$ending], $status, 'the answer owed to ' . $ending);
         }
 
         if ('oversized' === $ending) {
-            $this->assertLessThanOrEqual(
-                UploadLimits::MAX_ORIGINAL_BYTES + 1,
+            $this->assertLessThan(
+                UploadLimits::MAX_ORIGINAL_BYTES,
                 $this->bytesReadBy($written, $anchor),
-                'Caddy read past the upload bound',
+                'Caddy read the body of an upload over the bound',
             );
         }
 
@@ -245,11 +264,12 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
 
         $length = match ($ending) {
             'completed', 'gone' => self::OVER_ONE_MEGABYTE,
-            'aborted' => self::ABORTED_SIZE,
+            'aborted', 'refused and aborted' => self::ABORTED_SIZE,
             'refused slowly' => self::SLOW_REFUSED_SIZE,
             default => UploadLimits::MAX_ORIGINAL_BYTES + 1,
         };
-        $abortAfter = 'aborted' === $ending ? self::ABORT_AFTER_BYTES : PHP_INT_MAX;
+        $isCut = \in_array($ending, self::CUT_BY_THE_CLIENT, true);
+        $abortAfter = $isCut ? self::ABORT_AFTER_BYTES : PHP_INT_MAX;
         $sent = 0;
 
         // `$curl` and `$stream` are the callback's fixed signature.
@@ -280,7 +300,7 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
             CURLOPT_UPLOAD => true,
             CURLOPT_CUSTOMREQUEST => 'PUT',
             CURLOPT_INFILESIZE => $length,
-            CURLOPT_TIMEOUT => 'aborted' === $ending ? 3 : 120,
+            CURLOPT_TIMEOUT => $isCut ? 3 : 120,
             CURLOPT_MAX_SEND_SPEED_LARGE => 'refused slowly' === $ending ? self::SLOW_BYTES_PER_SECOND : 0,
             CURLOPT_USERAGENT => $anchor,
             CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'Expect:'],

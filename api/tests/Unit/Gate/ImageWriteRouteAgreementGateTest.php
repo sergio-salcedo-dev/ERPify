@@ -16,8 +16,8 @@ use PHPUnit\Framework\TestCase;
  *
  *  - a `PUT` the matcher admits must carry `RawBodyRoute::ATTRIBUTE`, or the plaintext spool of its body is never
  *    destroyed, and must reach `ImageAttachment`, or the image it replaces is never released;
- *  - a `PUT` that carries the attribute or reaches `ImageAttachment` must be admitted by the matcher, or the edge cuts
- *    its body at 1MB and the application stores a truncated image — which can still decode.
+ *  - a `PUT` that carries the attribute or reaches `ImageAttachment` must be admitted by the matcher, or the edge
+ *    refuses every image over 1MB.
  *
  * It reads `#[Route]` attributes and constructor types, never a route's name or how its path ends, so a consumer that
  * spells its path differently from the three planned ones is judged all the same. {@see ImageRouteAgreement} is the
@@ -73,7 +73,7 @@ final class ImageWriteRouteAgreementGateTest extends TestCase
     /**
      * The checker over planted routes, so every red it can produce is provoked: a `PUT` the matcher admits with no
      * attribute, a `PUT` the matcher admits that bypasses `ImageAttachment`, a `PUT` carrying the attribute that the
-     * matcher misses, and a `PUT` reaching `ImageAttachment` that the matcher misses — the truncated-image case. A
+     * matcher misses, and a `PUT` reaching `ImageAttachment` that the matcher misses — the refused-image case. A
      * `DELETE` reaching the attachment, an unrelated `PUT` and a route that agrees are the negatives.
      */
     #[Test]
@@ -116,13 +116,13 @@ final class ImageWriteRouteAgreementGateTest extends TestCase
         $this->assertCount(1, $spooled);
         $this->assertStringContainsString('spooled', $spooled[0]);
 
-        $truncating = ImageRouteAgreement::problems(
-            ['truncating' => $this->route(self::NOT_LIFTED, ['PUT'], false, true)],
+        $refusing = ImageRouteAgreement::problems(
+            ['refusing' => $this->route(self::NOT_LIFTED, ['PUT'], false, true)],
             $pattern,
         );
-        $this->assertCount(1, $truncating);
-        $this->assertStringContainsString('truncating', $truncating[0]);
-        $this->assertStringContainsString('truncated image', $truncating[0]);
+        $this->assertCount(1, $refusing);
+        $this->assertStringContainsString('refusing', $refusing[0]);
+        $this->assertStringContainsString('every image over 1MB', $refusing[0]);
     }
 
     /**

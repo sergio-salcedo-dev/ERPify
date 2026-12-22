@@ -1,0 +1,9 @@
+# CI overlay, layered over compose.yaml + compose.dev.yaml by make/config.mk when it runs on a GitHub runner.
+#
+# Some hosted runners keep a proxy of their own listening on 127.0.0.2:443, and Docker cannot publish a port on
+# every address while any one of them holds it (https://github.com/actions/runner-images/issues/15496). The jobs
+# only reach the stack at `localhost`, so there every port is published on 127.0.0.1 alone.
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: 127.0.0.1

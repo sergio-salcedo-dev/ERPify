@@ -151,7 +151,7 @@ Rules:
 
 Rules:
 
-- **`ENV=ci` is not a supported value.** CI jobs set `ENV=dev` (which they do by omission). If CI eventually needs dedicated Compose behavior, introduce `compose.ci.yaml` and re-add `ENV=ci` deliberately.
+- **`ENV=ci` is not a supported value.** CI jobs set `ENV=dev` (which they do by omission). On a GitHub runner (`GITHUB_ACTIONS=true`) `config.mk` layers `compose.ci.yaml` over the dev stack; it holds network settings only.
 - Do not introduce new top-level knobs without updating `make help` and this table.
 - Target-specific knobs stay local to the target, not in `config.mk`.
 

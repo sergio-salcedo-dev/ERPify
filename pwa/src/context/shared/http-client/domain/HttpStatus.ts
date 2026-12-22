@@ -26,6 +26,8 @@ export const HttpStatus = {
   FORBIDDEN: 403,
   /** 404 — resource does not exist. */
   NOT_FOUND: 404,
+  /** 408 — the server stopped waiting for a request body that stalled. */
+  REQUEST_TIMEOUT: 408,
   /** 409 — concurrent edit / unique-constraint violation. */
   CONFLICT: 409,
   /** 411 — the request declared no usable `Content-Length`. */

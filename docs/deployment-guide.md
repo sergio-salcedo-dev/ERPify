@@ -12,12 +12,12 @@ This guide summarises how ERPify is deployed. For the detailed PWA prod playbook
 
 ## Environments
 
-Switch overlay via `ENV=dev|ci|staging|prod` (default `dev`).
+Switch overlay via `ENV=dev|staging|prod` (default `dev`).
 
 | Env | Compose files |
 |---|---|
 | `dev` | `compose.yaml` + `compose.dev.yaml` |
-| `ci` | `compose.yaml` + overlay chosen by CI |
+| `dev` on a GitHub runner | `compose.yaml` + `compose.dev.yaml` + `compose.ci.yaml` |
 | `staging` | `compose.yaml` + `compose.prod.yaml` |
 | `prod` | `compose.yaml` + `compose.prod.yaml` |
 

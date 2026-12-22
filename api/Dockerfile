@@ -8,7 +8,9 @@
 # https://docs.docker.com/build/building/multi-stage/#stop-at-a-specific-build-stage
 # https://docs.docker.com/reference/compose-file/build/#target
 
-FROM dunglas/frankenphp@sha256:8a7a935deb33959200628497b8201423c8b777d513a62ac1b69a91c624afdb3d AS frankenphp_upstream
+# PHP and its web server. The tag beside the digest is what keeps dependabot's docker ecosystem on the PHP 8.5 line: with
+# a bare digest it follows `latest`, which moves to the next PHP minor as soon as one is released.
+FROM dunglas/frankenphp:1-php8.5@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93 AS frankenphp_upstream
 
 # The erasure ledger's client (docs/adr/documents-custody-log.md D11). A static binary copied out of the upstream image,
 # pinned by the digest of that image rather than by a checksum written by hand: a tag can move, a digest cannot. The tag

@@ -39,7 +39,8 @@ use Symfony\Component\Yaml\Yaml;
 final class BoundedContainerLogRetentionGateTest extends TestCase
 {
     /**
-     * The base every environment layers on, and the overlays `make/config.mk` applies over it.
+     * The base every environment layers on, and the overlays `make/config.mk` applies over it that declare services;
+     * `compose.ci.yaml` is held to declaring none.
      */
     private const string BASE_FILE = 'compose.yaml';
 
@@ -131,6 +132,19 @@ final class BoundedContainerLogRetentionGateTest extends TestCase
                 ),
             );
         }
+    }
+
+    /**
+     * `compose.ci.yaml` joins the dev stack on a GitHub runner only, and no gate over the stacks reads it, so it may
+     * decide the network and nothing else.
+     */
+    #[Test]
+    public function theCiOverlayDeclaresOnlyTheNetwork(): void
+    {
+        $parsed = Yaml::parseFile($this->composeDirectory() . '/compose.ci.yaml');
+        $this->assertIsArray($parsed);
+
+        $this->assertSame(['networks'], \array_keys($parsed));
     }
 
     /**

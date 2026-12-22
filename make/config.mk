@@ -105,8 +105,8 @@ endif
 # staging  : compose.yaml + compose.prod.yaml  (+ compose.rehearsal.yaml for a tls-internal env file)
 # prod     : compose.yaml + compose.prod.yaml  (+ compose.rehearsal.yaml for a tls-internal env file)
 #
-# CI runs with ENV unset (= dev overlay). If CI-specific Compose behavior is
-# ever needed, introduce compose.ci.yaml and re-add ENV=ci deliberately.
+# CI runs with ENV unset (= dev overlay), and a GitHub runner layers
+# compose.ci.yaml on top: it only decides which address ports are published on.
 #
 # Prod/staging additionally load secrets through `--env-file $(PROD_ENV_FILE)`.
 # Compose interpolation (`${VAR}` in a compose file) only reads the shell env
@@ -120,6 +120,9 @@ else ifeq ($(ENV),staging)
   ENV_FILE_ARGS := --env-file $(PROD_ENV_FILE)
 else
   COMPOSE_FILES := -f compose.yaml -f compose.dev.yaml
+  ifeq ($(GITHUB_ACTIONS),true)
+    COMPOSE_FILES += -f compose.ci.yaml
+  endif
   ENV_FILE_ARGS :=
 endif
 # The rehearsal's own overlay (mailpit), only for a tls-internal env file — the

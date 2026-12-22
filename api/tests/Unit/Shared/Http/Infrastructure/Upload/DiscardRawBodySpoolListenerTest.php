@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Shared\Http\Infrastructure\Upload;
 use Erpify\Shared\Http\Infrastructure\Upload\DiscardRawBodySpoolListener;
 use Erpify\Shared\Http\Infrastructure\Upload\PhpUploadBodySpool;
 use Erpify\Shared\Http\Infrastructure\Upload\RawBodyRoute;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the event, its kernel and the listener's collaborators
  */
 #[CoversClass(DiscardRawBodySpoolListener::class)]
 #[CoversClass(RawBodyRoute::class)]
@@ -120,13 +123,17 @@ final class DiscardRawBodySpoolListenerTest extends TestCase
     {
         return new DiscardRawBodySpoolListener(
             new PhpUploadBodySpool(new NullLogger(), $this->directory),
+            new RecordingTimeLimit(),
             $input,
         );
     }
 
     private function listener(): DiscardRawBodySpoolListener
     {
-        return new DiscardRawBodySpoolListener(new PhpUploadBodySpool(new NullLogger(), $this->directory));
+        return new DiscardRawBodySpoolListener(
+            new PhpUploadBodySpool(new NullLogger(), $this->directory),
+            new RecordingTimeLimit(),
+        );
     }
 
     private function eventFor(mixed $mark, int $type): ResponseEvent
