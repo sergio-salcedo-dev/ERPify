@@ -586,6 +586,32 @@ describe("BackOfficeLayoutClient", () => {
     }
   });
 
+  it("owns the departure once it takes the document from a bounce the tab went hidden for", async () => {
+    // The bounce held the departure when sign-out was clicked, so sign-out did not win it. Taking the
+    // document from that bounce ends it, and the bounce lets go of its claim. Left unowned, the
+    // departure would be free while the sign-out is still leaving: the next 401 — there is one, the
+    // revoke just dropped the cookie — could claim it and send the user to "session expired".
+    const hidden = vi.spyOn(document, "hidden", "get");
+    try {
+      hidden.mockReturnValue(true);
+      claimDeparture(DepartureReason.SESSION_EXPIRED);
+      hardNavigate(`${Routes.LOGIN}?reason=session-expired`, releaseDeparture);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      replace.mockClear();
+
+      renderLayout();
+      await openAccountMenu();
+      fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(Routes.HOME));
+      expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+      expect(claimDeparture(DepartureReason.SESSION_EXPIRED)).toBe(false);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it("holds RequireAuth's redirect until the winning navigation is known to have stayed, then lets it through", async () => {
     // The combination an adversarial pass flagged as untested: logout() actually flips the
     // session to unauthenticated (as it does in production, in its own `finally`, regardless

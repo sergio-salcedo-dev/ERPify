@@ -737,6 +737,158 @@ describe("FetchHttpClient", () => {
         expect(replace).toHaveBeenCalledTimes(1);
         expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
       });
+
+      it("swallows the rest of a burst while a surface holds the reload, instead of bouncing it to /login", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        // Imported after `resetModules`, so this is the module instance the fresh client holds.
+        const { holdCredentialReplacementReload } =
+          await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+        const release = holdCredentialReplacementReload();
+
+        await Promise.allSettled([
+          client.get("/api/v1/backoffice/banks"),
+          client.get("/api/v1/backoffice/users"),
+          client.get("/api/v1/backoffice/audit/timeline"),
+        ]);
+
+        // The first 401 owes a reload and the surface is holding it. The others are the same stale
+        // cookie: a bounce for one of them would replace the once-only content with a login screen
+        // saying the session expired, under a session that is alive.
+        expect(replace).not.toHaveBeenCalled();
+
+        release();
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+      });
+    });
+
+    // Three callers reach the one navigation sink: the expiry bounce and the credential-replaced
+    // reload from this adapter, and the sign-out from the back-office layout. The first two navigate
+    // only while holding the departure claim; the sign-out navigates whether or not it won it. The
+    // sign-out below is the layout's call shape, spelled here because the layout is not this file's
+    // subject: claim, then navigate to the landing, releasing only what it won.
+    describe("three departures over one navigation sink", () => {
+      const MARKER_KEY = "erpify:credential-replaced";
+      const HERE = "/backoffice/banks?page=2";
+      const LOGIN = expect.stringContaining("reason=session-expired");
+
+      afterEach(() => {
+        localStorage.removeItem(MARKER_KEY);
+        vi.restoreAllMocks();
+      });
+
+      async function departures() {
+        const departure = await import("@/context/shared/navigation/application/departure");
+        const { hardNavigate } =
+          await import("@/context/shared/navigation/infrastructure/hardNavigate");
+        const signOut = (): void => {
+          const claimed = departure.claimDeparture(departure.DepartureReason.SIGN_OUT);
+          hardNavigate("/", () => {
+            if (claimed) departure.releaseDeparture();
+          });
+        };
+        return { ...departure, signOut };
+      }
+
+      async function a401(client: InstanceType<typeof FetchHttpClient>): Promise<void> {
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+      }
+
+      /** The document was hidden and shown again while a navigation was pending. */
+      function hideAndShow(): void {
+        const hidden = vi.spyOn(document, "hidden", "get");
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+
+      it("a pending reload keeps a later 401 from bouncing to /login", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { currentDeparture, DepartureReason } = await departures();
+
+        await a401(client);
+        await a401(client);
+
+        expect(replace.mock.calls).toEqual([[HERE]]);
+        expect(currentDeparture()).toBe(DepartureReason.CREDENTIAL_REPLACED);
+      });
+
+      it("a pending bounce keeps a credential replacement noticed afterwards from reloading", async () => {
+        respond401();
+        const client = await freshClient();
+        const { currentDeparture, DepartureReason } = await departures();
+
+        await a401(client);
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        await a401(client);
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(LOGIN);
+        expect(currentDeparture()).toBe(DepartureReason.SESSION_EXPIRED);
+      });
+
+      it("a sign-out that claimed first is not replaced by a reload or a bounce", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut } = await departures();
+
+        signOut();
+        await a401(client);
+        await a401(client);
+
+        expect(replace.mock.calls).toEqual([["/"]]);
+      });
+
+      it("a sign-out behind a pending reload waits for it, and the reload is where the document goes", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut } = await departures();
+
+        await a401(client);
+        signOut();
+
+        expect(replace.mock.calls).toEqual([[HERE]]);
+      });
+
+      it("a sign-out takes the document from a reload the tab went hidden for, and the reload lets go", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut, currentDeparture } = await departures();
+
+        await a401(client);
+        hideAndShow();
+        signOut();
+
+        expect(replace.mock.calls).toEqual([[HERE], ["/"]]);
+        expect(currentDeparture()).toBeNull();
+      });
+
+      it("a reload that stayed lets go, so the next 401 is an ordinary expiry and not a second reload", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          localStorage.setItem(MARKER_KEY, String(Date.now()));
+          respond401();
+          const client = await freshClient();
+
+          await a401(client);
+          await vi.advanceTimersByTimeAsync(10_000);
+          await a401(client);
+
+          expect(replace).toHaveBeenCalledTimes(2);
+          expect(replace).toHaveBeenLastCalledWith(LOGIN);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
     });
 
     it("preserves an already-observed 401 through a body-read abort, agreeing with the redirect it already fired", async () => {

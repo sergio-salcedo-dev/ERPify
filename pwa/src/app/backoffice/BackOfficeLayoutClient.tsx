@@ -306,7 +306,7 @@ export default function BackOfficeLayoutClient({
       // the REASON, so a sign-out does not raise a screen saying the session expired). It is
       // module state rather than context because the third reader is a module-level function
       // inside an infrastructure adapter, which reaches no provider.
-      const claimed = claimDeparture(DepartureReason.SIGN_OUT);
+      let claimed = claimDeparture(DepartureReason.SIGN_OUT);
       // `action` is what makes this sign out. The destination below is hard-coded to HOME and
       // this entry's own `path` is never read on this branch. Two tests hold the two together,
       // one per direction: the model guard asserts the entry's declared path, and the
@@ -341,7 +341,9 @@ export default function BackOfficeLayoutClient({
           // sandboxed navigable IGNORES a navigation silently, and keying recovery on the throw
           // left `isLeaving` latched for the life of the document — every menu-driven navigation
           // dropped from then on, with an sr-only string as the only feedback.
+          let reported = false;
           hardNavigate(Routes.HOME, (failure) => {
+            reported = true;
             if (failure === "superseded") {
               // Another hard navigation already owned the document, and it has now demonstrably
               // stayed — sign-out itself did not fail, it just wasn't the one leaving, and the
@@ -388,6 +390,14 @@ export default function BackOfficeLayoutClient({
             // releases — see the superseded branch above.
             if (claimed) releaseDeparture();
           });
+          // A sign-out that lost the claim can still end up leaving: it takes the document from a
+          // navigation the tab went hidden for, and that navigation lets go of its claim on the way
+          // out. The departure is then free while this one is pending, and the revoke has just
+          // dropped the cookie, so the next 401 would claim it and bounce a user who asked to sign
+          // out to "session expired". Taken here, after the call, because that is when the other
+          // claim has been released; refused whenever somebody still holds it, and skipped when
+          // this navigation has already reported, since nothing would be left to release it.
+          if (!claimed && !reported) claimed = claimDeparture(DepartureReason.SIGN_OUT);
         });
       return;
     }

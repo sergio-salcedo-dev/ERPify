@@ -24,6 +24,7 @@ import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  credentialReplacementReloadIsOwed,
   deferCredentialReplacementReload,
   takeCredentialReplacement,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
@@ -150,6 +151,9 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     reload();
     return;
   }
+  // A surface is still holding the reload an earlier 401 of this replacement asked for. Bouncing this
+  // one would put a login screen saying the session expired over the content the hold protects.
+  if (credentialReplacementReloadIsOwed()) return;
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
