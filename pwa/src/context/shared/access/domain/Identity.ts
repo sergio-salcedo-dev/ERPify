@@ -25,6 +25,12 @@ export interface Identity {
    */
   hasAvatar?: boolean;
   /**
+   * A client-side token that moves when this session writes its own avatar; `/me` never carries it. The
+   * avatar is served at one stable path, so the token is what makes a replaced one a URL not yet loaded. A
+   * re-probe that finds the same user keeps it.
+   */
+  avatarRevision?: number;
+  /**
    * Whether the identity holds an ENABLED second factor as of the last `/me` — what tells a re-proving form to ask
    * for a code beside the password. Absent means the server did not say; a form then asks only once the server
    * answers `invalid-second-factor-code`.

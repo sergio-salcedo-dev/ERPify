@@ -3,7 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { Menu, Bell, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
-import { Logo, MonogramAvatar, NoticeBanner, SidebarItem, ThemeToggle } from "@/components/erpify";
+import {
+  ImageDisplay,
+  Logo,
+  MonogramAvatar,
+  NoticeBanner,
+  SidebarItem,
+  ThemeToggle,
+} from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -28,6 +35,7 @@ import { permittedAccountEntries, permittedMenuGroups } from "./_lib/menuAccess"
 import { activeEntryPath, isItemActive, isItemPlanned } from "./_lib/menuState";
 import { PlannedModules, isPlannedPath } from "./_lib/plannedModules";
 import { goToDestinations } from "./_lib/goToDestinations";
+import { userAvatarUrl } from "./_lib/userAvatarUrl";
 import { GoToPalette } from "./_components/GoToPalette";
 import { MobileNavEntry } from "./_components/MobileNavEntry";
 import { RecoveryEnrolmentGate } from "./_components/RecoveryEnrolmentGate";
@@ -438,6 +446,10 @@ export default function BackOfficeLayoutClient({
     };
   };
   const accountEmail = session?.user.email ?? "";
+  const accountAvatarUrl =
+    session?.user.hasAvatar === true
+      ? userAvatarUrl(session.user.id, session.user.avatarRevision)
+      : null;
   const destinations = goToDestinations(menuGroups, accountEntries, "Account");
 
   return (
@@ -713,13 +725,23 @@ export default function BackOfficeLayoutClient({
                           data-testid="bo-layout__topbar-account"
                           className="bo-layout__topbar-account"
                         >
-                          {/* The monogram is aria-hidden by contract, so the trigger keeps its
-                          own static name in aria-label and the sr-only fallback. It is fed the
-                          local part because `initials()` reads a single-word input as a name and
-                          takes its first two characters — on a whole address that yields "A@". */}
-                          <MonogramAvatar
-                            name={accountEmail.split("@")[0]}
-                            className="size-6 rounded-md text-[10px]"
+                          {/* The avatar is decorative (`alt=""`) and the monogram under it is
+                          aria-hidden by contract, so the trigger keeps its own static name in
+                          aria-label and the sr-only fallback. The owner route is requested only
+                          when the session says an avatar is held. The monogram is fed the local
+                          part because `initials()` reads a single-word input as a name and takes
+                          its first two characters — on a whole address that yields "A@". */}
+                          <ImageDisplay
+                            src={accountAvatarUrl}
+                            alt=""
+                            placeholder={
+                              <MonogramAvatar
+                                name={accountEmail.split("@")[0]}
+                                className="size-full rounded-none text-[10px]"
+                              />
+                            }
+                            className="size-6 rounded-md"
+                            testId="bo-layout__topbar-avatar"
                           />
                           <span className="sr-only">Account menu</span>
                         </Button>

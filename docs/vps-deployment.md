@@ -205,9 +205,9 @@ Recreate the stack so the database picks up the new address
 `database_data` (PostgreSQL) holds the **rows** of application state, and one dump is a complete recovery
 point for them. It is not every byte: the `image_storage` volume holds the canonical bytes of stored images
 (`compose.yaml`), and `backup-prod.sh` dumps Postgres only, so a restore returns rows whose bytes are missing,
-and leaves the bytes of a subject erased after the dump on disk. The upload surface is withdrawn, so the
-volume may be empty today; it is part of the backup scope the day images return, and of the Documents scope
-below. The `document_storage` volume (`DOCUMENTS_STORAGE_PATH`, `staging/` and `final/`) is the evidence
+and leaves the bytes of a subject erased after the dump on disk. The volume holds the bank logos and the user
+avatars, and nothing archives it: an open gap pending the owner's decision
+(`PRODUCTION_SECURITY_CHECKLIST.md` §7). The `document_storage` volume (`DOCUMENTS_STORAGE_PATH`, `staging/` and `final/`) is the evidence
 scope: nothing writes to it before the upload story, and its encrypted offsite backup and restore drill are
 owned there (`PRODUCTION_SECURITY_CHECKLIST.md` §7). `caddy_data` holds Caddy's ACME account key and issued
 certificates, and `caddy_config` its autosave. Losing them costs a certificate

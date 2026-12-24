@@ -744,6 +744,63 @@ describe("AuthProvider", () => {
     expect(result.current.session?.context).toBe(AccessContext.SUPPLIER_PORTAL);
     expect(result.current.session?.roles).toEqual(["ADMIN"]);
   });
+
+  describe("the avatar revision, which /me never carries", () => {
+    const OTHER: Identity = { ...ADMIN, id: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5d" };
+
+    it("survives a refresh() that finds the same user", async () => {
+      me.mockResolvedValue({ ...ADMIN, hasAvatar: true });
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+      act(() => result.current.override({ user: { hasAvatar: true, avatarRevision: 42 } }));
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(result.current.session?.user.avatarRevision).toBe(42);
+    });
+
+    it("survives a login() that finds the same user", async () => {
+      me.mockResolvedValue({ ...ADMIN, hasAvatar: true });
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+      act(() => result.current.override({ user: { avatarRevision: 42 } }));
+
+      await act(async () => {
+        await result.current.login();
+      });
+
+      expect(result.current.session?.user.avatarRevision).toBe(42);
+    });
+
+    it("is dropped when the re-probe finds another user", async () => {
+      me.mockResolvedValue(ADMIN);
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+      act(() => result.current.override({ user: { avatarRevision: 42 } }));
+
+      me.mockResolvedValue(OTHER);
+      await act(async () => {
+        await result.current.login();
+      });
+
+      expect(result.current.session?.user.id).toBe(OTHER.id);
+      expect(result.current.session?.user.avatarRevision).toBeUndefined();
+    });
+
+    it("leaves a session that never wrote an avatar without one", async () => {
+      me.mockResolvedValue(ADMIN);
+      const { result } = renderAuth();
+      await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(result.current.session?.user).toEqual(ADMIN);
+    });
+  });
 });
 
 /**

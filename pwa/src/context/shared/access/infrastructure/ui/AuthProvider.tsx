@@ -140,6 +140,17 @@ function sessionFromIdentity(identity: Identity): Session {
   };
 }
 
+/**
+ * `/me` never carries `avatarRevision`, so a probed session would otherwise forget that this document has
+ * written the avatar and hand its readers the bare URL the document already loaded. The token is carried
+ * onto a probed session of the same user, and of that user only.
+ */
+function keepAvatarRevision(held: Session | null, probed: Session | null): Session | null {
+  const revision = held?.user.avatarRevision;
+  if (!probed || revision === undefined || held?.user.id !== probed.user.id) return probed;
+  return { ...probed, user: { ...probed.user, avatarRevision: revision } };
+}
+
 export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const identityRepository = useMemo(
     () => container.get<IdentityRepository>(IDENTITY_REPOSITORY_KEY),
@@ -231,7 +242,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const applyProbe = useCallback((probe: Probe): void => {
     const outageKnown = unavailableAtRef.current !== null;
     const unavailable = probe.unavailable || (!probe.decided && outageKnown);
-    setSession(probe.session);
+    setSession((held) => keepAvatarRevision(held, probe.session));
     setUnavailableAt(unavailable ? routeRef.current : null);
     setHydrated(true);
   }, []);

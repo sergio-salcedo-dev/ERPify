@@ -27,6 +27,12 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * The order is the contract: the owner check, the id's syntax and the user's existence, the identity's write budget,
  * and only then the body — so a refusal on any earlier step stores nothing and costs no read.
+ *
+ * **A refusal spends the caller's write budget on this route before it is raised.** Raising it writes one `security`
+ * row ({@see \Erpify\Iam\Identity\Infrastructure\Http\AvatarWriteRefusalAuditListener}), so the budget is what
+ * bounds the rows an identity can write by aiming at other people: a caller over it is answered 429 and writes none.
+ * It is the bucket the caller's own writes spend, keyed on the caller and the route and never on the target, so it
+ * answers the same whoever is aimed at, and a caller writing their own avatar never spends it twice.
  */
 #[Route(
     '/backoffice/users/{id}/avatar',
@@ -48,6 +54,8 @@ final readonly class UserAvatarPutController
     public function __invoke(string $id, Request $request): JsonResponse
     {
         if (!$this->actorContext->current()->isUser($id)) {
+            $this->imageRequestThrottle->ensureWithinWriteBudget();
+
             throw new AvatarOwnerOnly();
         }
 
