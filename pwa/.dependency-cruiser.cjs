@@ -99,6 +99,14 @@ module.exports = {
       to: { path: "^src/context/shared/error/infrastructure/ui/", reachable: true },
     },
     {
+      name: "i18n-library-stays-out-of-domain-and-application",
+      comment:
+        "The translation library is a framework: it reads the request, React context and the catalogues. Domain and Application code under context/ decide WHAT happened and leave the sentence to the edge that renders it, so neither may reach next-intl (or use-intl, the engine it re-exports) — directly or through any number of hops. Infrastructure and app/ are where a key becomes text. `reachable` because a helper one hop away launders the import as well as a direct line does.",
+      severity: "error",
+      from: { path: "^src/context/.+/(domain|application)/" },
+      to: { path: "^node_modules/(next-intl|use-intl)/", reachable: true },
+    },
+    {
       name: "no-circular",
       comment:
         "A dependency cycle makes module init order load-bearing and defeats every layering rule above it.",

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { LoginOutcomeKind, type LoginOutcome } from "@/context/backoffice/user/domain/LoginOutcome";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
@@ -76,7 +77,7 @@ describe("LoginForm — a sign-in whose probe a later one superseded", () => {
       .mockReturnValueOnce(own.promise)
       .mockReturnValueOnce(later.promise);
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <LoginForm />
         <LaterProbe />

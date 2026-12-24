@@ -186,11 +186,33 @@ Two things are owed by every route in a title-gated tree, and neither is visible
 
 **`<output>` is a live region — never a badge.** HTML-AAM maps it to role `status`, so an `<output>` announces politely whenever its content changes. Right for the result of a user action, wrong for a badge rendered once per row: a table of N rows declares N polite regions announcing nothing and competing with the ones that do. `jsx-a11y` ships no rule for it, so the set wired in `eslint.config.mjs` looks green over exactly this defect. Registry + gate: [`tests/live-region-surfaces.test.ts`](tests/live-region-surfaces.test.ts) — per file, because a file arriving with its first `<output>` is when the decision is owed, and an entry has to state why that surface announces. Detection walks the TypeScript AST (a JSX `<output>`, or a `createElement("output", …)` call resolved through the file's own `import … from "react"`, alias included) rather than a text regex, so a comment or a string mentioning `<output` cannot compete with a live one, and a dynamically created element is still found under whatever local name its import binds; a tag whose name is itself a variable stays out of scope on purpose — that is the boundary of what a static read can answer, not a defect.
 
-## Rendered copy speaks the declared language
+## Rendered copy is a catalogue key
 
-`app/layout.tsx` fixes `lang="en"` and no i18n module exists yet (roadmap 0.6), so English is not a preference on this surface — it is the only locale the document claims, and a Spanish string is announced to a screen reader under an `en` context. That makes it an accessibility defect, not a matter of taste.
+The application speaks English and Spanish. `app/layout.tsx` sets `<html lang>` to the locale the request resolved, and a migrated surface renders its copy from `messages/<locale>/<namespace>.json` (ICU MessageFormat, one file per surface). **Only the sign-in form has moved so far.** Every other surface is still English literals, and under `lang="es"` those are announced in the wrong language until the i18n epic moves them — so new copy is never a literal: it is a key in both catalogues.
 
-Gate: [`tests/ui-copy-language.test.ts`](tests/ui-copy-language.test.ts). It reads the tree with the TypeScript AST, so a Spanish word in a **comment** never competes with a rendered one — which matters here, because the domain is Spanish construction and the prose explaining the model legitimately says `auditoría`. **Three** signals admit a string: one Spanish content word from a curated lexicon, a Spanish diacritic plus one function word, or two distinct function words with no diacritic.
+**Resolution** (`context/shared/i18n`, once per request on the server): the `erpify-locale` cookie if it holds exactly `en` or `es`; else `Accept-Language` negotiated against those two; else the installation's `APP_DEFAULT_LOCALE` (server-only, read per request, `es` when unset or unrecognised). Cookie and header are client input on a pre-authentication page: each passes `parseLocale` or is passed over, and a catalogue is selected from a static registry by an already-admitted `Locale`, never from a path built out of a request value.
+
+**How to write copy.**
+
+- Client component: `const t = useTranslations("<namespace>")`, then `t("group.key")`. Server component: `const t = await getTranslations("<namespace>")`. A route's `metadata.title` stays a literal for now: [`tests/backoffice-route-titles.test.ts`](tests/backoffice-route-titles.test.ts) reads static `metadata` and refuses `generateMetadata` until it is taught to resolve catalogue keys.
+- Add the key to **every** locale's file. English is the source of the key set; there is no runtime fallback, so a key missing from `es` renders its own path.
+- Keys are literals where the translator is bound. No computed key, no translator passed to a helper, no `t.rich` / `t.markup` / `t.raw`, no tag inside a message: the parity gate fails closed on each.
+- A value goes in as an ICU argument (`{max, number}`), never by concatenation, and never a value a person typed into a field that was then rejected.
+- `next-intl` is imported from `app/`, `components/` and `context/**/infrastructure` only. Domain and Application code decide what happened and leave the sentence to the edge that renders it (dependency-cruiser rule `i18n-library-stays-out-of-domain-and-application`).
+- A component test renders through `renderWithIntl` ([`tests/_intl.tsx`](tests/_intl.tsx)), which mounts the real catalogue — `en` unless the test asks for another — so a copy assertion still reads the sentence a person is shown.
+- Copy that names a step ("use a recovery secret") is asserted reachable in each locale: the test finds the link by its translated name and checks its `href`.
+
+**Three gates, three different claims.**
+
+- [`tests/i18n-catalogue-parity.test.ts`](tests/i18n-catalogue-parity.test.ts) — the catalogues agree with each other, with the registry and with the code: same files, keys and ICU arguments in every locale, no empty value, no unused key, no key asked for that does not exist. Plural categories are left to the language; `select` branches are compared.
+- [`tests/hardcoded-copy.test.ts`](tests/hardcoded-copy.test.ts) — the number of literals in rendered position equals `CEILING`. A surface that moves to catalogues lowers the constant by what it moved, in the same change; the number never goes up.
+- [`tests/ui-copy-language.test.ts`](tests/ui-copy-language.test.ts) — Spanish lives in `messages/es/` and nowhere else: no Spanish literal in `src/`, no Spanish-reading value in `messages/en/`.
+
+**What a green does not prove.** That a translation is right. That a surface is migrated: the ratchet cannot see copy held in a constant, a data file, a `.ts` file, a function argument (a toast, a schema's message), a `metadata.title`, or a prop whose name carries none of its suffixes. That an English catalogue holds no Spanish: the detector is a floor, described next.
+
+### The Spanish detector
+
+It reads the tree with the TypeScript AST, so a Spanish word in a **comment** never competes with a rendered one — which matters here, because the domain is Spanish construction and the prose explaining the model legitimately says `auditoría`. **Three** signals admit a string: one Spanish content word from a curated lexicon, a Spanish diacritic plus one function word, or two distinct function words with no diacritic.
 
 **The content-word signal is the one that matters, and it exists because the first two failed.** Both of those need a _sentence_ — a diacritic or several function words — so they see prose and are blind to the short label, which is most of a UI. An independent code review found **eight** surviving Spanish strings this gate reported green over — seven distinct, `"Cambios"` shipping in two places — every one too short to carry either signal: `"Todo"`, `"Cambios"`, `"Cualquiera"`, `"Anterior"`, `"Siguiente"`, `"Sin metadata"`, `"Ordenar por hora"`. Adding the lexicon immediately found a **ninth** that neither the review nor a hand sweep had. Those strings are pinned verbatim as regression cases.
 
@@ -200,7 +222,7 @@ The other parameters were measured too. Single-letter function words (`y`, `o`, 
 
 The gate exists because the previous sweep of this defect was closed on the **chrome** only (a title here, a metadata description there) while three documentation pages and the whole audit surface stayed Spanish end to end. Nothing went red, because nothing was looking.
 
-A green proves no string literal or JSX text this walk reaches reads as Spanish **by one of the three signals**. The lexicon is a floor on accidents, never a ceiling: a Spanish word not in it still escapes, and the right answer to the next miss is another entry rather than a wider heuristic. It also proves nothing about a string built by concatenation, copy arriving from the API at runtime, or whether the English that replaced it is any good.
+The lexicon is a floor on accidents, never a ceiling: a Spanish word not in it still escapes, and the right answer to the next miss is another entry rather than a wider heuristic — `"Sesión iniciada"`, planted in the English catalogue, read as clean until `sesión` joined it. A green also proves nothing about a string built by concatenation, copy arriving from the API at runtime, or whether the English is any good.
 
 ## Accessibility rules for action buttons
 

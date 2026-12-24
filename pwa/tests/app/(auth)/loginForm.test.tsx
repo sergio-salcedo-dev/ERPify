@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { LoginOutcomeKind, type LoginOutcome } from "@/context/backoffice/user/domain/LoginOutcome";
 import type { LoginCredentials } from "@/context/backoffice/user/domain/LoginCredentials";
 
@@ -66,7 +67,7 @@ describe("LoginForm — authenticated return URL", () => {
     },
   ])("$case after sign-in", async ({ url, target }) => {
     window.history.replaceState({}, "", url);
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
     await waitFor(() => expect(push).toHaveBeenCalledWith(target));
     expect(login).toHaveBeenCalledTimes(1);
@@ -75,7 +76,7 @@ describe("LoginForm — authenticated return URL", () => {
 
 describe("LoginForm — ways back in", () => {
   it("links the recovery page, which works without a lockout", () => {
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
 
     const link = screen.getByTestId("login-form__recovery-link");
     expect(link).toHaveTextContent("Use a recovery secret");
@@ -90,7 +91,7 @@ describe("LoginForm — ways back in", () => {
 describe("LoginForm — access outcomes", () => {
   it("shows a single neutral credentials error and does not navigate on invalid credentials", async () => {
     outcome = { kind: LoginOutcomeKind.INVALID_CREDENTIALS };
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     const error = await screen.findByTestId("login-form__error");
@@ -106,7 +107,7 @@ describe("LoginForm — access outcomes", () => {
 
   it("renders the suspended access wall in place of the form", async () => {
     outcome = { kind: LoginOutcomeKind.SUSPENDED };
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     expect(await screen.findByTestId("access-wall--suspended")).toBeInTheDocument();
@@ -117,7 +118,7 @@ describe("LoginForm — access outcomes", () => {
 
   it("renders the deactivated access wall in place of the form", async () => {
     outcome = { kind: LoginOutcomeKind.DEACTIVATED };
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     expect(await screen.findByTestId("access-wall--deactivated")).toBeInTheDocument();
@@ -127,7 +128,7 @@ describe("LoginForm — access outcomes", () => {
 
   it("surfaces the neutral retryable error when the server fails to finalise the session (503)", async () => {
     outcome = { kind: LoginOutcomeKind.REQUEST_FAILED };
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     const error = await screen.findByTestId("login-form__request-error");
@@ -141,7 +142,7 @@ describe("LoginForm — access outcomes", () => {
 
   it("surfaces a neutral, retryable error when the login request fails (network/transport)", async () => {
     repoLogin.mockRejectedValueOnce(new Error("network down"));
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     const error = await screen.findByTestId("login-form__request-error");
@@ -160,7 +161,7 @@ describe("LoginForm — the session probe decides whether the sign-in happened",
     // caller's move is the same either way: navigating here hands RequireAuth an unauthenticated
     // provider, which bounces the user straight back to this form with a success toast behind it.
     login.mockResolvedValue(null);
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     // The server signed the device in, so the form is never offered again: only another probe is.
@@ -184,7 +185,7 @@ describe("LoginForm — the password field", () => {
   const AWKWARD_PASSWORD = `p@ssw0rd'"\\<> &é`;
 
   it("starts masked, reveals on demand, and hands the typed value to the port intact", async () => {
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
 
     const password = screen.getByTestId("login-form__password");
     const toggle = screen.getByTestId("login-form__password-toggle");
@@ -217,7 +218,7 @@ describe("LoginForm — the password field", () => {
   });
 
   it("submits the value the user can see, when they leave the field revealed", async () => {
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
 
     fireEvent.change(screen.getByTestId("login-form__email"), { target: { value: "a@b.com" } });
     fireEvent.change(screen.getByTestId("login-form__password"), {
@@ -241,7 +242,7 @@ describe("LoginForm — the password field", () => {
 
   it("re-masks even when the credentials are rejected, so a retry does not sit in the clear", async () => {
     outcome = { kind: LoginOutcomeKind.INVALID_CREDENTIALS };
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
 
     fireEvent.change(screen.getByTestId("login-form__email"), { target: { value: "a@b.com" } });
     fireEvent.change(screen.getByTestId("login-form__password"), {

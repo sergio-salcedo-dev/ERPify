@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
+import createNextIntlPlugin from "next-intl/plugin";
 import { sentryUploadOptions } from "./sentry-upload-options";
 
 const nextConfig: NextConfig = {
@@ -188,7 +189,9 @@ if (sentryUpload.warning !== null) {
 // build log: the SDK reports both as an error and carries on, and with `silent`
 // on it reports nothing. Keying it to `CI` would not help, because the image
 // builder never defines that variable. Gate: `tests/sentry-sourcemap-exposure.test.ts`.
-export default withSentryConfig(nextConfig, {
+const withNextIntl = createNextIntlPlugin("./src/context/shared/i18n/infrastructure/request.ts");
+
+export default withSentryConfig(withNextIntl(nextConfig), {
   tunnelRoute: "/monitoring",
   silent: false,
   ...sentryUpload.options,
