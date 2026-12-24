@@ -51,6 +51,7 @@ import { Role } from "@/context/shared/access/domain/Role";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { beginSignOutDeparture } from "@/context/shared/navigation/infrastructure/signOutDeparture";
+import type { HardNavigationFailure } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
   currentDeparture,
   DepartureReason,
@@ -120,6 +121,19 @@ const SIGN_OUT_MESSAGE: Record<SignOut, string> = {
   [SignOut.REFUSED]: SIGN_OUT_UNFINISHED,
   [SignOut.STALLED]: SIGN_OUT_UNFINISHED,
   [SignOut.SUPERSEDED]: SIGN_OUT_UNFINISHED,
+};
+
+/**
+ * How each way a navigation leaves the user here reads on this affordance. Keyed by every report
+ * there is, so a new one cannot be added without deciding it here. `preempted` — another navigation
+ * took the document from this one — reads like a navigation that did not finish: from the chair
+ * the sign-out is still not done.
+ */
+const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
+  refused: SignOut.REFUSED,
+  superseded: SignOut.SUPERSEDED,
+  preempted: SignOut.STALLED,
+  "not-committed": SignOut.STALLED,
 };
 
 /** The warning's wording per reason, and where it sends the reader to resolve it. */
@@ -339,7 +353,8 @@ export default function BackOfficeLayoutClient({
           // left `isLeaving` latched for the life of the document — every menu-driven navigation
           // dropped from then on, with an sr-only string as the only feedback.
           departure.leave(Routes.HOME, (failure) => {
-            if (failure === "superseded") {
+            const outcome = SIGN_OUT_OUTCOME[failure];
+            if (outcome === SignOut.SUPERSEDED) {
               // Another hard navigation already owned the document, and it has now demonstrably
               // stayed — sign-out itself did not fail, it just wasn't the one leaving, and the
               // one that was is not leaving either. Reaching here at all means the window is
@@ -363,7 +378,6 @@ export default function BackOfficeLayoutClient({
               }
               return;
             }
-            const outcome = failure === "refused" ? SignOut.REFUSED : SignOut.STALLED;
             setSignOut(outcome);
             // The status region is no longer guaranteed to still be mounted by the time an
             // outcome is known (RequireAuth may already have unmounted it), so the outcome

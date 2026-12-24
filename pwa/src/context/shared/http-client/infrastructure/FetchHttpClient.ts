@@ -22,7 +22,10 @@ import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
-import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
+import {
+  hardNavigate,
+  type HardNavigationFailure,
+} from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
   credentialReplacementReloadIsOwed,
   deferCredentialReplacementReload,
@@ -65,6 +68,18 @@ function trimBase(url: string): string {
 // the cap is rare enough (two DEMONSTRABLY failed navigations in a navigable that drops them) that
 // the manual link is a reasonable floor rather than a dead end.
 const MAX_EXPIRY_BOUNCES = 2;
+
+// Which reports count towards the cap. Keyed by every report there is, so a new one cannot be
+// added without deciding it here. `preempted` is a bounce a later navigation took the document
+// from, not one that stayed: counted, it could reach the cap on a bounce nobody saw fail and keep
+// "session expired" claimed over the sign-out that took over. Its claim is still released, since
+// the navigation that took over is the one that needs it.
+const BOUNCE_DEMONSTRABLY_STAYED: Record<HardNavigationFailure, boolean> = {
+  refused: true,
+  superseded: true,
+  "not-committed": true,
+  preempted: false,
+};
 
 // Per document, like the claim it guards: a committed navigation discards this module with the
 // rest of the document, so only a bounce that DEMONSTRABLY failed is ever counted.
@@ -174,9 +189,7 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   //
   // Except on the last attempt, where the claim is deliberately kept — see MAX_EXPIRY_BOUNCES.
   hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, (failure) => {
-    // Taken over by a later navigation, not failed: counting it could reach the cap on a bounce
-    // that was never shown to stay, and keep "session expired" claimed over a sign-out.
-    if (failure !== "preempted") bouncesGivenUpOn += 1;
+    if (BOUNCE_DEMONSTRABLY_STAYED[failure]) bouncesGivenUpOn += 1;
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });

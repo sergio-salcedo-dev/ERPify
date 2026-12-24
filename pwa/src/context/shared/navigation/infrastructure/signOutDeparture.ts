@@ -26,24 +26,22 @@ export interface SignOutDeparture {
  * reload that is still pending. The sign-out does not give up on it. Whenever that holder lets go —
  * its navigation ran out its budget while the revoke was outstanding, or this sign-out took the
  * document from it — the departure passes to the sign-out in the same turn, so no 401 can claim it
- * in between and send a user who asked to sign out to "session expired". It stops waiting once its
+ * in between and send a user who asked to sign out to "session expired". It stops listening once its
  * own navigation has reported: a claim taken after that would have nothing left to release it.
  *
  * Only what was won is released, and only the holder releases.
  */
 export function beginSignOutDeparture(): SignOutDeparture {
   let owned = claimDeparture(DepartureReason.SIGN_OUT);
-  let reported = false;
 
   const stopWaiting = subscribeToDeparture((reason) => {
-    if (reason !== null || owned || reported) return;
+    if (reason !== null || owned) return;
     owned = claimDeparture(DepartureReason.SIGN_OUT);
   });
 
   return {
     leave(url, onStayed) {
       hardNavigate(url, (failure) => {
-        reported = true;
         stopWaiting();
         try {
           onStayed(failure);

@@ -723,6 +723,18 @@ describe("FetchHttpClient", () => {
         expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
       });
 
+      it("bounces to /login when the replacement is dated after now, however often it 401s", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now() + 3_600_000));
+        respond401();
+        const client = await freshClient();
+
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
+      });
+
       it("navigates once for a burst of 401s, not once per request", async () => {
         localStorage.setItem(MARKER_KEY, String(Date.now()));
         respond401();

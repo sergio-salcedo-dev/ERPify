@@ -3542,6 +3542,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       bounced whether or not the screen is still up, and the codes on it are lost to the user, who has to issue
       a new set after signing in. **Reopen** if the hold gains a second consumer whose content is not once-only,
       or if the window is ever widened beyond the request budget.
+      That loss is the intended trade, so that a revoked session never stays looking signed in: past the window
+      the "session expired" curtain replaces the back-office subtree, the codes screen unmounts and its
+      `beforeunload` guard goes with it. Whether the browser's leave prompt still appears first was not measured
+      in a real browser. **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet);
+      reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
+      under the curtain.
 
 ## 8. Deploy & verify
 
