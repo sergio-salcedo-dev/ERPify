@@ -55,6 +55,15 @@ describe("DashboardQuickAccess", () => {
     render(<DashboardQuickAccess />);
 
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Audit Logs" })).toBeNull();
+    expect(screen.getByRole("link", { name: "System Health" })).toBeInTheDocument();
+  });
+
+  it("offers the audit log to a session that may read the audit trail, and only that", () => {
+    auth.session = sessionWith([Permission.AUDIT_TRAIL_READ]);
+    render(<DashboardQuickAccess />);
+
     expect(screen.getByRole("link", { name: "Audit Logs" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
   });
 });

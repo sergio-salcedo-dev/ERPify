@@ -65,4 +65,19 @@ describe("ApiAuditTimelineNavigator.follow", () => {
     }
     expect(httpClient.get).not.toHaveBeenCalled();
   });
+
+  it("refuses a same-origin link that leaves the timeline route, and never hits the network", async () => {
+    const httpClient = httpClientReturning(envelope);
+    const navigator = new ApiAuditTimelineNavigator(httpClient);
+
+    for (const elsewhere of [
+      "/api/v1/backoffice/users?after=c",
+      "/api/v1/backoffice/audit/timeline/../events/x",
+      "/api/v1/backoffice/audit/timelineX?after=c",
+      "/logout",
+    ]) {
+      await expect(navigator.follow(elsewhere)).rejects.toThrow();
+    }
+    expect(httpClient.get).not.toHaveBeenCalled();
+  });
 });

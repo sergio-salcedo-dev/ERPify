@@ -32,6 +32,52 @@ describe("AuditEntryDrawer", () => {
     expect(screen.queryByText("[REDACTED]")).toBeNull();
   });
 
+  it("shows why the detail could not be read instead of a slot that waits for ever", () => {
+    const onRetryDetail = vi.fn();
+    const changeEntry: AuditEntry = { ...ENTRY, level: "change", action: "BANK_UPDATED" };
+    render(
+      <AuditEntryDrawer
+        entry={changeEntry}
+        open
+        onClose={vi.fn()}
+        detailProblem={{
+          type: "service-unavailable",
+          title: "Service unavailable",
+          status: 503,
+          instance: "i",
+          "correlation-id": "c",
+        }}
+        onRetryDetail={onRetryDetail}
+      />,
+    );
+
+    // Said once, where the diff would be; IP, user agent and metadata keep their dormant note.
+    expect(screen.getAllByTestId("audit-entry-drawer__detail--failed")).toHaveLength(1);
+    expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(3);
+    fireEvent.click(screen.getByTestId("audit-entry-drawer__detail-retry"));
+    expect(onRetryDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a failed detail under Metadata for an entry that has no Changes section", () => {
+    render(
+      <AuditEntryDrawer
+        entry={ENTRY}
+        open
+        onClose={vi.fn()}
+        detailProblem={{
+          type: "audit-event-not-found",
+          title: "Not found",
+          status: 404,
+          instance: "i",
+          "correlation-id": "c",
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("audit-entry-drawer__detail--gone")).toBeInTheDocument();
+    expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(2);
+  });
+
   it("renders the field-by-field diff for a change entry from a supplied detail", () => {
     const changeEntry: AuditEntry = {
       ...ENTRY,

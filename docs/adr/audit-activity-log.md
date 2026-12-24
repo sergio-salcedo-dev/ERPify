@@ -813,10 +813,22 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
   and a bundled page would either write one row for many events or none per event.
 - **Discarded: reading every diff of the page on load.** Ten event reads per visit means ten self-audit rows
   nobody asked for, on every visit to a business page.
-- **The section starts closed and reads nothing until opened.** `ADMIN` holds `auditTrail.read`, so a section
-  that loaded with its page would write one `security` row per visit to a bank or an account by any
-  administrator: a retained row recording a read nobody asked for. Discarded: exempting this read from the
-  self-audit (the trail would then be readable, a record at a time, with no trace).
+- **The section starts closed, and each thing is read once** (director under the owner's delegation,
+  2026-12-24). Visiting the page already writes one `activity` row for the record (the access-log hook on
+  `GET /banks/{id}` and `GET /bank-accounts/{id}`); opening the history adds a second row, at the `security`
+  level, and each opened diff one more. `ADMIN` holds `auditTrail.read`, so a section that loaded with its page
+  would write that retained row on every administrator visit. After its first opening the list, and each
+  entry's diff, stay loaded while hidden: Hide → Show reads nothing. A re-read is always an explicit press
+  (Retry, Reload history, Load more). Discarded: exempting this read from the self-audit (the trail would then
+  be readable, a record at a time, with no trace).
+- **A write to the record while its history is open raises a notice, not a re-read** (same delegation). The
+  entries stay, "This record changed since the history was loaded." appears with a "Reload history" button, and
+  only that button reads again. Discarded: re-reading on every change (one audit row per remote edit) and
+  collapsing the section (loses what the reader was looking at). The signal is the record's `updatedAt`, which
+  has second precision: two writes within one second raise no notice for the second.
+- **A page that says more exists and names no link is malformed, never the end** (same delegation). The section
+  says it shows the most recent entries and points at the audit screen; it never says "all". A `next` link the
+  client refuses (not same-origin, or not the timeline route) ends the same way.
 - **`level = change`, not every level.** The reads of a record (`activity`) share its resource name and would
   bury the writes; the section links to the audit screen filtered to the record, which shows all of them.
 - **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource

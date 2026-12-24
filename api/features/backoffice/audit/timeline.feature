@@ -87,6 +87,32 @@ Feature: Investigate the audit timeline
     And the JSON node "data[0].resourceId" should be equal to "0190b000-0000-7000-8000-000000000001"
     And the JSON node "pagination.hasNext" should be false
 
+  # "Load more" follows the next link as it is, so the link has to carry the three filters itself: rows of another
+  # record, of another type and of another level sit between this record's changes, and the second page must hold
+  # none of them.
+  Scenario: The next link of one record's changes stays within that record
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000021','change','BANK_CREATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 10:00:00+00'), ('0190a001-0000-7000-8000-000000000022','change','BANK_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000002','{}',NULL,NULL,false,false,'2026-03-02 11:00:00+00'), ('0190a001-0000-7000-8000-000000000023','change','BANK_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 12:00:00+00'), ('0190a001-0000-7000-8000-000000000024','activity','ROUTE_BACKOFFICE_BANK_GET','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 13:00:00+00'), ('0190a001-0000-7000-8000-000000000025','change','BANK_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 14:00:00+00'), ('0190a001-0000-7000-8000-000000000026','change','BANK_ACCOUNT_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','BankAccount','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 15:00:00+00')"
+    And I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=resourceType&filters[0][operator]=eq&filters[0][value]=Bank&filters[1][field]=resourceId&filters[1][operator]=eq&filters[1][value]=0190b000-0000-7000-8000-000000000001&filters[2][field]=level&filters[2][operator]=eq&filters[2][value]=change&limit=2"
+    And the JSON node "data" should have 2 elements
+    And the JSON node "data[0].id" should be equal to "0190a001-0000-7000-8000-000000000025"
+    And the JSON node "data[1].id" should be equal to "0190a001-0000-7000-8000-000000000023"
+    And the JSON node "pagination.hasNext" should be true
+    When I follow the "pagination.links.next" link from the previous response
+    Then the response status code should be 200
+    And the JSON node "data" should have 1 elements
+    And the JSON node "data[0].id" should be equal to "0190a001-0000-7000-8000-000000000021"
+    And the JSON node "data[0].resourceType" should be equal to "Bank"
+    And the JSON node "data[0].resourceId" should be equal to "0190b000-0000-7000-8000-000000000001"
+    And the JSON node "pagination.hasNext" should be false
+
+  # The resource type is matched as it is stored: a client that spells it in another case gets an empty page, not
+  # the record's rows and not an error.
+  Scenario: The resource type filter is case-sensitive
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000031','change','BANK_CREATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 10:00:00+00')"
+    When I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=resourceType&filters[0][operator]=eq&filters[0][value]=bank&filters[1][field]=resourceId&filters[1][operator]=eq&filters[1][value]=0190b000-0000-7000-8000-000000000001&filters[2][field]=level&filters[2][operator]=eq&filters[2][value]=change"
+    Then the response status code should be 200
+    And the JSON node "data" should have 0 elements
+
   Scenario: A malformed uuid on the resourceId filter returns 422 invalid-search-value
     When I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=resourceId&filters[0][operator]=eq&filters[0][value]=not-a-uuid"
     Then the response status code should be 422

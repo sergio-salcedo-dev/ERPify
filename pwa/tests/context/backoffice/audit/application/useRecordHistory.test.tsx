@@ -199,4 +199,159 @@ describe("useRecordHistory", () => {
     await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
     expect(result.current.problem).toBeNull();
   });
+
+  it("sends one read when a reload is asked for twice in a row", async () => {
+    let release: (page: AuditTimelinePage) => void = () => undefined;
+    const search = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(
+        new Promise<AuditTimelinePage>((resolve) => {
+          release = resolve;
+        }),
+      );
+    bind({ search }, { follow: vi.fn() });
+    const { result } = renderHook(() => useRecordHistory(BANK));
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.ERROR));
+
+    act(() => {
+      result.current.reload();
+      result.current.reload();
+    });
+
+    expect(search).toHaveBeenCalledTimes(2);
+    await act(async () => release(pageOf(["e1"], null)));
+    expect(result.current.status).toBe(ViewStatus.READY);
+  });
+
+  it("shows nothing of the previous record while another one loads", async () => {
+    let release: (page: AuditTimelinePage) => void = () => undefined;
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(pageOf(["e1"], "/next"))
+      .mockReturnValueOnce(
+        new Promise<AuditTimelinePage>((resolve) => {
+          release = resolve;
+        }),
+      );
+    bind({ search }, { follow: vi.fn() });
+    const { result, rerender } = renderHook(({ record }) => useRecordHistory(record), {
+      initialProps: { record: BANK },
+    });
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+
+    rerender({ record: OTHER_BANK });
+
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.LOADING));
+    expect(result.current.entries).toEqual([]);
+    expect(result.current.hasMore).toBe(false);
+    await act(async () => release(pageOf(["other"], null)));
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(["other"]);
+  });
+
+  it("drops an answer that arrives after the hook is gone", async () => {
+    let release: (page: AuditTimelinePage) => void = () => undefined;
+    const search = vi.fn().mockReturnValue(
+      new Promise<AuditTimelinePage>((resolve) => {
+        release = resolve;
+      }),
+    );
+    bind({ search }, { follow: vi.fn() });
+    const { result, unmount } = renderHook(() => useRecordHistory(BANK));
+
+    unmount();
+    await act(async () => release(pageOf(["late"], null)));
+
+    expect(result.current.entries).toEqual([]);
+    expect(result.current.status).toBe(ViewStatus.LOADING);
+  });
+});
+
+describe("useRecordHistory — a record written after its history was read", () => {
+  it("raises stale and reads nothing when the revision moves", async () => {
+    const search = vi.fn().mockResolvedValue(pageOf(["e1"], null));
+    bind({ search }, { follow: vi.fn() });
+    const { result, rerender } = renderHook(({ revision }) => useRecordHistory(BANK, revision), {
+      initialProps: { revision: "2026-06-12T12:00:00+00:00" },
+    });
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+    expect(result.current.stale).toBe(false);
+
+    rerender({ revision: "2026-06-12T12:05:00+00:00" });
+
+    expect(result.current.stale).toBe(true);
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(["e1"]);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays as it is when the revision is the same", async () => {
+    const search = vi.fn().mockResolvedValue(pageOf(["e1"], null));
+    bind({ search }, { follow: vi.fn() });
+    const { result, rerender } = renderHook(({ revision }) => useRecordHistory(BANK, revision), {
+      initialProps: { revision: "2026-06-12T12:00:00+00:00" },
+    });
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+
+    rerender({ revision: "2026-06-12T12:00:00+00:00" });
+
+    expect(result.current.stale).toBe(false);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads once more on reload and is current again", async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(pageOf(["e1"], null))
+      .mockResolvedValueOnce(pageOf(["e2", "e1"], null));
+    bind({ search }, { follow: vi.fn() });
+    const { result, rerender } = renderHook(({ revision }) => useRecordHistory(BANK, revision), {
+      initialProps: { revision: "r1" },
+    });
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+    rerender({ revision: "r2" });
+
+    act(() => {
+      result.current.reload();
+    });
+
+    await waitFor(() => expect(result.current.entries).toHaveLength(2));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.current.stale).toBe(false);
+  });
+});
+
+describe("useRecordHistory — a page that cannot be continued", () => {
+  it("reports truncated, never the end, when a page says more exists and names no link", async () => {
+    const malformed = { ...pageOf(["e1"], null), hasNext: true };
+    bind({ search: vi.fn().mockResolvedValue(malformed) }, { follow: vi.fn() });
+
+    const { result } = renderHook(() => useRecordHistory(BANK));
+
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+    expect(result.current.truncated).toBe(true);
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  it("stops offering a continuation whose link was refused before any request", async () => {
+    const navigator = {
+      follow: vi
+        .fn()
+        .mockRejectedValue(new Error("Refusing to follow a non-relative pagination link.")),
+    };
+    bind(
+      { search: vi.fn().mockResolvedValue(pageOf(["e1"], "https://elsewhere.example/x")) },
+      navigator,
+    );
+    const { result } = renderHook(() => useRecordHistory(BANK));
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+
+    act(() => {
+      result.current.loadMore();
+    });
+
+    await waitFor(() => expect(result.current.truncated).toBe(true));
+    expect(result.current.hasMore).toBe(false);
+    expect(result.current.moreProblem).toBeNull();
+    expect(result.current.entries.map((entry) => entry.id)).toEqual(["e1"]);
+  });
 });

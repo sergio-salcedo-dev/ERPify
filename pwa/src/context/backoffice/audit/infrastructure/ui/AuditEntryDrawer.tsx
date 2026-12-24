@@ -7,11 +7,12 @@ import { CopyButton, CorrelationIdChip, RecordSheet } from "@/components/erpify"
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
 import { AuditLevel, type AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
+import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import { AuditLevelBadge } from "./AuditLevelBadge";
 import { ActorChip } from "./ActorChip";
 import { ErasedResource } from "./ErasedResource";
-import { AuditChangesBody, UnreadableAuditChanges } from "./AuditChangesBody";
+import { AuditChangesBody, AuditChangesFailure, UnreadableAuditChanges } from "./AuditChangesBody";
 import { MetadataBlock } from "./MetadataBlock";
 
 interface AuditEntryDrawerProps {
@@ -24,6 +25,9 @@ interface AuditEntryDrawerProps {
    * `ip`/`userAgent` are NOT part of the E1 diff-only payload, so those rows stay dormant by design.
    */
   detail?: AuditEventDetail;
+  /** Why the detail could not be read. Shown where the detail would be, in place of the dormant slot. */
+  detailProblem?: ProblemDetails;
+  onRetryDetail?: () => void;
   onFollowActor?: (entry: AuditEntry) => void;
   onFollowCorrelation?: (entry: AuditEntry) => void;
   onFollowResource?: (entry: AuditEntry) => void;
@@ -41,6 +45,8 @@ export function AuditEntryDrawer({
   open,
   onClose,
   detail,
+  detailProblem,
+  onRetryDetail,
   onFollowActor,
   onFollowCorrelation,
   onFollowResource,
@@ -59,6 +65,8 @@ export function AuditEntryDrawer({
         <AuditEntryDrawerBody
           entry={entry}
           detail={detail}
+          detailProblem={detailProblem}
+          onRetryDetail={onRetryDetail}
           onFollowActor={onFollowActor}
           onFollowCorrelation={onFollowCorrelation}
           onFollowResource={onFollowResource}
@@ -71,6 +79,8 @@ export function AuditEntryDrawer({
 function AuditEntryDrawerBody({
   entry,
   detail,
+  detailProblem,
+  onRetryDetail,
   onFollowActor,
   onFollowCorrelation,
   onFollowResource,
@@ -83,6 +93,19 @@ function AuditEntryDrawerBody({
     onFollowResource &&
     (entry.resourceType !== null || entry.resourceId !== null) &&
     !entry.resourceErased;
+
+  // A failed read is said once, in the first section that waits on the detail; the other keeps
+  // the dormant slot rather than repeating the same problem.
+  const failure = detailProblem ? (
+    <AuditChangesFailure
+      problem={detailProblem}
+      onRetry={() => onRetryDetail?.()}
+      testId="audit-entry-drawer__detail"
+    />
+  ) : null;
+  const pendingDetail = failure ?? <DormantDetail />;
+  const metadataPendingDetail =
+    failure !== null && entry.level !== AuditLevel.Change ? failure : <DormantDetail />;
 
   return (
     <div className="audit-entry-drawer flex flex-col gap-4">
@@ -209,7 +232,7 @@ function AuditEntryDrawerBody({
           {detail ? (
             <AuditChangesBody detail={detail} testId="audit-entry-drawer__diff" />
           ) : (
-            <DormantDetail />
+            pendingDetail
           )}
         </Section>
       ) : null}
@@ -218,7 +241,7 @@ function AuditEntryDrawerBody({
         {entry.level !== AuditLevel.Change && detail?.changesUnreadable ? (
           <UnreadableAuditChanges testId="audit-entry-drawer__diff--unreadable" />
         ) : null}
-        {detail ? <MetadataBlock value={nonDiffMetadata(detail)} /> : <DormantDetail />}
+        {detail ? <MetadataBlock value={nonDiffMetadata(detail)} /> : metadataPendingDetail}
       </Section>
     </div>
   );

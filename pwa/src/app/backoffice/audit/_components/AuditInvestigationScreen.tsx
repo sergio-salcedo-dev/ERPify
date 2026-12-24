@@ -74,7 +74,11 @@ export function AuditInvestigationScreen() {
 
   // Lift the open row's diff on demand — a sibling read to the slim timeline, so the keyset list never
   // carries a JSONB blob per row.
-  const { detail } = useAuditEventDetail(activeEntry?.id ?? null);
+  const {
+    detail,
+    problem: detailProblem,
+    retry: retryDetail,
+  } = useAuditEventDetail(activeEntry?.id ?? null);
 
   const groups = useMemo(() => buildGroups(entries), [entries]);
 
@@ -163,6 +167,8 @@ export function AuditInvestigationScreen() {
         open={activeEntry !== null}
         onClose={url.closeEntry}
         detail={detail ?? undefined}
+        detailProblem={detailProblem ?? undefined}
+        onRetryDetail={retryDetail}
         onFollowActor={followActor}
         onFollowCorrelation={followCorrelation}
         onFollowResource={followResource}

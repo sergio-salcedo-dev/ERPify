@@ -5,13 +5,23 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\Audit;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineRepository;
+use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\AuditTimelineFilterApplier;
+use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\AuditTimelineKeysetPaginator;
+use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\DbalAuditTimelineRepository;
+use Erpify\Shared\Search\Domain\Filter;
+use Erpify\Shared\Search\Domain\Filters;
+use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Asks the planner whether one record's change history — the timeline filtered by `resourceType`, `resourceId`
- * and the `change` level — reads `audit_log_resource_idx` instead of walking the whole timeline.
+ * and the `change` level — reads `audit_log_resource_idx` instead of walking the whole timeline, on its first
+ * page and on the page a "load more" asks for.
  *
  * A record's history is the rare case by construction: a handful of rows among every other record's, and usually
  * old ones, so reaching them through `(occurred_on, id)` means reading and discarding everything written since.
@@ -20,8 +30,10 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * rows are all older than them, `ANALYZE`d, because a plan asserted over ambient data is a property of the data.
  * The rows live in a transaction that is rolled back.
  *
- * The statement restates the shape the keyset paginator emits for those three equality filters; it does not run
- * the paginator.
+ * The statements are the repository's own: both pages are read through {@see AuditTimelineRepository} over a
+ * connection that records what it is asked to run ({@see StatementRecordingConnection}), and that text, with its
+ * bound values, is what the planner is asked about. A statement restated here would keep passing after the
+ * paginator changed shape.
  *
  * @internal
  */
@@ -34,10 +46,12 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
 
     private const int RECORD_ROWS = 40;
 
+    private const int PAGE_SIZE = 10;
+
     private const string RECORD_ID = '0190a001-0000-7000-8000-00000000b001';
 
     #[Test]
-    public function oneRecordsHistoryIsServedFromTheResourceIndexAndNeverByWalkingTheTimeline(): void
+    public function bothPagesOfOneRecordsHistoryAreServedFromTheResourceIndex(): void
     {
         self::bootKernel();
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
@@ -47,31 +61,90 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
 
         try {
             $this->seed($connection);
+            [$firstPage, $continuation] = $this->statementsOfTheFirstTwoPages($connection);
 
-            $plan = $connection->fetchOne(
-                'EXPLAIN (FORMAT JSON) SELECT a.id, a.occurred_on FROM audit_log a '
-                . 'WHERE a.resource_type = :type AND a.resource_id = CAST(:id AS UUID) AND a.level = :level '
-                . 'ORDER BY a.occurred_on DESC, a.id DESC LIMIT 11',
-                ['type' => 'PlanTestRecord', 'id' => self::RECORD_ID, 'level' => 'change'],
-            );
+            $firstPlan = $this->planOf($connection, $firstPage);
+            $continuationPlan = $this->planOf($connection, $continuation);
         } finally {
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();
             }
         }
 
-        $this->assertIsString($plan);
         $this->assertStringContainsString(
-            'audit_log_resource_idx',
-            $plan,
-            'The timeline filtered to one record no longer reads the resource index, so a record history walks '
-            . 'the whole timeline and discards every other record. Plan: ' . $plan,
+            '(a.occurred_on, a.id) <',
+            $continuation->sql,
+            'The second statement is not the keyset continuation this test means to ask about.',
         );
-        $this->assertStringNotContainsString(
-            '"Seq Scan"',
-            $plan,
-            'The timeline filtered to one record reads `audit_log` sequentially. Plan: ' . $plan,
+
+        foreach (['first page' => $firstPlan, 'continuation' => $continuationPlan] as $page => $plan) {
+            $this->assertStringContainsString(
+                'audit_log_resource_idx',
+                $plan,
+                \sprintf(
+                    "The %s of one record's history no longer reads the resource index, so it walks the whole "
+                    . 'timeline and discards every other record. Plan: %s',
+                    $page,
+                    $plan,
+                ),
+            );
+            $this->assertStringNotContainsString(
+                '"Seq Scan"',
+                $plan,
+                \sprintf("The %s of one record's history reads `audit_log` sequentially. Plan: %s", $page, $plan),
+            );
+        }
+    }
+
+    /**
+     * Reads the record's first page and the one after it through the repository, and returns the two statements
+     * it sent, in order.
+     *
+     * @return array{RecordedStatement, RecordedStatement}
+     */
+    private function statementsOfTheFirstTwoPages(Connection $connection): array
+    {
+        $recording = StatementRecordingConnection::over($connection);
+        $repository = new DbalAuditTimelineRepository(
+            $recording,
+            new AuditTimelineKeysetPaginator(
+                new AuditTimelineFilterApplier(),
+                new KeysetPaginator(new CursorCodec('audit-timeline-record-plan-test-secret')),
+            ),
         );
+        $filters = new Filters(
+            Filter::eq('resourceType', 'PlanTestRecord'),
+            Filter::eq('resourceId', self::RECORD_ID),
+            Filter::eq('level', 'change'),
+        );
+
+        $first = $repository->search(new SearchCriteria(limit: self::PAGE_SIZE, filters: $filters));
+        $this->assertCount(self::PAGE_SIZE, $first->items);
+        $this->assertNotNull($first->nextCursor);
+        $second = $repository->search(
+            new SearchCriteria(cursor: $first->nextCursor, limit: self::PAGE_SIZE, filters: $filters),
+        );
+        $this->assertCount(self::PAGE_SIZE, $second->items);
+
+        $statements = $recording->statements();
+        $this->assertCount(2, $statements, 'Two pages are expected to be two statements.');
+
+        return [$statements[0], $statements[1]];
+    }
+
+    /**
+     * The plan of a statement as the repository sent it: same text, same bound values, same types.
+     */
+    private function planOf(Connection $connection, RecordedStatement $statement): string
+    {
+        $plan = $connection->fetchOne(
+            'EXPLAIN (FORMAT JSON) ' . $statement->sql,
+            $statement->params,
+            $statement->types,
+        );
+        $this->assertIsString($plan);
+
+        return $plan;
     }
 
     private function seed(Connection $connection): void
