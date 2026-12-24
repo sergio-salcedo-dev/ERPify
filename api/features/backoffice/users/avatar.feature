@@ -7,7 +7,8 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
   # the caller: the module mints the image and the user holds only its opaque id. Only the user themself writes it, an
   # administrator included. A write is a decision, not a business event: nothing is recorded in the event store and
   # nothing is published to the realtime hub; the one trace is the explicit `UserAvatar` audit row of the write, which
-  # names the user and never the image. The avatar is read through the user's own route and never through the shared
+  # names the user and never the image. A write aimed at someone else is refused and leaves one row of the caller's own,
+  # with no resource, so the id aimed at is recorded nowhere. The avatar is read through the user's own route and never through the shared
   # image route by id, since no response carries that id; that read is allowed to the user themself or a holder of
   # `users.read`, is served `no-store`, and writes no audit row.
   #
@@ -18,7 +19,7 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
   Background:
     Given I execute the SQL query "DELETE FROM image" on connection "seed"
     And I execute the SQL query "UPDATE identity_user SET avatar_image_id = NULL" on connection "seed"
-    And I execute the SQL query "DELETE FROM audit_log WHERE resource_type = 'UserAvatar'" on connection "seed"
+    And I execute the SQL query "DELETE FROM audit_log WHERE resource_type = 'UserAvatar' OR action = 'USER_AVATAR_WRITE_REFUSED'" on connection "seed"
     And I add "Accept" header equal to "application/json"
 
   Scenario: A user sets their avatar, and the user, the audit trail and the owner route all show it
@@ -137,7 +138,7 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And I execute the SQL query "SELECT id FROM audit_log WHERE resource_type = 'UserAvatar'"
     And there should have 1 records in SQL result
 
-  Scenario Outline: Nobody but the user changes an avatar, an administrator included, and nothing is stored or read
+  Scenario Outline: Nobody but the user changes an avatar, an administrator included, nothing is stored or read, and the refusal is recorded against the caller alone
     Given I am logged in as an administrator
     And I add "Content-Type" header equal to "image/png"
     When I send a "<method>" request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f/avatar" with the bytes of the image fixture "valid.png"
@@ -147,11 +148,19 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And there should have 0 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE resource_type = 'UserAvatar'"
     And there should have 0 records in SQL result
+    # One security row authored by the administrator (...4a66), resource-less, carrying the route name and nothing else.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_AVATAR_WRITE_REFUSED' AND level = 'security' AND actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66' AND resource_type IS NULL AND resource_id IS NULL AND metadata = jsonb_build_object('route', '<route>')"
+    And there should have 1 records in SQL result
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_AVATAR_WRITE_REFUSED'"
+    And there should have 1 records in SQL result
+    # The id aimed at is in no column of any row the refusal wrote.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_AVATAR_WRITE_REFUSED' AND audit_log::text LIKE '%0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f%'"
+    And there should have 0 records in SQL result
 
     Examples:
-      | method |
-      | PUT    |
-      | DELETE |
+      | method | route                         |
+      | PUT    | backoffice_user_avatar_set    |
+      | DELETE | backoffice_user_avatar_remove |
 
   Scenario: A malformed or absent id is refused as someone else's, before anything is looked up or the body read
     Given I am logged in as an editor
@@ -163,6 +172,9 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And the response status code should be 403
     And I execute the SQL query "SELECT id FROM image"
     And there should have 0 records in SQL result
+    # Each refusal is recorded against the editor, the malformed id like the absent one.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action = 'USER_AVATAR_WRITE_REFUSED' AND actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f' AND resource_id IS NULL"
+    And there should have 2 records in SQL result
 
   @anonymous
   Scenario Outline: A caller with no session is refused on every verb and nothing is stored

@@ -220,7 +220,7 @@ final class UploadRoutePathAgreementGateTest extends TestCase
     }
 
     /**
-     * Forward guard, by name: a `PUT` the router declares on `…/{id}/logo`, `…/{id}/avatar` or `…/{id}/image` is an
+     * Forward guard, by name: a `PUT` the router declares on `…/{id}/logo` or `…/{id}/avatar` is an
      * image write, so its public path must be one the matcher lifts the bound for — otherwise the edge refuses any
      * image over 1MB with a 413. The name-free guard over what a route carries is
      * `ImageWriteRouteAgreementGateTest`.
@@ -239,7 +239,7 @@ final class UploadRoutePathAgreementGateTest extends TestCase
             $this->assertIsString($path);
             $this->assertIsArray($methods);
 
-            if (!\in_array('PUT', $methods, true) || 1 !== \preg_match('~/\{[^/}]+\}/(?:logo|avatar|image)$~', $path)) {
+            if (!\in_array('PUT', $methods, true) || 1 !== \preg_match('~/\{[^/}]+\}/(?:logo|avatar)$~', $path)) {
                 continue;
             }
 

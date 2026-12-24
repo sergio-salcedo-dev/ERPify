@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarDeleteController;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarGetController;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarPutController;
 use Erpify\Iam\Identity\Infrastructure\Security\UserAvatarVoter;
+use Erpify\Tests\Support\ApiSourceFiles;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * exists — then the id's syntax and the user's existence, then the identity's budget, and only then the body is read.
  * A route that read the body first would spend its budget after the cost, and one that looked the user up first would
  * answer 404 to a caller who may not write at all.
+ *
+ * A refusal has an order of its own: the caller's budget is spent before `AvatarOwnerOnly` is raised, because raising
+ * it is what writes the `security` row of the refusal, and a row written ahead of the budget is one a session could
+ * write without limit. Nothing else under `src` may raise it, since a raiser that spent nothing would reopen that.
  *
  * The read route holds its decision in an attribute instead: the voter runs before the action, so the budget and every
  * lookup come after a grant. Read from each action's own source, call by call: it proves the calls appear in that
@@ -72,12 +77,14 @@ final class UserAvatarControllerOrderTest extends TestCase
     }
 
     #[Test]
-    public function thePutChecksTheOwnerThenLooksTheUserUpThenSpendsTheBudgetThenReadsTheBodyThenWrites(): void
+    public function thePutBudgetsARefusalElseLooksTheUserUpThenSpendsTheBudgetThenReadsTheBodyThenWrites(): void
     {
         $this->assertCallsInOrder(
             UserAvatarPutController::class,
             [
                 'actorContext->current()->isUser(',
+                'imageRequestThrottle->ensureWithinWriteBudget(',
+                'new AvatarOwnerOnly(',
                 'userFinder->find(',
                 'imageRequestThrottle->ensureWithinWriteBudget(',
                 'imageRequestBodyReader->read(',
@@ -87,12 +94,14 @@ final class UserAvatarControllerOrderTest extends TestCase
     }
 
     #[Test]
-    public function theDeleteChecksTheOwnerThenLooksTheUserUpThenSpendsTheBudgetThenRemoves(): void
+    public function theDeleteBudgetsARefusalElseLooksTheUserUpThenSpendsTheBudgetThenRemoves(): void
     {
         $this->assertCallsInOrder(
             UserAvatarDeleteController::class,
             [
                 'actorContext->current()->isUser(',
+                'imageRequestThrottle->ensureWithinWriteBudget(',
+                'new AvatarOwnerOnly(',
                 'userFinder->find(',
                 'imageRequestThrottle->ensureWithinWriteBudget(',
                 'userAvatarRemover->remove(',
@@ -115,7 +124,34 @@ final class UserAvatarControllerOrderTest extends TestCase
     }
 
     /**
-     * The checker over a planted body: a read ahead of the budget, and a missing call, are both refused.
+     * The refusal is recorded by a listener on the exception, so every raiser must have spent the budget first; the
+     * two write actions do, and the order tests above hold them to it.
+     */
+    #[Test]
+    public function onlyTheTwoWriteActionsRaiseTheOwnerOnlyRefusal(): void
+    {
+        $root = ApiSourceFiles::root();
+        $raisers = [];
+
+        foreach (ApiSourceFiles::phpFiles($root) as $file) {
+            if (\str_contains((string) \file_get_contents($file->getPathname()), 'new AvatarOwnerOnly(')) {
+                $raisers[] = \substr($file->getPathname(), \strlen($root) + 1);
+            }
+        }
+
+        \sort($raisers);
+        $this->assertSame(
+            [
+                'Iam/Identity/Infrastructure/Controller/UserAvatarDeleteController.php',
+                'Iam/Identity/Infrastructure/Controller/UserAvatarPutController.php',
+            ],
+            $raisers,
+        );
+    }
+
+    /**
+     * The checker over a planted body: a read ahead of the budget, a missing call, and a call listed twice that
+     * appears once, are each refused.
      */
     #[Test]
     public function aBodyReadAheadOfTheBudgetOrAMissingCallIsReported(): void
@@ -125,6 +161,11 @@ final class UserAvatarControllerOrderTest extends TestCase
         $this->assertSame([], $this->orderProblems('x', '$a->find(1); $b->spend(); $c->read($r);', $calls));
         $this->assertNotSame([], $this->orderProblems('x', '$a->find(1); $c->read($r); $b->spend();', $calls));
         $this->assertNotSame([], $this->orderProblems('x', '$a->find(1); $c->read($r);', $calls));
+
+        $twice = ['spend(', 'find(', 'spend('];
+        $this->assertSame([], $this->orderProblems('x', '$b->spend(); $a->find(1); $b->spend();', $twice));
+        $this->assertNotSame([], $this->orderProblems('x', '$a->find(1); $b->spend();', $twice));
+        $this->assertNotSame([], $this->orderProblems('x', '$b->spend(); $a->find(1);', $twice));
     }
 
     /**
@@ -150,22 +191,21 @@ final class UserAvatarControllerOrderTest extends TestCase
     private function orderProblems(string $subject, string $body, array $calls): array
     {
         $problems = [];
-        $previous = -1;
+        $from = 0;
 
+        // Each call is looked for after the one before it, so a call the order names twice must appear twice.
         foreach ($calls as $call) {
-            $at = \strpos($body, $call);
+            $at = \strpos($body, $call, $from);
 
             if (false === $at) {
-                $problems[] = \sprintf('%s never calls %s', $subject, $call);
+                $problems[] = \str_contains($body, $call)
+                    ? \sprintf('%s calls %s before an earlier step of the order', $subject, $call)
+                    : \sprintf('%s never calls %s', $subject, $call);
 
                 continue;
             }
 
-            if ($at < $previous) {
-                $problems[] = \sprintf('%s calls %s before an earlier step of the order', $subject, $call);
-            }
-
-            $previous = \max($previous, $at);
+            $from = $at + \strlen($call);
         }
 
         return $problems;

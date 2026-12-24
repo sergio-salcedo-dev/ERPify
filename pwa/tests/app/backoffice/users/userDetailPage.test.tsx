@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const find = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
+const upload = vi.hoisted(() => vi.fn());
+const remove = vi.hoisted(() => vi.fn());
 
 // The page reads its item through `useResourceItem`, which resolves the repository from the container; the
 // `Can` gate hydrates the session from `/me` through the same container. Dispatch by token, and throw on an
@@ -14,6 +16,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
       if (token === "BackOfficeUserRepository") return { find };
       if (token === "IdentityRepository") return { me: (...args: unknown[]) => me(...args) };
       if (token === "SessionsRepository") return { revokeCurrent: vi.fn() };
+      if (token === "ImageUploader") return { upload, remove };
       throw new Error(`Unexpected container token: ${token}`);
     },
   },
@@ -252,5 +255,58 @@ describe("UserDetailPage avatar", () => {
     expect(await screen.findByTestId("users-detail__avatar-field")).toBeInTheDocument();
     expect(screen.getByTestId("users-detail__avatar-field__remove")).toBeInTheDocument();
     expect(screen.queryByTestId("users-detail__avatar__image")).not.toBeInTheDocument();
+  });
+
+  describe("when the user writes their own avatar from their detail page", () => {
+    /** What the session holds about the avatar, which is what the top bar reads. */
+    function SessionAvatarProbe() {
+      const { session } = useSession();
+      return (
+        <span
+          data-testid="session-avatar"
+          data-holds={String(session?.user.hasAvatar)}
+          data-revision={String(session?.user.avatarRevision)}
+        />
+      );
+    }
+
+    function renderOwnDetail() {
+      return render(
+        <AuthProvider>
+          <SessionAvatarProbe />
+          <UserDetailPage />
+        </AuthProvider>,
+      );
+    }
+
+    it("tells the session an avatar is held, under a revision, after an upload", async () => {
+      me.mockResolvedValue({ ...OWN_SESSION, hasAvatar: false });
+      find.mockResolvedValue(holding(false));
+      upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
+      renderOwnDetail();
+
+      fireEvent.change(await screen.findByTestId("users-detail__avatar-field__input"), {
+        target: {
+          files: [new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" })],
+        },
+      });
+
+      const probe = screen.getByTestId("session-avatar");
+      await waitFor(() => expect(probe).toHaveAttribute("data-holds", "true"));
+      expect(Number(probe.getAttribute("data-revision"))).toBeGreaterThan(0);
+    });
+
+    it("tells the session none is held after a removal", async () => {
+      me.mockResolvedValue({ ...OWN_SESSION, hasAvatar: true });
+      find.mockResolvedValue(holding(true));
+      remove.mockResolvedValue(undefined);
+      renderOwnDetail();
+
+      fireEvent.click(await screen.findByTestId("users-detail__avatar-field__remove"));
+
+      const probe = screen.getByTestId("session-avatar");
+      await waitFor(() => expect(probe).toHaveAttribute("data-holds", "false"));
+      expect(Number(probe.getAttribute("data-revision"))).toBeGreaterThan(0);
+    });
   });
 });

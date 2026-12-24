@@ -907,6 +907,57 @@ describe("BackOfficeLayoutClient", () => {
     expect(within(trigger).queryByText("A@")).toBeNull();
   });
 
+  it("shows the signed-in user's avatar in the account trigger, decoratively, when one is held", () => {
+    auth.session = { ...SESSION, user: { ...SESSION.user, hasAvatar: true } };
+
+    renderLayout();
+
+    const image = within(screen.getByTestId("bo-layout__topbar-account")).getByTestId(
+      "bo-layout__topbar-avatar__image",
+    );
+    expect(image).toHaveAttribute("src", `/api/v1/backoffice/users/${SESSION.user.id}/avatar`);
+    expect(image).toHaveAttribute("alt", "");
+  });
+
+  it.each([
+    ["holds none", false],
+    ["was not told", undefined],
+  ])("keeps the monogram and requests nothing when the session %s", (_case, hasAvatar) => {
+    auth.session = { ...SESSION, user: { ...SESSION.user, hasAvatar } };
+
+    renderLayout();
+
+    expect(screen.queryByTestId("bo-layout__topbar-avatar__image")).toBeNull();
+    expect(screen.getByTestId("bo-layout__topbar-avatar__placeholder")).toHaveTextContent("AD");
+  });
+
+  it("falls back to the monogram when the held avatar cannot be read", () => {
+    auth.session = { ...SESSION, user: { ...SESSION.user, hasAvatar: true } };
+    renderLayout();
+
+    fireEvent.error(screen.getByTestId("bo-layout__topbar-avatar__image"));
+
+    expect(screen.queryByTestId("bo-layout__topbar-avatar__image")).toBeNull();
+    expect(screen.getByTestId("bo-layout__topbar-avatar__placeholder")).toHaveTextContent("AD");
+  });
+
+  it("reads a replaced avatar from a URL the browser has not loaded", () => {
+    auth.session = { ...SESSION, user: { ...SESSION.user, hasAvatar: true } };
+    const view = renderLayout();
+
+    auth.session = { ...SESSION, user: { ...SESSION.user, hasAvatar: true, avatarRevision: 7 } };
+    view.rerender(
+      <BackOfficeLayoutClient>
+        <p data-testid="bo-layout-test__child">Section content</p>
+      </BackOfficeLayoutClient>,
+    );
+
+    expect(screen.getByTestId("bo-layout__topbar-avatar__image")).toHaveAttribute(
+      "src",
+      `/api/v1/backoffice/users/${SESSION.user.id}/avatar?v=7`,
+    );
+  });
+
   it("restores the collapsed sidebar from storage and writes the new state back", () => {
     globalThis.localStorage.setItem(SIDEBAR_STORAGE_KEY, "0");
 

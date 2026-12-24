@@ -16,7 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Removes the caller's own avatar. Idempotent: `204` whether or not one is held, and nothing is queued or audited when
- * none is. Owner only, for the reason {@see UserAvatarPutController} gives.
+ * none is. Owner only, for the reason {@see UserAvatarPutController} gives, and a refusal is budgeted and recorded
+ * the way it describes.
  */
 #[Route('/backoffice/users/{id}/avatar', name: 'backoffice_user_avatar_remove', methods: ['DELETE'])]
 final readonly class UserAvatarDeleteController
@@ -33,6 +34,8 @@ final readonly class UserAvatarDeleteController
     public function __invoke(string $id): Response
     {
         if (!$this->actorContext->current()->isUser($id)) {
+            $this->imageRequestThrottle->ensureWithinWriteBudget();
+
             throw new AvatarOwnerOnly();
         }
 

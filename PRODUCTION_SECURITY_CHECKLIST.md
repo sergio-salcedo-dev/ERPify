@@ -2244,9 +2244,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       multi-worker deployment behind a balancer needs a shared Redis), and with `lock_factory: null`
       concurrent workers *"may over- or under-count"*. **A limit per identity and per route now exists, and what it bounds is narrower than the whole axis.**
       `image_read_per_identity_route` (600 per minute) is spent by `GET /api/v1/images/{imageId}` before
-      anything is looked up, a `304` included, and `image_write_per_identity_route` (30 per 10 minutes) WILL be spent by every
-      image write route that follows the convention, before its body is read — spending it is the consumer
-      controller's call (item twelve); both are keyed by an HMAC of the identity and the route name, so
+      anything is looked up, a `304` included, and `image_write_per_identity_route` (30 per 10 minutes) is spent by the two
+      image write routes, the bank logo and the user avatar, before the body is read — spending it is the consumer
+      controller's call (item twelve), and the order is pinned by `BankLogoControllerOrderTest` and
+      `UserAvatarControllerOrderTest`; both are keyed by an HMAC of the identity and the route name, so
       the cache pool holds no person's id, and answer 429 with `Retry-After`. The numbers are decisions of this
       story, not measurements: 600 admits a 100-row list page six times over, and bounds a revalidation loop to
       ten full reads a second. They share the `anonymous_api` pool's properties — local to a deployment, with
@@ -2434,10 +2435,28 @@ mitigated state. Accepting one means recording who accepted it and against which
       can change: a write made in another tab or on another machine leaves this tab's flag stale until a reload,
       which shows the monogram with Upload only (a replace still works, the write route does not read the flag) or
       a Remove that answers 204 over nothing. The tab's own writes keep it current through `override`. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
-      leaves no audit row: the refusal is a `Forbidden` domain exception, and the access-denied audit listener records
-      only Symfony's `AccessDeniedException`, so the one boundary this story draws is visible in no trail (a refused
-      avatar READ is, through `#[IsGranted]`). (g) A write bumps the user's `updatedAt`, which every `users.read`
+      leaves one resource-less `security` row, `USER_AVATAR_WRITE_REFUSED`, committed before the 403 is built
+      (`AvatarWriteRefusalAuditListener`; a failed write answers a 5xx instead). The refusal spends the caller's
+      `image_write_per_identity_route` bucket on the route first, so one identity writes at most 30 such rows per
+      10 minutes per route, whichever of its sessions sends them, and is answered `429`, with no row, beyond that. What the row does not say is WHO was
+      aimed at: `{id}` is unverified when the refusal is raised, so it is recorded neither as the resource (a
+      person-axis reference to an id no identity may back, which the subject-reference reconciler would report) nor
+      in `metadata` (which no erasure rewrites). An investigation therefore learns which identity probed and on which
+      route, not its targets; those are in the access log's path for as long as that log keeps it. Three more limits.
+      The bound is per identity and route: `PUT` and `DELETE` are two routes, so the ceiling per identity is twice
+      the per-route budget, and N identities write N times as many rows. An identity that spends the bucket on
+      refusals cannot write its own avatar on that route, in any of its sessions, until the window passes; it
+      never blocks another user. And the bound is exact only for sequential requests: the limiter is declared with
+      `lock_factory: null` (`api/config/packages/rate_limiter.yaml`), so parallel refused writes from one identity
+      can read the same window and write more rows than the budget. `UserAvatarRefusalBudgetTest` pins sequential
+      counting only, and exact counting needs `symfony/lock`, declined in #261. (g) A write bumps the user's `updatedAt`, which every `users.read`
       holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
+
+- [ ] **The `image_storage` volume is in no backup.** `scripts/deploy/backup-prod.sh` dumps Postgres only and
+      `restore-prod.sh` restores only that dump, so a restore onto a host that lost the volume brings back `image`
+      rows, bank logo ids and avatar ids whose bytes are gone. Where the volume is remounted empty every such read
+      answers 404 and nothing reports the divergence; where the root is absent every image operation fails
+      loudly instead (item One of the Shared/Images residuals above). Open, pending the owner's decision on archiving the volume (`docs/vps-deployment.md` § Backups).
 
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach
@@ -2563,7 +2582,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       past it gets a bare 413 from the edge, with no Problem Details body (FrankenPHP 1.14, measured). The image
       write routes have their own
       cookie-gated matcher, `@imageWrite`, bounded at `erpify.images.max_input_bytes` (20 MiB) and kept in step
-      with its `@boundedBody` exclusion and the three planned public paths by `UploadRoutePathAgreementGateTest`;
+      with its `@boundedBody` exclusion and the two public paths (the bank logo and the user avatar) by `UploadRoutePathAgreementGateTest`;
       **the matcher is proved on text, and its through-Caddy measurement (a body over 1 MB reaching PHP whole)
       is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body that ends before
       its declared length is refused by FrankenPHP (400, or 408 when it stalls for 25 s; an exception from the read),
