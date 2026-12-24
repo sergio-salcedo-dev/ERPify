@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
@@ -64,6 +64,11 @@ describe("BankAccountDetailPage — history", () => {
     render(<BankAccountDetailPage />);
 
     expect(await screen.findByTestId("bank-accounts-detail-history__section")).toBeInTheDocument();
+    expect(search).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("bank-accounts-detail-history__toggle"));
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
     expect(search).toHaveBeenCalledWith(
       recordHistoryCriteria({ resourceType: "BankAccount", resourceId: ACCOUNT_ID }),
     );

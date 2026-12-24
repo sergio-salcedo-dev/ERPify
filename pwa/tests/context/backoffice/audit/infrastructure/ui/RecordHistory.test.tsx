@@ -54,12 +54,19 @@ const search = vi.fn();
 const follow = vi.fn();
 const findById = vi.fn();
 
-function renderHistory(session = AUDIT_READER, resourceId = BANK_ID) {
+function renderClosed(session = AUDIT_READER, resourceId = BANK_ID) {
   return render(
     <WithSession session={session}>
       <RecordHistory resourceType="Bank" resourceId={resourceId} testIdPrefix="banks-history" />
     </WithSession>,
   );
+}
+
+/** The section as a reader sees it after asking for the history. */
+function renderHistory() {
+  const view = renderClosed();
+  fireEvent.click(screen.getByTestId("banks-history__toggle"));
+  return view;
 }
 
 beforeEach(() => {
@@ -75,7 +82,7 @@ beforeEach(() => {
 
 describe("RecordHistory — who gets it", () => {
   it("renders nothing and resolves no repository for a session without auditTrail.read", () => {
-    const { container: dom } = renderHistory(BANK_WRITER);
+    const { container: dom } = renderClosed(BANK_WRITER);
 
     expect(dom).toBeEmptyDOMElement();
     expect(container.get).not.toHaveBeenCalled();
@@ -83,20 +90,40 @@ describe("RecordHistory — who gets it", () => {
   });
 
   it("renders nothing and asks nothing when nobody is signed in", () => {
-    const { container: dom } = renderHistory(null as never);
+    const { container: dom } = renderClosed(null as never);
 
     expect(dom).toBeEmptyDOMElement();
     expect(container.get).not.toHaveBeenCalled();
   });
 
   it("renders nothing and asks nothing for an id that is not a UUID", () => {
-    const { container: dom } = renderHistory(AUDIT_READER, "not-a-uuid");
+    const { container: dom } = renderClosed(AUDIT_READER, "not-a-uuid");
 
     expect(dom).toBeEmptyDOMElement();
     expect(search).not.toHaveBeenCalled();
   });
 
-  it("asks for the record's change rows when the session holds the permission", async () => {
+  it("starts closed for a session holding the permission, and reads nothing until opened", () => {
+    renderClosed();
+
+    const toggle = screen.getByTestId("banks-history__toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveTextContent("Show history");
+    expect(container.get).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("closes again on a second press, leaving the list out of the page", async () => {
+    renderHistory();
+    await screen.findByTestId("banks-history__entries");
+
+    fireEvent.click(screen.getByTestId("banks-history__toggle"));
+
+    expect(screen.queryByTestId("banks-history__entries")).toBeNull();
+    expect(screen.getByTestId("banks-history__toggle")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("asks for the record's change rows once the section is opened", async () => {
     renderHistory();
 
     await screen.findByTestId("banks-history__entries");
@@ -173,7 +200,8 @@ describe("RecordHistory — the list", () => {
     const section = await screen.findByTestId("banks-history__section");
     await within(section).findByTestId("banks-history__entry-e2");
     expect(within(section).getAllByRole("status")).toHaveLength(1);
-    expect(section.querySelector("output, [aria-live]")).toBeNull();
+    expect(section.querySelectorAll("output")).toHaveLength(1);
+    expect(section.querySelector("li output, li [role='status'], li [aria-live]")).toBeNull();
   });
 });
 
@@ -281,10 +309,10 @@ describe("RecordHistory — an entry's changes", () => {
 });
 
 describe("RecordHistory — the way to the audit screen", () => {
-  it("links to the audit log filtered to this record", async () => {
-    renderHistory();
+  it("links to the audit log filtered to this record, without opening the section", () => {
+    renderClosed();
 
-    const link = await screen.findByTestId("banks-history__audit-link");
+    const link = screen.getByTestId("banks-history__audit-link");
     expect(link).toHaveAttribute(
       "href",
       `/backoffice/audit?resourceType=Bank&resourceId=${BANK_ID}`,

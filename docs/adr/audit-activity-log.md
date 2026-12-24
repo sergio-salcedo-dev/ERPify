@@ -813,6 +813,10 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
   and a bundled page would either write one row for many events or none per event.
 - **Discarded: reading every diff of the page on load.** Ten event reads per visit means ten self-audit rows
   nobody asked for, on every visit to a business page.
+- **The section starts closed and reads nothing until opened.** `ADMIN` holds `auditTrail.read`, so a section
+  that loaded with its page would write one `security` row per visit to a bank or an account by any
+  administrator: a retained row recording a read nobody asked for. Discarded: exempting this read from the
+  self-audit (the trail would then be readable, a record at a time, with no trace).
 - **`level = change`, not every level.** The reads of a record (`activity`) share its resource name and would
   bury the writes; the section links to the audit screen filtered to the record, which shows all of them.
 - **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource

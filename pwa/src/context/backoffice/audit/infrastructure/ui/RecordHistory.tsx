@@ -43,6 +43,10 @@ interface RecordHistoryProps extends AuditedRecord {
  * else it is absent and NO request leaves, rather than a section that answers 403. The check here is
  * what keeps a refused request off the wire; what protects the data is the API's own.
  *
+ * It starts closed and reads nothing until opened: every read of the audit trail is written to the
+ * audit trail, and a section that loaded with its page would record one for each visit to a business
+ * record by anyone holding the permission.
+ *
  * Mount it keyed by the record id, so moving between records drops the previous one's entries.
  */
 export function RecordHistory({
@@ -65,8 +69,10 @@ function RecordHistorySection({
   className,
 }: Readonly<{ record: AuditedRecord; testIdPrefix: string; className?: string }>) {
   const headingId = useId();
-  const history = useRecordHistory(record);
+  const bodyId = useId();
+  const [open, setOpen] = useState(false);
   const auditTrailHref = auditTrailHrefFor(record);
+  const Chevron = open ? ChevronDown : ChevronRight;
 
   return (
     <section
@@ -85,29 +91,60 @@ function RecordHistorySection({
           <History className="text-text-subtle size-4" aria-hidden="true" />
           History
         </h2>
-        {auditTrailHref ? (
-          <Link
-            href={safeHref(auditTrailHref)}
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-            data-icon="inline-end"
-            aria-label="Open in audit log"
-            title="Open the audit log filtered to this record"
-            data-testid={`${testIdPrefix}__audit-link`}
+        <div className="flex flex-wrap items-center gap-2">
+          {auditTrailHref ? (
+            <Link
+              href={safeHref(auditTrailHref)}
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+              data-icon="inline-end"
+              aria-label="Open in audit log"
+              title="Open the audit log filtered to this record"
+              data-testid={`${testIdPrefix}__audit-link`}
+            >
+              Open in audit log
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </Link>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setOpen((shown) => !shown)}
+            aria-expanded={open}
+            aria-controls={bodyId}
+            aria-label={open ? "Hide history" : "Show history"}
+            title={open ? "Hide this record's change history" : "Show this record's change history"}
+            data-testid={`${testIdPrefix}__toggle`}
           >
-            Open in audit log
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-          </Link>
-        ) : null}
+            <Chevron className="size-3.5" aria-hidden="true" />
+            {open ? "Hide history" : "Show history"}
+          </Button>
+        </div>
       </header>
 
+      {/* Mounted only while open: reading the trail is itself recorded, so it waits to be asked for. */}
+      <div id={bodyId} hidden={!open} className="flex flex-col gap-3">
+        {open ? <RecordHistoryList record={record} testIdPrefix={testIdPrefix} /> : null}
+      </div>
+    </section>
+  );
+}
+
+function RecordHistoryList({
+  record,
+  testIdPrefix,
+}: Readonly<{ record: AuditedRecord; testIdPrefix: string }>) {
+  const history = useRecordHistory(record);
+
+  return (
+    <>
       {/* The section's one live region: it carries the list's state, so no entry declares its own. */}
-      <p
-        role="status"
-        className="record-history__summary text-muted-foreground text-xs"
+      <output
+        className="record-history__summary text-muted-foreground block text-xs"
         data-testid={`${testIdPrefix}__summary`}
       >
         {summaryOf(history)}
-      </p>
+      </output>
 
       {history.status === ViewStatus.ERROR && history.problem ? (
         <ProblemDisplay
@@ -158,14 +195,15 @@ function RecordHistorySection({
           </Button>
         </div>
       ) : null}
-    </section>
+    </>
   );
 }
 
 /** The state of the list in words — what the section's live region announces as it changes. */
 function summaryOf(history: RecordHistoryState): string {
   if (history.status === ViewStatus.LOADING) return "Loading history…";
-  if (history.status === ViewStatus.ERROR) return "The history could not be loaded.";
+  // The problem surface is an alert of its own; a second sentence here would be read twice.
+  if (history.status === ViewStatus.ERROR) return "";
   if (history.status === ViewStatus.EMPTY) return "No changes have been recorded for this record.";
   if (history.loadingMore) return "Loading earlier changes…";
 
@@ -196,11 +234,7 @@ function RecordHistoryEntry({
           </span>
           <code className="text-text-subtle font-mono text-xs break-all">{entry.action}</code>
         </div>
-        <time
-          dateTime={entry.occurredOn}
-          title={dateTimeProvider.formatIsoToLocalDateTime(entry.occurredOn)}
-          className="text-muted-foreground text-xs"
-        >
+        <time dateTime={entry.occurredOn} className="text-muted-foreground text-xs">
           {dateTimeProvider.formatIsoToLocalDateTime(entry.occurredOn)}
           <span className="text-text-subtle">
             {" "}

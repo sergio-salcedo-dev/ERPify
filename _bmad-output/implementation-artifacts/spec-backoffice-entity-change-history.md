@@ -36,9 +36,13 @@ who changed what, and when — without going to `/backoffice/audit` and filterin
    "Open in audit log" link shows every level.
 4. **The component gates itself** on `Permission.AUDIT_TRAIL_READ` and on the id being a UUID. Without either it
    renders nothing and resolves no repository. Discarded: gating at each mount site (the next page forgets it).
-5. **"Load more" accumulates** through the server's `next` link, followed verbatim by the existing navigator.
+5. **The section starts closed and reads nothing until opened.** `ADMIN` holds `auditTrail.read`, so loading with
+   the page would write one retained `security` row per administrator visit to a bank or an account. Discarded:
+   exempting the read from the self-audit.
+6. **"Load more" accumulates** through the server's `next` link, followed verbatim by the existing navigator.
    Discarded: prev/next windows (a history is read downwards, and a window loses the entries already opened).
-6. **Mounted keyed by `id:updatedAt`**, so a write to the record (own or realtime) starts the history over.
+7. **Mounted keyed by `id:updatedAt`**, so a write to the record (own or realtime) starts the history over,
+   closed.
 
 Folded in, inside the files touched: `AuditChangesBody` extracted from the drawer so both surfaces render the three
 diff states through one component; `problemOf` extracted from `useAuditTimeline`; `useAuditEventDetail` reports
@@ -50,6 +54,7 @@ diff states through one component; `problemOf` extracted from `useAuditTimeline`
 | --- | --- |
 | A session without `auditTrail.read` gets no section and no request | `RecordHistory.test.tsx` "renders nothing and resolves no repository…", "…nobody is signed in"; `bankDetailHistory.test.tsx`, `bankAccountDetailHistory.test.tsx` "leaves the section out…" |
 | An id that is not a UUID is never requested nor linked | `RecordHistory.test.tsx` "…not a UUID"; `recordHistory.test.ts` |
+| A permitted session gets the section closed, and no request until it is opened | `RecordHistory.test.tsx` "starts closed…"; both page tests |
 | The request is the record's change rows, newest first | `recordHistory.test.ts`; both page tests (resource type per page) |
 | The API returns only that record's rows for the filter | `timeline.feature` "Filtering by resource type, resource id and level…" (other record, other type with the same id, and a read of the record all excluded) |
 | A malformed `resourceId` is a 422 | `timeline.feature` "A malformed uuid on the resourceId filter…" |

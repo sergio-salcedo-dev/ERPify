@@ -88,7 +88,8 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
         // The record asked about: few rows, all older than the rest, so the timeline reaches them last.
         $connection->executeStatement(
             $columns . "CAST('" . self::RECORD_ID . "' AS UUID), '{}'::jsonb, "
-            . "now() - interval '3 years' - (g * interval '1 day') FROM generate_series(1, " . self::RECORD_ROWS . ') g',
+            . "now() - interval '3 years' - (g * interval '1 day') "
+            . 'FROM generate_series(1, ' . self::RECORD_ROWS . ') g',
         );
         $connection->executeStatement('ANALYZE audit_log');
     }
