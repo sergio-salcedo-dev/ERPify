@@ -73,6 +73,11 @@ import { ApiIdentityRepository } from "@/context/shared/access/infrastructure/Ap
 import type { IdentityRepository } from "@/context/shared/access/domain/IdentityRepository";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
 import type { SessionsRepository } from "@/context/shared/access/domain/SessionsRepository";
+import { ApiUserPreferencesRepository } from "@/context/shared/preferences/infrastructure/ApiUserPreferencesRepository";
+import {
+  USER_PREFERENCES_REPOSITORY_KEY,
+  type UserPreferencesRepository,
+} from "@/context/shared/preferences/domain/UserPreferencesRepository";
 import { ApiRecoverySecretRepository } from "@/context/shared/access/infrastructure/ApiRecoverySecretRepository";
 import {
   RECOVERY_SECRET_REPOSITORY_KEY,
@@ -360,6 +365,12 @@ container
 container
   .bind<SessionsRepository>("SessionsRepository")
   .to(ApiSessionsRepository)
+  .inSingletonScope();
+
+// The signed-in person's own preferences, held by the server so they follow them across devices.
+container
+  .bind<UserPreferencesRepository>(USER_PREFERENCES_REPOSITORY_KEY)
+  .to(ApiUserPreferencesRepository)
   .inSingletonScope();
 
 // The same identity's standby recovery credential: read, minted and revoked from the profile

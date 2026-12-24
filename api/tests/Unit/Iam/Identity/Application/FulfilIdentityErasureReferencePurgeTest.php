@@ -93,7 +93,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
             'sessions_deleted' => 0,
             'memberships_deleted' => 1,
             'invitations_deleted' => 2,
-            'document_references_anonymised' => 0,
+            'context_references_erased' => 0,
             'totp_factors_deleted' => 0,
             'avatar_release_queued' => 0,
             'owed_administrator_alerts_deleted' => 0,
@@ -150,12 +150,12 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
 
         $this->assertFalse($result->identityErased);
         $this->assertSame(0, $result->membershipsDeleted);
-        $this->assertSame(4, $result->documentReferencesAnonymised);
+        $this->assertSame(4, $result->contextReferencesErased);
         $this->assertTrue($result->erasedAnything());
         $this->assertSame([UserMother::DEFAULT_ID], $documents->erasedSubjects);
         $this->assertCount(1, $audit->records);
         $this->assertSame('GDPR_ERASURE_EXECUTED', $audit->records[0]['action']);
-        $this->assertSame(4, $audit->records[0]['metadata']['document_references_anonymised'] ?? null);
+        $this->assertSame(4, $audit->records[0]['metadata']['context_references_erased'] ?? null);
     }
 
     private function useCase(

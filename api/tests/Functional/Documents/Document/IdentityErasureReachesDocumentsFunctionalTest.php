@@ -100,7 +100,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
         $result = $this->chain($this->service(PersonReferenceErasure::class))->execute($this->subjectId);
 
         $this->assertTrue($result->identityErased, 'the identity was really there to erase');
-        $this->assertSame(12, $result->documentReferencesAnonymised, '6 uploaders and 6 custody actors');
+        $this->assertSame(12, $result->contextReferencesErased, '6 uploaders and 6 custody actors');
         $this->assertSame(
             [],
             $this->tablesHoldingTheSubject(),

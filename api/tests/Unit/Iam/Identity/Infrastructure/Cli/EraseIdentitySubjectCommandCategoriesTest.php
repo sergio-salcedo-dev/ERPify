@@ -148,7 +148,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             'sessionsDeleted' => (string) self::SESSIONS,
             'membershipsDeleted' => (string) self::MEMBERSHIPS,
             'invitationsDeleted' => (string) self::INVITATIONS,
-            'documentReferencesAnonymised' => (string) self::DOCUMENT_REFERENCES,
+            'contextReferencesErased' => (string) self::DOCUMENT_REFERENCES,
             'totpFactorsDeleted' => '1',
             'avatarReleaseQueued' => '1',
             'owedAdministratorAlertsDeleted' => (string) self::OWED_ALERTS,

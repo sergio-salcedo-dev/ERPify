@@ -15,6 +15,7 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentUp
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentCustodyRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Privacy\Application\ChainedPersonReferenceErasure;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -61,9 +62,10 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function theSeamTheIdentityErasureCallsResolvesToTheDocumentsOwner(): void
+    public function theSeamTheIdentityErasureCallsResolvesToTheChainOfOwners(): void
     {
-        $this->assertInstanceOf(PurgeUserDocumentReferences::class, $this->service(PersonReferenceErasure::class));
+        // Which owners the chain holds is proven by behaviour: every test below erases through this service.
+        $this->assertInstanceOf(ChainedPersonReferenceErasure::class, $this->service(PersonReferenceErasure::class));
     }
 
     #[Test]

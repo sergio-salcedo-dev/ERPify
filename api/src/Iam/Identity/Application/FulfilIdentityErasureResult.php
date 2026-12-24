@@ -61,7 +61,7 @@ final readonly class FulfilIdentityErasureResult
         'sessionsDeleted' => 'its sessions',
         'membershipsDeleted' => 'its organization membership',
         'invitationsDeleted' => 'every invitation addressed to it',
-        'documentReferencesAnonymised' => 'its uploader and custody-actor references on documents',
+        'contextReferencesErased' => 'the references other contexts held to it: document uploader and custody actor, stored preferences',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
         'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',
         'owedAdministratorAlertsDeleted' => 'the alerts still owed to the other administrators about it',
@@ -77,7 +77,7 @@ final readonly class FulfilIdentityErasureResult
         public int $sessionsDeleted,
         public int $membershipsDeleted,
         public int $invitationsDeleted,
-        public int $documentReferencesAnonymised,
+        public int $contextReferencesErased,
         public int $totpFactorsDeleted = 0,
         public int $avatarReleaseQueued = 0,
         public int $owedAdministratorAlertsDeleted = 0,
@@ -103,7 +103,7 @@ final readonly class FulfilIdentityErasureResult
             + $this->sessionsDeleted
             + $this->membershipsDeleted
             + $this->invitationsDeleted
-            + $this->documentReferencesAnonymised
+            + $this->contextReferencesErased
             + $this->totpFactorsDeleted
             + $this->avatarReleaseQueued
             + $this->owedAdministratorAlertsDeleted;

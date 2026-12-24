@@ -21,8 +21,8 @@ namespace Erpify\Shared\Privacy\Application;
  * It rewrites or removes; it never judges whether the subject is a live person, which is knowledge of the
  * context that owns people. Idempotent: a second pass over the same subject finds nothing naming them.
  *
- * A single implementer exists today (`Documents`). The next one turns this into a collection by tag, in the
- * way {@see PersonReferenceSource} already is, rather than by editing both consumers.
+ * The implementations are collected by tag, in the way {@see PersonReferenceSource} is, and both consumers
+ * are handed {@see ChainedPersonReferenceErasure}, which runs them all.
  */
 interface PersonReferenceErasure
 {
