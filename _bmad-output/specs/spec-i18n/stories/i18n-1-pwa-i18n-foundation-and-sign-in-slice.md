@@ -133,9 +133,28 @@ library fit.
   distinct per tree and per locale, none on the segment layout), dropping only the refusal of
   `generateMetadata`.
 
+- **The first CI run failed two of the new raw-response specs, and the product was right.** Caddy hands a
+  path to the PWA only for a request whose `Accept` holds `text/html`; Playwright's `request` fixture sends
+  `*/*`, so `/login` went to Symfony, which answered its own 404 page — and that page declares `lang="en"`,
+  so the hostile-cookie spec had passed for the wrong reason. The specs now send `Accept: text/html` and
+  assert status 200 and the form's test id before any language claim; they pass locally against the
+  production build through Playwright's own request fixture. Not reproducible locally: the Caddy hop itself.
+
 ## Verification
 
-Filled from the final tree; see the pull request body for the exit codes of the last run.
+On the merged tree (`main` at #1416), Node 24.24:
+
+- `npm run format`, `npm run lint`, `npm run typecheck`, `npm run lint:graph`, `npm run contract:check` -- exit 0 each.
+- `npx vitest run` -- 365 files, 3239 passed, 1 skipped, 1 failed: `ThemePreferenceProvider.test.tsx` ("restores the
+  previous theme…"), a test `main` brought with #1416; it passed 3 of 3 runs alone and in CI on the same head.
+  The run before the merge was 361 of 361 files green.
+- `npm run build` -- exit 0, Turbopack, 87 s; `node .next/standalone/server.js` then answered `/login` with
+  `lang="es"` for no cookie and no header, `en` for `Accept-Language: en-US`, `es` / `en` for the cookie, and
+  `es` for a hostile cookie with `Accept-Language: fr`.
+- `api/tests/Unit/Gate` (1123 tests) in a throwaway PHP 8.5 container -- OK, for `compose.yaml`,
+  `.env.prod.example` and the docs.
+- The four raw-response specs of `login-locale.spec.ts` through an ad-hoc Playwright config against that
+  build -- 4 passed. The browser spec and everything behind Caddy: CI only.
 
 ## Where the review layers ran
 
