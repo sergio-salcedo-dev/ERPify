@@ -49,7 +49,6 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $this->connection->beginTransaction();
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->connection->rollBack();
@@ -93,7 +92,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
 
         // What a second writer that read "no row" before the first one committed does next: it saves an
         // aggregate carrying an id of its own for a person who by now has a row.
-        self::getContainer()->get(EntityManagerInterface::class)->clear();
+        $this->service(EntityManagerInterface::class)->clear();
         $late = UserPreferences::defaultsFor(Uuid::generate(), $subject);
         $late->chooseTheme(Theme::LIGHT);
         $this->service(UserPreferencesRepository::class)->save($late);

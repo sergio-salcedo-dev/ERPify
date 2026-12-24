@@ -102,6 +102,8 @@ person either way.
   Each is a field on this aggregate when its concept exists.
 - On a device that has never been used, or after a change made elsewhere, the cached theme is
   painted first and the stored one replaces it when the read answers, one request after `/me`.
+- A choice is stored after it is applied, so a page closed or reloaded before the write answers can
+  lose it: the next load paints the cached choice and then restores the stored one.
 - A request already admitted when its person is erased can still write a row after the erasure
   committed. The erasure's re-sweep deletes it, and the reconciler reports it until then.
 - A stored theme this client does not know is treated as a malformed answer and not applied, so a

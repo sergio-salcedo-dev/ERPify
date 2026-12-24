@@ -29,7 +29,7 @@ final class PurgeUserPreferencesTest extends TestCase
 
         $this->assertSame(1, $erased);
         $this->assertNull($repository->findByUserId($subject));
-        $this->assertNotNull($repository->findByUserId($other));
+        $this->assertInstanceOf(UserPreferences::class, $repository->findByUserId($other));
     }
 
     public function testASecondPassFindsNothing(): void

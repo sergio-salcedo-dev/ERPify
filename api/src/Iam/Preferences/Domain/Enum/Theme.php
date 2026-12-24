@@ -10,10 +10,6 @@ namespace Erpify\Iam\Preferences\Domain\Enum;
  */
 enum Theme: string
 {
-    case LIGHT = 'light';
-    case DARK = 'dark';
-    case SYSTEM = 'system';
-
     /**
      * What a person who never chose gets: the device decides.
      */
@@ -29,4 +25,7 @@ enum Theme: string
     {
         return \array_map(static fn (self $theme): string => $theme->value, self::cases());
     }
+    case LIGHT = 'light';
+    case DARK = 'dark';
+    case SYSTEM = 'system';
 }

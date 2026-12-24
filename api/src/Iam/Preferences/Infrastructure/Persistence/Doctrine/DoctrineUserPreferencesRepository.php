@@ -35,7 +35,8 @@ final readonly class DoctrineUserPreferencesRepository implements UserPreference
     public function findByUserId(string $userId): ?UserPreferences
     {
         return $this->entityManager->getRepository(UserPreferences::class)
-            ->findOneBy(['userId' => \strtolower($userId)]);
+            ->findOneBy(['userId' => \strtolower($userId)])
+        ;
     }
 
     #[Override]
@@ -65,7 +66,8 @@ final readonly class DoctrineUserPreferencesRepository implements UserPreference
             ->where('p.userId = :userId')
             ->setParameter('userId', \strtolower($userId))
             ->getQuery()
-            ->execute();
+            ->execute()
+        ;
 
         return AffectedRows::from($affected);
     }

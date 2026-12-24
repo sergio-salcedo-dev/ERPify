@@ -46,7 +46,6 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->deletePreferenceRows();
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->deletePreferenceRows();
@@ -58,7 +57,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
     {
         $this->send($method, ['theme' => 'dark']);
 
-        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame(0, $this->rowCount());
     }
 
@@ -77,7 +76,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_GET);
 
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame(['data' => ['theme' => 'system']], $this->json());
         $this->assertSame(0, $this->rowCount());
     }
@@ -87,12 +86,12 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->authenticateClient($this->client);
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame(['data' => ['theme' => 'dark']], $this->json());
         $first = $this->rows();
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame($first, $this->rows(), 'an identical write leaves the one row byte for byte');
 
         $this->send(Request::METHOD_GET);
@@ -125,14 +124,14 @@ final class MyPreferencesFunctionalTest extends WebTestCase
     /**
      * @param array<string, mixed> $payload
      */
-    #[DataProvider('refusedPayloads')]
+    #[DataProvider('provideAPayloadOutsideTheContractIsRefusedAndNothingIsStoredCases')]
     public function testAPayloadOutsideTheContractIsRefusedAndNothingIsStored(array $payload): void
     {
         $this->authenticateClient($this->client);
 
         $this->send(Request::METHOD_PUT, $payload);
 
-        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode());
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
         $this->assertSame(
             'application/problem+json',
             $this->client->getResponse()->headers->get('Content-Type'),
@@ -143,7 +142,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
-    public static function refusedPayloads(): iterable
+    public static function provideAPayloadOutsideTheContractIsRefusedAndNothingIsStoredCases(): iterable
     {
         yield 'a theme that does not exist' => [['theme' => 'sepia']];
         yield 'the right theme in the wrong case' => [['theme' => 'DARK']];
@@ -176,18 +175,18 @@ final class MyPreferencesFunctionalTest extends WebTestCase
             $method,
             self::PATH,
             server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
-            content: Request::METHOD_GET === $method ? null : \json_encode($payload ?? [], \JSON_THROW_ON_ERROR | \JSON_FORCE_OBJECT),
+            content: Request::METHOD_GET === $method ? null : \json_encode($payload ?? [], JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT),
         );
     }
 
     /**
-     * @return array<mixed>
-     *
      * @throws JsonException
+     *
+     * @return array<mixed>
      */
     private function json(): array
     {
-        $decoded = \json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        $decoded = \json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertIsArray($decoded);
 
         return $decoded;

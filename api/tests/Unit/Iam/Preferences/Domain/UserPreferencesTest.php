@@ -69,7 +69,7 @@ final class UserPreferencesTest extends TestCase
         $preferences->chooseTheme(Theme::DARK);
 
         $this->assertSame(Theme::DARK, $preferences->theme());
-        $this->assertEquals($later, $preferences->getUpdatedAt());
+        $this->assertSame($later, $preferences->getUpdatedAt());
     }
 
     public function testChoosingTheThemeAlreadyHeldLeavesTheRowUntouched(): void
@@ -80,6 +80,6 @@ final class UserPreferencesTest extends TestCase
 
         $preferences->chooseTheme(Theme::default());
 
-        $this->assertEquals($created, $preferences->getUpdatedAt());
+        $this->assertSame($created, $preferences->getUpdatedAt());
     }
 }

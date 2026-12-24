@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Preferences\Infrastructure\Security;
 
 use Erpify\Iam\Preferences\Infrastructure\Security\Caller;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Override;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -27,7 +26,7 @@ final class CallerTest extends TestCase
         $this->assertSame($userId, $this->callerFor(ActorContext::forUser($userId))->userId());
     }
 
-    #[DataProvider('actorsThatAreNotAPerson')]
+    #[DataProvider('provideAnActorThatIsNotAPersonIsRefusedCases')]
     public function testAnActorThatIsNotAPersonIsRefused(ActorContext $actor): void
     {
         $this->expectException(AccessDeniedException::class);
@@ -38,7 +37,7 @@ final class CallerTest extends TestCase
     /**
      * @return iterable<string, array{ActorContext}>
      */
-    public static function actorsThatAreNotAPerson(): iterable
+    public static function provideAnActorThatIsNotAPersonIsRefusedCases(): iterable
     {
         yield 'anonymous' => [ActorContext::anonymous()];
         yield 'the system' => [ActorContext::system()];
@@ -47,16 +46,6 @@ final class CallerTest extends TestCase
 
     private function callerFor(ActorContext $actor): Caller
     {
-        return new Caller(new readonly class($actor) implements ActorContextFactory {
-            public function __construct(private ActorContext $actor)
-            {
-            }
-
-            #[Override]
-            public function current(): ActorContext
-            {
-                return $this->actor;
-            }
-        });
+        return new Caller(new FixedActorContextFactory($actor));
     }
 }
