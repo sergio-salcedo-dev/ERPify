@@ -174,8 +174,9 @@ Dos caras del mismo núcleo compartido:
 - **Implementado** ([`adr/identity-invitation-lifecycle.md`](adr/identity-invitation-lifecycle.md)
   D1–D2): ⬢ `Organization` (solo `name`; una por instalación, `organization:provision`)
   · `Membership(userId, organizationId)` — pertenencia sin roles, `user_id` único.
-  La identidad (`User`), la invitación y la sesión viven en `Iam/` (`Identity`,
-  `Invitation`, `Session`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
+  La identidad (`User`), la invitación, la sesión y las preferencias de la persona
+  (`UserPreferences`, hoy solo el tema) viven en `Iam/` (`Identity`, `Invitation`,
+  `Session`, `Preferences`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
   no de la membership.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la

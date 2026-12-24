@@ -364,7 +364,7 @@ final class UploadLockOrderPairsFunctionalTest extends KernelTestCase
     private function purge(string $actor): int
     {
         return $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         );
     }
 

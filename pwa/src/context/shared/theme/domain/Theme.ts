@@ -21,5 +21,12 @@ export const Theme = {
 } as const;
 export type Theme = (typeof Theme)[keyof typeof Theme];
 
+const THEMES: readonly string[] = Object.values(Theme);
+
+/** Narrows a value read from storage, the theming library or the API to a known theme. */
+export function isTheme(value: unknown): value is Theme {
+  return typeof value === "string" && THEMES.includes(value);
+}
+
 /** localStorage key next-themes persists the chosen theme under. */
 export const THEME_STORAGE_KEY = "erpify:theme";

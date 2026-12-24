@@ -1,3 +1,7 @@
+import { ProblemDisplay } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
+import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
 import { AuditChangeDiff } from "./AuditChangeDiff";
 
@@ -41,5 +45,54 @@ export function UnreadableAuditChanges({ testId }: Readonly<{ testId: string }>)
     <p className="text-muted-foreground text-xs" data-testid={testId}>
       {"Diff unavailable — this change record cannot be shown."}
     </p>
+  );
+}
+
+interface AuditChangesFailureProps {
+  problem: ProblemDetails;
+  onRetry: () => void;
+  /** Root of the failure's test ids: `--gone`, `--failed` and the retry control's `-retry`. */
+  testId: string;
+}
+
+/**
+ * A diff that could not be read, in the three ways that differ for the reader. The event is gone
+ * (pruned between the list and the read): nothing to retry. The read is forbidden (the permission was
+ * withdrawn mid-session): a retry cannot succeed. Anything else may pass, so it offers one — an
+ * explicit one, because each read of an event is recorded.
+ */
+export function AuditChangesFailure({
+  problem,
+  onRetry,
+  testId,
+}: Readonly<AuditChangesFailureProps>) {
+  if (problem.status === HttpStatus.NOT_FOUND) {
+    return (
+      <p className="text-muted-foreground text-xs" data-testid={`${testId}--gone`}>
+        {"This change is no longer available."}
+      </p>
+    );
+  }
+  return (
+    <div data-testid={`${testId}--failed`}>
+      <ProblemDisplay
+        problem={problem}
+        action={
+          problem.status === HttpStatus.FORBIDDEN ? undefined : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              aria-label="Retry"
+              title="Load these changes again"
+              data-testid={`${testId}-retry`}
+            >
+              Retry
+            </Button>
+          )
+        }
+      />
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-10-23 (D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-24 (D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -530,6 +530,12 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   el contrato de `anonymized_actor_id` (D4.1). Lo sostiene un testigo de aceptación falsable en
   `api/features/backoffice/users/erase.feature`. **Trigger de revisita vigente:** **cualquier** camino de
   escritura que vuelva a meter un id de persona en `metadata`.
+  **Renombrado de una clave (2026-12-24).** `document_references_anonymised` pasa a ser `context_references_erased`: el
+  recuento es ahora la suma de lo que borra cada módulo tras `PersonReferenceErasure` (Documents y `Iam/Preferences`),
+  no solo Documents; su forma (un recuento) no cambia y el desglose por módulo se imprime en la consola, no se guarda.
+  Las filas de evidencia escritas antes conservan `document_references_anonymised` para siempre y se sirven tal cual,
+  así que quien lea ese recuento debe leer las dos claves.
+
   **Lo que sí está cerrado es el vocabulario (2026-10-23).** La Regla de Tres que protegía el registro
   declarativo de claves se cumplió hace tiempo —hoy son catorce ficheros que escriben `metadata` no vacío y veinticinco claves—, y
   `AuditMetadataKey` (`Shared/Audit/Domain`) es ese registro: cada clave con la **forma** de su valor
@@ -813,10 +819,22 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
   and a bundled page would either write one row for many events or none per event.
 - **Discarded: reading every diff of the page on load.** Ten event reads per visit means ten self-audit rows
   nobody asked for, on every visit to a business page.
-- **The section starts closed and reads nothing until opened.** `ADMIN` holds `auditTrail.read`, so a section
-  that loaded with its page would write one `security` row per visit to a bank or an account by any
-  administrator: a retained row recording a read nobody asked for. Discarded: exempting this read from the
-  self-audit (the trail would then be readable, a record at a time, with no trace).
+- **The section starts closed, and each thing is read once** (director under the owner's delegation,
+  2026-12-24). Visiting the page already writes one `activity` row for the record (the access-log hook on
+  `GET /banks/{id}` and `GET /bank-accounts/{id}`); opening the history adds a second row, at the `security`
+  level, and each opened diff one more. `ADMIN` holds `auditTrail.read`, so a section that loaded with its page
+  would write that retained row on every administrator visit. After its first opening the list, and each
+  entry's diff, stay loaded while hidden: Hide → Show reads nothing. A re-read is always an explicit press
+  (Retry, Reload history, Load more). Discarded: exempting this read from the self-audit (the trail would then
+  be readable, a record at a time, with no trace).
+- **A write to the record while its history is open raises a notice, not a re-read** (same delegation). The
+  entries stay, "This record changed since the history was loaded." appears with a "Reload history" button, and
+  only that button reads again. Discarded: re-reading on every change (one audit row per remote edit) and
+  collapsing the section (loses what the reader was looking at). The signal is the record's `updatedAt`, which
+  has second precision: two writes within one second raise no notice for the second.
+- **A page that says more exists and names no link is malformed, never the end** (same delegation). The section
+  says it shows the most recent entries and points at the audit screen; it never says "all". A `next` link the
+  client refuses (not same-origin, or not the timeline route) ends the same way.
 - **`level = change`, not every level.** The reads of a record (`activity`) share its resource name and would
   bury the writes; the section links to the audit screen filtered to the record, which shows all of them.
 - **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource

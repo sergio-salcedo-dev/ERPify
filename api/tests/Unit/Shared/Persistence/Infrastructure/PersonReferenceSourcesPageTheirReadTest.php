@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalPasswordResetTok
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalRecoverySecretPersonReferences;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalTotpFactorPersonReferences;
 use Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine\DbalInvitationPersonReferences;
+use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DbalUserPreferencesPersonReferences;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalSessionPersonReferences;
 use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DbalMembershipPersonReferences;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPersonResourceReferences;
@@ -42,6 +43,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DbalMembershipPersonReferences::class)]
 #[CoversClass(DbalSessionPersonReferences::class)]
 #[CoversClass(DbalInvitationPersonReferences::class)]
+#[CoversClass(DbalUserPreferencesPersonReferences::class)]
 #[CoversClass(DbalPasswordResetTokenPersonReferences::class)]
 #[CoversClass(DbalRecoverySecretPersonReferences::class)]
 #[CoversClass(DbalTotpFactorPersonReferences::class)]
@@ -107,6 +109,12 @@ final class PersonReferenceSourcesPageTheirReadTest extends TestCase
         yield 'invitation' => [
             DbalInvitationPersonReferences::class,
             static fn (Connection $connection): array => (new DbalInvitationPersonReferences($connection, 1))
+                ->retainedPersonIds(),
+        ];
+
+        yield 'user preferences' => [
+            DbalUserPreferencesPersonReferences::class,
+            static fn (Connection $connection): array => (new DbalUserPreferencesPersonReferences($connection, 1))
                 ->retainedPersonIds(),
         ];
 

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
+import type { BankAccountRealtimeEvent } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
 
 const ACCOUNT_ID = vi.hoisted(() => "aaaaaaaa-aaaa-4aaa-8aaa-000000000001");
@@ -41,9 +42,24 @@ vi.mock("@/context/shared/access/application/useCan", async () =>
   (await import("./_mocks")).useCanMock(HELD),
 );
 
+const realtime = vi.hoisted(() => ({
+  onUpdated: undefined as ((event: BankAccountRealtimeEvent) => void) | undefined,
+}));
 vi.mock("@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime", async () =>
-  (await import("./_mocks")).bankAccountRealtimeMock(),
+  (await import("./_mocks")).bankAccountRealtimeMock((handlers) => {
+    realtime.onUpdated = handlers.onUpdated;
+  }),
 );
+
+/** Another client's write: the page refetches the account, which comes back with `updatedAt`. */
+async function remoteWrite(updatedAt: string): Promise<void> {
+  const fetchesBefore = run.mock.calls.length;
+  run.mockResolvedValue(BankAccount.fromPrimitives({ ...ACCOUNT, updatedAt }));
+  await act(async () => {
+    realtime.onUpdated?.({ kind: "updated", id: ACCOUNT_ID, bankId: ACCOUNT.bankId ?? "" });
+  });
+  await waitFor(() => expect(run.mock.calls.length).toBeGreaterThan(fetchesBefore));
+}
 
 describe("BankAccountDetailPage — history", () => {
   beforeEach(() => {
@@ -84,5 +100,50 @@ describe("BankAccountDetailPage — history", () => {
     await screen.findByTestId("bank-accounts-detail__holder");
     expect(screen.queryByTestId("bank-accounts-detail-history__section")).toBeNull();
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("keeps an open history through a remote write, says so, and reads again only on Reload", async () => {
+    HELD.push("auditTrail.read");
+    search.mockResolvedValue({
+      entries: [
+        {
+          id: "0190a001-0000-7000-8000-0000000000e1",
+          occurredOn: "2026-06-12T12:00:00.000000+00:00",
+          level: "change",
+          action: "BANK_ACCOUNT_UPDATED",
+          actorType: "system",
+          actorId: null,
+          correlationId: "0190a001-0000-7000-8000-0000000000c1",
+          resourceType: "BankAccount",
+          resourceId: ACCOUNT_ID,
+          actorErased: false,
+          resourceErased: false,
+        },
+      ],
+      hasNext: false,
+      hasPrev: false,
+      count: null,
+      links: { next: null, prev: null },
+    });
+    render(<BankAccountDetailPage />);
+    fireEvent.click(await screen.findByTestId("bank-accounts-detail-history__toggle"));
+    await screen.findByTestId("bank-accounts-detail-history__entries");
+
+    await remoteWrite("2026-02-01T10:00:00Z");
+    expect(screen.queryByTestId("bank-accounts-detail-history__stale")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(1);
+
+    await remoteWrite("2026-02-01T10:05:00Z");
+
+    expect(await screen.findByTestId("bank-accounts-detail-history__stale")).toBeInTheDocument();
+    expect(screen.getByTestId("bank-accounts-detail-history__entries")).toBeVisible();
+    expect(search).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("bank-accounts-detail-history__reload"));
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByTestId("bank-accounts-detail-history__stale")).toBeNull(),
+    );
   });
 });

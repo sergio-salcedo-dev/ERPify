@@ -42,10 +42,8 @@ import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
+import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
 import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
-
-/** The name `audit_log` files a bank account's rows under (its `resource_type`). */
-const BANK_ACCOUNT_AUDIT_RESOURCE_TYPE = "BankAccount";
 
 type State = ViewStatus;
 
@@ -519,11 +517,9 @@ function BankAccountDetailReady({
       ) : null}
 
       <RecordHistory
-        // Keyed by the account and its last write: another account, or a change to this one, starts
-        // the history over instead of leaving entries that no longer end at the record on screen.
-        key={`${account.id}:${account.updatedAt ?? ""}`}
-        resourceType={BANK_ACCOUNT_AUDIT_RESOURCE_TYPE}
+        resourceType={AuditResourceType.BankAccount}
         resourceId={account.id}
+        revision={account.updatedAt}
         testIdPrefix="bank-accounts-detail-history"
       />
     </>

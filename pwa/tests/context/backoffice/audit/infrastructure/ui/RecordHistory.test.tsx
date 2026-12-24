@@ -5,6 +5,7 @@ import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/Reco
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import type { Session } from "@/context/shared/access/domain/Session";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
 import type { AuditTimelinePage } from "@/context/backoffice/audit/domain/AuditTimelineRepository";
@@ -12,6 +13,19 @@ import { WithSession, sessionWith } from "../../../../../app/backoffice/banks/_s
 
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
   container: { get: vi.fn() },
+}));
+
+// The real link drops `prefetch` before the DOM; this one keeps it readable.
+vi.mock("next/link", () => ({
+  default: ({
+    prefetch,
+    children,
+    ...anchor
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) => (
+    <a data-prefetch={String(prefetch)} {...anchor}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock("@/context/shared/observability/infrastructure", () => ({
@@ -54,12 +68,39 @@ const search = vi.fn();
 const follow = vi.fn();
 const findById = vi.fn();
 
-function renderClosed(session = AUDIT_READER, resourceId = BANK_ID) {
-  return render(
+function History({
+  session,
+  resourceId = BANK_ID,
+  revision,
+}: Readonly<{ session: Session | null; resourceId?: string; revision?: string }>) {
+  return (
     <WithSession session={session}>
-      <RecordHistory resourceType="Bank" resourceId={resourceId} testIdPrefix="banks-history" />
-    </WithSession>,
+      <RecordHistory
+        resourceType="Bank"
+        resourceId={resourceId}
+        revision={revision}
+        testIdPrefix="banks-history"
+      />
+    </WithSession>
   );
+}
+
+function renderClosed(session: Session | null = AUDIT_READER, resourceId = BANK_ID) {
+  return render(<History session={session} resourceId={resourceId} />);
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function problem(status: number, type: string) {
+  return { type, title: type, status, instance: "i", "correlation-id": "c" };
 }
 
 /** The section as a reader sees it after asking for the history. */
@@ -90,7 +131,7 @@ describe("RecordHistory — who gets it", () => {
   });
 
   it("renders nothing and asks nothing when nobody is signed in", () => {
-    const { container: dom } = renderClosed(null as never);
+    const { container: dom } = renderClosed(null);
 
     expect(dom).toBeEmptyDOMElement();
     expect(container.get).not.toHaveBeenCalled();
@@ -113,14 +154,32 @@ describe("RecordHistory — who gets it", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
-  it("closes again on a second press, leaving the list out of the page", async () => {
+  it("hides the list on a second press and shows it again without reading again", async () => {
     renderHistory();
+    const list = await screen.findByTestId("banks-history__entries");
+    const toggle = screen.getByTestId("banks-history__toggle");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(list).not.toBeVisible();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("banks-history__entries")).toBeVisible();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a different record over, closed and unread", async () => {
+    const view = renderHistory();
     await screen.findByTestId("banks-history__entries");
 
-    fireEvent.click(screen.getByTestId("banks-history__toggle"));
+    view.rerender(
+      <History session={AUDIT_READER} resourceId="0190a001-0000-7000-8000-00000000b002" />,
+    );
 
-    expect(screen.queryByTestId("banks-history__entries")).toBeNull();
     expect(screen.getByTestId("banks-history__toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("banks-history__entries")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(1);
   });
 
   it("asks for the record's change rows once the section is opened", async () => {
@@ -174,24 +233,62 @@ describe("RecordHistory — the list", () => {
   });
 
   it("shows the API's problem with a retry when the first page fails", async () => {
-    search.mockRejectedValueOnce(
-      new HttpError({
-        type: "access-denied",
-        title: "Forbidden",
-        status: 403,
-        instance: "i",
-        "correlation-id": "c",
-      }),
-    );
+    search.mockRejectedValueOnce(new HttpError(problem(503, "service-unavailable")));
     renderHistory();
 
     const retry = await screen.findByTestId("banks-history__retry");
-    expect(screen.getByRole("alert")).toHaveAttribute("data-problem-type", "access-denied");
+    expect(screen.getByRole("alert")).toHaveAttribute("data-problem-type", "service-unavailable");
 
     fireEvent.click(retry);
 
     expect(await screen.findByTestId("banks-history__entries")).toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers no retry when the read is forbidden, since asking again answers the same", async () => {
+    search.mockRejectedValueOnce(new HttpError(problem(403, "access-denied")));
+    renderHistory();
+
+    expect(await screen.findByRole("alert")).toHaveAttribute("data-problem-status", "403");
+    expect(screen.queryByTestId("banks-history__retry")).toBeNull();
+  });
+
+  it("moves the focus to the section's control when a retry is pressed", async () => {
+    search.mockRejectedValueOnce(new HttpError(problem(500, "internal-error")));
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__retry"));
+
+    expect(screen.getByTestId("banks-history__toggle")).toHaveFocus();
+    await screen.findByTestId("banks-history__entries");
+    expect(screen.getByTestId("banks-history__toggle")).toHaveFocus();
+  });
+
+  it("says it is loading until the first page arrives", async () => {
+    const first = deferred<AuditTimelinePage>();
+    search.mockReturnValueOnce(first.promise);
+    renderHistory();
+
+    expect(screen.getByTestId("banks-history__summary")).toHaveTextContent("Loading history…");
+
+    first.resolve(pageOf([entry("e1")]));
+    await waitFor(() =>
+      expect(screen.getByTestId("banks-history__summary")).toHaveTextContent(
+        "Showing all 1 change.",
+      ),
+    );
+  });
+
+  it("shows a system actor without an id and an unparseable instant as it was stored", async () => {
+    search.mockResolvedValue(
+      pageOf([entry("e1", { actorType: "system", actorId: null, occurredOn: "not-a-date" })]),
+    );
+    renderHistory();
+
+    const first = await screen.findByTestId("banks-history__entry-e1");
+    expect(within(first).getByTestId("banks-history__actor-e1")).toHaveTextContent("system");
+    expect(within(first).queryByTestId("banks-history__actor-e1-copy")).toBeNull();
+    expect(first.querySelector("time")).toHaveTextContent("not-a-date");
   });
 
   it("declares one live region for the whole section, none per entry", async () => {
@@ -229,16 +326,106 @@ describe("RecordHistory — load more", () => {
     );
   });
 
-  it("keeps the entries and the control when a continuation fails", async () => {
+  it("says more are available, disables the control while it loads, then focuses the first new entry", async () => {
+    const more = deferred<AuditTimelinePage>();
     search.mockResolvedValue(pageOf([entry("e1")], "/next"));
-    follow.mockRejectedValue(new Error("offline"));
+    follow.mockReturnValueOnce(more.promise);
+    renderHistory();
+    const control = await screen.findByTestId("banks-history__load-more");
+    expect(screen.getByTestId("banks-history__summary")).toHaveTextContent(
+      "Showing the 1 most recent change. Earlier ones are available.",
+    );
+
+    fireEvent.click(control);
+
+    expect(control).toBeDisabled();
+    expect(control).toHaveTextContent("Loading…");
+    expect(screen.getByTestId("banks-history__summary")).toHaveTextContent(
+      "Loading earlier changes…",
+    );
+
+    more.resolve(pageOf([entry("e2"), entry("e3")]));
+    await screen.findByTestId("banks-history__entry-e3");
+    await waitFor(() => expect(screen.getByTestId("banks-history__toggle-e2")).toHaveFocus());
+  });
+
+  it("keeps the entries and the control, focused, when the API refuses a continuation", async () => {
+    search.mockResolvedValue(pageOf([entry("e1")], "/next"));
+    follow.mockRejectedValue(new HttpError(problem(503, "service-unavailable")));
     renderHistory();
 
     fireEvent.click(await screen.findByTestId("banks-history__load-more"));
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveAttribute("data-problem-status", "503");
     expect(screen.getByTestId("banks-history__entry-e1")).toBeInTheDocument();
-    expect(screen.getByTestId("banks-history__load-more")).toBeEnabled();
+    await waitFor(() => expect(screen.getByTestId("banks-history__load-more")).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId("banks-history__load-more")).toHaveFocus());
+  });
+
+  it("stops offering a continuation whose link was refused, without showing why in internal words", async () => {
+    search.mockResolvedValue(pageOf([entry("e1")], "https://elsewhere.example/next"));
+    follow.mockRejectedValue(new Error("Refusing to follow a non-relative pagination link."));
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__load-more"));
+
+    const note = await screen.findByTestId("banks-history__truncated");
+    expect(note).toHaveTextContent("Open the audit log to see them.");
+    expect(screen.getByTestId("banks-history__audit-link")).toBeInTheDocument();
+    expect(screen.queryByTestId("banks-history__load-more")).toBeNull();
+    expect(screen.queryByText(/Refusing to follow/)).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("banks-history__toggle")).toHaveFocus());
+  });
+
+  it("never claims the list is complete when a page says more exists and names no link", async () => {
+    search.mockResolvedValue({ ...pageOf([entry("e1")]), hasNext: true });
+    renderHistory();
+
+    await screen.findByTestId("banks-history__truncated");
+    const summary = screen.getByTestId("banks-history__summary");
+    expect(summary).toHaveTextContent("Showing the 1 most recent change.");
+    expect(summary).not.toHaveTextContent("Showing all");
+    expect(screen.queryByTestId("banks-history__load-more")).toBeNull();
+  });
+});
+
+describe("RecordHistory — a record written while its history is open", () => {
+  it("keeps the entries, says the record changed, and reads again only when asked", async () => {
+    search
+      .mockResolvedValueOnce(pageOf([entry("e1")]))
+      .mockResolvedValueOnce(pageOf([entry("e2"), entry("e1")]));
+    const view = render(<History session={AUDIT_READER} revision="2026-06-12T12:00:00+00:00" />);
+    fireEvent.click(screen.getByTestId("banks-history__toggle"));
+    await screen.findByTestId("banks-history__entry-e1");
+    expect(screen.queryByTestId("banks-history__stale")).toBeNull();
+
+    view.rerender(<History session={AUDIT_READER} revision="2026-06-12T12:00:00+00:00" />);
+    expect(screen.queryByTestId("banks-history__stale")).toBeNull();
+
+    view.rerender(<History session={AUDIT_READER} revision="2026-06-12T12:07:00+00:00" />);
+
+    expect(screen.getByTestId("banks-history__stale")).toHaveTextContent(
+      "This record changed since the history was loaded.",
+    );
+    expect(screen.getByTestId("banks-history__entry-e1")).toBeInTheDocument();
+    expect(screen.getByTestId("banks-history__toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(search).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("banks-history__reload"));
+
+    expect(screen.getByTestId("banks-history__toggle")).toHaveFocus();
+    await screen.findByTestId("banks-history__entry-e2");
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("banks-history__stale")).toBeNull();
+  });
+
+  it("raises no notice for a section that was never opened", () => {
+    const view = render(<History session={AUDIT_READER} revision="r1" />);
+
+    view.rerender(<History session={AUDIT_READER} revision="r2" />);
+
+    expect(screen.queryByTestId("banks-history__stale")).toBeNull();
+    expect(search).not.toHaveBeenCalled();
   });
 });
 
@@ -292,19 +479,80 @@ describe("RecordHistory — an entry's changes", () => {
     expect(await screen.findByTestId("banks-history__diff-e1--unreadable")).toBeInTheDocument();
   });
 
-  it("says the changes could not be loaded, and reads again when reopened", async () => {
-    findById.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(DETAIL);
+  it("hides and shows an entry's changes without reading the event again", async () => {
+    findById.mockResolvedValue(DETAIL);
     renderHistory();
-
     const toggle = await screen.findByTestId("banks-history__toggle-e1");
     fireEvent.click(toggle);
-    expect(await screen.findByTestId("banks-history__changes-failed-e1")).toBeInTheDocument();
+    const diff = await screen.findByTestId("banks-history__diff-e1");
 
     fireEvent.click(toggle);
+    expect(diff).not.toBeVisible();
     fireEvent.click(toggle);
+
+    expect(screen.getByTestId("banks-history__diff-e1")).toBeVisible();
+    expect(findById).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it is loading the changes until they arrive", async () => {
+    const read = deferred<AuditEventDetail>();
+    findById.mockReturnValueOnce(read.promise);
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__toggle-e1"));
+
+    expect(await screen.findByTestId("banks-history__changes-loading-e1")).toHaveTextContent(
+      "Loading changes…",
+    );
+    read.resolve(DETAIL);
+    expect(await screen.findByTestId("banks-history__diff-e1")).toBeInTheDocument();
+  });
+
+  it("says no change record was stored when the event carries none", async () => {
+    findById.mockResolvedValue({ ...entry("e1"), metadata: {} });
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__toggle-e1"));
+
+    expect(await screen.findByTestId("banks-history__diff-e1--absent")).toBeInTheDocument();
+  });
+
+  it("shows why the changes could not be read, with a retry that reads once more", async () => {
+    findById
+      .mockRejectedValueOnce(new HttpError(problem(503, "service-unavailable")))
+      .mockResolvedValueOnce(DETAIL);
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__toggle-e1"));
+    const failed = await screen.findByTestId("banks-history__changes-e1--failed");
+    expect(within(failed).getByRole("alert")).toHaveAttribute("data-problem-status", "503");
+
+    fireEvent.click(screen.getByTestId("banks-history__changes-e1-retry"));
 
     expect(await screen.findByTestId("banks-history__diff-e1")).toBeInTheDocument();
     expect(findById).toHaveBeenCalledTimes(2);
+  });
+
+  it("says a change is no longer available when its event is gone, with nothing to retry", async () => {
+    findById.mockRejectedValue(new HttpError(problem(404, "audit-event-not-found")));
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__toggle-e1"));
+
+    expect(await screen.findByTestId("banks-history__changes-e1--gone")).toHaveTextContent(
+      "This change is no longer available.",
+    );
+    expect(screen.queryByTestId("banks-history__changes-e1-retry")).toBeNull();
+  });
+
+  it("offers no retry when reading the event is forbidden", async () => {
+    findById.mockRejectedValue(new HttpError(problem(403, "access-denied")));
+    renderHistory();
+
+    fireEvent.click(await screen.findByTestId("banks-history__toggle-e1"));
+
+    await screen.findByTestId("banks-history__changes-e1--failed");
+    expect(screen.queryByTestId("banks-history__changes-e1-retry")).toBeNull();
   });
 });
 
@@ -313,9 +561,19 @@ describe("RecordHistory — the way to the audit screen", () => {
     renderClosed();
 
     const link = screen.getByTestId("banks-history__audit-link");
+    expect(search).not.toHaveBeenCalled();
     expect(link).toHaveAttribute(
       "href",
       `/backoffice/audit?resourceType=Bank&resourceId=${BANK_ID}`,
+    );
+  });
+
+  it("does not let the framework fetch the audit screen ahead of a press", () => {
+    renderClosed();
+
+    expect(screen.getByTestId("banks-history__audit-link")).toHaveAttribute(
+      "data-prefetch",
+      "false",
     );
   });
 });

@@ -267,7 +267,7 @@ final class UploadMatrixFunctionalTest extends WebTestCase
         $this->scopes[] = $this->scopeOf($document);
 
         $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         );
 
         $this->assertNull($this->keyHashOf($upload), 'the purge nulled the intent hash');

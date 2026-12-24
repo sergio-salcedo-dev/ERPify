@@ -38,6 +38,14 @@ final class BankAccountAuditTest extends TestCase
         $this->assertSame($id, $resource->id);
     }
 
+    #[Test]
+    public function theBackOfficeHistoryOfAnAccountFiltersOnThisResourceTypeSpelling(): void
+    {
+        // pwa/src/context/backoffice/audit/domain/AuditedRecord.ts holds the same string: the filter is an
+        // equality, so the two change together or the history of every account reads empty.
+        $this->assertSame('BankAccount', $this->account(Uuid::generate())->auditResource()->type);
+    }
+
     private function account(string $id): BankAccount
     {
         return BankAccount::create($id, Uuid::generate(), 'Holder', 'ES9121000418450200051332');

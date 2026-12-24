@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
 import { Permission } from "@/context/shared/access/domain/Permission";
+import type { BankRealtimeHandlers } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { BANK_WRITER, WithSession, sessionWith } from "./_session";
 
 const BANK = Bank.fromPrimitives({
@@ -27,6 +28,35 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
     get: (token: string) => (token === "BackOfficeAuditTimelineRepository" ? { search } : { run }),
   },
 }));
+
+const realtime = vi.hoisted(() => ({ handlers: null as BankRealtimeHandlers | null }));
+vi.mock("@/context/backoffice/bank/infrastructure/bankRealtime", async () =>
+  (await import("./_mocks")).bankRealtimeMock((handlers) => {
+    realtime.handlers = handlers;
+  }),
+);
+
+function entryOf(id: string) {
+  return {
+    id,
+    occurredOn: "2026-06-12T12:00:00.000000+00:00",
+    level: "change",
+    action: "BANK_UPDATED",
+    actorType: "system",
+    actorId: null,
+    correlationId: "0190a001-0000-7000-8000-0000000000c1",
+    resourceType: "Bank",
+    resourceId: BANK.id,
+    actorErased: false,
+    resourceErased: false,
+  };
+}
+
+function remoteWrite(updatedAt: string): void {
+  act(() => {
+    realtime.handlers?.onUpdated?.(Bank.fromPrimitives({ ...BANK, updatedAt }));
+  });
+}
 
 describe("Bank detail — history", () => {
   beforeEach(() => {
@@ -73,5 +103,37 @@ describe("Bank detail — history", () => {
     await screen.findByTestId("banks-detail__name");
     expect(screen.queryByTestId("banks-detail-history__section")).toBeNull();
     expect(search).not.toHaveBeenCalled();
+  });
+
+  it("keeps an open history through a remote write, says so, and reads again only on Reload", async () => {
+    search.mockResolvedValue({
+      entries: [entryOf("0190a001-0000-7000-8000-0000000000e1")],
+      hasNext: false,
+      hasPrev: false,
+      count: null,
+      links: { next: null, prev: null },
+    });
+    render(
+      <WithSession session={sessionWith([Permission.AUDIT_TRAIL_READ])}>
+        <BankDetailPage />
+      </WithSession>,
+    );
+    fireEvent.click(await screen.findByTestId("banks-detail-history__toggle"));
+    await screen.findByTestId("banks-detail-history__entries");
+
+    remoteWrite(BANK.updatedAt);
+    expect(screen.queryByTestId("banks-detail-history__stale")).toBeNull();
+    expect(search).toHaveBeenCalledTimes(1);
+
+    remoteWrite("2020-01-03T00:00:00.000Z");
+
+    expect(await screen.findByTestId("banks-detail-history__stale")).toBeInTheDocument();
+    expect(screen.getByTestId("banks-detail-history__entries")).toBeVisible();
+    expect(search).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("banks-detail-history__reload"));
+
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("banks-detail-history__stale")).toBeNull());
   });
 });
