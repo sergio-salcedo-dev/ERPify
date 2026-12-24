@@ -78,6 +78,49 @@ final class CanonicalImageFinderTest extends TestCase
         ImageFinderHarness::finder($repository, new PermanentlyFailingImageStorage())->find($dependent->id());
     }
 
+    public function testADerivativeIsFoundByThePartOfTheOriginItRendersAndOnlyByThat(): void
+    {
+        $storage = new InMemoryImageStorage();
+        $repository = new InMemoryImageRepository();
+        $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
+        $page = new Image(
+            ImageId::generate(),
+            \hash('sha256', ImageFinderHarness::BYTES),
+            'image/webp',
+            10,
+            10,
+            \strlen(ImageFinderHarness::BYTES),
+            $origin,
+            2,
+        );
+        $repository->save($page);
+        $storage->store($page->id(), ImageFinderHarness::BYTES);
+        $finder = ImageFinderHarness::finder($repository, $storage);
+
+        $found = $finder->findDerivative($origin, 2);
+
+        $this->assertInstanceOf(CanonicalImageBytes::class, $found);
+        $this->assertSame(ImageFinderHarness::BYTES, $found->bytes);
+        $this->assertSame('image/webp', $found->mediaType);
+        $this->assertNull($finder->findDerivative($origin, 1), 'another part of the same origin');
+        $other = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e02');
+        $this->assertNull($finder->findDerivative($other, 2), 'the same part of another origin');
+    }
+
+    public function testADerivativeWhoseBytesFailTheirDigestIsNotServed(): void
+    {
+        $storage = new InMemoryImageStorage();
+        $repository = new InMemoryImageRepository();
+        $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
+        $page = new Image(ImageId::generate(), \hash('sha256', 'what was kept'), 'image/webp', 10, 10, 13, $origin, 1);
+        $repository->save($page);
+        $storage->store($page->id(), 'something else');
+
+        $this->expectException(UnservableImage::class);
+
+        ImageFinderHarness::finder($repository, $storage)->findDerivative($origin, 1);
+    }
+
     public function testAConfirmedByteAbsenceIsTheSameAnswerAsAnAbsentRow(): void
     {
         $storage = new InMemoryImageStorage();

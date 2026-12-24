@@ -419,6 +419,19 @@ services:
       - backend
     cpus: ${SCANNER_CPU_LIMIT:-1.0}
 
+  # The Documents page renderer (the service is defined in compose.yaml). No profile here, for the scanner's reason.
+  # No capability is added back: the image starts as its unprivileged user and owns nothing to chown. One network,
+  # `backend`, which is internal: the renderer decodes hostile PDFs and has no route out and no published port, and
+  # its unauthenticated port is reachable only by the services that already reach the database.
+  renderer:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - backend
+    cpus: ${RENDERER_CPU_LIMIT:-1.0}
+
 # Build-time only. The Sentry auth token grants write access to the project, so
 # it rides a BuildKit secret mount rather than a build arg: an arg is recorded in
 # the image and `docker history` prints it to anyone who can pull. Sourced from

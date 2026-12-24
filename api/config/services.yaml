@@ -14,6 +14,11 @@ parameters:
     env(DOCUMENTS_SCANNER_ADDRESS): 'tcp://scanner:3310'
     documents.scanner.address: '%env(DOCUMENTS_SCANNER_ADDRESS)%'
 
+    # Where the Documents preview reaches the page renderer (compose service `renderer`, TCP). Dev and test bind a
+    # fake renderer and never read it.
+    env(DOCUMENTS_RENDERER_ADDRESS): 'tcp://renderer:3320'
+    documents.renderer.address: '%env(DOCUMENTS_RENDERER_ADDRESS)%'
+
     # Transport classes `AsyncTransportValidator` admits for `async` without the Doctrine-connection check.
     # Empty here on purpose: a deployment that resolves `async` to anything but the Doctrine transport on the
     # application connection is refused. Only `services_test.yaml` declares one (the in-memory double).
@@ -211,6 +216,12 @@ services:
     # The read's alarms (a refused read, an aborted transfer) name a document id and a reason slug, and must arrive on a
     # request that answers 5xx or 410 without flushing the buffered default channel.
     Erpify\Documents\Document\Application\Read\ReadDocument:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
+    # The preview's lines (a page with no preview, a refused read of the original) name a document id, a page and a
+    # reason slug, on the always-on channel for the read's reason.
+    Erpify\Documents\Document\Application\Preview\PreviewDocument:
         arguments:
             $logger: '@monolog.logger.observability'
 

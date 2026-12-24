@@ -4,6 +4,7 @@ updates:
     directories:
       - /api
       - /pwa
+      - /renderer
     schedule:
       interval: weekly
     commit-message:

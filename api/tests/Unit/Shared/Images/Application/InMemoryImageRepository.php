@@ -45,6 +45,25 @@ final class InMemoryImageRepository implements ImageRepository
     }
 
     #[Override]
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    {
+        foreach ($this->rows as $image) {
+            $held = $image->origin();
+
+            if (
+                null !== $held
+                && $held->type === $origin->type
+                && $held->id === $origin->id
+                && $image->originPart() === $part
+            ) {
+                return $image;
+            }
+        }
+
+        return null;
+    }
+
+    #[Override]
     public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
     {
         $ids = [];

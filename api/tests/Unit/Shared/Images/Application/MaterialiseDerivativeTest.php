@@ -85,6 +85,18 @@ final class MaterialiseDerivativeTest extends TestCase
     }
 
     #[Test]
+    public function aPartIsCarriedOnTheRowAndFindsItAgain(): void
+    {
+        $guard = new ScriptedOriginGuard(true, $this->transactions);
+
+        $first = $this->materialise()->materialise($this->origin(), $guard, 'raw', null, 2);
+
+        $this->assertSame(2, $this->rows->findById($first)?->originPart());
+        $this->assertSame($first->toString(), $this->rows->findByOriginPart($this->origin(), 2)?->id()->toString());
+        $this->assertNull($this->rows->findByOriginPart($this->origin(), 1));
+    }
+
+    #[Test]
     public function aRefusedOriginKeepsNeitherTheRowNorTheBytes(): void
     {
         $guard = new ScriptedOriginGuard(false, $this->transactions);

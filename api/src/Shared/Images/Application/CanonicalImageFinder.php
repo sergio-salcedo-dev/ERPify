@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Images\Application;
 
+use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Read\ImageNotAvailable;
@@ -72,11 +73,35 @@ final readonly class CanonicalImageFinder
             throw ImageNotAvailable::forRequestedImage();
         }
 
+        return $this->verifiedBytesOf($image);
+    }
+
+    /**
+     * The derivative of `$origin` that renders its part `$part`, for the context that owns the origin: the one door
+     * to a dependent image's bytes. It is addressed by what it renders, never by an {@see ImageId}, so a caller can
+     * only ask for a derivative of a resource it names — and deciding who may name it, and auditing that, is the
+     * owner's route. Steps 2 to 4 of {@see find()} apply unchanged.
+     *
+     * @throws ImageNotAvailable           the row exists and its bytes demonstrably do not
+     * @throws ImageTemporarilyUnavailable the substrate failed in a retryable way
+     * @throws UnservableImage             the object is too large to serve, or fails its own digest
+     *
+     * @return CanonicalImageBytes|null null when the origin holds no derivative of that part
+     */
+    public function findDerivative(DerivativeOrigin $origin, int $part): ?CanonicalImageBytes
+    {
+        $image = $this->images->findByOriginPart($origin, $part);
+
+        return $image instanceof Image ? $this->verifiedBytesOf($image) : null;
+    }
+
+    private function verifiedBytesOf(Image $image): CanonicalImageBytes
+    {
         if ($image->byteSize() > $this->maxServedBytes) {
             throw $this->reporter->objectTooLarge();
         }
 
-        $bytes = $this->readOrTranslate($id);
+        $bytes = $this->readOrTranslate($image->id());
 
         if (\hash('sha256', $bytes) !== $image->digest()) {
             throw $this->reporter->digestMismatch();

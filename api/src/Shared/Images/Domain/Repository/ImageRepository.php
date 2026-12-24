@@ -44,6 +44,12 @@ interface ImageRepository
     public function findById(ImageId $id): ?Image;
 
     /**
+     * The derivative of `$origin` that renders its part `$part`, or null when none exists; at most one can (a unique
+     * constraint). `null` is a confirmed absence, as for {@see findById()}.
+     */
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image;
+
+    /**
      * The ids of the images that derive from `$origin`, ascending, after `$after` when given, at most `$limit`. Read
      * fresh on every call: the release re-derives what to delete from the rows that exist, never from a list built
      * once.

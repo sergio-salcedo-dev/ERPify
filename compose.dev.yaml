@@ -40,6 +40,12 @@ services:
   scanner:
     profiles: ["scanner"]
 
+  # The page renderer (defined in compose.yaml) is opt-in in dev like the scanner: the stack binds a fake renderer
+  # that answers a fixed page, so the image is built and started only by `make php.renderer.integration` (or
+  # `--profile renderer`), which drives the real-poppler test.
+  renderer:
+    profiles: ["renderer"]
+
   # A real append-only REST server for the erasure ledger's integration test, opt-in like the scanner: the stack binds a
   # fake ledger, so nothing starts this except `make php.ledger.integration` (or `--profile ledger`). Authentication is off
   # (it is reachable only on the compose network, holds a tmpfs and keeps nothing), `--no-verify-upload` lets the test plant

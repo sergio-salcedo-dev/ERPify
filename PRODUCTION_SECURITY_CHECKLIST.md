@@ -3059,11 +3059,41 @@ mitigated state. Accepting one means recording who accepted it and against which
       denoting a natural person makes it a person column, and only review would notice. **Four — what a deletion that
       keeps failing costs.** One request per image every four hours for as long as the row lives, each appended to
       `event_store` for ever and dead-lettered into `failed` for 30 days; the alarm names the document after eight hours,
-      and nothing else stops it. **Five — nobody can read a derivative.** The fungible image route refuses an image with
-      an origin (fail closed, since any authenticated session may call it while a document is ADMIN-only and audited),
-      and no route of the owner exists; the first producer story decides who reads a preview and under which audit. The
+      and nothing else stops it. **Five — who reads a derivative (decided by doc-11).** The fungible image route still
+      refuses an image with an origin (fail closed, since any authenticated session may call it while a document is
+      ADMIN-only and audited); the owner's route is the page preview of the next item, under the original's own
+      permission and its own audit action. The
       `ImageId` of a derivative also stays in `event_store` for ever, as item four of the `Shared/Images` residuals says
       for every image. **Open — owner: the Documents epic (the first derivative producer).**
+- [ ] **Page previews: a legible page in plaintext, and a decoder of hostile files (doc-11).** `GET
+      /api/v1/documents/{id}/preview/{page}` (ADMIN, `document.download`, behind `documents.read_enabled`, one
+      `DOCUMENT_PREVIEW_READ` audit row per view) renders one of the first ten pages of a `Ready` PDF on its first view,
+      in the `renderer` sidecar, and keeps it as a dependent image (ADR `images-vs-documents-conservation-contract.md`
+      D9). Seven things stay open. **One — the kept page is plaintext, and crypto-shredding does not reach it.** It sits
+      unsealed on `image_storage`; destroying the document's key leaves it legible until the release after erasure has
+      deleted it (a 5-minute tick, then the async deletion, alarmed at eight hours — the item above), and
+      `image_storage` restored on its own brings it back with nothing to find it. The route itself answers 410 for an
+      `Erased` document from the moment the erasure commits, so what survives is bytes on the volume, not a served
+      page. **Accepted — the owner, 2026-12-02 (no sealed derivatives now).** **Two — the plaintext hop.** The
+      original travels unencrypted from `php` to `renderer` on the internal `backend` network, as it does to the
+      scanner, and the renderer's port takes no credential: any container on `backend` can ask it to render a file
+      it supplies, and nothing else — the renderer holds no document, no key and no secret, so what is exposed is
+      its CPU, bounded at two renders at once. **Three — poppler is the trust boundary, and it is not sandboxed
+      beyond the container.** A decoder exploit runs as uid 10001 with no capability, a read-only root, no route out
+      in production and a 1 GiB / 64-process ceiling; it can read the PDF being rendered beside it (two renders
+      share `/work`, each in its own directory of the same user) and can answer a forged page, which the images
+      pipeline re-encodes but cannot tell from a true one. seccomp is Docker's default profile, and no per-render
+      user or namespace separates concurrent renders. **Four — the Debian packages float.** The base image is pinned
+      by digest and watched by dependabot (`/renderer`); `poppler-utils` and `python3` are whatever that Debian
+      release serves at build time, so a poppler fix arrives only when the image is rebuilt. **Five — a PDF bomb
+      costs a render slot, every time it is asked for.** Limits end it (20 s CPU, 1 GiB, 16 MiB out, 1600 px), but a
+      page that cannot be rendered is not remembered, so each view of it spends a slot again; only an ADMIN can ask,
+      one render per document at a time, and no rate limit of its own exists on the route. **Six — the gate reads
+      the committed files.** `DocumentRendererGateTest` proves the compose hardening and that `PreviewPolicy` equals
+      the server's constants, not that the deployed container runs that image, that Docker enforces the limits, or
+      that poppler honours them (`make php.renderer.integration` is opt-in and not in CI). **Seven — dev renders
+      nothing real.** Dev and test bind a fake renderer, so a preview seen in dev is a labelled placeholder.
+      **Open — owner: the Documents context.**
 - [ ] **Document versioning: what the series erasure, the successor exclusion and the series page do, and two things
       the closing does not carry (doc-9).** One to four state behaviour a reader of the routes would otherwise have to
       infer, and none is an accepted risk; five and six are open.

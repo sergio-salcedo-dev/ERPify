@@ -39,6 +39,7 @@
   "documents_custody": { "path": "/api/v1/documents/{id}/custody", "methods": ["GET"] },
   "documents_erase": { "path": "/api/v1/documents/{id}/erase", "methods": ["POST"] },
   "documents_list": { "path": "/api/v1/documents", "methods": ["GET"] },
+  "documents_preview": { "path": "/api/v1/documents/{id}/preview/{page}", "methods": ["GET"] },
   "documents_read": { "path": "/api/v1/documents/{id}/content", "methods": ["GET"] },
   "documents_rescan": { "path": "/api/v1/documents/{id}/rescan", "methods": ["POST"] },
   "documents_series": { "path": "/api/v1/documents/series/{seriesId}", "methods": ["GET"] },

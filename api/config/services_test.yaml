@@ -115,6 +115,16 @@ services:
 
     Erpify\Tests\Double\Scanner\FakeMalwareScanner: ~
 
+    # The Documents page renderer is the scripted double in test, never the sidecar.
+    Erpify\Documents\Document\Domain\Preview\PageRenderer:
+        alias: Erpify\Tests\Double\Renderer\FakePageRenderer
+        public: true
+
+    Erpify\Tests\Double\Renderer\FakePageRenderer: ~
+
+    Erpify\Documents\Document\Application\Preview\PreviewDocument:
+        public: true
+
     # The erasure ledger is a scripted double in test, never restic: no test reaches a repository.
     Erpify\Documents\Document\Application\Erasure\ErasureLedger:
         alias: Erpify\Tests\Double\Erasure\FakeErasureLedger

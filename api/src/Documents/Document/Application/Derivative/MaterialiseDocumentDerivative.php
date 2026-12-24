@@ -7,7 +7,9 @@ namespace Erpify\Documents\Document\Application\Derivative;
 use Erpify\Shared\Images\Application\MaterialiseDerivative;
 use Erpify\Shared\Images\Application\OriginGuard;
 use Erpify\Shared\Images\Domain\Exception\DerivativeOriginNotLive;
+use Erpify\Shared\Images\Domain\Exception\ImageProcessingException;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use SensitiveParameter;
 
 /**
@@ -26,19 +28,26 @@ final readonly class MaterialiseDocumentDerivative
     }
 
     /**
-     * @throws DerivativeOriginNotLive when the document is absent, not `Ready`, or erased; nothing is kept
+     * @param int|null $page the page of the document the bytes render, counted from one; a document keeps one
+     *                       derivative per page
+     *
+     * @throws DerivativeOriginNotLive  when the document is absent, not `Ready`, or erased; nothing is kept
+     * @throws ConcurrentUniqueWrite    when the document already holds a derivative of `$page`; nothing is kept
+     * @throws ImageProcessingException when the bytes are not an image the pipeline takes; nothing is stored
      */
     public function materialise(
         string $documentId,
         #[SensitiveParameter]
         string $bytes,
         ?string $declaredMediaType = null,
+        ?int $page = null,
     ): ImageId {
         return $this->materialiseDerivative->materialise(
             DocumentDerivativeOrigin::of($documentId),
             $this->documentOriginGuard,
             $bytes,
             $declaredMediaType,
+            $page,
         );
     }
 }

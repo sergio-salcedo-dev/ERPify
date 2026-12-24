@@ -46,6 +46,12 @@ final readonly class TrackedImageRepository implements ImageRepository
     }
 
     #[Override]
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    {
+        return $this->rows->findByOriginPart($origin, $part);
+    }
+
+    #[Override]
     public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
     {
         return $this->rows->idsByOrigin($origin, $limit, $after);

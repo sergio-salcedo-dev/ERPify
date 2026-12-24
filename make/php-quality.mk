@@ -310,18 +310,24 @@ php.lint.crypto-read-boundary: ## Encryption-port read-caller registration gate 
 #    above UploadLimits::MAX_ORIGINAL_BYTES with AlertExceedsMax on and MaxScanTime under the scan lease, and the
 #    scanner service keeps plaintext off persistent layers (tmpfs temp directory, memswap_limit = mem_limit, core
 #    dumps off, digest-pinned image); prod always starts it, dev gates it behind the `scanner` profile.
+#  - DocumentRendererGateTest: renderer/render_server.py keeps the bounds PreviewPolicy repeats, reads no environment
+#    and starts no shell; the image is FROM a digest-pinned base and runs unprivileged; the merged `renderer` service
+#    holds no environment, secret or volume, has a read-only root, a tmpfs work directory sized for every concurrent
+#    render, memswap_limit = mem_limit and core dumps off; prod always starts it on the internal `backend` network
+#    alone, dev gates it behind the `renderer` profile.
 #  - UploadRoutePathAgreementGateTest: the content route's path from api/.route-manifest.json is matched by the
 #    API whole-query rule, its PWA mirror and both Caddyfile upload matchers, and a near miss by none of them.
 #  - UploadSpoolConfinementGateTest: upload_tmp_dir in 10-app.ini is a tmpfs in compose.yaml, prod's swap limit
 #    equals its memory limit, and the entrypoint refuses to start over a spool that is not a tmpfs.
 # All but the first two read root files through the read-only `./` bind mount at /app/repo, and FAIL without it.
-php.lint.documents-ingest: php.lint.prod-container ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, route path, spool)
+php.lint.documents-ingest: php.lint.prod-container ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, renderer, route path, spool)
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsTransportBoundaryGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsNotAuditedGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsIngestProofGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsReadProofGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsSchedulerStorageGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentScannerLimitsGateTest
+	@$(PHP_TEST) bin/phpunit --filter=DocumentRendererGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadRoutePathAgreementGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadSpoolConfinementGateTest
 

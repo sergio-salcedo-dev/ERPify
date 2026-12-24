@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\Images\Domain;
 
 use DateTimeInterface;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use InvalidArgumentException;
@@ -115,6 +116,34 @@ final class ImageTest extends TestCase
      * class-level `readonly` still carries the argument that no mutation surface can be added later; what
      * it never carried is the argument that no FIELD can, and those are different claims.
      */
+    public function testADerivativeCarriesThePartOfItsOriginItRenders(): void
+    {
+        $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
+
+        $this->assertSame(3, $this->imageOf($origin, 3)->originPart());
+        $this->assertNull($this->imageOf($origin, null)->originPart(), 'a derivative of the origin as a whole');
+        $this->assertNull($this->imageOf(null, null)->originPart(), 'a fungible image');
+    }
+
+    public function testAPartWithoutAnOriginIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->imageOf(null, 1);
+    }
+
+    public function testAPartBelowOneIsRefused(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->imageOf(new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01'), 0);
+    }
+
+    private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
+    {
+        return new Image(ImageId::generate(), \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
+    }
+
     public function testHasNoConservationContractSurfaceByConstruction(): void
     {
         $reflection = new ReflectionClass(Image::class);
@@ -130,7 +159,10 @@ final class ImageTest extends TestCase
             $constructor->getParameters(),
         );
 
-        $this->assertSame(['id', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin'], $parameterNames);
+        $this->assertSame(
+            ['id', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin', 'originPart'],
+            $parameterNames,
+        );
 
         $propertyNames = \array_map(
             static fn (ReflectionProperty $property): string => $property->getName(),
@@ -139,9 +171,21 @@ final class ImageTest extends TestCase
         \sort($propertyNames);
 
         $this->assertSame(
-            ['byteSize', 'createdAt', 'digest', 'height', 'id', 'mediaType', 'originId', 'originType', 'width'],
+            [
+                'byteSize',
+                'createdAt',
+                'digest',
+                'height',
+                'id',
+                'mediaType',
+                'originId',
+                'originPart',
+                'originType',
+                'width',
+            ],
             $propertyNames,
-            'the persisted state is exactly the nine fields (the origin pair is ADR D8); a new property is a column',
+            'the persisted state is exactly the ten fields (the origin pair is ADR D8, its part D9); a new property '
+            . 'is a column',
         );
 
         $methodNames = \array_map(
@@ -161,10 +205,11 @@ final class ImageTest extends TestCase
                 'isDependent',
                 'mediaType',
                 'origin',
+                'originPart',
                 'width',
             ],
             $methodNames,
-            'nine readers and the constructor — no mutator, and no method that reclassifies the image',
+            'ten readers and the constructor — no mutator, and no method that reclassifies the image',
         );
     }
 }

@@ -486,7 +486,7 @@ The operator's erasure by key destruction (`document.erase`, ADMIN only). **Two 
 | Erasure with a `reason` outside `data_subject_request`, `legal_obligation`, `uploaded_in_error`, `retention_expired` (`ledger-replay` and `ledger-completion` included), no `reason`, or any member the payload does not declare | **422 `validation-failed`** with `violations[]`, at mapping, before the use case | `EraseDocumentRequest`, `#[StrictRequestPayload]` |
 | Erasure without `document.erase` (only the ADMIN wildcard holds it) | **403 `forbidden`**, nothing written | `#[IsGranted(DocumentPermission::ERASE)]` |
 
-While the erasure-ledger override is set the three read routes answer **410 `gone`** (see their sections); erasure is a write and is not gated by it, because it is how an operator finishes what the ledger names.
+While the erasure-ledger override is set the read routes, the preview included, answer **410 `gone`** (see their sections); erasure is a write and is not gated by it, because it is how an operator finishes what the ledger names.
 
 ### Documents read (`GET /api/v1/documents/{id}/content`)
 
@@ -510,6 +510,28 @@ The audited read of a `Ready` document's original (`document.download`, ADMIN on
 The stream holds one PHP thread for the whole transfer and re-arms PHP's wall-clock time limit at every chunk (a 60 s stall budget: a client that stops reading for that long is dropped, a steady slow one is not), so a download is bounded per stall and not in total.
 
 `DocumentGone` (type `gone`) and `UploadGone` share the slug on purpose: both say "stop retrying and start over". It carries no id, scope or cause. `StreamTransferFailed` and a storage fault before the first byte stay untranslated (5xx): they are not a verdict on the document.
+
+### Documents preview (`GET /api/v1/documents/{id}/preview/{page}`)
+
+One of the first ten pages of a `Ready` document as an image (`document.download`, ADMIN only), rendered on its first view by the `renderer` sidecar and kept as a dependent derivative; a later view reads the kept page. The whole page is verified and audited before the response is built, so every refusal below is a Problem Details answer. The first view is a read of the sealed original: `api/src/Documents/Document/Application/Preview/PreviewDocument.php` is a registered reader of the crypto read boundary and translates `dek-destroyed` and `decryption-failed` exactly as the read above does (410 `gone`, and the marker-less 500 `document-integrity-failure`), and neither outcome leaves the renderer anything it renders.
+
+| Situation | Answer | Source |
+|---|---|---|
+| `{id}` not a UUID | **400 `invalid-uuid`** (`InvalidInput`), before any lookup | `Uuid::ensure()` in `PreviewDocumentController` |
+| `{page}` not a whole number from 1 to 10 (a sign, a leading zero, a fraction) | **400 `invalid-preview-page`** (`InvalidInput`), before any lookup | `InvalidPreviewPage` |
+| Caller lacks `document.download` | **403 `forbidden`**, no audit row | `#[IsGranted(DocumentPermission::DOWNLOAD)]` |
+| The erasure ledger's override is set | **410 `gone`**, whatever the switch says | `ErasureLedgerOverride`, `DocumentGone` |
+| Reads switched off (`documents.read_enabled` false) | **404 `not-found`**, after the firewall and the voter | `PreviewDocumentController` |
+| No row / row `Erased` (even while its kept page still awaits the release sweep) / any other state but `Ready` | **404 `document-not-found`** / **410 `gone`** / **409 `document-not-readable`** | as the read |
+| The original is not a PDF, cannot be rendered (damaged, encrypted), passed a rendering limit, or the renderer's answer is not an image the pipeline takes | **404 `preview-unavailable`** (`NotFound`); the cause is one `notice` line on `observability` (`documentId`, `page`, `reason`) and never in the answer | `PreviewUnavailable` |
+| The document has fewer pages than `{page}` | **404 `preview-page-not-found`** (`NotFound`) | `PreviewPageNotFound` |
+| The renderer is unreachable, busy or failed mid-exchange, or another request held the document's render for a minute | **503 `preview-renderer-unavailable`** (`ServiceUnavailable`, reaches Sentry); says nothing about the document | `PreviewRendererUnavailable` |
+| The document was erased, or left `Ready`, while its page was being rendered | **410 `gone`** / **409 `document-not-readable`**; the rendered page is discarded | `DerivativeOriginNotLive` via `PreviewDocument` |
+| Key destroyed under a live row; object missing, failed authentication, size or digest mismatch | **410 `gone`** with an alarm / **500 `document-integrity-failure`** with an alarm; the renderer is never asked for the page | `PreviewDocument::refusal()` |
+| The kept page's bytes are missing, or fail their own digest | **404 `not-found`** / **500**, as the image read route answers them | `CanonicalImageFinder::findDerivative()` |
+| Audit write fails | **5xx**, no byte sent | `AuditLogger` |
+
+A successful answer carries the images pipeline's media type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: no-store`, and writes one `DOCUMENT_PREVIEW_READ` audit row (level `security`, the page as metadata) per view, first or reused. `HEAD` is refused (405) before anything is rendered.
 
 ### Documents listing (`GET /api/v1/documents`, `GET /api/v1/documents/{id}/custody`)
 
