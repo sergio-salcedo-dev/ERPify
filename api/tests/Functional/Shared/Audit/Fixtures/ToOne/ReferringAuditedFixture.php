@@ -12,9 +12,10 @@ use Erpify\Shared\Audit\Domain\AuditWriteOperation;
 use Override;
 
 /**
- * An audited entity holding a to-one association, the mapping shape no aggregate of the application has: an
- * aggregate here references another by id, never by object. Mapped by a driver the test builds over this
- * directory alone, onto a table that lives for one transaction.
+ * An audited entity holding to-one associations, the mapping shape no aggregate of the application has: an
+ * aggregate here references another by id, never by object. It owns one (`referenced`, a column of its own
+ * row) and is the inverse side of another (`backReference`, a column of somebody else's row). Mapped by a
+ * driver the test builds over this directory alone, onto a table that lives for one transaction.
  *
  * @internal
  */
@@ -35,6 +36,8 @@ class ReferringAuditedFixture implements AuditedEntity
         #[ORM\ManyToOne(targetEntity: ReferencedFixture::class)]
         #[ORM\JoinColumn(name: 'referenced_id', referencedColumnName: 'id', nullable: true)]
         public ?ReferencedFixture $referenced = null,
+        #[ORM\OneToOne(targetEntity: BackReferenceFixture::class, mappedBy: 'owner')]
+        public ?BackReferenceFixture $backReference = null,
     ) {
     }
 
