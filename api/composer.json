@@ -149,6 +149,7 @@
         "icanhazstring/composer-unused": "^0.9.8",
         "justinrainbow/json-schema": "^6.16.0",
         "maglnet/composer-require-checker": "^4.24.0",
+        "nikic/php-parser": "^5.10.0",
         "php-http/curl-client": "^2.4.0",
         "phpstan/extension-installer": "^1.4.4",
         "phpstan/phpstan": "^2.4.0",
@@ -162,6 +163,7 @@
         "symfony/browser-kit": "^8.2.2",
         "symfony/debug-bundle": "^8.2.0",
         "symfony/stopwatch": "^8.2.0",
+        "symfony/type-info": "^8.2.1",
         "symfony/web-profiler-bundle": "^8.2.2"
     }
 }

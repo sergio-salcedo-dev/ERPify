@@ -1,0 +1,4648 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "ERPify API",
+        "version": "v1"
+    },
+    "paths": {
+        "/api/v1/backoffice/audit/events/{id}": {
+            "get": {
+                "operationId": "backoffice_audit_event_detail",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AuditEventDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/audit/timeline": {
+            "get": {
+                "operationId": "backoffice_audit_timeline_search",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/AuditTimelineResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts": {
+            "get": {
+                "operationId": "backoffice_bank_account_collection_search",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/BankAccountCollectionResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "backoffice_bank_account_create",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateBankAccountCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts/iban-lookup": {
+            "post": {
+                "operationId": "backoffice_bank_account_iban_lookup",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LookupBankAccountByIbanQuery"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts/realtime/authorize": {
+            "get": {
+                "operationId": "backoffice_bank_account_realtime_authorize",
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts/{id}": {
+            "delete": {
+                "operationId": "backoffice_bank_account_delete",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "get": {
+                "operationId": "backoffice_bank_account_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "backoffice_bank_account_update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateBankAccountCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts/{id}/evidence": {
+            "get": {
+                "operationId": "backoffice_bank_account_evidence_list",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/BankAccountEvidenceResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "backoffice_bank_account_evidence_attach",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AttachBankAccountEvidenceCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountEvidenceResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/bank-accounts/{id}/status": {
+            "patch": {
+                "operationId": "backoffice_bank_account_change_status",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeBankAccountStatusCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/banks": {
+            "get": {
+                "operationId": "backoffice_bank_search",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/BankListResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "backoffice_bank_create",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateBankCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankCreateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/banks/count": {
+            "get": {
+                "operationId": "backoffice_bank_count",
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: a bare `{ \"total\": <int> }` with no `data` envelope, written into a JsonResponse by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "a bare `{ \"total\": <int> }` with no `data` envelope, written into a JsonResponse by the action"
+                }
+            }
+        },
+        "/api/v1/backoffice/banks/realtime/authorize": {
+            "get": {
+                "operationId": "backoffice_bank_realtime_authorize",
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/banks/{id}": {
+            "delete": {
+                "operationId": "backoffice_bank_delete",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "get": {
+                "operationId": "backoffice_bank_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "backoffice_bank_update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateBankCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankUpdateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/banks/{id}/accounts": {
+            "get": {
+                "operationId": "backoffice_bank_account_search",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/BankAccountListResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/banks/{id}/logo": {
+            "delete": {
+                "operationId": "backoffice_bank_logo_remove",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "backoffice_bank_logo_set",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type",
+                    "response": "a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                }
+            }
+        },
+        "/api/v1/backoffice/forgot-password": {
+            "post": {
+                "operationId": "identity_forgot_password",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ForgotPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/health": {
+            "get": {
+                "operationId": "backoffice_health",
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                }
+            }
+        },
+        "/api/v1/backoffice/health/database": {
+            "get": {
+                "operationId": "backoffice_health_database",
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                }
+            }
+        },
+        "/api/v1/backoffice/invitations": {
+            "post": {
+                "operationId": "backoffice_invitation_create",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/InviteUserRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/invitations/accept": {
+            "post": {
+                "operationId": "iam_invitation_accept",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AcceptInvitationRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/login": {
+            "post": {
+                "operationId": "identity_login",
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "`{ \"email\", \"password\" }`, consumed by the firewall's json_login before the action runs"
+                }
+            }
+        },
+        "/api/v1/backoffice/recovery/redeem": {
+            "post": {
+                "operationId": "identity_redeem_recovery_secret",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RedeemRecoverySecretRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/reset-password": {
+            "post": {
+                "operationId": "identity_reset_password",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResetPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users": {
+            "get": {
+                "operationId": "backoffice_user_search",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/UserListResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}": {
+            "get": {
+                "operationId": "backoffice_user_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/avatar": {
+            "delete": {
+                "operationId": "backoffice_user_avatar_remove",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "get": {
+                "operationId": "backoffice_user_avatar_get",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: the image bytes under their own Content-Type"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "the image bytes under their own Content-Type"
+                }
+            },
+            "put": {
+                "operationId": "backoffice_user_avatar_set",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type",
+                    "response": "a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/erase": {
+            "post": {
+                "operationId": "backoffice_user_erase",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EraseIdentityRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/roles": {
+            "patch": {
+                "operationId": "backoffice_user_change_roles",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeUserRolesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/second-factor/reset": {
+            "post": {
+                "operationId": "backoffice_user_reset_second_factor",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResetSecondFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/status": {
+            "patch": {
+                "operationId": "backoffice_user_change_status",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeUserStatusRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{id}/unlock": {
+            "post": {
+                "operationId": "backoffice_user_unlock",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AccountUnlockResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "no body is read"
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{userId}/invitation": {
+            "delete": {
+                "operationId": "backoffice_user_invitation_revoke",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/backoffice/users/{userId}/invitation/resend": {
+            "post": {
+                "operationId": "backoffice_user_invitation_resend",
+                "parameters": [
+                    {
+                        "name": "userId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "no body is read"
+                }
+            }
+        },
+        "/api/v1/documents": {
+            "get": {
+                "operationId": "documents_list",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 8192
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/DocumentListResource"
+                                            }
+                                        },
+                                        "pagination": {
+                                            "$ref": "#/components/schemas/Pagination"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "pagination"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/series/{seriesId}": {
+            "get": {
+                "operationId": "documents_series",
+                "parameters": [
+                    {
+                        "name": "seriesId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "afterId",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DocumentSeriesResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/series/{seriesId}/erase": {
+            "post": {
+                "operationId": "documents_series_erase",
+                "parameters": [
+                    {
+                        "name": "seriesId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EraseDocumentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SeriesErasureResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/uploads": {
+            "post": {
+                "operationId": "documents_upload_declare",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeclareUploadCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UploadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UploadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/uploads/{id}/content": {
+            "put": {
+                "operationId": "documents_upload_content",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DocumentReceiptResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DocumentReceiptResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "the raw original bytes, streamed into the spool by the upload pipeline"
+                }
+            }
+        },
+        "/api/v1/documents/{id}/content": {
+            "get": {
+                "operationId": "documents_read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: the original bytes, streamed under their own Content-Type"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "the original bytes, streamed under their own Content-Type"
+                }
+            }
+        },
+        "/api/v1/documents/{id}/custody": {
+            "get": {
+                "operationId": "documents_custody",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "afterSeq",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/DocumentCustodyPageResource"
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/DocumentCustodyResource"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/{id}/erase": {
+            "post": {
+                "operationId": "documents_erase",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EraseDocumentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DocumentReceiptResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/{id}/preview/{page}": {
+            "get": {
+                "operationId": "documents_preview",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: one rendered page as image bytes"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "one rendered page as image bytes"
+                }
+            }
+        },
+        "/api/v1/documents/{id}/rescan": {
+            "post": {
+                "operationId": "documents_rescan",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RescanDocumentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DocumentReceiptResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/documents/{id}/versions": {
+            "post": {
+                "operationId": "documents_version_declare",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DeclareUploadCommand"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UploadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UploadResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/health": {
+            "get": {
+                "operationId": "frontoffice_health",
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                }
+            }
+        },
+        "/api/v1/images/{imageId}": {
+            "get": {
+                "operationId": "shared_image_get",
+                "parameters": [
+                    {
+                        "name": "imageId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: the image bytes under their own Content-Type"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "the image bytes under their own Content-Type"
+                }
+            }
+        },
+        "/api/v1/me": {
+            "get": {
+                "operationId": "iam_me",
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MeResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/password": {
+            "post": {
+                "operationId": "iam_me_change_password",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeMyPasswordRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/recovery-secret": {
+            "get": {
+                "operationId": "iam_me_get_recovery_secret",
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/RecoverySecretResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "iam_me_mint_recovery_secret",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MintRecoverySecretRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MintedRecoverySecretResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/recovery-secret/revoke": {
+            "post": {
+                "operationId": "iam_me_revoke_recovery_secret",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RevokeRecoverySecretRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/recovery-codes": {
+            "post": {
+                "operationId": "iam_me_generate_recovery_codes",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GenerateRecoveryCodesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/RecoveryCodesResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/totp": {
+            "post": {
+                "operationId": "iam_me_enrol_totp",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EnrolTotpFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TotpEnrolmentResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/totp/confirm": {
+            "post": {
+                "operationId": "iam_me_confirm_totp",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ConfirmTotpFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TotpFactorEnabledResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/me/second-factor/totp/disable": {
+            "post": {
+                "operationId": "iam_me_disable_totp",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DisableTotpFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/sessions": {
+            "get": {
+                "operationId": "iam_my_sessions",
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/SessionResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/sessions/revoke-current": {
+            "post": {
+                "operationId": "iam_revoke_current_session",
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "no body is read"
+                }
+            }
+        },
+        "/api/v1/sessions/revoke-others": {
+            "post": {
+                "operationId": "iam_revoke_other_sessions",
+                "responses": {
+                    "204": {
+                        "description": "No body."
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "request": "no body is read"
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "AcceptInvitationRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                    },
+                    "password": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "token",
+                    "password"
+                ],
+                "additionalProperties": false
+            },
+            "AccountUnlockResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "unlocked": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "unlocked"
+                ],
+                "additionalProperties": false
+            },
+            "AttachBankAccountEvidenceCommand": {
+                "type": "object",
+                "properties": {
+                    "documentId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "format": "uuid"
+                    },
+                    "kind": {
+                        "$ref": "#/components/schemas/EvidenceKind"
+                    }
+                },
+                "required": [
+                    "documentId",
+                    "kind"
+                ],
+                "additionalProperties": false
+            },
+            "AuditEventDetailResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "occurredOn": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": "string"
+                    },
+                    "actorType": {
+                        "type": "string"
+                    },
+                    "actorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "correlationId": {
+                        "type": "string"
+                    },
+                    "resourceType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "resourceId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "actorErased": {
+                        "type": "boolean"
+                    },
+                    "resourceErased": {
+                        "type": "boolean"
+                    },
+                    "metadata": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "required": [
+                    "id",
+                    "occurredOn",
+                    "level",
+                    "action",
+                    "actorType",
+                    "actorId",
+                    "correlationId",
+                    "resourceType",
+                    "resourceId",
+                    "actorErased",
+                    "resourceErased",
+                    "metadata"
+                ],
+                "additionalProperties": false
+            },
+            "AuditTimelineResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "occurredOn": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string"
+                    },
+                    "action": {
+                        "type": "string"
+                    },
+                    "actorType": {
+                        "type": "string"
+                    },
+                    "actorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "correlationId": {
+                        "type": "string"
+                    },
+                    "resourceType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "resourceId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "actorErased": {
+                        "type": "boolean"
+                    },
+                    "resourceErased": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "occurredOn",
+                    "level",
+                    "action",
+                    "actorType",
+                    "actorId",
+                    "correlationId",
+                    "resourceType",
+                    "resourceId",
+                    "actorErased",
+                    "resourceErased"
+                ],
+                "additionalProperties": false
+            },
+            "BankAccountCollectionResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "bankId": {
+                        "type": "string"
+                    },
+                    "bankName": {
+                        "type": "string"
+                    },
+                    "bankShortName": {
+                        "type": "string"
+                    },
+                    "holderName": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "bic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "alias": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "bankId",
+                    "bankName",
+                    "bankShortName",
+                    "holderName",
+                    "iban",
+                    "bic",
+                    "alias",
+                    "currency",
+                    "status"
+                ],
+                "additionalProperties": false
+            },
+            "BankAccountEvidenceResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "documentId": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "attachedAt": {
+                        "type": "string"
+                    },
+                    "documentState": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "documentName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "documentSizeBytes": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "documentId",
+                    "kind",
+                    "attachedAt",
+                    "documentState",
+                    "documentName",
+                    "documentSizeBytes"
+                ],
+                "additionalProperties": false
+            },
+            "BankAccountListResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "holderName": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "bic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "alias": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "holderName",
+                    "iban",
+                    "bic",
+                    "alias",
+                    "currency",
+                    "status"
+                ],
+                "additionalProperties": false
+            },
+            "BankAccountResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "bankId": {
+                        "type": "string"
+                    },
+                    "holderName": {
+                        "type": "string"
+                    },
+                    "iban": {
+                        "type": "string"
+                    },
+                    "bic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "alias": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "bankId",
+                    "holderName",
+                    "iban",
+                    "bic",
+                    "alias",
+                    "currency",
+                    "status",
+                    "createdAt",
+                    "updatedAt"
+                ],
+                "additionalProperties": false
+            },
+            "BankAccountStatus": {
+                "type": "string",
+                "enum": [
+                    "ACTIVE",
+                    "INACTIVE",
+                    "CLOSED"
+                ]
+            },
+            "BankCreateResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "shortName": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "shortName",
+                    "createdAt",
+                    "updatedAt"
+                ],
+                "additionalProperties": false
+            },
+            "BankDetailResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "shortName": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "accountCount": {
+                        "type": "integer"
+                    },
+                    "logoImageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "shortName",
+                    "createdAt",
+                    "updatedAt",
+                    "accountCount",
+                    "logoImageId"
+                ],
+                "additionalProperties": false
+            },
+            "BankListResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "shortName": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "accountCount": {
+                        "type": "integer"
+                    },
+                    "logoImageId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "shortName",
+                    "createdAt",
+                    "updatedAt",
+                    "accountCount",
+                    "logoImageId"
+                ],
+                "additionalProperties": false
+            },
+            "BankUpdateResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "shortName": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "shortName",
+                    "createdAt",
+                    "updatedAt"
+                ],
+                "additionalProperties": false
+            },
+            "ChangeBankAccountStatusCommand": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/BankAccountStatus"
+                    }
+                },
+                "required": [
+                    "status"
+                ],
+                "additionalProperties": false
+            },
+            "ChangeMyPasswordRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "newPassword": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword",
+                    "newPassword"
+                ],
+                "additionalProperties": false
+            },
+            "ChangeUserRolesRequest": {
+                "type": "object",
+                "properties": {
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 5
+                    },
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "roles",
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "ChangeUserStatusRequest": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "$ref": "#/components/schemas/IdentityStatus",
+                        "enum": [
+                            "SUSPENDED",
+                            "DEACTIVATED"
+                        ]
+                    },
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "status",
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "ConfirmTotpFactorRequest": {
+                "type": "object",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "code"
+                ],
+                "additionalProperties": false
+            },
+            "CreateBankAccountCommand": {
+                "type": "object",
+                "properties": {
+                    "bankId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "format": "uuid"
+                    },
+                    "holderName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "iban": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "bic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "alias": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "currency": {
+                        "$ref": "#/components/schemas/Currency"
+                    }
+                },
+                "required": [
+                    "bankId",
+                    "holderName",
+                    "iban"
+                ],
+                "additionalProperties": false
+            },
+            "CreateBankCommand": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                    }
+                },
+                "required": [
+                    "name",
+                    "shortName"
+                ],
+                "additionalProperties": false
+            },
+            "Currency": {
+                "type": "string",
+                "enum": [
+                    "EUR"
+                ]
+            },
+            "DeclareUploadCommand": {
+                "type": "object",
+                "properties": {
+                    "size": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 104857600
+                    },
+                    "sha256": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "idempotencyKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "retentionReason": {
+                        "$ref": "#/components/schemas/RetentionReason"
+                    },
+                    "legalBasis": {
+                        "$ref": "#/components/schemas/LegalBasis"
+                    },
+                    "reviewAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "size",
+                    "retentionReason",
+                    "legalBasis"
+                ],
+                "additionalProperties": false
+            },
+            "DisableTotpFactorRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentCustodyPageResource": {
+                "type": "object",
+                "properties": {
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "actorId": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "event": {
+                                    "type": "string"
+                                },
+                                "occurredAt": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "seq": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "actorId",
+                                "event",
+                                "occurredAt",
+                                "reason",
+                                "seq"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "nextAfterSeq": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "entries",
+                    "nextAfterSeq"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentCustodyResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "seriesId": {
+                        "type": "string"
+                    },
+                    "predecessorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "digest": {
+                        "type": "string"
+                    },
+                    "sizeBytes": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retentionReason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "legalBasis": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reviewAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "entries": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "actorId": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "event": {
+                                    "type": "string"
+                                },
+                                "occurredAt": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "seq": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "actorId",
+                                "event",
+                                "occurredAt",
+                                "reason",
+                                "seq"
+                            ],
+                            "additionalProperties": false
+                        }
+                    },
+                    "nextAfterSeq": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "seriesId",
+                    "predecessorId",
+                    "state",
+                    "digest",
+                    "sizeBytes",
+                    "name",
+                    "retentionReason",
+                    "legalBasis",
+                    "reviewAt",
+                    "createdAt",
+                    "entries",
+                    "nextAfterSeq"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentListResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "seriesId": {
+                        "type": "string"
+                    },
+                    "predecessorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "digest": {
+                        "type": "string"
+                    },
+                    "sizeBytes": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retentionReason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "legalBasis": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reviewAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "seriesId",
+                    "predecessorId",
+                    "state",
+                    "digest",
+                    "sizeBytes",
+                    "name",
+                    "retentionReason",
+                    "legalBasis",
+                    "reviewAt",
+                    "createdAt"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentReceiptResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "digest": {
+                        "type": "string"
+                    },
+                    "sizeBytes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "digest",
+                    "sizeBytes"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentSeriesResource": {
+                "type": "object",
+                "properties": {
+                    "seriesId": {
+                        "type": "string"
+                    },
+                    "versions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DocumentVersionResource"
+                        }
+                    },
+                    "nextAfterId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "seriesId",
+                    "versions",
+                    "nextAfterId"
+                ],
+                "additionalProperties": false
+            },
+            "DocumentVersionResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "predecessorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "digest": {
+                        "type": "string"
+                    },
+                    "sizeBytes": {
+                        "type": "integer"
+                    },
+                    "retentionReason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "legalBasis": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reviewAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "uploaderId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "predecessorId",
+                    "state",
+                    "digest",
+                    "sizeBytes",
+                    "retentionReason",
+                    "legalBasis",
+                    "reviewAt",
+                    "uploaderId",
+                    "createdAt"
+                ],
+                "additionalProperties": false
+            },
+            "EnrolTotpFactorRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "EraseDocumentRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "$ref": "#/components/schemas/ErasureReason"
+                    },
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "reason",
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "EraseIdentityRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "ErasureReason": {
+                "type": "string",
+                "enum": [
+                    "data_subject_request",
+                    "legal_obligation",
+                    "uploaded_in_error",
+                    "retention_expired"
+                ]
+            },
+            "EvidenceKind": {
+                "type": "string",
+                "enum": [
+                    "ownership-certificate"
+                ]
+            },
+            "FilterOperator": {
+                "type": "string",
+                "enum": [
+                    "eq",
+                    "in",
+                    "contains",
+                    "gt",
+                    "gte",
+                    "lt",
+                    "lte"
+                ]
+            },
+            "FilterQuery": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "operator": {
+                        "$ref": "#/components/schemas/FilterOperator"
+                    },
+                    "value": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "array",
+                                    "object"
+                                ]
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "field",
+                    "operator"
+                ]
+            },
+            "ForgotPasswordRequest": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "minLength": 1,
+                        "format": "email"
+                    }
+                },
+                "required": [
+                    "email"
+                ],
+                "additionalProperties": false
+            },
+            "GenerateRecoveryCodesRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "IdentityStatus": {
+                "type": "string",
+                "enum": [
+                    "INVITED",
+                    "ACTIVE",
+                    "SUSPENDED",
+                    "DEACTIVATED",
+                    "REVOKED"
+                ]
+            },
+            "InviteUserRequest": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "minLength": 1,
+                        "format": "email",
+                        "maxLength": 255
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "minItems": 1,
+                        "maxItems": 5
+                    },
+                    "currentPassword": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "email",
+                    "roles"
+                ],
+                "additionalProperties": false
+            },
+            "LegalBasis": {
+                "type": "string",
+                "enum": [
+                    "consent",
+                    "contract",
+                    "legal-obligation",
+                    "vital-interests",
+                    "public-task",
+                    "legitimate-interests"
+                ]
+            },
+            "LookupBankAccountByIbanQuery": {
+                "type": "object",
+                "properties": {
+                    "iban": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "iban"
+                ],
+                "additionalProperties": false
+            },
+            "MeResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "permissions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "hasAvatar": {
+                        "type": "boolean"
+                    },
+                    "secondFactorEnabled": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "roles",
+                    "permissions",
+                    "hasAvatar",
+                    "secondFactorEnabled"
+                ],
+                "additionalProperties": false
+            },
+            "MintRecoverySecretRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "MintedRecoverySecretResource": {
+                "type": "object",
+                "properties": {
+                    "secret": {
+                        "type": "string"
+                    },
+                    "mintedAt": {
+                        "type": "string"
+                    },
+                    "expiresAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "secret",
+                    "mintedAt",
+                    "expiresAt"
+                ],
+                "additionalProperties": false
+            },
+            "Pagination": {
+                "type": "object",
+                "properties": {
+                    "hasNext": {
+                        "type": "boolean"
+                    },
+                    "hasPrev": {
+                        "type": "boolean"
+                    },
+                    "count": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "links": {
+                        "type": "object",
+                        "properties": {
+                            "next": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "prev": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "next",
+                            "prev"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "hasNext",
+                    "hasPrev",
+                    "count",
+                    "links"
+                ],
+                "additionalProperties": false
+            },
+            "PaginationMode": {
+                "type": "string",
+                "enum": [
+                    "detailed",
+                    "light"
+                ]
+            },
+            "ProblemDetails": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "instance": {
+                        "type": "string"
+                    },
+                    "correlation-id": {
+                        "type": "string"
+                    },
+                    "violations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProblemViolation"
+                        }
+                    }
+                },
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "instance",
+                    "correlation-id"
+                ],
+                "additionalProperties": true
+            },
+            "ProblemViolation": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "field",
+                    "message",
+                    "code"
+                ],
+                "additionalProperties": false
+            },
+            "RecoveryCodesResource": {
+                "type": "object",
+                "properties": {
+                    "recoveryCodes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "recoveryCodes"
+                ],
+                "additionalProperties": false
+            },
+            "RecoverySecretResource": {
+                "type": "object",
+                "properties": {
+                    "exists": {
+                        "type": "boolean"
+                    },
+                    "live": {
+                        "type": "boolean"
+                    },
+                    "mintedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "exists",
+                    "live",
+                    "mintedAt",
+                    "expiresAt"
+                ],
+                "additionalProperties": false
+            },
+            "RedeemRecoverySecretRequest": {
+                "type": "object",
+                "properties": {
+                    "secret": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "secret"
+                ],
+                "additionalProperties": false
+            },
+            "RescanDocumentRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "$ref": "#/components/schemas/RescanReason"
+                    }
+                },
+                "required": [
+                    "reason"
+                ],
+                "additionalProperties": false
+            },
+            "RescanReason": {
+                "type": "string",
+                "enum": [
+                    "scanner_outage_resolved",
+                    "scanner_limits_changed",
+                    "failure_investigated"
+                ]
+            },
+            "ResetPasswordRequest": {
+                "type": "object",
+                "properties": {
+                    "token": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                    },
+                    "password": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "token",
+                    "password"
+                ],
+                "additionalProperties": false
+            },
+            "ResetSecondFactorRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    },
+                    "confirmLockedFactor": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "RetentionReason": {
+                "type": "string",
+                "enum": [
+                    "contract-execution",
+                    "tax-and-accounting",
+                    "technical-file",
+                    "legal-claims"
+                ]
+            },
+            "RevokeRecoverySecretRequest": {
+                "type": "object",
+                "properties": {
+                    "currentPassword": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
+                    }
+                },
+                "required": [
+                    "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "SeriesErasureResource": {
+                "type": "object",
+                "properties": {
+                    "seriesId": {
+                        "type": "string"
+                    },
+                    "erased": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "remaining": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "seriesId",
+                    "erased",
+                    "remaining"
+                ],
+                "additionalProperties": false
+            },
+            "SessionResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "device": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "current": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "device",
+                    "createdAt",
+                    "current"
+                ],
+                "additionalProperties": false
+            },
+            "SortDirection": {
+                "type": "string",
+                "enum": [
+                    "ASC",
+                    "DESC"
+                ]
+            },
+            "TotpEnrolmentResource": {
+                "type": "object",
+                "properties": {
+                    "secret": {
+                        "type": "string"
+                    },
+                    "provisioningUri": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "secret",
+                    "provisioningUri"
+                ],
+                "additionalProperties": false
+            },
+            "TotpFactorEnabledResource": {
+                "type": "object",
+                "properties": {
+                    "enabledAt": {
+                        "type": "string"
+                    },
+                    "recoveryCodes": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "enabledAt",
+                    "recoveryCodes"
+                ],
+                "additionalProperties": false
+            },
+            "UpdateBankAccountCommand": {
+                "type": "object",
+                "properties": {
+                    "holderName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "iban": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "bic": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "alias": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 100
+                    },
+                    "currency": {
+                        "$ref": "#/components/schemas/Currency"
+                    }
+                },
+                "required": [
+                    "holderName",
+                    "iban"
+                ],
+                "additionalProperties": false
+            },
+            "UpdateBankCommand": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "shortName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                    }
+                },
+                "required": [
+                    "name",
+                    "shortName"
+                ],
+                "additionalProperties": false
+            },
+            "UploadResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "documentId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expiresAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "documentId",
+                    "expiresAt"
+                ],
+                "additionalProperties": false
+            },
+            "UserDetailResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "hasAvatar": {
+                        "type": "boolean"
+                    },
+                    "secondFactorEnabled": {
+                        "type": "boolean"
+                    },
+                    "secondFactorLocked": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "status",
+                    "roles",
+                    "createdAt",
+                    "updatedAt",
+                    "hasAvatar",
+                    "secondFactorEnabled",
+                    "secondFactorLocked"
+                ],
+                "additionalProperties": false
+            },
+            "UserListResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    },
+                    "updatedAt": {
+                        "type": "string"
+                    },
+                    "hasAvatar": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "status",
+                    "roles",
+                    "createdAt",
+                    "updatedAt",
+                    "hasAvatar"
+                ],
+                "additionalProperties": false
+            }
+        },
+        "responses": {
+            "Problem": {
+                "description": "Any refusal, as an RFC 9457 problem document.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
