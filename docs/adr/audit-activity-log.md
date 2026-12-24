@@ -127,7 +127,8 @@ negocio que puede revertirse.
 
 **Revisión (2026-09-28): el invariante se hace cumplir, no se afirma.** Aplica sólo a las filas
 `security` que registran un rehúso **en la frontera de la request** —`ACCESS_DENIED`,
-`INVALID_CURRENT_PASSWORD`, `AUDIT_TRAIL_READ`, `SELF_TARGETED_ACT_REFUSED`—. Los productores
+`INVALID_CURRENT_PASSWORD`, `AUDIT_TRAIL_READ`, `SELF_TARGETED_ACT_REFUSED`,
+`USER_AVATAR_WRITE_REFUSED`—. Los productores
 `security` de caso de uso (`ChangeUserRoles`, `InviteUser`, `UnlockUserAccount`,
 `FulfilIdentityErasure`…) escriben **dentro** de su transacción a propósito: su fila debe revertirse con
 el cambio que describe, y siguen llamando a `AuditLogger` directamente. Los listeners de frontera pasan

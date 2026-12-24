@@ -47,6 +47,7 @@ final class BoundarySecurityAuditSeamGateTest extends TestCase
      * @var list<string>
      */
     private const array EXCEPTION_LISTENERS = [
+        'Iam/Identity/Infrastructure/Http/AvatarWriteRefusalAuditListener.php',
         'Iam/Identity/Infrastructure/Http/InvalidCurrentPasswordAuditListener.php',
         'Iam/Identity/Infrastructure/Http/SelfTargetedActRefusalAuditListener.php',
         'Shared/Audit/Infrastructure/Http/EventListener/AccessDeniedAuditListener.php',

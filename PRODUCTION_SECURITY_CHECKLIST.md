@@ -2435,9 +2435,16 @@ mitigated state. Accepting one means recording who accepted it and against which
       can change: a write made in another tab or on another machine leaves this tab's flag stale until a reload,
       which shows the monogram with Upload only (a replace still works, the write route does not read the flag) or
       a Remove that answers 204 over nothing. The tab's own writes keep it current through `override`. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
-      leaves no audit row: the refusal is a `Forbidden` domain exception, and the access-denied audit listener records
-      only Symfony's `AccessDeniedException`, so the one boundary this story draws is visible in no trail (a refused
-      avatar READ is, through `#[IsGranted]`). (g) A write bumps the user's `updatedAt`, which every `users.read`
+      leaves one resource-less `security` row, `USER_AVATAR_WRITE_REFUSED`, committed before the 403 is built
+      (`AvatarWriteRefusalAuditListener`; a failed write answers a 5xx instead). The refusal spends the caller's
+      `image_write_per_identity_route` bucket on the route first, so one session writes at most 30 such rows per
+      10 minutes per route and is answered `429`, with no row, beyond that. What the row does not say is WHO was
+      aimed at: `{id}` is unverified when the refusal is raised, so it is recorded neither as the resource (a
+      person-axis reference to an id no identity may back, which the subject-reference reconciler would report) nor
+      in `metadata` (which no erasure rewrites). An investigation therefore learns which session probed and on which
+      route, not its targets; those are in the access log's path for as long as that log keeps it. Two more limits:
+      the bound is per session and route, so N sessions write N times as many rows, and a session that spent the
+      bucket on refusals cannot write its own avatar on that route until the window passes. (g) A write bumps the user's `updatedAt`, which every `users.read`
       holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
 
 - [ ] **The `image_storage` volume is in no backup.** `scripts/deploy/backup-prod.sh` dumps Postgres only and
