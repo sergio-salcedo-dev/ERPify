@@ -288,9 +288,10 @@ describe("hardNavigate", () => {
 
         expect(replace).toHaveBeenCalledTimes(2);
         expect(replace).toHaveBeenLastCalledWith(OTHER_DESTINATION);
-        // The preempted caller is told the truth about its own navigation: the document is
-        // demonstrably still here, so its affordance goes back to usable.
-        expect(onFailureBackgrounded).toHaveBeenCalledWith("not-committed");
+        // The preempted caller is told what happened to its own navigation: it was taken over,
+        // which is not the same fact as a navigation that ran out its budget — a caller counting
+        // failures must not count this one.
+        expect(onFailureBackgrounded).toHaveBeenCalledWith("preempted");
         expect(onFailureLater).not.toHaveBeenCalled();
       } finally {
         hidden.mockRestore();
@@ -312,7 +313,7 @@ describe("hardNavigate", () => {
         hardNavigate(OTHER_DESTINATION, onFailureLater);
 
         expect(replace).toHaveBeenLastCalledWith(OTHER_DESTINATION);
-        expect(onFailureFirst).toHaveBeenCalledWith("not-committed");
+        expect(onFailureFirst).toHaveBeenCalledWith("preempted");
       } finally {
         hidden.mockRestore();
       }
@@ -349,7 +350,7 @@ describe("hardNavigate", () => {
 
         const onFailureTakeover = vi.fn();
         hardNavigate(DESTINATION, onFailureTakeover);
-        expect(onFailureFirst).toHaveBeenCalledWith("not-committed");
+        expect(onFailureFirst).toHaveBeenCalledWith("preempted");
         // The loser is still waiting on "nothing is pending", and something is: the takeover.
         expect(onFailureLoser).not.toHaveBeenCalled();
 

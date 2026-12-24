@@ -723,6 +723,18 @@ describe("FetchHttpClient", () => {
         expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
       });
 
+      it("bounces to /login when the replacement is dated after now, however often it 401s", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now() + 3_600_000));
+        respond401();
+        const client = await freshClient();
+
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
+      });
+
       it("navigates once for a burst of 401s, not once per request", async () => {
         localStorage.setItem(MARKER_KEY, String(Date.now()));
         respond401();
@@ -736,6 +748,238 @@ describe("FetchHttpClient", () => {
 
         expect(replace).toHaveBeenCalledTimes(1);
         expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+      });
+
+      it("swallows the rest of a burst while a surface holds the reload, instead of bouncing it to /login", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        // Imported after `resetModules`, so this is the module instance the fresh client holds.
+        const { holdCredentialReplacementReload } =
+          await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+        const release = holdCredentialReplacementReload();
+
+        await Promise.allSettled([
+          client.get("/api/v1/backoffice/banks"),
+          client.get("/api/v1/backoffice/users"),
+          client.get("/api/v1/backoffice/audit/timeline"),
+        ]);
+
+        // The first 401 owes a reload and the surface is holding it. The others are the same stale
+        // cookie: a bounce for one of them would replace the once-only content with a login screen
+        // saying the session expired, under a session that is alive.
+        expect(replace).not.toHaveBeenCalled();
+
+        release();
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+      });
+
+      it("bounces a 401 that arrives after the replacement window, even while the reload is held", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          localStorage.setItem(MARKER_KEY, String(Date.now()));
+          respond401();
+          const client = await freshClient();
+          const { holdCredentialReplacementReload } =
+            await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+          holdCredentialReplacementReload();
+
+          await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+          expect(replace).not.toHaveBeenCalled();
+
+          // No request sent under the old cookie can still be in flight: this 401 is the session
+          // itself being gone, and holding it back would leave a revoked session looking signed in.
+          await vi.advanceTimersByTimeAsync(30_001);
+          await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+
+          expect(replace).toHaveBeenCalledTimes(1);
+          expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
+    // Three callers reach the one navigation sink: the expiry bounce and the credential-replaced
+    // reload from this adapter, and the sign-out from the back-office layout. The first two navigate
+    // only while holding the departure claim. The sign-out navigates whether or not it won it, and
+    // takes the claim as soon as whoever held it lets go. It is driven here through the function
+    // the layout itself calls, so the two cannot drift.
+    describe("three departures over one navigation sink", () => {
+      const MARKER_KEY = "erpify:credential-replaced";
+      const HERE = "/backoffice/banks?page=2";
+      const LOGIN = expect.stringContaining("reason=session-expired");
+
+      afterEach(() => {
+        localStorage.removeItem(MARKER_KEY);
+        vi.restoreAllMocks();
+      });
+
+      async function departures() {
+        const departure = await import("@/context/shared/navigation/application/departure");
+        const { beginSignOutDeparture } =
+          await import("@/context/shared/navigation/infrastructure/signOutDeparture");
+        /** The click: the claim is attempted now, the navigation follows once the revoke settled. */
+        const clickSignOut = () => beginSignOutDeparture();
+        const signOut = (): void => clickSignOut().leave("/", () => undefined);
+        return { ...departure, clickSignOut, signOut };
+      }
+
+      async function a401(client: InstanceType<typeof FetchHttpClient>): Promise<void> {
+        await client.get("/api/v1/backoffice/banks").catch(() => undefined);
+      }
+
+      /** The document was hidden and shown again while a navigation was pending. */
+      function hideAndShow(): void {
+        const hidden = vi.spyOn(document, "hidden", "get");
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+
+      it("a pending reload keeps a later 401 from bouncing to /login", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { currentDeparture, DepartureReason } = await departures();
+
+        await a401(client);
+        await a401(client);
+
+        expect(replace.mock.calls).toEqual([[HERE]]);
+        expect(currentDeparture()).toBe(DepartureReason.CREDENTIAL_REPLACED);
+      });
+
+      it("a pending bounce keeps a credential replacement noticed afterwards from reloading", async () => {
+        respond401();
+        const client = await freshClient();
+        const { currentDeparture, DepartureReason } = await departures();
+
+        await a401(client);
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        await a401(client);
+
+        expect(replace).toHaveBeenCalledTimes(1);
+        expect(replace).toHaveBeenCalledWith(LOGIN);
+        expect(currentDeparture()).toBe(DepartureReason.SESSION_EXPIRED);
+      });
+
+      it("a sign-out that claimed first is not replaced by a reload or a bounce", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut } = await departures();
+
+        signOut();
+        await a401(client);
+        await a401(client);
+
+        expect(replace.mock.calls).toEqual([["/"]]);
+      });
+
+      it("a sign-out behind a pending reload waits for it, and the reload is where the document goes", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut } = await departures();
+
+        await a401(client);
+        signOut();
+
+        expect(replace.mock.calls).toEqual([[HERE]]);
+      });
+
+      it("a sign-out takes the document from a reload the tab went hidden for, and the reload lets go", async () => {
+        localStorage.setItem(MARKER_KEY, String(Date.now()));
+        respond401();
+        const client = await freshClient();
+        const { signOut, currentDeparture, DepartureReason } = await departures();
+
+        await a401(client);
+        hideAndShow();
+        signOut();
+
+        expect(replace.mock.calls).toEqual([[HERE], ["/"]]);
+        expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+
+        // The revoke dropped the cookie, so a 401 follows. It finds the departure owned.
+        await a401(client);
+
+        expect(replace.mock.calls).toEqual([[HERE], ["/"]]);
+      });
+
+      it("a sign-out clicked behind a bounce owns the departure once that bounce has stayed", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          respond401();
+          const client = await freshClient();
+          const { clickSignOut, currentDeparture, DepartureReason } = await departures();
+
+          await a401(client);
+          const leaving = clickSignOut();
+          // The bounce runs out its budget while the revoke is still outstanding, and lets go.
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+
+          // The 401s the revoke causes cannot start a second bounce over the sign-out.
+          await a401(client);
+          leaving.leave("/", () => undefined);
+
+          expect(replace.mock.calls).toEqual([[LOGIN], ["/"]]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("a bounce a sign-out took the document from is not counted as a failed bounce", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          respond401();
+          const client = await freshClient();
+          const { signOut, currentDeparture, DepartureReason } = await departures();
+
+          // One bounce that demonstrably stayed: one short of the cap.
+          await a401(client);
+          await vi.advanceTimersByTimeAsync(10_000);
+          // A second one, which the tab goes hidden for, and a sign-out that takes over from it.
+          await a401(client);
+          hideAndShow();
+          signOut();
+
+          // Counted, it would reach the cap and keep "session expired" claimed for good.
+          expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+
+          // The sign-out stays too. The departure is free again and a 401 may still bounce.
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(currentDeparture()).toBeNull();
+          await a401(client);
+
+          expect(replace).toHaveBeenCalledTimes(4);
+          expect(replace).toHaveBeenLastCalledWith(LOGIN);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("a reload that stayed lets go, so the next 401 is an ordinary expiry and not a second reload", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+          localStorage.setItem(MARKER_KEY, String(Date.now()));
+          respond401();
+          const client = await freshClient();
+
+          await a401(client);
+          await vi.advanceTimersByTimeAsync(10_000);
+          await a401(client);
+
+          expect(replace).toHaveBeenCalledTimes(2);
+          expect(replace).toHaveBeenLastCalledWith(LOGIN);
+        } finally {
+          vi.useRealTimers();
+        }
       });
     });
 

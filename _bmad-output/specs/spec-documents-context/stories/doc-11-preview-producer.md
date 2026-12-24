@@ -117,8 +117,8 @@ those decisions only, and no code.
 
 ## To apply locally with memlog.py
 
-`_bmad/scripts/memlog.py` is not installed in the cloud session that implemented this story, and the memlog is
-written only through it, so `.memlog.md` was not edited here. Append:
+**Applied on 2026-12-24** (the three entries through `memlog.py`; the doc-11 entry of `stories.yaml` and the preview
+bullet of `SPEC.md` re-derived). Kept below as the record of what was applied.
 
 ```
 - (decision by director under the owner's delegation) doc-11 implementation choices (2026-12-24): the renderer's server is Python 3 standard library (render_server.py); wire = 16-byte header (magic ERPR, version, command, page, length), the original, one commit byte sent only after size and digest matched the row, answer = magic ERPA, status, length-prefixed PNG; %PDF- must be the first five bytes; PNG scaled to 1600 px on the long side, 16 MiB out, 10 s pdfinfo + 20 s pdftoppm under 1 GiB address space, two renders at once, mem_limit 1g. Answers: 400 invalid-preview-page, 404 preview-unavailable (not a PDF, unrenderable, limit, non-image answer; cause only in a notice log line), 404 preview-page-not-found, 503 preview-renderer-unavailable. The renderer's answer is re-encoded by the images pipeline before it is kept. Session-level advisory lock per document polled 2 s and two global render places (503 with Retry-After past either); the partial unique index on image (origin_type, origin_id, origin_part) is what forbids two derivatives of a page. Audit row carries the page (AuditMetadataKey::Page). Cache-Control no-store, HEAD refused. ReadDocument untouched. ADR images-vs-documents-conservation-contract.md D9; D4 re-checked and kept.

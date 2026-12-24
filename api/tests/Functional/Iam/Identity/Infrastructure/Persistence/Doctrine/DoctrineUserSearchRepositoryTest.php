@@ -165,6 +165,55 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
         });
     }
 
+    public function testKeysetCursorRoundTripsAcrossPagesByStatus(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->truncate();
+            $at = $this->atTime('2026-01-01 10:00:00');
+            $this->persistUser('suspended@erpify.test', $at, [Role::VIEWER->value], 'SUSPENDED');
+            $this->persistUser('active@erpify.test', $at, [Role::VIEWER->value]);
+            $this->persistUser('invited@erpify.test', $at, [Role::VIEWER->value], 'INVITED');
+            // Shares the status the first page ends on, so the second page starts on the tie-break.
+            $this->persistUser('invited-too@erpify.test', $at, [Role::VIEWER->value], 'INVITED');
+            $this->flushAndClear();
+
+            $ascending = $this->walk(SortDirection::ASC);
+            $this->assertCount(4, $ascending);
+            [$first, $tiedA, $tiedB, $last] = $ascending;
+
+            $this->assertSame('active@erpify.test', $first);
+            $this->assertSame('suspended@erpify.test', $last);
+            $this->assertEqualsCanonicalizing(['invited@erpify.test', 'invited-too@erpify.test'], [$tiedA, $tiedB]);
+
+            // The status runs backwards; rows tied on it keep the id order, which is the tie-break's own.
+            $this->assertSame([$last, $tiedA, $tiedB, $first], $this->walk(SortDirection::DESC));
+        });
+    }
+
+    /**
+     * The whole register sorted by status, read two rows at a time.
+     *
+     * @return list<string>
+     */
+    private function walk(SortDirection $direction): array
+    {
+        $emails = [];
+        $cursor = null;
+
+        do {
+            $page = $this->repository->search(new SearchCriteria(
+                cursor: $cursor,
+                limit: 2,
+                sort: 'status',
+                direction: $direction,
+            ));
+            $emails = [...$emails, ...$this->emails($page)];
+            $cursor = $page->nextCursor;
+        } while ($page->hasNext);
+
+        return $emails;
+    }
+
     public function testDescendingEmailSortReversesTheRegister(): void
     {
         $this->inRolledBackTransaction(function (): void {
