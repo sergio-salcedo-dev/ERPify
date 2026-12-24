@@ -35,10 +35,12 @@ use Erpify\Shared\Crypto\Domain\Exception\DecryptionFailed;
 use Erpify\Shared\Crypto\Domain\Exception\DekDestroyed;
 use Erpify\Shared\Crypto\Domain\Exception\StreamTransferFailed;
 use Erpify\Shared\Images\Application\CanonicalImageBytes;
-use Erpify\Shared\Images\Application\CanonicalImageFinder;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Exception\DerivativeOriginNotLive;
+use Erpify\Shared\Images\Domain\Exception\EmptyImageInput;
+use Erpify\Shared\Images\Domain\Exception\ImageDecodingFailed;
 use Erpify\Shared\Images\Domain\Exception\ImageProcessingException;
+use Erpify\Shared\Images\Domain\Exception\UnsupportedImageFormat;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -54,6 +56,11 @@ use Throwable;
  * the bytes sent matched the row's size and digest, so it never renders an object that is not the original. What it
  * answers goes through the images pipeline like any upload, which re-encodes it: the bytes kept and served are the
  * pipeline's, never the renderer's own.
+ *
+ * **A wait is short and renders are few.** A view that finds its document being rendered waits two seconds and is
+ * then told to come back, and at most two documents are rendered at once: a first view holds a server thread, and
+ * the rest of the API answers from the same pool. The row is read again once the page is in hand, so a document
+ * erased, or taken out of `Ready`, during a wait or a render is answered as one.
  *
  * **Who wins a race.** The lock orders renders of one document; what keeps a page from being kept twice is the row's
  * unique constraint, and the loser of that insert serves the winner's page. The document's erasure does not take the
@@ -88,7 +95,7 @@ final readonly class PreviewDocument
         private PageRenderer $renderer,
         private PreviewRenderLock $renderLock,
         private MaterialiseDocumentDerivative $materialiseDerivative,
-        private CanonicalImageFinder $images,
+        private KeptPages $keptPages,
         private AuditLogger $auditLogger,
         private LoggerInterface $logger,
     ) {
@@ -124,11 +131,15 @@ final readonly class PreviewDocument
         $origin = DocumentDerivativeOrigin::of($documentId);
         $original = [$document->scopeId(), $document->digest(), $document->sizeBytes()];
 
-        $kept = $this->images->findDerivative($origin, $page) ?? $this->renderLock->whileHolding(
+        $kept = $this->keptPages->find($origin, $page) ?? $this->renderLock->whileHolding(
             $documentId,
-            fn (): CanonicalImageBytes => $this->images->findDerivative($origin, $page)
+            fn (): CanonicalImageBytes => $this->keptPages->find($origin, $page)
                 ?? $this->renderAndKeep($origin, $page, ...$original),
         );
+
+        // The page is in hand, and the first look at the row may be a wait and a render old: it is read again, so a
+        // document erased or taken out of `Ready` meanwhile is answered as one, whichever path found its page.
+        $this->assertStillReadable($documentId);
 
         $this->auditLogger->log(
             self::AUDIT_ACTION,
@@ -138,6 +149,17 @@ final readonly class PreviewDocument
         );
 
         return new DocumentPreview($kept->bytes, $kept->mediaType);
+    }
+
+    private function assertStillReadable(string $documentId): void
+    {
+        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+
+        if (DocumentState::Erased === $document->state()) {
+            throw DocumentGone::create();
+        }
+
+        $document->assertReadable();
     }
 
     private function renderAndKeep(
@@ -156,11 +178,20 @@ final readonly class PreviewDocument
             // Another request kept this page between the look and the insert: its derivative is the page.
         } catch (DerivativeOriginNotLive) {
             throw $this->isErased($documentId) ? DocumentGone::create() : DocumentNotReadable::create();
-        } catch (ImageProcessingException) {
+        } catch (EmptyImageInput|ImageDecodingFailed|UnsupportedImageFormat) {
             throw $this->unavailable($documentId, $page, PreviewUnavailable::REASON_NOT_AN_IMAGE);
+        } catch (ImageProcessingException $failure) {
+            // The pipeline could not process what is an image: its own fault or its own limit, not the document's.
+            $this->logger->error('A rendered document page could not be processed.', [
+                'documentId' => $documentId,
+                'page' => $page,
+                'exceptionClass' => $failure::class,
+            ]);
+
+            throw PreviewRendererUnavailable::create();
         }
 
-        return $this->images->findDerivative($origin, $page) ?? throw PreviewRendererUnavailable::create();
+        return $this->keptPages->find($origin, $page) ?? throw PreviewRendererUnavailable::create();
     }
 
     /**
@@ -213,7 +244,8 @@ final readonly class PreviewDocument
 
     /**
      * Why an unseal that stopped early stopped, as what the caller is answered. The session refused the bytes for a
-     * reason of its own in every case but the last, where the transfer itself failed and that failure propagates.
+     * reason of its own in every case but the last, where the transfer itself failed — a storage read that broke
+     * or stalled, before the first chunk included — and that failure propagates untranslated, as on the read.
      */
     private function afterInterruptedTransfer(
         string $documentId,
@@ -221,22 +253,12 @@ final readonly class PreviewDocument
         PreviewSession $session,
         StreamTransferFailed $cause,
     ): Throwable {
-        if ($session->overran()) {
-            return $this->refusal($documentId, 'size-mismatch');
-        }
-
-        $unavailable = $session->unavailable();
-
-        if ($unavailable instanceof PreviewRendererUnavailable) {
-            return $unavailable;
-        }
-
-        if ($session->notAPdf()) {
-            return $this->unavailable($documentId, $page, PreviewUnavailable::REASON_NOT_A_PDF);
-        }
-
-        // The renderer stopped taking the original part-way: it is gone, or it refused the request.
-        return $session->rendering() instanceof PageRendering ? PreviewRendererUnavailable::create() : $cause;
+        return match (true) {
+            $session->overran() => $this->refusal($documentId, 'size-mismatch'),
+            $session->notAPdf() => $this->unavailable($documentId, $page, PreviewUnavailable::REASON_NOT_A_PDF),
+            $session->writeRefused() => $session->unavailable() ?? PreviewRendererUnavailable::create(),
+            default => $cause,
+        };
     }
 
     /**

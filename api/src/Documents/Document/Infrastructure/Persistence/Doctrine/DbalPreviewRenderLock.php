@@ -14,25 +14,29 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Throwable;
 
 /**
- * A session-level PostgreSQL advisory lock per document, keyed by `hashtextextended` of a namespaced name so it
- * fills the whole 64-bit key and shares no space with the transaction-scoped upload locks' names. Session-level
- * because the work it covers commits a transaction of its own (the derivative's insert) and a transaction-scoped
- * lock would end there, before the page is read back.
+ * Session-level PostgreSQL advisory locks, keyed by `hashtextextended` of a namespaced name so each fills the whole
+ * 64-bit key and shares no space with the transaction-scoped upload locks' names: one per document, and one per
+ * global render place (`documents.preview.place:0`, `:1`, …), of which a render holds the first it finds free.
+ * Session-level because the work they cover commits a transaction of its own (the derivative's insert) and a
+ * transaction-scoped lock would end there, before the page is read back.
  *
- * The wait is a poll of `pg_try_advisory_lock`, never the blocking call: a blocked statement would hold the
- * connection past PHP's own time limit with nothing to interrupt it. A connection that dies releases the lock with
- * its session, so a crashed render never strands one.
+ * The wait for the document is a poll of `pg_try_advisory_lock`, never the blocking call: a blocked statement would
+ * hold the connection past PHP's own time limit with nothing to interrupt it. A place is never waited for. A
+ * connection that dies releases its locks with its session, so a crashed render strands neither.
  */
 #[AsAlias(PreviewRenderLock::class)]
 final readonly class DbalPreviewRenderLock implements PreviewRenderLock
 {
-    private const string NAMESPACE = 'documents.preview.render:';
+    private const string DOCUMENT = 'documents.preview.render:';
 
-    private const int POLL_MICROSECONDS = 200_000;
+    private const string PLACE = 'documents.preview.place:';
+
+    private const int POLL_MICROSECONDS = 100_000;
 
     public function __construct(
         private Connection $connection,
         private int $waitSeconds = PreviewPolicy::LOCK_WAIT_SECONDS,
+        private int $places = PreviewPolicy::MAX_CONCURRENT_RENDERS,
     ) {
     }
 
@@ -44,16 +48,24 @@ final readonly class DbalPreviewRenderLock implements PreviewRenderLock
             throw new LogicException('The preview render lock must be taken outside any transaction.');
         }
 
-        $name = self::NAMESPACE . \strtolower($documentId);
+        $document = self::DOCUMENT . \strtolower($documentId);
 
-        if (!$this->acquire($name)) {
+        if (!$this->acquire($document)) {
             throw PreviewRendererUnavailable::create();
         }
 
+        $place = null;
+
         try {
+            $place = $this->takeAPlace() ?? throw PreviewRendererUnavailable::create();
+
             return $work();
         } finally {
-            $this->release($name);
+            if (null !== $place) {
+                $this->release($place);
+            }
+
+            $this->release($document);
         }
     }
 
@@ -61,20 +73,34 @@ final readonly class DbalPreviewRenderLock implements PreviewRenderLock
     {
         $deadline = \hrtime(true) + $this->waitSeconds * 1_000_000_000;
 
-        do {
-            $acquired = $this->connection->fetchOne(
-                'SELECT pg_try_advisory_lock(hashtextextended(:name, 0))',
-                ['name' => $name],
-            );
-
-            if (true === $acquired) {
-                return true;
+        while (!$this->tryLock($name)) {
+            if (\hrtime(true) >= $deadline) {
+                return false;
             }
 
             \usleep(self::POLL_MICROSECONDS);
-        } while (\hrtime(true) < $deadline);
+        }
 
-        return false;
+        return true;
+    }
+
+    private function takeAPlace(): ?string
+    {
+        for ($index = 0; $index < $this->places; ++$index) {
+            if ($this->tryLock(self::PLACE . $index)) {
+                return self::PLACE . $index;
+            }
+        }
+
+        return null;
+    }
+
+    private function tryLock(string $name): bool
+    {
+        return true === $this->connection->fetchOne(
+            'SELECT pg_try_advisory_lock(hashtextextended(:name, 0))',
+            ['name' => $name],
+        );
     }
 
     private function release(string $name): void

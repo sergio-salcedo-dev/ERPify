@@ -41,13 +41,13 @@ php.scanner.integration: ## Real-clamd integration test (opt-in; starts the `sca
 	$(DOCKER_COMPOSE) --profile scanner stop scanner; \
 	exit $$status
 
-# The real-renderer test, opt-in. The default suite binds a fake renderer and never reaches a network one; this builds
+# The real-renderer test. The default suite binds a fake renderer and never reaches a network one; this builds
 # and starts the `renderer` compose profile (poppler behind renderer/render_server.py), waits for its healthcheck, and
 # runs the `renderer` group with RUN_RENDERER_INTEGRATION set. It measures what only the real sidecar can: that a page of
 # a real PDF comes back as an image the pipeline takes, that a page past the last one, a damaged file and an abandoned
 # exchange each get their own answer, and that the bounds PreviewPolicy repeats are the ones the server enforces. Not a
-# member of any quality sweep or of CI.
-php.renderer.integration: ## Real page-renderer integration test (opt-in; builds and starts the `renderer` profile, stops it afterwards)
+# member of any quality sweep; CI runs it as a step of the API Tests job.
+php.renderer.integration: ## Real page-renderer integration test (builds and starts the `renderer` profile, stops it afterwards)
 	$(DOCKER_COMPOSE) --profile renderer up --wait --build --detach renderer
 	@status=0; \
 	$(PHP_TEST) env RUN_RENDERER_INTEGRATION=1 php -d memory_limit=512M bin/phpunit --group renderer || status=$$?; \

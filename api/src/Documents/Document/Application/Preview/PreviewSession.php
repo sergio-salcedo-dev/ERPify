@@ -29,6 +29,8 @@ final class PreviewSession
 
     private bool $overran = false;
 
+    private bool $writeRefused = false;
+
     private readonly RunningDigest $running;
 
     public function __construct(
@@ -53,14 +55,21 @@ final class PreviewSession
             return false;
         }
 
-        return $this->rendering instanceof PageRendering && $this->rendering->write($bytes);
+        $this->writeRefused = !$this->rendering instanceof PageRendering || !$this->rendering->write($bytes);
+
+        return !$this->writeRefused;
     }
 
-    /** Whether the unseal ended before the renderer was opened because the original does not start like a PDF. */
+    /** Whether the unseal was stopped before the renderer was opened because the original does not start like a PDF. */
     public function notAPdf(): bool
     {
-        return $this->notAPdf || (!$this->rendering instanceof PageRendering
-            && !$this->unavailable instanceof PreviewRendererUnavailable);
+        return $this->notAPdf;
+    }
+
+    /** Whether the renderer stopped taking the original part-way: it is gone, or it refused the request. */
+    public function writeRefused(): bool
+    {
+        return $this->writeRefused;
     }
 
     public function unavailable(): ?PreviewRendererUnavailable
@@ -105,6 +114,7 @@ final class PreviewSession
             $this->rendering = $this->renderer->open($this->page, $this->sizeBytes);
         } catch (PreviewRendererUnavailable $unavailable) {
             $this->unavailable = $unavailable;
+            $this->writeRefused = true;
 
             return false;
         }

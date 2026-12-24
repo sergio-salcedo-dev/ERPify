@@ -32,3 +32,27 @@ export function documentPreviewUrl(
   const url = safeHref(`${apiBase()}${API_ENDPOINTS.DOCUMENTS.PREVIEW(documentId, page)}`, "");
   return url === "" ? null : url;
 }
+
+/**
+ * The back-office page that shows a preview: the id is encoded into the path, the page travels as
+ * `?page=` past the first. Evidence lists link here rather than to the API route, so a page that
+ * cannot be shown is explained on a page of the application instead of as a raw error body. `null`
+ * on the same inputs {@link documentPreviewUrl} refuses.
+ */
+export function documentPreviewPagePath(
+  documentId: string | null | undefined,
+  page: number = 1,
+): string | null {
+  if (typeof documentId !== "string" || documentId.trim() === "") return null;
+  if (!Number.isInteger(page) || page < 1 || page > LAST_PREVIEW_PAGE) return null;
+  const path = `/backoffice/documents/${encodeURIComponent(documentId)}/preview`;
+  const url = safeHref(page === 1 ? path : `${path}?page=${page}`, "");
+  return url === "" ? null : url;
+}
+
+/** The page a `?page=` value asks for: a whole number in range, or the first page for anything else. */
+export function previewPageOf(value: string | null | undefined): number {
+  if (typeof value !== "string" || !/^[1-9]\d?$/.test(value)) return 1;
+  const page = Number(value);
+  return page <= LAST_PREVIEW_PAGE ? page : 1;
+}

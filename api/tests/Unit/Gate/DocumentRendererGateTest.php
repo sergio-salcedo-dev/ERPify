@@ -8,6 +8,7 @@ use Erpify\Documents\Document\Domain\Preview\PreviewPolicy;
 use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Tests\Support\ComposeStackCommands;
 use Erpify\Tests\Support\Dig;
+use Erpify\Tests\Support\RendererConfinementRules;
 use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,21 +26,30 @@ use Symfony\Component\Yaml\Yaml;
  * - the server's bounds are the ones `PreviewPolicy` repeats (the API refuses on them before it opens a socket, so a
  *   drift would be a request the server answers `bad-request` to, which reads as an outage), its input ceiling
  *   admits every accepted original, and its work directory holds every concurrent render at those bounds;
+ * - every tool run sets its resource limits, the last of them the one that forbids it a second process, starts with
+ *   an empty environment and has its process group killed on every way out; the server makes itself undumpable, so
+ *   a tool running as its own user cannot trace it or open its memory; and a slow sender holds no renderer. These are
+ *   read from the CODE of the function that must hold them, with comments and docstrings removed
+ *   (`Tests\Support\RendererConfinementRules`), and `DocumentRendererConfinementGateTest` shows that engine going
+ *   red when each is taken out;
  * - the server reads no environment and starts no shell;
  * - the image is built FROM a digest-pinned base, runs as its unprivileged user and declares no `ENV` or `ARG`;
  * - the merged service has no environment, env file, secret, volume, published port, added capability or
  *   privilege; a read-only root; a tmpfs work directory; no swap (`memswap_limit` equal to `mem_limit`, literals);
  *   core dumps off; a process ceiling; and the bounded log every service declares;
- * - in production it has no profile, drops every capability, forbids new privileges and joins `backend` alone,
- *   which is internal and which `php` — the one caller — joins; in dev it sits behind the `renderer` profile.
+ * - in every stack it drops every capability, forbids new privileges and joins ONE network, `renderer`, which is
+ *   internal and which no service but `php` — the one caller — joins beside it, the rehearsal overlay included; in
+ *   production it has no profile, in dev it sits behind the `renderer` profile.
  *
  * What it does not prove: that the deployed container runs this image or that Docker enforces these limits; that
- * poppler honours the resource limits the server sets (the opt-in `make php.renderer.integration` runs the real
+ * poppler honours the resource limits the server sets (`make php.renderer.integration` runs the real
  * one); anything about the Debian packages the image installs, which float within the pinned base; or that a
  * constant read here by name is the one the server's code path uses — the names are matched as module-level
  * assignments, so a bound applied through another variable is invisible.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") each public method is one independent property of the renderer
  */
 #[CoversNothing]
 final class DocumentRendererGateTest extends TestCase
@@ -71,20 +81,25 @@ final class DocumentRendererGateTest extends TestCase
     }
 
     #[Test]
-    public function everyToolRunIsBoundedInTimeMemoryOutputAndCores(): void
+    public function everyToolRunIsConfinedAndTheServerCannotBeTakenOverByOne(): void
     {
-        $server = $this->server();
-
-        foreach (['RLIMIT_CORE', 'RLIMIT_AS', 'RLIMIT_CPU', 'RLIMIT_FSIZE'] as $limit) {
-            $this->assertStringContainsString('resource.' . $limit, $server, $limit . ' is not set on the tools');
-        }
+        $this->assertSame([], RendererConfinementRules::problemsIn($this->server()));
 
         $this->assertGreaterThan(0, $this->constant('TOOL_ADDRESS_SPACE_BYTES'));
         $this->assertGreaterThan(0, $this->constant('TOOL_CPU_SECONDS'));
         $this->assertGreaterThan(0, $this->constant('SCALE_TO_PIXELS'), 'a page could be rendered at any size');
-        $this->assertGreaterThan(0, $this->constant('MAX_CONCURRENT_RENDERS'));
-        $this->assertStringContainsString('preexec_fn=limit_tool', $server);
-        $this->assertStringContainsString('timeout=timeout', $server);
+        $this->assertGreaterThan(0, $this->constant('RECEIVE_TOTAL_SECONDS'), 'a sender could take for ever');
+        $this->assertGreaterThan(0, $this->constant('HEADER_TIMEOUT_SECONDS'));
+        $this->assertGreaterThanOrEqual(
+            PreviewPolicy::MAX_CONCURRENT_RENDERS,
+            $this->constant('MAX_CONCURRENT_RENDERS'),
+            'the API would admit more renders than the renderer runs',
+        );
+        $this->assertGreaterThan(
+            $this->constant('MAX_BODIES'),
+            $this->constant('MAX_CONNECTIONS'),
+            'senders could take every connection and starve the probe',
+        );
     }
 
     #[Test]
@@ -119,6 +134,9 @@ final class DocumentRendererGateTest extends TestCase
         $renderer = $this->service($overlay, 'renderer');
 
         $refused = ['environment', 'env_file', 'secrets', 'volumes', 'ports', 'cap_add', 'privileged', 'devices'];
+        $this->assertSame(['ALL'], Dig::array($renderer, 'cap_drop'));
+        $this->assertContains('no-new-privileges:true', Dig::array($renderer, 'security_opt'));
+        $this->assertSame(['renderer'], Dig::array($renderer, 'networks'), 'one network, and it is its own');
 
         foreach ($refused as $key) {
             $this->assertArrayNotHasKey($key, $renderer, 'the renderer must declare no ' . $key);
@@ -146,10 +164,10 @@ final class DocumentRendererGateTest extends TestCase
         $this->assertNotNull($work, 'the work directory of render_server.py is not a tmpfs of the service');
         $this->assertSame(1, \preg_match('/(?:^|,)size=(\d+)m(?:,|$)/', $work, $size), 'the tmpfs has no size');
         $this->assertGreaterThanOrEqual(
-            $this->constant('MAX_CONCURRENT_RENDERS')
-                * ($this->constant('MAX_INPUT_BYTES') + $this->constant('MAX_OUTPUT_BYTES')),
+            $this->constant('MAX_BODIES') * $this->constant('MAX_INPUT_BYTES')
+                + $this->constant('MAX_CONCURRENT_RENDERS') * $this->constant('MAX_OUTPUT_BYTES'),
             (int) $size[1] * 1_048_576,
-            'the work directory cannot hold every concurrent render at its bounds',
+            'the work directory cannot hold every original and every rendered page at their bounds',
         );
         $this->assertStringContainsString('mode=0700', $work);
     }
@@ -163,25 +181,115 @@ final class DocumentRendererGateTest extends TestCase
         yield 'prod stack' => ['compose.prod.yaml'];
     }
 
+    /**
+     * The renderer's port takes no credential, and a renderer that is taken over must find nothing to reach: so its
+     * network holds it and its one caller, in every stack a deployment can run.
+     */
     #[Test]
-    public function theProductionRendererIsAlwaysStartedConfinedAndReachableOnlyOnTheInternalNetwork(): void
+    #[DataProvider('provideTheRenderersNetworkIsInternalAndJoinedByItAndPhpAloneCases')]
+    public function theRenderersNetworkIsInternalAndJoinedByItAndPhpAlone(string ...$overlays): void
+    {
+        $files = $this->stackFiles(...$overlays);
+
+        $this->assertTrue(
+            self::rendererNetworkIsInternal($files),
+            'the renderer network must be internal: nothing on it has a route out',
+        );
+        $this->assertSame(['php', 'renderer'], self::rendererNetworkMembers($files));
+    }
+
+    /**
+     * @return iterable<string, list<string>>
+     */
+    public static function provideTheRenderersNetworkIsInternalAndJoinedByItAndPhpAloneCases(): iterable
+    {
+        yield 'dev stack' => ['compose.dev.yaml'];
+        yield 'prod stack' => ['compose.prod.yaml'];
+        yield 'rehearsal stack' => ['compose.prod.yaml', 'compose.rehearsal.yaml'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function stackFiles(string ...$overlays): array
+    {
+        $root = RepositoryRoot::path() ?? $this->fail('The root compose files are unreachable (/app/repo bind mount).');
+
+        return \array_map(
+            static fn (string $file): string => $root . '/' . $file,
+            \array_values(['compose.yaml', ...$overlays]),
+        );
+    }
+
+    /**
+     * @param list<string> $files
+     */
+    private static function rendererNetworkIsInternal(array $files): bool
+    {
+        $internal = false;
+
+        foreach ($files as $file) {
+            $internal = self::declaredInternal(Yaml::parseFile($file)) ?? $internal;
+        }
+
+        return $internal;
+    }
+
+    /**
+     * @param list<string> $files
+     *
+     * @return list<string>
+     */
+    private static function rendererNetworkMembers(array $files): array
+    {
+        $members = [];
+
+        foreach ($files as $file) {
+            foreach (\array_keys(Dig::array(Yaml::parseFile($file), 'services')) as $service) {
+                $definition = ComposeStackCommands::serviceOf((string) $service, ...$files);
+
+                if (self::joinsTheRendererNetwork($definition['networks'] ?? [])) {
+                    $members[(string) $service] = (string) $service;
+                }
+            }
+        }
+
+        \sort($members);
+
+        return $members;
+    }
+
+    /** Whether a compose file declares the `renderer` network internal; null when it does not declare it. */
+    private static function declaredInternal(mixed $compose): ?bool
+    {
+        $network = \is_array($compose) && \is_array($compose['networks'] ?? null)
+            ? ($compose['networks']['renderer'] ?? null)
+            : null;
+        $internal = \is_array($network) ? ($network['internal'] ?? null) : null;
+
+        return \is_bool($internal) ? $internal : null;
+    }
+
+    /** A service's `networks` is a list of names or a map keyed by name. */
+    private static function joinsTheRendererNetwork(mixed $networks): bool
+    {
+        if (!\is_array($networks)) {
+            return false;
+        }
+
+        return \in_array('renderer', \array_is_list($networks) ? $networks : \array_keys($networks), true);
+    }
+
+    #[Test]
+    public function theProductionRendererIsAlwaysStartedAndSharesNoNetworkWithTheDatabaseOrTheScanner(): void
     {
         $renderer = $this->service('compose.prod.yaml', 'renderer');
 
         $this->assertArrayNotHasKey('profiles', $renderer, 'a profile in production is a renderer nobody started');
-        $this->assertSame(['backend'], Dig::array($renderer, 'networks'), 'one network, and it has no route out');
-        $this->assertSame(['ALL'], Dig::array($renderer, 'cap_drop'));
-        $this->assertContains('no-new-privileges:true', Dig::array($renderer, 'security_opt'));
 
-        $root = RepositoryRoot::path() ?? $this->fail('The root compose files are unreachable (/app/repo bind mount).');
-        $networks = Dig::array(Yaml::parseFile($root . '/compose.prod.yaml'), 'networks');
-        $this->assertTrue(Dig::value($networks, 'backend', 'internal'), 'backend must stay internal');
-
-        $this->assertContains(
-            'backend',
-            Dig::array($this->service('compose.prod.yaml', 'php'), 'networks'),
-            'php is the caller and must reach the renderer',
-        );
+        foreach (['frontend', 'backend', 'scanner_egress'] as $network) {
+            $this->assertNotContains($network, Dig::array($renderer, 'networks'));
+        }
     }
 
     #[Test]

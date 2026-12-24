@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Documents\Document\Infrastructure\Controller\PreviewDocumentController;
 use Erpify\Documents\Document\Infrastructure\Controller\ReadDocumentController;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Support\DocumentsRestoreProofs;
@@ -100,20 +101,33 @@ final class DocumentsReadProofGateTest extends TestCase
     }
 
     /**
-     * The 404 switch is read from exactly the parameter the checks above judge: bound to any other, the route could
-     * open while the proof rule watched a parameter nothing reads.
+     * The 404 switch is read from exactly the parameter the checks above judge, by every controller that serves a
+     * document's content — the original and its page previews: bound to any other, a route could open while the proof
+     * rule watched a parameter nothing reads.
+     *
+     * @param class-string $controller
      */
-    public function testTheReadControllerReadsExactlyTheJudgedParameter(): void
+    #[DataProvider('provideEveryContentControllerReadsExactlyTheJudgedParameterCases')]
+    public function testEveryContentControllerReadsExactlyTheJudgedParameter(string $controller): void
     {
         $bindings = [];
 
-        foreach ((new ReflectionMethod(ReadDocumentController::class, '__construct'))->getParameters() as $parameter) {
+        foreach ((new ReflectionMethod($controller, '__construct'))->getParameters() as $parameter) {
             foreach ($parameter->getAttributes(Autowire::class) as $attribute) {
                 $bindings[$parameter->getName()] = $attribute->newInstance()->value;
             }
         }
 
         $this->assertSame(['readEnabled' => '%documents.read_enabled%'], $bindings);
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function provideEveryContentControllerReadsExactlyTheJudgedParameterCases(): iterable
+    {
+        yield 'the original' => [ReadDocumentController::class];
+        yield 'a page preview' => [PreviewDocumentController::class];
     }
 
     public function testDevAndTestOpenReadsAndProductionDoesNotByDefault(): void

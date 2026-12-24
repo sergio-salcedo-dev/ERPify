@@ -129,6 +129,12 @@ jobs:
       - name: PHPUnit (strict gate — 512M ceiling, warnings fatal)
         run: make php.unit
 
+      # The Documents page renderer as the compose file hardens it: the default suite binds a fake renderer, so
+      # this is the only place poppler, the server's limits and the wire protocol run together. It builds the
+      # `renderer` image (a few apt packages), starts it behind its profile and stops it afterwards.
+      - name: Page renderer (real sidecar)
+        run: make php.renderer.integration
+
       # Runs the unit suite a second time under Xdebug coverage and emits the
       # Clover report the sonar job imports. Report generation, not the gate: the
       # limit is raised to 1G for the instrumentation and PHPUnit's own

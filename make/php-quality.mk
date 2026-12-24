@@ -312,9 +312,11 @@ php.lint.crypto-read-boundary: ## Encryption-port read-caller registration gate 
 #    dumps off, digest-pinned image); prod always starts it, dev gates it behind the `scanner` profile.
 #  - DocumentRendererGateTest: renderer/render_server.py keeps the bounds PreviewPolicy repeats, reads no environment
 #    and starts no shell; the image is FROM a digest-pinned base and runs unprivileged; the merged `renderer` service
-#    holds no environment, secret or volume, has a read-only root, a tmpfs work directory sized for every concurrent
-#    render, memswap_limit = mem_limit and core dumps off; prod always starts it on the internal `backend` network
-#    alone, dev gates it behind the `renderer` profile.
+#    holds no environment, secret or volume, drops every capability, has a read-only root, a tmpfs work directory
+#    sized for what the server holds at once, memswap_limit = mem_limit and core dumps off, and joins ONE internal
+#    network that only php joins beside it (dev, prod and rehearsal stacks); prod always starts it, dev gates it
+#    behind the `renderer` profile. DocumentRendererConfinementGateTest falsifies the engine that reads the server's
+#    confinement (rlimits, undumpable, kill on every way out, renderer taken after the commit) from its code.
 #  - UploadRoutePathAgreementGateTest: the content route's path from api/.route-manifest.json is matched by the
 #    API whole-query rule, its PWA mirror and both Caddyfile upload matchers, and a near miss by none of them.
 #  - UploadSpoolConfinementGateTest: upload_tmp_dir in 10-app.ini is a tmpfs in compose.yaml, prod's swap limit
@@ -328,6 +330,7 @@ php.lint.documents-ingest: php.lint.prod-container ## Documents ingest gates (bo
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsSchedulerStorageGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentScannerLimitsGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentRendererGateTest
+	@$(PHP_TEST) bin/phpunit --filter=DocumentRendererConfinementGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadRoutePathAgreementGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadSpoolConfinementGateTest
 

@@ -225,6 +225,10 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
+    Erpify\Documents\Document\Application\Preview\KeptPages:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     # The writer's promotion is best effort too: a failure is logged by the document's id and the roll-forward
     # finishes it.
     Erpify\Documents\Document\Application\Upload\UploadEvidence:

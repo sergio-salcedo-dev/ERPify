@@ -14,7 +14,11 @@ final class SamplePdf
     {
     }
 
-    public static function withPages(int $pages): string
+    /**
+     * @param string|null $title the document's `/Title`, verbatim (line breaks included): what a metadata reader
+     *                           prints before its own fields
+     */
+    public static function withPages(int $pages, ?string $title = null): string
     {
         $kids = [];
         $objects = ['<< /Type /Catalog /Pages 2 0 R >>', ''];
@@ -29,6 +33,13 @@ final class SamplePdf
         }
 
         $objects[1] = '<< /Type /Pages /Kids [' . \implode(' ', $kids) . '] /Count ' . $pages . ' >>';
+
+        $info = null;
+
+        if (null !== $title) {
+            $objects[] = '<< /Title (' . \addcslashes($title, '\()') . ') >>';
+            $info = \count($objects);
+        }
 
         $pdf = "%PDF-1.4\n";
         $offsets = [];
@@ -45,7 +56,7 @@ final class SamplePdf
             $pdf .= \sprintf("%010d 00000 n \n", $offset);
         }
 
-        return $pdf . "trailer\n<< /Size " . (\count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n" . $xref
-            . "\n%%EOF\n";
+        return $pdf . "trailer\n<< /Size " . (\count($objects) + 1) . ' /Root 1 0 R'
+            . (null === $info ? '' : ' /Info ' . $info . ' 0 R') . " >>\nstartxref\n" . $xref . "\n%%EOF\n";
     }
 }

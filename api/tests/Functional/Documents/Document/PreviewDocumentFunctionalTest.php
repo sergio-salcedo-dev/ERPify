@@ -9,6 +9,7 @@ use Doctrine\DBAL\DriverManager;
 use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Application\Derivative\MaterialiseDocumentDerivative;
 use Erpify\Documents\Document\Application\Preview\DocumentPreview;
+use Erpify\Documents\Document\Application\Preview\KeptPages;
 use Erpify\Documents\Document\Application\Preview\PreviewDocument;
 use Erpify\Documents\Document\Application\Preview\PreviewSession;
 use Erpify\Documents\Document\Domain\Entity\Document;
@@ -448,7 +449,7 @@ final class PreviewDocumentFunctionalTest extends KernelTestCase
             $this->service(PageRenderer::class),
             $lock ?? $this->service(PreviewRenderLock::class),
             $this->service(MaterialiseDocumentDerivative::class),
-            $this->service(CanonicalImageFinder::class),
+            $this->service(KeptPages::class),
             $audit ?? $this->service(AuditLogger::class),
             new Logger('observability', [$this->log]),
         );

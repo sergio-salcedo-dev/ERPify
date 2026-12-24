@@ -35,13 +35,23 @@ final class PreviewPolicy
     public const int ANSWER_TIMEOUT_SECONDS = self::RENDERER_INSPECT_SECONDS + self::RENDERER_RENDER_SECONDS + 10;
 
     /**
-     * Seconds a first view waits for another request that is rendering the same document: one whole render of the
-     * largest original, after which the page is asked for again rather than rendered twice.
+     * Seconds a first view waits for another request that is rendering the same document before it is told to come
+     * back. Short on purpose: a waiter holds a server thread, and a render of a large original outlasts any wait
+     * worth holding one for.
      */
-    public const int LOCK_WAIT_SECONDS = 60;
+    public const int LOCK_WAIT_SECONDS = 2;
+
+    /**
+     * How many first views may render at once, across every document. The renderer's own two render slots, and well
+     * under half the server's threads, so previews cannot occupy the pool the rest of the API answers from.
+     */
+    public const int MAX_CONCURRENT_RENDERS = 2;
+
+    /** What `Retry-After` says on a preview that cannot be rendered now. */
+    public const int RETRY_AFTER_SECONDS = 5;
 
     /** Wall-clock seconds one preview request may take: the wait for the lock, then its own unseal and render. */
-    public const int REQUEST_BUDGET_SECONDS = 180;
+    public const int REQUEST_BUDGET_SECONDS = 120;
 
     private function __construct()
     {

@@ -18,9 +18,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * an answer of magic, status and length-prefixed body. All integers are big-endian.
  *
  * A request outside the renderer's own bounds is refused here, before a socket is opened, so the renderer's
- * `bad-request` answer is only ever a disagreement between the two sides and reads as unavailable. The plaintext
- * travels on the internal Docker network and is not encrypted in transit; the connection carries no credential,
- * because the renderer holds nothing a credential would protect.
+ * `bad-request` answer is only ever a disagreement between the two sides and reads as unavailable.
  */
 #[AsAlias(PageRenderer::class)]
 final readonly class SidecarPageRenderer implements PageRenderer

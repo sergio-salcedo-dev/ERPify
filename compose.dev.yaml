@@ -105,6 +105,11 @@ services:
     depends_on:
       mailpit:
         condition: service_started
+    # `renderer` is the page renderer's own internal network (compose.yaml): php is its only caller, here for the
+    # opt-in real-renderer test. Naming a network drops the implicit one, so `default` is spelled.
+    networks:
+      - default
+      - renderer
     volumes:
       - ./api:/app/api
       - ./api/var:/app/api/var

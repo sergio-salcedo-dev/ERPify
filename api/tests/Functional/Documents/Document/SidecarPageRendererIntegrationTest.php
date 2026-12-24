@@ -137,27 +137,63 @@ final class SidecarPageRendererIntegrationTest extends KernelTestCase
     }
 
     #[Test]
-    public function aThirdConcurrentRenderIsRefusedAsBusyAndReadsAsAnOutage(): void
+    public function peersThatNeverFinishSendingHoldNoRendererAndAreBoundedInNumber(): void
     {
         $pdf = SamplePdf::withPages(1);
-        $held = [$this->renderer->open(1, \strlen($pdf)), $this->renderer->open(1, \strlen($pdf))];
+        $held = [];
 
         try {
-            // Both slots are held by exchanges that have sent their header and nothing else.
-            foreach ($held as $rendering) {
+            // Three exchanges that sent their header and ten bytes, and then nothing.
+            for ($peer = 0; $peer < 3; ++$peer) {
+                $held[] = $rendering = $this->renderer->open(1, \strlen($pdf));
                 $rendering->write(\substr($pdf, 0, 10));
             }
 
             \usleep(200_000);
-            $third = $this->renderer->open(1, \strlen($pdf));
-            $third->write($pdf);
 
-            $this->assertInstanceOf(PreviewRendererUnavailable::class, $this->thrownBy($third->render(...)));
+            // Every body slot is taken, so a fourth original is refused at once rather than queued.
+            $fourth = $this->renderer->open(1, \strlen($pdf));
+            $fourth->write($pdf);
+            $this->assertInstanceOf(PreviewRendererUnavailable::class, $this->thrownBy($fourth->render(...)));
+
+            // One of them finishes: it renders, because the two still stalled never took a renderer.
+            $first = \array_shift($held);
+            $this->assertTrue($first->write(\substr($pdf, 10)));
+            $this->assertIsArray(\getimagesizefromstring($first->render()));
         } finally {
             foreach ($held as $rendering) {
                 $rendering->abandon();
             }
         }
+    }
+
+    #[Test]
+    public function aTitleCanNeitherHideNorForgeThePageCount(): void
+    {
+        // Long enough to push poppler's own fields far past any prefix of the output.
+        $hidden = SamplePdf::withPages(2, \str_repeat('A', 200_000));
+        $this->assertIsArray(\getimagesizefromstring($this->render($hidden, 2)));
+        $this->assertInstanceOf(
+            PreviewPageNotFound::class,
+            $this->thrownBy(fn (): string => $this->render($hidden, 3)),
+        );
+
+        // A title that says the document has one page: its third page still renders.
+        $fewer = SamplePdf::withPages(3, "x\nPages:          1\n" . \str_repeat('A', 70_000));
+        $this->assertIsArray(\getimagesizefromstring($this->render($fewer, 3)));
+
+        // A title that says it has more pages than it does, or a count no integer holds: page 2 of 1 is no page.
+        foreach (["x\nPages:          9\n", "x\nPages:          " . \str_repeat('9', 5_000) . "\n"] as $title) {
+            $this->assertInstanceOf(
+                PreviewPageNotFound::class,
+                $this->thrownBy(fn (): string => $this->render(SamplePdf::withPages(1, $title), 2)),
+            );
+        }
+
+        $this->assertIsArray(
+            \getimagesizefromstring($this->render(SamplePdf::withPages(1), 1)),
+            'and the server still answers afterwards',
+        );
     }
 
     private function render(string $pdf, int $page): string

@@ -14,6 +14,7 @@ use Erpify\Documents\Document\Domain\Exception\PreviewRendererUnavailable;
 use Erpify\Documents\Document\Domain\Exception\PreviewUnavailable;
 use Erpify\Documents\Document\Domain\Preview\PreviewPolicy;
 use Erpify\Documents\Document\Infrastructure\Controller\PreviewDocumentController;
+use Erpify\Documents\Document\Infrastructure\Http\PreviewRetryAfter;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -54,6 +55,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[CoversClass(PreviewUnavailable::class)]
 #[CoversClass(PreviewPageNotFound::class)]
 #[CoversClass(PreviewRendererUnavailable::class)]
+#[CoversClass(PreviewRetryAfter::class)]
 final class PreviewDocumentRouteFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
@@ -266,6 +268,7 @@ final class PreviewDocumentRouteFunctionalTest extends WebTestCase
         $this->get($id, '3');
 
         $this->assertProblem(Response::HTTP_NOT_FOUND, PreviewPageNotFound::TYPE);
+        $this->assertFalse($this->client->getResponse()->headers->has('Retry-After'), 'a 404 names no delay');
         $this->assertSame([], $this->derivativesOf($id));
         $this->assertSame(0, $this->previewRows());
     }
@@ -309,6 +312,11 @@ final class PreviewDocumentRouteFunctionalTest extends WebTestCase
         $this->get($id, '1');
 
         $this->assertProblem(Response::HTTP_SERVICE_UNAVAILABLE, PreviewRendererUnavailable::TYPE);
+        $this->assertSame(
+            (string) PreviewPolicy::RETRY_AFTER_SECONDS,
+            $this->client->getResponse()->headers->get('Retry-After'),
+            'the caller is told when to come back',
+        );
         $this->assertSame([], $this->derivativesOf($id));
         $this->assertSame(0, $this->previewRows());
     }

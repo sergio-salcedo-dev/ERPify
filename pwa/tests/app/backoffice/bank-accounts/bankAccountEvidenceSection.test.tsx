@@ -121,14 +121,12 @@ describe("BankAccountEvidenceSection", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("links a ready PDF to the preview of its first page, in a new tab and never embedded", async () => {
+  it("links a ready PDF to the application's preview page, never to the API route and never embedded", async () => {
     listRun.mockResolvedValue([READY]);
     renderSection();
 
     const preview = await screen.findByTestId(`bank-accounts-detail__evidence-preview-${READY.id}`);
-    expect(preview).toHaveAttribute("href", `/api/v1/documents/${READY.documentId}/preview/1`);
-    expect(preview).toHaveAttribute("target", "_blank");
-    expect(preview).toHaveAttribute("rel", "noopener noreferrer");
+    expect(preview).toHaveAttribute("href", `/backoffice/documents/${READY.documentId}/preview`);
     expect(preview).toHaveAccessibleName("Preview");
     expect(preview).not.toHaveAttribute("download");
     expect(document.querySelector("img[src*='/preview/']")).toBeNull();
