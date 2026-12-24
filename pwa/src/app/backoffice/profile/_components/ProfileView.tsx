@@ -6,6 +6,7 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { CopyButton, StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
+import { useOwnAvatarSessionSync } from "@/app/backoffice/_lib/useOwnAvatarSessionSync";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
 import { SecondFactorPanel } from "./SecondFactorPanel";
@@ -20,7 +21,8 @@ import { SecondFactorPanel } from "./SecondFactorPanel";
  * scopes both endpoints to the session's own identity.
  */
 export function ProfileView() {
-  const { session, override } = useSession();
+  const { session } = useSession();
+  const syncOwnAvatar = useOwnAvatarSessionSync();
 
   if (!session) return null;
 
@@ -61,9 +63,7 @@ export function ProfileView() {
           userId={id}
           email={email}
           hasAvatar={hasAvatar}
-          onHoldsChange={(holds) =>
-            override({ user: { hasAvatar: holds, avatarRevision: Date.now() } })
-          }
+          onHoldsChange={syncOwnAvatar}
           testIdPrefix="account-profile__avatar-field"
         />
       </section>

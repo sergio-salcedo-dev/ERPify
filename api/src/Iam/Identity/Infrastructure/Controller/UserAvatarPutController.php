@@ -30,7 +30,7 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  * **A refusal spends the caller's write budget on this route before it is raised.** Raising it writes one `security`
  * row ({@see \Erpify\Iam\Identity\Infrastructure\Http\AvatarWriteRefusalAuditListener}), so the budget is what
- * bounds the rows a session can write by aiming at other people: a caller over it is answered 429 and writes none.
+ * bounds the rows an identity can write by aiming at other people: a caller over it is answered 429 and writes none.
  * It is the bucket the caller's own writes spend, keyed on the caller and the route and never on the target, so it
  * answers the same whoever is aimed at, and a caller writing their own avatar never spends it twice.
  */

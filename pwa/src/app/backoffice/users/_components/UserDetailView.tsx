@@ -16,6 +16,7 @@ import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
+import { useOwnAvatarSessionSync } from "@/app/backoffice/_lib/useOwnAvatarSessionSync";
 import { userRoutes } from "../_lib/userRoutes";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import { UserStatusBadge } from "./UserStatusBadge";
@@ -36,6 +37,7 @@ export function UserDetailView() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const { session } = useSession();
+  const syncOwnAvatar = useOwnAvatarSessionSync();
   const {
     item: user,
     state,
@@ -160,6 +162,7 @@ export function UserDetailView() {
                 userId={user.id}
                 email={user.email}
                 hasAvatar={user.hasAvatar}
+                onHoldsChange={syncOwnAvatar}
                 testIdPrefix="users-detail__avatar-field"
               />
             </section>

@@ -2437,20 +2437,26 @@ mitigated state. Accepting one means recording who accepted it and against which
       a Remove that answers 204 over nothing. The tab's own writes keep it current through `override`. (f) A write aimed at another person's avatar is refused `403 avatar-owner-only` and
       leaves one resource-less `security` row, `USER_AVATAR_WRITE_REFUSED`, committed before the 403 is built
       (`AvatarWriteRefusalAuditListener`; a failed write answers a 5xx instead). The refusal spends the caller's
-      `image_write_per_identity_route` bucket on the route first, so one session writes at most 30 such rows per
-      10 minutes per route and is answered `429`, with no row, beyond that. What the row does not say is WHO was
+      `image_write_per_identity_route` bucket on the route first, so one identity writes at most 30 such rows per
+      10 minutes per route, whichever of its sessions sends them, and is answered `429`, with no row, beyond that. What the row does not say is WHO was
       aimed at: `{id}` is unverified when the refusal is raised, so it is recorded neither as the resource (a
       person-axis reference to an id no identity may back, which the subject-reference reconciler would report) nor
-      in `metadata` (which no erasure rewrites). An investigation therefore learns which session probed and on which
-      route, not its targets; those are in the access log's path for as long as that log keeps it. Two more limits:
-      the bound is per session and route, so N sessions write N times as many rows, and a session that spent the
-      bucket on refusals cannot write its own avatar on that route until the window passes. (g) A write bumps the user's `updatedAt`, which every `users.read`
+      in `metadata` (which no erasure rewrites). An investigation therefore learns which identity probed and on which
+      route, not its targets; those are in the access log's path for as long as that log keeps it. Three more limits.
+      The bound is per identity and route: `PUT` and `DELETE` are two routes, so the ceiling per identity is twice
+      the per-route budget, and N identities write N times as many rows. An identity that spends the bucket on
+      refusals cannot write its own avatar on that route, in any of its sessions, until the window passes; it
+      never blocks another user. And the bound is exact only for sequential requests: the limiter is declared with
+      `lock_factory: null` (`api/config/packages/rate_limiter.yaml`), so parallel refused writes from one identity
+      can read the same window and write more rows than the budget. `UserAvatarRefusalBudgetTest` pins sequential
+      counting only, and exact counting needs `symfony/lock`, declined in #261. (g) A write bumps the user's `updatedAt`, which every `users.read`
       holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
 
 - [ ] **The `image_storage` volume is in no backup.** `scripts/deploy/backup-prod.sh` dumps Postgres only and
       `restore-prod.sh` restores only that dump, so a restore onto a host that lost the volume brings back `image`
-      rows, bank logo ids and avatar ids whose bytes are gone: every such read answers 404 and nothing reports
-      the divergence. Open, pending the owner's decision on archiving the volume (`docs/vps-deployment.md` § Backups).
+      rows, bank logo ids and avatar ids whose bytes are gone. Where the volume is remounted empty every such read
+      answers 404 and nothing reports the divergence; where the root is absent every image operation fails
+      loudly instead (item One of the Shared/Images residuals above). Open, pending the owner's decision on archiving the volume (`docs/vps-deployment.md` § Backups).
 
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach

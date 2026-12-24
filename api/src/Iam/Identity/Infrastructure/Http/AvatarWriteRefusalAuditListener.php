@@ -17,24 +17,24 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * `security` audit entry. The refusal is a 403 raised before anything is looked up, so it writes no row of its own;
  * {@see AvatarOwnerOnly} carries no `AccessDeniedException` in its chain, so the sibling
  * {@see \Erpify\Shared\Audit\Infrastructure\Http\EventListener\AccessDeniedAuditListener} skips it; and the generic
- * hook records successful reads only. A session trying other people's avatars is what an operator needs to see.
+ * hook records successful reads only. A caller trying other people's avatars is what an operator needs to see.
  *
  * **Resource-less, and the target is in the row nowhere.** The id in the path is unverified input: the refusal
  * precedes its syntax check and every lookup, and must, or the 403 would tell a stranger whether the target exists.
  * Named as a `UserAvatar` resource it would sit on the `audit_log.resource_id` person axis, where
  * {@see \Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences} reports every id no live identity backs:
- * any session could then mint a standing divergence per request with a random id, and a refusal aimed at a person
+ * any caller could then mint a standing divergence per request with a random id, and a refusal aimed at a person
  * already erased would put their id back in the trail after the erasure that removed it. `metadata` is no place for
  * it either, since no erasure rewrites that column. So the row says who tried and on which route, and sits on the
  * actor axis alone, which the caller's own erasure anonymises with every other row they authored.
  *
- * **Every refusal, a malformed id included.** What the row states — this session asked to write an avatar that is
- * not its own — is true of both, and telling them apart would have this listener parse the path it must not copy.
+ * **Every refusal, a malformed id included.** The row states only that the caller asked to write an avatar that is
+ * not its own, which is true of both, and this listener deliberately reads nothing about the target.
  *
  * `metadata` holds the route NAME, which tells a set from a removal and is a constant of the application, never the
  * path.
  *
- * The write is only meaningful behind a budget: a synchronous row per attempt on a route any session reaches is a
+ * The write is only meaningful behind a budget: a synchronous row per attempt on a route any caller reaches is a
  * write amplifier. Both raisers spend the caller's write budget on the route before raising
  * ({@see \Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarPutController}), so a caller over budget is
  * answered 429 by the throttle and never reaches this listener.

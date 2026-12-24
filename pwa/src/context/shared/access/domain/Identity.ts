@@ -26,7 +26,8 @@ export interface Identity {
   hasAvatar?: boolean;
   /**
    * A client-side token that moves when this session writes its own avatar; `/me` never carries it. The
-   * avatar is served at one stable path, so the token is what makes a replaced one a URL not yet loaded.
+   * avatar is served at one stable path, so the token is what makes a replaced one a URL not yet loaded. A
+   * re-probe that finds the same user keeps it.
    */
   avatarRevision?: number;
   /**
