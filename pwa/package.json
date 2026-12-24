@@ -17,6 +17,8 @@
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "typecheck": "tsc --noEmit",
+    "contract:generate": "node scripts/generate-api-contract.mjs",
+    "contract:check": "node scripts/generate-api-contract.mjs --check",
     "test:unit": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",

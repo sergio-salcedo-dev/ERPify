@@ -9,13 +9,14 @@
 #   pwa.install / pwa.update / pwa.upgrade / pwa.dev
 #   pwa.production.build / pwa.production.start
 #   pwa.quality.dry-run / pwa.quality
+#   pwa.contract / pwa.contract.dry-run
 #   pwa.lint[.dry-run] / pwa.lint.graph / pwa.format[.dry-run]
 #   pwa.test / pwa.test.unit[.watch] / pwa.test.e2e[.reports]
 #   pwa.clean.soft / pwa.clean.all (destructive)
 
 .PHONY: pwa.install pwa.install.if-missing pwa.update pwa.upgrade pwa.dev \
         pwa.production.build pwa.production.start \
-        pwa.quality.dry-run pwa.quality \
+        pwa.quality.dry-run pwa.quality pwa.contract pwa.contract.dry-run \
         pwa.lint.dry-run pwa.lint pwa.lint.graph pwa.format.dry-run pwa.format pwa.typecheck \
         pwa.test pwa.test.unit pwa.test.unit.coverage pwa.test.unit.watch pwa.test.e2e pwa.test.e2e.reports npm.dev.e2e \
         pwa.util.extract.testids pwa.chown.next pwa.clean.soft pwa.clean.all pwa.clean.sudo
@@ -57,9 +58,22 @@ pwa.production.start: ## Start production server on port 80
 
 ## —— PWA quality ——
 
-pwa.quality.dry-run: pwa.lint.dry-run pwa.lint.graph pwa.format.dry-run pwa.typecheck ## Full PWA lint (ESLint + dependency-cruiser + Prettier + Typecheck)
+pwa.quality.dry-run: pwa.contract.dry-run pwa.lint.dry-run pwa.lint.graph pwa.format.dry-run pwa.typecheck ## Full PWA lint (API contract + ESLint + dependency-cruiser + Prettier + Typecheck)
 
-pwa.quality: pwa.lint pwa.lint.graph pwa.format pwa.typecheck ## Full PWA lint (ESLint + dependency-cruiser + Prettier + Typecheck)
+pwa.quality: pwa.contract.dry-run pwa.lint pwa.lint.graph pwa.format pwa.typecheck ## Full PWA lint (API contract + ESLint + dependency-cruiser + Prettier + Typecheck)
+
+## —— PWA API contract ——
+
+# The transport types the adapters compile against, generated from api/openapi.json — which is
+# itself generated from the API's code by `make sf.openapi`. The check is a prerequisite of BOTH
+# quality targets and never the writer: a stale file is a reason to stop, and rewriting it inside
+# a lint run would turn a red into a silently different typecheck. It needs no container and no
+# node_modules beyond Node itself.
+pwa.contract: ## Regenerate the PWA's API transport types from api/openapi.json
+	@$(call pwa_cmd,npm run --silent contract:generate)
+
+pwa.contract.dry-run: ## API-contract freshness gate (committed PWA types vs api/openapi.json)
+	@$(call pwa_cmd,npm run --silent contract:check)
 
 ## —— PWA lint (ESLint) ——
 

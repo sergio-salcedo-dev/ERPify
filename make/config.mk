@@ -207,6 +207,13 @@ SYMFONY   := $(PHP) bin/console
 ROUTE_MANIFEST      := $(API_ROOT)/.route-manifest.json
 ROUTE_MANIFEST_DUMP := $(PHP_PROD_CAPTURE) sh tools/route-manifest/dump.sh
 
+# —— API contract ——————————————————————————————————————————————————————————
+# The committed OpenAPI document of the PRODUCTION routes, written by `sf.openapi`
+# (make/symfony.mk) and re-derived by `php.lint.openapi` (make/php-quality.mk). The PWA generates
+# its transport types from this file. Rationale and blind spots: api/tools/openapi/dump.sh.
+OPENAPI_DOCUMENT := $(API_ROOT)/openapi.json
+OPENAPI_DUMP     := $(PHP_PROD_CAPTURE) sh tools/openapi/dump.sh
+
 # —— Config reference ——————————————————————————————————————————————————————
 # `api/config/reference.php` is written by a FrameworkBundle compiler pass during a debug
 # container compile, so it drifts from `composer.lock` on any bump that touches a bundle's

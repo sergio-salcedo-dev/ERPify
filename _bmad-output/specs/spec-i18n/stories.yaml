@@ -1,0 +1,121 @@
+- id: "i18n-1"
+  title: PWA i18n foundation and the sign-in slice in English and Spanish
+  description: >-
+    Install next-intl without locale routing, add the shared i18n module with allowlisted locale
+    resolution and the lang attribute, replace the copy-language gate and add the catalogue-parity and
+    hardcoded-copy gates, and translate the login page end to end (CAP-1, CAP-2, CAP-8).
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass: the locale cookie and Accept-Language are untrusted input on a
+    pre-authentication surface. Read locale-resolution.md, catalogues-and-gates.md and story-plan.md
+    (i18n-1) first. Prove next-intl under TypeScript 6 and Turbopack before writing any catalogue; if
+    it fails, stop and report. Proceed on the recommendations of OQ-1 and OQ-2 unless the memlog
+    records another answer. Measure the hardcoded-copy ceiling on the branch, do not copy the number
+    from brownfield.md.
+- id: "i18n-2"
+  title: Language switcher, back-office shell and translatable route titles
+  description: >-
+    Add the language switcher (signed out and signed in, cookie only), translate the back-office shell
+    and error pages, and move route titles to catalogue keys with the route-title gate reading them in
+    every locale (CAP-1, CAP-3). Delivers glossary.md.
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-2). The route-title gate keeps its three claims; change how it
+    reads, not what it asserts. Draft glossary.md from the docs dictionary page and
+    docs/product-roadmap.md and add it to SPEC.md companions through bmad-spec, not by hand.
+- id: "i18n-3"
+  title: Store the language in UserPreferences and follow the person across devices
+  description: >-
+    Add a nullable language to the UserPreferences aggregate and its two routes, and reconcile it with
+    the locale cookie at sign-in as the theme is reconciled (CAP-4). A small, reversible extension:
+    one column, one CHECK, one enum.
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass (an aggregate registered for person erasure). Do not start
+    before PR #1416 is merged and OQ-3 is answered in the memlog: extending an aggregate into a new
+    meaning is the owner's decision. Acceptance in story-plan.md (i18n-3). No domain event, no foreign
+    key, the write stays one statement; follow docs/adr/user-preferences.md D5 to D9.
+- id: "i18n-4"
+  title: Enable the API translator and localise RFC 9457 problems
+  description: >-
+    Move symfony/translation to require, negotiate the request locale from Accept-Language against the
+    allowlist, localise title and detail where ProblemDetails is rendered, and add the
+    translation-coverage gate; the PWA sends its active locale (CAP-5, CAP-8).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass (error contract and log sinks). Acceptance in story-plan.md
+    (i18n-4). The en path must stay byte-identical: run the existing error-contract features unchanged.
+    Translate at the rendering edge only; the per-error log line and Sentry stay English. Update
+    docs/api-error-contract.md in the same PR (NFR26) and classify the new gate in
+    api/.artifact-gate-placement.
+- id: "i18n-5"
+  title: Localise validation messages
+  description: >-
+    Serve violations[].message in the request's language for built-in and custom constraints, and
+    extend the coverage gate and ConstraintMessageValueGateTest to translations (CAP-5, CAP-8).
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass: a translated message is rendered into the log line and Sentry
+    like the English one, so it may never carry the rejected value. Acceptance in story-plan.md
+    (i18n-5). Decide the denormalisation hint path explicitly and record it in
+    docs/api-error-contract.md.
+- id: "i18n-6"
+  title: Send every mail in the recipient's language
+  description: >-
+    Resolve a mail's language at send time from the recipient through a Shared port implemented in
+    Iam/Preferences, and move the eight mails' copy to the mail catalogue in both languages (CAP-6,
+    CAP-8).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass (security mails, person data, the password-reset oracle).
+    Acceptance in story-plan.md (i18n-6). Proceed on OQ-4's recommendation unless the memlog records
+    another answer. No locale and no person id in any event or queued payload; no import of
+    Iam/Preferences from another context. Every step a mail names is asserted reachable per locale.
+- id: "i18n-7"
+  title: Format dates, numbers and money by locale
+  description: >-
+    Make the date-time provider locale-aware, add a number formatter port, and gate direct Intl and
+    toLocale calls outside them (CAP-7). Independent of the catalogue work.
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-7). en output stays byte-identical to today's en-GB output; the
+    existing provider tests must pass unchanged.
+- id: "i18n-8"
+  title: Translate banks and bank accounts
+  description: >-
+    Move every string of the banks and bank-accounts surfaces to catalogues in both languages and
+    lower the hardcoded-copy ceiling by the migrated count (CAP-1).
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-8). Own namespace files only, so it can run beside i18n-9.
+    Translate against glossary.md. Change no data-testid, role or route.
+- id: "i18n-9"
+  title: Translate identity, audit and shared components
+  description: >-
+    Move users, profile, the remaining auth routes, audit, the error pages and the shared erpify
+    primitives' built-in copy to catalogues in both languages (CAP-1).
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-9). Own namespace files only. Copy that names a step is asserted
+    reachable per locale. Translate against glossary.md.
+- id: "i18n-10"
+  title: Translate the remaining production surfaces
+  description: >-
+    Move the dashboard, health, settings, planned-module pages and landing page to catalogues, and
+    declare lang="en" on the dev-only surfaces that stay English (CAP-1).
+  done_checkpoint: true
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-10). The pause after this story is for the owner to confirm or
+    cut i18n-11 (OQ-6).
+- id: "i18n-11"
+  title: Translate long-form content (roadmap, docs, about)
+  description: >-
+    Move the prose of the roadmap, documentation and about pages to catalogues in both languages, or,
+    if the owner cuts it, declare lang="en" on their containers (CAP-1, OQ-6).
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-11). Identifiers in roadmap.ts (codes, statuses) stay data; only
+    prose becomes keys.
+- id: "i18n-12"
+  title: Close the ratchet and the documentation
+  description: >-
+    Set the hardcoded-copy ceiling to zero as an absolute rule, add the two-locale end-to-end walk,
+    and bring the roadmap status and the docs to the final state (CAP-1, CAP-8).
+  invoke_dev_with: >-
+    Acceptance in story-plan.md (i18n-12). This is the only story that edits roadmap.ts statuses and
+    docs/product-roadmap.md.

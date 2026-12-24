@@ -43,7 +43,8 @@ Browser opens at `http://localhost` (and `https://localhost`). Accept the dev ce
 ## Lint / format
 
 ```bash
-make pwa.quality                    # ESLint + dependency-cruiser + Prettier + tsc
+make pwa.quality                    # API-contract freshness + ESLint + dependency-cruiser + Prettier + tsc
+make pwa.contract                   # regenerate the API transport types from api/openapi.json
 make pwa.lint                       # ESLint --fix
 make pwa.lint.graph                 # dependency-cruiser boundary gate over pwa/src (check-only)
 make pwa.format                     # Prettier --write

@@ -6,6 +6,10 @@ import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import { BANK_COLUMN_KEYS } from "@/app/backoffice/banks/_lib/bankColumns";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 
+vi.mock("@/context/shared/access/application/useCan", async () =>
+  (await import("./_mocks")).useCanMock(),
+);
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useParams: () => ({ id: "11111111-1111-4111-8111-111111111111" }),

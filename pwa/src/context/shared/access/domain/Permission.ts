@@ -16,6 +16,7 @@ export const PERMISSION_WILDCARD = "*" as const;
  * invite.
  */
 export const Permission = {
+  AUDIT_TRAIL_READ: "auditTrail.read",
   BANK_WRITE: "bank.write",
   BANK_ACCOUNT_READ_EVIDENCE: "bankAccount.readEvidence",
   BANK_ACCOUNT_ATTACH_EVIDENCE: "bankAccount.attachEvidence",
