@@ -171,6 +171,26 @@ query batch, filtro to-many → subconsulta `EXISTS`) — guard runtime en el en
 (c) el engine jamás añade DISTINCT. "Row identity instability under stable trace" es el único
 fallo que rompe keyset silenciosamente sin producir error.
 
+**Base Query Text Contract (tercer contrato):** el fingerprint sella el **texto** de la consulta base
+que escribe el repositorio — el DQL en el motor ORM, el SQL renderizado en el timeline de auditoría —, por
+forma y nunca por valor ligado. Ese texto debe ser el mismo en la petición que acuña un cursor y en todas
+las que lo siguen: forma fija, placeholders con nombre, ningún `JOIN`/`WHERE` condicionado por la petición;
+si no, el repositorio rechaza su propia página 2 con un 422. Lo sostiene
+`KeysetBaseQueryRequestInvarianceGateTest`: deriva de los constructores de `api/src` los repositorios que
+reciben un punto de entrada keyset (`DoctrineSearchEngine`, `AuditTimelineKeysetPaginator`), los conduce
+contra Postgres por su método de búsqueda real y exige un único texto sellado, sin placeholder posicional,
+bajo peticiones que varían filtros, orden, dirección, tamaño de página, modo, sentido de navegación, cursor
+e id de ámbito. Descartada una identidad independiente del formato (partes normalizadas, o un token
+explícito por ruta): la primera reimplementa la canonicalización de Doctrine y la segunda es un nombre que
+nada obliga a cambiar cuando cambia la consulta, que es la deriva que el texto impide. **Lo que ese gate no
+prueba:** (1) varía la petición, no el entorno — una consulta base que dependa del usuario autenticado, del
+reloj o de configuración pasa; (2) observa el primer texto leído de un builder creado por el manager o la
+conexión inyectados, así que un repositorio que construya su builder por otra vía falla por no haber leído
+texto, nunca en silencio, pero tampoco queda medido; (3) no fija el texto entre versiones: un upgrade de
+`doctrine/orm` o `doctrine/dbal` que cambie la generación de DQL/SQL re-acuña todos los fingerprints a la
+vez. Ese coste está aceptado y acotado — los cursores son efímeros: un 422 `invalid-cursor` por cursor en
+vuelo en ese despliegue, y recargar la pantalla reinicia desde la página 1.
+
 **Pipeline del motor (fijo):** resolver sort + tie-break → aplicar filtros → aplicar limit →
 **sellar trace** + fingerprint → validar cursor (intrínseco primero: firma → versión → payload →
 fingerprint) → construir predicado keyset → ejecutar con trick +1 → construir `Page` + codificar
