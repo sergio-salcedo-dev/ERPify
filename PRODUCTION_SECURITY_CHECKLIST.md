@@ -2244,9 +2244,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       multi-worker deployment behind a balancer needs a shared Redis), and with `lock_factory: null`
       concurrent workers *"may over- or under-count"*. **A limit per identity and per route now exists, and what it bounds is narrower than the whole axis.**
       `image_read_per_identity_route` (600 per minute) is spent by `GET /api/v1/images/{imageId}` before
-      anything is looked up, a `304` included, and `image_write_per_identity_route` (30 per 10 minutes) WILL be spent by every
-      image write route that follows the convention, before its body is read — spending it is the consumer
-      controller's call (item twelve); both are keyed by an HMAC of the identity and the route name, so
+      anything is looked up, a `304` included, and `image_write_per_identity_route` (30 per 10 minutes) is spent by the two
+      image write routes, the bank logo and the user avatar, before the body is read — spending it is the consumer
+      controller's call (item twelve), and the order is pinned by `BankLogoControllerOrderTest` and
+      `UserAvatarControllerOrderTest`; both are keyed by an HMAC of the identity and the route name, so
       the cache pool holds no person's id, and answer 429 with `Retry-After`. The numbers are decisions of this
       story, not measurements: 600 admits a 100-row list page six times over, and bounds a revalidation loop to
       ten full reads a second. They share the `anonymous_api` pool's properties — local to a deployment, with
@@ -2439,6 +2440,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       avatar READ is, through `#[IsGranted]`). (g) A write bumps the user's `updatedAt`, which every `users.read`
       holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
 
+- [ ] **The `image_storage` volume is in no backup.** `scripts/deploy/backup-prod.sh` dumps Postgres only and
+      `restore-prod.sh` restores only that dump, so a restore onto a host that lost the volume brings back `image`
+      rows, bank logo ids and avatar ids whose bytes are gone: every such read answers 404 and nothing reports
+      the divergence. Open, pending the owner's decision on archiving the volume (`docs/vps-deployment.md` § Backups).
+
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach
       the rows that exist when they run, and a request that loaded the subject before the identity row went can
@@ -2563,7 +2569,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       past it gets a bare 413 from the edge, with no Problem Details body (FrankenPHP 1.14, measured). The image
       write routes have their own
       cookie-gated matcher, `@imageWrite`, bounded at `erpify.images.max_input_bytes` (20 MiB) and kept in step
-      with its `@boundedBody` exclusion and the three planned public paths by `UploadRoutePathAgreementGateTest`;
+      with its `@boundedBody` exclusion and the two public paths (the bank logo and the user avatar) by `UploadRoutePathAgreementGateTest`;
       **the matcher is proved on text, and its through-Caddy measurement (a body over 1 MB reaching PHP whole)
       is `BankLogoThroughCaddyTest`, beside the bank logo route.** A body that ends before
       its declared length is refused by FrankenPHP (400, or 408 when it stalls for 25 s; an exception from the read),

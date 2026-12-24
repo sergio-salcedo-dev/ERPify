@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
  *    refuses every image over 1MB.
  *
  * It reads `#[Route]` attributes and constructor types, never a route's name or how its path ends, so a consumer that
- * spells its path differently from the three planned ones is judged all the same. {@see ImageRouteAgreement} is the
+ * spells its path differently from the logo and the avatar is judged all the same. {@see ImageRouteAgreement} is the
  * engine; the sweep and the checker are each exercised below, so a red can be provoked in both.
  *
  * What a green does not prove: that a route reaches `ImageAttachment` through a service locator, a callable or a

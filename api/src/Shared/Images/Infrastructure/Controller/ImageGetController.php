@@ -17,11 +17,11 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * `GET /api/v1/images/{imageId}` — the canonical bytes of an image, addressed by identity alone.
  *
- * **This is an infrastructure proof, not a product API.** It establishes that bytes are retrievable across
- * the `Images` boundary. It grants no ownership and decides no semantic authorization: any authenticated
- * caller may read any image, because the module holds no owner and cannot tell a company logo from a
- * person's avatar. The frontier is therefore provisional, and belongs to the epic that wires the first real
- * consumer.
+ * **The route grants no ownership and decides no semantic authorization.** Any authenticated caller may read
+ * any fungible image, because the module holds no owner and cannot tell a company logo from a person's
+ * avatar. Authentication is the whole frontier only for a consumer whose own policy says so: each consumer
+ * records it as a `D1:<name>` paragraph of `docs/adr/image-read-route-contract.md`, and one whose images
+ * need more reads them through a route of its own.
  *
  * **The route name is load-bearing.** Generic activity auditing is opt-OUT: `AuditPolicy` records every
  * successful `GET` under `/api/` unless the route name matches one of its five non-business shapes, and
@@ -62,10 +62,9 @@ final readonly class ImageGetController
      * and its row are erased, with no request ever reaching a server that could answer 404. In a module
      * that cannot tell a logo from a person's face, that is indefensible.
      *
-     * One hour is a PRIOR, not a measurement: there is no declared deletion SLA and no consumer whose reuse
-     * window could be measured, so nothing arbitrates between a year and an hour but prudence. Revisit on
-     * the first of the two. If that SLA turns out to be zero, the answer is `no-store` rather than a smaller
-     * number — no finite window satisfies it.
+     * One hour is a PRIOR, not a measurement: there is no declared deletion SLA, so nothing arbitrates
+     * between a year and an hour but prudence. A consumer whose deletion promise is zero is served
+     * `no-store` by its own route rather than a smaller number here — no finite window satisfies it.
      */
     private const int CACHE_MAX_AGE_SECONDS = 3600;
 

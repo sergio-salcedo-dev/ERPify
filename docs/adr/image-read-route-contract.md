@@ -1,4 +1,4 @@
-# ADR — The image read route: a provisional authorization frontier, no audit, a bounded cache
+# ADR — The image read route: a per-consumer authorization frontier, no audit, a bounded cache
 
 > **Status:** accepted · **Date:** 2026-09-25 (decided 2026-08-31, when the images epic closed) · **Scope:** `GET /api/v1/images/{imageId}` in `Shared/Images` — who may read it, whether a read is audited, how long a client may reuse the response, and what the digest in its `ETag` commits to.
 >
@@ -12,7 +12,7 @@ The route is therefore an **infrastructure proof**, not a product API: it shows 
 
 ## Decisions
 
-### D1 — Authentication is the whole frontier, provisionally; there is no ownership voter
+### D1 — Authentication is the whole frontier only where a consumer's policy says so; there is no ownership voter
 
 The route requires a full session (`IS_AUTHENTICATED_FULLY`, the firewall's `^/api` rule) and carries no `#[IsGranted]`: any authenticated caller may read any fungible image. A dependent image — one carrying an origin — is never served here (`images-vs-documents-conservation-contract.md` D8). The intended meaning is **not** "any back-office user may read any image for ever" but "authentication is the complete frontier only for a consumer whose own policy says so". The first consumer, the bank logo, is `D1:logo` below; each further consumer owes its own paragraph.
 
@@ -55,7 +55,7 @@ The `resource_id` crosswalk (issue #555), which the conservation ADR named as th
 
 What leaves the process is not this string: the `main` firewall is stateful, so Symfony's session listener rewrites the header on `kernel.response`, adding `must-revalidate` and an `Expires`. That is accepted rather than opted out of — `immutable` governs the fresh phase and `must-revalidate` the stale one, and the rewrite shortens a copy's life after an erasure rather than lengthening it.
 
-`3600` is a **prior, not a measurement**: there is no deletion SLA and no consumer from which to derive a reuse window. If that SLA turns out to be zero, the answer is `no-store`, not a smaller number.
+`3600` is a **prior, not a measurement**: no deletion SLA is declared from which to derive a reuse window. The bank logo keeps the hour (`D1:logo`); where the deletion promise is zero the answer is `no-store`, not a smaller number, which is what the avatar's owner route sends (`D1:avatar`).
 
 **Discarded: `max-age=31536000`.** The value the requirement originally asked for; right on the correctness axis, wrong on the erasure axis.
 
@@ -73,5 +73,5 @@ The `ETag` is derived from the digest, and the digest is `SHA-256` over the byte
 
 ## Consequences
 
-- Wiring the first consumer is not an increment on this route: it owes an authorization answer (D1), a per-consumer audit classification (D2), and a re-examination of the cache window against whatever deletion promise that consumer makes (D3). The gate forces the first of the three into its diff; the other two are held only by this record.
+- Wiring a consumer is not an increment on this route: it owes an authorization answer (D1), a per-consumer audit classification (D2), and a re-examination of the cache window against whatever deletion promise that consumer makes (D3). The gate forces the first of the three into its diff; the other two are held only by this record. The bank logo and the user avatar each record all three in `D1:logo` and `D1:avatar`.
 - Residuals opened by the route — enumeration, the self-limiting inversion of a `304` loop, the failure signal — live in `PRODUCTION_SECURITY_CHECKLIST.md` §7 and in [`image-read-failure-signal-bound.md`](./image-read-failure-signal-bound.md), not here.

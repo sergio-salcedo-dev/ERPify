@@ -145,7 +145,8 @@ archived: 2026-10-21
 origin: migrated from legacy ledger ("Deferred from: pase adversarial sobre el ADR de contrato de conservación (2026-07-29)"), 2026-09-24
 location: Shared/Images (UploadImage; consumers Bank.logoImageId, User.avatarImageId)
 reason: The upload side-effect and the consumer's reference write can leave an image without reference or a reference without bytes; the first consuming story must decide who writes the reference and in which transaction (outbox pattern available). Verified open 2026-08-31 — no consumer exists yet, which is its trigger.
-status: open
+status: done 2026-12-24
+resolution: resolved by #1257 (ImageAttachment: bytes stored first, outside any transaction; then one transaction that locks the owner, writes the reference and queues the old image's release; a failed attach queues the new image's release from a second transaction unless the owner holds it); consumers #1266 (bank logo) and #1334 (user avatar). No orphan sweep, by decision; what can still strand bytes is PRODUCTION_SECURITY_CHECKLIST.md §7, Shared/Images item three.
 
 Section note: Accepted as real but outside the conservation-contract ADR (docs/adr/images-vs-documents-conservation-contract.md): decisions for the first story that writes the port, not for the conceptual document.
 
