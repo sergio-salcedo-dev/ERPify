@@ -67,13 +67,18 @@ final readonly class DoctrineOrganizationMemberSearchRepository implements Organ
             $queryBuilder,
             $criteria,
             new SearchFieldMap([]),
-            new SortFieldMap([
-                'email' => 'u.email',
-                'joinedAt' => 'm.createdAt',
-            ]),
+            $this->sortFieldMap(),
             new PaginatorConfig($criteria->paginationMode, fetchJoinCollection: false),
             WirePaginationPolicy::wire(),
             $criteria->routingDirection,
         );
+    }
+
+    private function sortFieldMap(): SortFieldMap
+    {
+        return new SortFieldMap([
+            'email' => 'u.email',
+            'joinedAt' => 'm.createdAt',
+        ]);
     }
 }
