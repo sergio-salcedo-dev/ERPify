@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
+
 /**
  * Outcome of {@see FulfilIdentityErasure}: what the chained erasure actually removed, one property per link of the
  * chain — {@see self::ERASED_CATEGORIES} is the one place that enumerates them. The two credential-recovery counts
@@ -61,7 +63,7 @@ final readonly class FulfilIdentityErasureResult
         'sessionsDeleted' => 'its sessions',
         'membershipsDeleted' => 'its organization membership',
         'invitationsDeleted' => 'every invitation addressed to it',
-        'documentReferencesAnonymised' => 'its uploader and custody-actor references on documents',
+        'contextReferences' => 'the references to it held by other modules',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
         'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',
         'owedAdministratorAlertsDeleted' => 'the alerts still owed to the other administrators about it',
@@ -77,7 +79,7 @@ final readonly class FulfilIdentityErasureResult
         public int $sessionsDeleted,
         public int $membershipsDeleted,
         public int $invitationsDeleted,
-        public int $documentReferencesAnonymised,
+        public ErasedPersonReferences $contextReferences,
         public int $totpFactorsDeleted = 0,
         public int $avatarReleaseQueued = 0,
         public int $owedAdministratorAlertsDeleted = 0,
@@ -103,7 +105,7 @@ final readonly class FulfilIdentityErasureResult
             + $this->sessionsDeleted
             + $this->membershipsDeleted
             + $this->invitationsDeleted
-            + $this->documentReferencesAnonymised
+            + $this->contextReferences->total()
             + $this->totpFactorsDeleted
             + $this->avatarReleaseQueued
             + $this->owedAdministratorAlertsDeleted;

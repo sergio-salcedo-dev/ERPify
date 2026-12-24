@@ -8,6 +8,7 @@ use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
+use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
@@ -39,6 +40,8 @@ use Override;
  */
 final readonly class PurgeUserDocumentReferences implements PersonReferenceErasure
 {
+    public const string HOLDER = 'documents';
+
     public function __construct(
         private UploadIntentRepository $uploadIntents,
         private DocumentRepository $documents,
@@ -47,19 +50,22 @@ final readonly class PurgeUserDocumentReferences implements PersonReferenceErasu
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): int
+    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
     {
         Uuid::ensure($subjectId);
 
         // The marker names nobody: "erasing" it would re-rewrite every anonymised row and report them as a count.
         if (ErasedPersonMarker::UUID === \strtolower($subjectId)) {
-            return 0;
+            return ErasedPersonReferences::heldBy(self::HOLDER, 0);
         }
 
         $intentsRewritten = $this->uploadIntents->anonymiseActor($subjectId);
         $documentsRewritten = $this->documents->anonymiseUploader($subjectId);
         $custodyRowsRewritten = $this->documentCustody->anonymiseActor($subjectId);
 
-        return $intentsRewritten + $documentsRewritten + $custodyRowsRewritten;
+        return ErasedPersonReferences::heldBy(
+            self::HOLDER,
+            $intentsRewritten + $documentsRewritten + $custodyRowsRewritten,
+        );
     }
 }

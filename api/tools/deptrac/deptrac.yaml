@@ -109,6 +109,14 @@ deptrac:
         - name: Iam.Session.Infrastructure
           collectors: [{ type: directory, value: src/Iam/Session/Infrastructure/.* }]
 
+        # ---- Iam / Preferences --------------------------------------------------
+        - name: Iam.Preferences.Domain
+          collectors: [{ type: directory, value: src/Iam/Preferences/Domain/.* }]
+        - name: Iam.Preferences.Application
+          collectors: [{ type: directory, value: src/Iam/Preferences/Application/.* }]
+        - name: Iam.Preferences.Infrastructure
+          collectors: [{ type: directory, value: src/Iam/Preferences/Infrastructure/.* }]
+
         # ---- Organization / Organization (skeleton — no classes yet) ------------
         - name: Organization.Organization.Domain
           collectors: [{ type: directory, value: src/Organization/Organization/Domain/.* }]
@@ -281,6 +289,7 @@ deptrac:
         Iam.Identity.Domain: *domain
         Iam.Invitation.Domain: *domain
         Iam.Session.Domain: *domain
+        Iam.Preferences.Domain: *domain
         Organization.Organization.Domain: *domain
         Organization.Membership.Domain: *domain
         Documents.Document.Domain: *domain
@@ -336,6 +345,13 @@ deptrac:
             - Vendor.Psr
             - Vendor.SymfonyUid
             - Vendor.PassiveMetadata
+        Iam.Preferences.Application:
+            - Iam.Preferences.Domain
+            - Shared.Domain
+            - Shared.Application
+            - Shared.ValidatorSeam
+            - Vendor.Psr
+            - Vendor.SymfonyUid
         Iam.Session.Application:
             - Iam.Session.Domain
             - Shared.Domain
@@ -483,6 +499,19 @@ deptrac:
             - Vendor.ApiPlatform
             - Vendor.Guzzle
             - Vendor.PhpNativeSort
+        Iam.Preferences.Infrastructure:
+            - Iam.Preferences.Domain
+            - Iam.Preferences.Application
+            - Shared.Domain
+            - Shared.Application
+            - Shared.ValidatorSeam
+            - Shared.Infrastructure
+            - Vendor.Psr
+            - Vendor.SymfonyUid
+            - Vendor.PassiveMetadata
+            - Vendor.Doctrine
+            - Vendor.Symfony
+            - Vendor.SymfonyValidatorRuntime
         Iam.Session.Infrastructure:
             - Iam.Session.Domain
             - Iam.Session.Application

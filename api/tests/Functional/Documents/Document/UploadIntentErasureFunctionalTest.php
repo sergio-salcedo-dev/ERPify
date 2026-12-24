@@ -65,7 +65,7 @@ final class UploadIntentErasureFunctionalTest extends KernelTestCase
         $other = $this->plantIntent($bystander, UploadIntentState::Declared, claimed: false);
 
         $count = $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         );
 
         $this->assertSame(3, $count);
@@ -105,7 +105,7 @@ final class UploadIntentErasureFunctionalTest extends KernelTestCase
         $this->mintKey($streaming->scopeId);
 
         $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         );
 
         $this->assertTrue($this->service(ReapUploadIntents::class)->reapOne($streaming->id));

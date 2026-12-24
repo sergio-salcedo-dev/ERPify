@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -163,15 +164,33 @@ final class EraseIdentitySubjectCommand extends ConfirmedErasureCommand
 
         foreach (FulfilIdentityErasureResult::ERASED_CATEGORIES as $property => $label) {
             $value = $values[$property] ?? null;
-            $figures[] = \sprintf('%s: %s', $label, match ($value) {
-                true => 'yes',
-                false => 'no',
-                null => 'n/a',
+            $figures[] = \sprintf('%s: %s', $label, match (true) {
+                true === $value => 'yes',
+                false === $value => 'no',
+                null === $value => 'n/a',
+                $value instanceof ErasedPersonReferences => $this->perHolder($value),
                 default => \var_export($value, true),
             });
         }
 
         return \implode(self::CATEGORY_SEPARATOR, $figures);
+    }
+
+    /**
+     * The total, then each module's own count under the word it names itself by. The words come from the
+     * modules, so an operator can check one module's part and this command lists none of them.
+     */
+    private function perHolder(ErasedPersonReferences $references): string
+    {
+        $parts = [];
+
+        foreach ($references->byHolder() as $holder => $count) {
+            $parts[] = \sprintf('%s %d', $holder, $count);
+        }
+
+        return [] === $parts
+            ? (string) $references->total()
+            : \sprintf('%d (%s)', $references->total(), \implode(' + ', $parts));
     }
 
     private function eraseAndReport(SymfonyStyle $io, string $userId): int

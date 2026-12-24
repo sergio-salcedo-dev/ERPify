@@ -23,6 +23,7 @@ use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonym;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
@@ -36,9 +37,10 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * EntityManager wraps, so they commit or roll back with the rest, the hard-delete of the subject's sessions
  * ({@see PurgeUserSessions}), the anonymisation of the reproducible business log
  * ({@see EventStoreSubjectAnonymiser}, run only for a subject whose identity was live), the hard-delete of the
- * membership that admitted them ({@see PurgeUserMembership}), the rewrite of every document uploader and custody
- * actor naming them ({@see PersonReferenceErasure}, the seam Documents implements; it never erases a document, it
- * anonymises the references to the person), the combined compliance self-audit, and the
+ * membership that admitted them ({@see PurgeUserMembership}), the erasure of every reference another module
+ * holds to them ({@see PersonReferenceErasure}, the seam each such module implements: Documents rewrites the
+ * uploader and custody actor and never erases a document, the preferences row is deleted), the combined
+ * compliance self-audit, and the
  * scheduling of the re-sweep ({@see ResweepErasedSubjects}) that repeats the anonymising passes for one window
  * afterwards — a request already in flight when this runs can still commit a row naming the subject, and
  * nothing inside this transaction can reach a row that does not exist yet.
@@ -209,7 +211,7 @@ final readonly class FulfilIdentityErasure
                 // It re-links nothing, because the original id is gone from both columns.
                 $anonymisedResourceRows = $this->anonymiseResourceRows($subjectId, $subject, $anonymisation);
                 [$sessionsDeleted, $eventRows] = $this->purgeSessionsThenBusinessLog($identity, $pseudonymisation);
-                [$membershipsDeleted, $documentReferencesAnonymised] = $this->purgeMembershipThenDocuments($subjectId);
+                [$membershipsDeleted, $contextReferences] = $this->purgeMembershipThenReferences($subjectId);
 
                 $result = new FulfilIdentityErasureResult(
                     $identity->identityErased,
@@ -221,7 +223,7 @@ final readonly class FulfilIdentityErasure
                     $sessionsDeleted,
                     $membershipsDeleted,
                     $invitationsDeleted,
-                    $documentReferencesAnonymised,
+                    $contextReferences,
                     $identity->totpFactorsDeleted,
                     $identity->avatarReleaseQueued,
                     $identity->owedAdministratorAlertsDeleted,
@@ -272,16 +274,16 @@ final readonly class FulfilIdentityErasure
     }
 
     /**
-     * The membership, then every document uploader and custody actor naming the subject.
+     * The membership, then every reference to the subject held by a module behind the erasure seam.
      *
-     * The Documents step is last of the purges, and the position is the lock order that context declares: its
+     * The seam is last of the purges, and the position is the lock order its implementations rely on: their
      * rows are taken after the identity, session, audit and business-log rows this chain already holds, and no
-     * Documents flow takes any of those after one of its own. The membership has no foreign key and so no
+     * flow of theirs takes any of those after one of its own. The membership has no foreign key and so no
      * position of its own; it runs here because nothing else about it is order-sensitive.
      *
-     * @return array{int, int} memberships deleted and document references anonymised, in that order
+     * @return array{int, ErasedPersonReferences} memberships deleted and the references erased behind the seam
      */
-    private function purgeMembershipThenDocuments(string $subjectId): array
+    private function purgeMembershipThenReferences(string $subjectId): array
     {
         return [
             $this->purgeUserMembership->purge($subjectId),
@@ -427,7 +429,7 @@ final readonly class FulfilIdentityErasure
             'sessions_deleted' => $result->sessionsDeleted,
             'memberships_deleted' => $result->membershipsDeleted,
             'invitations_deleted' => $result->invitationsDeleted,
-            'document_references_anonymised' => $result->documentReferencesAnonymised,
+            'context_references_erased' => $result->contextReferences->total(),
             'totp_factors_deleted' => $result->totpFactorsDeleted,
             'avatar_release_queued' => $result->avatarReleaseQueued,
             'owed_administrator_alerts_deleted' => $result->owedAdministratorAlertsDeleted,

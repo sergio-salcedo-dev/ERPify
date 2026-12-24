@@ -141,12 +141,12 @@ final readonly class ResweepErasedSubjects
             pseudonym: SubjectPseudonym::fromString($anonymisation->pseudonym),
         ));
 
-        // After every table the erasure's lock order puts ahead of Documents, as in the erasure itself. A request
-        // in flight when the erasure ran can commit a document or a custody row naming the subject after it, and
-        // this is where that row is rewritten.
-        $documentReferences = $this->personReferenceErasure->eraseReferencesTo($subjectId);
+        // After every table the erasure's lock order puts ahead of the seam, as in the erasure itself. A request
+        // in flight when the erasure ran can commit a row naming the subject after it — a document, a custody
+        // row, a preferences row — and this is where that row is rewritten or removed.
+        $contextReferences = $this->personReferenceErasure->eraseReferencesTo($subjectId)->total();
 
-        $rewritten = $anonymisation->affectedRows + $resourceRows + $eventRows + $sessionsDeleted + $documentReferences;
+        $rewritten = $anonymisation->affectedRows + $resourceRows + $eventRows + $sessionsDeleted + $contextReferences;
 
         if ($rewritten > 0) {
             $this->auditLogger->log(self::ERASURE_ACTION, AuditLevel::SECURITY, null, [
@@ -155,7 +155,7 @@ final readonly class ResweepErasedSubjects
                 'anonymized_resource_rows' => $resourceRows,
                 'anonymized_event_rows' => $eventRows,
                 'sessions_deleted' => $sessionsDeleted,
-                'document_references_anonymised' => $documentReferences,
+                'context_references_erased' => $contextReferences,
                 'resweep' => true,
             ]);
         }
