@@ -43,15 +43,12 @@ final class DbalIdentitySummariesTest extends KernelTestCase
         $this->connection->beginTransaction();
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         if ($this->connection->isTransactionActive()) {
             $this->connection->rollBack();
         }
-
         $this->entityManager->clear();
-
         parent::tearDown();
     }
 

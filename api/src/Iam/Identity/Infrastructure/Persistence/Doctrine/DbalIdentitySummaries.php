@@ -78,7 +78,7 @@ final readonly class DbalIdentitySummaries implements IdentitySummaries
     private function rolesOf(string $json): array
     {
         try {
-            $decoded = \json_decode($json, true, 8, \JSON_THROW_ON_ERROR);
+            $decoded = \json_decode($json, true, 8, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             throw CorruptIdentityRow::columnIsNotReadable('identity_user.roles');
         }

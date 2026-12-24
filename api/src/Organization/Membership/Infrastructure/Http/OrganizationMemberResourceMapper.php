@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Organization\Membership\Infrastructure\Http;
 
 use DateTimeInterface;
-use Erpify\Organization\Membership\Application\Resource\OrganizationMemberResource;
 use Erpify\Organization\Membership\Application\OrganizationMember;
+use Erpify\Organization\Membership\Application\Resource\OrganizationMemberResource;
 use Erpify\Shared\Search\Domain\Page;
 
 /**

@@ -21,6 +21,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(OrganizationMemberSearcher::class)]
 #[CoversClass(OrganizationMember::class)]
@@ -78,7 +80,7 @@ final class OrganizationMemberSearcherTest extends TestCase
         ;
 
         $this->assertSame([[$first->userId(), $second->userId()]], $identities->batches);
-        $this->assertEquals(
+        $this->assertSame(
             [
                 new OrganizationMember($first->userId(), 'first@erpify.test', 'ACTIVE', ['ADMIN', 'VIEWER'], $first->getCreatedAt()),
                 new OrganizationMember($second->userId(), 'second@erpify.test', 'INVITED', ['VIEWER'], $second->getCreatedAt()),

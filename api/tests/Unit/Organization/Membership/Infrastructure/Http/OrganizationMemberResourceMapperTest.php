@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Organization\Membership\Infrastructure\Http;
 
 use DateTimeImmutable;
-use Erpify\Organization\Membership\Application\Resource\OrganizationMemberResource;
 use Erpify\Organization\Membership\Application\OrganizationMember;
+use Erpify\Organization\Membership\Application\Resource\OrganizationMemberResource;
 use Erpify\Organization\Membership\Infrastructure\Http\OrganizationMemberResourceMapper;
 use Erpify\Shared\Search\Domain\Page;
 use PHPUnit\Framework\Attributes\CoversClass;
