@@ -15,7 +15,7 @@ ERPify (this repo, PHP 8.5 / Symfony 8 API + Next.js PWA) and its sister project
 | 1 | Timestamps are stored `TIMESTAMP(0) WITHOUT TIME ZONE`: the instant is ambiguous the moment two clocks or time zones meet. | `api/migrations/2026/Version20260828102209.php` and others |
 | 2 | One membership per user and roles on the identity aggregate (`identity_user.roles`): deliberate and documented, but it cannot express «administrator of organization A, reader of B». | `Membership` docblock, `docs/adr/authorization-model-boundaries.md` |
 | 3 | The Settings and Features pages are «planned module» placeholders: there is no model of where a setting lives or who owns it. | `pwa/src/app/backoffice` |
-| 4 | The API contract is not generated into the PWA types, so the two sides can drift silently (the price of separate deployables). | to verify in phase 0 |
+| 4 | The API contract is not generated into the PWA types, so the two sides can drift silently (the price of separate deployables). | verified in phase 0: no OpenAPI document existed, and every adapter restated its wire shapes by hand — closed for the bank adapters, open for the rest ([`adr/api-contract-openapi.md`](adr/api-contract-openapi.md)) |
 
 ## Phases
 
@@ -23,7 +23,7 @@ Each phase is one branch, one PR (repo rule), carrying tests, docs and migration
 
 | Phase | Goal | Gate to start |
 | ----- | ---- | ------------- |
-| 0 | Contract: generate the PWA's API types from the API's OpenAPI document and fail CI on drift. | none (no persistence change) |
+| 0 | Contract: generate the PWA's API types from the API's OpenAPI document and fail CI on drift. **Done (2026-12-24):** `api/openapi.json` generated from the code, PWA types generated from it, both gated in CI; 51 of 67 operations typed in full, the bank adapters compile against the generated types. | none (no persistence change) |
 | 1 | Time: `timestamptz` everywhere, UTC at the edge, one clock port. | **owner picks** between a big-bang migration and a per-table one, after seeing the cost of each |
 | 2 | Authority: reopen `authorization-model-boundaries` deliberately — several memberships per user, roles per membership, scope list normalised (rows, not a text array). | **owner decides the aggregate boundary** (options A and B below) |
 | 3 | Settings: a real Settings capability — each context owns its settings, a company profile owns identity and legal data, **draft and publish are separate actions**, and the page shows the published state, not only the saved one. | phase 2 decided |
