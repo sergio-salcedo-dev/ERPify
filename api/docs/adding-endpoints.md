@@ -16,12 +16,14 @@ Commit all three. `make php.quality` and `make pwa.quality` fail on a stale one.
 
 What makes an endpoint derivable — and keeps it out of `api/.openapi-untyped-operations`:
 
-- **Request body** — a DTO parameter carrying `#[StrictRequestPayload]`. Give every property a type the wire can state (a docblock `list<string>` for an array), and its `#[Assert]` attributes: a member is required when it has no default and is not nullable, or when `NotBlank`/`NotNull` refuses the default.
+- **One verb per route.** A route admitting several methods is refused: one action would answer each with the same body.
+- **Request body** — a DTO parameter carrying `#[StrictRequestPayload]`. Give every property a type the wire can state (a docblock `list<string>` for an array) and its `#[Assert]` attributes. A member is required when validation refuses the value that would stand in for it — the constructor default, or `null` — so `#[NotBlank] string $name = ''` is required and `#[Count(min: 1)] array $roles = []` is too. A nested DTO needs `#[Assert\Valid]`, or its constraints never run and the generator refuses it.
 - **Query string** — a DTO parameter carrying `#[MapQueryString]`.
-- **Response** — hand a resource DTO to `ResourceResponder::respond()` / `respondCollection()` or a `Page<…Resource>` to `SearchResponder::respond()`, with a constant status (`Response::HTTP_CREATED`, or a ternary of two constants). The generator types it through the return type of the mapper method you call, so declare that return type — `@return Page<BankListResource>` for a page, `@return list<…Resource>` for a collection. A resource DTO exposes public properties only: a public `getX()`/`isX()` would be serialized as a member the schema does not list, and is refused.
-- **No body** — `new Response(status: Response::HTTP_NO_CONTENT)` or `Result::noContent()`.
+- **Response** — every `return` of the action hands a resource DTO to `ResourceResponder::respond()` / `respondCollection()` or a `Page<…Resource>` to `SearchResponder::respond()`, with a constant status (`Response::HTTP_CREATED`, or a ternary of two constants). The generator types it through the return type of the mapper method you call, so declare that return type — `@return Page<BankListResource>` for a page, `@return list<…Resource>` for a collection. Keeping the response in a variable to set a header is fine; replacing its body or status afterwards is not. A private helper of the same controller may build the answer; one from a trait or a parent class may not.
+- **Resource DTO** — public properties only (a public `getX()`/`isX()` would be serialized as a member the schema does not list). No bare `array`: a list is `list<T>`, a fixed record is `array{seq: int, note?: string}`, and a map is an `ArrayObject<string, T>` — a string-keyed PHP array is written `[]` when empty, which is not the object the schema promises.
+- **No body** — `new Response(status: Response::HTTP_NO_CONTENT)` or `Result::noContent()`. Never a body under 204.
 
-A hand-built `JsonResponse`, a `Result::ok([...])` array literal or a body read off the raw `Request` is not derivable; the generator stops and names the line to register. Decision and blind spots: [`../../docs/adr/api-contract-openapi.md`](../../docs/adr/api-contract-openapi.md).
+A hand-built `JsonResponse`, a `Result::ok([...])` array literal, a static factory, envelope keys handed to `respondCollection()` or a body read off the raw `Request` is not derivable; the generator stops and names the line to register. Decision and blind spots: [`../../docs/adr/api-contract-openapi.md`](../../docs/adr/api-contract-openapi.md).
 
 ## Route naming convention
 
