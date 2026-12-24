@@ -65,6 +65,27 @@ final class StaticAuthorizationPolicyDocumentVersionTest extends TestCase
         }
     }
 
+    /**
+     * @param list<string> $roles
+     */
+    #[DataProvider('provideARoleSetWithoutAGrantedRoleIsDeniedCases')]
+    public function testARoleSetWithoutAGrantedRoleIsDenied(array $roles): void
+    {
+        $this->assertFalse((new StaticAuthorizationPolicy())->permits(Permission::fromString(self::VERSION), $roles));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function provideARoleSetWithoutAGrantedRoleIsDeniedCases(): iterable
+    {
+        yield 'editor and audit reader' => [[Role::EDITOR->value, Role::AUDIT_READER->value]];
+
+        yield 'viewer and editor' => [[Role::VIEWER->value, Role::EDITOR->value]];
+
+        yield 'no role' => [[]];
+    }
+
     public function testFilingAVersionOpensNoOriginalToAManager(): void
     {
         $this->assertFalse(

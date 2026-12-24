@@ -8,34 +8,28 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Infrastructure\Controller\DeclareVersionController;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
-use Erpify\Tests\Support\Dig;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionAttribute;
 use ReflectionClass;
-use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Who may file a new version of a document, role by role through the kernel and against real Postgres: a manager and
- * an administrator, never an editor, a viewer, an audit reader or a caller with no session — and that being admitted
- * opens none of the document's reads to a manager.
+ * Who may file a new version of a document, role by role through the kernel and against real Postgres: a manager, of
+ * a document it uploaded, and an administrator, of any; never an editor, a viewer, an audit reader or a caller with no
+ * session — and being admitted opens none of the document's reads, its re-scan or its erasure to a manager.
  *
  * @internal
  */
 #[CoversClass(DeclareVersionController::class)]
 final class DeclareVersionAuthorizationFunctionalTest extends WebTestCase
 {
-    use AuthenticatesFunctionalRequests;
-    use PlantsVersionSeries;
-
-    private KernelBrowser $client;
+    use DrivesVersionDeclares;
 
     #[Override]
     protected function setUp(): void
@@ -51,96 +45,108 @@ final class DeclareVersionAuthorizationFunctionalTest extends WebTestCase
         parent::tearDown();
     }
 
-    /**
-     * @param list<string> $roles
-     */
     #[Test]
-    #[DataProvider('provideAVersionOfAReadyDocumentIsDeclaredByARoleThatMayFileVersionsCases')]
-    public function aVersionOfAReadyDocumentIsDeclaredByARoleThatMayFileVersions(array $roles): void
+    public function aManagerFilesAVersionOfADocumentItUploaded(): void
     {
-        $this->authenticateAs($this->client, self::roleEmail($roles), $roles);
-        $first = $this->plantVersion(DocumentState::Ready);
+        $manager = $this->seat([Role::MANAGER->value]);
+        $own = $this->plantReadyUploadOf($manager);
 
-        $this->send(Request::METHOD_POST, '/api/v1/documents/' . $first . '/versions', $this->declaration());
+        $this->declareVersionOf($own);
 
         $this->assertStatus(Response::HTTP_CREATED);
-        $data = Dig::value(\json_decode((string) $this->client->getResponse()->getContent(), true), 'data');
-        $this->assertSame('declared', Dig::value($data, 'state'));
-        $intentId = Dig::string($data, 'id');
-        $this->forgetAfterTest($intentId);
-        $this->assertSame($first, $this->connection()->fetchOne(
+        $this->assertSame($own, $this->connection()->fetchOne(
             'SELECT predecessor_id FROM upload_intent WHERE id = CAST(:id AS UUID)',
-            ['id' => $intentId],
+            ['id' => $this->declaredIntent()],
         ));
     }
 
-    /**
-     * @return iterable<string, array{list<string>}>
-     */
-    public static function provideAVersionOfAReadyDocumentIsDeclaredByARoleThatMayFileVersionsCases(): iterable
+    #[Test]
+    public function anAdministratorFilesAVersionOfADocumentSomebodyElseUploaded(): void
     {
-        yield 'manager' => [[Role::MANAGER->value]];
+        $this->seat([Role::ADMIN->value]);
+        $foreign = $this->plantReadyUploadOf(Uuid::generate());
 
-        yield 'administrator' => [[Role::ADMIN->value]];
+        $this->declareVersionOf($foreign);
+
+        $this->assertStatus(Response::HTTP_CREATED);
+        $this->declaredIntent();
+        $this->assertSame(1, $this->intentsNaming($foreign));
     }
 
     /**
      * @param list<string> $roles
      */
     #[Test]
-    #[DataProvider('provideARoleWithoutTheVersionPermissionMayNotDeclareAVersionCases')]
-    public function aRoleWithoutTheVersionPermissionMayNotDeclareAVersion(array $roles): void
+    #[DataProvider('provideARoleSetWithoutTheVersionPermissionMayNotDeclareAVersionCases')]
+    public function aRoleSetWithoutTheVersionPermissionMayNotDeclareAVersion(array $roles): void
     {
-        $this->authenticateAs($this->client, self::roleEmail($roles), $roles);
-        $first = $this->plantVersion(DocumentState::Ready);
+        $own = $this->plantReadyUploadOf($this->seat($roles));
 
-        $this->send(Request::METHOD_POST, '/api/v1/documents/' . $first . '/versions', $this->declaration());
+        $this->declareVersionOf($own);
 
         $this->assertStatus(Response::HTTP_FORBIDDEN);
-        $this->assertSame(0, $this->intentsNaming($first));
+        $this->assertSame(0, $this->intentsNaming($own));
     }
 
     /**
-     * An editor may file evidence (`document.write`) and still files no version; a viewer and an audit reader hold
-     * neither permission.
+     * An editor may file evidence (`document.write`) and still files no version, not even of its own upload; a viewer
+     * and an audit reader hold neither permission, and reading the audit trail adds nothing to an editor.
      *
      * @return iterable<string, array{list<string>}>
      */
-    public static function provideARoleWithoutTheVersionPermissionMayNotDeclareAVersionCases(): iterable
+    public static function provideARoleSetWithoutTheVersionPermissionMayNotDeclareAVersionCases(): iterable
     {
         yield 'editor' => [[Role::EDITOR->value]];
 
         yield 'viewer' => [[Role::VIEWER->value]];
 
         yield 'audit reader' => [[Role::AUDIT_READER->value]];
+
+        yield 'editor and audit reader' => [[Role::EDITOR->value, Role::AUDIT_READER->value]];
     }
 
     #[Test]
-    public function anAnonymousCallerIsUnauthenticatedAndDeclaresNothing(): void
+    public function aCallerWithNoSessionIsUnauthenticatedAndDeclaresNothing(): void
     {
         $first = $this->plantVersion(DocumentState::Ready);
 
-        $this->send(Request::METHOD_POST, '/api/v1/documents/' . $first . '/versions', $this->declaration());
+        $this->declareVersionOf($first);
 
         $this->assertStatus(Response::HTTP_UNAUTHORIZED);
         $this->assertSame(0, $this->intentsNaming($first));
     }
 
     #[Test]
-    public function aManagerWhoMayFileAVersionReadsNeitherTheOriginalNorItsPreviewNorItsSeries(): void
+    public function aManagerReadsNothingOfADocumentItMayFileAVersionOf(): void
     {
-        $this->authenticateAs($this->client, self::roleEmail([Role::MANAGER->value]), [Role::MANAGER->value]);
-        $first = $this->plantVersion(DocumentState::Ready);
+        $own = $this->plantReadyUploadOf($this->seat([Role::MANAGER->value]));
 
-        foreach (['/content', '/preview/1', '/custody'] as $read) {
-            $this->send(Request::METHOD_GET, '/api/v1/documents/' . $first . $read);
+        $reads = ['/' . $own . '/content', '/' . $own . '/preview/1', '/' . $own . '/custody', '/series/' . $own, ''];
+
+        foreach ($reads as $read) {
+            $this->get('/api/v1/documents' . $read);
             $this->assertStatus(Response::HTTP_FORBIDDEN);
         }
+    }
 
-        $this->send(Request::METHOD_GET, '/api/v1/documents/series/' . $first);
+    #[Test]
+    public function aManagerMayNeitherRescanNorEraseAVersionItOwns(): void
+    {
+        $manager = $this->seat([Role::MANAGER->value]);
+        $own = $this->plantReadyUploadOf($manager);
+        $failed = $this->plantVersion(DocumentState::ScanFailed, $own, $manager);
+
+        $this->post('/api/v1/documents/' . $failed . '/rescan', ['reason' => 'failure_investigated']);
         $this->assertStatus(Response::HTTP_FORBIDDEN);
-        $this->send(Request::METHOD_GET, '/api/v1/documents');
+
+        $erasure = ['reason' => 'uploaded_in_error', 'currentPassword' => 'functional-password'];
+        $this->post('/api/v1/documents/' . $failed . '/erase', $erasure);
         $this->assertStatus(Response::HTTP_FORBIDDEN);
+        $this->post('/api/v1/documents/series/' . $own . '/erase', $erasure);
+        $this->assertStatus(Response::HTTP_FORBIDDEN);
+
+        $this->assertSame(DocumentState::ScanFailed->value, $this->stateOfDocument($failed));
+        $this->assertSame(DocumentState::Ready->value, $this->stateOfDocument($own));
     }
 
     #[Test]
@@ -152,53 +158,5 @@ final class DeclareVersionAuthorizationFunctionalTest extends WebTestCase
         );
 
         $this->assertSame([DocumentPermission::WRITE, DocumentPermission::VERSION], $grants);
-    }
-
-    /**
-     * One seated user per role set, so a row left by one case never lends its roles to the next.
-     *
-     * @param list<string> $roles
-     */
-    private static function roleEmail(array $roles): string
-    {
-        return 'version-routes-' . \strtolower(\implode('-', $roles)) . '@erpify.test';
-    }
-
-    private function intentsNaming(string $predecessorId): int
-    {
-        return $this->intOf($this->connection()->fetchOne(
-            'SELECT COUNT(*) FROM upload_intent WHERE predecessor_id = CAST(:id AS UUID)',
-            ['id' => $predecessorId],
-        ));
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function declaration(): array
-    {
-        return ['size' => 10, 'retentionReason' => 'technical-file', 'legalBasis' => 'contract'];
-    }
-
-    /**
-     * @param array<string, mixed>|null $payload
-     */
-    private function send(string $method, string $uri, ?array $payload = null): void
-    {
-        $this->client->request(
-            $method,
-            $uri,
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
-            content: null === $payload ? null : (string) \json_encode($payload),
-        );
-    }
-
-    private function assertStatus(int $expected): void
-    {
-        $this->assertSame(
-            $expected,
-            $this->client->getResponse()->getStatusCode(),
-            (string) $this->client->getResponse()->getContent(),
-        );
     }
 }

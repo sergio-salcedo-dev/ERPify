@@ -8,7 +8,9 @@ Feature: File a new version of a document and erase a whole series
   # two uploads racing for one slot is aborted with a conflict. The interleavings, the erased-run cascade and the
   # reopen are held by the PHPUnit functional tests; this is the acceptance of what a caller sees. Filing a version
   # needs `document.write` and `document.version`: a manager and an administrator hold both, an editor holds only the
-  # first and a viewer neither. Filing a version opens no original, which stays an administrator's read.
+  # first and a viewer neither. An administrator, who may read documents, files a version of any; a manager, who may
+  # not, only of a document it uploaded, and somebody else's answers it as an id naming nothing does. Filing a version
+  # opens no original, which stays an administrator's read.
 
   # The Documents tables are not part of the per-feature fixture backup, so each scenario starts them empty.
   Background:
@@ -76,8 +78,9 @@ Feature: File a new version of a document and erase a whole series
     And I execute the SQL query "SELECT id FROM upload_intent WHERE state = 'expired' AND declared_size = 6"
     And there should have 1 records in SQL result
 
-  Scenario: A manager files a new version of a ready document and still may not read either version
+  Scenario: A manager files a new version of a document it uploaded and may read neither the original, its preview nor the series
     Given a ready document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f07" holding "first"
+    And I execute the SQL query "UPDATE document SET uploader_id = (SELECT id FROM identity_user WHERE email = 'trent@erpify.test') WHERE id = '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f07'"
     And I am logged in as a generic-tier user without the audit-reader role
     And I send a "POST" request to "/documents/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f07/versions" with body:
     """
@@ -101,6 +104,24 @@ Feature: File a new version of a document and erase a whole series
     And the response status code should be 403
     And I send a "GET" request to "/documents/series/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f07"
     And the response status code should be 403
+
+  Scenario: A manager is answered for a document somebody else uploaded as for one that does not exist
+    Given a ready document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f0a" holding "first"
+    And I am logged in as a generic-tier user without the audit-reader role
+    When I send a "POST" request to "/documents/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f0a/versions" with body:
+    """
+    {"size": 6, "retentionReason": "technical-file", "legalBasis": "contract"}
+    """
+    Then the response status code should be 409
+    And the JSON node "type" should be equal to "document-predecessor-not-ready"
+    And I execute the SQL query "SELECT id FROM upload_intent"
+    And there should have 0 records in SQL result
+    And I send a "POST" request to "/documents/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f0b/versions" with body:
+    """
+    {"size": 6, "retentionReason": "technical-file", "legalBasis": "contract"}
+    """
+    And the response status code should be 409
+    And the JSON node "type" should be equal to "document-predecessor-not-ready"
 
   Scenario: An editor may file evidence but not a version of a document
     Given a ready document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f06" holding "first"
