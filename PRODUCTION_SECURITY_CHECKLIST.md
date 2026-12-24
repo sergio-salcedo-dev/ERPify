@@ -762,8 +762,10 @@ you change anything here.
       `#[IsGranted('bankAccount.{read,write,delete,changeStatus}')]`. `read`/`write`/`delete` tier as usual;
       `changeStatus` (`PATCH /bank-accounts/{id}/status`) is a domain operation, **not** a tier verb, so it is
       reachable only through an explicit grant to `MANAGER` (and `ADMIN` via the wildcard) — an `EDITOR`
-      holding `write` is refused it. The tier backfill above already covers these routes; no extra data
-      migration. Sessions use the **native file handler** (single-container only) — a shared
+      holding `write` is refused it. `document.version` (`POST /documents/{id}/versions`, beside
+      `document.write`) is granted the same way — an explicit row to `MANAGER`, `ADMIN` via the wildcard, an
+      `EDITOR` refused — and opens no original: `document.download` and `document.custody` stay ADMIN-only. The
+      tier backfill above already covers these routes; no extra data migration. Sessions use the **native file handler** (single-container only) — a shared
       handler (Postgres/Redis) is a follow-up before horizontal scaling. ADR
       [`docs/adr/auth-rbac-subsystem.md`](docs/adr/auth-rbac-subsystem.md).
 - [ ] **Persisted per-identity lockout (`identity_user.failed_attempts` / `locked_until`):** a second line
@@ -3138,11 +3140,21 @@ mitigated state. Accepting one means recording who accepted it and against which
       version or a reopen answer `document-version-slot-taken` for a slot that is free a moment later: a conflict the
       caller retries by declaring again, never a double successor, since no path makes a version live outside that
       lock. The refused commit's sealed bytes and key fall into the aborted-upload class (D6), whose tombstones are
-      never pruned. **Three — who may file a version.** The new-version declare asks `document.write` AND
-      `document.download` (RBAC, no row-level voter), so a tier that may file evidence but not download it cannot file
-      a version of a document it could not read; the route answers an absent predecessor like a non-`Ready` one, so it
-      is no existence oracle, and a refused declare still says that some live version holds the slot, to a caller who
-      may read the document. **Four — the series page names uploaders.** `GET /api/v1/documents/series/{seriesId}`
+      never pruned. **Three — who may file a version, and what filing tells them.** The new-version declare asks
+      `document.write` AND `document.version` (RBAC, no row-level voter): MANAGER through a declared grant row and
+      ADMIN through the wildcard, never EDITOR or VIEWER. The permission grants no read, so a MANAGER may replace a
+      document it can neither download, preview, list nor see in a series (`document.download` and `document.custody`
+      stay ADMIN-only), and cannot read back what it filed. The route answers an absent predecessor like a
+      non-`Ready` one, so that refusal is no existence oracle; its 201, `document-version-slot-taken` and
+      `document-series-closed` each tell a MANAGER that an id it holds names a document, and whether it is `Ready`
+      with a free slot, `Ready` with a live version below it, or in a series whose erasure has begun (an erased
+      series included). Accepted in ADR D12: the id is a UUID v7 no route lists to a MANAGER, each admitted declare
+      spends the per-actor declare budget, and an actor holds at most ten live `Declared` intents before the declare
+      answers 429 without looking at the predecessor. **The permission is read at the declare only**: the PUT asks
+      `document.write` and authorises the intent's own actor, so an actor who lost `document.version` after
+      declaring (a MANAGER or ADMIN demoted to EDITOR) can still commit that version until the intent expires, 24 h
+      at most (`UploadLimits::DECLARED_TTL_SECONDS`); a demotion to VIEWER or below is refused at the PUT.
+      **Four — the series page names uploaders.** `GET /api/v1/documents/series/{seriesId}`
       (ADMIN, `document.custody`) returns the uploader id of every version that is not `Erased`, as the listing does
       (an erased version's is withheld by the statement, and an erased person reads as the nil UUID), with the generic
       access-log row as its audit record. **Five — the closing is a database fact only.** `document_series.closed_at`

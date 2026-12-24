@@ -34,6 +34,14 @@ final class DocumentPermission
     public const string DOWNLOAD = 'document.download';
 
     /**
+     * Files a new version of a document. Not a tier verb: `StaticAuthorizationPolicy` grants it to MANAGER by a
+     * declared row and the ADMIN wildcard reaches it, so an editor, who may file evidence, may not replace a filed
+     * document. It is asked together with `document.write` and opens no original: reading a version stays
+     * `document.download`.
+     */
+    public const string VERSION = 'document.version';
+
+    /**
      * Lists the documents and reads one's custody trail. Not a tier verb either, like `document.download`: the ADMIN
      * wildcard reaches it and `StaticAuthorizationPolicy` declares the row. It returns the sealed original filename,
      * which can name a person.

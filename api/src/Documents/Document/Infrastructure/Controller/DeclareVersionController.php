@@ -29,23 +29,23 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
  * `{id}`. The body, the answers and the PUT that follows are the declare's own (`DeclareUploadController`); only the
  * predecessor is new, and it rides in the path, so the declare's payload keeps no predecessor field.
  *
- * Gated by `document.write` AND `document.download` — both must be granted (RBAC, no row-level voter, see
- * `docs/adr/authorization-model-boundaries.md`). Filing a version of a document is acting on evidence the caller could
- * not otherwise read, so the read permission is part of the gate and a tier that may file evidence but not download it
- * cannot file a version of anything; the PUT that follows is authorised as the intent's own actor. The per-actor
- * declare budget is spent before the use case runs. The declare refuses early, without a lock, with 409
- * `document-predecessor-not-ready` for a predecessor that is absent or not `Ready`, with 409 `document-series-closed`
- * for one whose series erasure has begun, and with 409 `document-version-slot-taken` when a live version already
- * succeeds it, so no body is streamed to be refused at the commit, which decides all three again under the series
- * lock. Absent and not-`Ready` answer alike, so that refusal does not tell whether an id exists; `slot-taken` and
- * `series-closed` do tell a caller (ADMIN, by the gate above) that the predecessor exists. It re-proves no
- * credential (`api/.credential-proof-policy`).
+ * Gated by `document.write` AND `document.version` — both must be granted (RBAC, no row-level voter, see
+ * `docs/adr/authorization-model-boundaries.md`). `document.version` is a manager's and an administrator's, so a tier
+ * that may file evidence but holds no such grant files no version; the PUT that follows is authorised as the intent's
+ * own actor. Filing a version reads nothing of its predecessor: `document.download` is not asked, and a caller admitted
+ * here need not hold it. The per-actor declare budget is spent before the use case runs. The declare refuses early,
+ * without a lock, with 409 `document-predecessor-not-ready` for a predecessor that is absent or not `Ready`, with 409
+ * `document-series-closed` for one whose series erasure has begun, and with 409 `document-version-slot-taken` when a
+ * live version already succeeds it, so no body is streamed to be refused at the commit, which decides all three again
+ * under the series lock. Absent and not-`Ready` answer alike; every other answer, the 201 included, tells the caller
+ * that the id names a document, whether or not that caller may read it (`docs/adr/documents-custody-log.md` D12). It
+ * re-proves no credential (`api/.credential-proof-policy`).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the HTTP edge translating one request into one command
  */
 #[Route('/documents/{id}/versions', name: UploadRoutes::VERSION_DECLARE, methods: ['POST'])]
 #[IsGranted(DocumentPermission::WRITE)]
-#[IsGranted(DocumentPermission::DOWNLOAD)]
+#[IsGranted(DocumentPermission::VERSION)]
 final readonly class DeclareVersionController
 {
     public function __construct(
