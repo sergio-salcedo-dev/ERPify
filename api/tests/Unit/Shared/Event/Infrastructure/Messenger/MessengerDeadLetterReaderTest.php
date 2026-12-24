@@ -65,6 +65,21 @@ final class MessengerDeadLetterReaderTest extends TestCase
     }
 
     #[Test]
+    public function aStampThatIsNotACanonicalIdIsReportedAsAbsent(): void
+    {
+        $transport = $this->transport(
+            [new Envelope(new RuntimeException('x'), [new CorrelationIdStamp("\e[31mchosen-by-hand")])],
+            1,
+        );
+
+        $entries = (new MessengerDeadLetterReader($transport))->entries();
+
+        $entry = \reset($entries);
+        $this->assertInstanceOf(DeadLetterEntry::class, $entry);
+        $this->assertNull($entry->correlationId, 'a queue row would be printed raw to an operator\'s terminal');
+    }
+
+    #[Test]
     public function itLeavesEventIdNullForNonDomainEventMessages(): void
     {
         $transport = $this->transport([new Envelope(new RuntimeException('not an event'))], 1);

@@ -22,9 +22,9 @@ use Erpify\Shared\Correlation\Infrastructure\ScopedCorrelationContext;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeRig;
+use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
 use Monolog\Logger;
 use Monolog\LogRecord;
 use Override;
@@ -47,6 +47,7 @@ use Symfony\Component\Scheduler\Generator\MessageGenerator;
 use Symfony\Component\Scheduler\Messenger\SchedulerTransport;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
+use Symfony\Contracts\Service\ServiceProviderInterface;
 
 /**
  * One user action followed across the queue: the id of the request that published a message is the id its
@@ -63,32 +64,11 @@ use Symfony\Component\Scheduler\Schedule;
 #[CoversClass(CorrelationIdProcessor::class)]
 final class CorrelationPropagationFunctionalTest extends KernelTestCase
 {
-    use ResolvesContainerServices;
+    use DrivesCorrelationProbes;
 
     private const string REQUEST_A = '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f';
 
     private const string REQUEST_B = '019877c2-2a4b-7c9d-9e3f-2b3c4d5e6f7a';
-
-    private Connection $connection;
-
-    private CorrelationContext $correlation;
-
-    #[Override]
-    protected function setUp(): void
-    {
-        self::bootKernel();
-        $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
-        $this->correlation = $this->service(CorrelationContext::class);
-        CorrelationProbeRig::purge($this->connection);
-    }
-
-    protected function tearDown(): void
-    {
-        if (isset($this->connection)) {
-            CorrelationProbeRig::purge($this->connection);
-        }
-        parent::tearDown();
-    }
 
     #[Test]
     #[DataProvider('transports')]
@@ -300,87 +280,29 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function everyChannelsRecordsCarryTheCurrentId(): void
+    public function everyChannelsLoggerCarriesTheCorrelationProcessor(): void
     {
-        foreach (['monolog.logger', 'monolog.logger.messenger', 'monolog.logger.observability'] as $id) {
-            $this->assertNotEmpty($this->correlationProcessorsOf($id), $id . ' has no correlation processor');
-        }
-    }
+        $container = self::getContainer();
+        $private = $container->get('test.private_services_locator');
+        $this->assertInstanceOf(ServiceProviderInterface::class, $private);
 
-    private function publishDuringRequest(CorrelationProbeRig $rig, string $correlationId, string $step = 'cause'): void
-    {
-        $this->duringRequest(
-            $correlationId,
-            static fn (): Envelope => $rig->bus()->dispatch(new CorrelationProbeMessage($step)),
+        $ids = \array_filter(
+            \array_unique([...$container->getServiceIds(), ...\array_keys($private->getProvidedServices())]),
+            static fn (string $id): bool => \str_starts_with($id, 'monolog.logger'),
         );
-    }
+        $checked = [];
 
-    private function duringRequest(string $correlationId, Closure $act): void
-    {
-        $request = new Request();
-        $request->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, $correlationId);
-        $stack = $this->service(RequestStack::class);
-        $stack->push($request);
-
-        try {
-            $act();
-        } finally {
-            $stack->pop();
-        }
-    }
-
-    /**
-     * @param (Closure(CorrelationProbeMessage, MessageBus): void)|null $onHandle
-     */
-    private function rig(string $transport, ?Closure $onHandle = null): CorrelationProbeRig
-    {
-        return new CorrelationProbeRig(
-            $this->transport($transport),
-            $this->correlation,
-            $this->applicationDispatcher(),
-            $this->connection,
-            $this->correlationProcessorsOf('monolog.logger.messenger'),
-            $onHandle ?? static function (): void {
-            },
-        );
-    }
-
-    private function applicationDispatcher(): EventDispatcherInterface
-    {
-        $dispatcher = self::getContainer()->get('event_dispatcher');
-        $this->assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
-
-        return $dispatcher;
-    }
-
-    /**
-     * @param list<string> $ids
-     */
-    private function assertContainsOnlyCanonicalIds(array $ids): void
-    {
         foreach ($ids as $id) {
-            $this->assertTrue(CorrelationIdListener::isCanonical($id), $id . ' is not a canonical correlation id');
+            if (!$container->get($id) instanceof Logger) {
+                continue;
+            }
+
+            $this->assertNotEmpty($this->correlationProcessorsOf($id), $id . ' has no correlation processor');
+            $checked[] = $id;
         }
-    }
 
-    private function transport(string $name): TransportInterface
-    {
-        return 'doctrine' === $name
-            ? CorrelationProbeRig::doctrineTransport($this->connection)
-            : CorrelationProbeRig::inMemoryTransport();
-    }
-
-    /**
-     * @return list<CorrelationIdProcessor>
-     */
-    private function correlationProcessorsOf(string $loggerId): array
-    {
-        $logger = self::getContainer()->get($loggerId);
-        $this->assertInstanceOf(Logger::class, $logger);
-
-        return \array_values(\array_filter(
-            $logger->getProcessors(),
-            static fn (callable $processor): bool => $processor instanceof CorrelationIdProcessor,
-        ));
+        foreach (['monolog.logger', 'monolog.logger.messenger', 'monolog.logger.observability'] as $required) {
+            $this->assertContains($required, $checked, 'the sweep did not reach ' . $required);
+        }
     }
 }

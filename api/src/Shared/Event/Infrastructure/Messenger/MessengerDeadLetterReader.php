@@ -9,6 +9,7 @@ use Erpify\Shared\Correlation\Infrastructure\Messenger\CorrelationIdStamp;
 use Erpify\Shared\Event\Application\DeadLetterEntry;
 use Erpify\Shared\Event\Application\DeadLetterReader;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\Messenger\Envelope;
@@ -59,6 +60,17 @@ final readonly class MessengerDeadLetterReader implements DeadLetterReader
         return $entries;
     }
 
+    /**
+     * A stamp that is not a canonical id is reported as absent: the value would otherwise be printed to an
+     * operator's terminal from a queue row, and nothing ran under it.
+     */
+    private function correlationIdOf(Envelope $envelope): ?string
+    {
+        $carried = $envelope->last(CorrelationIdStamp::class)?->correlationId;
+
+        return null !== $carried && CorrelationIdListener::isCanonical($carried) ? $carried : null;
+    }
+
     private function toEntry(Envelope $envelope): DeadLetterEntry
     {
         $message = $envelope->getMessage();
@@ -73,7 +85,7 @@ final readonly class MessengerDeadLetterReader implements DeadLetterReader
                 : null,
             $errorDetails?->getExceptionClass(),
             $errorDetails?->getExceptionMessage(),
-            $envelope->last(CorrelationIdStamp::class)?->correlationId,
+            $this->correlationIdOf($envelope),
         );
     }
 }

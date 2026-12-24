@@ -945,7 +945,8 @@ model + UI de investigación. El estado de implementación vive en el issue/PR c
 responsabilidades con motivos de cambio distintos: `SymfonyAuditLogger` (puerto `AuditLogger`)
 **enruta por `level`** (activity async / security síncrono) y delega la **construcción sellada** de
 la entrada en un puerto aparte, `AuditEntryFactory` (`SealedAuditEntryFactory`), que sella el
-contexto de confianza —actor (`ActorContextFactory`), `correlation_id` (`CorrelationContext`: el de la request, o el de la entrega que un worker está manejando), instante
+contexto de confianza —actor (`ActorContextFactory`), `correlation_id` (`CorrelationContext`: el de la
+request, o el de la entrega que un worker está manejando), instante
 (`Clock`) e `id`— dentro del ciclo de request. Sellar fuera del seam de enrutado, y no en un
 `buildEntry()` privado del logger, mantiene cada pieza testeable en aislamiento y hace que, cuando
 entre User/RBAC, sólo cambie el proveedor de actor, no el enrutado.

@@ -59,6 +59,11 @@ services:
     # Registered by its #[AsEventListener] through `autoconfigure`.
     Erpify\Tests\Functional\Shared\ErrorContract\Infrastructure\Http\EventListener\Fixtures\ForceHealthFailureListener: ~
 
+    # Records what the correlation context answers inside the kernel's exception and terminate phases, which
+    # no test can observe from outside a request. Public so a case can read it back.
+    Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe:
+        public: true
+
     # BufferingLogger captures structured log records emitted by ExceptionResponder
     # in the test environment. Public so functional tests can pull it from the container via
     # `self::getContainer()->get(BufferingLogger::class)` and assert on `cleanLogs()`.

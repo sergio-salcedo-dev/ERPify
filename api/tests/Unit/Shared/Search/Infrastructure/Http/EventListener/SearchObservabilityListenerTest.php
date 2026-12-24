@@ -6,10 +6,10 @@ namespace Erpify\Tests\Unit\Shared\Search\Infrastructure\Http\EventListener;
 
 use BadMethodCallException;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder;
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use Erpify\Shared\Search\Infrastructure\Http\EventListener\SearchObservabilityListener;
 use Override;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -47,7 +47,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testEmitsKeysetSearchEventOnSuccessfulSearchResponse(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse($this->responseEvent(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse($this->responseEvent(
             query: 'limit=5&after=opaque-cursor&paginationMode=detailed',
             body: self::FULL_PAGE_BODY,
         ));
@@ -75,7 +75,7 @@ final class SearchObservabilityListenerTest extends TestCase
         int $expectedLimit,
     ): void {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse($this->responseEvent(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse($this->responseEvent(
             query: $query,
             body: self::LONE_PAGE_BODY,
         ));
@@ -108,7 +108,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testIgnoresNonSearchRoute(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse(
             $this->responseEvent(query: '', body: '{"data":{}}', route: 'backoffice_bank_get'),
         );
 
@@ -118,7 +118,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testIgnoresSubRequest(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse(
             $this->responseEvent(query: '', body: '{"data":[],"pagination":{}}', main: false),
         );
 
@@ -128,7 +128,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testIgnoresUnsuccessfulResponse(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse(
             $this->responseEvent(
                 query: '',
                 body: '{"type":"invalid-cursor"}',
@@ -142,7 +142,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testStaysSilentWhenBodyHasNoPaginationEnvelope(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onResponse(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onResponse(
             $this->responseEvent(query: '', body: 'not-json'),
         );
 
@@ -152,7 +152,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testEmitsInvalidCursorEventWithCause(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onException(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onException(
             $this->exceptionEvent(InvalidCursor::version()),
         );
 
@@ -172,7 +172,7 @@ final class SearchObservabilityListenerTest extends TestCase
         $logger = new BufferingLogger();
         $wrapped = new RuntimeException('framework wrapper', 0, InvalidCursor::signature());
 
-        (new SearchObservabilityListener($logger))->onException($this->exceptionEvent($wrapped));
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onException($this->exceptionEvent($wrapped));
 
         [, $message, $context] = $this->singleLog($logger);
         $this->assertSame('invalid_cursor', $message);
@@ -182,7 +182,7 @@ final class SearchObservabilityListenerTest extends TestCase
     public function testIgnoresExceptionsThatAreNotInvalidCursor(): void
     {
         $logger = new BufferingLogger();
-        (new SearchObservabilityListener($logger))->onException(
+        (new SearchObservabilityListener($logger, new FixedCorrelationContext(self::CORRELATION_ID)))->onException(
             $this->exceptionEvent(new RuntimeException('unrelated')),
         );
 
@@ -239,7 +239,6 @@ final class SearchObservabilityListenerTest extends TestCase
     {
         $request = Request::create('/api/v1/backoffice/banks?' . $query);
         $request->attributes->set('_route', $route);
-        $request->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, self::CORRELATION_ID);
 
         return $request;
     }

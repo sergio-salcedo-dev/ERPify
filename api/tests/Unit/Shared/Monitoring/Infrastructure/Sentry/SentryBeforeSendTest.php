@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Monitoring\Infrastructure\Sentry;
 
+use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
@@ -55,6 +56,33 @@ final class SentryBeforeSendTest extends TestCase
         $this->beforeSend()($event, EventHint::fromArray(['exception' => new RuntimeException('boom')]));
 
         $this->assertSame(['correlation_id' => FixedCorrelationContext::ID], $event->getTags());
+    }
+
+    public function testAnEventThatAlreadyCarriesTheTagLeavesWithTheCurrentId(): void
+    {
+        $event = Event::createEvent();
+        $event->setTag('correlation_id', 'set-by-something-else');
+
+        $this->beforeSend()($event, EventHint::fromArray(['exception' => new RuntimeException('boom')]));
+
+        $this->assertSame(FixedCorrelationContext::ID, $event->getTags()['correlation_id'] ?? null);
+    }
+
+    public function testADroppedEventNeverAsksForTheCorrelationId(): void
+    {
+        $hint = EventHint::fromArray([
+            'exception' => new class ('conflict', 'in use') extends DomainException implements Conflict {
+            },
+        ]);
+        $correlation = $this->createMock(CorrelationContext::class);
+        $correlation->expects($this->never())->method('current');
+
+        $beforeSend = new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), $correlation);
+
+        $event = Event::createEvent();
+        $event->setRequest(['url' => 'https://erpify.test/api/v1/banks/1', 'method' => 'DELETE']);
+
+        $this->assertNotInstanceOf(Event::class, $beforeSend($event, $hint));
     }
 
     private function beforeSend(): SentryBeforeSend

@@ -11,9 +11,9 @@ use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionRespo
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use LogicException;
 use Override;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -104,29 +104,8 @@ final class ExceptionResponderTest extends TestCase
         $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'instance');
     }
 
-    public function testCorrelationIdEchoesRequestAttributeWhenAttributeIsValidUuidV7(): void
+    public function testCorrelationIdIsTheOneTheCorrelationContextAnswers(): void
     {
-        $exceptionResponder = $this->makeListener();
-        $exception = new class ('', 'x') extends DomainException implements NotFound {
-        };
-        $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, self::VALID_UUID_V7);
-
-        $exceptionResponder($exceptionEvent);
-
-        $response = $exceptionEvent->getResponse();
-        $this->assertInstanceOf(Response::class, $response);
-
-        $body = $this->decodeBody($response->getContent());
-        $this->assertBodyEquals(self::VALID_UUID_V7, $body, 'correlation-id');
-    }
-
-    public function testCorrelationIdMintedAsUuidV7WhenAttributeMissing(): void
-    {
-        // The `_correlation_id` request attribute is contractually populated on every
-        // main /api/* request. This test pins the defense-in-depth fallback in the
-        // onResponse pattern: if the attribute is missing (sub-request, future listener
-        // tampering, etc.), the listener mints a fresh canonical lowercase UUIDv7.
         $exceptionResponder = $this->makeListener();
         $exception = new class ('', 'x') extends DomainException implements NotFound {
         };
@@ -138,25 +117,7 @@ final class ExceptionResponderTest extends TestCase
         $this->assertInstanceOf(Response::class, $response);
 
         $body = $this->decodeBody($response->getContent());
-        $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'correlation-id');
-    }
-
-    public function testCorrelationIdMintedAsUuidV7WhenAttributeIsNonString(): void
-    {
-        $exceptionResponder = $this->makeListener();
-        $exception = new class ('', 'x') extends DomainException implements NotFound {
-        };
-        $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, 12345);
-
-        $exceptionResponder($exceptionEvent);
-
-        $response = $exceptionEvent->getResponse();
-        $this->assertInstanceOf(Response::class, $response);
-
-        $body = $this->decodeBody($response->getContent());
-        $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'correlation-id');
-        $this->assertNotSame('12345', $body['correlation-id'] ?? null);
+        $this->assertBodyEquals(self::VALID_UUID_V7, $body, 'correlation-id');
     }
 
     public function testRuntimeExceptionMapsToFiveHundredUnhandledException(): void
@@ -208,10 +169,6 @@ final class ExceptionResponderTest extends TestCase
         $exception = new class ('', 'Bank not found') extends DomainException implements NotFound {
         };
         $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            self::VALID_UUID_V7,
-        );
 
         $exceptionResponder($exceptionEvent);
 
@@ -232,82 +189,15 @@ final class ExceptionResponderTest extends TestCase
         );
     }
 
-    public function testCorrelationIdRemintedWhenAttributeIsUppercase(): void
-    {
-        $exceptionResponder = $this->makeListener();
-        $exception = new class ('', 'x') extends DomainException implements NotFound {
-        };
-        $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            '0190E9C2-7B5A-7D40-9C8F-2F9B5D3E1A2C',
-        );
-
-        $exceptionResponder($exceptionEvent);
-
-        $response = $exceptionEvent->getResponse();
-        $this->assertInstanceOf(Response::class, $response);
-
-        $body = $this->decodeBody($response->getContent());
-        $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'correlation-id');
-        $this->assertNotSame('0190E9C2-7B5A-7D40-9C8F-2F9B5D3E1A2C', $body['correlation-id'] ?? null);
-    }
-
-    public function testCorrelationIdRemintedWhenAttributeContainsEmbeddedNewline(): void
-    {
-        $exceptionResponder = $this->makeListener();
-        $exception = new class ('', 'x') extends DomainException implements NotFound {
-        };
-        $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1a2c\nX-Forwarded-For: evil",
-        );
-
-        $exceptionResponder($exceptionEvent);
-
-        $response = $exceptionEvent->getResponse();
-        $this->assertInstanceOf(Response::class, $response);
-
-        $body = $this->decodeBody($response->getContent());
-        $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'correlation-id');
-        $correlationId = $body['correlation-id'] ?? null;
-        $this->assertIsString($correlationId);
-        $this->assertStringNotContainsString("\n", $correlationId);
-    }
-
-    public function testCorrelationIdRemintedWhenAttributeIsLengthMismatch(): void
-    {
-        $exceptionResponder = $this->makeListener();
-        $exception = new class ('', 'x') extends DomainException implements NotFound {
-        };
-        $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1a2',
-        );
-
-        $exceptionResponder($exceptionEvent);
-
-        $response = $exceptionEvent->getResponse();
-        $this->assertInstanceOf(Response::class, $response);
-
-        $body = $this->decodeBody($response->getContent());
-        $this->assertBodyMatchesRegex(self::UUID_V7_REGEX, $body, 'correlation-id');
-        $this->assertNotSame('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1a2', $body['correlation-id'] ?? null);
-    }
-
     public function testEachInvocationMintsADistinctInstanceUuidV7(): void
     {
         $exceptionResponder = $this->makeListener();
 
         $exceptionEvent = $this->makeEvent('/api/v1/x', new RuntimeException('a'));
-        $exceptionEvent->getRequest()->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, self::VALID_UUID_V7);
         $exceptionResponder($exceptionEvent);
         $bodyA = $this->decodeBody($exceptionEvent->getResponse()?->getContent());
 
         $eventB = $this->makeEvent('/api/v1/x', new RuntimeException('b'));
-        $eventB->getRequest()->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, self::VALID_UUID_V7);
         $exceptionResponder($eventB);
         $bodyB = $this->decodeBody($eventB->getResponse()?->getContent());
 
@@ -327,10 +217,6 @@ final class ExceptionResponderTest extends TestCase
         $exception = new class ('', 'Bank not found') extends DomainException implements NotFound {
         };
         $exceptionEvent = $this->makeEvent('/api/v1/banks/01-XYZ', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            self::VALID_UUID_V7,
-        );
 
         $exceptionResponder($exceptionEvent);
 
@@ -360,10 +246,6 @@ final class ExceptionResponderTest extends TestCase
         $exception = new class ('', 'x') extends DomainException implements NotFound {
         };
         $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            self::VALID_UUID_V7,
-        );
 
         $exceptionResponder($exceptionEvent);
 
@@ -656,10 +538,6 @@ final class ExceptionResponderTest extends TestCase
         $exception = new class ('', 'Bank not found') extends DomainException implements NotFound {
         };
         $exceptionEvent = $this->makeEvent('/api/v1/anything', $exception);
-        $exceptionEvent->getRequest()->attributes->set(
-            CorrelationIdListener::ATTRIBUTE_KEY,
-            self::VALID_UUID_V7,
-        );
 
         $exceptionResponder($exceptionEvent);
 
@@ -676,32 +554,6 @@ final class ExceptionResponderTest extends TestCase
             $body['instance'] ?? null,
             $logRecord['context']['instance'],
             'Log instance must equal body instance (operator pivot parity).',
-        );
-    }
-
-    public function testListenerImportsCorrelationIdListenerOnlyForAttributeKeyConstant(): void
-    {
-        $sourcePath = \dirname(__DIR__, 7)
-            . '/src/Shared/ErrorContract/Infrastructure/Http/EventListener/ExceptionResponder.php';
-        $this->assertFileExists($sourcePath);
-
-        $contents = \file_get_contents($sourcePath);
-        $this->assertNotFalse($contents);
-
-        $this->assertSame(
-            1,
-            \substr_count($contents, 'use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;'),
-            'ExceptionResponder.php must import CorrelationIdListener exactly once.',
-        );
-        $this->assertGreaterThanOrEqual(
-            1,
-            \substr_count($contents, 'CorrelationIdListener::ATTRIBUTE_KEY'),
-            'ExceptionResponder.php must reference CorrelationIdListener::ATTRIBUTE_KEY at least once.',
-        );
-        $this->assertStringNotContainsString(
-            "'correlation-id'",
-            $contents,
-            'ExceptionResponder.php must not reference the legacy kebab-case attribute key.',
         );
     }
 
@@ -1110,6 +962,7 @@ final class ExceptionResponderTest extends TestCase
             new ProblemDetailsResponder(),
             $logger ?? new BufferingLogger(),
             new ApiRequestMatcher(),
+            new FixedCorrelationContext(self::VALID_UUID_V7),
             $errorTracker,
         );
     }

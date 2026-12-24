@@ -69,9 +69,14 @@ final class SentryUploadRedactionTest extends TestCase
 
         $event->setSpans([$span]);
 
-        $sent = (new SentryBeforeSendTransaction(new SentryEventScrubber()))($event);
+        $sent = (new SentryBeforeSendTransaction(new SentryEventScrubber(), new FixedCorrelationContext()))($event);
 
         $this->assertStringNotContainsString(self::SECRET, $this->serialised($sent));
+        $this->assertSame(
+            FixedCorrelationContext::ID,
+            $sent->getTags()['correlation_id'] ?? null,
+            'a transaction leaves with the correlation id an error of the same request would carry',
+        );
     }
 
     public function testAnErrorOnAFiveBytePutLeavesWithoutTheBodyOrTheFilename(): void

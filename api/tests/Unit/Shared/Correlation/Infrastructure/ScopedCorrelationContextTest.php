@@ -66,6 +66,8 @@ final class ScopedCorrelationContextTest extends TestCase
         yield 'upper case' => [\strtoupper(self::REQUEST_ID)];
         yield 'a uuid of another version' => ['019877c2-1f3a-4b8c-8d2e-1a2b3c4d5e6f'];
         yield 'a trailing newline' => [self::REQUEST_ID . "\n"];
+        yield 'an embedded newline' => [\substr(self::REQUEST_ID, 0, 18) . "\n" . \substr(self::REQUEST_ID, 19)];
+        yield 'too long' => [self::REQUEST_ID . '0'];
     }
 
     #[Test]
@@ -89,6 +91,66 @@ final class ScopedCorrelationContextTest extends TestCase
 
         $this->assertSame(self::CARRIED_ID, $context->current());
         $this->assertNotSame($ofProcess, $context->current());
+    }
+
+    #[Test]
+    public function enteringADeliveryAnswersTheIdItRunsUnder(): void
+    {
+        $context = new ScopedCorrelationContext(new RequestStack());
+
+        $this->assertSame(self::CARRIED_ID, $context->enterDelivery(self::CARRIED_ID));
+
+        $minted = $context->enterDelivery(null);
+        $this->assertSame($minted, $context->current());
+
+        $replaced = $context->enterDelivery('not-a-canonical-id');
+        $this->assertSame($replaced, $context->current());
+        $this->assertTrue(CorrelationIdListener::isCanonical($replaced));
+    }
+
+    #[Test]
+    public function aDeliveryIsAnsweredAheadOfARequestAndTheRequestOnceItIsLeft(): void
+    {
+        $context = new ScopedCorrelationContext(new RequestStack([$this->requestCarrying(self::REQUEST_ID)]));
+
+        $context->enterDelivery(self::CARRIED_ID);
+        $this->assertSame(self::CARRIED_ID, $context->current());
+
+        $context->leaveDelivery();
+        $this->assertSame(self::REQUEST_ID, $context->current());
+    }
+
+    #[Test]
+    public function aRequestIsStillAnsweredAfterItLeftTheStackUntilItIsLeft(): void
+    {
+        $stack = new RequestStack([$this->requestCarrying(self::REQUEST_ID)]);
+        $context = new ScopedCorrelationContext($stack);
+        $ofProcess = (new ScopedCorrelationContext(new RequestStack()))->current();
+
+        $context->enterRequest();
+        $stack->pop();
+
+        $this->assertSame(self::REQUEST_ID, $context->current(), 'the terminate phase runs with an empty stack');
+
+        $context->leaveRequest();
+
+        $this->assertNotSame(self::REQUEST_ID, $context->current());
+        $this->assertNotSame($ofProcess, $context->current());
+    }
+
+    #[Test]
+    public function enteringARequestThatCarriesNoCanonicalIdForgetsThePreviousOne(): void
+    {
+        $stack = new RequestStack([$this->requestCarrying(self::REQUEST_ID)]);
+        $context = new ScopedCorrelationContext($stack);
+        $context->enterRequest();
+        $stack->pop();
+        $stack->push(new Request());
+
+        $context->enterRequest();
+        $stack->pop();
+
+        $this->assertNotSame(self::REQUEST_ID, $context->current());
     }
 
     #[Test]
@@ -132,16 +194,20 @@ final class ScopedCorrelationContextTest extends TestCase
     }
 
     #[Test]
-    public function aResetForgetsBothTheDeliveryAndTheProcessId(): void
+    public function aResetForgetsTheDeliveryTheRememberedRequestAndTheProcessId(): void
     {
-        $context = new ScopedCorrelationContext(new RequestStack());
-        $ofProcess = $context->current();
+        $stack = new RequestStack([$this->requestCarrying(self::REQUEST_ID)]);
+        $context = new ScopedCorrelationContext($stack);
+        $context->enterRequest();
+        $stack->pop();
+        $ofProcess = (new ScopedCorrelationContext(new RequestStack()))->current();
         $context->enterDelivery(self::CARRIED_ID);
 
         $this->resetAsTheKernelAndTheWorkerDo($context);
 
         $afterReset = $context->current();
         $this->assertNotSame(self::CARRIED_ID, $afterReset);
+        $this->assertNotSame(self::REQUEST_ID, $afterReset);
         $this->assertNotSame($ofProcess, $afterReset);
     }
 

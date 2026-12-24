@@ -41,18 +41,30 @@ use PHPUnit\Framework\TestCase;
  *
  * The two lists differ because the two names differ in kind. **The header is the listener's alone** —
  * it is the wire spelling, so every inbound read must go through it and a single owner makes any reader
- * anywhere red. The **attribute** is the in-process value three collaborators legitimately read, so
- * that list has four members and carries a third assertion: none of the readers writes a request
- * attribute at all, and the listener writes exactly one.
+ * anywhere red. The **attribute** is the in-process value one collaborator reads — the correlation
+ * context, which answers it to everything else — so that list has two members and carries a third
+ * assertion: the reader writes no request attribute at all, and the listener writes exactly one.
  *
- * **What a green proves:** in `api/src`, one file names the correlation header, four name the
- * attribute, only the listener writes it, and no reader writes any request attribute. **What it does
+ * **What a green proves:** in `api/src`, one file names the correlation header, two name the
+ * attribute, only the listener writes it, the reader writes no request attribute, two files construct
+ * the stamp and one opens a delivery scope. **What it does
  * not prove:** that the listener mints — that is the behavioural pin's job, and this gate is equally
  * green over a listener stamping a constant; that a name composed at runtime is absent (`'X-' .
  * 'Correlation-Id'`, or one read from configuration), which no text rule can reach; or anything at all
  * outside `api/src`, where the value is also handled — Caddy's access log records this header like
  * every other request header, a residual carried in `PRODUCTION_SECURITY_CHECKLIST.md` §7 rather than
  * closed here.
+ *
+ * **The second entrance is the queue, and it is gated the same way.** A request is no longer the only
+ * place an id comes from: a delivery adopts the id its envelope carried. So two more memberships are
+ * pinned — the files that construct a `CorrelationIdStamp`, and the one file that opens a delivery scope
+ * with `enterDelivery(` — because a third constructor, or a second caller, is a site that can put a value
+ * of its own choosing under the trail's pivot while every request-side assertion above stays green. A
+ * green on these two proves the membership and nothing about the VALUE either file passes: the
+ * middleware stamping a constant, or the listener adopting an unchecked string, is the behavioural
+ * tests' question (`StampCorrelationIdMiddlewareTest`, `ScopedCorrelationContextTest`). An envelope
+ * written to the queue table by hand is outside `api/src` altogether; the context holds what it carries
+ * to the canonical shape and nothing more.
  *
  * **Its declared cost**, so it is not met as a surprise: a collaborator with a legitimate reason to
  * name either identifier — a diagnostic route re-reading the response header, a second reader of the
@@ -67,18 +79,33 @@ final class CorrelationIdOwnershipGateTest extends TestCase
     private const string LISTENER = 'Shared/Http/Infrastructure/CorrelationIdListener.php';
 
     /**
-     * Every file in `api/src` allowed to name the correlation ATTRIBUTE, sorted by path. The three
-     * besides the listener are readers: the correlation context answers it to everything that has no
-     * request in hand (the audit seal, the event log, the message stamp, the log processor), the error
-     * responder puts it in the problem body, and the search listener logs it on the `observability`
-     * channel.
+     * Every file in `api/src` allowed to name the correlation ATTRIBUTE, sorted by path. The one besides
+     * the listener is the reader: the correlation context, which answers the id to the audit seal, the
+     * event log, the message stamp, the log processor, the error responder and the search listener.
      */
     private const array MAY_NAME_THE_ATTRIBUTE = [
         'Shared/Correlation/Infrastructure/ScopedCorrelationContext.php',
-        'Shared/ErrorContract/Infrastructure/Http/EventListener/ExceptionResponder.php',
         'Shared/Http/Infrastructure/CorrelationIdListener.php',
-        'Shared/Search/Infrastructure/Http/EventListener/SearchObservabilityListener.php',
     ];
+
+    /**
+     * The files that put a correlation id on an envelope: the middleware on dispatch, and the worker
+     * listener when a delivery arrived without the id it runs under.
+     */
+    private const array MAY_CONSTRUCT_THE_STAMP = [
+        'Shared/Correlation/Infrastructure/Messenger/CorrelateWorkerDeliveryListener.php',
+        'Shared/Correlation/Infrastructure/Messenger/StampCorrelationIdMiddleware.php',
+    ];
+
+    /** The one file that opens a delivery scope, and so decides which carried value a worker adopts. */
+    private const array MAY_OPEN_A_DELIVERY_SCOPE = [
+        'Shared/Correlation/Infrastructure/Messenger/CorrelateWorkerDeliveryListener.php',
+    ];
+
+    private const string CONSTRUCTS_THE_STAMP = '/new\s+[\\\\A-Za-z_]*CorrelationIdStamp\s*\(/';
+
+    /** A CALL of `enterDelivery`, not its declaration. */
+    private const string OPENS_A_DELIVERY_SCOPE = '/(?<!function )\benterDelivery\s*\(/';
 
     /** The attribute, by constant or by literal in either quoting. */
     private const string NAMES_THE_ATTRIBUTE = '/CorrelationIdListener::ATTRIBUTE_KEY|[\'"]_correlation_id[\'"]/';
@@ -133,13 +160,39 @@ final class CorrelationIdOwnershipGateTest extends TestCase
             $writes = \preg_match_all(self::WRITES_AN_ATTRIBUTE, $this->sourceOf($file));
 
             $this->assertSame(self::LISTENER === $file ? 1 : 0, $writes, \sprintf(
-                'The listener must write exactly one request attribute and the three readers none; `%s` '
+                'The listener must write exactly one request attribute and its reader none; `%s` '
                 . 'writes %d. A reader that starts writing is the second writer this list exists to make '
                 . 'visible, and it would do it while naming an attribute it already legitimately names.',
                 $file,
                 (int) $writes,
             ));
         }
+    }
+
+    #[Test]
+    public function onlyTheMiddlewareAndTheWorkerListenerConstructTheStamp(): void
+    {
+        $constructors = \array_keys($this->filesMatching(self::CONSTRUCTS_THE_STAMP));
+
+        $this->assertSame(self::MAY_CONSTRUCT_THE_STAMP, $constructors, \sprintf(
+            'The files constructing a `CorrelationIdStamp` have changed. Found: %s. A delivery adopts the id '
+            . 'its envelope carries, so a file that can stamp an envelope can choose the id a handler, its '
+            . 'audit rows and its log records run under — the same authority the header would give a caller.',
+            \implode(', ', $constructors),
+        ));
+    }
+
+    #[Test]
+    public function onlyTheWorkerListenerOpensADeliveryScope(): void
+    {
+        $callers = \array_keys($this->filesMatching(self::OPENS_A_DELIVERY_SCOPE));
+
+        $this->assertSame(self::MAY_OPEN_A_DELIVERY_SCOPE, $callers, \sprintf(
+            'The files calling `enterDelivery(` have changed. Found: %s. That call is where a carried value '
+            . 'becomes the current correlation id, so a second caller is a second place deciding what the '
+            . 'audit trail groups by.',
+            \implode(', ', $callers),
+        ));
     }
 
     /**

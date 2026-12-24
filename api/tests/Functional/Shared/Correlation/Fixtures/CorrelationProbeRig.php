@@ -17,6 +17,7 @@ use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\PostgreSqlConnection;
+use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Event\WorkerRunningEvent;
 use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
@@ -25,6 +26,7 @@ use Symfony\Component\Messenger\EventListener\StopWorkerOnMessageLimitListener;
 use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
+use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
 use Symfony\Component\Messenger\Retry\MultiplierRetryStrategy;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
@@ -55,6 +57,15 @@ final class CorrelationProbeRig
 
     public const string FAILED_QUEUE = 'correlation_probe_failed';
 
+    /**
+     * The worker events whose application listeners the rig runs as the container registers them.
+     */
+    private const array APPLICATION_EVENTS = [
+        WorkerMessageReceivedEvent::class,
+        WorkerMessageFailedEvent::class,
+        WorkerRunningEvent::class,
+    ];
+
     public readonly TestHandler $records;
 
     /**
@@ -69,8 +80,14 @@ final class CorrelationProbeRig
     private readonly Logger $logger;
 
     /**
+     * @var list<callable(WorkerMessageFailedEvent): void>
+     */
+    private array $failureListeners = [];
+
+    /**
      * @param Closure(CorrelationProbeMessage, MessageBus): void $onHandle   what the handler does besides recording
      * @param iterable<ProcessorInterface>                       $processors
+     * @param list<MiddlewareInterface>                          $ahead      middleware run before the stamping one
      */
     public function __construct(
         private readonly TransportInterface $transport,
@@ -79,12 +96,14 @@ final class CorrelationProbeRig
         Connection $connection,
         iterable $processors,
         private readonly Closure $onHandle,
+        array $ahead = [],
     ) {
         $this->records = new TestHandler();
         $this->logger = new Logger('messenger', [$this->records], \iterator_to_array($processors, false));
         $this->failed = self::doctrineTransport($connection, self::FAILED_QUEUE);
 
         $this->bus = new MessageBus([
+            ...$ahead,
             new StampCorrelationIdMiddleware($this->correlation),
             new SendMessageMiddleware($this->senders()),
             new HandleMessageMiddleware(new HandlersLocator([CorrelationProbeMessage::class => [$this->handle(...)]])),
@@ -128,6 +147,21 @@ final class CorrelationProbeRig
     public function transport(): TransportInterface
     {
         return $this->transport;
+    }
+
+    public function failedTransport(): DoctrineTransport
+    {
+        return $this->failed;
+    }
+
+    /**
+     * Subscribes a listener of the worker's failure event beside Messenger's own, at its default priority.
+     *
+     * @param callable(WorkerMessageFailedEvent): void $listener
+     */
+    public function onFailure(callable $listener): void
+    {
+        $this->failureListeners[] = $listener;
     }
 
     public function deadLetters(): MessengerDeadLetterReader
@@ -175,7 +209,7 @@ final class CorrelationProbeRig
     {
         $dispatcher = new EventDispatcher();
 
-        foreach ([WorkerMessageReceivedEvent::class, WorkerRunningEvent::class] as $event) {
+        foreach (self::APPLICATION_EVENTS as $event) {
             foreach ($this->applicationDispatcher->getListeners($event) as $listener) {
                 if (!\is_array($listener) || !\is_object($listener[0])) {
                     continue;
@@ -191,6 +225,10 @@ final class CorrelationProbeRig
                     (int) $this->applicationDispatcher->getListenerPriority($event, $listener),
                 );
             }
+        }
+
+        foreach ($this->failureListeners as $failureListener) {
+            $dispatcher->addListener(WorkerMessageFailedEvent::class, $failureListener);
         }
 
         $transport = $this->transport;

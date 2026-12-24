@@ -54,6 +54,42 @@ final class CorrelateWorkerDeliveryListenerTest extends TestCase
     }
 
     #[Test]
+    public function aMessageThatAlreadyCarriesItsIdIsNotStampedAgain(): void
+    {
+        $event = $this->received([new CorrelationIdStamp(self::PUBLISHED_UNDER)]);
+
+        $this->listener->onReceived($event);
+
+        $this->assertCount(1, $event->getEnvelope()->all(CorrelationIdStamp::class));
+    }
+
+    #[Test]
+    public function anUnstampedMessageLeavesCarryingTheIdItRunsUnder(): void
+    {
+        $event = $this->received([]);
+
+        $this->listener->onReceived($event);
+
+        $this->assertSame(
+            $this->context->current(),
+            $event->getEnvelope()->last(CorrelationIdStamp::class)?->correlationId,
+            'a delivery that fails before the bus stamps it would retry under another id',
+        );
+    }
+
+    #[Test]
+    public function aStampThatIsNotCanonicalIsSupersededByTheIdTheDeliveryRunsUnder(): void
+    {
+        $event = $this->received([new CorrelationIdStamp('chosen-by-hand')]);
+
+        $this->listener->onReceived($event);
+
+        $current = $this->context->current();
+        $this->assertTrue(CorrelationIdListener::isCanonical($current));
+        $this->assertSame($current, $event->getEnvelope()->last(CorrelationIdStamp::class)?->correlationId);
+    }
+
+    #[Test]
     public function theNextUnstampedMessageDoesNotInheritThePreviousOnesId(): void
     {
         $this->listener->onReceived($this->received([new CorrelationIdStamp(self::PUBLISHED_UNDER)]));
