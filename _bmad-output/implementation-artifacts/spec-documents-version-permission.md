@@ -93,7 +93,19 @@ session) and the maintainer's local `tmp/` leftovers carried from the deleted ha
 
 ## Verification
 
-pending the final run
+Per-worktree stack, 2026-12-24, on the final tree, each exit code read from a file the command wrote.
+
+| Check | Exit | Result |
+|---|---|---|
+| New tests before the production change (both rounds) | 2 | red, as intended |
+| `make php.stan` | 0 | no errors |
+| `make -k php.quality` | 2 | single red `composer.check.missing-deps` (`apcu` is absent from the local image); everything else green |
+| `make -k php.quality.dry-run` | 2 | the same single red |
+| `make php.unit` (whole) | 0 | 6919 tests, 70158 assertions, 19 skipped |
+| `make php.behat` (whole) | 0 | 700 scenarios, 7123 steps |
+
+Not run: the PWA suites (no file under `pwa/` changed); `make php.scanner.integration` and
+`make php.renderer.integration` (opt-in, untouched code).
 
 ## Where the review layers ran
 
