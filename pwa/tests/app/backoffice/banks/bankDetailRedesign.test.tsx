@@ -12,6 +12,10 @@ const BANK = Bank.fromPrimitives({
   accountCount: 0,
 });
 
+vi.mock("@/context/shared/access/application/useCan", async () =>
+  (await import("./_mocks")).useCanMock(),
+);
+
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: BANK.id }),
   useRouter: () => ({ push: vi.fn() }),

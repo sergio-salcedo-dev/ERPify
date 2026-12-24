@@ -803,6 +803,32 @@ siempre importable; la captura no entra en el `Domain/` de ningún contexto.
 Descartado: todo en `Backoffice` (la captura es transversal, la disparan todos los contextos).
 Descartado: todo en `Shared` (la vista/consulta admin es una feature de negocio, no kernel).
 
+### D5.1 — A record's own history reads the two existing routes; no third one
+
+The history section on an audited record's page (`<RecordHistory>`, Bank and BankAccount) is the timeline
+narrowed by `resourceType` + `resourceId` + `level = change`, and each entry's diff is the event route, read only
+when that entry is opened. So it inherits, without restating them, the permission (`auditTrail.read`), the
+closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` self-audit row.
+
+- **The filter is index-served by what already exists.** `audit_log_resource_idx (resource_type, resource_id)`
+  serves it; `AuditTimelineRecordPlanFunctionalTest` asks the planner over a population where walking
+  `(occurred_on, id)` is the expensive plan. No migration.
+- **Discarded: a route returning a record's entries with their diffs inline.** It would put the JSONB diff on a
+  paginated path the timeline keeps slim on purpose, and give the disclosure rules a second route to hold. It
+  would also change what the trail records: today each diff read is one `AUDIT_TRAIL_READ` row naming the event,
+  and a bundled page would either write one row for many events or none per event.
+- **Discarded: reading every diff of the page on load.** Ten event reads per visit means ten self-audit rows
+  nobody asked for, on every visit to a business page.
+- **The section starts closed and reads nothing until opened.** `ADMIN` holds `auditTrail.read`, so a section
+  that loaded with its page would write one `security` row per visit to a bank or an account by any
+  administrator: a retained row recording a read nobody asked for. Discarded: exempting this read from the
+  self-audit (the trail would then be readable, a record at a time, with no trace).
+- **`level = change`, not every level.** The reads of a record (`activity`) share its resource name and would
+  bury the writes; the section links to the audit screen filtered to the record, which shows all of them.
+- **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource
+  type and id, and the filter is an equality on one record. Reaching them needs a parent reference the row does
+  not carry.
+
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 
 Toda entrada de auditoría (`AuditLogEntry`) lleva, sin excepción, `correlation_id` (id de request estable) y `actor_id`
