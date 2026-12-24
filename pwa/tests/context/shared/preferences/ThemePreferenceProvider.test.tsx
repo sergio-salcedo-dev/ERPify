@@ -43,6 +43,13 @@ function Probe() {
       <button type="button" data-testid="probe__dark" onClick={() => choose(Theme.DARK)}>
         dark
       </button>
+      <button
+        type="button"
+        data-testid="probe__next"
+        onClick={() => choose((current) => (current === Theme.LIGHT ? Theme.DARK : Theme.LIGHT))}
+      >
+        next
+      </button>
     </>
   );
 }
@@ -112,6 +119,43 @@ describe("<ThemePreferenceProvider>", () => {
     expect(document.documentElement).toHaveClass("dark");
     // The cache next-themes paints from on the next visit now agrees with the server.
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(Theme.DARK);
+  });
+
+  it("keeps the device theme of a person who never chose and stores it for them", async () => {
+    localStorage.setItem(THEME_STORAGE_KEY, Theme.DARK);
+    session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    read.mockResolvedValue(null);
+    replace.mockResolvedValue({ theme: Theme.DARK });
+
+    render(tree());
+
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK }));
+    expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
+    expect(document.documentElement).toHaveClass("dark");
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("stores nothing for a person who never chose on a device that never chose either", async () => {
+    session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    read.mockResolvedValue(null);
+
+    render(tree());
+
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    expect(replace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("probe__theme")).toHaveTextContent("system");
+  });
+
+  it("derives each of two choices made in one tick from the one before it", () => {
+    render(tree());
+
+    act(() => {
+      screen.getByTestId("probe__next").click();
+      screen.getByTestId("probe__next").click();
+    });
+
+    // system → light → dark: the second click must not start from the theme of the last render.
+    expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
   });
 
   it("reads again for the next person who signs in on the same device", async () => {

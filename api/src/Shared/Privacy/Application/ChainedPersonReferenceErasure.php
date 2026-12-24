@@ -7,11 +7,14 @@ namespace Erpify\Shared\Privacy\Application;
 use Override;
 
 /**
- * Every context's {@see PersonReferenceErasure}, run as one. It is what the identity erasure and its re-sweep
- * are handed, so a context joins the erasure by implementing the contract and neither consumer is edited.
+ * Every module's {@see PersonReferenceErasure}, run as one. It is what the identity erasure and its re-sweep
+ * are handed, so a module joins the erasure by implementing the contract and neither consumer is edited.
  *
- * The count it answers is the sum over the contexts. Their order carries no meaning and cannot form a lock
- * cycle, because each implementation locks rows of its own tables only.
+ * It answers each holder's count apart. A holder that fails stops the chain with its own exception, which
+ * aborts the caller's transaction.
+ *
+ * The order of the holders carries no meaning, and that rests on a contract every implementer must honour:
+ * lock rows of your own tables only. Two implementers that each locked the other's rows could deadlock here.
  */
 final readonly class ChainedPersonReferenceErasure implements PersonReferenceErasure
 {
@@ -24,12 +27,12 @@ final readonly class ChainedPersonReferenceErasure implements PersonReferenceEra
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): int
+    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
     {
-        $erased = 0;
+        $erased = ErasedPersonReferences::none();
 
         foreach ($this->erasures as $erasure) {
-            $erased += $erasure->eraseReferencesTo($subjectId);
+            $erased = $erased->with($erasure->eraseReferencesTo($subjectId));
         }
 
         return $erased;

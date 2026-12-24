@@ -59,15 +59,30 @@ describe("Backoffice profile settings page", () => {
     expect(preference.choose).toHaveBeenCalledExactlyOnceWith(Theme.LIGHT);
   });
 
+  it.each([ThemeSaveState.SAVING, ThemeSaveState.SAVED, ThemeSaveState.FAILED])(
+    "says nothing about a change made elsewhere before the page was opened (%s)",
+    (state) => {
+      // What a header toggle minutes ago left behind is not this page's news.
+      preference.state = state;
+
+      render(<SettingsPage />);
+
+      const line = screen.getByTestId("profile-settings__state");
+      expect(line).toHaveTextContent("");
+      expect(line).toHaveAttribute("data-state", ThemeSaveState.IDLE);
+    },
+  );
+
   it.each([
     [ThemeSaveState.IDLE, ""],
     [ThemeSaveState.SAVING, "Saving…"],
     [ThemeSaveState.SAVED, "Saved to your account."],
     [ThemeSaveState.FAILED, "Not saved. Your previous theme was restored."],
-  ])("says how the last change ended (%s)", (state, copy) => {
+  ])("says how a change made on this page ended (%s)", (state, copy) => {
+    const view = render(<SettingsPage />);
+    fireEvent.click(screen.getByTestId("profile-settings__theme--light"));
     preference.state = state;
-
-    render(<SettingsPage />);
+    view.rerender(<SettingsPage />);
 
     const line = screen.getByTestId("profile-settings__state");
     expect(line).toHaveTextContent(copy);

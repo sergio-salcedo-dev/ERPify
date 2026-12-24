@@ -150,7 +150,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
 
         $this->assertFalse($result->identityErased);
         $this->assertSame(0, $result->membershipsDeleted);
-        $this->assertSame(4, $result->contextReferencesErased);
+        $this->assertSame(['documents' => 4], $result->contextReferences->byHolder());
         $this->assertTrue($result->erasedAnything());
         $this->assertSame([UserMother::DEFAULT_ID], $documents->erasedSubjects);
         $this->assertCount(1, $audit->records);

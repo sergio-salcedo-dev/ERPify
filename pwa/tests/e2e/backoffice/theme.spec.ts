@@ -1,21 +1,23 @@
 import type { Page, Response } from "@playwright/test";
 import { test, expect } from "../fixtures/authenticatedTest";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
-import { apiBaseURL } from "../fixtures/api";
 
 const PREFERENCES_PATH = "/api/v1/me/preferences";
 
 // A signed-in person's theme is stored by the API and applied on load, and every worker signs in
-// as the same seeded user. These tests therefore share one stored theme: they run one at a time,
-// in file order, and each starts by putting that theme back to `system`.
+// as the same seeded user, so the tests of this file share one stored theme. Within this file
+// they run one at a time, in file order; each starts by putting that theme back to `system` and
+// puts it back again when it ends, so no other spec inherits a theme from here. Nothing stops a
+// spec in another file from running beside these, which is why none of them may write the theme.
 test.describe.configure({ mode: "default" });
 
+async function storeSystemTheme(page: Page): Promise<void> {
+  const reset = await page.request.put(PREFERENCES_PATH, { data: { theme: "system" } });
+  expect(reset.status(), `resetting the stored theme: ${await reset.text()}`).toBe(200);
+}
+
 async function openBackofficeOnTheSystemTheme(page: Page): Promise<void> {
-  const reset = await page.request.put(PREFERENCES_PATH, {
-    data: { theme: "system" },
-    headers: { Origin: apiBaseURL() },
-  });
-  expect(reset.status()).toBe(200);
+  await storeSystemTheme(page);
   await page.goto("/backoffice");
 }
 
@@ -24,16 +26,23 @@ async function storedTheme(page: Page): Promise<unknown> {
   return (await response.json()).data.theme;
 }
 
-/** Resolves once the API has stored `dark` — a reload before that would read the previous theme. */
-function darkThemeStored(page: Page): Promise<Response> {
-  return page.waitForResponse(
-    (response) =>
-      response.url().endsWith(PREFERENCES_PATH) &&
-      response.request().method() === "PUT" &&
-      response.request().postDataJSON()?.theme === "dark" &&
-      response.ok(),
+/**
+ * Resolves with the answer to the write that stores `dark`, and fails on a refusal with what the
+ * API said. A reload before that answer would read the previous theme.
+ */
+async function darkThemeStored(page: Page): Promise<void> {
+  const response: Response = await page.waitForResponse(
+    (candidate) =>
+      candidate.url().endsWith(PREFERENCES_PATH) &&
+      candidate.request().method() === "PUT" &&
+      candidate.request().postDataJSON()?.theme === "dark",
   );
+  expect(response.status(), `storing the dark theme: ${await response.text()}`).toBe(200);
 }
+
+test.afterEach(async ({ page }) => {
+  await storeSystemTheme(page);
+});
 
 test.describe("BackOffice - Theme toggle", () => {
   // Pin the emulated colour scheme so the `system` default resolves the same
@@ -53,11 +62,14 @@ test.describe("BackOffice - Theme toggle", () => {
     // light, so the resolved state starts without `.dark`. Cycle system → light → dark.
     await expect(html).not.toHaveClass(/\bdark\b/);
 
+    const stored = darkThemeStored(page);
     await toggle.click(); // system → light
     await expect(html).not.toHaveClass(/\bdark\b/);
 
     await toggle.click(); // light → dark
     await expect(html).toHaveClass(/\bdark\b/);
+    // Not left in flight: a write landing after this test would become the next one's stored theme.
+    await stored;
   });
 
   test("persists the explicit dark choice across reload", async ({ page }) => {

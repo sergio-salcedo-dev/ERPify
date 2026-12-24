@@ -3548,6 +3548,17 @@ mitigated state. Accepting one means recording who accepted it and against which
       in a real browser. **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet);
       reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
       under the curtain.
+- [ ] **A theme write admitted before its person's erasure commits can leave a preferences row behind for about
+      five minutes.** `PUT /api/v1/me/preferences` takes no lock on the identity, so a request already past the
+      admission gate when `FulfilIdentityErasure` commits can still insert `iam_user_preferences.user_id` for a
+      person who is gone. The re-sweep (`ResweepErasedSubjects`, a tick every five minutes for one hour after the
+      erasure) deletes it — pinned by `ResweepErasedSubjectsFunctionalTest` — and
+      `identity:gdpr:reconcile-subject-references` lists it meanwhile. A row written after that hour would stay
+      until the reconciler is read; reaching it needs a request held open for an hour. Closing the window needs a
+      lock on the `identity_user` row per theme write (a port lifted into `Shared/Privacy`, or SQL naming another
+      module's table), declined for a colour theme. **Accepted — director under the owner's delegation,
+      2026-12-24 (no deployment yet); reopen if** this aggregate comes to hold anything more sensitive than a
+      theme.
 
 ## 8. Deploy & verify
 

@@ -25,11 +25,12 @@ Feature: A person's own preferences
     And I execute the SQL query "SELECT id FROM iam_user_preferences"
     And there should have 0 records in SQL result
 
-  # Absence is the default: reading never creates the row.
-  Scenario: A person who never chose reads the default
+  # "Never chose" is told apart from "chose system": nothing stored is a null theme, and reading never creates
+  # the row. A client that was handed a default here would apply it over what the device already shows.
+  Scenario: A person who never chose reads that nothing is stored
     When I send a "GET" request to "/me/preferences"
     Then the response status code should be 200
-    And the JSON node "data.theme" should be equal to "system"
+    And the JSON node "data.theme" should be null
     And I execute the SQL query "SELECT id FROM iam_user_preferences"
     And there should have 0 records in SQL result
 
@@ -107,3 +108,12 @@ Feature: A person's own preferences
     And there should have 1 records in SQL result
     And I run the "identity:gdpr:reconcile-subject-references" command
     And the last run should succeed
+
+  # The detective direction: a row naming a person no live identity backs is what the reconciler exists to
+  # report, and it names the axis as the registry spells it.
+  Scenario: The reconciler reports a preferences row that outlived its person
+    Given I execute the SQL query "INSERT INTO iam_user_preferences (id, user_id, theme, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000ac03', '0190f200-0000-7000-8000-0000000dead1', 'dark', NOW(), NOW())" on connection "seed"
+    When I run the "identity:gdpr:reconcile-subject-references" command
+    Then the last run should fail
+    And the last run output should contain "UserPreferences::$userId"
+    And the last run output should contain "0190f200-0000-7000-8000-0000000dead1"

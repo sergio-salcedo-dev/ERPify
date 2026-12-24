@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/components/cn";
@@ -41,7 +41,11 @@ const STATE_COPY: Record<ThemeSaveState, string> = {
  * a failed save is announced by the toast that reports it.
  */
 export function AppearanceSettings() {
-  const { theme, choose, state } = useThemePreference();
+  const { theme, choose, state: lastSave } = useThemePreference();
+  // The save state is shared with every theme control. Until a change is made here, what it holds is
+  // the outcome of a change made somewhere else, possibly minutes ago.
+  const [changedHere, setChangedHere] = useState(false);
+  const state = changedHere ? lastSave : ThemeSaveState.IDLE;
   const hydrated = useHydrated();
   const name = useId();
   const stateId = useId();
@@ -78,7 +82,10 @@ export function AppearanceSettings() {
                   name={name}
                   value={value}
                   checked={checked}
-                  onChange={() => choose(value)}
+                  onChange={() => {
+                    setChangedHere(true);
+                    choose(value);
+                  }}
                   aria-describedby={hintId}
                   className="accent-primary mt-1 size-4"
                   data-testid={`profile-settings__theme--${value}`}

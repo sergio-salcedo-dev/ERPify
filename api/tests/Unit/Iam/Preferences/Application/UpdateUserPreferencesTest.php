@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Preferences\Application;
 
-use Erpify\Iam\Preferences\Application\ReadUserPreferences;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -56,6 +55,6 @@ final class UpdateUserPreferencesTest extends TestCase
 
     private function useCase(InMemoryUserPreferencesRepository $repository): UpdateUserPreferences
     {
-        return new UpdateUserPreferences(new ReadUserPreferences($repository), $repository);
+        return new UpdateUserPreferences($repository);
     }
 }

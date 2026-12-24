@@ -32,6 +32,21 @@ describe("ApiUserPreferencesRepository", () => {
     expect(preferences).toEqual({ theme: Theme.DARK });
   });
 
+  it("read() answers nothing for a person who never chose, rather than a default", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { theme: null } });
+
+    expect(await new ApiUserPreferencesRepository(httpClient({ get })).read()).toBeNull();
+  });
+
+  it("refuses a null theme as the answer to a write", async () => {
+    const put = vi.fn().mockResolvedValue({ data: { theme: "light" } });
+    await new ApiUserPreferencesRepository(httpClient({ put })).replace({ theme: Theme.LIGHT });
+
+    expect(guardHandedTo((put.mock.calls[0] ?? []).slice(0, 3))({ data: { theme: null } })).toBe(
+      false,
+    );
+  });
+
   it("replace() PUTs the whole set and answers what the server now holds", async () => {
     const put = vi.fn().mockResolvedValue({ data: { theme: "light" } });
 
@@ -39,10 +54,12 @@ describe("ApiUserPreferencesRepository", () => {
       theme: Theme.LIGHT,
     });
 
+    // keepalive: a reload or a navigation right after the click must not abort the write.
     expect(put).toHaveBeenCalledWith(
       API_ENDPOINTS.IDENTITY.PREFERENCES_REPLACE,
       { theme: "light" },
       expect.any(Function),
+      { keepalive: true },
     );
     expect(saved).toEqual({ theme: Theme.LIGHT });
   });
@@ -58,6 +75,13 @@ describe("ApiUserPreferencesRepository", () => {
     await new ApiUserPreferencesRepository(httpClient({ get })).read();
 
     expect(guardHandedTo(get.mock.calls[0] ?? [])(body)).toBe(false);
+  });
+
+  it("accepts a null theme as nothing stored", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { theme: "dark" } });
+    await new ApiUserPreferencesRepository(httpClient({ get })).read();
+
+    expect(guardHandedTo(get.mock.calls[0] ?? [])({ data: { theme: null } })).toBe(true);
   });
 
   it("accepts every theme the domain knows", async () => {

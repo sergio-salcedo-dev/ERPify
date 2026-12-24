@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace Erpify\Shared\Privacy\Application;
 
 /**
- * The seam through which an identity erasure reaches a context that is neither Iam, Organization nor Shared,
- * without importing that context. Each person's context orchestrates the erasure; a context that persists
- * their id owns the removal of its own copy and exposes it here, so the orchestrator learns that "a context
- * erases references to a person" and nothing about what a document or a custody row is.
+ * The seam through which an identity erasure reaches a module that holds a person's id, without importing it.
+ * `Iam/Identity` orchestrates the erasure; a module that persists a person's id owns the removal of its own
+ * copy and exposes it here, so the orchestrator learns that "a module erases references to a person" and
+ * nothing about what a document, a custody row or a preferences row is.
  *
  * Both consumers of the identity purge — the erasure itself and its re-sweep — call it inside their one
  * transaction, which is why an implementation joins that transaction instead of opening its own and why a
  * failure inside it aborts the whole erasure: nothing is half-erased, and a re-run is safe.
  *
  * **The implementation owns its lock order, and the caller owns where in the chain it runs.** The lock order
- * across contexts is fixed by the caller (identity, sessions, audit and event-store rows are already held when
+ * across modules is fixed by the caller (identity, sessions, audit and event-store rows are already held when
  * this runs), so an implementation may take row locks of its own tables and no others.
  *
  * It rewrites or removes; it never judges whether the subject is a live person, which is knowledge of the
- * context that owns people. Idempotent: a second pass over the same subject finds nothing naming them.
+ * module that owns people. Idempotent: a second pass over the same subject finds nothing naming them.
  *
  * The implementations are collected by tag, in the way {@see PersonReferenceSource} is, and both consumers
  * are handed {@see ChainedPersonReferenceErasure}, which runs them all.
@@ -27,7 +27,7 @@ namespace Erpify\Shared\Privacy\Application;
 interface PersonReferenceErasure
 {
     /**
-     * @return int how many persisted references to the subject were rewritten or removed
+     * @return ErasedPersonReferences what was rewritten or removed, under the word this holder names itself by
      */
-    public function eraseReferencesTo(string $subjectId): int;
+    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences;
 }

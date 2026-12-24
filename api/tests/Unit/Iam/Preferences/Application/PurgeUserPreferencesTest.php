@@ -27,7 +27,7 @@ final class PurgeUserPreferencesTest extends TestCase
 
         $erased = (new PurgeUserPreferences($repository))->eraseReferencesTo($subject);
 
-        $this->assertSame(1, $erased);
+        $this->assertSame(['preferences' => 1], $erased->byHolder());
         $this->assertNull($repository->findByUserId($subject));
         $this->assertInstanceOf(UserPreferences::class, $repository->findByUserId($other));
     }
@@ -40,7 +40,7 @@ final class PurgeUserPreferencesTest extends TestCase
         $purge = new PurgeUserPreferences($repository);
         $purge->eraseReferencesTo($subject);
 
-        $this->assertSame(0, $purge->eraseReferencesTo($subject));
+        $this->assertSame(['preferences' => 0], $purge->eraseReferencesTo($subject)->byHolder());
     }
 
     public function testItRefusesAnIdThatIsNotAUuidBeforeTheStoreIsTouched(): void

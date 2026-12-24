@@ -9,8 +9,8 @@ use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
 
 final readonly class UserPreferencesResourceMapper
 {
-    public function toResource(UserPreferences $preferences): UserPreferencesResource
+    public function toResource(?UserPreferences $preferences): UserPreferencesResource
     {
-        return new UserPreferencesResource(theme: $preferences->theme()->value);
+        return new UserPreferencesResource(theme: $preferences?->theme()->value);
     }
 }

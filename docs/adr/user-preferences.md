@@ -1,110 +1,114 @@
 # ADR — User preferences: a person's appearance stored server-side
 
 > **Status:** accepted · **Date:** 2026-12-24 · **Scope:** `api/src/Iam/Preferences`,
-> `pwa/src/context/shared/preferences`, `/backoffice/profile/settings`.
+> `api/src/Shared/Privacy/Application` (the erasure seam), `pwa/src/context/shared/preferences`,
+> `/backoffice/profile/settings`.
 >
-> **Authority.** D1, D2 and D3 are decisions the owner reserves (persistence strategy, aggregate
-> boundary, scope). They were taken by the director under the owner's delegation on 2026-12-24 and
-> the owner may override them. D4 to D8 are implementation decisions.
+> **Authority.** D1, D2, D3 and D9 to D12 were taken by the director under the owner's delegation
+> (2026-12-24) and the owner may override them. D4 to D8 are the implementer's.
 
 ## Context
 
 The theme was a property of the browser: `next-themes` kept it in `localStorage` under
-`erpify:theme`, so a person who chose dark on one device met light on the next, and again after
-clearing site data. `/backoffice/profile/settings` was a placeholder. Neither a language (the
-translator is off; i18n is roadmap 0.6) nor a notification channel exists, so neither has a
-preference to hold.
+`erpify:theme`, so a person who chose dark on one device met light on the next. The settings page
+was a placeholder. Neither a language (i18n is roadmap 0.6) nor a notification channel exists, so
+neither has a preference to hold.
 
 ## Decisions
 
-**D1 — State-oriented persistence, and no domain event.** A preference is a current snapshot;
-nobody asks what the theme was last month, so its history is not the business.
-*Discarded:* event sourcing — a log of theme changes buys nothing and would be one more place a
-person's id outlives them. No `DomainEvent` is recorded either: nothing consumes one, and an event
-whose `aggregate_id` leads to a person may not reach a persisted transport at all
-(`api/.persistent-transport-policy`). The first real consumer adds the event with its routing
-decision.
+**D1 — State-oriented persistence.** A preference is a current snapshot; nobody asks what the theme
+was last month. *Discarded:* event sourcing — a log of theme changes buys nothing and is one more
+place a person's id outlives them.
 
 **D2 — Its own aggregate, `UserPreferences`, in a new `Iam/Preferences` module.** It holds the
-person by id (`private string $userId`, UUID v7, `Uuid::ensure()` at the edge), has no
-`#[ORM\ManyToOne]` to `User`, and imports nothing from `Iam/Identity`. One row per person, created
-by the first write; no row means every preference is at its default, which is why
-`UserPreferences::defaultsFor()` is the only constructor and reading never writes.
-*Discarded:* fields on `User` — that aggregate owns credentials and lifecycle, is loaded on every
-authenticated request and is locked by the sign-in, lockout and erasure paths; a theme change would
-contend with all three and widen the row a credential review has to read.
-*Discarded:* a generic key/value settings table — it trades a typed, validated column for strings
-the database cannot check, and makes "which preferences exist" a query instead of a class.
-*Discarded:* staying client-only — it is the defect.
+person by id (`private string $userId`, `Uuid::ensure()` at the edge), has no `#[ORM\ManyToOne]` to
+`User` and imports nothing from `Iam/Identity`. One row per person, created by the first write.
+*Discarded:* fields on `User` (it owns credentials and lifecycle, is loaded on every request and
+locked by sign-in, lockout and erasure); a generic key/value table (untyped strings, and "which
+preferences exist" becomes a query instead of a class); staying client-only (the defect).
 
-**D3 — Theme only.** The aggregate has one field, one enum (`Theme`: `light`, `dark`, `system`,
-default `system`) and one behaviour (`chooseTheme()`). A second preference is one field, one
-validation and one resource member away. No language and no notification field exists, because
-neither concept does; the settings page shows only what is real.
+**D3 — Theme only.** One field, one enum (`light`, `dark`, `system`), one behaviour
+(`chooseTheme()`). No language and no notification field, because neither concept exists.
 
-**D4 — A surrogate primary key plus a unique `user_id`, not `user_id` as the key.** Every aggregate
-here takes its identity from `AggregateRoot`, and the registry's exemption from
-`#[PersonSubjectReference]` is for the subject's own row, which this is not: `user_id` is a
-reference to a person and is declared, classified (`api/.person-reference-policy`) and listed by a
-detective source like every other one, while `id` is truthfully `non-person`.
+**D4 — No domain event.** Nothing consumes one, and an event whose `aggregate_id` leads to a person
+may not reach a persisted transport (`api/.persistent-transport-policy`). *Discarded:* recording one
+"for later" — the first consumer adds it together with its routing decision.
 
-**D5 — No foreign key to `identity_user`.** The recorded premise that nothing in the schema
-references `identity_user` stands. A cascade would delete the row without the owning use case
-running, which is the opposite of what the person-reference registry asserts (an owner that
-*executes*), and a non-cascading key would make the identity erasure depend on the order in which
-another module's table is emptied. The cost is that the database cannot refuse a row for a person
-who no longer exists; the controls for that are the erasure, its re-sweep and the reconciler (D6).
+**D5 — A surrogate primary key plus a unique `user_id`.** `user_id` is a reference to a person:
+declared with `#[PersonSubjectReference]`, classified in `api/.person-reference-policy`, listed by
+a detective source. *Discarded:* `user_id` as the key — the registry's exemption is for the
+subject's own row, and every aggregate here takes its identity from `AggregateRoot`.
 
-**D6 — Erasure through the `Shared/Privacy` seam, which became a collection.**
-`PurgeUserPreferences` implements `PersonReferenceErasure` and deletes the row (it describes
-nothing but the person's choices, so nothing is left to scrub). Documents was the seam's only
-implementer; with a second one the alias turned into a tagged collection
-(`erpify.person_reference_erasure`) run by `ChainedPersonReferenceErasure`, so the identity erasure
-and its re-sweep are unchanged and import neither context. The count they record is now a sum over
-contexts, hence `context_references_erased` (formerly `document_references_anonymised`).
-`DbalUserPreferencesPersonReferences` is the detective half.
-*Discarded:* injecting `PurgeUserPreferences` into `FulfilIdentityErasure` beside the session and
-invitation purges — it works inside one context, and it is one more allowlisted import and one
-more constructor argument in two use cases for every module that comes to hold a person's id.
+**D6 — No foreign key to `identity_user`; a `CHECK` on `theme`.** The recorded premise that nothing
+in the schema references `identity_user` stands. *Discarded:* a cascade (it deletes the row without
+its owning use case running); a non-cascading key (the erasure would depend on the order another
+module's table is emptied). The `CHECK` lists the enum's values and lives in the migration only —
+DBAL does not introspect checks, so `db.diff` stays empty; a theme added to the enum needs a
+migration widening it.
 
-**D7 — Two routes, own-user only: `GET` and `PUT /api/v1/me/preferences`.** No id is in the path
-or the body; the person is the session's, read through `ActorContextFactory`, so there is no
-cross-user surface and no permission to grant. The `PUT` replaces the whole set (every preference
-required), validates the theme with `#[Assert\Choice]` over the domain enum, refuses unknown
-members, answers `200` with the stored set and is idempotent: an identical write leaves the row
-byte for byte. The write is one `INSERT … ON CONFLICT (user_id) DO UPDATE`, so two first writes of
-one person cannot fail on the unique key. Both are `ordinary` in `api/.credential-proof-policy`,
-protected like the other self-service writes (same-site session cookie, JSON-only body), and their
-answers carry the framework's `private, max-age=0, must-revalidate`.
-*Discarded:* carrying the theme in `GET /me`. It would save one request per sign-in, and costs a
-query on every `/me` and an import from `Iam/Identity` into the module that depends on it — the
-dependency pointing the wrong way. The saved request is not on the paint path (D8), so it buys no
-visible speed.
+**D7 — Two own-user routes: `GET` and `PUT /api/v1/me/preferences`.** No id in path or body; the
+person is the session's, so there is no cross-user surface and no permission to grant. The `PUT`
+replaces the whole set, validates with `#[Assert\Choice]` over the enum, refuses unknown members,
+answers `200` with the stored set and is idempotent. *Discarded:* carrying the theme in `GET /me` —
+it saves a request that is not on the paint path, for a query on every `/me` and `Iam/Identity`
+importing the module that depends on it. *Discarded:* an explicit `Cache-Control: no-store` — the
+framework's `private, max-age=0, must-revalidate` already keeps a per-person answer out of shared
+caches, and a theme is not a secret.
 
-**D8 — In the PWA the server is the source of truth and `localStorage` is only the paint cache.**
-`ThemePreferenceProvider` (inside the theme and auth providers) reads the stored theme once per
-sign-in and applies it through `next-themes`; a choice — from the settings page or the shell's
-toggle, both through `useThemePreference()` — is applied at once, then stored; a refused write
-restores the last theme the server acknowledged and raises a toast. Writes leave one at a time and
-only the last of several quick choices is sent. Nobody signed in means no request. `next-themes`
-still writes `erpify:theme`, because its inline script is what paints the right theme before any
-request has answered; a theme is neither a secret nor personal data.
-*Discarded:* removing the storage key — every load would paint the default first.
+**D8 — The write is one statement, and it decides the stamp.**
+`INSERT … ON CONFLICT (user_id) DO UPDATE`, so two first writes of one person cannot fail on the
+unique key; `id` and `created_at` stay those of the first insert. `updated_at` moves only when the
+stored theme changes, and never backwards (`GREATEST` with the write's instant), because the
+instance may have been read before another writer changed the row. The saved instance is detached,
+so no later flush writes it again. *Discarded:* ORM persist and catching the unique violation (it
+closes the entity manager mid-request). **Not sealed, not `#[AuditedEntity]`:** a theme is not
+personal data, and a theme change in a regulatory trail is noise; *discarded:* auditing it for
+symmetry with other aggregates.
 
-**Not sealed, not audited.** A theme is not personal data to encrypt. `UserPreferences` is not an
-`#[AuditedEntity]`: a theme change in a regulatory trail is noise, and the row is erased with the
-person either way.
+**D9 — "Never chose" is not "chose system".** A read answers `{ "theme": null }` for a person with
+no row and creates none; `null` is an answer only, and a `PUT` carrying it is `422`. On a stored
+value the server wins and the client applies it. On `null` the client keeps the theme the device
+shows and, if that is an explicit `light` or `dark`, stores it once so the account adopts it; a
+device following the system stores nothing, since that is what nothing stored already means. A
+choice made on the page before the session arrives is stored the same way. *Discarded:* answering
+`system` for no row — every existing person's device theme, and any choice made signed out, would
+be overwritten at the first sign-in.
+
+**D10 — Erasure through the `Shared/Privacy` seam, counted per holder.** `PurgeUserPreferences`
+implements `PersonReferenceErasure` and deletes the row. The seam became a tagged collection
+(`erpify.person_reference_erasure`) run by `ChainedPersonReferenceErasure`, and answers
+`ErasedPersonReferences`: each implementer names itself (`documents`, `preferences`) and its count
+stays apart. The operator's report prints the total and that breakdown, generated from the value, so
+`Iam/Identity` lists no other module's contents. The evidence row keeps the **sum** under
+`context_references_erased`: a per-holder map there needs a metadata shape whose keys are a closed
+vocabulary owned by `Shared/Audit`, which would have to know every holder. *Discarded:* a bare
+summed `int` (the Documents part could no longer be verified on its own); injecting
+`PurgeUserPreferences` into the identity erasure beside the session and invitation purges.
+
+**D11 — The erase/write race is accepted.** A `PUT` admitted before an erasure commits can insert a
+row afterwards. The re-sweep (every five minutes for one hour) deletes it and the reconciler lists
+it meanwhile. *Discarded:* locking the `identity_user` row on every theme write — a port lifted
+into `Shared/Privacy` or SQL naming another module's table, for a colour theme. Recorded in
+`PRODUCTION_SECURITY_CHECKLIST.md` §7; reopen if this aggregate holds anything more sensitive.
+
+**D12 — In the PWA the write outlives the page.** `ThemePreferenceProvider` reads the stored theme
+once per sign-in; a choice from any control goes through `useThemePreference()`, is applied at
+once, then stored with `keepalive`, so a reload or a navigation right after the click does not
+abort it. Writes leave one at a time and only the last of several is sent; a refused write restores
+the last theme the server acknowledged, or the one shown before the first unacknowledged choice,
+and raises a toast. `next-themes` still writes `erpify:theme`: its inline script paints from it
+before any request answers. *Discarded:* removing the storage key (every load would paint the
+default first); a write without `keepalive` (a toggle followed by a quick reload lost the choice).
 
 ## Consequences
 
-- **Not delivered, and where it will be picked up.** A language preference waits for the i18n
-  module (roadmap 0.6); notification preferences wait for a notification channel (roadmap 3.2).
-  Each is a field on this aggregate when its concept exists.
-- On a device that has never been used, or after a change made elsewhere, the cached theme is
-  painted first and the stored one replaces it when the read answers, one request after `/me`.
-- A choice is stored after it is applied, so a page closed or reloaded before the write answers can
-  lose it: the next load paints the cached choice and then restores the stored one.
-- A request already admitted when its person is erased can still write a row after the erasure
-  committed. The erasure's re-sweep deletes it, and the reconciler reports it until then.
-- A stored theme this client does not know is treated as a malformed answer and not applied, so a
-  theme added to the API needs the client's `Theme` to learn it first.
+- **Not delivered.** A language preference waits for the i18n module (roadmap 0.6); notification
+  preferences wait for a notification channel (roadmap 3.2). Each is a field on this aggregate.
+- On a device that never showed the stored theme, the cached one is painted first and the stored one
+  replaces it one request after `/me`.
+- `keepalive` asks the browser to finish the write; a browser that is killed, or offline, still
+  loses it, and the next load restores the stored theme.
+- A choice made signed out and followed by a sign-in on the same page replaces the stored theme.
+- The eternal erasure evidence holds the sum of the per-holder counts, not the breakdown.
+- A stored theme the client does not know is treated as a malformed answer and not applied, so a
+  theme added to the API needs the migration (D6) and the client's `Theme` first.

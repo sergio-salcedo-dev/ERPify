@@ -60,8 +60,9 @@ export function ThemeToggle({ testId, className }: Readonly<ThemeToggleProps>) {
       aria-label={label}
       title={label}
       data-testid={testId}
+      // From the theme shown at dispatch, not at the last render: two quick clicks move two steps.
       // An unknown stored value reads as `system`, so a click recovers to a valid theme.
-      onClick={() => choose(NEXT_THEME[current])}
+      onClick={() => choose((active) => NEXT_THEME[active])}
       className={cn("theme-toggle", className)}
     >
       <Icon className="size-4" aria-hidden />

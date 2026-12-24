@@ -229,7 +229,7 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
     private function purge(string $subject): int
     {
         return $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject),
+            fn (): int => $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject)->total(),
         );
     }
 

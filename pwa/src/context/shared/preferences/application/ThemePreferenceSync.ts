@@ -1,4 +1,4 @@
-import type { Theme } from "@/context/shared/theme/domain/Theme";
+import { Theme } from "@/context/shared/theme/domain/Theme";
 import type { UserPreferencesRepository } from "../domain/UserPreferencesRepository";
 
 export const ThemeSaveState = {
@@ -18,24 +18,37 @@ export interface ThemePreferenceSyncPorts {
 
 /**
  * Keeps the theme applied on this device and the one the server holds for the signed-in person in
- * step. The server is the source of truth: its value is applied when a person signs in, and a
- * choice made here is applied at once, then stored. A choice the server refuses is undone.
+ * step.
  *
- * Nobody signed in means nothing is requested, and a choice stays on the device.
+ * - A theme the server holds wins: it is applied when the person signs in.
+ * - A person the server holds nothing for keeps the theme of the device, and an explicit one
+ *   (light or dark) is stored so the account adopts it. A device that follows the system stores
+ *   nothing, because that is what "nothing stored" already means.
+ * - A choice made here is applied at once, then stored; one the server refuses is undone.
+ * - The latest choice always wins over an answer that was asked for earlier.
+ *
+ * Nobody signed in means nothing is requested; a choice made then stays on the device and is stored
+ * if a person signs in while the page is still open.
  */
 export class ThemePreferenceSync {
-  /** The theme the server last acknowledged for the signed-in person; `null` until it answers. */
+  /** The theme the server last acknowledged for the signed-in person; `null` until it does. */
   private confirmed: Theme | null = null;
+
+  /** The theme shown before the first choice the server has not acknowledged yet. */
+  private beforeUnacknowledged: Theme | null = null;
+
+  /** The last choice made with nobody signed in, stored once somebody is. */
+  private pending: Theme | null = null;
 
   private signedIn = false;
 
   /** Bumped when the signed-in person changes, so an answer for the previous one is dropped. */
   private person = 0;
 
-  /** Bumped on every choice, so only the latest one decides what is shown. */
+  /** Bumped on every choice, so only the latest one decides what is shown and stored. */
   private choice = 0;
 
-  /** Writes leave one at a time, in the order they were chosen. */
+  /** Writes leave one at a time, in the order they were decided. */
   private writes: Promise<void> = Promise.resolve();
 
   /** Applies a theme on this device; nothing until {@link applyWith} hands one over. */
@@ -52,21 +65,42 @@ export class ThemePreferenceSync {
     this.applyTheme = applyTheme;
   }
 
-  /** A person signed in: read what the server holds for them and apply it. */
-  async start(): Promise<void> {
+  /**
+   * A person signed in.
+   *
+   * @param device the theme this device shows at that moment
+   */
+  async start(device: Theme): Promise<void> {
     const person = ++this.person;
     const choice = this.choice;
+    const pending = this.pending;
     this.signedIn = true;
     this.confirmed = null;
+    this.beforeUnacknowledged = null;
+    this.pending = null;
+
+    if (pending !== null) {
+      // Counts as a choice, so the read below neither applies nor trusts what it finds.
+      this.choice++;
+      this.adopt(pending, person);
+    }
 
     try {
-      const { theme } = await this.ports.repository().read();
-      if (person !== this.person) return;
-      this.confirmed = theme;
-      // A choice made while the read was in flight is newer than what the read saw.
-      if (choice === this.choice) this.applyTheme(theme);
+      const stored = await this.ports.repository().read();
+      // A choice made since is newer than what this read saw: it decides, not the read.
+      if (person !== this.person || choice !== this.choice) return;
+
+      if (stored === null) {
+        if (device !== Theme.SYSTEM) this.adopt(device, person);
+        return;
+      }
+
+      this.confirmed = stored.theme;
+      this.applyTheme(stored.theme);
     } catch (error) {
       if (person === this.person) this.ports.onReadFailure(error);
+    } finally {
+      await this.writes;
     }
   }
 
@@ -75,19 +109,24 @@ export class ThemePreferenceSync {
     this.person++;
     this.signedIn = false;
     this.confirmed = null;
+    this.beforeUnacknowledged = null;
     this.ports.onState(ThemeSaveState.IDLE);
   }
 
   /**
-   * @param current the theme applied when the choice was made, restored if the write fails before
-   *   the server has ever answered
+   * @param current the theme shown when the choice was made
    */
   choose(next: Theme, current: Theme): Promise<void> {
     this.applyTheme(next);
-    if (!this.signedIn) return Promise.resolve();
+    const choice = ++this.choice;
+
+    if (!this.signedIn) {
+      this.pending = next;
+      return Promise.resolve();
+    }
 
     const person = this.person;
-    const choice = ++this.choice;
+    this.beforeUnacknowledged ??= current;
     this.ports.onState(ThemeSaveState.SAVING);
 
     this.writes = this.writes.then(async () => {
@@ -97,17 +136,43 @@ export class ThemePreferenceSync {
       try {
         const saved = await this.ports.repository().replace({ theme: next });
         if (person !== this.person) return;
-        this.confirmed = saved.theme;
+        this.acknowledged(saved.theme);
         if (choice === this.choice) this.ports.onState(ThemeSaveState.SAVED);
       } catch (error) {
         // A later choice is already on its way and will decide what is shown.
         if (person !== this.person || choice !== this.choice) return;
-        this.applyTheme(this.confirmed ?? current);
+        this.applyTheme(this.confirmed ?? this.beforeUnacknowledged ?? current);
+        this.beforeUnacknowledged = null;
         this.ports.onState(ThemeSaveState.FAILED);
         this.ports.onSaveFailure(error);
       }
     });
 
     return this.writes;
+  }
+
+  /**
+   * Stores a theme the device already shows, so the account takes it over. Nothing changes on the
+   * device whatever the outcome, which is why a failure is reported like a failed read and not as
+   * a choice that was undone.
+   */
+  private adopt(theme: Theme, person: number): void {
+    const choice = this.choice;
+
+    this.writes = this.writes.then(async () => {
+      if (person !== this.person || choice !== this.choice) return;
+
+      try {
+        const saved = await this.ports.repository().replace({ theme });
+        if (person === this.person) this.acknowledged(saved.theme);
+      } catch (error) {
+        if (person === this.person) this.ports.onReadFailure(error);
+      }
+    });
+  }
+
+  private acknowledged(theme: Theme): void {
+    this.confirmed = theme;
+    this.beforeUnacknowledged = null;
   }
 }

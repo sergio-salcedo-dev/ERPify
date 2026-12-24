@@ -7,6 +7,7 @@ namespace Erpify\Iam\Preferences\Application;
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
+use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
  * Replaces a person's preferences with the ones submitted, creating their row on the first write.
@@ -14,14 +15,16 @@ use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 final readonly class UpdateUserPreferences
 {
     public function __construct(
-        private ReadUserPreferences $readUserPreferences,
         private UserPreferencesRepository $preferences,
     ) {
     }
 
     public function update(string $userId, Theme $theme): UserPreferences
     {
-        $preferences = $this->readUserPreferences->forUser($userId);
+        Uuid::ensure($userId);
+
+        $preferences = $this->preferences->findByUserId($userId)
+            ?? UserPreferences::defaultsFor(Uuid::generate(), $userId);
         $preferences->chooseTheme($theme);
 
         $this->preferences->save($preferences);

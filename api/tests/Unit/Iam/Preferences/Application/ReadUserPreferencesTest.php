@@ -18,17 +18,17 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ReadUserPreferences::class)]
 final class ReadUserPreferencesTest extends TestCase
 {
-    public function testAPersonWithoutARowGetsTheDefaultsAndNothingIsStored(): void
+    public function testAPersonWhoNeverChoseHasNoPreferencesAndNothingIsStored(): void
     {
         $repository = new InMemoryUserPreferencesRepository();
         $userId = Uuid::generate();
 
         $preferences = (new ReadUserPreferences($repository))->forUser($userId);
 
-        $this->assertSame(Theme::default(), $preferences->theme());
-        $this->assertSame($userId, $preferences->userId());
+        // "Never chose" is not "chose the default": a caller that applied a default here would overwrite
+        // what the person's device already shows.
+        $this->assertNull($preferences);
         $this->assertSame(0, $repository->saves);
-        $this->assertNull($repository->findByUserId($userId));
     }
 
     public function testAPersonWithARowGetsWhatTheyChose(): void

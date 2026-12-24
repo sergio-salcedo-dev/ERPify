@@ -9,8 +9,9 @@ use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Answers a person's preferences. Someone who never chose anything has no row, and gets the defaults as an
- * aggregate that is not stored: reading never writes.
+ * Answers a person's preferences, or nothing for someone who never chose anything. "Never chose" is told
+ * apart from "chose the default" on purpose: a caller handed a default would apply it over whatever the
+ * person's device already shows. Reading never writes.
  */
 final readonly class ReadUserPreferences
 {
@@ -19,11 +20,10 @@ final readonly class ReadUserPreferences
     ) {
     }
 
-    public function forUser(string $userId): UserPreferences
+    public function forUser(string $userId): ?UserPreferences
     {
         Uuid::ensure($userId);
 
-        return $this->preferences->findByUserId($userId)
-            ?? UserPreferences::defaultsFor(Uuid::generate(), $userId);
+        return $this->preferences->findByUserId($userId);
     }
 }

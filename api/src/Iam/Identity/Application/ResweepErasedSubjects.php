@@ -144,7 +144,7 @@ final readonly class ResweepErasedSubjects
         // After every table the erasure's lock order puts ahead of the seam, as in the erasure itself. A request
         // in flight when the erasure ran can commit a row naming the subject after it — a document, a custody
         // row, a preferences row — and this is where that row is rewritten or removed.
-        $contextReferences = $this->personReferenceErasure->eraseReferencesTo($subjectId);
+        $contextReferences = $this->personReferenceErasure->eraseReferencesTo($subjectId)->total();
 
         $rewritten = $anonymisation->affectedRows + $resourceRows + $eventRows + $sessionsDeleted + $contextReferences;
 

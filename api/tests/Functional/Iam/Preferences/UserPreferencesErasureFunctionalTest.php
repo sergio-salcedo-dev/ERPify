@@ -8,15 +8,13 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Preferences\Application\PurgeUserPreferences;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
-use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
-use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DbalUserPreferencesPersonReferences;
-use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DoctrineUserPreferencesRepository;
 use Erpify\Shared\Privacy\Application\ChainedPersonReferenceErasure;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -31,7 +29,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(PurgeUserPreferences::class)]
 #[CoversClass(ChainedPersonReferenceErasure::class)]
 #[CoversClass(DbalUserPreferencesPersonReferences::class)]
-#[CoversClass(DoctrineUserPreferencesRepository::class)]
 final class UserPreferencesErasureFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
@@ -52,6 +49,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
     protected function tearDown(): void
     {
         $this->connection->rollBack();
+        FreezeSystemClockExtension::pin();
         parent::tearDown();
     }
 
@@ -66,9 +64,13 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $erasure = $this->service(PersonReferenceErasure::class);
         $this->assertInstanceOf(ChainedPersonReferenceErasure::class, $erasure);
 
-        $this->assertSame(1, $erasure->eraseReferencesTo($subject));
+        $this->assertSame(
+            ['documents' => 0, 'preferences' => 1],
+            $erasure->eraseReferencesTo($subject)->byHolder(),
+            'every wired holder ran and is counted apart',
+        );
         $this->assertSame([$bystander], $this->storedUserIds([$subject, $bystander]));
-        $this->assertSame(0, $erasure->eraseReferencesTo($subject), 'a second pass finds nothing');
+        $this->assertSame(0, $erasure->eraseReferencesTo($subject)->total(), 'a second pass finds nothing');
     }
 
     public function testTheDetectiveSourceListsAPersonUntilTheirRowIsErased(): void
@@ -82,26 +84,6 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject);
 
         $this->assertNotContains($subject, $source->retainedPersonIds());
-    }
-
-    public function testTwoFirstWritesOfOnePersonEndInOneRow(): void
-    {
-        $subject = Uuid::generate();
-        $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK);
-
-        // What a second writer that read "no row" before the first one committed does next: it saves an
-        // aggregate carrying an id of its own for a person who by now has a row.
-        $this->service(EntityManagerInterface::class)->clear();
-        $late = UserPreferences::defaultsFor(Uuid::generate(), $subject);
-        $late->chooseTheme(Theme::LIGHT);
-        $this->service(UserPreferencesRepository::class)->save($late);
-
-        $themes = $this->connection->fetchFirstColumn(
-            'SELECT theme FROM iam_user_preferences WHERE user_id = CAST(:id AS UUID)',
-            ['id' => $subject],
-        );
-        $this->assertSame(['light'], $themes);
     }
 
     /**

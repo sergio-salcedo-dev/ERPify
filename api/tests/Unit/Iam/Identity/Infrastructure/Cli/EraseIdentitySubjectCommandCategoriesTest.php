@@ -85,7 +85,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
 
     private const int INVITATIONS = 7;
 
-    private const int DOCUMENT_REFERENCES = 8;
+    private const int CONTEXT_REFERENCES = 8;
 
     private const int OWED_ALERTS = 9;
 
@@ -148,7 +148,8 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             'sessionsDeleted' => (string) self::SESSIONS,
             'membershipsDeleted' => (string) self::MEMBERSHIPS,
             'invitationsDeleted' => (string) self::INVITATIONS,
-            'contextReferencesErased' => (string) self::DOCUMENT_REFERENCES,
+            // The total, then each holder's own count under the word it names itself by.
+            'contextReferences' => \sprintf('%1$d (documents %1$d)', self::CONTEXT_REFERENCES),
             'totpFactorsDeleted' => '1',
             'avatarReleaseQueued' => '1',
             'owedAdministratorAlertsDeleted' => (string) self::OWED_ALERTS,
@@ -222,7 +223,7 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             [self::AUTHORED_ROWS, self::NAMING_ROWS, self::EVENT_ROWS],
             $memberships,
             new InMemoryInvitationRepository(...$invitations),
-            self::DOCUMENT_REFERENCES,
+            self::CONTEXT_REFERENCES,
             new InMemoryTotpFactorRepository(TotpFactorMother::pendingFor()),
             $alerts,
         );

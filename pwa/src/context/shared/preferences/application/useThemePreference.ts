@@ -1,16 +1,23 @@
 "use client";
 
-import { useContext } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import { isTheme, Theme } from "@/context/shared/theme/domain/Theme";
 import { ThemeSaveState } from "./ThemePreferenceSync";
-import { ThemePreferenceContext } from "../infrastructure/ui/ThemePreferenceContext";
+import {
+  ThemePreferenceContext,
+  type ThemeChoice,
+} from "../infrastructure/ui/ThemePreferenceContext";
 
 export interface ThemePreference {
   /** The theme chosen on this device; `system` while it is unknown. */
   theme: Theme;
-  /** Applies the theme at once and, for a signed-in person, stores it on the server. */
-  choose: (next: Theme) => void;
+  /**
+   * Applies the theme at once and, for a signed-in person, stores it on the server. Hand it a
+   * function to derive the theme from the one shown at that moment, which is what a control that
+   * cycles needs: two clicks in one tick must not both start from the last render.
+   */
+  choose: (next: ThemeChoice) => void;
   state: ThemeSaveState;
 }
 
@@ -19,12 +26,29 @@ export interface ThemePreference {
  * boundary above the root layout, an isolated render) the choice is applied on the device only.
  */
 export function useThemePreference(): ThemePreference {
-  const { theme, setTheme } = useTheme();
+  const { theme: applied, setTheme } = useTheme();
   const shared = useContext(ThemePreferenceContext);
+  const theme = isTheme(applied) ? applied : Theme.SYSTEM;
+
+  // `next-themes` resolves an updater against the theme of the last render, so the theme a choice
+  // starts from is tracked here for the device-only path.
+  const latest = useRef(theme);
+  useEffect(() => {
+    latest.current = theme;
+  }, [theme]);
+
+  const chooseOnDevice = useCallback(
+    (next: ThemeChoice) => {
+      const chosen = typeof next === "function" ? next(latest.current) : next;
+      latest.current = chosen;
+      setTheme(chosen);
+    },
+    [setTheme],
+  );
 
   return {
-    theme: isTheme(theme) ? theme : Theme.SYSTEM,
-    choose: shared?.choose ?? setTheme,
+    theme,
+    choose: shared?.choose ?? chooseOnDevice,
     state: shared?.state ?? ThemeSaveState.IDLE,
   };
 }

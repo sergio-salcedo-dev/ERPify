@@ -13,7 +13,7 @@ import {
   USER_PREFERENCES_REPOSITORY_KEY,
   type UserPreferencesRepository,
 } from "../../domain/UserPreferencesRepository";
-import { ThemePreferenceContext } from "./ThemePreferenceContext";
+import { ThemePreferenceContext, type ThemeChoice } from "./ThemePreferenceContext";
 
 /**
  * Binds the theme applied by `next-themes` to the preference the server holds for the signed-in
@@ -38,10 +38,13 @@ export function ThemePreferenceProvider({ children }: Readonly<{ children: React
           toastNotifier.error("Couldn't save your theme — the previous one was restored");
         },
         onReadFailure: (cause) => {
-          telemetry.warn("Could not read the stored theme preference", {
-            scope: apiScope("theme-preference"),
-            cause,
-          });
+          telemetry.warn(
+            "Could not read the stored theme preference, or store the one of this device",
+            {
+              scope: apiScope("theme-preference"),
+              cause,
+            },
+          );
         },
       }),
   );
@@ -57,13 +60,18 @@ export function ThemePreferenceProvider({ children }: Readonly<{ children: React
 
   useEffect(() => {
     if (userId === null) return;
-    void sync.start();
+    void sync.start(applied.current);
     return () => sync.stop();
   }, [sync, userId]);
 
   const choose = useCallback(
-    (next: Theme) => {
-      void sync.choose(next, applied.current);
+    (next: ThemeChoice) => {
+      // Read and advanced here, not at the next render: two choices in one tick each start from
+      // the one before.
+      const current = applied.current;
+      const chosen = typeof next === "function" ? next(current) : next;
+      applied.current = chosen;
+      void sync.choose(chosen, current);
     },
     [sync],
   );
