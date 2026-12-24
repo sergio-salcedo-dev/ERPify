@@ -26,15 +26,13 @@ The application follows Clean Architecture with these layers:
 - No dependencies on other layers
 - Pure business rules and value objects
 
-#### Documented exception — passive metadata attributes on entities and embeddables
+#### Documented exception — passive metadata attributes on entities
 
-Domain entities, aggregates, and mapped value objects (`#[ORM\Embeddable]`) MAY carry framework
+Domain entities and aggregates MAY carry framework
 **persistence and validation metadata**: `#[ORM\…]` mapping and `#[Assert\…]` constraints (including
 `UniqueEntity` and `#[Assert\Callback]` hooks). Rationale: one source of truth for persistence
 shape and invariants, enforced via the shared `Validator::ensure($entity)` right before save;
-`UniqueEntity` inherently needs the database. An embeddable keeps a repeated cluster of columns (a money
-amount and its currency, the parts of a postal address) as one inline value object reused across aggregates
-under a per-owner `columnPrefix`, instead of duplicating the columns by hand. The prohibition stays absolute
+`UniqueEntity` inherently needs the database. The prohibition stays absolute
 for **behavioral** framework code in `Domain/`: no `Request`/`Response`, no `EntityManagerInterface`, no
 `HttpException`, no Messenger envelopes, no service or HTTP calls. Example:
 `api/src/Backoffice/Bank/Domain/Entity/Bank.php` (entity).
