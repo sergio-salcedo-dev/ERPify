@@ -59,6 +59,8 @@ final class RequestCorrelationScopeListenerTest extends TestCase
         $this->listener->onRequest($this->event($main, HttpKernelInterface::MAIN_REQUEST));
         $sub = new Request();
         $this->stack->push($sub);
+        // Were the sub-request to open the scope again, it would re-read the main request and find this.
+        $main->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, 'tampered-with-since');
 
         $this->listener->onRequest($this->event($sub, HttpKernelInterface::SUB_REQUEST));
         $this->stack->pop();

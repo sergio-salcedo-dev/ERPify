@@ -125,9 +125,10 @@ final class ScopedCorrelationContextTest extends TestCase
     #[Test]
     public function aRequestIsStillAnsweredAfterItLeftTheStackUntilItIsLeft(): void
     {
-        $stack = new RequestStack([$this->requestCarrying(self::REQUEST_ID)]);
+        $stack = new RequestStack();
         $context = new ScopedCorrelationContext($stack);
-        $ofProcess = (new ScopedCorrelationContext(new RequestStack()))->current();
+        $ofProcess = $context->current();
+        $stack->push($this->requestCarrying(self::REQUEST_ID));
 
         $context->enterRequest();
         $stack->pop();
@@ -136,8 +137,7 @@ final class ScopedCorrelationContextTest extends TestCase
 
         $context->leaveRequest();
 
-        $this->assertNotSame(self::REQUEST_ID, $context->current());
-        $this->assertNotSame($ofProcess, $context->current());
+        $this->assertSame($ofProcess, $context->current(), 'leaving a request answers the process again');
     }
 
     #[Test]
@@ -198,11 +198,12 @@ final class ScopedCorrelationContextTest extends TestCase
     #[Test]
     public function aResetForgetsTheDeliveryTheRememberedRequestAndTheProcessId(): void
     {
-        $stack = new RequestStack([$this->requestCarrying(self::REQUEST_ID)]);
+        $stack = new RequestStack();
         $context = new ScopedCorrelationContext($stack);
+        $ofProcess = $context->current();
+        $stack->push($this->requestCarrying(self::REQUEST_ID));
         $context->enterRequest();
         $stack->pop();
-        $ofProcess = (new ScopedCorrelationContext(new RequestStack()))->current();
         $context->enterDelivery(self::CARRIED_ID);
 
         $this->resetAsTheKernelAndTheWorkerDo($context);

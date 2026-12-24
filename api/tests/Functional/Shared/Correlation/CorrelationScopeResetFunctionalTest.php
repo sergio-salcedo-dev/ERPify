@@ -47,6 +47,8 @@ final class CorrelationScopeResetFunctionalTest extends WebTestCase
 
     private const string DELIVERY = '019877c2-2a4b-7c9d-9e3f-2b3c4d5e6f7a';
 
+    private const string ABANDONED_REQUEST = '019877c2-3b5c-7dae-af40-3c4d5e6f7a8b';
+
     private KernelBrowser $client;
 
     private ScopedCorrelationContext $correlation;
@@ -67,6 +69,13 @@ final class CorrelationScopeResetFunctionalTest extends WebTestCase
         $afterFirst = $this->correlation->current();
         // A delivery scope nothing closed, as a worker killed mid-message would leave one.
         $this->correlation->enterDelivery(self::DELIVERY);
+        // And a request scope nothing closed, as a request killed before its terminate phase would leave one.
+        $abandoned = Request::create('/api/v1/health');
+        $abandoned->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, self::ABANDONED_REQUEST);
+        $stack = $this->service(RequestStack::class);
+        $stack->push($abandoned);
+        $this->correlation->enterRequest();
+        $stack->pop();
 
         $second = $this->correlationIdOfARequest();
         $afterSecond = $this->correlation->current();
@@ -75,8 +84,8 @@ final class CorrelationScopeResetFunctionalTest extends WebTestCase
         $this->assertNotContains($afterFirst, [$first, $second], 'a finished request is still being answered');
         $this->assertNotContains(
             $afterSecond,
-            [$first, $second, self::DELIVERY],
-            'a finished request, or a delivery scope left open before it, is still being answered',
+            [$first, $second, self::DELIVERY, self::ABANDONED_REQUEST],
+            'a finished request, or a delivery or request scope left open before it, is still being answered',
         );
         $this->assertNotSame(
             $beforeAnyRequest,

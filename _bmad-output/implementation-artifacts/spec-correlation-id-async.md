@@ -43,7 +43,7 @@ aggregate-boundary call. The one decision left to the owner is the §7 item unde
   attribute stays the request's source of truth and the ownership gate pins who names it.
 - **The request scope lasts through `kernel.terminate`.** The kernel pops the request first; the context remembers the
   id from just after it is minted until the bottom of the terminate phase. Discarded: leaving those records on the
-  process id, which worker mode shares between adjacent requests.
+  process id, a different value that joins them to nothing of their request.
 - **A `CorrelationIdStamp`, added by a dispatch middleware only when absent.** That single rule gives inheritance
   (a handler's dispatch is a new envelope), and persistence across delivery, retry and `failed` (a stamped one is left
   alone). Discarded: a field on `DomainEvent` (domain payload carrying transport lineage; misses non-event messages).

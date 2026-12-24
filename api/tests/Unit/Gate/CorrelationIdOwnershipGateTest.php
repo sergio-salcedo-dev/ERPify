@@ -55,8 +55,8 @@ use PHPUnit\Framework\TestCase;
  * every other request header, a residual carried in `PRODUCTION_SECURITY_CHECKLIST.md` §7 rather than
  * closed here.
  *
- * **The second entrance is the queue, and it is gated the same way.** A request is no longer the only
- * place an id comes from: a delivery adopts the id its envelope carried. So two more memberships are
+ * **The second entrance is the queue, and it is gated the same way.** An id comes from two places: a
+ * request, and a delivery, which adopts the id its envelope carried. So two more memberships are
  * pinned — the files that construct a `CorrelationIdStamp`, and the one file that opens a delivery scope
  * with `enterDelivery(` — because a third constructor, or a second caller, is a site that can put a value
  * of its own choosing under the trail's pivot while every request-side assertion above stays green. A

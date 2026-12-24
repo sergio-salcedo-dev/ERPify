@@ -16,8 +16,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * `HttpKernel` pops the request from the stack before `kernel.terminate`, and work is done there on the
  * request's behalf: a mail deferred past the response, the report of a transaction the request leaked, an
  * error-tracker transaction being closed. Without this, each of those records would carry the id of the
- * process — which under FrankenPHP's worker mode is an id shared by whatever adjacent requests write
- * before and after their own stack.
+ * process — a different value from the request's, so nothing would join them to its audit rows or to the
+ * id its response returned.
  *
  * The scope opens right after {@see CorrelationIdListener} has minted the id and closes below every
  * other listener of `kernel.terminate`, so nothing that runs there sees it already closed.
