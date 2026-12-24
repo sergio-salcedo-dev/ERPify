@@ -52,10 +52,16 @@ final readonly class AuditWriteCaptureListener
             return;
         }
 
+        // Every row is captured before the first is written: a write that cannot be captured refuses the
+        // flush, and it must refuse it with nothing of that flush in the trail yet.
+        $entries = [];
+
         foreach (AuditWriteOperation::cases() as $operation) {
-            foreach ($this->capture($entityManager, $operation) as $entry) {
-                $this->writer->write($entry);
-            }
+            $entries = [...$entries, ...$this->capture($entityManager, $operation)];
+        }
+
+        foreach ($entries as $entry) {
+            $this->writer->write($entry);
         }
     }
 

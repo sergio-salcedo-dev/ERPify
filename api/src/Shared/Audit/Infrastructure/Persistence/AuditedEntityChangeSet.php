@@ -79,8 +79,9 @@ final readonly class AuditedEntityChangeSet
     /**
      * The single id of the entity an association points at, `null` when it points at nothing.
      *
-     * @throws LogicException when the related entity has no single scalar identifier: recording `null` for
-     *                        it would state that the aggregate pointed at nothing
+     * @throws LogicException when the related entity has no identifier yet at flush time (one generated on
+     *                        insert), or has one that is not a single scalar value: recording `null` for
+     *                        either would state that the aggregate pointed at nothing
      */
     private function referencedId(
         EntityManagerInterface $entityManager,
@@ -93,6 +94,17 @@ final readonly class AuditedEntityChangeSet
         }
 
         $identifiers = $entityManager->getClassMetadata($related::class)->getIdentifierValues($related);
+
+        if ([] === $identifiers) {
+            throw new LogicException(\sprintf(
+                'Cannot audit %s::$%s: the %s it points at has no identifier at flush time, so there is no id to '
+                . 'record. Give it one before the flush that writes the association.',
+                $entity::class,
+                $association,
+                $related::class,
+            ));
+        }
+
         $id = 1 === \count($identifiers) ? \reset($identifiers) : null;
 
         if (\is_scalar($id) || $id instanceof Stringable) {

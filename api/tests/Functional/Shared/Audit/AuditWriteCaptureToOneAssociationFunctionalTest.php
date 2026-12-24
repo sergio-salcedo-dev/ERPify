@@ -182,6 +182,56 @@ final class AuditWriteCaptureToOneAssociationFunctionalTest extends KernelTestCa
         $this->assertArrayNotHasKey('backReference', $this->recordedChanges($deleted, AuditWriteOperation::DELETED));
     }
 
+    public function testAnUpdateThatLeavesTheAssociationAloneRecordsNothingForIt(): void
+    {
+        $id = $this->stored('refers', Uuid::generate());
+
+        $this->loaded($id)->label = 'renamed';
+        $this->fixtures->flush();
+
+        $changes = $this->recordedChanges($id, AuditWriteOperation::UPDATED);
+        $this->assertSame(['label'], \array_keys($changes));
+    }
+
+    public function testDeletingAnAssociationToACompositeIdentifierIsRefusedAndNothingIsWritten(): void
+    {
+        $left = Uuid::generate();
+        $right = Uuid::generate();
+        $id = Uuid::generate();
+        $this->connection->insert(CompositeKeyedFixture::TABLE, ['left_id' => $left, 'right_id' => $right]);
+        $this->connection->insert(
+            ReferringToCompositeAuditedFixture::TABLE,
+            ['id' => $id, 'composite_left_id' => $left, 'composite_right_id' => $right],
+        );
+
+        // Created in the same flush, and captured before the deletion that is refused.
+        $created = Uuid::generate();
+        $this->fixtures->persist(new ReferringAuditedFixture($created, 'created', null));
+
+        $referring = $this->fixtures->find(ReferringToCompositeAuditedFixture::class, $id);
+        $this->assertInstanceOf(ReferringToCompositeAuditedFixture::class, $referring);
+        $this->fixtures->remove($referring);
+
+        try {
+            $this->fixtures->flush();
+            $this->fail('A to-one pointing at a composite identifier must be refused.');
+        } catch (LogicException $logicException) {
+            $this->assertStringContainsString(
+                ReferringToCompositeAuditedFixture::class . '::$composite',
+                $logicException->getMessage(),
+            );
+        }
+
+        $this->assertSame(
+            [],
+            $this->connection->fetchFirstColumn(
+                'SELECT action FROM audit_log WHERE resource_id IN (:created, :deleted)',
+                ['created' => $created, 'deleted' => $id],
+            ),
+            'a refused flush must not have written the rows it captured before the refusal',
+        );
+    }
+
     public function testAnAssociationToACompositeIdentifierIsRefusedRatherThanRecordedAsNothing(): void
     {
         $composite = new CompositeKeyedFixture(Uuid::generate(), Uuid::generate());
