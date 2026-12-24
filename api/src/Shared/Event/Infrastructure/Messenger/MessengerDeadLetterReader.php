@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Shared\Event\Infrastructure\Messenger;
 
 use DateTimeImmutable;
+use Erpify\Shared\Correlation\Infrastructure\Messenger\CorrelationIdStamp;
 use Erpify\Shared\Event\Application\DeadLetterEntry;
 use Erpify\Shared\Event\Application\DeadLetterReader;
 use Erpify\Shared\Event\Domain\DomainEvent;
@@ -72,6 +73,7 @@ final readonly class MessengerDeadLetterReader implements DeadLetterReader
                 : null,
             $errorDetails?->getExceptionClass(),
             $errorDetails?->getExceptionMessage(),
+            $envelope->last(CorrelationIdStamp::class)?->correlationId,
         );
     }
 }

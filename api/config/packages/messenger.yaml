@@ -81,6 +81,11 @@ framework:
                     # before PersistDomainEventMiddleware leaves an autocommitted event_store row behind.
                     - Erpify\Shared\Event\Infrastructure\Messenger\RequireTransactionalPublishMiddleware
                     - Erpify\Shared\Event\Infrastructure\Messenger\PersistDomainEventMiddleware
+                    # Ahead of Messenger's own send and handle middleware, which is the only ordering it
+                    # owes: the envelope must carry the id before it is serialised onto a transport. Its
+                    # place relative to the two above is free — the append reads the same id from the
+                    # correlation context, not from the stamp.
+                    - Erpify\Shared\Correlation\Infrastructure\Messenger\StampCorrelationIdMiddleware
 
 # Test env: in-memory queues. serialize=true runs messages through the Messenger serializer
 # (encode/decode) like Doctrine/AMQP would, so tests can catch non-serializable payloads or

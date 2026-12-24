@@ -74,6 +74,7 @@ final class FailedMessagesStatusCommandTest extends TestCase
                 'failedAt' => $failedAt->format(DateTimeImmutable::ATOM),
                 'errorClass' => 'RuntimeException',
                 'errorMessage' => 'boom',
+                'correlationId' => '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f',
             ]],
         ], $payload);
     }
@@ -123,6 +124,13 @@ final class FailedMessagesStatusCommandTest extends TestCase
 
     private function entry(string $messageType, DateTimeImmutable $failedAt): DeadLetterEntry
     {
-        return new DeadLetterEntry($messageType, 'event-' . $messageType, $failedAt, 'RuntimeException', 'boom');
+        return new DeadLetterEntry(
+            $messageType,
+            'event-' . $messageType,
+            $failedAt,
+            'RuntimeException',
+            'boom',
+            '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f',
+        );
     }
 }

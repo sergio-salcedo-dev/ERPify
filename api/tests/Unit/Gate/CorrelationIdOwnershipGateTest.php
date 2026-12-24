@@ -68,11 +68,13 @@ final class CorrelationIdOwnershipGateTest extends TestCase
 
     /**
      * Every file in `api/src` allowed to name the correlation ATTRIBUTE, sorted by path. The three
-     * besides the listener are readers: the audit factory seals it onto the row, the error responder
-     * puts it in the problem body, and the search listener logs it on the `observability` channel.
+     * besides the listener are readers: the correlation context answers it to everything that has no
+     * request in hand (the audit seal, the event log, the message stamp, the log processor), the error
+     * responder puts it in the problem body, and the search listener logs it on the `observability`
+     * channel.
      */
     private const array MAY_NAME_THE_ATTRIBUTE = [
-        'Shared/Audit/Infrastructure/SealedAuditEntryFactory.php',
+        'Shared/Correlation/Infrastructure/ScopedCorrelationContext.php',
         'Shared/ErrorContract/Infrastructure/Http/EventListener/ExceptionResponder.php',
         'Shared/Http/Infrastructure/CorrelationIdListener.php',
         'Shared/Search/Infrastructure/Http/EventListener/SearchObservabilityListener.php',

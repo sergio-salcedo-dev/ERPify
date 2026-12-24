@@ -9,6 +9,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -47,8 +48,17 @@ final class SentryBeforeSendTest extends TestCase
         $this->assertSame(['safe' => 'keep'], $event->getExtra(), 'Kept events are still PII-scrubbed.');
     }
 
+    public function testTagsAKeptEventWithTheCorrelationIdOfTheUnitOfWorkThatRaisedIt(): void
+    {
+        $event = Event::createEvent();
+
+        $this->beforeSend()($event, EventHint::fromArray(['exception' => new RuntimeException('boom')]));
+
+        $this->assertSame(['correlation_id' => FixedCorrelationContext::ID], $event->getTags());
+    }
+
     private function beforeSend(): SentryBeforeSend
     {
-        return new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber());
+        return new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), new FixedCorrelationContext());
     }
 }

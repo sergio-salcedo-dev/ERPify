@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Shared\Correlation\Fixtures;
+
+use Closure;
+use Doctrine\DBAL\Connection;
+use Erpify\Shared\Correlation\Application\CorrelationContext;
+use Erpify\Shared\Correlation\Infrastructure\Messenger\StampCorrelationIdMiddleware;
+use Erpify\Shared\Event\Infrastructure\Messenger\MessengerDeadLetterReader;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\Processor\ProcessorInterface;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
+use Symfony\Component\Messenger\Bridge\Doctrine\Transport\PostgreSqlConnection;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
+use Symfony\Component\Messenger\Event\WorkerRunningEvent;
+use Symfony\Component\Messenger\EventListener\SendFailedMessageForRetryListener;
+use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTransportListener;
+use Symfony\Component\Messenger\EventListener\StopWorkerOnMessageLimitListener;
+use Symfony\Component\Messenger\Handler\HandlersLocator;
+use Symfony\Component\Messenger\MessageBus;
+use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
+use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
+use Symfony\Component\Messenger\Retry\MultiplierRetryStrategy;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
+use Symfony\Component\Messenger\Transport\Sender\SendersLocator;
+use Symfony\Component\Messenger\Transport\Serialization\PhpSerializer;
+use Symfony\Component\Messenger\Transport\TransportInterface;
+use Symfony\Component\Messenger\Worker;
+
+/**
+ * A bus, a transport and a worker of the case's own, built from Messenger's real parts around the
+ * application's: the stamping middleware over the container's correlation context, and whatever the
+ * application subscribes to the worker's delivery events, read off the container's dispatcher rather than
+ * constructed here — so a listener the container no longer registers is a listener this rig never calls.
+ * That the default bus runs the middleware is a separate case, asked of the bus itself.
+ *
+ * The retry and failure listeners are Messenger's own, on a strategy with no delay and one retry, and the
+ * failure queue is a real Doctrine one so the dead-letter reader can list it. Records the worker and those
+ * listeners write go through a logger carrying the container's log processors.
+ *
+ * @internal
+ */
+final class CorrelationProbeRig
+{
+    public const string TRANSPORT = 'correlation_probe';
+
+    public const string FAILED_QUEUE = 'correlation_probe_failed';
+
+    public readonly TestHandler $records;
+
+    /**
+     * @var list<array{step: string, correlationId: string}>
+     */
+    private array $handled = [];
+
+    private readonly MessageBus $bus;
+
+    private readonly DoctrineTransport $failed;
+
+    private readonly Logger $logger;
+
+    /**
+     * @param Closure(CorrelationProbeMessage, MessageBus): void $onHandle what the handler does besides recording
+     * @param iterable<ProcessorInterface>                       $processors
+     */
+    public function __construct(
+        private readonly TransportInterface $transport,
+        private readonly CorrelationContext $correlation,
+        private readonly EventDispatcherInterface $applicationDispatcher,
+        Connection $connection,
+        iterable $processors,
+        private readonly Closure $onHandle,
+    ) {
+        $this->records = new TestHandler();
+        $this->logger = new Logger('messenger', [$this->records], \iterator_to_array($processors, false));
+        $this->failed = self::doctrineTransport($connection, self::FAILED_QUEUE);
+
+        $this->bus = new MessageBus([
+            new StampCorrelationIdMiddleware($this->correlation),
+            new SendMessageMiddleware($this->senders()),
+            new HandleMessageMiddleware(new HandlersLocator([CorrelationProbeMessage::class => [$this->handle(...)]])),
+        ]);
+    }
+
+    public static function inMemoryTransport(): InMemoryTransport
+    {
+        return new InMemoryTransport(new PhpSerializer());
+    }
+
+    public static function doctrineTransport(Connection $connection, string $queue = self::TRANSPORT): DoctrineTransport
+    {
+        return new DoctrineTransport(
+            new PostgreSqlConnection(
+                ['table_name' => 'messenger_messages', 'queue_name' => $queue, 'auto_setup' => false, 'use_notify' => false],
+                $connection,
+            ),
+            new PhpSerializer(),
+        );
+    }
+
+    public static function purge(Connection $connection): void
+    {
+        $connection->executeStatement(
+            'DELETE FROM messenger_messages WHERE queue_name IN (?, ?)',
+            [self::TRANSPORT, self::FAILED_QUEUE],
+        );
+    }
+
+    public function bus(): MessageBus
+    {
+        return $this->bus;
+    }
+
+    public function transport(): TransportInterface
+    {
+        return $this->transport;
+    }
+
+    public function deadLetters(): MessengerDeadLetterReader
+    {
+        return new MessengerDeadLetterReader($this->failed);
+    }
+
+    /**
+     * Consumes exactly `$deliveries` deliveries from `$receiver` (the rig's transport when omitted), with a
+     * wall-clock backstop so a case that queued fewer fails on its assertion rather than hanging.
+     */
+    public function consume(int $deliveries, ?ReceiverInterface $receiver = null): void
+    {
+        $dispatcher = $this->workerDispatcher();
+        $dispatcher->addSubscriber(new StopWorkerOnMessageLimitListener($deliveries));
+
+        (new Worker([self::TRANSPORT => $receiver ?? $this->transport], $this->bus, $dispatcher, $this->logger))
+            ->run(['sleep' => 1000, 'time_limit' => 5]);
+    }
+
+    /**
+     * @return list<array{step: string, correlationId: string}>
+     */
+    public function handled(): array
+    {
+        return $this->handled;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function handledIds(): array
+    {
+        return \array_column($this->handled, 'correlationId');
+    }
+
+    private function handle(CorrelationProbeMessage $message): void
+    {
+        $this->handled[] = ['step' => $message->step, 'correlationId' => $this->correlation->current()];
+        ($this->onHandle)($message, $this->bus);
+    }
+
+    private function workerDispatcher(): EventDispatcher
+    {
+        $dispatcher = new EventDispatcher();
+
+        foreach ([WorkerMessageReceivedEvent::class, WorkerRunningEvent::class] as $event) {
+            foreach ($this->applicationDispatcher->getListeners($event) as $listener) {
+                if (!\is_array($listener) || !\is_object($listener[0])) {
+                    continue;
+                }
+
+                if (!\str_starts_with($listener[0]::class, 'Erpify\\')) {
+                    continue;
+                }
+
+                $dispatcher->addListener(
+                    $event,
+                    $listener,
+                    (int) $this->applicationDispatcher->getListenerPriority($event, $listener),
+                );
+            }
+        }
+
+        $transport = $this->transport;
+        $failed = $this->failed;
+
+        $dispatcher->addSubscriber(new SendFailedMessageForRetryListener(
+            new ServiceLocator([self::TRANSPORT => static fn (): TransportInterface => $transport]),
+            new ServiceLocator([
+                self::TRANSPORT => static fn (): MultiplierRetryStrategy => new MultiplierRetryStrategy(1, 0),
+            ]),
+            $this->logger,
+        ));
+        $dispatcher->addSubscriber(new SendFailedMessageToFailureTransportListener(
+            new ServiceLocator([self::TRANSPORT => static fn (): DoctrineTransport => $failed]),
+            $this->logger,
+        ));
+
+        return $dispatcher;
+    }
+
+    private function senders(): SendersLocator
+    {
+        $transport = $this->transport;
+
+        return new SendersLocator(
+            [CorrelationProbeMessage::class => [self::TRANSPORT]],
+            new ServiceLocator([self::TRANSPORT => static fn (): TransportInterface => $transport]),
+        );
+    }
+}

@@ -319,6 +319,11 @@ services:
     Erpify\Shared\Monitoring\Infrastructure\Monolog\ConsoleCommandRedactionProcessor:
         tags: ['monolog.processor']
 
+    # Untargeted for the same reason, with the opposite purpose: it adds one field rather than removing
+    # any. A record on any channel belongs to the unit of work that wrote it.
+    Erpify\Shared\Correlation\Infrastructure\Monolog\CorrelationIdProcessor:
+        tags: ['monolog.processor']
+
     # PHP's own randomizer, for the mail sweeps that serve their candidates in a fresh order each tick
     # (`AlertAdministratorsOfLockouts`, `NotifySecondStepNotices`): neither backs off a candidate that keeps
     # failing, so a fixed order would let one hanging mailbox spend every tick's budget. No engine argument —

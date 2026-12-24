@@ -10,6 +10,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\NotFound;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Sentry\ClientBuilder;
@@ -117,7 +118,7 @@ final class SentryClientErrorPipelineTest extends TestCase
             'dsn' => 'https://public@sentry.invalid/1',
             'default_integrations' => false,
             'integrations' => [new RequestIntegration(new RequestFetcher($this->requestStack()))],
-            'before_send' => new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber()),
+            'before_send' => new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), new FixedCorrelationContext()),
         ])->setTransport($this->recordingTransport())->getClient();
         $hub = new Hub($client);
         SentrySdk::setCurrentHub($hub);
