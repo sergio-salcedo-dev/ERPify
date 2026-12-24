@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   RECORD_HISTORY_PAGE_SIZE,
   auditTrailHrefFor,
-  isAddressableRecord,
+  auditedRecord,
   recordHistoryCriteria,
 } from "@/context/backoffice/audit/application/recordHistory";
 
@@ -22,17 +22,16 @@ describe("recordHistoryCriteria", () => {
   });
 });
 
-describe("isAddressableRecord", () => {
-  it("accepts a resource type with a UUID", () => {
-    expect(isAddressableRecord({ resourceType: "Bank", resourceId: BANK_ID })).toBe(true);
-  });
+describe("auditedRecord", () => {
+  it("drops the blanks around a resource type, so the check and the request agree on it", () => {
+    const record = auditedRecord(" Bank ", BANK_ID);
 
-  it.each([
-    ["an id that is not a UUID", { resourceType: "Bank", resourceId: "42" }],
-    ["an empty id", { resourceType: "Bank", resourceId: "" }],
-    ["a blank resource type", { resourceType: " ", resourceId: BANK_ID }],
-  ])("refuses %s", (_case, record) => {
-    expect(isAddressableRecord(record)).toBe(false);
+    expect(record).toEqual({ resourceType: "Bank", resourceId: BANK_ID });
+    expect(recordHistoryCriteria(record).filters[0]).toEqual({
+      field: "resourceType",
+      operator: "eq",
+      value: "Bank",
+    });
   });
 });
 
@@ -49,12 +48,6 @@ describe("auditTrailHrefFor", () => {
     expect(href).toBe(
       `/backoffice/audit?resourceType=Bank%26level%3Dsecurity&resourceId=${BANK_ID}`,
     );
-    expect(new URLSearchParams(href?.split("?")[1]).get("level")).toBeNull();
-  });
-
-  it("builds no link for an id that is not a UUID", () => {
-    expect(
-      auditTrailHrefFor({ resourceType: "Bank", resourceId: "javascript:alert(1)" }),
-    ).toBeNull();
+    expect(new URLSearchParams(href.split("?")[1]).get("level")).toBeNull();
   });
 });

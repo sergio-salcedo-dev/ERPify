@@ -29,6 +29,12 @@ export interface RequestOptions {
    */
   timeoutMs?: number;
   /**
+   * Let the browser finish the request after the page that sent it is gone (a reload, a navigation).
+   * Honoured by the JSON-body verbs, for a small write whose effect the person has already seen. The
+   * browser caps what it keeps alive at 64 KiB across the page, so it is not for uploads.
+   */
+  keepalive?: boolean;
+  /**
    * Reports how much of a `putRaw` body has been sent. Honoured by `putRaw` only: it is the one
    * verb whose body can be large enough for the wait to need a figure. Every other outcome — the
    * timeout, the expiry bounce, the minted network and timeout errors, Problem Details parsing —

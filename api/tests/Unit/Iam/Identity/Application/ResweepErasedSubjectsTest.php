@@ -102,7 +102,7 @@ final class ResweepErasedSubjectsTest extends TestCase
             'anonymized_resource_rows' => 4,
             'anonymized_event_rows' => 3,
             'sessions_deleted' => 1,
-            'document_references_anonymised' => 0,
+            'context_references_erased' => 0,
             'resweep' => true,
         ], $audit->records[0]['metadata']);
         $this->assertStringNotContainsString(self::SUBJECT_ID, (string) \json_encode($audit->records[0]));
@@ -426,7 +426,7 @@ final class ResweepErasedSubjectsTest extends TestCase
         );
         $this->assertCount(1, $audit->records);
         $this->assertSame('GDPR_ERASURE_EXECUTED', $audit->records[0]['action']);
-        $this->assertSame(6, $audit->records[0]['metadata']['document_references_anonymised'] ?? null);
+        $this->assertSame(6, $audit->records[0]['metadata']['context_references_erased'] ?? null);
         $this->assertSame(0, $audit->records[0]['metadata']['sessions_deleted'] ?? null);
     }
 

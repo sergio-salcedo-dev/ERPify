@@ -10,6 +10,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ResweepErasedSubjects;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineErasureResweepRepository;
+use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
+use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -91,10 +93,12 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
         $this->insertLateResourceRow();
         $this->insertLateEvent();
         $this->insertLateSession();
+        $this->insertLatePreferences();
 
         $rewritten = $this->resweep()->resweep();
 
-        $this->assertSame(4, $rewritten);
+        $this->assertSame(5, $rewritten);
+        $this->assertSame(0, $this->rowsNamingTheSubject('iam_user_preferences', 'user_id'), 'preferences');
         $this->assertSame(0, $this->rowsNamingTheSubject('audit_log', 'actor_id'), 'actor axis');
         $this->assertSame(0, $this->rowsNamingTheSubject('audit_log', 'resource_id'), 'resource axis');
         $this->assertSame(0, $this->rowsNamingTheSubject('event_store', 'aggregate_id'), 'business log');
@@ -333,6 +337,15 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
         $session->pullDomainEvents();
 
         $this->service(SessionRepository::class)->save($session);
+    }
+
+    /**
+     * What a theme write admitted before the erasure committed leaves behind: a row for a person who is gone.
+     */
+    private function insertLatePreferences(): void
+    {
+        $this->service(UpdateUserPreferences::class)->update($this->subjectId, Theme::DARK);
+        $this->assertSame(1, $this->rowsNamingTheSubject('iam_user_preferences', 'user_id'));
     }
 
     private function rowsNamingTheSubject(string $table, string $column): int

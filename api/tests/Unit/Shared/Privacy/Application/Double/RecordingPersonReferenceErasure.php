@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Privacy\Application\Double;
 
 use Closure;
+use Erpify\Shared\Privacy\Application\ErasedPersonReferences;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Override;
@@ -30,12 +31,12 @@ final class RecordingPersonReferenceErasure implements PersonReferenceErasure
     /** Set to inject a failure inside the step, as a store that refuses the rewrite would. */
     public ?Closure $onErase = null;
 
-    public function __construct(private readonly int $rewritten = 0)
+    public function __construct(private readonly int $rewritten = 0, private readonly string $holder = 'documents')
     {
     }
 
     #[Override]
-    public function eraseReferencesTo(string $subjectId): int
+    public function eraseReferencesTo(string $subjectId): ErasedPersonReferences
     {
         $this->erasedSubjects[] = $subjectId;
         $this->lockOrderJournal?->locked(LockOrderJournal::UPLOAD_INTENT);
@@ -46,6 +47,6 @@ final class RecordingPersonReferenceErasure implements PersonReferenceErasure
             ($this->onErase)();
         }
 
-        return $this->rewritten;
+        return ErasedPersonReferences::heldBy($this->holder, $this->rewritten);
     }
 }

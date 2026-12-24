@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
+import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { AuditEventDetail } from "../domain/AuditChange";
 import type { AuditEventDetailRepository } from "../domain/AuditEventDetailRepository";
+import { problemOf } from "./problemOf";
 
 /** DI binding identifier — kept in lock-step with the audit bindings in `Container.ts`. */
 const REPOSITORY_KEY = "BackOfficeAuditEventDetailRepository";
@@ -13,21 +15,24 @@ const REPOSITORY_KEY = "BackOfficeAuditEventDetailRepository";
 export interface AuditEventDetailState {
   detail: AuditEventDetail | null;
   loading: boolean;
-  /** The read of the current id ended in an error: `detail` is null because it failed, not because it is pending. */
-  failed: boolean;
+  /** Why the read of the current id failed; null while it is pending, done, or there is no id. */
+  problem: ProblemDetails | null;
+  /** Reads the current id again. Each read is recorded by the API, so it runs only when asked. */
+  retry: () => void;
 }
 
 /**
  * Lean, read-only fetch of one audit event's detail (the diff) when a timeline row opens. Deliberately
  * a sibling of `useAuditTimeline`, not part of it: the detail is a separate resource, lifted on demand
  * so the keyset list stays slim. A monotonic request guard discards a slow response superseded by a
- * newer open; a failed read leaves `detail` null and raises `failed`, so a consumer can tell it from a
- * read still pending — the diff is a secondary read and never blocks the slim row already on screen.
+ * newer open; a failed read leaves `detail` null and reports its `problem`, so a consumer can tell it
+ * from a read still pending — the diff is a secondary read and never blocks the slim row already on
+ * screen.
  */
 export function useAuditEventDetail(id: string | null): AuditEventDetailState {
   const [detail, setDetail] = useState<AuditEventDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<ProblemDetails | null>(null);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -41,7 +46,7 @@ export function useAuditEventDetail(id: string | null): AuditEventDetailState {
 
   const load = useCallback(async (entryId: string | null) => {
     const seq = ++seqRef.current;
-    setFailed(false);
+    setProblem(null);
     if (entryId === null) {
       setDetail(null);
       setLoading(false);
@@ -63,7 +68,7 @@ export function useAuditEventDetail(id: string | null): AuditEventDetailState {
         cause: error,
       });
       setDetail(null);
-      setFailed(true);
+      setProblem(problemOf(error));
     } finally {
       if (mountedRef.current && seq === seqRef.current) setLoading(false);
     }
@@ -74,5 +79,9 @@ export function useAuditEventDetail(id: string | null): AuditEventDetailState {
     load(id);
   }, [id, load]);
 
-  return { detail, loading, failed };
+  const retry = useCallback(() => {
+    load(id);
+  }, [id, load]);
+
+  return { detail, loading, problem, retry };
 }

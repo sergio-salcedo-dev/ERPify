@@ -39,7 +39,7 @@ final class PurgeUserDocumentReferencesTest extends TestCase
             ->eraseReferencesTo($subject)
         ;
 
-        $this->assertSame(10, $rewritten);
+        $this->assertSame(['documents' => 10], $rewritten->byHolder());
         $this->assertSame(
             ['upload_intent', 'document', 'document_custody'],
             $journal->getArrayCopy(),
@@ -85,7 +85,11 @@ final class PurgeUserDocumentReferencesTest extends TestCase
             ->eraseReferencesTo(ErasedPersonMarker::UUID)
         ;
 
-        $this->assertSame(0, $rewritten, 'the rows already anonymised are not counted again');
+        $this->assertSame(
+            ['documents' => 0],
+            $rewritten->byHolder(),
+            'the rows already anonymised are not counted again',
+        );
         $this->assertSame([], $documentsRepository->anonymisedSubjects);
         $this->assertSame([], $custodyRepository->anonymisedSubjects);
     }
