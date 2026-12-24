@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
+use Erpify\Shared\Audit\Infrastructure\Persistence\AuditedEntityChangeSet;
 use Erpify\Shared\Audit\Infrastructure\Persistence\AuditWriteCaptureListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -24,6 +25,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * @internal
  */
 #[CoversClass(AuditWriteCaptureListener::class)]
+#[CoversClass(AuditedEntityChangeSet::class)]
 final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
 {
     public function testCreatingAnAuditedAggregateWritesAChangeRowWithItsFieldDiff(): void

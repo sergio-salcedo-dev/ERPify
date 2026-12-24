@@ -50,10 +50,9 @@ import { useRecoveryReadiness } from "@/context/shared/access/application/useRec
 import { Role } from "@/context/shared/access/domain/Role";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
 import { Routes } from "@/context/shared/routing/domain/Routes";
-import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
+import { beginSignOutDeparture } from "@/context/shared/navigation/infrastructure/signOutDeparture";
+import type { HardNavigationFailure } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
-  claimDeparture,
-  releaseDeparture,
   currentDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
@@ -122,6 +121,19 @@ const SIGN_OUT_MESSAGE: Record<SignOut, string> = {
   [SignOut.REFUSED]: SIGN_OUT_UNFINISHED,
   [SignOut.STALLED]: SIGN_OUT_UNFINISHED,
   [SignOut.SUPERSEDED]: SIGN_OUT_UNFINISHED,
+};
+
+/**
+ * How each way a navigation leaves the user here reads on this affordance. Keyed by every report
+ * there is, so a new one cannot be added without deciding it here. `preempted` — another navigation
+ * took the document from this one — reads like a navigation that did not finish: from the chair
+ * the sign-out is still not done.
+ */
+const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
+  refused: SignOut.REFUSED,
+  superseded: SignOut.SUPERSEDED,
+  preempted: SignOut.STALLED,
+  "not-committed": SignOut.STALLED,
 };
 
 /** The warning's wording per reason, and where it sends the reader to resolve it. */
@@ -294,7 +306,7 @@ export default function BackOfficeLayoutClient({
       if (isLeaving) return;
       if (closingMobileSheet) closingSheetViaNavigationRef.current = true;
       setSignOut(SignOut.LEAVING);
-      // Claimed HERE, before anything else in this branch: the revoke below drops the session
+      // Started HERE, before anything else in this branch: the revoke below drops the session
       // cookie, so everything already in flight — a dashboard poll, a Mercure authorize, a list
       // refetch — 401s inside this window, and the transport bounces a 401 to
       // `/login?reason=session-expired` unless a departure is already claimed. That second
@@ -303,10 +315,9 @@ export default function BackOfficeLayoutClient({
       //
       // One claim, three readers: this single flight, `RequireAuth` (which must not race its own
       // redirect against a navigation already leaving) and `SessionExpiryCurtain` (which reads
-      // the REASON, so a sign-out does not raise a screen saying the session expired). It is
-      // module state rather than context because the third reader is a module-level function
-      // inside an infrastructure adapter, which reaches no provider.
-      const claimed = claimDeparture(DepartureReason.SIGN_OUT);
+      // the REASON, so a sign-out does not raise a screen saying the session expired). Who holds
+      // it, when it passes to this sign-out and who releases it are `beginSignOutDeparture`'s.
+      const departure = beginSignOutDeparture();
       // `action` is what makes this sign out. The destination below is hard-coded to HOME and
       // this entry's own `path` is never read on this branch. Two tests hold the two together,
       // one per direction: the model guard asserts the entry's declared path, and the
@@ -341,8 +352,9 @@ export default function BackOfficeLayoutClient({
           // sandboxed navigable IGNORES a navigation silently, and keying recovery on the throw
           // left `isLeaving` latched for the life of the document — every menu-driven navigation
           // dropped from then on, with an sr-only string as the only feedback.
-          hardNavigate(Routes.HOME, (failure) => {
-            if (failure === "superseded") {
+          departure.leave(Routes.HOME, (failure) => {
+            const outcome = SIGN_OUT_OUTCOME[failure];
+            if (outcome === SignOut.SUPERSEDED) {
               // Another hard navigation already owned the document, and it has now demonstrably
               // stayed — sign-out itself did not fail, it just wasn't the one leaving, and the
               // one that was is not leaving either. Reaching here at all means the window is
@@ -354,39 +366,27 @@ export default function BackOfficeLayoutClient({
               // REFUSED/STALLED.
               setSignOut(SignOut.SUPERSEDED);
               // The toast is what REFUSED/STALLED lean on for the case their own subtree is
-              // already unmounted — but the ONLY real caller that can supersede this one today
-              // is the session-expiry bounce, which claims the departure below before it ever
-              // reaches `hardNavigate`. So `claimed` is false here exactly when the reason
-              // currently held is SESSION_EXPIRED, and winning that claim is what mounts
-              // <SessionExpiryCurtain> over this entire subtree in the first place — by the
-              // time this callback runs, the curtain's role="alert" already announced the
-              // leaving state, and Sonner's viewport sits BELOW the curtain's z-index, so a
-              // toast raised now would enqueue and never paint. Skip it in exactly that case;
-              // keep it for a hypothetical future caller that supersedes this one without ever
-              // claiming a departure of its own.
+              // already unmounted. It is skipped while the departure still reads SESSION_EXPIRED:
+              // that is an expiry bounce which kept its claim, <SessionExpiryCurtain> is mounted
+              // over this entire subtree, its role="alert" already announced the state, and
+              // Sonner's viewport sits BELOW the curtain's z-index, so a toast raised now would
+              // enqueue and never paint. Any other winner announced nothing of its own.
               // `error`, like the other two: one message at two severities is the same incoherence
-              // one event at three messages was. The skip below is the part that stays.
+              // one event at three messages was.
               if (currentDeparture() !== DepartureReason.SESSION_EXPIRED) {
                 toastNotifier.error(SIGN_OUT_MESSAGE[SignOut.SUPERSEDED]);
               }
-              // Only the winner releases. A `claimed` of false means this attempt never owned
-              // the departure to begin with — the session-expiry bounce already does, and it
-              // is the one that will release it when ITS OWN navigation settles — which, by the
-              // time this runs, it has.
-              if (claimed) releaseDeparture();
               return;
             }
-            const outcome = failure === "refused" ? SignOut.REFUSED : SignOut.STALLED;
             setSignOut(outcome);
             // The status region is no longer guaranteed to still be mounted by the time an
             // outcome is known (RequireAuth may already have unmounted it), so the outcome
             // itself is announced here instead — reaching the user regardless of what the
             // guarded subtree is doing.
             toastNotifier.error(SIGN_OUT_MESSAGE[outcome]);
-            // Re-enables RequireAuth's own redirect: the sign-out navigation did not commit,
-            // so the ordinary unauthenticated-route guard takes back over. Only the winner
-            // releases — see the superseded branch above.
-            if (claimed) releaseDeparture();
+            // The departure this sign-out owns is released once this returns, which re-enables
+            // RequireAuth's own redirect: the navigation did not commit, so the ordinary
+            // unauthenticated-route guard takes back over.
           });
         });
       return;

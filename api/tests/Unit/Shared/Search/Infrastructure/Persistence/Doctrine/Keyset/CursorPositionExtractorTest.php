@@ -111,4 +111,15 @@ final class CursorPositionExtractorTest extends TestCase
 
         $this->assertSame(['id' => 'uuid-as-string'], $position);
     }
+
+    #[Test]
+    public function itReducesABackedEnumBoundaryValueToTheValueItsColumnStores(): void
+    {
+        $position = $this->extractor->extract(
+            OrderByColumns::fromPrimarySort('direction', SortDirection::ASC),
+            ['direction' => SortDirection::DESC, 'id' => 'u-1'],
+        );
+
+        $this->assertSame(['direction' => SortDirection::DESC->value, 'id' => 'u-1'], $position);
+    }
 }

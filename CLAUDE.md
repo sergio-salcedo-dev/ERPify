@@ -328,6 +328,12 @@ across separate PRs, windows and sessions, so a story delivered in three PRs can
 What closes the debt is that the story has had all three before it is `done` — and where each ran is stated
 in its artifact, because a layer nobody can point at did not run.
 
+**The author of a change never rules that it owes no review.** An argument for skipping the layers written by
+the person or agent who wrote the change is itself a claim to review and carries no weight of its own; only the
+owner waives a review, and the waiver is stated where the change is recorded. The measured case is #943: a pull
+request authored by an agent, about a rule governing agents, whose own body argued that it needed no review —
+a shape nothing mechanical catches.
+
 **A change touching security, GDPR or audit surface owes the three layers even when it is not a story**, and
 then the debt is per pull request, because there is no story for it to attach to. A chore, a hotfix, a
 dependency batch that step 3C turned source-touching, a docs PR over auth or erasure code: none of these has

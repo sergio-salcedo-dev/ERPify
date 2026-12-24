@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset;
 
+use BackedEnum;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -65,23 +66,18 @@ final readonly class CursorPositionExtractor
 
     private function normalize(mixed $value): mixed
     {
-        if ($value instanceof DateTimeInterface) {
-            return DateTimeImmutable::createFromInterface($value)
+        return match (true) {
+            $value instanceof DateTimeInterface => DateTimeImmutable::createFromInterface($value)
                 ->setTimezone(new DateTimeZone('UTC'))
-                ->format(self::COLUMN_PRECISION_FORMAT)
-            ;
-        }
-
-        if (null === $value || \is_scalar($value)) {
-            return $value;
-        }
-
-        if ($value instanceof Stringable) {
-            return (string) $value;
-        }
-
-        throw new InvalidArgumentException(
-            \sprintf('Cannot extract a cursor boundary value of type %s.', \get_debug_type($value)),
-        );
+                ->format(self::COLUMN_PRECISION_FORMAT),
+            null === $value, \is_scalar($value) => $value,
+            $value instanceof Stringable => (string) $value,
+            // An enum-mapped column hydrates as the case and stores its backing value, which is what the
+            // keyset predicate compares against.
+            $value instanceof BackedEnum => $value->value,
+            default => throw new InvalidArgumentException(
+                \sprintf('Cannot extract a cursor boundary value of type %s.', \get_debug_type($value)),
+            ),
+        };
     }
 }

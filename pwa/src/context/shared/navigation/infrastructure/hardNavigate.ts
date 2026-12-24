@@ -23,9 +23,12 @@ export const NAVIGATION_COMMIT_BUDGET_MS = 10_000;
  *    collapses back during the unload window and paints exactly the intermediate the latch
  *    existed to prevent. Deferring it costs nothing when the winner commits (the document goes
  *    away and no callback is owed) and gives the loser a truthful report when it does not.
+ *  - `preempted` — a later hard navigation took the document from this one, which had been
+ *    hidden while pending. Nothing is known about whether this one would have committed, so it is
+ *    not a failed attempt: a caller that counts failures must not count it.
  *  - `not-committed` — nothing raised and the document is still here past its budget.
  */
-export type HardNavigationFailure = "refused" | "superseded" | "not-committed";
+export type HardNavigationFailure = "refused" | "superseded" | "preempted" | "not-committed";
 
 type SupersededCaller = (failure: HardNavigationFailure) => void;
 
@@ -52,7 +55,7 @@ type NavigationClaim = {
   /** Callers that found the sink held, told once this claim's own outcome is known. */
   readonly superseded: SupersededCaller[];
   /**
-   * End it without committing, on preemption: disarm and report `not-committed` to its own caller.
+   * End it without committing, on preemption: disarm and report `preempted` to its own caller.
    * Its losers have already moved to the takeover claim, so only that caller is told here, and
    * whatever its callback throws is rethrown.
    */
@@ -154,11 +157,11 @@ export function hardNavigate(
     document.removeEventListener("visibilitychange", onVisibilityChange);
   };
 
-  const fire = (): void => {
+  const fire = (own: "preempted" | "not-committed" = "not-committed"): void => {
     disarm();
     // Drained rather than iterated: this claim is over, and a loser is owed exactly one report.
     const reports: (() => void)[] = [
-      () => onFailure("not-committed"),
+      () => onFailure(own),
       ...ownClaim.superseded.splice(0).map((loser) => () => loser("superseded")),
     ];
     // Every report is owed independently of the others. Sequenced plainly, one callback that
@@ -189,12 +192,12 @@ export function hardNavigate(
     // The preempted claim's losers move here rather than being told now. They are waiting on
     // "no hard navigation is pending", and one is — this one.
     superseded: held?.superseded.splice(0) ?? [],
-    abandon: () => fire(),
+    abandon: () => fire("preempted"),
   };
 
   const arm = (ms: number): void => {
     runningSince = performance.now();
-    timer = setTimeout(fire, ms);
+    timer = setTimeout(() => fire(), ms);
   };
 
   // `persisted` is the half that makes pagehide usable as a commit oracle at all. It fires
@@ -246,7 +249,6 @@ export function hardNavigate(
   // module exists to remove. After them, the same throw leaves a fully armed claim that still
   // reports and still releases itself. It also has to come after `claim = ownClaim`, so a caller
   // that navigates again from inside that callback finds this claim live rather than an empty
-  // sink it can claim twice. Its own report is `not-committed`, and it is true — the document is
-  // demonstrably still here.
+  // sink it can claim twice.
   held?.abandon();
 }
