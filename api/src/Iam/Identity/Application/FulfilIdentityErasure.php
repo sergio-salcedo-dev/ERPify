@@ -210,7 +210,7 @@ final readonly class FulfilIdentityErasure
                 // It re-links nothing, because the original id is gone from both columns.
                 $anonymisedResourceRows = $this->anonymiseResourceRows($subjectId, $subject, $anonymisation);
                 [$sessionsDeleted, $eventRows] = $this->purgeSessionsThenBusinessLog($identity, $pseudonymisation);
-                [$membershipsDeleted, $contextReferencesErased] = $this->purgeMembershipThenContextReferences($subjectId);
+                [$membershipsDeleted, $contextReferencesErased] = $this->purgeMembershipThenReferences($subjectId);
 
                 $result = new FulfilIdentityErasureResult(
                     $identity->identityErased,
@@ -282,7 +282,7 @@ final readonly class FulfilIdentityErasure
      *
      * @return array{int, int} memberships deleted and context references erased, in that order
      */
-    private function purgeMembershipThenContextReferences(string $subjectId): array
+    private function purgeMembershipThenReferences(string $subjectId): array
     {
         return [
             $this->purgeUserMembership->purge($subjectId),

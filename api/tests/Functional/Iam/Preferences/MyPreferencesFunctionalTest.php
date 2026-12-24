@@ -57,7 +57,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
     {
         $this->send($method, ['theme' => 'dark']);
 
-        $this->assertSame(Response::HTTP_UNAUTHORIZED, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertStatus(Response::HTTP_UNAUTHORIZED);
         $this->assertSame(0, $this->rowCount());
     }
 
@@ -76,7 +76,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_GET);
 
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertStatus(Response::HTTP_OK);
         $this->assertSame(['data' => ['theme' => 'system']], $this->json());
         $this->assertSame(0, $this->rowCount());
     }
@@ -86,12 +86,12 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->authenticateClient($this->client);
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertStatus(Response::HTTP_OK);
         $this->assertSame(['data' => ['theme' => 'dark']], $this->json());
         $first = $this->rows();
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
-        $this->assertSame(Response::HTTP_OK, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertStatus(Response::HTTP_OK);
         $this->assertSame($first, $this->rows(), 'an identical write leaves the one row byte for byte');
 
         $this->send(Request::METHOD_GET);
@@ -131,7 +131,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_PUT, $payload);
 
-        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+        $this->assertStatus(Response::HTTP_UNPROCESSABLE_ENTITY);
         $this->assertSame(
             'application/problem+json',
             $this->client->getResponse()->headers->get('Content-Type'),
@@ -150,7 +150,9 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         yield 'no theme at all' => [[]];
         yield 'a theme that is not a string' => [['theme' => 7]];
         yield 'a member the contract does not know' => [['theme' => 'dark', 'language' => 'es']];
-        yield 'somebody else named in the body' => [['theme' => 'dark', 'userId' => '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b']];
+        yield 'somebody else named in the body' => [
+            ['theme' => 'dark', 'userId' => '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'],
+        ];
     }
 
     #[DataProvider('bothVerbs')]
@@ -175,8 +177,17 @@ final class MyPreferencesFunctionalTest extends WebTestCase
             $method,
             self::PATH,
             server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'],
-            content: Request::METHOD_GET === $method ? null : \json_encode($payload ?? [], JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT),
+            content: Request::METHOD_GET === $method
+                ? null
+                : \json_encode($payload ?? [], JSON_THROW_ON_ERROR | JSON_FORCE_OBJECT),
         );
+    }
+
+    private function assertStatus(int $expected): void
+    {
+        $response = $this->client->getResponse();
+
+        $this->assertSame($expected, $response->getStatusCode(), (string) $response->getContent());
     }
 
     /**

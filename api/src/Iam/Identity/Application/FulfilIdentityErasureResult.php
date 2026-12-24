@@ -61,7 +61,8 @@ final readonly class FulfilIdentityErasureResult
         'sessionsDeleted' => 'its sessions',
         'membershipsDeleted' => 'its organization membership',
         'invitationsDeleted' => 'every invitation addressed to it',
-        'contextReferencesErased' => 'the references other contexts held to it: document uploader and custody actor, stored preferences',
+        'contextReferencesErased' => 'the references other contexts held to it: '
+            . 'document uploader and custody actor, stored preferences',
         'totpFactorsDeleted' => 'its two-step verification factor and the key that sealed its secret',
         'avatarReleaseQueued' => 'the request to destroy its avatar image, carried out once the queue drains',
         'owedAdministratorAlertsDeleted' => 'the alerts still owed to the other administrators about it',
