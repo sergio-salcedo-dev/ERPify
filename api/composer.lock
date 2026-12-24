@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "12111c5e2adddd344ba16a7210eddfc6",
+    "content-hash": "ec67d10206e94afe77dd01c33ecbfb81",
     "packages": [
         {
             "name": "behat/gherkin",

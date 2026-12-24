@@ -62,6 +62,8 @@ ERPify/
 │   ├── frankenphp/                 # Caddyfile + worker entry
 │   ├── docs/                       # API-specific docs (upstream symfony-docker + local additions)
 │   ├── composer.json
+│   ├── openapi.json                # GENERATED OpenAPI document of the prod routes (make sf.openapi); the PWA types come from it
+│   ├── tools/openapi/              # The document's dump script; the generator itself is tests/Support/OpenApi/
 │   ├── tools/phpunit/phpunit.dist.xml  # PHPUnit 13 config + bootstrap
 │   ├── tools/phpstan/phpstan.neon  # PHPStan (level: max) — sole type-checking gate
 │   ├── rector.php
@@ -93,6 +95,7 @@ ERPify/
 │   │                               #   http-client · images (upload port, pre-upload check) · keyboard · navigation (safeHref) · notification · observability · rate-limit ·
 │   │                               #   real-time (Mercure) · resource · routing · search · storage · styling · system-status ·
 │   │                               #   theme · uuid · validation (Zod) · view-state
+│   ├── scripts/                    # generate-api-contract.mjs — writes http-client/infrastructure/apiContract.generated.ts from api/openapi.json
 │   ├── tests/                      # Mirrors src/ (Vitest unit + Playwright e2e) + repo-guardrail tests (data-testid uniqueness, env allowlist, …)
 │   ├── docs/                       # PWA-specific docs (prod deploy, etc.)
 │   ├── package.json

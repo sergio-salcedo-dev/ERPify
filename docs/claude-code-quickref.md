@@ -42,6 +42,8 @@ Prod/staging load secrets from a gitignored root `.env.prod.local` (copy from [`
 make composer c='req vendor/pkg'    # Run composer inside the container.
 make sf c='about'                   # Symfony console (also: make sf.cc, make sf.routes f='…', make sf.about).
 make sf.routes.manifest             # Regenerate api/.route-manifest.json from the PROD router.
+make sf.openapi                     # Regenerate api/openapi.json (prod routes + request/resource DTOs); gate: php.lint.openapi.
+make pwa.contract                   # Regenerate the PWA's API transport types from api/openapi.json; gate: pwa.contract.dry-run.
 make sf.config.reference            # Regenerate api/config/reference.php from this vendor tree.
 make sf c='organization:provision <name>'              # Bootstrap the installation's single organization (one per install; rejects a 2nd).
 make sf c='organization:administrator:create <email>'  # Bootstrap the first administrator (ADMIN identity + organization membership); hidden password prompt if omitted.
@@ -95,7 +97,7 @@ make pwa.test.e2e.reports           # Open the Playwright HTML report.
 make pwa.lint                       # ESLint --fix.
 make pwa.lint.graph                 # dependency-cruiser boundary gate over pwa/src (check-only).
 make pwa.format                     # Prettier --write.
-make pwa.quality.dry-run            # ESLint + dependency-cruiser + Prettier + tsc (no writes).
+make pwa.quality.dry-run            # API-contract freshness + ESLint + dependency-cruiser + Prettier + tsc (no writes).
 ```
 
 ### Aggregates and CI
