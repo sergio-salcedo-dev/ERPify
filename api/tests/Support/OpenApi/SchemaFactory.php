@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support\OpenApi;
 
 use BackedEnum;
-use DateTimeInterface;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 use Symfony\Component\TypeInfo\Type;
-use Symfony\Component\TypeInfo\Type\BackedEnumType;
-use Symfony\Component\TypeInfo\Type\BuiltinType;
 use Symfony\Component\TypeInfo\Type\CollectionType;
 use Symfony\Component\TypeInfo\Type\EnumType;
 use Symfony\Component\TypeInfo\Type\NullableType;
 use Symfony\Component\TypeInfo\Type\ObjectType;
 use Symfony\Component\TypeInfo\Type\UnionType;
-use Symfony\Component\TypeInfo\TypeIdentifier;
 use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
+use Throwable;
 
 /**
  * Derives the JSON Schema of a wire DTO from the same facts the serializer reads: the declared type of each
@@ -30,15 +27,20 @@ use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
  * A class enters `components.schemas` under its short name. Two classes sharing one short name, or one class
  * asked for as both a response and a payload, would silently overwrite each other there, so both are refused.
  *
- * What it refuses rather than guesses: a property whose type says nothing about its members (a bare `array`,
- * `object`, an intersection), a non-backed enum (the serializer cannot write one) and, on a response, a
- * public accessor method — the object normalizer serializes `getX()`/`isX()`/`hasX()` as a member, so a
- * schema read off the properties alone would be missing it.
+ * What it refuses rather than guesses:
+ *
+ *  - a property with no type, or one that says nothing about its members (`object`, an intersection, an
+ *    `array<Foo>` that names no key type), and a non-backed enum, which the serializer cannot write;
+ *  - on a response, a bare `array` (a payload may carry one: a client can send a JSON array or object of
+ *    anything, and that is what the schema then says), a string-keyed PHP array (written `[]` when empty,
+ *    so it is not the object a schema would promise — an `ArrayObject` is), and a public accessor method,
+ *    which the object normalizer serializes as a member no property list carries;
+ *  - on a payload, a nested DTO the validator never descends into;
+ *  - a class named like one of the shared hand-written schemas.
  *
  * @internal contract-generator support
  *
- * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one import per TypeInfo type it translates
- * @SuppressWarnings("PHPMD.ExcessiveClassComplexity") one small branch per type shape and per refusal
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") reflection, the TypeInfo types a refusal names, the collaborators
  */
 final class SchemaFactory
 {
@@ -52,9 +54,12 @@ final class SchemaFactory
 
     private readonly TypeResolver $typeResolver;
 
+    private readonly TypeSchemas $typeSchemas;
+
     public function __construct()
     {
         $this->typeResolver = TypeResolver::create();
+        $this->typeSchemas = new TypeSchemas($this->reference(...));
     }
 
     /**
@@ -121,6 +126,12 @@ final class SchemaFactory
         $reflection = new ReflectionClass($class);
         $name = $reflection->getShortName();
         $owner = ($reflection->isEnum() ? 'enum' : $mode->name) . ' ' . $class;
+
+        if (\in_array($name, SharedSchemas::NAMES, true)) {
+            throw new ContractDerivationFailed(
+                \sprintf('%s would replace the shared "%s" schema. Rename the class.', $class, $name),
+            );
+        }
 
         if (isset($this->owners[$name]) && $this->owners[$name] !== $owner) {
             throw new ContractDerivationFailed(
@@ -228,24 +239,28 @@ final class SchemaFactory
         SchemaMode $mode,
         PayloadConstraints $constraints,
     ): array {
-        $type = $this->typeResolver->resolve($property);
-
-        if ($type instanceof NullableType && (SchemaMode::Query === $mode || $constraints->forbidNull())) {
-            $type = $type->getWrappedType();
-        }
-
         try {
-            return $constraints->applyTo($this->typeSchema($type, $mode));
-        } catch (ContractDerivationFailed $contractDerivationFailed) {
+            $type = $this->typeResolver->resolve($property);
+
+            if ($type instanceof NullableType && (SchemaMode::Query === $mode || $constraints->forbidNull())) {
+                $type = $type->getWrappedType();
+            }
+
+            if (SchemaMode::Response !== $mode) {
+                $this->refuseUnvalidatedDto($type, $constraints);
+            }
+
+            return $constraints->applyTo($this->typeSchemas->of($type, $mode));
+        } catch (Throwable $throwable) {
             throw new ContractDerivationFailed(
                 \sprintf(
                     '%s::$%s: %s',
                     $property->getDeclaringClass()->getName(),
                     $property->getName(),
-                    $contractDerivationFailed->getMessage(),
+                    $throwable->getMessage(),
                 ),
                 0,
-                $contractDerivationFailed,
+                $throwable,
             );
         }
     }
@@ -256,142 +271,51 @@ final class SchemaFactory
      */
     private function isRequired(ReflectionProperty $property, PayloadConstraints $constraints): bool
     {
-        if ($constraints->forbidNull()) {
-            return true;
-        }
-
-        if ($property->getType()?->allowsNull() ?? true) {
-            return false;
-        }
-
         foreach ($property->getDeclaringClass()->getConstructor()?->getParameters() ?? [] as $parameter) {
-            if ($parameter->getName() === $property->getName()) {
-                return !$parameter->isDefaultValueAvailable();
+            if ($parameter->getName() === $property->getName() && $parameter->isDefaultValueAvailable()) {
+                return $constraints->refuses($parameter->getDefaultValue());
             }
         }
 
-        return !$property->hasDefaultValue();
+        if ($property->getType()?->allowsNull() ?? true) {
+            return $constraints->refuses(null);
+        }
+
+        return !$property->hasDefaultValue() || $constraints->refuses($property->getDefaultValue());
     }
 
     /**
-     * @param Type<*> $type
+     * The validator does not descend into an object unless `#[Assert\Valid]` says so. A nested payload DTO
+     * without it would be documented with constraints nothing enforces, so it is refused instead.
      *
-     * @return array<string, mixed>
+     * @param Type<*> $type
      */
-    private function typeSchema(Type $type, SchemaMode $mode): array
+    private function refuseUnvalidatedDto(Type $type, PayloadConstraints $constraints): void
     {
-        return match (true) {
-            $type instanceof NullableType => $this->nullable($this->typeSchema($type->getWrappedType(), $mode)),
-            $type instanceof UnionType => [
-                'anyOf' => \array_map(fn (Type $member): array => $this->typeSchema($member, $mode), $type->getTypes()),
-            ],
-            $type instanceof CollectionType => $this->collectionSchema($type, $mode),
-            $type instanceof BackedEnumType => $this->reference($type->getClassName(), $mode),
-            $type instanceof EnumType => throw new ContractDerivationFailed(
-                \sprintf('%s is not a backed enum, so it has no wire value.', $type->getClassName()),
-            ),
-            $type instanceof ObjectType => $this->classSchema($type->getClassName(), $mode),
-            $type instanceof BuiltinType => $this->builtinSchema($type->getTypeIdentifier()),
-            default => throw new ContractDerivationFailed(
-                \sprintf('the type "%s" cannot be stated as a schema.', (string) $type),
-            ),
+        $members = match (true) {
+            $type instanceof NullableType => [$type->getWrappedType()],
+            $type instanceof UnionType => $type->getTypes(),
+            $type instanceof CollectionType => [$type->getCollectionValueType()],
+            default => [],
         };
-    }
 
-    /**
-     * @param array<string, mixed> $schema
-     *
-     * @return array<string, mixed>
-     */
-    private function nullable(array $schema): array
-    {
-        if (\is_string($schema['type'] ?? null) && !isset($schema['enum'])) {
-            return ['type' => [$schema['type'], 'null']] + $schema;
+        foreach ($members as $member) {
+            $this->refuseUnvalidatedDto($member, $constraints);
         }
 
-        return ['anyOf' => [$schema, ['type' => 'null']]];
-    }
-
-    /**
-     * @param CollectionType<*> $type
-     *
-     * @return array<string, mixed>
-     */
-    private function collectionSchema(CollectionType $type, SchemaMode $mode): array
-    {
-        $value = $type->getCollectionValueType();
-        $key = $type->getCollectionKeyType();
-        $anyValue = self::isBuiltin($value, TypeIdentifier::MIXED);
-
-        if ($anyValue && $key instanceof UnionType) {
-            // A bare PHP `array`: a JSON array or a JSON object, of anything.
-            return ['type' => ['array', 'object']];
-        }
-
-        $valueSchema = $anyValue ? new stdClass() : $this->typeSchema($value, $mode);
-
-        if ($type->isList() || self::isBuiltin($key, TypeIdentifier::INT)) {
-            return ['type' => 'array', 'items' => $valueSchema];
-        }
-
-        if (self::isBuiltin($key, TypeIdentifier::STRING)) {
-            return ['type' => 'object', 'additionalProperties' => $valueSchema];
-        }
-
-        throw new ContractDerivationFailed(
-            \sprintf(
-                'the collection "%s" names no key type, so it is neither a list nor a map. Say which in its docblock.',
-                (string) $type,
-            ),
-        );
-    }
-
-    /**
-     * @param Type<*> $type
-     */
-    private static function isBuiltin(Type $type, TypeIdentifier $identifier): bool
-    {
-        return $type instanceof BuiltinType && $identifier === $type->getTypeIdentifier();
-    }
-
-    /**
-     * @param class-string $class
-     *
-     * @return array<string, mixed>
-     */
-    private function classSchema(string $class, SchemaMode $mode): array
-    {
-        if (\is_a($class, DateTimeInterface::class, true)) {
-            return ['type' => 'string', 'format' => 'date-time'];
-        }
-
-        if ((new ReflectionClass($class))->isInternal()) {
+        if (
+            $type instanceof ObjectType
+            && !$type instanceof EnumType
+            && !$constraints->cascade()
+            && null === TypeSchemas::scalarClassSchema($type->getClassName())
+        ) {
             throw new ContractDerivationFailed(
-                \sprintf('%s is a PHP built-in class with no declared wire shape.', $class),
+                \sprintf(
+                    'it holds %s without #[Assert\Valid], so the constraints that DTO declares never run.',
+                    $type->getClassName(),
+                ),
             );
         }
-
-        return $this->reference($class, $mode);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function builtinSchema(TypeIdentifier $identifier): array
-    {
-        return match ($identifier) {
-            TypeIdentifier::STRING => ['type' => 'string'],
-            TypeIdentifier::INT => ['type' => 'integer'],
-            TypeIdentifier::FLOAT => ['type' => 'number'],
-            TypeIdentifier::BOOL, TypeIdentifier::TRUE, TypeIdentifier::FALSE => ['type' => 'boolean'],
-            TypeIdentifier::NULL => ['type' => 'null'],
-            default => throw new ContractDerivationFailed(
-                \sprintf(
-                    '"%s" says nothing about the value it holds. Give the property a docblock type.',
-                    $identifier->value,
-                ),
-            ),
-        };
     }
 
     /**

@@ -28,9 +28,17 @@ final readonly class UntypedOperations
 
     public static function fromFile(string $path): self
     {
+        return self::fromLines(AllowlistFile::entries($path));
+    }
+
+    /**
+     * @param list<string> $lines registry lines, comments and blanks already dropped
+     */
+    public static function fromLines(array $lines): self
+    {
         $reasons = [];
 
-        foreach (AllowlistFile::entries($path) as $line) {
+        foreach ($lines as $line) {
             $fields = \array_map(\trim(...), \explode('::', $line));
 
             if (

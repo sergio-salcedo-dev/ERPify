@@ -21,12 +21,17 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
  * and never instantiated: the reader reflects it and parses this file.
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one action per case
+ * @SuppressWarnings("PHPMD.TooManyMethods") one action per case
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") it names every responder the reader recognises
  * @SuppressWarnings("PHPMD.UnusedFormalParameter") a parameter is there to be reflected, not used
  * @SuppressWarnings("PHPMD.BooleanArgumentFlag") a flag is the shortest way to a two-status answer
  */
 final readonly class WidgetController
 {
+    use AnswersFromATrait;
+
+    private const int MADE = Response::HTTP_CREATED;
+
     public function __construct(
         private WidgetMapper $mapper,
         private ResourceResponder $resourceResponder,
@@ -51,7 +56,7 @@ final readonly class WidgetController
     public function createLoosely(#[MapRequestPayload] CreateWidgetCommand $command): Response
     {
         return $this->resourceResponder->respond(
-            new WidgetResource($command->name, 1, null, Colour::Red, [], [], []),
+            new WidgetResource($command->name, 1, null, Colour::Red),
             status: Response::HTTP_ACCEPTED,
         );
     }
@@ -141,6 +146,78 @@ final readonly class WidgetController
         }
 
         return $this->resourceResponder->respond($this->mapper->toResource());
+    }
+
+    /** Two callers hand one helper different resources: its parameter has no single type. */
+    public function throughAParameter(bool $part): Response
+    {
+        if ($part) {
+            return $this->ok(new WidgetPartResource('p', null));
+        }
+
+        return $this->ok($this->mapper->toResource());
+    }
+
+    public function oneBranchUnread(bool $json): Response
+    {
+        if ($json) {
+            return JsonResponse::fromJsonString('{}');
+        }
+
+        return $this->resourceResponder->respond($this->mapper->toResource());
+    }
+
+    public function throughAStaticHelper(): Response
+    {
+        return self::gone();
+    }
+
+    public function responderAsAnArgument(ResourceResponder $responder): Response
+    {
+        return $responder->respond($this->mapper->toResource());
+    }
+
+    public function rewrittenAfterwards(): Response
+    {
+        $response = $this->resourceResponder->respond($this->mapper->toResource());
+        $response->setStatusCode(Response::HTTP_ACCEPTED);
+
+        return $response;
+    }
+
+    public function collectionWithMeta(): Response
+    {
+        return $this->resourceResponder->respondCollection($this->mapper->toResources(), ['total' => 1]);
+    }
+
+    public function bodyUnderNoContent(): Response
+    {
+        return $this->resourceResponder->respond($this->mapper->toResource(), Response::HTTP_NO_CONTENT);
+    }
+
+    public function ownStatusConstant(): Response
+    {
+        return $this->resourceResponder->respond($this->mapper->toResource(), self::MADE);
+    }
+
+    public function responderNotCalled(): Response
+    {
+        return ($this->resourceResponder->respond(...))($this->mapper->toResource());
+    }
+
+    public function inheritedHelper(): Response
+    {
+        return $this->fromElsewhere();
+    }
+
+    private function ok(object $resource): Response
+    {
+        return $this->resourceResponder->respond($resource);
+    }
+
+    private static function gone(): Response
+    {
+        return new Response(status: Response::HTTP_GONE);
     }
 
     private function answer(): Response

@@ -11,7 +11,8 @@ use JsonSchema\Validator;
 use UnexpectedValueException;
 
 /**
- * The committed `api/openapi.json`, read as data by the tests that hold it to something else.
+ * An OpenAPI document — the committed `api/openapi.json`, as a rule — read as data by the tests that hold it
+ * to something else.
  *
  * @internal contract-generator support
  */
@@ -35,6 +36,18 @@ final readonly class CommittedDocument
         if (false === $json) {
             throw new UnexpectedValueException('api/openapi.json is missing. Run `make sf.openapi`.');
         }
+
+        return new self(Dig::array(\json_decode($json, true, 512, JSON_THROW_ON_ERROR)), $json);
+    }
+
+    /**
+     * A document held in memory, for a test that builds one instead of reading the committed file.
+     *
+     * @param array<array-key, mixed> $document
+     */
+    public static function of(array $document): self
+    {
+        $json = \json_encode($document, JSON_THROW_ON_ERROR);
 
         return new self(Dig::array(\json_decode($json, true, 512, JSON_THROW_ON_ERROR)), $json);
     }
@@ -82,6 +95,67 @@ final readonly class CommittedDocument
      */
     public function violationsOf(array $value, string $schemaName): array
     {
+        return $this->validate($value, self::REF_PREFIX . $schemaName);
+    }
+
+    /**
+     * What a validator objects to when `$body` is read as the JSON an operation answers one status with.
+     *
+     * @param array<array-key, mixed> $body
+     *
+     * @return array<array-key, mixed> empty when the body conforms
+     */
+    public function responseViolationsOf(string $operationId, int $status, array $body): array
+    {
+        $operation = $this->operations()[$operationId] ?? throw new UnexpectedValueException(
+            \sprintf('The document has no operation "%s".', $operationId),
+        );
+        // Fails here, by name, when the operation does not state that status with a JSON body.
+        Dig::array($operation['operation'], 'responses', (string) $status, 'content', 'application/json', 'schema');
+
+        return $this->validate($body, \sprintf(
+            '#/paths/%s/%s/responses/%d/content/application~1json/schema',
+            \str_replace(['~', '/'], ['~0', '~1'], $operation['path']),
+            $operation['verb'],
+            $status,
+        ));
+    }
+
+    /**
+     * @return array<string, array<array-key, mixed>> the schema of each `in: query` parameter, by name
+     */
+    public function queryParametersOf(string $operationId): array
+    {
+        $schemas = [];
+
+        foreach (Dig::array($this->operations()[$operationId]['operation'] ?? [], 'parameters') as $parameter) {
+            if ('query' === Dig::string($parameter, 'in')) {
+                $schemas[Dig::string($parameter, 'name')] = Dig::array($parameter, 'schema');
+            }
+        }
+
+        return $schemas;
+    }
+
+    /**
+     * @return list<string> the ids of the operations that take at least one query parameter
+     */
+    public function operationsWithAQuery(): array
+    {
+        return \array_values(\array_filter(
+            \array_keys($this->operations()),
+            fn (string $id): bool => isset($this->operations()[$id]['operation']['parameters'])
+                && [] !== $this->queryParametersOf($id),
+        ));
+    }
+
+    /**
+     * @param array<array-key, mixed> $value
+     *
+     * @return array<array-key, mixed>
+     */
+    private function validate(array $value, string $pointer): array
+    {
         $schemaStorage = new SchemaStorage();
         $schemaStorage->addSchema(
             self::URI,
@@ -89,7 +163,7 @@ final readonly class CommittedDocument
         );
         $validator = new Validator(new Factory($schemaStorage));
         $data = \json_decode(\json_encode($value, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
-        $validator->validate($data, (object) ['$ref' => self::URI . self::REF_PREFIX . $schemaName]);
+        $validator->validate($data, (object) ['$ref' => self::URI . $pointer]);
 
         return $validator->getErrors();
     }

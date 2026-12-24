@@ -25,8 +25,9 @@ use PHPUnit\Framework\TestCase;
  *    production one, is refused;
  *  - an operation is marked `x-untyped` exactly when `api/.openapi-untyped-operations` registers it, facet for
  *    facet, and an untyped response promises no body;
- *  - the registry does not grow: {@see self::UNTYPED_CEILING} is lowered when a line is removed and is not
- *    raised without a reason a reviewer reads;
+ *  - the registry's size is pinned, so a line added or removed shows up as an edit to
+ *    {@see self::UNTYPED_FACETS} that a reviewer reads — a tripwire, not a ratchet: nothing mechanical stops
+ *    the number being raised;
  *  - every operation answers a refusal with the one shared problem document.
  *
  * A green says nothing about whether a schema is true of the code — the functional conformance tests and the
@@ -39,8 +40,12 @@ final class OpenApiContractGateTest extends TestCase
 {
     private const string API_ROOT = __DIR__ . '/../../..';
 
-    /** Registered facets. Lower it with the registry; raising it is a decision, not a fix. */
-    private const int UNTYPED_CEILING = 18;
+    /**
+     * How many facets the registry holds. An equality, not a ratchet: nothing here can tell a number raised for
+     * a good reason from one raised to get past the gate. What it buys is that the registry cannot change size
+     * without this line changing in the same diff, where a reviewer reads it.
+     */
+    private const int UNTYPED_FACETS = 18;
 
     private const int MIN_OPERATIONS = 40;
 
@@ -54,13 +59,8 @@ final class OpenApiContractGateTest extends TestCase
         foreach (Dig::array(\json_decode($manifest, true, 512, JSON_THROW_ON_ERROR)) as $name => $route) {
             $methods = Dig::array($route, 'methods');
 
-            foreach ($methods as $method) {
-                $verb = \strtolower(Dig::string($method));
-                $routed[1 === \count($methods) ? $name : $name . '_' . $verb] = $verb . ' ' . Dig::string(
-                    $route,
-                    'path',
-                );
-            }
+            $this->assertCount(1, $methods, $name . ' admits several methods; the generator refuses such a route.');
+            $routed[$name] = \strtolower(Dig::string($methods, 0)) . ' ' . Dig::string($route, 'path');
         }
 
         $documented = \array_map(
@@ -101,19 +101,13 @@ final class OpenApiContractGateTest extends TestCase
     }
 
     #[Test]
-    public function theUntypedRegistryOnlyShrinks(): void
+    public function theSizeOfTheUntypedRegistryIsADecisionSomebodyReads(): void
     {
-        $lines = \count(AllowlistFile::entries(self::API_ROOT . '/.openapi-untyped-operations'));
-
-        $this->assertLessThanOrEqual(
-            self::UNTYPED_CEILING,
-            $lines,
-            'A facet was registered as untyped. State it through a DTO instead.',
-        );
-        $this->assertSame(
-            self::UNTYPED_CEILING,
-            $lines,
-            'The registry shrank: lower UNTYPED_CEILING to match, so it cannot grow back.',
+        $this->assertCount(
+            self::UNTYPED_FACETS,
+            AllowlistFile::entries(self::API_ROOT . '/.openapi-untyped-operations'),
+            'The untyped registry changed size. Removing a line: lower UNTYPED_FACETS with it. Adding one:'
+            . ' state the facet through a DTO instead, or raise the number in the same commit as the reason.',
         );
     }
 

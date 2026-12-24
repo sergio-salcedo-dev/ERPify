@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support\OpenApi;
 
 /**
- * One route as the router declares it: its public path, the methods it admits and the action behind it.
+ * One route as the router declares it: its public path, the one method it admits and the action behind it.
  *
  * @internal contract-generator support
  */
 final readonly class RoutedAction
 {
     /**
-     * @param list<string> $methods    upper-case, sorted
+     * @param string       $method     upper-case
      * @param class-string $controller
      */
     public function __construct(
         public string $name,
         public string $path,
-        public array $methods,
+        public string $method,
         public string $controller,
         public string $action,
     ) {

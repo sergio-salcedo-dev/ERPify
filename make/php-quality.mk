@@ -412,10 +412,9 @@ php.lint.prod-container: ## Prod service-container compile gate
 #
 # The comparison is a plain diff against a fresh dump, so this gate has no rule engine and needs no
 # falsification suite: mutate the file, mutate a `#[Route]`, delete a line — each is one diff hunk.
-# It is one of the two php.lint.* members that are not a PHPUnit `--filter` (the other is
-# php.lint.config-reference), because its subject is the
-# LIVE router rather than a repository artifact read as data; there is nothing here for
-# api/.artifact-gate-placement to classify.
+# Like php.lint.openapi and php.lint.config-reference, it is a php.lint.* member that is not a
+# PHPUnit `--filter`, because its subject is the LIVE router rather than a repository artifact
+# read as data; there is nothing here for api/.artifact-gate-placement to classify.
 #
 # It is also the enforcement of "do not hand-edit this file". JSON carries no comment, so that
 # instruction cannot live in the manifest; it lives in the failure message below, which names the

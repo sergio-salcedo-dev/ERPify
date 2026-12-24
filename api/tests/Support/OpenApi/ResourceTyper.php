@@ -15,14 +15,15 @@ use Symfony\Component\TypeInfo\Type\NullableType;
 use Symfony\Component\TypeInfo\Type\ObjectType;
 use Symfony\Component\TypeInfo\Type\UnionType;
 use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
+use Throwable;
 
 /**
  * Names the resource DTO an expression handed to a responder evaluates to.
  *
  * An expression has a type only when the code declares one: a `new`, a call whose method declares its return
  * (docblock generics included, so `Page<BankListResource>` and `list<SessionResource>` count), a variable
- * assigned one of those exactly once, or an `array_map` over an arrow function returning one. Anything else
- * is refused — inferring it would be guessing.
+ * its own method assigned one of those exactly once, or an `array_map` over an arrow function returning one.
+ * Anything else is refused — inferring it would be guessing.
  *
  * @internal contract-generator support
  *
@@ -40,7 +41,7 @@ final readonly class ResourceTyper
     /**
      * @return non-empty-list<class-string> one class, or the sorted members of a union
      */
-    public function resourcesOf(Expr $expression, ResponseKind $kind, ActionScope $scope): array
+    public function resourcesOf(Expr $expression, ResponseKind $kind, MethodScope $scope): array
     {
         $type = $this->typeOf($expression, $scope);
         $carried = match ($kind) {
@@ -76,7 +77,7 @@ final readonly class ResourceTyper
     /**
      * @return Type<*>
      */
-    private function typeOf(Expr $expression, ActionScope $scope): Type
+    private function typeOf(Expr $expression, MethodScope $scope): Type
     {
         $type = match (true) {
             $expression instanceof Expr\New_ => $this->instantiated($expression),
@@ -89,7 +90,7 @@ final readonly class ResourceTyper
                 $expression->name,
             ),
             $expression instanceof Expr\Variable && \is_string($expression->name) => $this->typeOf(
-                $scope->assignedTo($expression->name),
+                $this->soleAssignment($expression->name, $scope),
                 $scope,
             ),
             $expression instanceof Expr\FuncCall => $this->mapped($expression, $scope),
@@ -99,6 +100,24 @@ final readonly class ResourceTyper
         return $type ?? throw new ContractDerivationFailed(
             'what a responder is handed is not a mapper call, a `new`, or a variable assigned one of them once',
         );
+    }
+
+    /**
+     * A variable has a type only when its method assigned it exactly once. A parameter was assigned by a
+     * caller, and typing it from a like-named variable elsewhere would be a guess.
+     */
+    private function soleAssignment(string $variable, MethodScope $scope): Expr
+    {
+        $assigned = $scope->assignedTo($variable);
+        $only = \array_first($assigned);
+
+        if (1 !== \count($assigned) || !$only instanceof Expr) {
+            throw new ContractDerivationFailed(
+                \sprintf('$%s is not assigned exactly once in %s()', $variable, $scope->name()),
+            );
+        }
+
+        return $only;
     }
 
     /**
@@ -120,7 +139,15 @@ final readonly class ResourceTyper
             return null;
         }
 
-        return $this->typeResolver->resolve(new ReflectionMethod($class, $method->toString()));
+        try {
+            return $this->typeResolver->resolve(new ReflectionMethod($class, $method->toString()));
+        } catch (Throwable $throwable) {
+            throw new ContractDerivationFailed(
+                \sprintf('%s::%s() declares no return type that can be read', $class, $method->toString()),
+                0,
+                $throwable,
+            );
+        }
     }
 
     /**
@@ -128,7 +155,7 @@ final readonly class ResourceTyper
      *
      * @return Type<*>|null
      */
-    private function mapped(Expr\FuncCall $call, ActionScope $scope): ?Type
+    private function mapped(Expr\FuncCall $call, MethodScope $scope): ?Type
     {
         $callback = \array_first($call->getArgs())?->value;
 

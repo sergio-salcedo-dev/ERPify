@@ -193,7 +193,9 @@ tests/Unit/Gate/MonologExclusionDeclarationGateTest.php :: home
 tests/Unit/Gate/NormalizedTwinPersonalDataGateTest.php :: home
 tests/Unit/Gate/ObservabilityChannelGateTest.php :: home
 tests/Unit/Gate/OpenApiContractGateTest.php :: home
+tests/Unit/Gate/OpenApiGeneratorTest.php :: home
 tests/Unit/Gate/OpenApiOperationReaderTest.php :: home
+tests/Unit/Gate/OpenApiSamplesTest.php :: home
 tests/Unit/Gate/OpenApiSchemaFactoryTest.php :: home
 tests/Unit/Gate/OrmSortDirectionGateTest.php :: home
 tests/Unit/Gate/PersistentTransportPolicyGateTest.php :: home

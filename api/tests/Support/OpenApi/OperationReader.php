@@ -11,6 +11,7 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Throwable;
 
 /**
  * Reads the request and response contract of one controller action off the code that implements it.
@@ -41,16 +42,16 @@ final readonly class OperationReader
 
     /**
      * @param class-string $controller
-     * @param list<string> $httpMethods    the methods the route admits
+     * @param string       $httpMethod     the method the route admits
      * @param list<string> $pathParameters the placeholder names of the route path
      */
-    public function read(string $controller, string $action, array $httpMethods, array $pathParameters): OperationShape
+    public function read(string $controller, string $action, string $httpMethod, array $pathParameters): OperationShape
     {
         $method = new ReflectionMethod($controller, $action);
         $underivable = [];
         $body = $this->mapped($method, MapRequestPayload::class);
 
-        if (!$body instanceof ReflectionParameter && [] !== \array_intersect(self::BODY_METHODS, $httpMethods)) {
+        if (!$body instanceof ReflectionParameter && \in_array($httpMethod, self::BODY_METHODS, true)) {
             // Not even an action without a `Request` parameter proves the body is unread: the firewall
             // consumes the sign-in body before any action runs.
             $underivable[OperationShape::REQUEST] = 'the method carries a body and the action maps no payload DTO';
@@ -58,9 +59,12 @@ final readonly class OperationReader
 
         try {
             $responses = $this->responseReader->responses($method);
-        } catch (ContractDerivationFailed $contractDerivationFailed) {
+        } catch (Throwable $throwable) {
+            // Syntax the reader was never taught is a refusal with a reason too, not a crash with a stack.
             $responses = [];
-            $underivable[OperationShape::RESPONSE] = $contractDerivationFailed->getMessage();
+            $underivable[OperationShape::RESPONSE] = $throwable instanceof ContractDerivationFailed
+                ? $throwable->getMessage()
+                : 'the reader could not follow the action: ' . $throwable->getMessage();
         }
 
         return new OperationShape(

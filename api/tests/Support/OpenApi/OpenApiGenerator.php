@@ -8,11 +8,10 @@ namespace Erpify\Tests\Support\OpenApi;
  * Assembles the OpenAPI document of the API from the routes the router declares and the contract each
  * action's code states.
  *
- * Every route becomes one operation per method it admits, named after the route. Three shapes are stated
- * here once because no DTO carries them: the `data` envelope the responders wrap a resource in, the
+ * Every route becomes one operation, named after the route. Three shapes are stated
+ * here by hand because no DTO carries them: the `data` envelope the responders wrap a resource in, the
  * `pagination` member a search adds beside it, and the RFC 9457 problem every operation answers a refusal
- * with. {@see \Erpify\Tests\Functional\Shared\OpenApi\DocumentedSchemaConformanceTest} holds the last two to what the
- * code emits.
+ * with. The functional conformance tests hold all three to what the responders and the error pipeline emit.
  *
  * An operation whose request or response the reader could not derive is still listed — with its path and
  * verb, an `x-untyped` member naming the facet and the registered reason, and for a response a `2XX` entry
@@ -46,21 +45,17 @@ final readonly class OpenApiGenerator
             $shape = $this->reader->read(
                 $action->controller,
                 $action->action,
-                $action->methods,
+                $action->method,
                 $action->pathParameters(),
             );
             $registered = $untyped->of($action->name);
             $complaints = [...$complaints, ...$this->disagreements($action, $shape, $registered)];
-
-            foreach ($action->methods as $method) {
-                $paths[$action->path][\strtolower($method)] = $this->operation(
-                    $action,
-                    $shape,
-                    $registered,
-                    $schemas,
-                    \count($action->methods) > 1 ? $method : null,
-                );
-            }
+            $paths[$action->path][\strtolower($action->method)] = $this->operation(
+                $action,
+                $shape,
+                $registered,
+                $schemas,
+            );
         }
 
         if ([] !== $complaints) {
@@ -140,11 +135,8 @@ final readonly class OpenApiGenerator
         OperationShape $shape,
         array $registered,
         SchemaFactory $schemas,
-        ?string $methodSuffix,
     ): array {
-        $operation = [
-            'operationId' => null === $methodSuffix ? $action->name : $action->name . '_' . \strtolower($methodSuffix),
-        ];
+        $operation = ['operationId' => $action->name];
         $parameters = [...$this->pathParameters($action, $shape), ...$this->queryParameters($shape, $schemas)];
 
         if ([] !== $parameters) {

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support\OpenApi;
 
 /**
- * The two wire shapes no DTO property list carries, because the code that emits them builds an array by
- * hand: the cursor-only pagination envelope and the RFC 9457 problem document.
+ * The component schemas no DTO property list carries, because the code that emits them builds an array by
+ * hand: the cursor-only pagination envelope, the RFC 9457 problem document and one of its violations.
  *
- * They are the only schemas in the document written rather than derived, and a functional test validates
- * what {@see \Erpify\Shared\Http\Infrastructure\Responder\PaginationMeta::toArray()} and
- * {@see \Erpify\Shared\ErrorContract\Application\ProblemDetails::toArray()} return against them.
+ * Together with the `data` envelope {@see OpenApiGenerator} wraps a resource in, they are the only shapes in
+ * the document written rather than derived. Functional tests validate against them what the real responders
+ * and the real error pipeline answer.
  *
  * @internal contract-generator support
  */
@@ -19,6 +19,11 @@ final class SharedSchemas
     public const string PAGINATION = 'Pagination';
 
     public const string PROBLEM = 'ProblemDetails';
+
+    public const string VIOLATION = 'ProblemViolation';
+
+    /** Component names no DTO may take. */
+    public const array NAMES = [self::PAGINATION, self::PROBLEM, self::VIOLATION];
 
     /**
      * @return array<string, array<string, mixed>>
@@ -54,10 +59,26 @@ final class SharedSchemas
                     'detail' => ['type' => 'string'],
                     'instance' => ['type' => 'string'],
                     'correlation-id' => ['type' => 'string'],
+                    // Present on `validation-failed`, absent on every other type.
+                    'violations' => [
+                        'type' => 'array',
+                        'items' => ['$ref' => '#/components/schemas/' . self::VIOLATION],
+                    ],
                 ],
                 'required' => ['type', 'title', 'status', 'instance', 'correlation-id'],
-                // Extension members (`violations`, `debug`, per-type context) ride beside the core ones.
+                // The error contract lets a problem type add members of its own (`debug` outside production,
+                // per-type context such as `bankId`), so the object stays open.
                 'additionalProperties' => true,
+            ],
+            self::VIOLATION => [
+                'type' => 'object',
+                'properties' => [
+                    'field' => ['type' => 'string'],
+                    'message' => ['type' => 'string'],
+                    'code' => ['type' => 'string'],
+                ],
+                'required' => ['field', 'message', 'code'],
+                'additionalProperties' => false,
             ],
         ];
     }

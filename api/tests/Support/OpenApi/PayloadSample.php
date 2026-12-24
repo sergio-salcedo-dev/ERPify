@@ -24,8 +24,28 @@ final readonly class PayloadSample
      */
     public function of(array $schema): mixed
     {
-        $schema = $this->document->resolve($schema);
+        return $this->sample($schema, false);
+    }
+
+    /**
+     * The smallest payload the schema admits: only the members it requires, at every depth.
+     *
+     * @param array<array-key, mixed> $schema
+     */
+    public function ofRequiredOnly(array $schema): mixed
+    {
+        return $this->sample($schema, true);
+    }
+
+    /**
+     * @param array<array-key, mixed> $schema
+     */
+    private function sample(array $schema, bool $requiredOnly): mixed
+    {
+        // Read before the reference is followed: a closed set beside a `$ref` narrows what it points at.
         $enum = $schema['enum'] ?? null;
+        $schema = $this->document->resolve($schema);
+        $enum ??= $schema['enum'] ?? null;
         $anyOf = $schema['anyOf'] ?? null;
 
         if (\is_array($enum)) {
@@ -33,22 +53,42 @@ final readonly class PayloadSample
         }
 
         if (\is_array($anyOf)) {
-            return $this->of(Dig::array(\array_first($anyOf)));
+            return $this->sample(Dig::array(\array_first($anyOf)), $requiredOnly);
         }
 
         $type = $schema['type'] ?? null;
+        $items = \is_array($schema['items'] ?? null) ? $schema['items'] : ['type' => 'string'];
 
         return match (\is_array($type) ? \array_first($type) : $type) {
             'object' => \array_map(
-                fn (mixed $member): mixed => $this->of(Dig::array($member)),
-                \is_array($schema['properties'] ?? null) ? $schema['properties'] : [],
+                fn (mixed $member): mixed => $this->sample(Dig::array($member), $requiredOnly),
+                self::members($schema, $requiredOnly),
             ),
-            'array' => [$this->of(\is_array($schema['items'] ?? null) ? $schema['items'] : ['type' => 'string'])],
+            'array' => [$this->sample($items, $requiredOnly)],
             'integer' => \max(1, \is_int($schema['minimum'] ?? null) ? $schema['minimum'] : 1),
             'number' => 1.5,
             'boolean' => true,
             default => $this->text($schema),
         };
+    }
+
+    /**
+     * @param array<array-key, mixed> $schema
+     *
+     * @return array<array-key, mixed> the property schemas to fill, by member name
+     */
+    private static function members(array $schema, bool $requiredOnly): array
+    {
+        $properties = \is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        $required = \is_array($schema['required'] ?? null) ? $schema['required'] : [];
+
+        return $requiredOnly
+            ? \array_filter(
+                $properties,
+                static fn (int|string $name): bool => \in_array($name, $required, true),
+                ARRAY_FILTER_USE_KEY,
+            )
+            : $properties;
     }
 
     /**

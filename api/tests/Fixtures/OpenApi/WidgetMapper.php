@@ -13,17 +13,17 @@ final readonly class WidgetMapper
 {
     public function toResource(): WidgetResource
     {
-        return new WidgetResource('w', 1, null, Colour::Red, [], [], []);
+        return new WidgetResource('w', 1, null, Colour::Red);
     }
 
     public function find(string $id, int $page): WidgetResource
     {
-        return new WidgetResource($id, $page, null, Colour::Red, [], [], []);
+        return new WidgetResource($id, $page, null, Colour::Red);
     }
 
     public function named(string $name): WidgetResource
     {
-        return new WidgetResource($name, 1, null, Colour::Red, [], [], []);
+        return new WidgetResource($name, 1, null, Colour::Red);
     }
 
     public function toEither(bool $part = false): WidgetPartResource|WidgetResource

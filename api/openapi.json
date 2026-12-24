@@ -3259,6 +3259,7 @@
                     }
                 },
                 "required": [
+                    "roles",
                     "currentPassword"
                 ],
                 "additionalProperties": false
@@ -3444,23 +3445,37 @@
                         "type": "array",
                         "items": {
                             "type": "object",
-                            "additionalProperties": {
-                                "anyOf": [
-                                    {
-                                        "anyOf": [
-                                            {
-                                                "type": "integer"
-                                            },
-                                            {
-                                                "type": "string"
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "type": "null"
-                                    }
-                                ]
-                            }
+                            "properties": {
+                                "actorId": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "event": {
+                                    "type": "string"
+                                },
+                                "occurredAt": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "seq": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "actorId",
+                                "event",
+                                "occurredAt",
+                                "reason",
+                                "seq"
+                            ],
+                            "additionalProperties": false
                         }
                     },
                     "nextAfterSeq": {
@@ -3531,23 +3546,37 @@
                         "type": "array",
                         "items": {
                             "type": "object",
-                            "additionalProperties": {
-                                "anyOf": [
-                                    {
-                                        "anyOf": [
-                                            {
-                                                "type": "integer"
-                                            },
-                                            {
-                                                "type": "string"
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "type": "null"
-                                    }
-                                ]
-                            }
+                            "properties": {
+                                "actorId": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "event": {
+                                    "type": "string"
+                                },
+                                "occurredAt": {
+                                    "type": "string"
+                                },
+                                "reason": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                },
+                                "seq": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "actorId",
+                                "event",
+                                "occurredAt",
+                                "reason",
+                                "seq"
+                            ],
+                            "additionalProperties": false
                         }
                     },
                     "nextAfterSeq": {
@@ -3952,7 +3981,8 @@
                     }
                 },
                 "required": [
-                    "email"
+                    "email",
+                    "roles"
                 ],
                 "additionalProperties": false
             },
@@ -4132,6 +4162,12 @@
                     },
                     "correlation-id": {
                         "type": "string"
+                    },
+                    "violations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProblemViolation"
+                        }
                     }
                 },
                 "required": [
@@ -4142,6 +4178,26 @@
                     "correlation-id"
                 ],
                 "additionalProperties": true
+            },
+            "ProblemViolation": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "field",
+                    "message",
+                    "code"
+                ],
+                "additionalProperties": false
             },
             "RecoveryCodesResource": {
                 "type": "object",

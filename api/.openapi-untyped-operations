@@ -11,10 +11,11 @@
 #   <route-name> :: request  :: <what the body is, and who reads it>
 #   <route-name> :: response :: <what the body is, and who writes it>
 #
-# This file can shrink and cannot grow unnoticed. The generator stops when a facet is underivable
-# and has no line, and when a line's facet has become derivable; `OpenApiContractGateTest` holds
-# the count to a ceiling that is only ever lowered. To remove a line, make the action state the
-# shape through a DTO, then regenerate (`make sf.openapi`).
+# This file cannot change unnoticed. The generator stops when a facet is underivable and has no
+# line, and when a line's facet has become derivable; `OpenApiContractGateTest` pins the number of
+# lines, so adding or removing one is also an edit to that test, in the same diff. Nothing
+# mechanical stops the number being raised: that is review's call. To remove a line, make the
+# action state the shape through a DTO, then regenerate (`make sf.openapi`).
 #
 # WHAT A LINE DOES NOT PROVE. The reason is a statement by whoever wrote it, never a derivation:
 # "no body is read" over an action that reads one passes every gate. Review is the control on that.

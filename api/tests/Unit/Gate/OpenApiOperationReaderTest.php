@@ -33,7 +33,7 @@ final class OpenApiOperationReaderTest extends TestCase
     #[DataProvider('provideAnAnswerGivenThroughASharedResponderIsDerivedCases')]
     public function anAnswerGivenThroughASharedResponderIsDerived(string $action, array $expected): void
     {
-        $shape = $this->read($action, ['GET']);
+        $shape = $this->read($action, 'GET');
 
         $this->assertSame([], $shape->underivable);
         $this->assertSame($expected, \array_map(
@@ -66,13 +66,18 @@ final class OpenApiOperationReaderTest extends TestCase
         yield 'Result::noContent()' => ['remove', [[204, ResponseKind::Empty, []]]];
         yield 'a bare Response with a status' => ['accept', [[202, ResponseKind::Empty, []]]];
         yield 'an answer built in a private method the action calls' => ['delegated', [[204, ResponseKind::Empty, []]]];
+        yield 'an answer built in a static method of the same class' => [
+            'throughAStaticHelper',
+            [[410, ResponseKind::Empty, []]],
+        ];
+        yield 'a status named through self::' => ['ownStatusConstant', [[201, ResponseKind::Single, $widget]]];
     }
 
     #[Test]
     #[DataProvider('provideAnAnswerBuiltAnyOtherWayIsReportedNotGuessedCases')]
     public function anAnswerBuiltAnyOtherWayIsReportedNotGuessed(string $action, string $reason): void
     {
-        $shape = $this->read($action, ['GET']);
+        $shape = $this->read($action, 'GET');
 
         $this->assertSame([], $shape->responses);
         $this->assertStringContainsString($reason, $shape->underivable[OperationShape::RESPONSE] ?? '');
@@ -87,20 +92,31 @@ final class OpenApiOperationReaderTest extends TestCase
         yield 'a Result carrying an array literal' => ['handBuiltResult', 'hand-assembled Result'];
         yield 'a Response given content' => ['bytes', 'HttpFoundation\Response, not through a resource DTO'];
         yield 'an expression with no declared type' => ['untypedMapper', 'not a mapper call'];
-        yield 'a status that is not a constant' => ['computedStatus', 'the status is not a constant'];
+        yield 'a status that is not a constant' => ['computedStatus', 'the status is not an integer constant'];
         yield 'one status, two bodies' => ['twoBodies', 'two different bodies'];
+        yield 'a helper parameter, typed by no assignment of its own' => [
+            'throughAParameter',
+            '$resource is not assigned exactly once in ok()',
+        ];
+        yield 'one branch answers some other way' => ['oneBranchUnread', 'not an answer built by a shared responder'];
+        yield 'a responder received as an argument' => ['responderAsAnArgument', 'injected, class-typed collaborator'];
+        yield 'a response rewritten after it is built' => ['rewrittenAfterwards', '$response is rewritten'];
+        yield 'envelope keys beside a collection' => ['collectionWithMeta', 'envelope keys beside the resources'];
+        yield 'a body under 204' => ['bodyUnderNoContent', 'a body is answered under 204'];
+        yield 'a responder referred to, not called' => ['responderNotCalled', 'not an answer built by a shared'];
+        yield 'a helper the class takes from a trait' => ['inheritedHelper', 'inherits or takes from a trait'];
     }
 
     #[Test]
     public function theRequestHalfIsReadOffTheParameters(): void
     {
-        $shape = $this->read('create', ['POST']);
+        $shape = $this->read('create', 'POST');
 
         $this->assertSame(CreateWidgetCommand::class, $shape->body);
         $this->assertTrue($shape->strictBody);
         $this->assertArrayNotHasKey(OperationShape::REQUEST, $shape->underivable);
-        $this->assertFalse($this->read('createLoosely', ['POST'])->strictBody);
-        $this->assertSame(SearchQuery::class, $this->read('search', ['GET'])->query);
+        $this->assertFalse($this->read('createLoosely', 'POST')->strictBody);
+        $this->assertSame(SearchQuery::class, $this->read('search', 'GET')->query);
     }
 
     #[Test]
@@ -108,22 +124,19 @@ final class OpenApiOperationReaderTest extends TestCase
     {
         $this->assertSame(
             ['id' => 'string', 'page' => 'integer'],
-            (new OperationReader())->read(WidgetController::class, 'show', ['GET'], ['id', 'page'])->pathTypes,
+            (new OperationReader())->read(WidgetController::class, 'show', 'GET', ['id', 'page'])->pathTypes,
         );
     }
 
     #[Test]
     public function aWriteThatMapsNoPayloadIsNeverAssumedBodiless(): void
     {
-        $this->assertArrayHasKey(OperationShape::REQUEST, $this->read('bodilessWrite', ['POST'])->underivable);
-        $this->assertArrayNotHasKey(OperationShape::REQUEST, $this->read('bodilessWrite', ['DELETE'])->underivable);
+        $this->assertArrayHasKey(OperationShape::REQUEST, $this->read('bodilessWrite', 'POST')->underivable);
+        $this->assertArrayNotHasKey(OperationShape::REQUEST, $this->read('bodilessWrite', 'DELETE')->underivable);
     }
 
-    /**
-     * @param list<string> $methods
-     */
-    private function read(string $action, array $methods): OperationShape
+    private function read(string $action, string $method): OperationShape
     {
-        return (new OperationReader())->read(WidgetController::class, $action, $methods, []);
+        return (new OperationReader())->read(WidgetController::class, $action, $method, []);
     }
 }

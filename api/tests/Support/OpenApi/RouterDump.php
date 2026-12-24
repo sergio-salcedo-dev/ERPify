@@ -13,8 +13,8 @@ use UnexpectedValueException;
  *
  * The dump is the input, not the `#[Route]` attributes: the public path of a controller is the attribute's
  * path under a prefix `config/routes.yaml` applies per directory, and which routes exist at all depends on
- * the environment the router was asked in. A route with no method restriction is refused — an operation is a
- * path and a verb, and "any verb" names none.
+ * the environment the router was asked in. A route with no method restriction, or with several, is refused —
+ * an operation is a path and one verb.
  *
  * @internal contract-generator support
  */
@@ -64,6 +64,17 @@ final class RouterDump
             );
         }
 
+        if (\str_contains($method, '|')) {
+            throw new ContractDerivationFailed(
+                \sprintf(
+                    'route "%s" admits several methods (%s). One action then answers each with the same body, and the'
+                    . ' untyped registry is keyed by route: give each verb a route of its own.',
+                    $name,
+                    $method,
+                ),
+            );
+        }
+
         if ('ANY' === $method) {
             throw new ContractDerivationFailed(
                 \sprintf('route "%s" admits any method; an operation needs the verbs it answers', $name),
@@ -80,9 +91,6 @@ final class RouterDump
             );
         }
 
-        $methods = \explode('|', $method);
-        \sort($methods);
-
-        return new RoutedAction($name, $path, $methods, $class, $action);
+        return new RoutedAction($name, $path, $method, $class, $action);
     }
 }
