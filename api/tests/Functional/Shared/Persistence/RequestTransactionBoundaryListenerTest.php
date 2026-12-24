@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Persistence;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Correlation\Infrastructure\Http\RequestCorrelationScopeListener;
 use Erpify\Shared\Persistence\Infrastructure\DoctrineConnectionResetListener;
 use Erpify\Shared\Persistence\Infrastructure\LeakedTransactionContainment;
 use Erpify\Shared\Persistence\Infrastructure\RequestTransactionBoundaryListener;
+use Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ProbesATransactionScopedLock;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\RecordingLogger;
 use LogicException;
@@ -157,7 +159,9 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
 
                 if ($owner instanceof RequestTransactionBoundaryListener) {
                     $ours[$eventName][] = $priority;
-                } elseif (!$owner instanceof DoctrineConnectionResetListener) {
+                } elseif ($owner instanceof DoctrineConnectionResetListener) {
+                    continue;
+                } elseif (!$this->onlyClosesTheCorrelationScope($owner)) {
                     $others[$eventName][] = $priority;
                 }
             }
@@ -172,6 +176,16 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
         $this->assertNotSame([], $others['kernel.terminate'], 'no other terminate listener: vacuous ordering');
         $this->assertGreaterThan(\max($others['kernel.terminate']), \max($ours['kernel.terminate']));
         $this->assertLessThan(\min($others['kernel.terminate']), \min($ours['kernel.terminate']));
+    }
+
+    /**
+     * The one listener that must run BELOW the terminate-phase check, and the probe that reads it: the check
+     * reports a leak at `critical`, and that record carries the request's correlation id only while the
+     * scope is still open. Neither touches the connection, so neither can leak what the check exists to catch.
+     */
+    private function onlyClosesTheCorrelationScope(mixed $owner): bool
+    {
+        return $owner instanceof RequestCorrelationScopeListener || $owner instanceof RequestPhaseCorrelationProbe;
     }
 
     private function listener(string $environment): RequestTransactionBoundaryListener
