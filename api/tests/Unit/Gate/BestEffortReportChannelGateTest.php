@@ -103,6 +103,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'MaterialiseDerivative.php',
         'PasswordResetRequestListener.php',
         'PhpUploadBodySpool.php',
+        'PreviewDocument.php',
         'ReadDocument.php',
         'ReapUploadIntents.php',
         'ReauthenticateDeviceBestEffort.php',

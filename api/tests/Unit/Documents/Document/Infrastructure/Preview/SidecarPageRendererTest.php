@@ -161,7 +161,10 @@ final class SidecarPageRendererTest extends TestCase
             );
         }
 
-        $this->assertFalse(@\stream_socket_accept($this->listener, 0), 'nobody connected');
+        \stream_set_blocking($this->listener, false);
+        $pending = [$this->listener];
+        $none = null;
+        $this->assertSame(0, \stream_select($pending, $none, $none, 0), 'nobody connected');
     }
 
     #[Test]
@@ -171,7 +174,7 @@ final class SidecarPageRendererTest extends TestCase
         \fclose($this->listener);
         $this->listener = \fopen('php://memory', 'r') ?: $this->fail('no stand-in stream');
 
-        $thrown = $this->thrownBy(static fn (): PageRendering => new SidecarPageRenderer($address)->open(1, 5));
+        $thrown = $this->thrownBy(static fn (): PageRendering => (new SidecarPageRenderer($address))->open(1, 5));
 
         $this->assertInstanceOf(PreviewRendererUnavailable::class, $thrown);
         $this->assertStringNotContainsString('127.0.0.1', $thrown->getMessage());
@@ -179,7 +182,7 @@ final class SidecarPageRendererTest extends TestCase
 
     private function open(int $page, int $sizeBytes): PageRendering
     {
-        $rendering = new SidecarPageRenderer($this->address)->open($page, $sizeBytes);
+        $rendering = (new SidecarPageRenderer($this->address))->open($page, $sizeBytes);
         $peer = \stream_socket_accept($this->listener, 2);
         $this->assertIsResource($peer);
         $this->peer = $peer;

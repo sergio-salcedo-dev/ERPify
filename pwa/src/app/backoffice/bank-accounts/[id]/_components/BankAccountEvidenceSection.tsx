@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Download, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
+import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   AttachBankAccountEvidence,
@@ -29,6 +29,10 @@ import {
 import { documentEraseProblemMessage } from "@/context/shared/documents/domain/documentEraseProblemMessage";
 import { MAX_DOCUMENT_MEBIBYTES } from "@/context/shared/documents/domain/documentLimits";
 import type { DocumentUploadProgress } from "@/context/shared/documents/domain/DocumentUploader";
+import {
+  documentPreviewUrl,
+  isPreviewable,
+} from "@/context/shared/documents/infrastructure/documentPreviewUrl";
 import { documentReadUrl } from "@/context/shared/documents/infrastructure/documentReadUrl";
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -787,6 +791,9 @@ function EvidenceRow({
   const name = item.documentName ?? "Unnamed document";
   const href =
     canDownload && item.documentState === "ready" ? documentReadUrl(item.documentId) : null;
+  // Whoever may read the original may see its pages: the same permission gates both routes.
+  const previewHref =
+    href !== null && isPreviewable(item.documentName) ? documentPreviewUrl(item.documentId) : null;
   return (
     <li
       className="bank-accounts-evidence__item flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
@@ -819,6 +826,22 @@ function EvidenceRow({
       >
         {dateTimeProvider.formatIsoToRelative(item.attachedAt)}
       </span>
+      {previewHref === null ? null : (
+        <a
+          href={previewHref}
+          // A link, never an embedded image: each view is audited and the first one renders the page,
+          // so it happens only when asked for. The response is inert (sandboxing CSP, no-store).
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+          aria-label="Preview"
+          title={`Preview the first page of ${name} in a new tab`}
+          data-testid={`bank-accounts-detail__evidence-preview-${item.id}`}
+        >
+          <Eye className="size-3.5" aria-hidden="true" />
+          Preview
+        </a>
+      )}
       {href === null ? null : (
         <a
           href={href}

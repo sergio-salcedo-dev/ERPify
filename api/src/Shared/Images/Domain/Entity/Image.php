@@ -114,11 +114,7 @@ final readonly class Image
         ?DerivativeOrigin $origin = null,
         ?int $originPart = null,
     ) {
-        // `D` is load-bearing: without it `$` also matches before a trailing newline, so 63 hex digits
-        // followed by "\n" are 64 characters that satisfy both halves of this guard.
-        if (self::DIGEST_HEX_LENGTH !== \strlen($this->digest) || 1 !== \preg_match('/^[0-9a-f]+$/D', $this->digest)) {
-            throw new InvalidArgumentException('The digest must be a 64-character hexadecimal SHA-256 string.');
-        }
+        self::assertSha256Hex($this->digest);
 
         if ($this->width <= 0) {
             throw new InvalidArgumentException('The width must be a positive integer.');
@@ -143,6 +139,15 @@ final readonly class Image
         $this->originType = $origin?->type;
         $this->originId = $origin?->id;
         $this->originPart = $originPart;
+    }
+
+    private static function assertSha256Hex(string $digest): void
+    {
+        // `D` is load-bearing: without it `$` also matches before a trailing newline, so 63 hex digits
+        // followed by "\n" are 64 characters that satisfy both halves of this guard.
+        if (self::DIGEST_HEX_LENGTH !== \strlen($digest) || 1 !== \preg_match('/^[0-9a-f]+$/D', $digest)) {
+            throw new InvalidArgumentException('The digest must be a 64-character hexadecimal SHA-256 string.');
+        }
     }
 
     private static function assertPartBelongsToAnOrigin(?DerivativeOrigin $origin, ?int $originPart): void

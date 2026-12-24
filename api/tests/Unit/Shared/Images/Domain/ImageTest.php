@@ -116,27 +116,22 @@ final class ImageTest extends TestCase
      * class-level `readonly` still carries the argument that no mutation surface can be added later; what
      * it never carried is the argument that no FIELD can, and those are different claims.
      */
-    public function testADerivativeCarriesThePartOfItsOriginItRenders(): void
+    public function testADerivativeCarriesThePartOfItsOriginAndAPartNeedsAnOriginAndCountsFromOne(): void
     {
         $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
 
         $this->assertSame(3, $this->imageOf($origin, 3)->originPart());
         $this->assertNull($this->imageOf($origin, null)->originPart(), 'a derivative of the origin as a whole');
         $this->assertNull($this->imageOf(null, null)->originPart(), 'a fungible image');
-    }
 
-    public function testAPartWithoutAnOriginIsRefused(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        $this->imageOf(null, 1);
-    }
-
-    public function testAPartBelowOneIsRefused(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        $this->imageOf(new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01'), 0);
+        foreach ([[null, 1], [$origin, 0], [$origin, -2]] as [$refusedOrigin, $refusedPart]) {
+            try {
+                $this->imageOf($refusedOrigin, $refusedPart);
+                $this->fail('A part without an origin, or below one, must be refused.');
+            } catch (InvalidArgumentException $refusal) {
+                $this->assertStringContainsString('origin part', $refusal->getMessage());
+            }
+        }
     }
 
     private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
