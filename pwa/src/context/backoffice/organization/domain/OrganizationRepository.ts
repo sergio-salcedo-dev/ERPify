@@ -2,7 +2,10 @@ import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { Organization } from "./Organization";
 import type { OrganizationMember } from "./OrganizationMember";
 
-/** One keyset page of members plus the cursor-only envelope. */
+/**
+ * One keyset page of members plus the cursor-only envelope. A page may hold fewer rows than were asked for —
+ * none, even — while `links.next` is set: only the links say whether there is more.
+ */
 export type OrganizationMemberPage = { items: OrganizationMember[] } & PageEnvelope;
 
 /**
@@ -11,7 +14,7 @@ export type OrganizationMemberPage = { items: OrganizationMember[] } & PageEnvel
  */
 export interface OrganizationRepository {
   profile(): Promise<Organization>;
-  /** First page of the member list, ordered by email. */
+  /** First page of the member list, oldest membership first. */
   members(limit: number): Promise<OrganizationMemberPage>;
   /** Follows a server-issued pagination link verbatim. */
   followMembers(link: string): Promise<OrganizationMemberPage>;

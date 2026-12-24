@@ -748,7 +748,7 @@ you change anything here.
       unauthenticated request to a protected route is a **401 `unauthenticated`** through the pipeline:
       `UnauthenticatedAccessListener` rewrites the firewall's `AccessDeniedException` to an `AuthenticationException` for
       anonymous callers (so 401, not 403), while an authenticated-but-under-privileged caller still gets 403 — the shape
-      the audit read routes' `#[IsGranted('auditTrail.read')]` relies on. **The `Bank` routes are now
+      the audit read routes' `#[IsGranted('auditTrail.read')]` relies on. **A second door to register-class person data exists:** `GET /api/v1/organization/members` returns each member's email, roles and status and is gated by the same `users.read`, while `organization.read` (the organization's profile only) is a tier resource published to every tier through `/me`. **The `Bank` routes are now
       permission-gated:** every `Bank` controller carries `#[IsGranted('bank.{read,write,delete}')]` (`read`
       auto-granted from the `VIEWER` tier up, `write` from `EDITOR`, `delete` from `MANAGER`), decided by the
       same `PermissionVoter` — so a role-less authenticated caller gets **403 `forbidden`** and an anonymous one

@@ -12,12 +12,16 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineO
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Controller\OrganizationGetController;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,6 +56,16 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
 
     private const string SEEDED_EMAIL_PATTERN = 'orgread-%@erpify.test';
 
+    private const string AUDITOR_EMAIL = 'orgread-auditor@erpify.test';
+
+    /** The members seeded into the caller's organization, in the order `sort()` gives their emails. */
+    private const array OWN_SEEDED = [
+        'orgread-own-1@erpify.test',
+        'orgread-own-2@erpify.test',
+        'orgread-own-3@erpify.test',
+        'orgread-own-early@erpify.test',
+    ];
+
     private KernelBrowser $client;
 
     #[Override]
@@ -65,18 +79,26 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
         $entityManager->persist(Organization::provision(self::OTHER_ORGANIZATION_ID, 'Other Organization'));
         $entityManager->flush();
 
-        $this->seedMember('orgread-own-1@erpify.test', self::OWN_ORGANIZATION_ID, [Role::VIEWER->value]);
+        // Four members granted at one instant — under the pinned suite clock every membership shares its
+        // `created_at`, so their order is decided by the id tie-break alone — and a fifth granted earlier.
+        SystemClock::set(FixedClock::at('2031-02-03 04:05:06'));
+        $this->seedMember('orgread-own-early@erpify.test', self::OWN_ORGANIZATION_ID, [], 'INVITED');
+        FreezeSystemClockExtension::pin();
+        $this->seedMember('orgread-own-1@erpify.test', self::OWN_ORGANIZATION_ID, [Role::VIEWER->value], 'SUSPENDED');
         $this->seedMember(
             'orgread-own-2@erpify.test',
             self::OWN_ORGANIZATION_ID,
             [Role::EDITOR->value, Role::VIEWER->value],
+            'DEACTIVATED',
         );
+        $this->seedMember('orgread-own-3@erpify.test', self::OWN_ORGANIZATION_ID, [], 'REVOKED');
         $this->seedMember('orgread-other-1@erpify.test', self::OTHER_ORGANIZATION_ID, [Role::ADMIN->value]);
         $entityManager->clear();
     }
 
     protected function tearDown(): void
     {
+        FreezeSystemClockExtension::pin();
         $this->forgetTheSeed();
         parent::tearDown();
     }
@@ -86,8 +108,7 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
      */
     public function testTheProfileIsTheCallersOrganizationAndStatesOnlyWhatTheAggregateHolds(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
         $body = $this->get(self::PROFILE);
 
@@ -103,8 +124,7 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
      */
     public function testTheProfileFollowsTheMembershipWhenTheCallerBelongsToTheOtherOrganization(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OTHER_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OTHER_ORGANIZATION_ID);
 
         $data = $this->object($this->get(self::PROFILE), 'data');
 
@@ -126,150 +146,263 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
     }
 
     /**
+     * An audit reader holds no rung of the ladder, so the tier verb never reaches it — at the route, not
+     * only in the policy.
+     *
      * @throws JsonException
      */
-    public function testACallerWithNoMembershipHasNoProfileToRead(): void
+    public function testAnAuditReaderAloneIsRefusedTheProfile(): void
     {
-        $this->authenticateAdminClient($this->client);
+        $this->authenticateAs($this->client, self::AUDITOR_EMAIL, [Role::AUDIT_READER->value]);
+        $this->admitTheCallerTo(self::AUDITOR_EMAIL, self::OWN_ORGANIZATION_ID);
 
         $problem = $this->get(self::PROFILE);
 
-        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
-        $this->assertSame('organization-not-found', $problem['type'] ?? null);
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+        $this->assertSame('forbidden', $problem['type'] ?? null);
     }
 
     /**
+     * One answer for a caller with no membership, whichever route asked.
+     *
      * @throws JsonException
      */
-    public function testTheMembersAreThoseOfTheCallersOrganizationAndNoOther(): void
+    public function testACallerWithNoMembershipHasNoOrganizationOnEitherRoute(): void
     {
         $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
 
-        $body = $this->get(self::MEMBERS . '?sort=email&direction=ASC&limit=100');
+        foreach ([self::PROFILE, self::MEMBERS] as $route) {
+            $problem = $this->get($route);
+
+            self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+            $this->assertSame('organization-not-found', $problem['type'] ?? null);
+        }
+    }
+
+    /**
+     * Every membership whose identity exists is listed, whatever state that identity is in — the register
+     * shows an invited, suspended, deactivated or revoked identity too — and no member of the other
+     * organization appears.
+     *
+     * @throws JsonException
+     */
+    public function testTheMembersAreThoseOfTheCallersOrganizationWhateverTheirStatus(): void
+    {
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
+
+        $body = $this->get(self::MEMBERS . '?limit=100');
 
         self::assertResponseIsSuccessful();
+        $statuses = \array_column($this->rows($body), 'status', 'email');
+        \ksort($statuses);
         $this->assertSame(
-            [self::FUNCTIONAL_ADMIN_EMAIL, 'orgread-own-1@erpify.test', 'orgread-own-2@erpify.test'],
-            $this->emails($body),
+            [
+                self::FUNCTIONAL_ADMIN_EMAIL => 'ACTIVE',
+                'orgread-own-1@erpify.test' => 'SUSPENDED',
+                'orgread-own-2@erpify.test' => 'DEACTIVATED',
+                'orgread-own-3@erpify.test' => 'REVOKED',
+                'orgread-own-early@erpify.test' => 'INVITED',
+            ],
+            $statuses,
         );
     }
 
     /**
      * @throws JsonException
      */
-    public function testAMemberRowCarriesTheIdentityDisplayDataAndNeverTheMembershipId(): void
+    public function testAMemberRowCarriesTheIdentityDisplayDataAndNothingElse(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
-        $rows = $this->rows($this->get(self::MEMBERS . '?sort=email&direction=DESC&limit=1'));
+        $rows = \array_column($this->rows($this->get(self::MEMBERS . '?limit=100')), null, 'email');
+        $this->assertArrayHasKey('orgread-own-2@erpify.test', $rows);
+        $this->assertArrayHasKey('orgread-own-early@erpify.test', $rows);
+        $row = $rows['orgread-own-2@erpify.test'];
+        $early = $rows['orgread-own-early@erpify.test'];
 
-        $this->assertCount(1, $rows);
-        $this->assertSame(['userId', 'email', 'status', 'roles', 'joinedAt'], \array_keys($rows[0]));
-        $this->assertSame('orgread-own-2@erpify.test', $this->value($rows[0], 'email'));
-        $this->assertSame('ACTIVE', $this->value($rows[0], 'status'));
-        $this->assertSame([Role::EDITOR->value, Role::VIEWER->value], $this->value($rows[0], 'roles'));
-        $this->assertSame($this->userIdOf('orgread-own-2@erpify.test'), $this->value($rows[0], 'userId'));
+        $this->assertSame(['userId', 'email', 'status', 'roles', 'joinedAt'], \array_keys($row));
+        $this->assertSame([Role::EDITOR->value, Role::VIEWER->value], $this->value($row, 'roles'));
+        $this->assertSame($this->userIdOf('orgread-own-2@erpify.test'), $this->value($row, 'userId'));
+        $this->assertSame('2031-02-03T04:05:06+00:00', $early['joinedAt'] ?? null);
     }
 
     /**
-     * Navigation uses the server-composed links verbatim, and every page stays inside the caller's
-     * organization: the scoping predicate has to survive the keyset predicate the engine adds beside it.
+     * A membership binding an id no identity backs — an erasure not yet reconciled — lists nobody. The
+     * request still succeeds, and the page is one row shorter than the memberships it was cut from.
      *
      * @throws JsonException
      */
-    public function testTheKeysetWalkStaysInsideTheCallersOrganization(): void
+    public function testAMembershipWhoseIdentityIsGoneIsNotListed(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
-
-        $first = $this->get(self::MEMBERS . '?sort=email&direction=ASC&limit=2');
-        $next = $this->value($this->object($this->object($first, 'pagination'), 'links'), 'next');
-
-        $this->assertIsString($next);
-        $this->assertStringStartsWith(self::MEMBERS . '?', $next);
-
-        $second = $this->get($next);
-
-        self::assertResponseIsSuccessful();
-        $this->assertSame(
-            [self::FUNCTIONAL_ADMIN_EMAIL, 'orgread-own-1@erpify.test', 'orgread-own-2@erpify.test'],
-            [...$this->emails($first), ...$this->emails($second)],
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
+        $orphanUserId = Uuid::generate();
+        $this->entityManager()->persist(
+            Membership::grant(Uuid::generate(), $orphanUserId, self::OWN_ORGANIZATION_ID),
         );
-        $this->assertNull($this->value($this->object($this->object($second, 'pagination'), 'links'), 'next'));
+        $this->entityManager()->flush();
+
+        $body = $this->get(self::MEMBERS . '?limit=100&paginationMode=detailed');
+
+        self::assertResponseIsSuccessful();
+        $this->assertNotContains($orphanUserId, \array_column($this->rows($body), 'userId'));
+        $this->assertCount(5, $this->rows($body));
+        // The total counts memberships, the orphan included: it is the page's navigation, not a head count.
+        $this->assertSame(6, $this->value($this->object($body, 'pagination'), 'count'));
     }
 
     /**
-     * With no `sort` the engine orders by the membership's own columns, which the projection has to expose
-     * for the cursor to be built at all; the walk still visits each member of the organization exactly once.
+     * One row a page, following the server's links verbatim: every member of the organization is visited
+     * exactly once in either direction, although four of the five were granted at the same instant and are
+     * told apart by the id tie-break alone, and walking `prev` from the last page retraces the same rows.
      *
      * @throws JsonException
      */
-    public function testTheDefaultOrderWalksEveryMemberOnce(): void
+    #[DataProvider('provideTheKeysetWalkVisitsEveryMemberOnceCases')]
+    public function testTheKeysetWalkVisitsEveryMemberOnce(string $query): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
-        $first = $this->get(self::MEMBERS . '?limit=2');
-        $next = $this->value($this->object($this->object($first, 'pagination'), 'links'), 'next');
-        $this->assertIsString($next);
+        $forward = [];
+        $page = $this->get(self::MEMBERS . $query);
 
-        $second = $this->get($next);
+        while (true) {
+            self::assertResponseIsSuccessful();
+            $forward = [...$forward, ...$this->emails($page)];
+            $next = $this->link($page, 'next');
 
-        self::assertResponseIsSuccessful();
-        $visited = [...$this->emails($first), ...$this->emails($second)];
+            if (null === $next) {
+                break;
+            }
+
+            $this->assertStringStartsWith(self::MEMBERS . '?', $next);
+            $this->assertLessThan(10, \count($forward), 'The walk does not terminate.');
+            $page = $this->get($next);
+        }
+
+        $visited = $forward;
         \sort($visited);
-        $this->assertSame(
-            [self::FUNCTIONAL_ADMIN_EMAIL, 'orgread-own-1@erpify.test', 'orgread-own-2@erpify.test'],
-            $visited,
-        );
+        $this->assertSame([self::FUNCTIONAL_ADMIN_EMAIL, ...self::OWN_SEEDED], $visited);
+
+        $backward = $this->emails($page);
+
+        while (null !== ($prev = $this->link($page, 'prev'))) {
+            $page = $this->get($prev);
+            self::assertResponseIsSuccessful();
+            $backward = [...$this->emails($page), ...$backward];
+            $this->assertLessThan(10, \count($backward), 'The walk back does not terminate.');
+        }
+
+        $this->assertSame($forward, $backward);
     }
 
     /**
-     * The list publishes no filter, so a person's email cannot be made to travel in its query string.
+     * @return iterable<string, array{string}>
+     */
+    public static function provideTheKeysetWalkVisitsEveryMemberOnceCases(): iterable
+    {
+        yield 'default order' => ['?limit=1'];
+
+        yield 'joinedAt ascending' => ['?sort=joinedAt&direction=ASC&limit=1'];
+
+        yield 'joinedAt descending' => ['?sort=joinedAt&direction=DESC&limit=1'];
+    }
+
+    /**
+     * @throws JsonException
+     */
+    public function testJoinedAtAscendingPutsTheEarliestMembershipFirst(): void
+    {
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
+
+        $emails = $this->emails($this->get(self::MEMBERS . '?sort=joinedAt&direction=ASC&limit=1'));
+
+        $this->assertSame(['orgread-own-early@erpify.test'], $emails);
+    }
+
+    /**
+     * The cursor is signed, not encrypted, and travels in the query string of every `next`/`prev` link. It
+     * carries the membership's instant and the membership's own id — neither names a person.
      *
      * @throws JsonException
      */
-    public function testNoFilterIsPublished(): void
+    public function testACursorOfThisRouteNamesNoPerson(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
-        $problem = $this->get(
-            self::MEMBERS
-            . '?filters[0][field]=email&filters[0][operator]=eq&filters[0][value]=orgread-own-1@erpify.test',
+        $page = $this->get(self::MEMBERS . '?sort=joinedAt&direction=DESC&limit=1');
+        $next = $this->link($page, 'next');
+        $this->assertIsString($next);
+
+        $payload = \sodium_base642bin(
+            \explode('.', $this->cursorOf($next))[0],
+            \SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
         );
 
-        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
-        $this->assertSame('unknown-search-field', $problem['type'] ?? null);
+        $this->assertJson($payload);
+        $row = $this->rows($page)[0] ?? [];
+        $email = $row['email'] ?? null;
+        $userId = $row['userId'] ?? null;
+        $this->assertIsString($email);
+        $this->assertIsString($userId);
+        $this->assertStringNotContainsString($email, $payload);
+        $this->assertStringNotContainsString($userId, $payload);
+        $this->assertStringNotContainsString('@', \urldecode($next));
     }
 
     /**
      * @throws JsonException
      */
-    public function testAnUnpublishedSortIsRefused(): void
+    public function testACursorMintedUnderAnotherLimitOrOnAnotherRouteIsRefused(): void
     {
-        $this->authenticateAdminClient($this->client);
-        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, self::OWN_ORGANIZATION_ID);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
-        $problem = $this->get(self::MEMBERS . '?sort=roles');
+        $next = $this->link($this->get(self::MEMBERS . '?limit=1'), 'next');
+        $this->assertIsString($next);
 
+        $otherLimit = $this->get(self::MEMBERS . '?limit=2&after=' . \rawurlencode($this->cursorOf($next)));
         self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
-        $this->assertSame('unknown-sort-field', $problem['type'] ?? null);
+        $this->assertSame('invalid-cursor', $otherLimit['type'] ?? null);
+
+        $usersNext = $this->link($this->get('/api/v1/backoffice/users?limit=1'), 'next');
+        $this->assertIsString($usersNext);
+
+        $otherRoute = $this->get(self::MEMBERS . '?limit=1&after=' . \rawurlencode($this->cursorOf($usersNext)));
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame('invalid-cursor', $otherRoute['type'] ?? null);
     }
 
     /**
      * @throws JsonException
      */
-    public function testAnAdministratorWithNoMembershipHasNoMembersToList(): void
+    #[DataProvider('provideWhatTheRouteDoesNotPublishIsRefusedCases')]
+    public function testWhatTheRouteDoesNotPublishIsRefused(string $query, string $type): void
     {
-        $this->authenticateAdminClient($this->client);
+        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
 
-        $problem = $this->get(self::MEMBERS);
+        $problem = $this->get(self::MEMBERS . $query);
 
-        self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
-        $this->assertSame('caller-membership-not-found', $problem['type'] ?? null);
+        self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+        $this->assertSame($type, $problem['type'] ?? null);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideWhatTheRouteDoesNotPublishIsRefusedCases(): iterable
+    {
+        yield 'a filter on the email' => [
+            '?filters[0][field]=email&filters[0][operator]=eq&filters[0][value]=orgread-own-1@erpify.test',
+            'unknown-search-field',
+        ];
+
+        yield 'a filter on the status' => [
+            '?filters[0][field]=status&filters[0][operator]=eq&filters[0][value]=ACTIVE',
+            'unknown-search-field',
+        ];
+
+        yield 'a sort on the email' => ['?sort=email', 'unknown-sort-field'];
+
+        yield 'a sort on the roles' => ['?sort=roles', 'unknown-sort-field'];
     }
 
     /**
@@ -289,14 +422,49 @@ final class OrganizationReadSurfaceFunctionalTest extends WebTestCase
         $this->assertSame('forbidden', $problem['type'] ?? null);
     }
 
+    private function signInAsAdministratorOf(string $organizationId): void
+    {
+        $this->authenticateAdminClient($this->client);
+        $this->admitTheCallerTo(self::FUNCTIONAL_ADMIN_EMAIL, $organizationId);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function link(array $body, string $direction): ?string
+    {
+        $link = $this->value($this->object($this->object($body, 'pagination'), 'links'), $direction);
+
+        if (null === $link) {
+            return null;
+        }
+
+        $this->assertIsString($link);
+
+        return $link;
+    }
+
+    private function cursorOf(string $link): string
+    {
+        \parse_str((string) \parse_url($link, \PHP_URL_QUERY), $query);
+        $cursor = $query['after'] ?? null;
+        $this->assertIsString($cursor);
+
+        return $cursor;
+    }
+
     /**
      * @param list<string> $roles
      */
-    private function seedMember(string $email, string $organizationId, array $roles): void
-    {
+    private function seedMember(
+        string $email,
+        string $organizationId,
+        array $roles,
+        string $status = 'ACTIVE',
+    ): void {
         $userId = Uuid::generate();
         $entityManager = $this->entityManager();
-        $entityManager->persist(UserFixtureFactory::create($userId, $email, 'seed-password', $roles));
+        $entityManager->persist(UserFixtureFactory::create($userId, $email, 'seed-password', $roles, $status));
         $entityManager->flush();
         $entityManager->persist(Membership::grant(Uuid::generate(), $userId, $organizationId));
         $entityManager->flush();

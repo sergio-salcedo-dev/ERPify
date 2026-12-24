@@ -29,17 +29,17 @@ Feature: Server-side session registry and admission gate
     Then the response status code should be 200
     And the JSON node "data.permissions" should have 11 elements
     And the JSON nodes should be equal to:
-      | data.permissions[0] | auditTrail.read          |
-      | data.permissions[1] | bank.read                |
-      | data.permissions[2] | bank.write               |
-      | data.permissions[3] | bank.delete              |
-      | data.permissions[4] | bankAccount.read         |
-      | data.permissions[5] | bankAccount.write        |
-      | data.permissions[6] | bankAccount.delete       |
-      | data.permissions[7] | bankAccount.changeStatus |
-      | data.permissions[8] | document.write           |
-      | data.permissions[9]  | document.version        |
-      | data.permissions[10] | organization.read       |
+      | data.permissions[0]  | auditTrail.read          |
+      | data.permissions[1]  | bank.read                |
+      | data.permissions[2]  | bank.write               |
+      | data.permissions[3]  | bank.delete              |
+      | data.permissions[4]  | bankAccount.read         |
+      | data.permissions[5]  | bankAccount.write        |
+      | data.permissions[6]  | bankAccount.delete       |
+      | data.permissions[7]  | bankAccount.changeStatus |
+      | data.permissions[8]  | document.write           |
+      | data.permissions[9]  | document.version         |
+      | data.permissions[10] | organization.read        |
     # Every index is named above and there is no twelfth: `users.read` is not in the set under any position.
     And the JSON node "data.permissions[11]" should not exist
 

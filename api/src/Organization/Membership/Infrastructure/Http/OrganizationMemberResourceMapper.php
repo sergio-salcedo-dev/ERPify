@@ -6,29 +6,28 @@ namespace Erpify\Organization\Membership\Infrastructure\Http;
 
 use DateTimeInterface;
 use Erpify\Organization\Membership\Application\Resource\OrganizationMemberResource;
-use Erpify\Organization\Membership\Domain\Projection\OrganizationMemberRow;
+use Erpify\Organization\Membership\Application\OrganizationMember;
 use Erpify\Shared\Search\Domain\Page;
 
 /**
- * Maps the member projection to the resource DTO that is actually serialized — the single place that knows
- * the member list's wire shape. The membership's own id stays behind: it positions the keyset cursor and
- * addresses nothing a client can call.
+ * Maps the member read model to the resource DTO that is actually serialized — the single place that knows
+ * the member list's wire shape.
  */
 final readonly class OrganizationMemberResourceMapper
 {
-    public function toResource(OrganizationMemberRow $row): OrganizationMemberResource
+    public function toResource(OrganizationMember $member): OrganizationMemberResource
     {
         return new OrganizationMemberResource(
-            $row->userId,
-            $row->email,
-            $row->status,
-            $row->roles,
-            $row->createdAt->format(DateTimeInterface::ATOM),
+            $member->userId,
+            $member->email,
+            $member->status,
+            $member->roles,
+            $member->joinedAt->format(DateTimeInterface::ATOM),
         );
     }
 
     /**
-     * @param Page<OrganizationMemberRow> $page
+     * @param Page<OrganizationMember> $page
      *
      * @return Page<OrganizationMemberResource>
      */

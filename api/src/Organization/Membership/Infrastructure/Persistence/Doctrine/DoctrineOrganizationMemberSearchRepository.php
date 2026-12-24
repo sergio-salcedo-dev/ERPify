@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Query\Expr\Join;
-use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Projection\OrganizationMemberRow;
 use Erpify\Organization\Membership\Domain\Repository\OrganizationMemberSearchRepository;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
@@ -21,20 +18,14 @@ use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * Read-path for one organization's members, delegating ordering / keyset predicate / cursor encoding to the
- * shared {@see DoctrineSearchEngine}. Its base query is a read-composition PROJECTION: a
- * `SELECT NEW OrganizationMemberRow(...)` over `Membership` JOINed to-one to the identity it binds, hydrating
- * each member's display data in the same query — never a per-row lookup. The {@see User} reference is a
- * published cross-context seam (registered in `.bounded-context-allowlist` + deptrac `skip_violations`); it
- * is confined to this adapter, and the row it fills names no type of the identity's context.
+ * Read-path for one organization's memberships, delegating ordering / keyset predicate / cursor encoding to
+ * the shared {@see DoctrineSearchEngine}. The base query selects this context's own aggregate and nothing
+ * else — single FROM, no JOIN — scoped to the organization by a bound parameter; the identity each membership
+ * binds is composed afterwards, by the use case, through the identity context's published port.
  *
- * The JOIN is to-one (`m.userId = u.id`, and `user_id` is UNIQUE) and keeps a single FROM root, so the
- * engine's {@see \Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\RowUniquenessGuard} permits it.
- * It is an INNER join: a membership whose identity is gone lists nobody, and such a row is an unreconciled
- * erasure for the privacy reconciler to report rather than a member to show.
- *
- * The field map is empty on purpose: the list publishes no filter. Looking a person up is the users
- * register's job, and a list with no filter cannot be made to carry an email address in a query string.
+ * It publishes no filter, and its one sort is the instant the membership was granted. Nothing this route
+ * puts in a query string or in a cursor therefore names a person: the cursor carries that instant and the
+ * membership's own id.
  */
 #[AsAlias(OrganizationMemberSearchRepository::class)]
 final readonly class DoctrineOrganizationMemberSearchRepository implements OrganizationMemberSearchRepository
@@ -46,23 +37,19 @@ final readonly class DoctrineOrganizationMemberSearchRepository implements Organ
     }
 
     /**
-     * @return Page<OrganizationMemberRow>
+     * @return Page<Membership>
      */
     #[Override]
     public function search(string $organizationId, SearchCriteria $criteria): Page
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
-            ->select(\sprintf(
-                'NEW %s(m.id, m.userId, u.email, u.roles, u.status, m.createdAt)',
-                OrganizationMemberRow::class,
-            ))
+            ->select('m')
             ->from(Membership::class, 'm')
-            ->join(User::class, 'u', Join::ON, 'm.userId = u.id')
             ->where('m.organizationId = :organizationId')
             ->setParameter('organizationId', $organizationId)
         ;
 
-        /** @var Page<OrganizationMemberRow> */
+        /** @var Page<Membership> */
         return $this->searchEngine->paginate(
             $queryBuilder,
             $criteria,
@@ -77,7 +64,6 @@ final readonly class DoctrineOrganizationMemberSearchRepository implements Organ
     private function sortFieldMap(): SortFieldMap
     {
         return new SortFieldMap([
-            'email' => 'u.email',
             'joinedAt' => 'm.createdAt',
         ]);
     }

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Organization\Organization\Application;
 
 use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Application\ResolveCallerOrganizationId;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Exception\CallerOrganizationNotFound;
 use Erpify\Organization\Organization\Application\OrganizationProfileFinder;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Organization\Organization\Domain\Exception\OrganizationNotFound;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -18,7 +20,6 @@ use PHPUnit\Framework\TestCase;
  * @internal
  */
 #[CoversClass(OrganizationProfileFinder::class)]
-#[CoversClass(OrganizationNotFound::class)]
 final class OrganizationProfileFinderTest extends TestCase
 {
     /**
@@ -47,34 +48,33 @@ final class OrganizationProfileFinderTest extends TestCase
         $organizations = new InMemoryOrganizationRepository();
         $organizations->save(Organization::provision(Uuid::generate(), 'ACME'));
 
-        $this->expectExceptionObject(OrganizationNotFound::forCaller());
+        $this->expectException(CallerOrganizationNotFound::class);
 
         $this->finder(new InMemoryMembershipRepository(), $organizations)->ofMember(Uuid::generate());
     }
 
-    public function testAMembershipNamingNoOrganizationReadsAsNotFound(): void
+    /**
+     * The foreign key makes this unreachable, so it is a broken invariant and not the caller's 404: telling
+     * a member "you belong to no organization" over a membership row that exists would be a false answer.
+     */
+    public function testAMembershipNamingNoOrganizationIsABrokenInvariantAndNotANotFound(): void
     {
         $userId = Uuid::generate();
         $memberships = new InMemoryMembershipRepository();
         $memberships->save(Membership::grant(Uuid::generate(), $userId, Uuid::generate()));
 
-        $this->expectException(OrganizationNotFound::class);
+        $this->expectException(LogicException::class);
 
         $this->finder($memberships, new InMemoryOrganizationRepository())->ofMember($userId);
-    }
-
-    public function testTheRefusalNamesNoPerson(): void
-    {
-        $refusal = OrganizationNotFound::forCaller();
-
-        $this->assertSame('organization-not-found', $refusal->type());
-        $this->assertSame([], $refusal->context());
     }
 
     private function finder(
         InMemoryMembershipRepository $memberships,
         InMemoryOrganizationRepository $organizations,
     ): OrganizationProfileFinder {
-        return new OrganizationProfileFinder(new FindUserOrganizationId($memberships), $organizations);
+        return new OrganizationProfileFinder(
+            new ResolveCallerOrganizationId(new FindUserOrganizationId($memberships)),
+            $organizations,
+        );
     }
 }

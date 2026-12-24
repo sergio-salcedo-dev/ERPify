@@ -4,36 +4,66 @@ declare(strict_types=1);
 
 namespace Erpify\Organization\Membership\Application;
 
+use Erpify\Iam\Identity\Application\Directory\IdentitySummaries;
+use Erpify\Iam\Identity\Application\Directory\IdentitySummary;
 use Erpify\Organization\Membership\Application\Query\SearchOrganizationMembersQuery;
-use Erpify\Organization\Membership\Domain\Exception\CallerMembershipNotFound;
-use Erpify\Organization\Membership\Domain\Exception\MembershipCardinalityViolated;
-use Erpify\Organization\Membership\Domain\Projection\OrganizationMemberRow;
-use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Exception\CallerOrganizationNotFound;
 use Erpify\Organization\Membership\Domain\Repository\OrganizationMemberSearchRepository;
 use Erpify\Shared\Search\Domain\Page;
 
 /**
- * Read-side handler for {@see SearchOrganizationMembersQuery}: it resolves the caller's organization from the
- * caller's own membership and pages that organization's members through the keyset search port.
+ * Read-side handler for {@see SearchOrganizationMembersQuery}. It pages the memberships of the caller's
+ * organization — this context's own rows, in this context's own order — and then asks the identity context,
+ * once per page, for the display data of the people those memberships bind. It is the only collaborator that
+ * consumes the published {@see IdentitySummaries} port, so the cross-context surface is one import.
+ *
+ * A membership whose identity the port does not return is left out of the page. Such a row is a reference to
+ * a person who no longer exists — an erasure not yet reconciled, which the privacy reconciler reports — and
+ * not a member to show. The page may therefore hold fewer rows than the limit while a next page exists: the
+ * navigation is the membership page's, untouched, and only the items are narrowed.
  */
 final readonly class OrganizationMemberSearcher
 {
     public function __construct(
-        private MembershipRepository $memberships,
-        private OrganizationMemberSearchRepository $members,
+        private ResolveCallerOrganizationId $resolveCallerOrganizationId,
+        private OrganizationMemberSearchRepository $memberships,
+        private IdentitySummaries $identities,
     ) {
     }
 
     /**
-     * @throws CallerMembershipNotFound      when the caller has no membership (404)
-     * @throws MembershipCardinalityViolated when the caller resolves to more than one membership (500)
+     * @throws CallerOrganizationNotFound when the caller has no membership (404)
      *
-     * @return Page<OrganizationMemberRow>
+     * @return Page<OrganizationMember>
      */
     public function search(SearchOrganizationMembersQuery $query): Page
     {
-        $membership = $this->memberships->findByUserId($query->callerId) ?? throw CallerMembershipNotFound::forCaller();
+        $page = $this->memberships->search(
+            $this->resolveCallerOrganizationId->of($query->callerId),
+            $query->criteria,
+        );
 
-        return $this->members->search($membership->organizationId(), $query->criteria);
+        $identities = $this->identities->forIds(
+            \array_map(static fn (Membership $membership): string => $membership->userId(), $page->items),
+        );
+
+        $members = [];
+
+        foreach ($page->items as $membership) {
+            $identity = $identities[\strtolower($membership->userId())] ?? null;
+
+            if ($identity instanceof IdentitySummary) {
+                $members[] = new OrganizationMember(
+                    $identity->userId,
+                    $identity->email,
+                    $identity->status,
+                    $identity->roles,
+                    $membership->getCreatedAt(),
+                );
+            }
+        }
+
+        return new Page($members, $page->hasNext, $page->hasPrev, $page->count, $page->nextCursor, $page->prevCursor);
     }
 }

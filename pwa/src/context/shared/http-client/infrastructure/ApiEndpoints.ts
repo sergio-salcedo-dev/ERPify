@@ -143,17 +143,18 @@ export const API_ENDPOINTS = {
       FRANKENPHP_HOT_RELOAD: `${FRONTOFFICE_PREFIX}/dev/frankenphp-hot-reload`,
     },
   },
-  // Stored images, read through one route for every consumer (bank logo, user avatar).
-  // The write routes belong to each consumer's own resource and are passed in by the consumer;
-  // none is declared here.
   // The caller's organization. Neither path takes an id: the API resolves the organization from the session's
   // membership.
   ORGANIZATION: {
     PROFILE: `${API_PREFIX_V1}/organization`,
     // Keyset list of the organization's members (`{userId, email, status, roles, joinedAt}`), gated by
-    // `users.read`. It publishes no filter.
+    // `users.read`. It publishes no filter and one sort, the join date. A page may hold fewer rows than
+    // `limit` while a next page exists: a membership whose identity is gone is left out.
     MEMBERS: `${API_PREFIX_V1}/organization/members`,
   },
+  // Stored images, read through one route for every consumer (bank logo, user avatar).
+  // The write routes belong to each consumer's own resource and are passed in by the consumer;
+  // none is declared here.
   IMAGES: {
     GET: (imageId: string): string => `${API_PREFIX_V1}/images/${encodeURIComponent(imageId)}`,
   },

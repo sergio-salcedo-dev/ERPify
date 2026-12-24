@@ -11,12 +11,12 @@ import { UserStatusBadge } from "@/app/backoffice/users/_components/UserStatusBa
 import { RolesBadges } from "@/app/backoffice/users/_components/RolesBadges";
 
 // The email is the row's link to the member's user detail: a real anchor, so it is reachable by keyboard and
-// announced as a link, and the address it names is in its own text.
+// announced as a link, and the address it names is in its own text. It carries no `title`: the truncated text
+// brings its own full-value tooltip.
 const renderEmailCell = (row: OrganizationMember) => (
   <Link
     href={safeHref(userRoutes.detail(row.userId))}
     className="text-foreground block min-w-0 underline-offset-2 hover:underline"
-    title={`Open ${row.email}`}
     data-testid={`organization-members__link-${row.userId}`}
   >
     <TruncatedText value={row.email} className="min-w-0" />
@@ -76,6 +76,14 @@ export function OrganizationMembersTable({ members }: Readonly<{ members: Organi
         caption="Organization members"
         rowTestId={(row) => `organization-members__row-${row.userId}`}
         testId="organization-members__table"
+        emptyState={
+          <p
+            className="text-muted-foreground border-border rounded-lg border border-dashed p-6 text-center text-sm"
+            data-testid="organization-members__empty-page"
+          >
+            No members on this page.
+          </p>
+        }
         layout="fixed"
         className="organization-members__table min-w-[36rem]"
       />

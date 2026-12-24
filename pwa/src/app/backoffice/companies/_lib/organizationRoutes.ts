@@ -1,8 +1,8 @@
 import { Routes } from "@/context/shared/routing/domain/Routes";
 
 /**
- * Organization **UI navigation** routes. The page lives at the path the navigation has always named for the
- * organization, so bookmarks and the menu keep pointing at one place.
+ * Organization **UI navigation** routes. The page shares its parent path with the `Employees` leaf beside it
+ * in the menu, which is why it sits under `/companies`.
  */
 export const organizationRoutes = {
   /** The signed-in user's organization: its profile and its members. */

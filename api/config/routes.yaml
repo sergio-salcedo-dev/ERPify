@@ -71,11 +71,18 @@ api_v1_documents:
     defaults:
         _format: json
 
-# Organization read surface (the caller's organization profile and its member list). Scoped to the context
-# rather than to one module's Controller dir: `Organization` and `Membership` each publish a route, and both
-# belong under `/api/v1/organization`.
-api_v1_organization:
-    resource: ../src/Organization/
+# Organization read surface (the caller's organization profile and its member list). One resource per module's
+# Controller dir, never the context root: mounting `src/Organization/` would publish any `#[Route]` a later
+# class of the context happens to declare, without its author choosing to.
+api_v1_organization_profile:
+    resource: ../src/Organization/Organization/Infrastructure/Controller/
+    type: attribute
+    prefix: /api/v1
+    defaults:
+        _format: json
+
+api_v1_organization_members:
+    resource: ../src/Organization/Membership/Infrastructure/Controller/
     type: attribute
     prefix: /api/v1
     defaults:

@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Organization\Membership\Application;
 
+use Erpify\Iam\Identity\Application\Directory\IdentitySummary;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Application\OrganizationMember;
 use Erpify\Organization\Membership\Application\OrganizationMemberSearcher;
 use Erpify\Organization\Membership\Application\Query\SearchOrganizationMembersQuery;
+use Erpify\Organization\Membership\Application\ResolveCallerOrganizationId;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Exception\CallerMembershipNotFound;
+use Erpify\Organization\Membership\Domain\Exception\CallerOrganizationNotFound;
+use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -17,46 +23,125 @@ use PHPUnit\Framework\TestCase;
  * @internal
  */
 #[CoversClass(OrganizationMemberSearcher::class)]
+#[CoversClass(OrganizationMember::class)]
 #[CoversClass(SearchOrganizationMembersQuery::class)]
-#[CoversClass(CallerMembershipNotFound::class)]
 final class OrganizationMemberSearcherTest extends TestCase
 {
-    /**
-     * Another user's membership to another organization sits in the same store, so a searcher that listed
-     * "the first organization it finds" would ask for the wrong one.
-     */
-    public function testItListsTheOrganizationOfTheCallerAndNoOther(): void
+    private string $callerId;
+
+    private string $organizationId;
+
+    private InMemoryMembershipRepository $memberships;
+
+    #[Override]
+    protected function setUp(): void
     {
-        $callerId = Uuid::generate();
-        $callerOrganizationId = Uuid::generate();
-        $memberships = new InMemoryMembershipRepository();
-        $memberships->save(Membership::grant(Uuid::generate(), Uuid::generate(), Uuid::generate()));
-        $memberships->save(Membership::grant(Uuid::generate(), $callerId, $callerOrganizationId));
-
-        $members = new RecordingOrganizationMemberSearchRepository();
-        $criteria = new SearchCriteria();
-
-        $page = (new OrganizationMemberSearcher($memberships, $members))
-            ->search(new SearchOrganizationMembersQuery($callerId, $criteria))
-        ;
-
-        $this->assertSame([[$callerOrganizationId, $criteria]], $members->searches);
-        $this->assertSame($members->page, $page);
+        $this->callerId = Uuid::generate();
+        $this->organizationId = Uuid::generate();
+        $this->memberships = new InMemoryMembershipRepository();
+        // Another user's membership to another organization sits in the same store, so a searcher that
+        // listed "the first organization it finds" would ask for the wrong one.
+        $this->memberships->save(Membership::grant(Uuid::generate(), Uuid::generate(), Uuid::generate()));
+        $this->memberships->save(Membership::grant(Uuid::generate(), $this->callerId, $this->organizationId));
     }
 
-    public function testACallerWithNoMembershipListsNothingAndAsksTheStoreNothing(): void
+    public function testItPagesTheOrganizationOfTheCallerAndNoOther(): void
     {
-        $members = new RecordingOrganizationMemberSearchRepository();
-        $searcher = new OrganizationMemberSearcher(new InMemoryMembershipRepository(), $members);
+        $store = new RecordingOrganizationMemberSearchRepository(Page::empty());
+        $criteria = new SearchCriteria();
+
+        $this->searcher($store, new RecordingIdentitySummaries())
+            ->search(new SearchOrganizationMembersQuery($this->callerId, $criteria))
+        ;
+
+        $this->assertSame([[$this->organizationId, $criteria]], $store->searches);
+    }
+
+    /**
+     * The identities of a page are asked for in ONE batch, in the page's order, and each member carries the
+     * identity's display data beside the instant its own membership was granted.
+     */
+    public function testItComposesAPageWithItsIdentitiesInOneBatch(): void
+    {
+        $first = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
+        $second = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
+        $identities = new RecordingIdentitySummaries(
+            new IdentitySummary($second->userId(), 'second@erpify.test', 'INVITED', ['VIEWER']),
+            new IdentitySummary($first->userId(), 'first@erpify.test', 'ACTIVE', ['ADMIN', 'VIEWER']),
+        );
+        $store = new RecordingOrganizationMemberSearchRepository(
+            new Page([$first, $second], true, false, 9, 'next-cursor', null),
+        );
+
+        $page = $this->searcher($store, $identities)
+            ->search(new SearchOrganizationMembersQuery($this->callerId, new SearchCriteria()))
+        ;
+
+        $this->assertSame([[$first->userId(), $second->userId()]], $identities->batches);
+        $this->assertEquals(
+            [
+                new OrganizationMember($first->userId(), 'first@erpify.test', 'ACTIVE', ['ADMIN', 'VIEWER'], $first->getCreatedAt()),
+                new OrganizationMember($second->userId(), 'second@erpify.test', 'INVITED', ['VIEWER'], $second->getCreatedAt()),
+            ],
+            $page->items,
+        );
+        $this->assertTrue($page->hasNext);
+        $this->assertFalse($page->hasPrev);
+        $this->assertSame(9, $page->count);
+        $this->assertSame('next-cursor', $page->nextCursor);
+        $this->assertNull($page->prevCursor);
+    }
+
+    /**
+     * A membership binding nobody is not a member to show. The page gets shorter and keeps the navigation of
+     * the membership page it came from, so the reader can still go on.
+     */
+    public function testAMembershipWhoseIdentityIsGoneIsLeftOutAndTheNavigationIsKept(): void
+    {
+        $kept = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
+        $orphan = Membership::grant(Uuid::generate(), Uuid::generate(), $this->organizationId);
+        $store = new RecordingOrganizationMemberSearchRepository(
+            new Page([$orphan, $kept], true, true, null, 'next-cursor', 'prev-cursor'),
+        );
+        $identities = new RecordingIdentitySummaries(
+            new IdentitySummary($kept->userId(), 'kept@erpify.test', 'ACTIVE', []),
+        );
+
+        $page = $this->searcher($store, $identities)
+            ->search(new SearchOrganizationMembersQuery($this->callerId, new SearchCriteria()))
+        ;
+
+        $this->assertCount(1, $page->items);
+        $this->assertSame($kept->userId(), $page->items[0]->userId);
+        $this->assertTrue($page->hasNext);
+        $this->assertSame('next-cursor', $page->nextCursor);
+        $this->assertSame('prev-cursor', $page->prevCursor);
+    }
+
+    public function testACallerWithNoMembershipIsRefusedBeforeAnyStoreIsAsked(): void
+    {
+        $store = new RecordingOrganizationMemberSearchRepository(Page::empty());
+        $identities = new RecordingIdentitySummaries();
 
         try {
-            $searcher->search(new SearchOrganizationMembersQuery(Uuid::generate(), new SearchCriteria()));
+            $this->searcher($store, $identities)
+                ->search(new SearchOrganizationMembersQuery(Uuid::generate(), new SearchCriteria()))
+            ;
             $this->fail('A caller with no membership must be refused.');
-        } catch (CallerMembershipNotFound $refusal) {
-            $this->assertSame('caller-membership-not-found', $refusal->type());
-            $this->assertSame([], $refusal->context());
+        } catch (CallerOrganizationNotFound) {
+            $this->assertSame([], $store->searches);
+            $this->assertSame([], $identities->batches);
         }
+    }
 
-        $this->assertSame([], $members->searches);
+    private function searcher(
+        RecordingOrganizationMemberSearchRepository $store,
+        RecordingIdentitySummaries $identities,
+    ): OrganizationMemberSearcher {
+        return new OrganizationMemberSearcher(
+            new ResolveCallerOrganizationId(new FindUserOrganizationId($this->memberships)),
+            $store,
+            $identities,
+        );
     }
 }

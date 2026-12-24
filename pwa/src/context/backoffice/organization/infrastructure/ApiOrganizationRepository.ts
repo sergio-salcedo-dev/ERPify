@@ -95,7 +95,8 @@ function toMemberPage(response: OrganizationMembersResponse): OrganizationMember
 /**
  * Live adapter over the organization read routes. The first member page is a plain query (sort + limit, no
  * filter and no cursor); every later page is the server-composed link followed verbatim, so navigation has a
- * single authority. The list is asked ordered by email because that is the one order a reader can predict.
+ * single authority. The list is asked oldest membership first — the join date is the one order the route
+ * publishes.
  */
 @injectable()
 export class ApiOrganizationRepository implements OrganizationRepository {
@@ -111,7 +112,7 @@ export class ApiOrganizationRepository implements OrganizationRepository {
 
   async members(limit: number): Promise<OrganizationMemberPage> {
     const params = new URLSearchParams({
-      sort: "email",
+      sort: "joinedAt",
       direction: "ASC",
       limit: String(Math.min(limit, WIRE_MAX_LIMIT)),
     });

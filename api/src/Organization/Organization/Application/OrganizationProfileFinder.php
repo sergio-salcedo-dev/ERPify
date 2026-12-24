@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Organization\Organization\Application;
 
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Application\ResolveCallerOrganizationId;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Organization\Organization\Domain\Exception\OrganizationNotFound;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use LogicException;
 
 /**
  * Read use case for the organization a user belongs to. The organization is resolved from the user's
@@ -19,21 +19,23 @@ use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 final readonly class OrganizationProfileFinder
 {
     public function __construct(
-        private FindUserOrganizationId $findUserOrganizationId,
+        private ResolveCallerOrganizationId $resolveCallerOrganizationId,
         private OrganizationRepository $organizations,
     ) {
     }
 
     /**
-     * A user resolving to several memberships is refused by the membership seam itself rather than answered
-     * with either organization.
+     * A caller with no membership is refused by the resolver with a 404; one resolving to several memberships
+     * is refused rather than answered with either organization.
      *
-     * @throws OrganizationNotFound when the user has no membership, or it names no organization (404)
+     * @throws LogicException when the membership names an organization that does not exist — the foreign key
+     *                        on `membership.organization_id` makes that a broken invariant, never an answer
      */
     public function ofMember(string $userId): Organization
     {
-        $organizationId = $this->findUserOrganizationId->of($userId) ?? throw OrganizationNotFound::forCaller();
+        $organizationId = $this->resolveCallerOrganizationId->of($userId);
 
-        return $this->organizations->findById($organizationId) ?? throw OrganizationNotFound::forCaller();
+        return $this->organizations->findById($organizationId)
+            ?? throw new LogicException('A membership names an organization that does not exist.');
     }
 }

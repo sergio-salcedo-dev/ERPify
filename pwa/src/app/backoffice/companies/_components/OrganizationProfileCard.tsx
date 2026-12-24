@@ -3,7 +3,7 @@
 import { AsyncBoundary, CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
-import { useOrganizationProfile } from "@/context/backoffice/organization/application/useOrganizationProfile";
+import type { OrganizationProfileState } from "@/context/backoffice/organization/application/useOrganizationProfile";
 import type { Organization } from "@/context/backoffice/organization/domain/Organization";
 
 function ProfileSkeleton() {
@@ -61,10 +61,12 @@ function ProfileFields({ organization }: Readonly<{ organization: Organization }
 
 /**
  * The organization's profile: its name, its id and when it was created — everything the organization holds
- * today.
+ * today. The read is the page's (it also decides whether the members are asked for), so it is handed in.
  */
-export function OrganizationProfileCard() {
-  const { state, organization, problem, reload } = useOrganizationProfile();
+export function OrganizationProfileCard({
+  profile,
+}: Readonly<{ profile: OrganizationProfileState }>) {
+  const { state, organization, problem, reload } = profile;
 
   return (
     <AsyncBoundary

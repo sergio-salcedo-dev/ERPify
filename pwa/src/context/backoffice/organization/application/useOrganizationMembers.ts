@@ -29,10 +29,17 @@ const NO_LINKS: PaginationLinks = { next: null, prev: null };
 
 /**
  * Read-only keyset list of the organization's members. Two load paths: the first page of the list (a plain
- * query for `pageSize` rows) and a verbatim follow of a server-issued link. A monotonic request token keeps a
- * slow response from overwriting a newer one, changing the page size returns to the first page (a link is
- * only valid for the page size it was issued under), and a followed link that answers with no rows returns to
- * the first page too.
+ * query for `pageSize` rows) and a verbatim follow of a server-issued link.
+ *
+ * - A monotonic request token keeps a slow response from overwriting a newer one.
+ * - Changing the page size returns to the first page: a link is only valid for the size it was issued under.
+ * - A page turn keeps the rows on screen until the next page arrives, so the table and its pagination are not
+ *   unmounted under the reader and the control they pressed keeps the focus.
+ * - Only the links say whether there is more. A page may hold fewer rows than asked for, or none, while a
+ *   `next` or `prev` link exists; it is shown with its pagination. A followed page with no rows and no links
+ *   has nowhere to go, so the list starts over.
+ * - A followed link that fails cannot be retried usefully — it may be the link that is dead — so retrying
+ *   after such a failure returns to the first page.
  *
  * It asks on mount, so a surface that must not ask — a session without the permission — does not mount it.
  */
@@ -57,7 +64,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
 
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
-    setState(ViewStatus.LOADING);
+    setState((current) => (current === ViewStatus.READY ? ViewStatus.READY : ViewStatus.LOADING));
     setProblem(null);
     try {
       const repository = container.get<OrganizationRepository>(ORGANIZATION_REPOSITORY_KEY);
@@ -66,15 +73,14 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
           ? await repository.members(pageSize)
           : await repository.followMembers(activeLink);
       if (!mountedRef.current || seq !== seqRef.current) return;
-      if (page.items.length === 0 && activeLink !== null) {
-        // The page a link pointed at emptied since the link was issued (members were removed). An empty
-        // state there would strand the reader with no pagination to leave by, so the list starts over.
+      const leadsSomewhere = page.links.next !== null || page.links.prev !== null;
+      if (page.items.length === 0 && !leadsSomewhere && activeLink !== null) {
         setActiveLink(null);
         return;
       }
       setMembers(page.items);
       setLinks(page.links);
-      setState(page.items.length === 0 ? ViewStatus.EMPTY : ViewStatus.READY);
+      setState(page.items.length === 0 && !leadsSomewhere ? ViewStatus.EMPTY : ViewStatus.READY);
     } catch (error) {
       if (!mountedRef.current || seq !== seqRef.current) return;
       setProblem(toProblem(error));
@@ -105,7 +111,11 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
     goPrev: () => follow(links.prev),
     goNext: () => follow(links.next),
     reload: () => {
-      void load();
+      if (activeLink === null) {
+        void load();
+        return;
+      }
+      setActiveLink(null);
     },
   };
 }

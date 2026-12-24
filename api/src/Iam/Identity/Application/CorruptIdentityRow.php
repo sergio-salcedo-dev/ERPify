@@ -36,4 +36,12 @@ final class CorruptIdentityRow extends RuntimeException
             $column,
         ));
     }
+
+    public static function columnIsNotReadable(string $column): self
+    {
+        return new self(\sprintf(
+            'Reading "%s" returned a value it cannot hold, so no directory answer was reached.',
+            $column,
+        ));
+    }
 }

@@ -165,6 +165,7 @@ describe("OrganizationPage", () => {
     const link = await screen.findByTestId(`organization-members__link-${MEMBER.userId}`);
     expect(link).toHaveAttribute("href", "/backoffice/users/0190a1b2%20c3d4%2F7e5f");
     expect(link).toHaveTextContent(MEMBER.email);
+    expect(link).not.toHaveAttribute("title");
   });
 
   it("names the users register as where members are managed, and links to it", async () => {
@@ -211,15 +212,24 @@ describe("OrganizationPage", () => {
     expect(members).not.toHaveBeenCalled();
   });
 
-  it("shows skeletons while both reads are in flight", async () => {
+  it("shows the profile skeleton and asks for no member until the profile has answered", async () => {
     me.mockResolvedValue(ADMIN);
     profile.mockReturnValue(new Promise(() => {}));
-    members.mockReturnValue(new Promise(() => {}));
 
     renderPage();
 
     expect(await screen.findByTestId("organization-profile__skeleton")).toBeInTheDocument();
-    expect(screen.getByTestId("organization-members__skeleton")).toBeInTheDocument();
+    expect(screen.queryByTestId("organization__members")).not.toBeInTheDocument();
+    expect(members).not.toHaveBeenCalled();
+  });
+
+  it("shows the member skeleton while the first page is in flight", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockReturnValue(new Promise(() => {}));
+
+    renderPage();
+
+    expect(await screen.findByTestId("organization-members__skeleton")).toBeInTheDocument();
   });
 
   it("announces an empty member list instead of a table", async () => {
@@ -232,10 +242,10 @@ describe("OrganizationPage", () => {
     expect(screen.queryByTestId("organization-members")).not.toBeInTheDocument();
   });
 
-  it("keeps the members when the profile fails, and re-reads the profile on retry", async () => {
+  it("still lists the members when the profile fails for another reason, and re-reads the profile on retry", async () => {
     me.mockResolvedValue(ADMIN);
     profile
-      .mockRejectedValueOnce(problem(404, "organization-not-found"))
+      .mockRejectedValueOnce(problem(503, "service-unavailable"))
       .mockResolvedValueOnce(ORGANIZATION);
 
     renderPage();
@@ -247,6 +257,36 @@ describe("OrganizationPage", () => {
 
     expect(await screen.findByTestId("organization-profile__name")).toHaveTextContent("ERPify");
     expect(profile).toHaveBeenCalledTimes(2);
+  });
+
+  it("explains once that the account belongs to no organization, with nothing to retry and no member request", async () => {
+    me.mockResolvedValue(ADMIN);
+    profile.mockRejectedValue(problem(404, "organization-not-found"));
+
+    renderPage();
+
+    expect(await screen.findByTestId("organization__no-membership")).toHaveTextContent(
+      "You are not part of an organization",
+    );
+    expect(screen.queryByTestId("organization-profile__retry")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("organization__members")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /retry/i })).not.toBeInTheDocument();
+    expect(members).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's refusal when the session's permissions are stale and the members answer 403", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockRejectedValue(problem(403, "forbidden"));
+
+    renderPage();
+
+    expect(await screen.findByTestId("organization-members__retry")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("organization__members")).getByText(
+        "The organization could not be read",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("organization-profile__name")).toHaveTextContent("ERPify");
   });
 
   it("keeps the profile when the members fail, and re-reads the members on retry", async () => {
@@ -290,7 +330,7 @@ describe("OrganizationPage", () => {
     });
   });
 
-  it("starts over from the first page when a followed link answers with no members", async () => {
+  it("starts over from the first page when a followed link answers with no members and leads nowhere", async () => {
     me.mockResolvedValue(ADMIN);
     members
       .mockResolvedValueOnce(page([MEMBER], NEXT_LINK))
@@ -306,6 +346,149 @@ describe("OrganizationPage", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("No members yet")).not.toBeInTheDocument();
     expect(members).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps Next available on a page shorter than its limit, and on one with no rows at all", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockResolvedValue(page([MEMBER], NEXT_LINK));
+    followMembers.mockResolvedValue(page([], "/api/v1/organization/members?after=further", "/p"));
+
+    renderPage();
+    await screen.findByTestId(ROW);
+    expect(screen.getByTestId("organization-members-pagination__next")).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId("organization-members-pagination__next"));
+
+    expect(await screen.findByTestId("organization-members__empty-page")).toBeInTheDocument();
+    expect(screen.getByTestId("organization-members-pagination__next")).toBeEnabled();
+    expect(screen.getByTestId("organization-members-pagination__prev")).toBeEnabled();
+    expect(members).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns to the first page, not to the dead link, when retrying after a followed link failed", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockResolvedValue(page([MEMBER], NEXT_LINK));
+    followMembers.mockRejectedValue(new Error("gone"));
+
+    renderPage();
+    await screen.findByTestId(ROW);
+    fireEvent.click(screen.getByTestId("organization-members-pagination__next"));
+    fireEvent.click(await screen.findByTestId("organization-members__retry"));
+
+    expect(await screen.findByTestId(ROW)).toBeInTheDocument();
+    expect(members).toHaveBeenCalledTimes(2);
+    expect(followMembers).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rows and the focus on the pressed control while a page turn is in flight", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockResolvedValue(page([MEMBER], NEXT_LINK));
+    let arrive: (value: unknown) => void = () => {};
+    followMembers.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+
+    renderPage();
+    await screen.findByTestId(ROW);
+    const next = screen.getByTestId("organization-members-pagination__next");
+    next.focus();
+    fireEvent.click(next);
+
+    await waitFor(() => {
+      expect(followMembers).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId(ROW)).toBeInTheDocument();
+    expect(screen.queryByTestId("organization-members__skeleton")).not.toBeInTheDocument();
+
+    arrive(page([SECOND_MEMBER], "/api/v1/organization/members?after=third", "/p"));
+
+    expect(
+      await screen.findByTestId(`organization-members__row-${SECOND_MEMBER.userId}`),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("organization-members-pagination__next")).toHaveFocus();
+  });
+
+  it("discards a slow first page that resolves after the page size changed", async () => {
+    me.mockResolvedValue(ADMIN);
+    let arriveLate: (value: unknown) => void = () => {};
+    members
+      .mockResolvedValueOnce(page([MEMBER]))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          arriveLate = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(page([SECOND_MEMBER]));
+
+    renderPage();
+    await screen.findByTestId(ROW);
+    const size = screen.getByTestId("organization-members-pagination__page-size");
+    fireEvent.change(size, { target: { value: "50" } });
+    fireEvent.change(size, { target: { value: "100" } });
+
+    expect(
+      await screen.findByTestId(`organization-members__row-${SECOND_MEMBER.userId}`),
+    ).toBeInTheDocument();
+
+    arriveLate(page([MEMBER]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(screen.queryByTestId(ROW)).not.toBeInTheDocument();
+    expect(members).toHaveBeenLastCalledWith(100);
+  });
+
+  it("ignores a read that resolves after the page was left", async () => {
+    me.mockResolvedValue(ADMIN);
+    let arrive: (value: unknown) => void = () => {};
+    members.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { unmount } = render(
+      <AuthProvider>
+        <OrganizationPage />
+      </AuthProvider>,
+    );
+    await screen.findByTestId("organization-members__skeleton");
+    unmount();
+    arrive(page([MEMBER]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it("shows a role or a status this build does not know as its raw token, never as an empty badge", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockResolvedValue(
+      page([{ ...MEMBER, status: "ARCHIVED" as UserStatus, roles: ["OWNER" as Role] }]),
+    );
+
+    renderPage();
+
+    expect(
+      await screen.findByTestId(`organization-members__status-${MEMBER.userId}`),
+    ).toHaveTextContent("ARCHIVED");
+    expect(screen.getByTestId(`organization-members__roles-${MEMBER.userId}`)).toHaveTextContent(
+      "OWNER",
+    );
+  });
+
+  it("never folds the administrator role into the overflow count", async () => {
+    me.mockResolvedValue(ADMIN);
+    members.mockResolvedValue(page([{ ...MEMBER, roles: [Role.VIEWER, Role.EDITOR, Role.ADMIN] }]));
+
+    renderPage();
+
+    const roles = await screen.findByTestId(`organization-members__roles-${MEMBER.userId}`);
+    expect(roles).toHaveTextContent("Admin");
+    expect(roles).toHaveTextContent("+1");
+    expect(roles).not.toHaveTextContent("Viewer");
   });
 
   it("returns to the first page when the page size changes", async () => {

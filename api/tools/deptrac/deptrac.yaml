@@ -625,9 +625,10 @@ deptrac:
         Erpify\Organization\Membership\Application\GrantMembership:
             - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
         Erpify\Organization\Organization\Application\OrganizationProfileFinder:
-            - Erpify\Organization\Membership\Application\FindUserOrganizationId
-        Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineOrganizationMemberSearchRepository:
-            - Erpify\Iam\Identity\Domain\Entity\User
+            - Erpify\Organization\Membership\Application\ResolveCallerOrganizationId
+        Erpify\Organization\Membership\Application\OrganizationMemberSearcher:
+            - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
+            - Erpify\Iam\Identity\Application\Directory\IdentitySummary
         Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController:

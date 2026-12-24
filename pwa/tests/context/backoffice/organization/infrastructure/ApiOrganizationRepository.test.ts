@@ -17,7 +17,7 @@ const member = {
   joinedAt: "2026-01-03T00:00:00+00:00",
 };
 
-const NEXT = "/api/v1/organization/members?limit=25&sort=email&direction=ASC&after=opaque";
+const NEXT = "/api/v1/organization/members?limit=25&sort=joinedAt&direction=ASC&after=opaque";
 
 const membersEnvelope = {
   data: [member],
@@ -70,15 +70,25 @@ describe("ApiOrganizationRepository.profile", () => {
 });
 
 describe("ApiOrganizationRepository.members", () => {
-  it("asks for the first page ordered by email, with no filter and no cursor", async () => {
+  it("asks for the first page oldest membership first, with no filter and no cursor", async () => {
     const httpClient = httpClientReturning(membersEnvelope);
 
     const page = await new ApiOrganizationRepository(httpClient).members(50);
 
     expect(requestedUrl(httpClient)).toBe(
-      "/api/v1/organization/members?sort=email&direction=ASC&limit=50",
+      "/api/v1/organization/members?sort=joinedAt&direction=ASC&limit=50",
     );
     expect(page.items).toEqual([member]);
+    expect(page.hasNext).toBe(true);
+    expect(page.links.next).toBe(NEXT);
+  });
+
+  it("keeps a page shorter than its limit, and its next link, as the server sent them", async () => {
+    const httpClient = httpClientReturning({ ...membersEnvelope, data: [] });
+
+    const page = await new ApiOrganizationRepository(httpClient).members(25);
+
+    expect(page.items).toEqual([]);
     expect(page.hasNext).toBe(true);
     expect(page.links.next).toBe(NEXT);
   });
