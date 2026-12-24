@@ -150,7 +150,7 @@ export const API_ENDPOINTS = {
     GET: (imageId: string): string => `${API_PREFIX_V1}/images/${encodeURIComponent(imageId)}`,
   },
   // Documents: the two-step evidence upload (declare, then the raw body), the audited read of a
-  // `ready` original, and the erasure (POST with a reason and the caller's current password in the
+  // `ready` original, the audited view of one of its first pages as an image, and the erasure (POST with a reason and the caller's current password in the
   // body, never the query). Mounted at the v1 root. The PUT carries the original filename in its
   // query, appended by the caller: the path here is what the redaction patterns match.
   DOCUMENTS: {
@@ -159,6 +159,9 @@ export const API_ENDPOINTS = {
       `${API_PREFIX_V1}/documents/uploads/${encodeURIComponent(uploadId)}/content`,
     CONTENT: (documentId: string): string =>
       `${API_PREFIX_V1}/documents/${encodeURIComponent(documentId)}/content`,
+    // `page` is a number the caller has already held to 1..10 (`documentPreviewUrl`).
+    PREVIEW: (documentId: string, page: number): string =>
+      `${API_PREFIX_V1}/documents/${encodeURIComponent(documentId)}/preview/${page}`,
     ERASE: (documentId: string): string =>
       `${API_PREFIX_V1}/documents/${encodeURIComponent(documentId)}/erase`,
   },

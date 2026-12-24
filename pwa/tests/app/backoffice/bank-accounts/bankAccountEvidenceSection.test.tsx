@@ -108,7 +108,7 @@ describe("BankAccountEvidenceSection", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers no download without the download permission", async () => {
+  it("offers no download and no preview without the download permission", async () => {
     listRun.mockResolvedValue([READY]);
     renderSection({ canDownload: false });
 
@@ -116,6 +116,42 @@ describe("BankAccountEvidenceSection", () => {
     expect(
       screen.queryByTestId(`bank-accounts-detail__evidence-download-${READY.id}`),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId(`bank-accounts-detail__evidence-preview-${READY.id}`),
+    ).not.toBeInTheDocument();
+  });
+
+  it("links a ready PDF to the application's preview page, never to the API route and never embedded", async () => {
+    listRun.mockResolvedValue([READY]);
+    renderSection();
+
+    const preview = await screen.findByTestId(`bank-accounts-detail__evidence-preview-${READY.id}`);
+    expect(preview).toHaveAttribute("href", `/backoffice/documents/${READY.documentId}/preview`);
+    expect(preview).toHaveAccessibleName("Preview");
+    expect(preview).not.toHaveAttribute("download");
+    expect(document.querySelector("img[src*='/preview/']")).toBeNull();
+  });
+
+  it("offers no preview for a document that is not ready, not a PDF, or whose name does not open", async () => {
+    const image = {
+      ...READY,
+      id: "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f01",
+      documentName: "scan.png",
+    };
+    const nameless = { ...READY, id: "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f02", documentName: null };
+    const pending = { ...UNNAMED, documentName: "certificate.pdf" };
+    listRun.mockResolvedValue([image, nameless, pending]);
+    renderSection();
+
+    await screen.findByTestId(`bank-accounts-detail__evidence-name-${image.id}`);
+    for (const item of [image, nameless, pending]) {
+      expect(
+        screen.queryByTestId(`bank-accounts-detail__evidence-preview-${item.id}`),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.getByTestId(`bank-accounts-detail__evidence-download-${image.id}`),
+    ).toBeInTheDocument();
   });
 
   it("shows the empty state", async () => {

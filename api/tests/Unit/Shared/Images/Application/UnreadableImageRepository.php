@@ -35,6 +35,12 @@ final class UnreadableImageRepository implements ImageRepository
     }
 
     #[Override]
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    {
+        throw new StubPersistenceFailure('the rows could not be read');
+    }
+
+    #[Override]
     public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
     {
         throw new StubPersistenceFailure('the rows could not be read');

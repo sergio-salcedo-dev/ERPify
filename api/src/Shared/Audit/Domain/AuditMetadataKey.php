@@ -44,7 +44,8 @@ enum AuditMetadataKey: string
             self::OrphanRoleValueCount,
             self::MalformedRoles,
             self::UnreadableCredentials,
-            self::AdmittedWithoutCredential => AuditMetadataShape::Count,
+            self::AdmittedWithoutCredential,
+            self::Page => AuditMetadataShape::Count,
             self::Resweep, self::Unlocked => AuditMetadataShape::Flag,
             self::EncryptionScopeId => AuditMetadataShape::EncryptionScope,
             self::PreviousRoles, self::NewRoles => AuditMetadataShape::RoleNames,
@@ -91,6 +92,7 @@ enum AuditMetadataKey: string
     case MalformedRoles = 'malformed_roles';
     case UnreadableCredentials = 'unreadable_credentials';
     case AdmittedWithoutCredential = 'admitted_without_credential';
+    case Page = 'page';
     case Changes = 'changes';
     case Operation = 'operation';
 }

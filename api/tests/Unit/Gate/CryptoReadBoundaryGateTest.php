@@ -33,7 +33,8 @@ use ReflectionMethod;
  * {@see self::READERS} is `'Documents/X.php' => ['test' => 'tests/Functional/Documents/XTest.php']`: the reader
  * relative to `api/src`, the test relative to `api/` (a `*Test.php` under `tests/Functional`, or a `.feature`
  * under `features`, the two lanes in which this repository proves a route). It holds the Documents scan, a reader
- * that is not a route, the Documents read, the route #418 waited for, and the Documents listing's name opener, which
+ * that is not a route, the Documents read, the route #418 waited for, the Documents preview, which reads the same
+ * original into the page renderer and translates as the read does, and the Documents listing's name opener, which
  * reads a PAGE and so degrades a failure to a value instead of translating it to a status, and the second-factor
  * vault, for which both outcomes are corruption and translate to one integrity failure. Its checks are also
  * driven with planted repositories by `CryptoReadBoundaryRulesGateTest`, so they are exercised whatever the real map
@@ -82,6 +83,9 @@ final class CryptoReadBoundaryGateTest extends TestCase
     private const array READERS = [
         'Documents/Document/Application/Listing/DocumentNameOpener.php' => [
             'test' => 'tests/Functional/Documents/Document/DocumentNameOpenerFunctionalTest.php',
+        ],
+        'Documents/Document/Application/Preview/PreviewDocument.php' => [
+            'test' => 'tests/Functional/Documents/Document/PreviewDocumentFunctionalTest.php',
         ],
         'Documents/Document/Application/Scanning/ScanDocument.php' => [
             'test' => 'tests/Functional/Documents/Document/ScanDocumentFunctionalTest.php',

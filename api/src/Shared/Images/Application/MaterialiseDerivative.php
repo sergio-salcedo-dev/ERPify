@@ -9,11 +9,13 @@ use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\Event\ImageDeletionRequested;
 use Erpify\Shared\Images\Domain\Exception\DerivativeOriginNotLive;
+use Erpify\Shared\Images\Domain\Exception\ImageProcessingException;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\ImageProcessor;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -50,7 +52,13 @@ final readonly class MaterialiseDerivative
     }
 
     /**
-     * @throws DerivativeOriginNotLive when the guard refuses the origin; nothing is kept
+     * `$part` names which part of the origin the bytes render (a page), and an origin keeps at most one derivative per
+     * part: a second one is refused by the row's unique constraint, and its bytes are discarded like any other
+     * failure's.
+     *
+     * @throws DerivativeOriginNotLive  when the guard refuses the origin; nothing is kept
+     * @throws ConcurrentUniqueWrite    when the origin already holds a derivative of `$part`; nothing is kept
+     * @throws ImageProcessingException when the bytes are not an image the pipeline takes; nothing is stored
      */
     public function materialise(
         DerivativeOrigin $origin,
@@ -58,6 +66,7 @@ final readonly class MaterialiseDerivative
         #[SensitiveParameter]
         string $bytes,
         ?string $declaredMediaType = null,
+        ?int $part = null,
     ): ImageId {
         $canonicalImage = $this->imageProcessor->process($bytes, $declaredMediaType);
 
@@ -69,6 +78,7 @@ final readonly class MaterialiseDerivative
             $canonicalImage->height,
             $canonicalImage->byteSize,
             $origin,
+            $part,
         );
 
         $this->imageStorage->store($image->id(), $canonicalImage->bytes);

@@ -73,7 +73,8 @@ The rehearsal also always starts the Documents malware scanner (`scanner`, ClamA
 ceiling on top of the rest of the stack, and a first start that downloads about 300 MiB of signatures from the
 ClamAV mirror, so the first `make deploy.local` takes minutes longer to become healthy and needs outbound HTTPS to
 `database.clamav.net`. Documents wait `Received`, untouched, until it answers. See the *Document scanner* section of
-[`deployment-guide.md`](deployment-guide.md).
+[`deployment-guide.md`](deployment-guide.md). It also builds and starts the Documents page renderer (`renderer`, a 1 GiB
+ceiling, no outbound access): see *Document page renderer* there.
 
 The rehearsal runs as its own compose project, **`erpify-prodlocal`**, never as
 dev's `erpify`: sharing it hands prod dev's volumes, and Postgres — which applies

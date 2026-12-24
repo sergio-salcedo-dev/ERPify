@@ -62,6 +62,18 @@ final readonly class DoctrineImageRepository implements ImageRepository
     }
 
     #[Override]
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    {
+        $id = $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM image WHERE origin_type = :type AND origin_id = CAST(:id AS UUID) AND origin_part = :part',
+            ['type' => $origin->type, 'id' => $origin->id, 'part' => $part],
+            ['part' => Types::INTEGER],
+        );
+
+        return \is_string($id) ? $this->entityManager->find(Image::class, $id) : null;
+    }
+
+    #[Override]
     public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
     {
         $parameters = ['type' => $origin->type, 'id' => $origin->id, 'limit' => $limit];

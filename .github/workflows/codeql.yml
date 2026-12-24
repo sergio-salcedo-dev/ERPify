@@ -21,8 +21,8 @@ defaults:
     shell: bash
 
 jobs:
-  # CodeQL semantic analysis over the PWA's JavaScript/TypeScript and the GitHub
-  # Actions workflows themselves. Findings land in the repo's Security ▸ Code
+  # CodeQL semantic analysis over the PWA's JavaScript/TypeScript, the GitHub
+  # Actions workflows themselves and the page renderer's Python server. Findings land in the repo's Security ▸ Code
   # scanning tab (needs code scanning enabled).
   #
   # The Symfony api/ is NOT analysed here: CodeQL ships no PHP analyzer, and
@@ -50,6 +50,10 @@ jobs:
             source-root: pwa
           - language: actions
             source-root: .
+          # The Documents page renderer's server: the one Python file in the tree, and the code that frames
+          # bytes from the network beside a PDF decoder.
+          - language: python
+            source-root: renderer
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

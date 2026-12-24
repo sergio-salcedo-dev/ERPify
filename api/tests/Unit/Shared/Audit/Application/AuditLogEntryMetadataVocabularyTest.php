@@ -64,6 +64,7 @@ final class AuditLogEntryMetadataVocabularyTest extends TestCase
             'malformed_roles' => 0,
             'avatar_release_queued' => 1,
             'owed_administrator_alerts_deleted' => 2,
+            'page' => 2,
             'unreadable_credentials' => 1,
             'admitted_without_credential' => 0,
             'changes' => [

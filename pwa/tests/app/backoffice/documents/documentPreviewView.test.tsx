@@ -1,0 +1,90 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DocumentPreviewView } from "@/app/backoffice/documents/[id]/preview/_components/DocumentPreviewView";
+
+const DOCUMENT_ID = "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1c01";
+let search = "";
+let routeId = DOCUMENT_ID;
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: routeId }),
+  useSearchParams: () => new URLSearchParams(search),
+}));
+
+function image(): HTMLImageElement {
+  return screen.getByTestId("document-preview__page-image__image") as HTMLImageElement;
+}
+
+describe("DocumentPreviewView", () => {
+  beforeEach(() => {
+    search = "";
+    routeId = DOCUMENT_ID;
+  });
+
+  it("reads the first page from the audited preview route, with a name that says what it shows", () => {
+    render(<DocumentPreviewView />);
+
+    expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1`);
+    expect(image()).toHaveAttribute("alt", "Page 1 of the document");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Document preview");
+    expect(screen.getByTestId("document-preview__page")).toHaveTextContent("Page 1");
+    expect(screen.queryByTestId("document-preview__unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-preview__previous")).not.toBeInTheDocument();
+  });
+
+  it("offers the next page only once this one has loaded, and the previous one past the first", () => {
+    search = "page=2";
+    render(<DocumentPreviewView />);
+
+    expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/2`);
+    expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
+    expect(screen.getByTestId("document-preview__previous")).toHaveAttribute(
+      "href",
+      `/backoffice/documents/${DOCUMENT_ID}/preview`,
+    );
+
+    fireEvent.load(image());
+
+    expect(screen.getByTestId("document-preview__next")).toHaveAttribute(
+      "href",
+      `/backoffice/documents/${DOCUMENT_ID}/preview?page=3`,
+    );
+  });
+
+  it("offers no page past the last previewed one", () => {
+    search = "page=10";
+    render(<DocumentPreviewView />);
+    fireEvent.load(image());
+
+    expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
+  });
+
+  it("explains a page that cannot be shown, without a raw error, and asks again on demand", () => {
+    render(<DocumentPreviewView />);
+    fireEvent.error(image());
+
+    const notice = screen.getByTestId("document-preview__unavailable");
+    expect(notice).toHaveTextContent("This preview is not available right now.");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("document-preview__retry"));
+
+    expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1?attempt=1`);
+    expect(screen.queryByTestId("document-preview__unavailable")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the first page for a page the API has no preview for", () => {
+    search = "page=11";
+    render(<DocumentPreviewView />);
+
+    expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1`);
+  });
+
+  it("encodes the id from the route, so it cannot address another API path", () => {
+    routeId = "../../me";
+    render(<DocumentPreviewView />);
+
+    expect(image()).toHaveAttribute("src", "/api/v1/documents/..%2F..%2Fme/preview/1");
+  });
+});

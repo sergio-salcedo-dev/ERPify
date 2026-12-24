@@ -108,9 +108,10 @@ final class ImagePersistenceTest extends KernelTestCase
                 ['column_name' => 'id', 'data_type' => 'uuid', 'is_nullable' => 'NO'],
                 ['column_name' => 'media_type', 'data_type' => 'character varying', 'is_nullable' => 'NO'],
                 ['column_name' => 'origin_id', 'data_type' => 'uuid', 'is_nullable' => 'YES'],
+                ['column_name' => 'origin_part', 'data_type' => 'integer', 'is_nullable' => 'YES'],
                 ['column_name' => 'origin_type', 'data_type' => 'character varying', 'is_nullable' => 'YES'],
                 ['column_name' => 'width', 'data_type' => 'integer', 'is_nullable' => 'NO'],
-            ], $columns, 'seven fields and the origin pair: no updated_at, owner_id, filename, storage_path or url');
+            ], $columns, 'seven fields, the origin pair and its part: no updated_at, owner_id, filename or url');
         });
     }
 
@@ -125,7 +126,7 @@ final class ImagePersistenceTest extends KernelTestCase
      * addition. The primary key is asserted in the same breath: it is what makes a reused identifier fail
      * instead of overwriting.
      */
-    public function testTheIndexesAreThePrimaryKeyAndTheNonUniqueOriginLookup(): void
+    public function testTheIndexesAreThePrimaryKeyTheOriginLookupAndOneDerivativePerPart(): void
     {
         $this->withEntityManager(function (EntityManagerInterface $entityManager): void {
             $connection = $entityManager->getConnection();
@@ -139,10 +140,16 @@ final class ImagePersistenceTest extends KernelTestCase
 
             $this->assertNotSame([], $indexes, 'the table must exist, or this proves nothing');
             $this->assertSame(
-                ['idx_image_origin', 'image_pkey'],
+                ['idx_image_origin', 'image_pkey', 'uniq_image_origin_part'],
                 \array_keys($indexes),
-                'no unique digest index; the one extra index is the release re-query by origin (ADR D8)',
+                'no unique digest index; the extra ones are the release re-query by origin (ADR D8) and one '
+                . 'derivative per part of an origin (ADR D9)',
             );
+            $part = $indexes['uniq_image_origin_part'] ?? null;
+            $this->assertIsString($part);
+            $this->assertStringContainsString('UNIQUE INDEX', $part);
+            $this->assertStringContainsString('(origin_type, origin_id, origin_part)', $part);
+            $this->assertStringContainsString('WHERE (origin_part IS NOT NULL)', $part, 'images with no part stay out');
             $origin = $indexes['idx_image_origin'] ?? null;
             $this->assertIsString($origin);
             $this->assertStringNotContainsString('UNIQUE', $origin, 'many derivatives share one origin');
@@ -170,6 +177,15 @@ final class ImagePersistenceTest extends KernelTestCase
                     ['name' => 'chk_image_origin_paired'],
                 ),
                 'an origin is a pair or nothing',
+            );
+
+            $this->assertSame(
+                ['CHECK (origin_part IS NULL OR origin_id IS NOT NULL AND origin_part >= 1)'],
+                $connection->fetchFirstColumn(
+                    'SELECT pg_get_constraintdef(oid, true) FROM pg_constraint WHERE conname = :name',
+                    ['name' => 'chk_image_origin_part'],
+                ),
+                'a part belongs to an origin and counts from one',
             );
         });
     }

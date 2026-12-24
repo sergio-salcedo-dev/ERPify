@@ -79,9 +79,26 @@ final class BoundedContainerLogRetentionGateTest extends TestCase
      * @var array<string, list<string>>
      */
     private const array EXPECTED_SERVICES = [
-        'compose.yaml' => ['php', 'database', 'pwa', 'messenger_worker', 'scanner'],
-        'compose.dev.yaml' => ['mailpit', 'php', 'pwa', 'database', 'messenger_worker', 'scanner', 'ledger'],
-        'compose.prod.yaml' => ['php', 'pwa', 'database', 'messenger_worker', 'scheduler_worker', 'scanner'],
+        'compose.yaml' => ['php', 'database', 'pwa', 'messenger_worker', 'scanner', 'renderer'],
+        'compose.dev.yaml' => [
+            'mailpit',
+            'php',
+            'pwa',
+            'database',
+            'messenger_worker',
+            'scanner',
+            'renderer',
+            'ledger',
+        ],
+        'compose.prod.yaml' => [
+            'php',
+            'pwa',
+            'database',
+            'messenger_worker',
+            'scheduler_worker',
+            'scanner',
+            'renderer',
+        ],
         'compose.rehearsal.yaml' => ['mailpit'],
     ];
 

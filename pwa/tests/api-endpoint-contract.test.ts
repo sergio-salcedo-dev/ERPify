@@ -255,6 +255,7 @@ const METHOD_BY_KEY: Readonly<Record<string, string>> = {
   // Read by a download link, not by `HttpClient`, so only the completeness directions hold it.
   "DOCUMENTS.CONTENT": "GET",
   "DOCUMENTS.ERASE": "POST",
+  "DOCUMENTS.PREVIEW": "GET",
   "DOCUMENTS.UPLOAD_DECLARE": "POST",
   // Written through `putRaw`, which the call-site walk does not read; completeness holds it.
   "DOCUMENTS.UPLOAD_CONTENT": "PUT",

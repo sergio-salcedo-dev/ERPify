@@ -50,6 +50,13 @@ use InvalidArgumentException;
     columns: ['origin_type', 'origin_id'],
     options: ['where' => '(origin_id IS NOT NULL)'],
 )]
+// At most one derivative per part of an origin: two producers that render the same page at once cannot both keep
+// theirs. Partial, so a derivative with no part and every fungible image stay outside it.
+#[ORM\UniqueConstraint(
+    name: 'uniq_image_origin_part',
+    columns: ['origin_type', 'origin_id', 'origin_part'],
+    options: ['where' => '(origin_part IS NOT NULL)'],
+)]
 final readonly class Image
 {
     private const int DIGEST_HEX_LENGTH = 64;
@@ -84,6 +91,14 @@ final readonly class Image
     #[ORM\Column(name: 'origin_id', type: Types::GUID, nullable: true)]
     private ?string $originId;
 
+    /**
+     * Which part of the origin a derivative renders, counted from one, as the owner numbers them (a page of a
+     * document); null for a derivative of the origin as a whole and for a fungible image. Fixed for life like the
+     * origin, and never set without one (a `CHECK` in the migration).
+     */
+    #[ORM\Column(name: 'origin_part', type: Types::INTEGER, nullable: true)]
+    private ?int $originPart;
+
     public function __construct(
         ImageId $id,
         #[ORM\Column(length: self::DIGEST_HEX_LENGTH)]
@@ -97,12 +112,9 @@ final readonly class Image
         #[ORM\Column(name: 'byte_size', type: Types::INTEGER)]
         private int $byteSize,
         ?DerivativeOrigin $origin = null,
+        ?int $originPart = null,
     ) {
-        // `D` is load-bearing: without it `$` also matches before a trailing newline, so 63 hex digits
-        // followed by "\n" are 64 characters that satisfy both halves of this guard.
-        if (self::DIGEST_HEX_LENGTH !== \strlen($this->digest) || 1 !== \preg_match('/^[0-9a-f]+$/D', $this->digest)) {
-            throw new InvalidArgumentException('The digest must be a 64-character hexadecimal SHA-256 string.');
-        }
+        self::assertSha256Hex($this->digest);
 
         if ($this->width <= 0) {
             throw new InvalidArgumentException('The width must be a positive integer.');
@@ -120,10 +132,29 @@ final readonly class Image
             throw new InvalidArgumentException('The media type must not be empty.');
         }
 
+        self::assertPartBelongsToAnOrigin($origin, $originPart);
+
         $this->id = $id->toString();
         $this->createdAt = SystemClock::now();
         $this->originType = $origin?->type;
         $this->originId = $origin?->id;
+        $this->originPart = $originPart;
+    }
+
+    private static function assertSha256Hex(string $digest): void
+    {
+        // `D` is load-bearing: without it `$` also matches before a trailing newline, so 63 hex digits
+        // followed by "\n" are 64 characters that satisfy both halves of this guard.
+        if (self::DIGEST_HEX_LENGTH !== \strlen($digest) || 1 !== \preg_match('/^[0-9a-f]+$/D', $digest)) {
+            throw new InvalidArgumentException('The digest must be a 64-character hexadecimal SHA-256 string.');
+        }
+    }
+
+    private static function assertPartBelongsToAnOrigin(?DerivativeOrigin $origin, ?int $originPart): void
+    {
+        if (null !== $originPart && (!$origin instanceof DerivativeOrigin || $originPart < 1)) {
+            throw new InvalidArgumentException('An origin part is a positive integer on an image that has an origin.');
+        }
     }
 
     public function id(): ImageId
@@ -168,6 +199,11 @@ final readonly class Image
     public function isDependent(): bool
     {
         return null !== $this->originId;
+    }
+
+    public function originPart(): ?int
+    {
+        return $this->originPart;
     }
 
     public function origin(): ?DerivativeOrigin

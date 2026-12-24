@@ -45,6 +45,12 @@ final class ScriptedOriginPages implements ImageRepository
     }
 
     #[Override]
+    public function findByOriginPart(DerivativeOrigin $origin, int $part): ?Image
+    {
+        return $this->inner->findByOriginPart($origin, $part);
+    }
+
+    #[Override]
     public function idsByOrigin(DerivativeOrigin $origin, int $limit, ?ImageId $after = null): array
     {
         return $this->inner->idsByOrigin($origin, $limit, $after);

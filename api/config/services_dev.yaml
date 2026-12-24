@@ -19,6 +19,13 @@ services:
     Erpify\Documents\Document\Domain\Scanning\MalwareScanner:
         alias: Erpify\Tests\Double\Scanner\FakeMalwareScanner
 
+    # Dev previews against the fake (one fixed page per PDF) so `make app.dev` builds no renderer image; the real one
+    # starts with the `renderer` compose profile and is what production binds.
+    Erpify\Tests\Double\Renderer\FakePageRenderer: ~
+
+    Erpify\Documents\Document\Domain\Preview\PageRenderer:
+        alias: Erpify\Tests\Double\Renderer\FakePageRenderer
+
     # Dev has no second host: the erasure ledger is an in-process fake (it forgets on a restart), and the restic
     # adapter is what production binds.
     Erpify\Tests\Double\Erasure\FakeErasureLedger: ~

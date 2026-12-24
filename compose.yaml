@@ -234,6 +234,53 @@ services:
       - clamav_db:/var/lib/clamav
       - ./api/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
 
+  # The page renderer of the Documents preview: poppler's `pdftoppm` behind a small TCP server (renderer/), reached
+  # on the internal network by `php`, the one process that serves a preview. Built here rather than pulled, FROM a
+  # digest-pinned Debian base; compose.dev.yaml puts it behind the `renderer`
+  # profile, because dev and test bind a fake renderer.
+  #
+  # IT DECODES DOCUMENTS AN UPLOADER CHOSE, SO IT HOLDS NOTHING AND REACHES NOTHING: no `environment`, no `env_file`,
+  # no secret and no volume (the KEK never comes here — `php` unseals and sends plaintext), a non-root user with
+  # every capability dropped, a read-only root filesystem, and ONE network, `renderer`, which is internal (no
+  # route out) and which only `php` joins beside it: the renderer cannot reach the database or the scanner, and
+  # nothing but `php` can reach its unauthenticated port. `php` joins it in each overlay, next to that overlay's
+  # own networks.
+  #
+  # PLAINTEXT NEVER REACHES A PERSISTENT LAYER: the PDF and the rendered page live in `/work`, a tmpfs whose pages
+  # count against `mem_limit`; `memswap_limit` equal to it leaves no swap to page them into, and core dumps are off.
+  # The tmpfs holds every original the server takes at once (render_server.py: MAX_BODIES, of at most 100 MiB) and
+  # the pages of its concurrent renders (MAX_CONCURRENT_RENDERS, at most 16 MiB each); the memory limit is that tmpfs plus room for two poppler processes, and a render the limit kills is
+  # answered as a limit (render_server.py), never as a page. Literals, for the reason the scanner's are.
+  # Gate: DocumentRendererGateTest (`make php.lint.documents-ingest`).
+  renderer:
+    image: ${IMAGES_PREFIX:-}app-renderer
+    build:
+      context: ./renderer
+    restart: unless-stopped
+    logging: *bounded-logging
+    user: "10001:10001"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - renderer
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 64
+    ulimits:
+      core:
+        soft: 0
+        hard: 0
+    tmpfs:
+      - /work:size=384m,mode=0700,uid=10001,gid=10001
+
+# The renderer's own network: internal, so nothing on it has a route out, and joined by `renderer` and `php` alone.
+networks:
+  renderer:
+    internal: true
+
 volumes:
   caddy_data:
   caddy_config:

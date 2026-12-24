@@ -25,6 +25,9 @@ final class UploadRoutes
     /** The audited read of a document's original. Never `shared_`-prefixed: that prefix opts a route out of audit. */
     public const string READ = 'documents_read';
 
+    /** The audited view of one page of a document as an image. Never `shared_`-prefixed, for the read's reason. */
+    public const string PREVIEW = 'documents_preview';
+
     /** The listing of documents' metadata. Ordinary read: the generic access log writes its activity row. */
     public const string LIST = 'documents_list';
 
