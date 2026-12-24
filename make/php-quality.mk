@@ -412,10 +412,9 @@ php.lint.prod-container: ## Prod service-container compile gate
 #
 # The comparison is a plain diff against a fresh dump, so this gate has no rule engine and needs no
 # falsification suite: mutate the file, mutate a `#[Route]`, delete a line — each is one diff hunk.
-# It is one of the two php.lint.* members that are not a PHPUnit `--filter` (the other is
-# php.lint.config-reference), because its subject is the
-# LIVE router rather than a repository artifact read as data; there is nothing here for
-# api/.artifact-gate-placement to classify.
+# Like php.lint.openapi and php.lint.config-reference, it is a php.lint.* member that is not a
+# PHPUnit `--filter`, because its subject is the LIVE router rather than a repository artifact
+# read as data; there is nothing here for api/.artifact-gate-placement to classify.
 #
 # It is also the enforcement of "do not hand-edit this file". JSON carries no comment, so that
 # instruction cannot live in the manifest; it lives in the failure message below, which names the
@@ -451,6 +450,40 @@ php.lint.route-manifest: php.lint.prod-container ## Route-manifest freshness gat
 		echo "✗ php.lint.route-manifest: api/.route-manifest.json does not match the production router." >&2; \
 		echo "  The file is GENERATED — never hand-edit it. Run 'make sf.routes.manifest' and commit the result." >&2; \
 		echo "  Above, '-' is what the committed manifest claims and '+' is what the router declares." >&2; \
+		exit 1; \
+	fi
+
+## —— API-contract freshness gate ———————————————————————————————————————————
+
+# Fails when api/openapi.json is not byte-identical to what the routes and the DTOs state right
+# now. The document is what the PWA's transport types are generated from, so a stale one is a
+# client compiling against an API that no longer exists: rename a resource property, add a
+# route, change a payload constraint — each is a diff hunk here.
+#
+# A plain diff against a fresh dump, like php.lint.route-manifest, and for the same reason it
+# declares php.lint.prod-container. The generator itself can refuse to produce a document — an
+# action whose response it cannot derive and nobody registered, a registry line gone stale, two
+# DTOs sharing a short name — and that refusal is this gate's other red.
+#
+# WHAT A GREEN PROVES: the committed document equals what this checkout derives. Not that the
+# derivation is right (the OpenApi* tests hold that), not that the PWA regenerated its types
+# from it (`make pwa.contract.dry-run`), and nothing the dump's own header lists:
+# api/tools/openapi/dump.sh.
+php.lint.openapi: php.lint.prod-container ## API-contract freshness gate (committed openapi.json vs the routes and DTOs)
+	@actual="$$(mktemp)"; \
+	if ! { $(OPENAPI_DUMP) > "$$actual"; }; then \
+		rm -f "$$actual"; \
+		echo "✗ php.lint.openapi: the contract could not be derived — read the message above" >&2; \
+		exit 1; \
+	fi; \
+	if diff -u "$(OPENAPI_DOCUMENT)" "$$actual"; then \
+		rm -f "$$actual"; \
+		echo "✓ php.lint.openapi: api/openapi.json matches the routes and the DTOs"; \
+	else \
+		rm -f "$$actual"; \
+		echo "✗ php.lint.openapi: api/openapi.json does not match what the code states." >&2; \
+		echo "  The file is GENERATED — never hand-edit it. Run 'make sf.openapi', then 'make pwa.contract', and commit both." >&2; \
+		echo "  Above, '-' is what the committed document claims and '+' is what the code states." >&2; \
 		exit 1; \
 	fi
 
@@ -754,7 +787,7 @@ php.deptrac.baseline: ## Regenerate the deptrac baseline (grandfathered inner-la
 # masked here and only fails later in CI's `php.quality.dry-run`. Re-running the
 # strict, read-only `php.cs.dry-run` at the end makes `make php.quality` FAIL on
 # that drift locally, so it is caught before commit/push instead of on CI. History: long-line drift slipped through on the keyset PR.
-php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.config-reference composer.check.missing-deps php.deptrac php.cs.dry-run ## Full PHP lint sweep
+php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac php.cs.dry-run ## Full PHP lint sweep
 
 # Check-only sweep for CI / pre-push: the read-only subset of php.quality that is
 # currently green, fanned out in parallel. Two wins over php.quality:
@@ -779,7 +812,7 @@ php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint
 #
 # PHPStan `level: max` is the sole type-checking gate — there is no second
 # analyser to reconcile it with.
-php.quality.dry-run: php.stan php.rector.dry-run php.cs-fixer.dry-run php.md php.cs.dry-run php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.config-reference composer.check.missing-deps php.deptrac ## Check-only PHP lint sweep (CI; read-only, parallel-safe)
+php.quality.dry-run: php.stan php.rector.dry-run php.cs-fixer.dry-run php.md php.cs.dry-run php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac ## Check-only PHP lint sweep (CI; read-only, parallel-safe)
 
 # The one command to run before pushing PHP: apply the fixers, then prove the tree is clean the way CI reads it,
 # then run the suite. Each step answers something the others cannot:
@@ -816,7 +849,7 @@ php.prepush: ## Before pushing PHP: php.quality (apply) → php.quality.dry-run 
         php.lint.doctrine php.lint.yaml \
         php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence \
         php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.step-vocabulary \
-        php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.config-reference php.lint.project-context php.lint.public-access php.lint.credential-proof \
+        php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference php.lint.project-context php.lint.public-access php.lint.credential-proof \
         php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention \
         php.lint.accepted-risk php.lint.stacked-docblock \
         php.deptrac php.deptrac.baseline \
