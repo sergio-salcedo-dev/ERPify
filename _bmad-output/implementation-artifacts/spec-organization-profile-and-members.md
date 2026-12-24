@@ -140,6 +140,19 @@ Self-administered second look by the implementing session — not an independent
 - **Cross-context read seam:** the JOIN lives in `Membership`'s Doctrine repository and imports `Iam`'s `User` entity, one allowlist line. The projection takes the status as a `BackedEnum` and keeps its value, so `Organization`'s Domain names no `Iam` type. Discarded: an `Iam` use case returning display data per id (an N+1 or a second paginated read whose order cannot drive the keyset).
 - **No filters on the member list:** the users register is where people are searched; publishing none keeps an email out of every query string by construction.
 
+## Role → permission table
+
+| Role | `organization.read` (profile) | `users.read` (member list) |
+|------|-------------------------------|----------------------------|
+| VIEWER | yes (tier) | no |
+| EDITOR | yes (tier) | no |
+| MANAGER | yes (tier) | no |
+| ADMIN | yes (wildcard tier) | yes (explicit row; `users` opts out of tiering) |
+| AUDIT_READER | no | no |
+| no role | no | no |
+
+Pinned by `StaticAuthorizationPolicyOrganizationResourceTest::testTheSurfaceGrantsPerRole` (one row per role, and a test that the table covers every `Role` case), `PermissionResolverTest`, `MeResourceMapperTest`, `features/backoffice/identity/session.feature` and `features/backoffice/organization/read.feature`.
+
 ## Verification
 
 **Commands:**
