@@ -146,6 +146,14 @@ export const API_ENDPOINTS = {
   // Stored images, read through one route for every consumer (bank logo, user avatar).
   // The write routes belong to each consumer's own resource and are passed in by the consumer;
   // none is declared here.
+  // The caller's organization. Neither path takes an id: the API resolves the organization from the session's
+  // membership.
+  ORGANIZATION: {
+    PROFILE: `${API_PREFIX_V1}/organization`,
+    // Keyset list of the organization's members (`{userId, email, status, roles, joinedAt}`), gated by
+    // `users.read`. It publishes no filter.
+    MEMBERS: `${API_PREFIX_V1}/organization/members`,
+  },
   IMAGES: {
     GET: (imageId: string): string => `${API_PREFIX_V1}/images/${encodeURIComponent(imageId)}`,
   },

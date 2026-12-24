@@ -1,0 +1,84 @@
+"use client";
+
+import Link from "next/link";
+import { DataTable, TruncatedText } from "@/components/erpify";
+import type { DataTableColumn } from "@/components/erpify";
+import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import type { OrganizationMember } from "@/context/backoffice/organization/domain/OrganizationMember";
+import { userRoutes } from "@/app/backoffice/users/_lib/userRoutes";
+import { UserStatusBadge } from "@/app/backoffice/users/_components/UserStatusBadge";
+import { RolesBadges } from "@/app/backoffice/users/_components/RolesBadges";
+
+// The email is the row's link to the member's user detail: a real anchor, so it is reachable by keyboard and
+// announced as a link, and the address it names is in its own text.
+const renderEmailCell = (row: OrganizationMember) => (
+  <Link
+    href={safeHref(userRoutes.detail(row.userId))}
+    className="text-foreground block min-w-0 underline-offset-2 hover:underline"
+    title={`Open ${row.email}`}
+    data-testid={`organization-members__link-${row.userId}`}
+  >
+    <TruncatedText value={row.email} className="min-w-0" />
+  </Link>
+);
+
+const renderRolesCell = (row: OrganizationMember) => (
+  <RolesBadges roles={row.roles} testId={`organization-members__roles-${row.userId}`} />
+);
+
+const renderStatusCell = (row: OrganizationMember) => (
+  <UserStatusBadge status={row.status} testId={`organization-members__status-${row.userId}`} />
+);
+
+const renderJoinedCell = (row: OrganizationMember) => (
+  <span
+    className="tabular-nums"
+    title={dateTimeProvider.formatIsoToLocalDateTime(row.joinedAt)}
+    data-testid={`organization-members__joined-${row.userId}`}
+  >
+    {dateTimeProvider.formatIsoToRelative(row.joinedAt)}
+  </span>
+);
+
+const COLUMNS: DataTableColumn<OrganizationMember>[] = [
+  { id: "email", header: "Email", cell: renderEmailCell, className: "min-w-0" },
+  {
+    id: "roles",
+    header: "Roles",
+    cell: renderRolesCell,
+    className: "whitespace-nowrap",
+    colClassName: "w-48",
+  },
+  {
+    id: "status",
+    header: "Status",
+    cell: renderStatusCell,
+    className: "whitespace-nowrap",
+    colClassName: "w-28",
+  },
+  {
+    id: "joinedAt",
+    header: "Joined",
+    cell: renderJoinedCell,
+    className: "whitespace-nowrap",
+    colClassName: "w-32",
+  },
+];
+
+export function OrganizationMembersTable({ members }: Readonly<{ members: OrganizationMember[] }>) {
+  return (
+    <div className="organization-members overflow-x-auto" data-testid="organization-members">
+      <DataTable
+        columns={COLUMNS}
+        data={members}
+        rowKey={(row) => row.userId}
+        caption="Organization members"
+        rowTestId={(row) => `organization-members__row-${row.userId}`}
+        testId="organization-members__table"
+        layout="fixed"
+        className="organization-members__table min-w-[36rem]"
+      />
+    </div>
+  );
+}

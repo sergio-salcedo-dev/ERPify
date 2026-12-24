@@ -39,7 +39,7 @@ table would be a second copy nothing compares against — seven of them had drif
 ```text
 pwa/src/context/
 ├── backoffice/
-│   └── audit/ bank/ bankaccount/ health/ user/   # each {application,domain,infrastructure}
+│   └── audit/ bank/ bankaccount/ health/ organization/ user/   # each {application,domain,infrastructure}
 ├── frontoffice/
 │   └── health/{application,domain,infrastructure}
 └── shared/                        # capability modules (each {domain,…,infrastructure}) — adr/shared-module-organization.md
@@ -88,6 +88,10 @@ Two `context/shared/` modules abstract repeated **logic**, not repeated **struct
 - **`context/shared/resource/`** — the generic CRUD execution core. `domain/` defines the `CrudRepository<T,TInput>` port, the cursor-only `ResourceSearchCriteria`/`ResourceSearchPage<T>` (reusing the shared `PageEnvelope`), and the `ResourceSearchNavigator`. `infrastructure/` ships an `InMemoryCrudRepository` + `InMemoryResourceNavigator` over opaque base64 offset links (the client forwards links verbatim, mirroring the real keyset contract). `application/` provides `useQueryState`, `useResourceItem`, `useResourceMutations`, and `useResourceList` — the list state machine generalized from the Bank list page (two load paths, monotonic request guard, query-reset-on-change, optimistic single + bulk delete, record peek, empty-page recovery) **minus** the Mercure realtime block.
 
 The first consumer is the **User module** (`context/backoffice/user/` + `app/backoffice/users/` + the public `app/(auth)/` pages), which binds an `InMemoryUserRepository` into the DI container and is backend-swap-safe: an `Api*Repository` later fills the same ports with no consumer change. Design record: `docs/superpowers/specs/2026-06-14-iam-user-management-frontend-design.md`, removed from the tree and readable in git history.
+
+### Organization (Backoffice)
+
+`context/backoffice/organization/` + `app/backoffice/companies/` is the read-only page over the caller's organization (`GET /api/v1/organization`, `GET /api/v1/organization/members`), at the route the navigation has always named for it. One read port, `OrganizationRepository` (`profile()`, `members(limit)`, `followMembers(link)`), bound as `BackOfficeOrganizationRepository` → `ApiOrganizationRepository`; no method takes an organization id, because the API resolves it from the session. Two lean hooks, `useOrganizationProfile` and `useOrganizationMembers` (first page vs verbatim link follow, monotonic request guard, page-size change returns to the first page), each asking on mount — so the two halves of the page are mounted inside separate `<Can>` gates: `organization.read` for the page and the profile card, `users.read` for the member table, and a session without the second reads the profile and sends no member request. Member rows link to the user detail through `safeHref(userRoutes.detail(userId))`; members are managed in the users register, which the page links to. The pagination-link guard is `sameOriginPaginationLink` (`shared/search/infrastructure`).
 
 ### Audit investigation (Backoffice)
 

@@ -47,6 +47,7 @@ import {
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { bankRoutes } from "@/app/backoffice/banks/_lib/bankRoutes";
+import { organizationRoutes } from "@/app/backoffice/companies/_lib/organizationRoutes";
 import { bankAccountRoutes } from "@/app/backoffice/bank-accounts/_lib/bankAccountRoutes";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
 
@@ -187,9 +188,14 @@ export const backofficeMenuGroups: NavGroup[] = [
       {
         name: "Organization",
         icon: Building2,
-        path: `${BASE}/companies`,
+        path: organizationRoutes.profile,
         subItems: [
-          { name: "Companies", path: `${BASE}/companies`, icon: Building2 },
+          {
+            name: "My organization",
+            path: organizationRoutes.profile,
+            icon: Building2,
+            permission: Permission.ORGANIZATION_READ,
+          },
           { name: "Employees", path: `${BASE}/companies/employees`, icon: Users },
           { name: "Departments", path: `${BASE}/catalog/departments`, icon: Network },
         ],

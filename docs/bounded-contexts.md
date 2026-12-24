@@ -177,6 +177,14 @@ Dos caras del mismo núcleo compartido:
   La identidad (`User`), la invitación y la sesión viven en `Iam/` (`Identity`,
   `Invitation`, `Session`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
   no de la membership.
+- **Superficie HTTP (solo lectura):** `GET /api/v1/organization` (perfil de la
+  organización de quien llama, `organization.read`) y
+  `GET /api/v1/organization/members` (sus miembros con email, roles y estado,
+  `users.read`). Ninguna ruta recibe un id: la organización sale de la membership
+  de quien llama. La lista compone los datos de identidad con un JOIN DQL a una
+  proyección (seam publicado hacia `Iam\Identity\User`, solo en el adaptador
+  Doctrine). Sin escritura: el agregado no tiene atributo editable, y altas, bajas
+  y suspensiones se hacen en el registro de usuarios.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
   instalación; un usuario pertenece a exactamente una organización.

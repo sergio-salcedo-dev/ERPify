@@ -1,0 +1,92 @@
+"use client";
+
+import { AsyncBoundary, CopyButton } from "@/components/erpify";
+import { Button } from "@/components/ui/button";
+import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useOrganizationProfile } from "@/context/backoffice/organization/application/useOrganizationProfile";
+import type { Organization } from "@/context/backoffice/organization/domain/Organization";
+
+function ProfileSkeleton() {
+  return (
+    <div
+      className="organization-profile__skeleton bg-card border-border flex flex-col gap-3 rounded-lg border p-4"
+      data-testid="organization-profile__skeleton"
+    >
+      <div className="bg-muted h-6 w-48 animate-pulse rounded" />
+      <div className="bg-muted h-4 w-72 animate-pulse rounded" />
+      <div className="bg-muted h-4 w-40 animate-pulse rounded" />
+    </div>
+  );
+}
+
+function ProfileFields({ organization }: Readonly<{ organization: Organization }>) {
+  return (
+    <section
+      className="organization-profile bg-card border-border flex flex-col gap-4 rounded-lg border p-4"
+      aria-labelledby="organization-profile__name"
+      data-testid="organization-profile"
+    >
+      <h2
+        id="organization-profile__name"
+        className="text-foreground text-lg font-semibold break-words"
+        data-testid="organization-profile__name"
+      >
+        {organization.name}
+      </h2>
+      <dl className="organization-profile__fields grid gap-4 text-sm sm:grid-cols-2">
+        <div className="organization-profile__field min-w-0">
+          <dt className="text-muted-foreground text-xs font-medium uppercase">Id</dt>
+          <dd className="mt-0.5 flex min-w-0 items-center gap-2">
+            <span className="font-mono text-xs break-all" data-testid="organization-profile__id">
+              {organization.id}
+            </span>
+            <CopyButton
+              value={organization.id}
+              label="Copy organization id"
+              iconOnly
+              testId="organization-profile__copy-id"
+            />
+          </dd>
+        </div>
+        <div className="organization-profile__field min-w-0">
+          <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
+          <dd className="mt-0.5" data-testid="organization-profile__created-at">
+            {dateTimeProvider.formatIsoToLocalDateTime(organization.createdAt)}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+/**
+ * The organization's profile: its name, its id and when it was created — everything the organization holds
+ * today.
+ */
+export function OrganizationProfileCard() {
+  const { state, organization, problem, reload } = useOrganizationProfile();
+
+  return (
+    <AsyncBoundary
+      state={state}
+      data={organization ?? undefined}
+      error={problem ?? undefined}
+      loading={<ProfileSkeleton />}
+      errorAction={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={reload}
+          title="Retry loading the organization"
+          aria-label="Retry loading the organization"
+          data-testid="organization-profile__retry"
+        >
+          Retry
+        </Button>
+      }
+    >
+      {(loaded) => <ProfileFields organization={loaded} />}
+    </AsyncBoundary>
+  );
+}

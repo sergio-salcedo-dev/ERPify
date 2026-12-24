@@ -65,8 +65,10 @@ function sessionHolding(permissions: Session["permissions"], role: Role): Sessio
   };
 }
 
-const ADMIN = sessionHolding([Permission.USERS_READ], Role.ADMIN);
-const MANAGER = sessionHolding([], Role.MANAGER);
+// Both sessions hold `organization.read`, as every tier does, so the one entry that tells them apart is the
+// gated one these cases are about.
+const ADMIN = sessionHolding([Permission.ORGANIZATION_READ, Permission.USERS_READ], Role.ADMIN);
+const MANAGER = sessionHolding([Permission.ORGANIZATION_READ], Role.MANAGER);
 
 // The same permission the sidebar cases gate on, so both surfaces are read against one fact.
 const GATED_PERMISSION = Permission.USERS_READ;
@@ -133,6 +135,18 @@ describe("the back-office sidebar and the permission each entry declares", () =>
     expect(itemNamed(backofficeMenuGroups, ITS_PARENT).path).toBe(USERS_PATH);
     expect(forManager.path).not.toBe(USERS_PATH);
     expect(forManager.subItems?.map((sub) => sub.path)).toContain(forManager.path);
+  });
+
+  it("offers the organization entry to every session that may read the organization, and to no other", () => {
+    const organizationLeaf = (session: Session) =>
+      itemNamed(permittedMenuGroups(session, backofficeMenuGroups), "Organization").subItems?.find(
+        (sub) => sub.name === "My organization",
+      );
+
+    expect(organizationLeaf(ADMIN)?.path).toBe(`${Routes.BACKOFFICE}/companies`);
+    expect(organizationLeaf(MANAGER)?.path).toBe(`${Routes.BACKOFFICE}/companies`);
+    // An audit reader holds no tier, so `organization.read` never reaches it.
+    expect(organizationLeaf(sessionHolding([], Role.AUDIT_READER))).toBeUndefined();
   });
 
   it("leaves an entry declaring no permission untouched for either session", () => {

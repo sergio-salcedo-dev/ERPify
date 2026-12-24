@@ -253,6 +253,40 @@ irreversible action as cheap to grant as the reversible one. *Discarded:* read w
 roles. `users.read` means access to the console as one unit; redacting a column per reader is a cost no reader
 yet justifies.
 
+## D5 — The organization's profile tiers; its member list is governed as the users register
+
+The organization read surface is two routes under two permissions, because it exposes two kinds of fact.
+
+**`organization.read` is a tier verb with no declared row.** The profile is the organization's name, its id and
+when it was created — a fact about where the caller works, not about a person — so every role on the ladder
+(`VIEWER` and above) reads it, and a role outside the ladder (`AUDIT_READER` alone, or no role) does not. It costs
+one line in `PermissionCatalog` and none in `StaticAuthorizationPolicy`. *Discarded:* leaving the route ungated
+as `/me` is — `/me` returns the caller's own identity, while the organization is a resource a later tenancy model
+may want to withhold from a role, and a gate that already exists is where that edit lands. *Discarded:* opting
+`organization` out of tiering — nothing on the profile is sensitive, and an opt-out would make every future
+`organization.*` verb ADMIN-only by a default nobody chose for it.
+
+**The member list is governed by `users.read`, not by a permission of its own.** A row states a person's email,
+roles and lifecycle state: the same person data as the users register, read through a different door. A separate
+`organization.readMembers` would be a second name for one exposure, and two names can be granted apart — the day
+it reached a role that `users.read` does not, the register's ADMIN-only governance would be bypassed by a list.
+Reusing the permission makes that impossible by construction. The trade is that the list cannot be opened wider
+than the register without first deciding to split what a member row shows.
+
+**Neither route takes an organization id.** The organization is resolved from the caller's membership, the
+authoritative user↔organization link, so there is no identifier a caller could substitute and no object-level
+check to forget. This holds with one organization per installation and keeps holding when there are several:
+the functional suite seeds a second organization to pin it, since over a single one a read that answered with
+"the installation's organization" is indistinguishable from a correct one.
+
+**Reading identity data from `Organization` is a JOIN in one adapter.** The member list needs `Iam`'s `User`
+columns. It gets them the way `bank-bankaccount-modeling.md` prescribes for any cross-module read: a to-one DQL
+JOIN into a projection DTO inside `Infrastructure/`, registered in `api/.bounded-context-allowlist` and deptrac.
+`Organization`'s `Domain` and `Application` import nothing of `Iam` — the projection takes the lifecycle state as
+a `BackedEnum` and keeps its value. *Discarded:* an `Iam` use case returning display data per user id, called once
+per page — a second read whose order cannot drive the keyset cursor, so sorting by email would need the rows the
+cursor has not fetched yet.
+
 ## What this ADR does not decide
 
 Whether `Owner` or platform operators are ever built; when multi-tenancy lands; and how role authority migrates.

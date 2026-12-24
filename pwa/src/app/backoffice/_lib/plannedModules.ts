@@ -113,7 +113,6 @@ export const PlannedModules = {
     roadmapCode: "1.4",
   },
   AI_REPORTS: { path: `${BASE}/ai-reports`, heading: "AI Reports", roadmapCode: "4.2" },
-  COMPANIES: { path: `${BASE}/companies`, heading: "Companies", roadmapCode: "1.1" },
   EMPLOYEES: { path: `${BASE}/companies/employees`, heading: "Employees", roadmapCode: "2.1" },
   CLIENT_PORTAL: { path: `${BASE}/portal`, heading: "Client Portal", roadmapCode: "2.6" },
   PROVIDER_PORTAL: { path: `${BASE}/provider`, heading: "Provider Portal", roadmapCode: "2.6" },

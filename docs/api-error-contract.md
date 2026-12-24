@@ -333,6 +333,20 @@ every session of the target is ended in the same transaction. Rationale: ADR
 Two `type`s are minted, `self-second-factor-reset-forbidden` and `second-factor-locked-confirmation-required`, both
 on the existing `Conflict` marker; no marker is added.
 
+### Organization read surface (`GET /api/v1/organization`, `GET /api/v1/organization/members`)
+
+Neither route takes an id — the organization is the caller's, resolved from its membership — so the only
+`NotFound` either can raise is about the caller itself.
+
+| Cause | Response | Why |
+| ----- | -------- | --- |
+| The caller holds `organization.read` and has no membership (profile) | **404 `organization-not-found`** | [`OrganizationNotFound`](../api/src/Organization/Organization/Domain/Exception/OrganizationNotFound.php), `NotFound` marker. A session cannot be minted without a membership, so this is the window in which the membership went away under a live session. |
+| The caller holds `users.read` and has no membership (members) | **404 `caller-membership-not-found`** | [`CallerMembershipNotFound`](../api/src/Organization/Membership/Domain/Exception/CallerMembershipNotFound.php), `NotFound` marker. A type of its own rather than the profile's: the two exceptions belong to two modules, and neither imports the other's. |
+| The caller resolves to more than one membership | **500 `membership-cardinality-violated`** | As on the login path — the read refuses rather than choosing an organization. |
+| Any `filters[]` entry on the members route | **422 `unknown-search-field`** | The list publishes no filter; `sort` accepts `email` and `joinedAt`, anything else is **422 `unknown-sort-field`**. |
+
+Neither 404 carries `context`: the only id at hand is the caller's own, a person's.
+
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 
 Four administrative writes refuse a target that is the acting administrator's own identity, and erasure a

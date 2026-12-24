@@ -71,6 +71,16 @@ api_v1_documents:
     defaults:
         _format: json
 
+# Organization read surface (the caller's organization profile and its member list). Scoped to the context
+# rather than to one module's Controller dir: `Organization` and `Membership` each publish a route, and both
+# belong under `/api/v1/organization`.
+api_v1_organization:
+    resource: ../src/Organization/
+    type: attribute
+    prefix: /api/v1
+    defaults:
+        _format: json
+
 api_v1_front_office:
     resource: ../src/Frontoffice/
     type: attribute

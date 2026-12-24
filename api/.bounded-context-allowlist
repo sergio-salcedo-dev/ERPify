@@ -236,3 +236,11 @@ src/Backoffice/BankAccount/Application/Evidence/AttachBankAccountEvidence.php =>
 src/Backoffice/BankAccount/Application/Evidence/AttachedEvidence.php => Erpify\Documents\Document\Application\Evidence\EvidenceDocument
 src/Backoffice/BankAccount/Application/Evidence/ListBankAccountEvidence.php => Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
 src/Backoffice/BankAccount/Application/Evidence/LiveEvidenceGuard.php => Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
+
+# Organization read surface. The profile read resolves the caller's organization through the membership
+# seam Iam already consumes (the membership is the authoritative user↔organization link), and the member
+# list composes each member's display data with a to-one DQL JOIN into a projection — the read-composition
+# rule of docs/adr/bank-bankaccount-modeling.md, same family as BankAccount → Bank above. The `User`
+# reference is confined to the one Doctrine adapter: the projection it fills names no Iam type.
+src/Organization/Organization/Application/OrganizationProfileFinder.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+src/Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineOrganizationMemberSearchRepository.php => Erpify\Iam\Identity\Domain\Entity\User

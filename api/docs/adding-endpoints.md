@@ -146,6 +146,14 @@ A keyset endpoint under a parent path (e.g. `GET /banks/{id}/accounts`) follows 
 - **Pass the route params to the responder.** `SearchResponder::respond(..., array $routeParams)` merges them into every `links.next`/`links.prev` so the cursor links stay valid for a parameterised route (`['id' => $id]`). Flat routes omit the argument.
 - **Guard the parent's existence first.** Reuse the published `BankExistenceChecker::ensureExists($id)` (it validates the UUID shape → `400 invalid-uuid` before any query, then existence → `404`) rather than re-implementing a `find`-then-search pre-read per endpoint.
 
+### Caller-scoped search endpoints
+
+A keyset endpoint whose scope is the CALLER's — `GET /organization/members` lists the members of the caller's own organization — takes no scope id at all:
+
+- **Derive the scope in the use case, from the caller.** The controller reads the acting user id from `ActorContextFactory` and puts it in the query object; the handler (`OrganizationMemberSearcher`) resolves the scope from it and passes it to the port as a parameter (`search(string $organizationId, SearchCriteria $criteria)`), which adds the `WHERE` to the base query. There is no route parameter to validate and none a client could substitute.
+- **Compose another context's columns with a to-one JOIN into a `SELECT NEW` projection**, in the Doctrine adapter only, and register the seam in `api/.bounded-context-allowlist` and deptrac. The projection names no type of the other context.
+- **Publish no filter over a person's identifier.** An empty `SearchFieldMap` makes every `filters[]` entry a 422, which is what keeps an email out of the query string — and so out of every log that records one.
+
 ### IBAN wire contract
 
 The IBAN is always serialized **canonical**: upper-case, no spaces, no separators (`ES9121000418450200051332`) — the form it is persisted in. Masking is presentational on the client only; the backend never masks, and the value (classified PII) is **never logged**.
