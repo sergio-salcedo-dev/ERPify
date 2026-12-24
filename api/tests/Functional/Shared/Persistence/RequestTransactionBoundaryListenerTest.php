@@ -159,7 +159,7 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
                     $ours[$eventName][] = $priority;
                 } elseif ($owner instanceof DoctrineConnectionResetListener) {
                     continue;
-                } elseif (!\is_object($owner) || !$this->onlyClosesTheCorrelationScope($owner)) {
+                } elseif (!\is_object($owner) || !$this->onlyClosesTheCorrelationScope($owner::class)) {
                     $others[$eventName][] = $priority;
                 }
             }
@@ -182,9 +182,9 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
      * the scope is still open. Neither touches the connection, so neither can leak what the check exists to
      * catch. Matched by namespace: the correlation module registers nothing else on this event.
      */
-    private function onlyClosesTheCorrelationScope(object $owner): bool
+    private function onlyClosesTheCorrelationScope(string $ownerClass): bool
     {
-        return \str_contains($owner::class, '\\Shared\\Correlation\\');
+        return \str_contains($ownerClass, '\Shared\Correlation\\');
     }
 
     private function listener(string $environment): RequestTransactionBoundaryListener
