@@ -1,6 +1,6 @@
 ---
 title: One correlation id from the request to its last queued consequence
-status: in-review
+status: done
 branch: feat/shared-correlation-id-async-oqrd
 ---
 
@@ -34,28 +34,34 @@ letter, and whatever the handler itself publishes.
 
 ## Decisions
 
-All taken by the implementing agent; none is a persistence-strategy or aggregate-boundary call.
+All taken by the implementing agent or applied from the review below; none is a persistence-strategy or
+aggregate-boundary call. The one decision left to the owner is the §7 item under *Records kept elsewhere*.
 
 - **One reader, `CorrelationContext`** (`Shared/Correlation/Application`), resolved delivery → main request → process.
-  Discarded: moving the request's id into a stateful holder — the attribute dies with its request, and the ownership
-  gate already pins who names it.
+  The audit seal, the `event_store` envelope, the log processor, the Sentry hooks, the stamping middleware, the error
+  responder and the search listener all ask it. Discarded: one stateful holder written by `CorrelationIdListener` — the
+  attribute stays the request's source of truth and the ownership gate pins who names it.
+- **The request scope lasts through `kernel.terminate`.** The kernel pops the request first; the context remembers the
+  id from just after it is minted until the bottom of the terminate phase. Discarded: leaving those records on the
+  process id, which worker mode shares between adjacent requests.
 - **A `CorrelationIdStamp`, added by a dispatch middleware only when absent.** That single rule gives inheritance
   (a handler's dispatch is a new envelope), and persistence across delivery, retry and `failed` (a stamped one is left
   alone). Discarded: a field on `DomainEvent` (domain payload carrying transport lineage; misses non-event messages).
 - **The delivery scope follows worker events, not a receiving middleware** — the brief proposed a middleware. The
-  retry decision, the hand-over to `failed` and the Sentry capture run on `WorkerMessageFailedEvent`, after the bus
-  returned; a middleware's `finally` closes the scope before their records are written. Opened on
-  `WorkerMessageReceivedEvent`, closed on `WorkerRunningEvent`, which follows every delivery.
+  retry decision, the hand-over to `failed`, the Sentry capture and the leaked-transaction report run after the bus
+  returned. Opened on `WorkerMessageReceivedEvent`, closed on `WorkerRunningEvent` at `-1000`: below every application
+  listener of that event, above Messenger's service reset.
+- **A delivery is stamped on receipt with the id it runs under** when it arrived unstamped or with a non-canonical
+  stamp, so a failure ahead of the stamping middleware cannot retry under a new id each time.
 - **An inbound header stays ignored.** The brief's "strict validation, otherwise mint" is weaker than what the tree
-  already decided and gates; nothing reopens it.
+  already decided and gates.
 - **No causation id.** Every member of a chain shares the correlation id and nothing reads a parent pointer.
-- **`event_store`: the reserved `metadata.correlation_id` key, no schema change, no index, no backfill.**
-- **A carried stamp is held to the canonical shape before adoption**, else a fresh id.
-- **Every log record gets `extra.correlation_id`** (a processor on every channel); emitters' contexts are unchanged,
-  so no pinned context moves.
-- **Sentry: a `correlation_id` tag set in `SentryBeforeSend`.** Discarded: a scope tag per request and per delivery —
-  two writers and a leak to reason about in worker mode, where one read at send time has neither.
-- **`getMainRequest()` rather than `getCurrentRequest()`** — a sub-request now answers its parent's id.
+- **`event_store`: the reserved `metadata.correlation_id` key, no schema change, no backfill.** The column's existing
+  GIN index now takes a posting per append; measured below.
+- **Every log record gets `extra.correlation_id`** (a processor on every channel); emitters' contexts are unchanged.
+- **Sentry: a `correlation_id` tag set at send time** on errors and on transactions. Discarded: scope tags per request
+  and per delivery.
+- **`getMainRequest()` rather than `getCurrentRequest()`** — a sub-request answers its parent's id.
 
 ## Acceptance criteria
 
@@ -67,84 +73,165 @@ All taken by the implementing agent; none is a persistence-strategy or aggregate
 6. A scheduler tick runs under an id of its own, distinct per tick and from the worker's.
 7. The default bus stamps what it queues.
 8. An `event_store` row records the publisher's id.
-9. Every channel's logger carries the processor; a Sentry event is tagged.
-10. One kernel serving several requests carries nothing from one into the next.
-11. A request attribute or a carried stamp that is not a canonical UUIDv7 is not adopted.
-12. `messenger:failed:status` reports each dead letter's id.
+9. Every channel's logger carries the processor; a Sentry error and a Sentry transaction are tagged.
+10. One kernel serving several requests carries nothing from one into the next, a delivery scope left open included.
+11. A request attribute or a carried stamp that is not a canonical UUIDv7 is not adopted, and is never printed.
+12. `messenger:failed:status` reports each dead letter's id, and `—` / `null` when it has none.
+13. The report of a transaction a handler leaked carries the delivery's id; no application listener of the worker
+    moving on runs after the scope closes.
+14. An unstamped delivery that fails ahead of the stamping middleware keeps one id through its retry to its dead letter.
+15. A message brought back from the failure queue runs under its original id.
+16. A message handled in process runs inside its publisher's scope and opens none.
+17. The response header, the problem body, the per-error line and what the processor would stamp name one id; an
+    exception in a sub-request reports its main request's.
+18. What runs in a request's terminate phase answers that request's id, and the scope closes below every other
+    listener of the phase.
+19. A delivery is answered ahead of a request, and the request again once the delivery is left.
+20. Only the middleware and the worker listener construct the stamp; only the worker listener opens a delivery scope;
+    only the context reads the request attribute.
 
 ## AC → test matrix
 
+`Propagation` = `CorrelationPropagationFunctionalTest`, `Boundary` = `CorrelationDeliveryBoundaryFunctionalTest`,
+`Scope` = `CorrelationScopeResetFunctionalTest`; the first two drive a rig bus with the real middleware under a real
+worker, with the application's delivery listeners read off the container's dispatcher.
+
 | AC | Test |
 |----|------|
-| 1, 2 | `CorrelationPropagationFunctionalTest::aHandlerRunsUnderTheIdOfTheRequestThatPublishedItsMessage` (×2 transports) |
-| 3 | `…::aMessageAHandlerPublishesInheritsTheIdOfItsCause` (×2); `StampCorrelationIdMiddlewareTest` |
-| 4 | `…::eachDeliveryRunsUnderItsOwnIdAndNoneInheritsThePreviousOnes` (×2); `CorrelateWorkerDeliveryListenerTest` |
-| 5 | `…::aRetryAndTheDeadLetterKeepTheIdAndSoDoTheWorkersOwnRecords` (×2) |
-| 6 | `…::aSchedulerTickRunsUnderAnIdOfItsOwn` (a real `SchedulerTransport`) |
-| 7 | `…::theDefaultBusStampsWhatItQueuesWithTheRequestsId` |
-| 8 | `…::anEventStoreRowRecordsTheIdOfTheRequestThatPublishedIt`; `PrimitivesDomainEventSerializerTest`; `features/shared/correlation/event_log.feature` |
-| 9 | `…::everyChannelsRecordsCarryTheCurrentId`; `CorrelationIdProcessorTest`; `SentryBeforeSendTest` |
-| 10 | `CorrelationScopeResetFunctionalTest`; `ScopedCorrelationContextTest::aResetForgetsBothTheDeliveryAndTheProcessId` |
-| 11 | `ScopedCorrelationContextTest` (six attribute shapes; a non-canonical stamp) |
-| 12 | `MessengerDeadLetterReaderTest`; `FailedMessagesStatusCommandTest` |
-| scope order | `…::onlyTheClockIsSetBeforeTheDeliveryScopeOpens` |
+| 1, 2 | `Propagation::aHandlerRunsUnderTheIdOfTheRequestThatPublishedItsMessage` (×2 transports) |
+| 3 | `Propagation::aMessageAHandlerPublishesInheritsTheIdOfItsCause` (×2); `StampCorrelationIdMiddlewareTest` |
+| 4 | `Propagation::eachDeliveryRunsUnderItsOwnIdAndNoneInheritsThePreviousOnes` (×2); `CorrelateWorkerDeliveryListenerTest` |
+| 5 | `Propagation::aRetryAndTheDeadLetterKeepTheIdAndSoDoTheWorkersOwnRecords` (×2) |
+| 6 | `Propagation::aSchedulerTickRunsUnderAnIdOfItsOwn` (a real `SchedulerTransport`) |
+| 7 | `Propagation::theDefaultBusStampsWhatItQueuesWithTheRequestsId` (the container's bus) |
+| 8 | `Propagation::anEventStoreRowRecordsTheIdOfTheRequestThatPublishedIt`; `PrimitivesDomainEventSerializerTest`; `features/shared/correlation/event_log.feature` |
+| 9 | `Propagation::everyChannelsLoggerCarriesTheCorrelationProcessor` (every `monolog.logger*` service, public and private); `CorrelationIdProcessorTest`; `SentryBeforeSendTest`; `SentryUploadRedactionTest` (transaction); `Boundary::theErrorReportOfAFailedDeliveryIsTaggedWithItsId` |
+| 10 | `Scope::aLongLivedKernelCarriesNoIdFromOneRequestIntoTheNext`; `ScopedCorrelationContextTest::aResetForgetsTheDeliveryTheRememberedRequestAndTheProcessId` |
+| 11 | `ScopedCorrelationContextTest` (eight attribute shapes; a non-canonical stamp); `MessengerDeadLetterReaderTest::aStampThatIsNotACanonicalIdIsReportedAsAbsent`; `Boundary::aDeliveryCarryingAStampThatIsNotCanonicalDeadLettersUnderTheIdItRanWith` |
+| 12 | `MessengerDeadLetterReaderTest`; `FailedMessagesStatusCommandTest` (with and without an id) |
+| 13 | `Boundary::theReportOfATransactionAHandlerLeakedCarriesThatDeliverysId`; `Boundary::noApplicationListenerRunsAfterTheDeliveryScopeCloses` |
+| 14 | `Boundary::anUnstampedDeliveryThatFailsBeforeTheBusStampsItKeepsOneIdToItsDeadLetter`; `CorrelateWorkerDeliveryListenerTest` |
+| 15 | `Boundary::aMessageBroughtBackFromTheFailureQueueRunsUnderItsOriginalId` |
+| 16 | `Boundary::aMessageHandledInProcessRunsInsideItsPublishersScope` |
+| 17 | `Scope::theHeaderTheProblemBodyTheErrorLineAndTheContextNameOneId`; `Scope::anExceptionRaisedInASubRequestIsReportedUnderItsMainRequestsId` |
+| 18 | `Scope::whatRunsInARequestsTerminatePhaseStillAnswersThatRequestsId`; `Scope::theScopeClosesBelowEveryOtherListenerOfTheTerminatePhase`; `RequestCorrelationScopeListenerTest` |
+| 19 | `ScopedCorrelationContextTest::aDeliveryIsAnsweredAheadOfARequestAndTheRequestOnceItIsLeft` |
+| 20 | `CorrelationIdOwnershipGateTest` (six assertions) |
+| receive order | `Propagation::onlyTheClockIsSetBeforeTheDeliveryScopeOpens` |
+
+AC 17's "what the processor would stamp" is read by a probe registered in the test container, because the test
+environment gives the error responder a buffering logger that is not a Monolog one: the probe records what the context
+answers just ahead of the responder, which is the value the processor reads.
 
 ## Falsification
 
-Each planted on the tree, the two functional classes and the two unit classes re-run, then reverted:
+Each planted on the tree, the correlation tests re-run, then reverted:
 
 | Mutation | Result |
 |----------|--------|
 | the listener's `WorkerMessageReceivedEvent` subscription removed | 10 failures |
-| the scope never closed (`leaveDelivery()` removed from the listener) | 3 failures |
+| the delivery scope never closed | 3 failures |
 | the middleware removed from `messenger.bus.default` | 1 failure |
 | `reset()` keeps the process id | 2 failures |
 | the received priority lowered to `-2048` | 1 failure |
+| the running priority back to `0` | 2 failures (the leak report, the structural case) |
+| no stamp on receipt | 5 failures |
+| the request read ahead of the delivery | 1 failure |
+| the request never remembered | 4 failures |
+| the terminate priority raised to `4096` | 1 failure (the structural case) |
+| the dead-letter reader printing the raw stamp | 1 failure |
+| a third `new CorrelationIdStamp(`, a second `enterDelivery(`, a third reader of the attribute | 1 failure each |
 
-The first version of the priority case asserted that the listener was first of all; it was red on the unmutated tree,
-because `SystemClockInitializer` runs at 4096. The claim was wrong, not the wiring: the case now pins that the clock
-initialiser is the only listener ahead of the scope.
+Two claims were wrong before a test said so. The first priority case asserted the listener was first of all and was
+red on the unmutated tree, because `SystemClockInitializer` runs at 4096; it now pins that the clock initialiser is the
+only listener ahead of the scope. And the first cut closed the scope at priority 0 beside the transaction boundary,
+whose leak report then ran under the worker's id — found by review, not by a test of mine.
+
+## Measurement — the `metadata` GIN index
+
+`event_store_metadata_uuids_idx` indexed nothing while `metadata` was `{}` and now takes one posting per append.
+PostgreSQL 19, the test database, inside one transaction rolled back at the end: 200 000 seeded rows, then five
+alternating rounds of 20 000 appends per arm, both GIN pending lists flushed inside each round.
+
+| Arm | min | median | max | median per row |
+|-----|-----|--------|-----|----------------|
+| `metadata = {}` | 2494 ms | 3553 ms | 5167 ms | 178 µs |
+| `metadata = {"correlation_id": …}` | 2725 ms | 4254 ms | 4932 ms | 213 µs |
+
+10 to 35 µs per append, inside the spread between rounds on a machine shared with other suites. Index 15 MB at
+400 000 rows (300 000 correlated), payload index 21 MB, heap 87 MB. Not material; recorded in the ADR with what would
+reopen it.
 
 ## Records kept elsewhere
 
-- Decision and its consequences: `docs/adr/event-driven-architecture.md` D8; `docs/adr/event-store-and-projections.md`
-  D9 amendment.
-- Residual (the id as a join key in four sinks no erasure reaches): `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+- Decision and consequences, the rollback rule included: `docs/adr/event-driven-architecture.md` D8;
+  `docs/deployment-guide.md` § Rollback; `docs/adr/event-store-and-projections.md` D9 amendment.
+- **Open, for the project owner, before the first deployment:** the id joins an erased person's pseudonymised
+  `audit_log` rows to un-erased records of the same act (logs, Sentry, the access log, which was measured to hold the
+  request path beside the response header) — `PRODUCTION_SECURITY_CHECKLIST.md` §7, with its three options.
 - Current state: `docs/architecture-api.md` → *Async & messaging*; `docs/api-error-contract.md` → *Observability*.
 
 ## Verification
 
-On the tree merged with `origin/main`, in this order, each from a fresh run in the worktree's own stack:
+Run in the worktree's own stack on the tree merged with `origin/main` at `0d705a05` — code head `cd8b88a5`:
 
 | Check | Exit | Result |
 |-------|------|--------|
 | `make php.stan` | 0 | no errors |
-| `make -k php.quality` (apply) | 2 | two reds: `composer.check.missing-deps` (`Extension "apcu" does not exist`, the local image) and `php.cs.dry-run` on one 124-character docblock line, reflowed before the next row |
-| `make -k php.quality.dry-run` | 2 | one red: `composer.check.missing-deps` (apcu); deptrac `Violations 0, Uncovered 0` |
-| `make php.unit` | 0 | 6975 tests, 70964 assertions, 19 skipped |
-| `make php.behat` | 0 | 701 scenarios, 7130 steps |
+| `make -k php.quality.dry-run` | 2 | three reds: `composer.check.missing-deps` (see below), and `php.cs-fixer.dry-run` and `php.md` on one test file, `RequestTransactionBoundaryListenerTest.php` — fixed, and that file then re-checked alone with PHPMD, PHP-CS-Fixer, PHPCS and Rector (each exit 0) and with `make php.stan` (exit 0) |
+| `make php.deptrac` | 0 | `Violations 0`, `Uncovered 0` |
+| `make php.unit` | 0 | 7152 tests, 75234 assertions, 19 skipped |
+| `make php.behat` | 0 | 714 scenarios, 7255 steps |
 
-The docblock reflow is the one edit made after `php.stan` ran; it is a comment. Not run: the PWA suites (no `pwa/`
-change), `make php.scanner.integration`, and no migration exists to verify.
+`make -k php.quality` (apply) was last run whole one merge earlier (main at `31117cad`): exit 2, reds
+`composer.check.missing-deps` and one PHPMD coupling finding on that same test file. It was not re-run after the
+last merge; the dry-run above is the check of the final tree.
 
-Two things the first push got wrong, both found by CI and fixed at their cause. The delivery-order case read the
-Doctrine transport's order, which sorts on `available_at` at one-second resolution, so four messages queued in the same
-second arrived in no promised order; it is keyed by step now. And `#[AsEventListener]` inferred its event from a
-parameter the fixers remove as unused, which left the container unable to compile under `php.quality`; both events are
-named in the attribute.
+**`composer.check.missing-deps` cannot be verified in this container.** It stops at `Extension "apcu" does not
+exist`, before it reads a single import, so a local red says nothing about the dependencies. The first record of this
+change called that red environment noise, and it hid a real one: `ScopedCorrelationContext` imports
+`Symfony\Contracts\Service\ResetInterface` and `symfony/service-contracts` was installed only transitively. It is
+declared now, at the locked version. The gate is verified by CI: **"API Lint (PHP quality)" completed `success` on
+head `cd8b88a5`**, as did "API Tests (PHPUnit)", "API Behat", "API Build (Docker)" and "Static".
 
-`composer.check.missing-deps` is the one gate the local image cannot run (it stops at the missing `apcu` extension), and
-CI found what it would have: `ScopedCorrelationContext` imports `Symfony\Contracts\Service\ResetInterface`, and
-`symfony/service-contracts` was installed only transitively. It is now in `require` at `^3.8.1`, the locked version, so
-no installed version moves. The container's Composer cannot reach Packagist here, so the lock was not rewritten by it:
-its `content-hash` is the one the host's older Composer computed for the new `composer.json`, set by hand on the
-otherwise untouched lock (letting that older Composer write the file stripped every `published-time`). The container's
-Composer 2.11.4 then reports `composer.json is valid` and `install --dry-run` reports nothing to install.
+On that same head "PWA (Node)" failed on one case, `RecordHistory.test.tsx › load more › … focuses the first new
+entry` (`expect(element).toHaveFocus()`). This branch has no difference from `main` under `pwa/`, and the same job
+passed on `main` at `0d705a05`; the case is not this change's and was not touched.
 
-An earlier whole-suite run on the pre-merge tree had one failure, `ConstantTimeAuthBranchingBenchmarkTest`, a timing
-ratio: its subject (`Shared/ErrorContract`) is byte-identical to `main`, it passed three of four isolated re-runs on
-the same tree, and it passed in the final run above. The machine was shared with other suites at the time.
+`api/composer.lock` was not written by Composer. The container's Composer cannot reach Packagist, and the host's is
+an older release that rewrites the whole file. Its `content-hash` was set by hand to the value of Composer's own
+formula over the merged `composer.json` — a formula checked first against both parents, whose known hashes it
+reproduces — and the container's Composer 2.11.4 then reports `composer.json is valid` and nothing to install.
+
+Three gates failed locally on a stale non-debug cache rather than on the change: `php.lint.prod-container` and
+`php.lint.documents-ingest` boot a compiled prod container, which Symfony never freshness-checks, and a constructor
+that gained an argument made the old one crash before `cache:clear` could replace it; the dev worker's private cache
+did the same. Each passed after its cache directory was emptied. CI compiles from nothing and does not meet this.
+
+Earlier in the work CI found two real defects of the first push — a case that read the Doctrine transport's delivery
+order, which ties within a second, and an `#[AsEventListener]` that inferred its event from a parameter the fixers
+remove — both fixed at the cause. Not run: the PWA suites (no `pwa/` change), `make php.scanner.integration`. No
+migration.
 
 ## Where the review layers ran
 
-Pending: none of the three layers (Blind Hunter, Edge Case Hunter, Acceptance Auditor) has run on this change.
+All three ran on 2026-12-24 as parallel read-only subagents over head `cf60641`, launched by the coordinating session:
+Blind Hunter (the recorded hostile pass), Edge Case Hunter and Acceptance Auditor. The pull request had no review
+threads and no SonarCloud run on that head. Outcome, as consolidated by the coordinator:
+
+| Finding | Outcome |
+|---------|---------|
+| G0 — the record called `composer.check.missing-deps` environment noise while it hid an undeclared `symfony/service-contracts` | applied: the package is declared; the checks tables say the gate cannot run locally and quote CI |
+| C1 — the delivery scope closed before the transaction boundary's leak report (two layers) | applied: priority `-1000`, a rig case and a structural case |
+| C2 — an unstamped delivery failing ahead of the stamping middleware retried under new ids | applied: stamped on receipt |
+| C3 — a non-canonical stamp neither adopted nor replaced, and printable | applied: superseded on receipt; the reader reports it as none |
+| C4 — the queue as a second entrance the ownership gate did not see | applied: two membership assertions, each planted and seen red |
+| C5 — the responder and the search listener read the attribute themselves | applied: both read the context; the gate's reader list is down to one; the one remaining divergence is named in the error contract |
+| C6 — records written at `kernel.terminate` carried the process id | applied as decided: remembered from `kernel.request` to the bottom of `kernel.terminate` |
+| C7 — Sentry transactions untagged | applied: tagged |
+| T1–T7 — unpinned precedence, redelivery from `failed`, the Sentry seam, `sync://`, the logger sweep, a dead letter without an id, the reset over a delivery | applied |
+| D1 — the §7 entry claimed the person could not be read through the id | applied: restated with the real linkage, the access log measured, and left OPEN for the owner |
+| D2 — "no index" was false | applied: corrected, measured, four falsified comments fixed |
+| D3 — rollback and rolling-deploy hazard of the serialised stamp | applied: ADR D8 and the deployment guide |
+| D4–D6 — the policy header, the remaining consequences, the module listings | applied |
+| Dismissed by the coordinator | the processor overwriting an existing `extra.correlation_id`; a listener throwing on the failure event in a dying process; the merge commit on the branch |
