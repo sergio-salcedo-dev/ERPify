@@ -85,6 +85,15 @@ context:
   series early, without a lock (`DocumentVersionSlots::isSeriesClosed()`), with the same 409 as the commit.
 
 - 2026-11-21 (a second review, ported from a parallel session's branch at the owner's direction): a closed series answers its own type, `document-series-closed` (`SeriesClosed`, `Conflict`), which no caller can undo where `document-predecessor-not-ready` may clear; the reopen of a failed FIRST version now takes the series row too (`TakeVersionSlot::forFirstVersionReopen()`), so a closed series refuses it — before this, a first version reopened inside a series being erased became readable again; and the declare answered a key a filed version already holds before its early slot refusal (removed again by the 2026-11-29 review below: `replayFor()` already answers it, intent pruned or not). KEEP: the reversible closing (`closeSeries()`/`reopenSeries()`), option C, `TRANSACTION_LOCKS` 3.
+- 2026-12-24 (PR #1410; who may file is the owner's decision recorded 2026-12-01, the mechanism and the scope are the
+  director's under the owner's delegation): this supersedes item (3) of the first 2026-11-21 entry above, "only an
+  administrator files a version". The new-version declare asks `document.write` AND `document.version`, a verb no tier
+  carries: MANAGER by a declared grant row, ADMIN by the wildcard, never EDITOR or VIEWER. `document.download` is no
+  longer asked and stays ADMIN-only. The scope is object-level (`VersionReach`): an actor files a version of a document
+  it did not upload only if it may read documents (`document.download`); otherwise only of a document it uploaded, and
+  any other predecessor answers exactly as an absent one. The remaining residuals are accepted in
+  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Three; the decision is ADR D12.
+
 ### To apply locally with memlog.py
 
 **Applied on 2026-11-28** by the doc-12 session (the three entries through `memlog.py`, the `stories.yaml` wording re-derived; `SPEC.md` already carried the amendment). Kept below as the record of what was applied.
@@ -112,6 +121,30 @@ context:
 and add to the same entry: "A series erasure closes the series first (closed_at) so no version is filed or reopened in it afterwards (opened again only when its first ledger entry was certainly not durable and nothing was erased), and the new-version declare asks document.write and document.download." Then append to its "Tests:" sentence: "and the pairs new version against new version (one winner), new version against erasure, new version against reopen and reopen against reopen."
 
 **`SPEC.md`, intended amendment (re-derived the same way):** in the "a version is its own `Document` aggregate" bullet, the paragraph that compares the two designs ends with "doc-9 chose a third: a series row used only as the mutex of the slot takes, with the slot derived by a lock-free read (ADR D12)"; the Open question "Version-slot mechanism" becomes "Decided by doc-9: ADR `documents-custody-log.md` D12".
+
+### To apply locally with memlog.py (2026-12-24, not applied yet)
+
+`_bmad/scripts/memlog.py` is not installed in the cloud session that made the 2026-12-24 change, so `.memlog.md` and
+`stories.yaml` were not edited. Append these three entries in this order, then re-derive the doc-9 entry of
+`stories.yaml`, which still says "the new-version declare asks document.write and document.download":
+
+```
+- (direction) Owner (2026-12-24): the mechanism of the version permission, its object-level scope and the acceptance of its residuals are delegated to the director; who may file a version stays the owner's.
+```
+
+```
+- (decision by user) Owner (recorded 2026-12-01): MANAGER and ADMIN may declare a new version of a document; EDITOR and VIEWER may not. This supersedes "only an administrator files a version" of the doc-9 option-C amendment.
+```
+
+```
+- (decision by director under the owner's delegation) doc-9 version permission (2026-12-24, PR #1410): a dedicated permission document.version, granted to MANAGER by an explicit row and to ADMIN by the wildcard; the declare asks document.write + document.version and no longer document.download, which stays ADMIN-only. Scope is object-level (VersionReach): an actor files a version of a document it did not upload only if it holds document.download, otherwise only of a document it uploaded; a predecessor outside that reach answers exactly as an absent one (409 document-predecessor-not-ready). The reach is decided at the declare only. Residuals accepted in PRODUCTION_SECURITY_CHECKLIST.md section 7, doc-9 item Three: a manager learns through the keyed replay that its own version was erased; permission and reach are read at the declare only; the declare budget is the only bound on probing one's own ids; nothing notifies an administrator that a version was filed. Discarded: document.download for MANAGER, document.write alone, MANAGER on any document, forbidding MANAGER+AUDIT_READER, a second verb document.versionAny.
+```
+
+**Local leftovers on the maintainer's machine** (carried from the handoff
+`docs-claude-md-symfony-82-follow-up-upsy`, deleted by PR #1410, because nothing else records them): `tmp/bmad-md/`,
+`tmp/doc7-refactor.patch`, `tmp/pr1273-src.patch` and `tmp/spec-gh-718-evidence-request-metadata-minimisation.md` in
+the maintainer's local checkout are gitignored files no cloud session can see. Delete them once their content is
+confirmed to be in `main`.
 
 ## Review Triage Log
 

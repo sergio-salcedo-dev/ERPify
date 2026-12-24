@@ -19,12 +19,14 @@ use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
  * transaction it takes the series row, then the predecessor row under `FOR UPDATE`, rechecks the predecessor, and only
  * then asks the lock-free recursive read whether a live version already holds the slot.
  *
- * An absent predecessor answers like one that is not `Ready`, so neither caller can learn from the refusal whether an
- * id exists. A caller who may reach these routes (ADMIN) can still tell a `Ready` predecessor with a live successor
- * (`VersionSlotTaken`) from an absent one, and so can it from a predecessor in a series closed by its erasure
- * (`SeriesClosed`). A closed series refuses every take with its own answer, which no caller can undo where a
- * predecessor that is not `Ready` yet may still become so; the reopen of a FIRST version has no slot to take, but
- * comes here all the same ({@see forFirstVersionReopen()}) so that a closed series refuses it too.
+ * An absent predecessor answers like one that is not `Ready`, so neither caller can learn from that refusal whether an
+ * id exists; `VersionSlotTaken` and `SeriesClosed` do say that the predecessor exists and where it stands. Whether the
+ * actor may be told is decided before either caller comes here: the reopen is an administrator's, and a new version
+ * reaches the commit only through an intent the declare created for a predecessor within that actor's reach
+ * ({@see \Erpify\Documents\Document\Domain\Versioning\VersionReach}). A closed series refuses every take with its
+ * own answer, which no caller can undo where a predecessor that is not `Ready` yet may still become so; the reopen of
+ * a FIRST version has no slot to take, but comes here all the same ({@see forFirstVersionReopen()}) so that a closed
+ * series refuses it too.
  * Every method assumes the caller owns the transaction.
  */
 final readonly class TakeVersionSlot

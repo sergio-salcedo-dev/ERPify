@@ -18,15 +18,15 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.secondFactorEnabled" should be false
 
   # Permissions are derived from the roles on every read, never stored: MANAGER earns the bank, bankAccount and
-  # document tier verbs, AUDIT_READER adds the audit grant, and bankAccount.changeStatus arrives through
-  # an explicit grant rather than a tier verb. Neither role reaches the identity plane, so the set holds no
+  # document tier verbs, AUDIT_READER adds the audit grant, and bankAccount.changeStatus and document.version arrive
+  # through an explicit grant each rather than a tier verb. Neither role reaches the identity plane, so the set holds no
   # `users.*` — pinned exhaustively, since the count alone would not catch one capability swapped for another.
   # Nor does it hold `document.rescan`, `document.erase`, `document.download` or `document.custody`: none is a tier verb, so only the
   # ADMIN wildcard reaches them.
   Scenario: The signed-in user reads the permissions their roles grant
     When I send a "GET" request to "/me"
     Then the response status code should be 200
-    And the JSON node "data.permissions" should have 9 elements
+    And the JSON node "data.permissions" should have 10 elements
     And the JSON nodes should be equal to:
       | data.permissions[0] | auditTrail.read          |
       | data.permissions[1] | bank.read                |
@@ -37,6 +37,7 @@ Feature: Server-side session registry and admission gate
       | data.permissions[6] | bankAccount.delete       |
       | data.permissions[7] | bankAccount.changeStatus |
       | data.permissions[8] | document.write           |
+      | data.permissions[9] | document.version         |
 
   # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the two
   # statements, one is the admission gate's own read of the session; the other is the unlocked read of whether the
@@ -277,7 +278,7 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.roles" should have 2 elements
     And the JSON node "data.roles[0]" should be equal to "AUDIT_READER"
     And the JSON node "data.roles[1]" should be equal to "MANAGER"
-    And the JSON node "data.permissions" should have 9 elements
+    And the JSON node "data.permissions" should have 10 elements
     # See the credential scenarios above: the next scenario's session is minted from the database before any
     # of its steps run, so a corrupt row left here rides into a request its own reload has already repaired.
     And I reload the fixtures

@@ -36,6 +36,7 @@ use Erpify\Documents\Document\Domain\Upload\LegalBasis;
 use Erpify\Documents\Document\Domain\Upload\RetentionReason;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
+use Erpify\Documents\Document\Domain\Versioning\VersionReach;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentSeriesRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentVersionSlots;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -723,6 +724,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
             ),
             $actor,
             $predecessorId,
+            VersionReach::AnyDocument,
         );
         $intentId = $outcome->intentId();
 
