@@ -81,11 +81,11 @@ final class DbalIdentitySummariesTest extends KernelTestCase
                 'status' => 'ACTIVE',
                 'roles' => [Role::ADMIN->value, Role::VIEWER->value],
             ],
-            \get_object_vars($summaries[$active]),
+            \get_object_vars($this->summaryOf($summaries, $active)),
         );
-        $this->assertSame('INVITED', $summaries[$invited]->status);
-        $this->assertSame([], $summaries[$invited]->roles);
-        $this->assertSame('SUSPENDED', $summaries[$suspended]->status);
+        $this->assertSame('INVITED', $this->summaryOf($summaries, $invited)->status);
+        $this->assertSame([], $this->summaryOf($summaries, $invited)->roles);
+        $this->assertSame('SUSPENDED', $this->summaryOf($summaries, $suspended)->status);
     }
 
     public function testAnIdWithNoIdentityIsAbsentRatherThanAnError(): void
@@ -139,6 +139,16 @@ final class DbalIdentitySummariesTest extends KernelTestCase
         $this->entityManager->flush();
 
         return $id;
+    }
+
+    /**
+     * @param array<string, IdentitySummary> $summaries
+     */
+    private function summaryOf(array $summaries, string $id): IdentitySummary
+    {
+        $this->assertArrayHasKey($id, $summaries);
+
+        return $summaries[$id];
     }
 
     private function summaries(): DbalIdentitySummaries

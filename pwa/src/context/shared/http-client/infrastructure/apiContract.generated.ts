@@ -291,6 +291,19 @@ export interface ApiSchemas {
     mintedAt: string;
     expiresAt: string;
   };
+  OrganizationMemberResource: {
+    userId: string;
+    email: string;
+    status: string;
+    roles: string[];
+    joinedAt: string;
+  };
+  OrganizationResource: {
+    id: string;
+    name: string;
+    createdAt: string;
+    updatedAt: string;
+  };
   Pagination: {
     hasNext: boolean;
     hasPrev: boolean;
@@ -1124,6 +1137,35 @@ export interface ApiOperations {
     requestBody: ApiSchemas["ResetPasswordRequest"];
     responses: {
       204: undefined;
+    };
+  };
+  organization_get: {
+    pathParams: never;
+    query: never;
+    requestBody: never;
+    responses: {
+      200: {
+        data: ApiSchemas["OrganizationResource"];
+      };
+    };
+  };
+  organization_member_search: {
+    pathParams: never;
+    query: {
+      after?: string;
+      before?: string;
+      limit?: number;
+      paginationMode?: ApiSchemas["PaginationMode"];
+      filters?: ApiSchemas["FilterQuery"][];
+      sort?: string;
+      direction?: ApiSchemas["SortDirection"];
+    };
+    requestBody: never;
+    responses: {
+      200: {
+        data: ApiSchemas["OrganizationMemberResource"][];
+        pagination: ApiSchemas["Pagination"];
+      };
     };
   };
   shared_image_get: {
