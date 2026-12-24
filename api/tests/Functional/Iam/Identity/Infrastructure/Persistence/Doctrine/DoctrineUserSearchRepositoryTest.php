@@ -173,19 +173,45 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->persistUser('suspended@erpify.test', $at, [Role::VIEWER->value], 'SUSPENDED');
             $this->persistUser('active@erpify.test', $at, [Role::VIEWER->value]);
             $this->persistUser('invited@erpify.test', $at, [Role::VIEWER->value], 'INVITED');
+            // Shares the status the first page ends on, so the second page starts on the tie-break.
+            $this->persistUser('invited-too@erpify.test', $at, [Role::VIEWER->value], 'INVITED');
             $this->flushAndClear();
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 2, sort: 'status'));
-            $this->assertSame(['active@erpify.test', 'invited@erpify.test'], $this->emails($page1));
-            $this->assertNotNull($page1->nextCursor);
+            $ascending = $this->walk(SortDirection::ASC);
+            $this->assertCount(4, $ascending);
+            [$first, $tiedA, $tiedB, $last] = $ascending;
 
-            $page2 = $this->repository->search(new SearchCriteria(
-                cursor: $page1->nextCursor,
+            $this->assertSame('active@erpify.test', $first);
+            $this->assertSame('suspended@erpify.test', $last);
+            $this->assertEqualsCanonicalizing(['invited@erpify.test', 'invited-too@erpify.test'], [$tiedA, $tiedB]);
+
+            // The status runs backwards; rows tied on it keep the id order, which is the tie-break's own.
+            $this->assertSame([$last, $tiedA, $tiedB, $first], $this->walk(SortDirection::DESC));
+        });
+    }
+
+    /**
+     * The whole register sorted by status, read two rows at a time.
+     *
+     * @return list<string>
+     */
+    private function walk(SortDirection $direction): array
+    {
+        $emails = [];
+        $cursor = null;
+
+        do {
+            $page = $this->repository->search(new SearchCriteria(
+                cursor: $cursor,
                 limit: 2,
                 sort: 'status',
+                direction: $direction,
             ));
-            $this->assertSame(['suspended@erpify.test'], $this->emails($page2));
-        });
+            $emails = [...$emails, ...$this->emails($page)];
+            $cursor = $page->nextCursor;
+        } while ($page->hasNext);
+
+        return $emails;
     }
 
     public function testDescendingEmailSortReversesTheRegister(): void

@@ -160,7 +160,11 @@ final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
             $texts[$label] = \implode("\n", $read);
         }
 
-        $this->assertGreaterThan(6, \count($texts), 'The field maps must have yielded requests of their own.');
+        $this->assertGreaterThan(
+            \count(FieldMapDerivedRequests::askingNothingOfAFieldMap()),
+            \count($texts),
+            'The field maps must have yielded requests of their own.',
+        );
         $this->assertCount(
             1,
             \array_unique($texts),

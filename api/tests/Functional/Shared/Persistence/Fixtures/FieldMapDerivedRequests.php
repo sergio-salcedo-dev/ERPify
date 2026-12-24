@@ -37,14 +37,7 @@ final class FieldMapDerivedRequests
      */
     public static function for(object $repository): array
     {
-        $requests = [
-            'bare' => new SearchCriteria(),
-            'one row a page' => new SearchCriteria(limit: 1),
-            'largest page' => new SearchCriteria(limit: SearchCriteria::MAX_LIMIT),
-            'with a total' => new SearchCriteria(paginationMode: PaginationMode::DETAILED),
-            'walking backwards' => new SearchCriteria(routingDirection: NavigationDirection::Before),
-            'following a cursor' => new SearchCriteria(cursor: 'not-a-cursor-this-deployment-minted'),
-        ];
+        $requests = self::askingNothingOfAFieldMap();
 
         $sortable = self::sortableFieldsOf($repository);
         Assert::assertNotEmpty($sortable, \sprintf('%s exposes no sortable field.', $repository::class));
@@ -84,6 +77,23 @@ final class FieldMapDerivedRequests
         }
 
         return $requests;
+    }
+
+    /**
+     * The requests every repository can be asked whatever its field maps hold.
+     *
+     * @return array<string, SearchCriteria>
+     */
+    public static function askingNothingOfAFieldMap(): array
+    {
+        return [
+            'bare' => new SearchCriteria(),
+            'one row a page' => new SearchCriteria(limit: 1),
+            'largest page' => new SearchCriteria(limit: SearchCriteria::MAX_LIMIT),
+            'with a total' => new SearchCriteria(paginationMode: PaginationMode::DETAILED),
+            'walking backwards' => new SearchCriteria(routingDirection: NavigationDirection::Before),
+            'following a cursor' => new SearchCriteria(cursor: 'not-a-cursor-this-deployment-minted'),
+        ];
     }
 
     private static function filter(string $field, FieldMapping $mapping, FilterOperator $operator): Filter
@@ -127,8 +137,8 @@ final class FieldMapDerivedRequests
             // No method builds a filter map, so the repository has to say in so many words that it has none:
             // a map with fields written inline would otherwise go undriven in silence.
             Assert::assertStringContainsString(
-                'new SearchFieldMap([])',
-                (string) \file_get_contents((string) (new ReflectionClass($repository))->getFileName()),
+                'newSearchFieldMap([])',
+                self::codeOf($repository),
                 \sprintf('%s must build its filter map in a method of its own.', $repository::class),
             );
 
@@ -144,6 +154,33 @@ final class FieldMapDerivedRequests
         }
 
         return $fields;
+    }
+
+    /**
+     * The repository's source as code alone, without whitespace: comments are dropped and every string
+     * literal is emptied, so neither can stand in for the expression a caller looks for.
+     */
+    private static function codeOf(object $repository): string
+    {
+        $code = '';
+
+        $source = (string) \file_get_contents((string) (new ReflectionClass($repository))->getFileName());
+
+        foreach (\token_get_all($source) as $token) {
+            if (!\is_array($token)) {
+                $code .= $token;
+
+                continue;
+            }
+
+            $code .= match ($token[0]) {
+                T_WHITESPACE, T_COMMENT, T_DOC_COMMENT => '',
+                T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_INLINE_HTML => "''",
+                default => $token[1],
+            };
+        }
+
+        return $code;
     }
 
     /**
