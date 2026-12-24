@@ -9,6 +9,7 @@ use Erpify\Shared\Search\Domain\Exception\InvalidCursorCause;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Keyset\Mother\CursorMother;
+use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -29,6 +30,8 @@ use PHPUnit\Framework\TestCase;
 final class CursorCodecRejectionTest extends TestCase
 {
     private const string SECRET = 'unit-test-secret-key';
+
+    private const int NONCE_AND_TAG_BYTES = 40;
 
     private CursorCodec $codec;
 
@@ -73,6 +76,8 @@ final class CursorCodecRejectionTest extends TestCase
                     $invalidCursor->cause,
                     [InvalidCursorCause::Payload, InvalidCursorCause::Signature],
                 );
+                $this->assertSame(InvalidCursor::TYPE, $invalidCursor->type());
+                $this->assertSame([], $invalidCursor->context(), 'The wire context must never reveal the cause.');
             }
         }
     }
@@ -215,12 +220,43 @@ final class CursorCodecRejectionTest extends TestCase
         );
     }
 
+    /**
+     * Both tokens are sealed under the key and hold a well-formed cursor, so the length is the only thing
+     * that tells them apart: one character past the cap would open if nothing counted it.
+     */
     #[Test]
-    public function itRejectsAnOverLengthCursorBeforeAnyCryptographicWork(): void
+    public function itAcceptsATokenOfExactlyTheCapAndRejectsTheNextSizeUp(): void
     {
-        $overLength = \str_repeat('A', CursorCodec::MAX_ENCODED_LENGTH + 1);
+        $json = \json_encode(
+            [
+                'v' => CursorCodec::CURRENT_VERSION,
+                'dir' => Cursor::DIRECTION_AFTER,
+                'values' => CursorMother::defaultValues(),
+                'fp' => $this->canonicalFingerprint(),
+            ],
+            JSON_THROW_ON_ERROR,
+        );
+        // base64url turns three bytes into four characters, and a nonce and a tag ride with the body.
+        $bodyAtTheCap = \intdiv(CursorCodec::MAX_ENCODED_LENGTH * 3, 4) - self::NONCE_AND_TAG_BYTES;
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $overLength, $this->canonicalFingerprint());
+        $atTheCap = $this->sealedText(\str_pad($json, $bodyAtTheCap));
+        $pastTheCap = $this->sealedText(\str_pad($json, $bodyAtTheCap + 1));
+
+        $this->assertSame(CursorCodec::MAX_ENCODED_LENGTH, \strlen($atTheCap));
+        $this->assertGreaterThan(CursorCodec::MAX_ENCODED_LENGTH, \strlen($pastTheCap));
+        $this->assertSame(
+            CursorMother::defaultValues(),
+            $this->codec->decode($atTheCap, $this->canonicalFingerprint(), Cursor::DIRECTION_AFTER)->values,
+        );
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $pastTheCap, $this->canonicalFingerprint());
+    }
+
+    #[Test]
+    public function itRefusesAnEmptySecret(): void
+    {
+        $this->expectException(LogicException::class);
+
+        new CursorCodec('');
     }
 
     private function assertDecodeFailsWith(
@@ -252,7 +288,7 @@ final class CursorCodecRejectionTest extends TestCase
 
     private function sealedText(string $body): string
     {
-        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.v2.xchacha20poly1305');
+        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.xchacha20poly1305');
         $nonce = \random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
 
         return \sodium_bin2base64(

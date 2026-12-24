@@ -40,7 +40,7 @@ Defined in `compose.prod.yaml` on top of the base stack:
 
 ## Required env (prod fails to start without these)
 
-- `APP_SECRET`
+- `APP_SECRET` — at least 32 characters (`openssl rand -hex 16`) and never a value committed to the repository: the container entrypoint refuses to start a PHP service under a weaker one, and `make prod.env.check` refuses the env file first.
 - `CADDY_MERCURE_JWT_SECRET`
 - `POSTGRES_PASSWORD`
 - `DEFAULT_NOTIFICATION_EMAIL`

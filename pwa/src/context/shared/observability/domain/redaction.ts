@@ -180,6 +180,13 @@ export const CURSOR_KEYS = ["after", "before"] as const;
 const CURSOR_KEY_NAMES: readonly string[] = CURSOR_KEYS;
 
 /**
+ * Any run of bracketed sub-keys closing a parameter name (`[]`, `[0]`, `[a][b]`): a cursor spelled as an array
+ * fails the API's mapping, and a failed request is the one whose URL is reported. Mirrors
+ * `RequestUriRedaction::ARRAY_SUFFIX`.
+ */
+const ARRAY_SUFFIX = /(?:\[[^\]]*\])+$/;
+
+/**
  * The path of the evidence PUT, on which the whole query is withheld rather than matched pair by pair: a
  * misspelt key the API ignores still travels in the URL. Admits the front controller's `/index.php` spelling.
  * Mirrors `RequestUriRedaction::WHOLE_QUERY_PATH`.
@@ -232,7 +239,7 @@ export function isIdentityAxisKey(key: string): boolean {
 
   return (
     IDENTITY_AXIS_KEYS.includes(reduced) ||
-    CURSOR_KEY_NAMES.includes(reduced) ||
+    CURSOR_KEY_NAMES.includes(reduced.replace(ARRAY_SUFFIX, "")) ||
     SEARCH_VALUE_KEY.test(reduced) ||
     QUERY_KEY_FRAGMENTS.some((fragment: string) => reduced.includes(fragment))
   );

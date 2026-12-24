@@ -16,6 +16,12 @@ export const SharedProblemType = {
    * then, so the pre-check sees it and answers with the precise 422 this response could not.
    */
   CONCURRENT_UNIQUE_WRITE: "concurrent-unique-write",
+  /**
+   * A pagination link whose cursor the server no longer opens (422): the deployment's secret rotated, a
+   * release changed the cursor format, or the link belongs to another query. Every list answers it the
+   * same way, and one cause never tells itself from another on the wire.
+   */
+  INVALID_CURSOR: "invalid-cursor",
 } as const;
 
 export type SharedProblemType = (typeof SharedProblemType)[keyof typeof SharedProblemType];

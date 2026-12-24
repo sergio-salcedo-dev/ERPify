@@ -76,7 +76,9 @@ enum RequestUriRedaction
     public const array QUERY_KEYS = ['filename'];
 
     /**
-     * The two parameters a keyset cursor travels under, matched WHOLE like {@see IDENTITY_KEYS}. The token is
+     * The two parameters a keyset cursor travels under, matched WHOLE like {@see IDENTITY_KEYS}, with or
+     * without an array suffix (`after[]`, `after[0]`): a request spelling one that way fails its mapping, and
+     * a failed request is the one whose URI is logged. The token is
      * sealed, so its value names nobody; it is withheld all the same because it is a bearer of a position in
      * somebody's list, and because this rule is what keeps a cursor format that stopped being opaque out of
      * the sinks. Mirrored by the PWA vocabulary, which `RedactionVocabularyParityTest` holds equal.
@@ -91,6 +93,9 @@ enum RequestUriRedaction
      */
     private const string WHOLE_QUERY_PATH
         = '~(?:^|//[^/]*)(?:/index\.php)?/api/v1/documents/uploads/[^/]+/content/?$~i';
+
+    /** Any run of bracketed sub-keys closing a parameter name: `[]`, `[0]`, `[a][b]`. */
+    private const string ARRAY_SUFFIX = '/(?:\[[^\]]*\])+\z/';
 
     /**
      * The value axis of the positional search grammar. The index is permissive — empty, negative, any
@@ -338,7 +343,7 @@ enum RequestUriRedaction
     private static function namesASensitiveAxis(string $key): bool
     {
         return \in_array($key, self::IDENTITY_KEYS, true)
-            || \in_array($key, self::CURSOR_KEYS, true)
+            || \in_array(\preg_replace(self::ARRAY_SUFFIX, '', $key), self::CURSOR_KEYS, true)
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))
             || \array_any(

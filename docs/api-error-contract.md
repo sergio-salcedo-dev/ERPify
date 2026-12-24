@@ -773,7 +773,7 @@ The denylist is applied AFTER the reserved-key `unset()` layer and BEFORE the wh
 | `actorId`, `resourceId`        | exact, ci            | person ids; the audit screen filters by them                      |
 | `correlationId`                | exact, ci            | not a person id — one names a single request                      |
 | `filters[N][value]`, `…[value][]` | pattern           | the positional search grammar carries the same ids to the API     |
-| `after`, `before`              | exact, ci            | the keyset cursor — sealed, so it names nobody; withheld as a bearer of a list position and as the control that holds if a format stops being opaque |
+| `after`, `before` (also `after[]`, `before[0]`) | exact, ci, any array suffix | the keyset cursor — sealed, so it names nobody; withheld as a bearer of a list position and as the control that holds if a format stops being opaque |
 
 **Sentinel (`REDACTED`), not strip** — the opposite of the map denylist, deliberately: a URI's diagnostic value is its shape, so `filters[0][field]=actorId` survives while its value does not, and an operator can still tell a filtered request from an unfiltered one. The access log no longer participates in this vocabulary — it keeps no query string at all — so the sentinel's job here is entirely to keep the per-error line readable.
 

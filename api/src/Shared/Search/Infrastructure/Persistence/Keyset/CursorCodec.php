@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Search\Infrastructure\Persistence\Keyset;
 
+use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use JsonException;
 use LengthException;
@@ -19,14 +20,17 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *   alphabet, no separator, no padding.
  *
  * The body is ENCRYPTED, not only authenticated: `values` is the boundary row's sort values and its id, and a
- * cursor travels in a query string — browser history, the per-error log line, an error tracker — where nothing
- * erases it. A list sorted by a personal column would otherwise publish that column, one row a page, to every
- * reader of a URL. The AEAD tag is what guards integrity; no separate signature exists. The body is padded to
- * a block before it is sealed, so a token's length gives away a size bucket and not the sort value's length.
+ * cursor travels in a query string — the per-error log line, the router's own log line, an error tracker,
+ * a direct API consumer's history or proxy — where nothing erases it. A list sorted by a personal column would
+ * otherwise publish that column, one row a page, to every reader of a URL. The AEAD tag is what guards
+ * integrity; no separate signature exists. The body is padded to a block before it is sealed, so a token's
+ * length gives away a size bucket and not the sort value's length.
  *
  * The key is derived from the application secret with HKDF-SHA256 under a label of this codec's own, so the
- * bytes that seal a cursor seal nothing else and a format change is a label change. The nonce is 192 random
- * bits a token, which needs no counter and no state: two cursors for one position are different strings.
+ * bytes that seal a cursor seal nothing else. The label names the purpose and not the format version: every
+ * version shares the key, so a token of another one still opens and is refused by its `v`. The nonce is 192
+ * random bits a token, which needs no counter and no state: two cursors for one position are different
+ * strings.
  *
  * Decoding validates in the intrinsic-first order:
  *   length → encoding → seal → version → payload → fingerprint.
@@ -44,17 +48,19 @@ final readonly class CursorCodec
     public const int CURRENT_VERSION = 2;
 
     /**
-     * Max wire length, accepted and minted. Sized from the largest position a sortable column can produce:
+     * Max wire length, accepted and minted — the one number the request mapping also holds
+     * ({@see SearchQuery::MAX_CURSOR_LENGTH}), so a longer token is refused there as a validation failure
+     * before it reaches this codec. Sized from the largest position a sortable column can produce:
      * one 255-character sort value at JSON's worst expansion (six bytes for a control character, against at
      * most four for an unescaped multi-byte one) is 1530 bytes; the UUID tie-break, the two column names, the
      * fingerprint and the JSON framing add under 200; padding rounds that up to a block; the nonce and tag add
      * 40; base64url turns three bytes into four. That is about 2360 characters, held here with headroom for a
      * longer column name.
      */
-    public const int MAX_ENCODED_LENGTH = 2560;
+    public const int MAX_ENCODED_LENGTH = SearchQuery::MAX_CURSOR_LENGTH;
 
-    /** The HKDF `info` label: the purpose and the format version this key seals. */
-    private const string KEY_LABEL = 'erpify.keyset-cursor.v2.xchacha20poly1305';
+    /** The HKDF `info` label: the purpose this key serves. */
+    private const string KEY_LABEL = 'erpify.keyset-cursor.xchacha20poly1305';
 
     private const int NONCE_LENGTH = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
 
@@ -85,6 +91,16 @@ final readonly class CursorCodec
             SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES,
             self::KEY_LABEL,
         );
+    }
+
+    /**
+     * Keeps the key out of a dump of the service.
+     *
+     * @return array{}
+     */
+    public function __debugInfo(): array
+    {
+        return [];
     }
 
     /**
@@ -163,8 +179,9 @@ final readonly class CursorCodec
      *
      * Over-length, an alphabet the encoding does not use and a token too short to hold a nonce and a tag are
      * intrinsic FORMAT failures — there is no sealed body to open yet — and map to `payload`. A token of the
-     * right shape that does not open under this key is a `signature` failure, whether it was tampered with,
-     * minted under another secret or minted by a retired format. The four causes
+     * right shape that does not open under this key is a `signature` failure: it was tampered with or
+     * minted under another secret. A token of another format version opens and is refused by its `v`, as
+     * `version`. The four causes
      * (signature|version|payload|fingerprint) are the `invalid_cursor_count{cause}` label set.
      */
     private function open(string $encoded): string

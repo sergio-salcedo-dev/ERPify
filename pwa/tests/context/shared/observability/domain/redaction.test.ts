@@ -70,6 +70,10 @@ describe("identity axes", () => {
     expect([...CURSOR_KEYS]).toEqual(["after", "before"]);
     expect(isIdentityAxisKey("after")).toBe(true);
     expect(isIdentityAxisKey("Before")).toBe(true);
+    expect(isIdentityAxisKey("after[]")).toBe(true);
+    expect(isIdentityAxisKey("before[0]")).toBe(true);
+    expect(isIdentityAxisKey("after[a][b]")).toBe(true);
+    expect(isIdentityAxisKey("afterwards[]")).toBe(false);
     expect(isIdentityAxisKey("createdAfter")).toBe(false);
     expect(isIdentityAxisKey("beforeTax")).toBe(false);
   });

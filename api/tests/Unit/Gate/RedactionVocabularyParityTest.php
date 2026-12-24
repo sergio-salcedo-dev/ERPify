@@ -26,10 +26,10 @@ use PHPUnit\Framework\TestCase;
  * perform, so `?actorId%00=` reached the access log in clear while both other sinks redacted it.
  * `CaddyfileAccessLogRedactionGateTest` and `AccessLogQueryContainmentGateTest` hold that sink now.
  *
- * What a green proves, and only this: the two name the same identity axes, query keys
- * and cursor keys. It does NOT prove they redact the
- * same way, and it does not compare the two search-value patterns, the two denylists, or the decode and
- * nesting bounds, all of which are mirrored by hand.
+ * What a green proves, and only this: the two name the same identity axes, query keys and cursor keys. It
+ * does NOT prove they redact the same way, and it does not compare the two search-value patterns, the two
+ * array-suffix patterns, the two denylists, or the decode and nesting bounds, all of which are mirrored by
+ * hand.
  *
  * @internal
  */

@@ -35,7 +35,8 @@ contract, the observability events, how to diagnose `invalid-cursor`, and how to
 - **`count`** is `null` in `paginationMode=light` (default) and the **total** row count in
   `paginationMode=detailed` (an extra COUNT query).
 - **`limit`** defaults to **25**, ceiling **100**. `limit ∉ [1, 100]` → `422 validation-failed`.
-- **Cursors are opaque** `base64url(json{v,dir,values,fp}).hmac128` tokens. Never log, parse, or
+- **Cursors are opaque** sealed tokens — `base64url(nonce ‖ AEAD(json{v,dir,values,fp}))`, at most 2560
+  characters; a longer `after`/`before` is a `422 validation-failed` at mapping. Never log, parse, or
   reconstruct them — neither server-side observability nor the client (W11). They can grow or change
   format across releases (`v` bump, FR15).
 
@@ -134,16 +135,19 @@ The four causes map to the cursor-validation DAG (signature → version → payl
 
 A spike right after a release is **expected** when the deploy bumped the cursor `v` (FR15) or changed
 query semantics (a new sort/visibility dimension entering the trace, AR24). Old in-flight cursors
-become `422 invalid-cursor`; clients recover by re-fetching the first page (the PWA discards cursors on
-any query change, W8). **Verify the bump first** (changelog / `v` constant), do **not** assume a leaked
+become `422 invalid-cursor`. **What users see:** nothing but the first page — every PWA list drops a
+link answered `invalid-cursor` and reads the first page of the same query, once (W8); only if that
+request, which carries no cursor, is refused the same way does the list show the problem. A direct API
+consumer has to do the same. **Verify the bump first** (changelog / `v` constant), do **not** assume a leaked
 or rotated `APP_SECRET`. A signature-secret problem shows as `cause=signature`, not `version`.
 
-The release that replaced the signed cursor with the sealed one (`v: 2`) shows as `cause=payload`, not
-`version`: a signed token carries a `.`, which the sealed format's alphabet does not hold, so it is refused
-before anything reads a version.
+The key that seals a cursor does not change with `v`, so a token of another version still opens and is
+counted as `version`. One exception: the signed format that preceded `v: 2` carries a `.`, which the
+sealed format's alphabet does not hold, so those tokens are counted as `payload`.
 
-A spike of `cause=signature` with **no** deploy is the real alarm: check `APP_SECRET` consistency
-across instances and look for tampering.
+A spike of `cause=signature` is the real alarm, deploy or not: the token does not open under this
+deployment's key. Check `APP_SECRET` consistency across instances (a rotation kills every live cursor,
+once) and look for tampering.
 
 ---
 

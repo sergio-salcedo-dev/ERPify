@@ -98,6 +98,9 @@ final class CursorCodecTest extends TestCase
         yield 'second-precision datetime' => ['2026-06-10T12:30:45+00:00'];
         yield 'microsecond-precision datetime' => ['2026-06-10T12:30:45.123456+00:00'];
         yield 'enum backing value' => ['DEACTIVATED'];
+        // The body is padded with spaces, so a value's own trailing bytes must not be taken for padding.
+        yield 'a value ending in spaces' => ['trailing   '];
+        yield 'a value ending in a NUL' => ["trailing\x00"];
     }
 
     #[Test]
@@ -124,17 +127,19 @@ final class CursorCodecTest extends TestCase
     /**
      * Known-answer vector: the token is a hardcoded LITERAL sealed under a fixed nonce, not re-derived from
      * the production expression. A silent change to the wire format — the key label, the derivation, the
-     * cipher, the nonce's position, the base64url variant — stops it opening.
+     * cipher, the nonce's position, the base64url variant — stops it opening. Its body is the
+     * padded one production seals: 156 bytes of JSON in a 192-byte block.
      * {@see CursorCodecRejectionTest} forges tokens with a helper that copies production, so only this vector
      * pins the bytes on the wire.
      */
     #[Test]
     public function itOpensTheKnownGoldenVector(): void
     {
-        $token = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHAXTMqWuaqO_7dX7Recwu4U9GhrbL3TQx_e7EE6'
-            . '6Igu3bzpot1iwNFxzzjXPNLqyWdW4G1dPjM6VUuFrvm7lBaqqROrvlNNg45q7rYnuh3P4b'
-            . '-CsQcn3LcJpsuULBfsSLDmbOuNByh400csKI-jUyBIfq7e0AWpM2MsgTPOHcrmvGFr3TXH'
-            . '-Yf_2WNDlhuNY0U88ZZlVjIS3XxLUf0Zt8bdE5HfyrGUZvgaOcrQ';
+        $token = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHsHdpDh_DfbXPaIfgtPTJmKg8RGcA8OJDcKZF_O'
+            . '_lgDm4kLozn0VYlrNyU-3IviKc83BMgOdIpuhr-cWjqjADxs9TEWR4mIf2UAvp4ULtNnlA'
+            . 'rXc1kAsF4Kh28nAzKpjRlgVuTIBCLoiJQ7dut4mHLy1hAe-Kntzsq7csxTMyNz84HbQ_AQ'
+            . '5LMOavzYnsrjAemI6iGwNbjn30pAOl8OlG1UWW-8LSk6AiQZEK8AQlZznYZg1dPzeyDJq8'
+            . 'RXn6pFRcX3ATHegEppl2-p1RsfokmQ';
 
         $decoded = $this->codec->decode($token, '00000000000000000000000000000000', Cursor::DIRECTION_AFTER);
 
@@ -170,16 +175,43 @@ final class CursorCodecTest extends TestCase
      * value, so its length would give that value's away.
      */
     #[Test]
-    public function itMintsTokensOfOneLengthForPositionsOfNearbySizes(): void
+    #[DataProvider('provideItPadsTheBodyToBlocksOfSixtyFourBytesCases')]
+    public function itPadsTheBodyToBlocksOfSixtyFourBytes(int $bodyBytes, int $tokenCharacters): void
     {
-        $lengths = [];
+        $cursor = $this->cursorWithABodyOf($bodyBytes);
 
-        foreach ([6, 12, 19, 27, 33] as $localPart) {
-            $values = ['u.email' => \str_repeat('a', $localPart) . '@example.test', 'id' => CursorMother::DEFAULT_ID];
-            $lengths[] = \strlen($this->codec->encode(CursorMother::create(values: $values)));
-        }
+        $token = $this->codec->encode($cursor);
 
-        $this->assertCount(1, \array_unique($lengths));
+        $this->assertSame($tokenCharacters, \strlen($token));
+        $this->assertSame(
+            $cursor->values,
+            $this->codec->decode($token, $cursor->fingerprint, $cursor->direction)->values,
+        );
+    }
+
+    /**
+     * Each side of two block edges: a body up to a block's last byte shares the block's token length, and
+     * one byte more takes the next. A body at an exact multiple gains no padding at all.
+     *
+     * @return iterable<string, array{int, int}>
+     */
+    public static function provideItPadsTheBodyToBlocksOfSixtyFourBytesCases(): iterable
+    {
+        yield 'one byte short of two blocks' => [127, 224];
+        yield 'exactly two blocks' => [128, 224];
+        yield 'one byte into the third block' => [129, 310];
+        yield 'one byte short of three blocks' => [191, 310];
+        yield 'exactly three blocks' => [192, 310];
+        yield 'one byte into the fourth block' => [193, 395];
+    }
+
+    #[Test]
+    public function itKeepsItsKeyOutOfADump(): void
+    {
+        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.xchacha20poly1305');
+
+        $this->assertStringNotContainsString($key, \print_r($this->codec, true));
+        $this->assertStringNotContainsString(self::SECRET, \print_r($this->codec, true));
     }
 
     /**
@@ -221,6 +253,24 @@ final class CursorCodecTest extends TestCase
         $this->expectException(LengthException::class);
 
         $this->codec->encode($cursor);
+    }
+
+    /**
+     * A cursor whose JSON body is exactly `$bytes` long, sized through the sort value.
+     */
+    private function cursorWithABodyOf(int $bytes): Cursor
+    {
+        $body = static fn (string $sorted): array => [
+            'v' => CursorCodec::CURRENT_VERSION,
+            'dir' => Cursor::DIRECTION_AFTER,
+            'values' => ['s' => $sorted, 'id' => CursorMother::DEFAULT_ID],
+            'fp' => CursorMother::DEFAULT_FINGERPRINT,
+        ];
+        $sorted = \str_repeat('a', $bytes - \strlen(\json_encode($body(''), JSON_THROW_ON_ERROR)));
+
+        $this->assertSame($bytes, \strlen(\json_encode($body($sorted), JSON_THROW_ON_ERROR)));
+
+        return CursorMother::create(values: $body($sorted)['values']);
     }
 
     private function canonicalFingerprint(): string

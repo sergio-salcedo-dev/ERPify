@@ -12,6 +12,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Keyset\Fixtures\InMemoryKeysetSource;
+use LengthException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -262,6 +263,20 @@ final class KeysetPaginatorTest extends TestCase
         return $this->codec->encode(
             new Cursor(CursorCodec::CURRENT_VERSION, $direction, $values, InMemoryKeysetSource::FINGERPRINT),
         );
+    }
+
+    /**
+     * A position too wide to carry is a defect of the mapping, not of the request: it is not turned into
+     * an invalid cursor, and it surfaces where the cursor would have been minted.
+     */
+    #[Test]
+    public function aPositionTooWideToCarryIsNotReportedAsAnInvalidCursor(): void
+    {
+        $source = new InMemoryKeysetSource([['rank' => \str_repeat('9', 4000), 'id' => 'a']], limit: 1);
+
+        $this->expectException(LengthException::class);
+
+        $this->paginator->paginate($source, null, NavigationDirection::After);
     }
 
     /**

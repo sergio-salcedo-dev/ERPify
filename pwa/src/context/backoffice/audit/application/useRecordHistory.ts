@@ -1,5 +1,6 @@
 "use client";
 
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -120,6 +121,12 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
       setContinuation(continuationOf(page));
     } catch (error) {
       if (seq !== seqRef.current) return;
+      if (isDeadCursor(error)) {
+        // The link is dead for good and the history is still there: read it again from its first page,
+        // which carries no cursor and so cannot be refused the same way.
+        loadFirstPage();
+        return;
+      }
       if (error instanceof HttpError) {
         setMoreProblem(error.problem);
       } else {
@@ -132,7 +139,7 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
         setLoadingMore(false);
       }
     }
-  }, [nextLink]);
+  }, [nextLink, loadFirstPage]);
 
   const reload = useCallback(() => {
     if (busyRef.current) return;
