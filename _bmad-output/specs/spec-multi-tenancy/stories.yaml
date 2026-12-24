@@ -1,0 +1,164 @@
+- id: "mt-1"
+  title: Tenancy ADR, tenant context and the table and entry-point registries
+  description: >-
+    Record the owner's answers in docs/adr/tenancy-model.md, add the TenantContext port resolved at every
+    entry point (session, console option, message stamp) and the registries classifying all 29 tables and
+    every command, handler and schedule message (CAP-1, CAP-3, CAP-10). No table changes.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-1: do not start until the memlog records the owner's answer; if it is a stack per
+    customer, stop and report. Owes a recorded adversarial pass. Read brownfield.md, isolation-gates.md
+    (G1, G4), cross-cutting.md (Tenant context) and story-plan.md (mt-1) first. Build on PR #1413's
+    correlation stamp; if it is not merged, say so and stop. Re-measure the table and entry-point counts on
+    the branch, do not copy them. Write the ADR from the memlog answers only: persistence strategy,
+    aggregate boundaries and who may see whose data are the owner's.
+- id: "mt-2"
+  title: Two-tenant isolation harness over the route manifest
+  description: >-
+    Build the functional harness and its route registry, with two seeded organizations and the five
+    generic probes derived from api/.route-manifest.json and api/openapi.json (CAP-2, CAP-10). Every
+    route starts classified, the business ones as unscoped with the story that owes them.
+  invoke_dev_with: >-
+    BLOCKED on OQ-1. Owes a recorded adversarial pass: this is the control every later story is judged
+    by. Acceptance in story-plan.md (mt-2), design in isolation-gates.md (G3). Assert on sentinel ids and
+    row content, never on counts. Demonstrate the harness red on Bank's real crossing and record that
+    output before returning the lines to unscoped. A second organization may exist only in tests.
+- id: "mt-3"
+  title: Bank scoped end to end
+  description: >-
+    Give bank and bank_count the organization, with per-organization uniques, tenant-led indexes, the
+    predicate gate, the event store's tenant, a per-organization projection and the tenant in the keyset
+    fingerprint (CAP-1, CAP-2, CAP-6). The ten bank routes move to tenant-scoped in the harness.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-2 and OQ-5: extending an aggregate and choosing the mechanism are the owner's. Owes a
+    recorded adversarial pass. Acceptance in story-plan.md (mt-3); gate G2 in isolation-gates.md. Needs
+    PR #1418 merged for the cursor. Handle the event stream uniqueness that a non-null tenant arms. One
+    reversible migration that refuses to backfill unless exactly one organization exists.
+- id: "mt-4"
+  title: Runtime database role and row-level security, proven on Bank
+  description: >-
+    Split the owner role from a runtime role, set the organization on the connection from the tenant
+    context, and add forced policies on bank and bank_count with the presence, efficacy and reset checks
+    (CAP-4). Platform sweeps get a named bypass connection held to an allowlist.
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-2; skip this story if the answer excludes row-level security. Owes a recorded
+    adversarial pass. Acceptance and stop condition in story-plan.md (mt-4); costs in
+    isolation-options.md (3); checks in isolation-gates.md (G5). The application connects as a superuser
+    today, which bypasses every policy: prove the runtime role by asking the server. Prove the reset
+    through the running Caddy on one worker. Touches compose, CI and both test lanes: update
+    docs/deployment-guide.md and PRODUCTION_SECURITY_CHECKLIST.md in the same PR.
+- id: "mt-5"
+  title: Bank accounts and their evidence scoped to the organization
+  description: >-
+    Scope bank_account and bank_account_evidence, make the IBAN unique per organization and refuse an
+    account naming another organization's bank or evidence naming another's document (CAP-1, CAP-2).
+  invoke_dev_with: >-
+    BLOCKED on OQ-5. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-5). May run in
+    parallel with mt-6 to mt-9; touch only your lines of the registries.
+- id: "mt-6"
+  title: Documents scoped to the organization
+  description: >-
+    Scope document, document_series, document_custody and upload_intent, with idempotency keys unique per
+    organization and the sweeps registered as platform work (CAP-1, CAP-2, CAP-3). Storage keys and
+    encryption scopes do not change.
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-6). Seventeen raw-DBAL files, many
+    statements assembled from constants: state in the story file which statements gate G2 cannot read and
+    which harness or database check covers each. No new sanctioned mutation of the custody log; the
+    Documents gates named in the plan stay green. Follow docs/adr/documents-custody-log.md.
+- id: "mt-7"
+  title: Images scoped to the organization
+  description: >-
+    Give image the organization and make the image read route answer another organization's image as
+    absent, amending the read-route ADR (CAP-1, CAP-2). Avatar visibility across organizations is
+    specified under the checkpoint.
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-7). The avatar rule depends on
+    OQ-3: proceed on one membership per user if unanswered and say so in the story file.
+- id: "mt-8"
+  title: Identity plane, invitations and administrator invariants per organization
+  description: >-
+    Scope user administration and invitations to the caller's organization through membership, and make
+    the last-administrator invariant and the lockout alerts per organization (CAP-2, CAP-6).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-8). Works on today's cardinality
+    (one membership per user) and must not assume it stays. Measure what inviting an address that already
+    has an identity answers today before pinning the uniform answer. Repeat the concurrent
+    drain-to-zero-administrators test with two organizations. Builds on PR #1417.
+- id: "mt-9"
+  title: Tenant-scoped audit trail
+  description: >-
+    Stamp audit_log with the organization at its single writer and scope the timeline, the record history
+    and every filter, with tenant-led indexes (CAP-5; roadmap 0.7).
+  spec_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-7: which rows an organization may read is the owner's. Owes a recorded adversarial
+    pass. Acceptance in story-plan.md (mt-9). The closed mutation set of audit_log does not grow; the
+    backfill is a migration statement. Plan test over a seeded and ANALYZEd two-tenant population.
+- id: "mt-10"
+  title: Realtime topics per organization
+  description: >-
+    Put the organization into the Mercure topics, scope the subscriber cookie to the session's
+    organization and read the organization from the event when publishing (CAP-6).
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-10). Prove isolation at the hub,
+    not with a mock. Run make pwa.quality for the subscription change.
+- id: "mt-11"
+  title: Provision further organizations, two-organization fixtures and the operations record
+  description: >-
+    Let organization:provision create a second organization and its first administrator, seed two
+    organizations in the fixtures and record the backup, restore and export residuals (CAP-7).
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-8. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). The command
+    refuses while either registry lists anything unscoped. Residuals go to
+    PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
+- id: "mt-12"
+  title: Several memberships per person and roles per membership
+  description: >-
+    Allow one identity a membership per organization, make Membership the role authority, add the
+    organization switch as a new session, and split user administration into membership acts and
+    identity acts (CAP-8).
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-3 and OQ-4: both are aggregate boundaries and the owner's; skip the story if OQ-3 keeps
+    one membership per user. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-12). The
+    split of who may lock, reset or erase a person shared by two organizations is specified with the
+    owner at the checkpoint, not decided in the story. Amend authorization-model-boundaries and
+    identity-invitation-lifecycle in the same PR.
+- id: "mt-13"
+  title: Organization switcher in the PWA
+  description: >-
+    Show the active organization and, for a person with several, a switcher that reloads data and
+    realtime subscriptions (CAP-8).
+  invoke_dev_with: >-
+    Only if mt-12 shipped. Acceptance in story-plan.md (mt-13). English copy, a route title for any new
+    route, generated API types only.
+- id: "mt-14"
+  title: Removal of a person from one organization
+  description: >-
+    Remove a membership and anonymise the person's references within that organization's rows, with the
+    reconciler reading the organization axis (CAP-9).
+  spec_checkpoint: true
+  done_checkpoint: true
+  invoke_dev_with: >-
+    BLOCKED on OQ-6. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-14). Every
+    person-reference source, the audit resource registry and the erasure acceptance scenario are in
+    scope; the other organization's rows and the person's sign-in must be proven intact.
+- id: "mt-15"
+  title: Closure - nothing left unscoped
+  description: >-
+    Assert both registries hold no unscoped line and remove that grammar, classify the rate limiters and
+    cache consumers, drop the single-tenant placeholders and update the roadmap documents (CAP-10).
+  invoke_dev_with: >-
+    Owes a recorded adversarial pass over the whole epic. Acceptance in story-plan.md (mt-15). Run
+    make bmad.status.audit before closing the folder.

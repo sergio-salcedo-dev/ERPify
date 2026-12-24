@@ -270,7 +270,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
         $result = $chain->execute($this->subjectId);
 
         // Anti-vacuity: both statements matched rows, so a lock "not held" is an answer and not an absence.
-        $this->assertSame(4, $result->documentReferencesAnonymised, 'one intent, one uploader and two custody actors');
+        $this->assertSame(4, $result->contextReferences->total(), 'one intent, one uploader and two custody actors');
         $this->assertSame(
             [
                 'identity' => true,

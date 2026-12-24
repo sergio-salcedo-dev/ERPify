@@ -392,6 +392,9 @@ export interface ApiSchemas {
     name: string;
     shortName: string;
   };
+  UpdateMyPreferencesRequest: {
+    theme: string;
+  };
   UploadResource: {
     id: string | null;
     state: string;
@@ -417,6 +420,9 @@ export interface ApiSchemas {
     createdAt: string;
     updatedAt: string;
     hasAvatar: boolean;
+  };
+  UserPreferencesResource: {
+    theme: string | null;
   };
 }
 
@@ -1073,12 +1079,32 @@ export interface ApiOperations {
       };
     };
   };
+  iam_me_preferences: {
+    pathParams: never;
+    query: never;
+    requestBody: never;
+    responses: {
+      200: {
+        data: ApiSchemas["UserPreferencesResource"];
+      };
+    };
+  };
   iam_me_revoke_recovery_secret: {
     pathParams: never;
     query: never;
     requestBody: ApiSchemas["RevokeRecoverySecretRequest"];
     responses: {
       204: undefined;
+    };
+  };
+  iam_me_update_preferences: {
+    pathParams: never;
+    query: never;
+    requestBody: ApiSchemas["UpdateMyPreferencesRequest"];
+    responses: {
+      200: {
+        data: ApiSchemas["UserPreferencesResource"];
+      };
     };
   };
   iam_my_sessions: {

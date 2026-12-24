@@ -142,7 +142,8 @@ Feature: Erase an identity (GDPR right to erasure)
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The alerts still owed to the other administrators are +1, measured in CI: one directed DQL DELETE of
     # `identity_owed_administrator_alert` by `user_id`, a single statement whether it matches a row or none.
-    And 34 requests got executed for doctrine connection "default"
+    # The preferences row is +1 on the same terms: one DQL DELETE of `iam_user_preferences` by `user_id`.
+    And 35 requests got executed for doctrine connection "default"
 
   Scenario: Erasure anonymises the subject's document references and never erases the document
     # A document the subject uploaded in the `Erased` state (the one a purge keyed on state would skip), holding

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Documents\Document\Application\PurgeUserDocumentReferences;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
@@ -100,7 +101,11 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
         $result = $this->chain($this->service(PersonReferenceErasure::class))->execute($this->subjectId);
 
         $this->assertTrue($result->identityErased, 'the identity was really there to erase');
-        $this->assertSame(12, $result->documentReferencesAnonymised, '6 uploaders and 6 custody actors');
+        $this->assertSame(
+            12,
+            $result->contextReferences->byHolder()[PurgeUserDocumentReferences::HOLDER] ?? null,
+            '6 uploaders and 6 custody actors, counted apart from what any other module erased',
+        );
         $this->assertSame(
             [],
             $this->tablesHoldingTheSubject(),

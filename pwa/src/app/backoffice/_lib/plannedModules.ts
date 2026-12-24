@@ -129,11 +129,6 @@ export const PlannedModules = {
     heading: "Notifications",
     roadmapCode: "3.2",
   },
-  PROFILE_SETTINGS: {
-    path: `${Routes.PROFILE}/settings`,
-    heading: "Profile settings",
-    roadmapCode: "1.1",
-  },
 } as const satisfies Record<string, PlannedModule>;
 
 const PLANNED_PATHS: ReadonlySet<string> = new Set(

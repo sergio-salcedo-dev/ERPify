@@ -38,7 +38,7 @@ enum AuditMetadataKey: string
             self::TotpFactorsDeleted,
             self::MembershipsDeleted,
             self::InvitationsDeleted,
-            self::DocumentReferencesAnonymised,
+            self::ContextReferencesErased,
             self::AvatarReleaseQueued,
             self::OwedAdministratorAlertsDeleted,
             self::OrphanRoleValueCount,
@@ -78,7 +78,7 @@ enum AuditMetadataKey: string
     case TotpFactorsDeleted = 'totp_factors_deleted';
     case MembershipsDeleted = 'memberships_deleted';
     case InvitationsDeleted = 'invitations_deleted';
-    case DocumentReferencesAnonymised = 'document_references_anonymised';
+    case ContextReferencesErased = 'context_references_erased';
     case AvatarReleaseQueued = 'avatar_release_queued';
     case OwedAdministratorAlertsDeleted = 'owed_administrator_alerts_deleted';
     case Resweep = 'resweep';

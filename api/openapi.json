@@ -2379,6 +2379,72 @@
                 }
             }
         },
+        "/api/v1/me/preferences": {
+            "get": {
+                "operationId": "iam_me_preferences",
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserPreferencesResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "iam_me_update_preferences",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateMyPreferencesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/UserPreferencesResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
         "/api/v1/me/recovery-secret": {
             "get": {
                 "operationId": "iam_me_get_recovery_secret",
@@ -4701,6 +4767,19 @@
                 ],
                 "additionalProperties": false
             },
+            "UpdateMyPreferencesRequest": {
+                "type": "object",
+                "properties": {
+                    "theme": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "theme"
+                ],
+                "additionalProperties": false
+            },
             "UploadResource": {
                 "type": "object",
                 "properties": {
@@ -4817,6 +4896,21 @@
                     "createdAt",
                     "updatedAt",
                     "hasAvatar"
+                ],
+                "additionalProperties": false
+            },
+            "UserPreferencesResource": {
+                "type": "object",
+                "properties": {
+                    "theme": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "theme"
                 ],
                 "additionalProperties": false
             }

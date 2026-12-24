@@ -47,6 +47,14 @@ api_v1_iam_session:
     defaults:
         _format: json
 
+# Iam preferences self-service surface (read and replace my own preferences), under /api/v1/me/preferences.
+api_v1_iam_preferences:
+    resource: ../src/Iam/Preferences/Infrastructure/Controller/
+    type: attribute
+    prefix: /api/v1
+    defaults:
+        _format: json
+
 # Shared/Images read surface. Scoped to the module's Controller dir rather than to `../src/Shared/`:
 # the shared kernel is where every cross-context module lives, so mounting the router over it would
 # register any future `#[Route]` a shared module happens to declare, without its author choosing to
