@@ -129,7 +129,9 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
      */
     public function testTheNextLinkOfAPageSortedByEmailCarriesNeitherTheBoundaryAddressNorItsRow(): void
     {
-        $widest = \str_repeat('0', 255 - \strlen('@erpify.test')) . '@erpify.test';
+        // Inside the population this class seeds, filters on and deletes (`cursor-…@erpify.test`), and ahead of
+        // `cursor-1` in it: the database is shared with every other class and keeps the users they leave.
+        $widest = 'cursor-' . \str_repeat('0', 255 - \strlen('cursor-@erpify.test')) . '@erpify.test';
         $id = Uuid::v7()->toRfc4122();
         $this->entityManager()->persist(
             UserFixtureFactory::create($id, $widest, 'seed-password', [Role::VIEWER->value]),
@@ -138,7 +140,7 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
         $this->entityManager()->clear();
 
         $page1 = $this->get(self::ENDPOINT . '?filters[0][field]=email&filters[0][operator]=contains'
-            . '&filters[0][value]=erpify.test&sort=email&direction=ASC&limit=1');
+            . '&filters[0][value]=cursor-&sort=email&direction=ASC&limit=1');
         self::assertResponseIsSuccessful();
         $this->assertSame([$widest], $this->emails($page1));
 
