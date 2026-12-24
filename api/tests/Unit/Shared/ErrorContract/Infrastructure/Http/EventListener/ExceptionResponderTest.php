@@ -11,9 +11,9 @@ use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionRespo
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use LogicException;
 use Override;
-use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;

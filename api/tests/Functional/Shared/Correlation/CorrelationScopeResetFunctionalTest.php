@@ -100,7 +100,7 @@ final class CorrelationScopeResetFunctionalTest extends WebTestCase
                 ['correlationId' => $second, 'requestOnStack' => false],
             ],
             $probe->atTerminate,
-            'a record written at the end of a request\'s terminate phase would not carry that request\'s id',
+            "a record written at the end of a request's terminate phase would not carry that request's id",
         );
     }
 
@@ -114,7 +114,7 @@ final class CorrelationScopeResetFunctionalTest extends WebTestCase
         $this->assertInstanceOf(
             RequestCorrelationScopeListener::class,
             $last[0],
-            'a listener of kernel.terminate runs after the request\'s correlation scope has closed',
+            "a listener of kernel.terminate runs after the request's correlation scope has closed",
         );
     }
 

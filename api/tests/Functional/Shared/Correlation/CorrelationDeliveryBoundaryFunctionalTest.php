@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Correlation;
 
 use ArrayObject;
-use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\Correlation\Infrastructure\Messenger\CorrelateWorkerDeliveryListener;
 use Erpify\Shared\Correlation\Infrastructure\Messenger\CorrelationIdStamp;
 use Erpify\Shared\Correlation\Infrastructure\Messenger\StampCorrelationIdMiddleware;
@@ -16,8 +15,8 @@ use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
-use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeRig;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
+use Erpify\Tests\Functional\Shared\Correlation\Fixtures\FailsOnReceiptMiddleware;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -40,10 +39,7 @@ use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
-use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
-use Symfony\Component\Messenger\Middleware\StackInterface;
-use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocator;
 use Symfony\Component\Messenger\Transport\Sync\SyncTransport;
 
@@ -121,38 +117,20 @@ final class CorrelationDeliveryBoundaryFunctionalTest extends KernelTestCase
             [],
             $after,
             'an application listener of the worker moving on runs after the scope closed (or the scope is '
-            . 'never closed at all), so a record it writes about the delivery carries the worker\'s id',
+            . "never closed at all), so a record it writes about the delivery carries the worker's id",
         );
     }
 
     #[Test]
     public function anUnstampedDeliveryThatFailsBeforeTheBusStampsItKeepsOneIdToItsDeadLetter(): void
     {
-        $seen = [];
-        $failsOnReceipt = new class ($this->correlation, $seen) implements MiddlewareInterface {
-            /**
-             * @param list<string> $seen
-             */
-            public function __construct(private readonly CorrelationContext $correlation, private array &$seen)
-            {
-            }
-
-            public function handle(Envelope $envelope, StackInterface $stack): Envelope
-            {
-                if ($envelope->last(ReceivedStamp::class) instanceof ReceivedStamp) {
-                    $this->seen[] = $this->correlation->current();
-
-                    throw new RuntimeException('a middleware ahead of the stamping one failed');
-                }
-
-                return $stack->next()->handle($envelope, $stack);
-            }
-        };
+        $failsOnReceipt = new FailsOnReceiptMiddleware($this->correlation);
         $rig = $this->rig('in-memory', null, [$failsOnReceipt]);
         $rig->transport()->send(new Envelope(new CorrelationProbeMessage()));
 
         $rig->consume(2);
 
+        $seen = $failsOnReceipt->seen;
         $this->assertCount(2, $seen);
         $this->assertTrue(CorrelationIdListener::isCanonical($seen[0]));
         $this->assertSame($seen[0], $seen[1], 'the retry ran under another id than the attempt it retries');

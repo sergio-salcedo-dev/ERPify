@@ -76,7 +76,7 @@ final class MessengerDeadLetterReaderTest extends TestCase
 
         $entry = \reset($entries);
         $this->assertInstanceOf(DeadLetterEntry::class, $entry);
-        $this->assertNull($entry->correlationId, 'a queue row would be printed raw to an operator\'s terminal');
+        $this->assertNull($entry->correlationId, "a queue row would be printed raw to an operator's terminal");
     }
 
     #[Test]

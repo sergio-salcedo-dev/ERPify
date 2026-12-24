@@ -50,6 +50,7 @@ use Symfony\Component\Messenger\Worker;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 final class CorrelationProbeRig
 {

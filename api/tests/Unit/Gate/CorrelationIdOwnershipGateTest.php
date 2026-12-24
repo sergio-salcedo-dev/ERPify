@@ -102,7 +102,7 @@ final class CorrelationIdOwnershipGateTest extends TestCase
         'Shared/Correlation/Infrastructure/Messenger/CorrelateWorkerDeliveryListener.php',
     ];
 
-    private const string CONSTRUCTS_THE_STAMP = '/new\s+[\\\\A-Za-z_]*CorrelationIdStamp\s*\(/';
+    private const string CONSTRUCTS_THE_STAMP = '/new\s+[\\\A-Za-z_]*CorrelationIdStamp\s*\(/';
 
     /** A CALL of `enterDelivery`, not its declaration. */
     private const string OPENS_A_DELIVERY_SCOPE = '/(?<!function )\benterDelivery\s*\(/';

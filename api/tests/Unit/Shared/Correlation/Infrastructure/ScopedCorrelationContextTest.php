@@ -16,6 +16,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(ScopedCorrelationContext::class)]
 final class ScopedCorrelationContextTest extends TestCase

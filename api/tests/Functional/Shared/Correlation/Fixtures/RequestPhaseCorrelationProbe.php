@@ -8,6 +8,7 @@ use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\Correlation\Infrastructure\Http\RequestCorrelationScopeListener;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -24,6 +25,11 @@ use Symfony\Component\HttpKernel\KernelEvents;
  */
 final class RequestPhaseCorrelationProbe
 {
+    /**
+     * Just above the listener that closes the request's scope, so below everything else in the phase.
+     */
+    private const int TERMINATE_PRIORITY = RequestCorrelationScopeListener::TERMINATE_PRIORITY + 1;
+
     /**
      * @var list<string>
      */
@@ -46,12 +52,12 @@ final class RequestPhaseCorrelationProbe
         $this->atException[] = $this->correlation->current();
     }
 
-    #[AsEventListener(event: KernelEvents::TERMINATE, priority: RequestCorrelationScopeListener::TERMINATE_PRIORITY + 1)]
+    #[AsEventListener(event: KernelEvents::TERMINATE, priority: self::TERMINATE_PRIORITY)]
     public function onTerminate(): void
     {
         $this->atTerminate[] = [
             'correlationId' => $this->correlation->current(),
-            'requestOnStack' => null !== $this->requestStack->getMainRequest(),
+            'requestOnStack' => $this->requestStack->getMainRequest() instanceof Request,
         ];
     }
 }
