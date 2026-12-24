@@ -11,15 +11,10 @@ archived: 2026-09-28
 origin: migrated from legacy ledger ("Deferred from: retiring the named review bot from the code-review rule (2026-09-19)"), 2026-09-24
 location: CLAUDE.md
 reason: #943 was authored by an agent about a rule governing agents, and the argument for skipping its own review was written into its own body by that agent; nothing mechanical catches that shape — kept as the general lesson, not a detail of the PR.
-status: open
+status: done 2026-12-24
+resolution: #1411 — root `CLAUDE.md`, "Code review": the author of a change never rules that it owes no review; only the owner waives one. The owner approved the sentence on 2026-12-24.
 
 **The asymmetry is worth keeping, because it is the general lesson and not a detail of this PR.** #943 was authored by an agent, about a rule governing agents, and the argument for skipping its own review was written into its own body by that same agent. Nothing mechanical catches that shape.
-
-**Re-medido el 2026-12-24: sigue abierta; falta una frase y su sitio es el `CLAUDE.md` raíz.**
-
-- **Evidencia:** la sección «Code review» del `CLAUDE.md` raíz ya hace que las tres capas se deban a toda historia y a todo cambio no-historia que toque seguridad, GDPR o auditoría, y cita el propio PR que retiró el gate como caso medido. Lo que no dice en ningún sitio es la lección concreta de esta entrada: que quien firma un cambio no es quien puede argumentar que ese cambio no debe revisión.
-- **Por qué no se cierra aquí:** añadir esa frase es editar las instrucciones que gobiernan a los agentes, y lo iba a hacer un agente por encargo de otro. Es la misma forma que la entrada describe, así que la decide el usuario.
-- **Condición de cierre:** el usuario aprueba (o descarta) una frase en «Code review», del tipo: «The author of a change never rules that it owes no review: an argument for skipping the layers written by the agent or person the rule governs is itself a claim to review.»
 
 ### DW-3: Lesson: an open PR can merge mid-review, and the note recording it landed on a deleted branch
 
