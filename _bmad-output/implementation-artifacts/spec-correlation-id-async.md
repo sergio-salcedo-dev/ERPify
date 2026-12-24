@@ -133,6 +133,14 @@ second arrived in no promised order; it is keyed by step now. And `#[AsEventList
 parameter the fixers remove as unused, which left the container unable to compile under `php.quality`; both events are
 named in the attribute.
 
+`composer.check.missing-deps` is the one gate the local image cannot run (it stops at the missing `apcu` extension), and
+CI found what it would have: `ScopedCorrelationContext` imports `Symfony\Contracts\Service\ResetInterface`, and
+`symfony/service-contracts` was installed only transitively. It is now in `require` at `^3.8.1`, the locked version, so
+no installed version moves. The container's Composer cannot reach Packagist here, so the lock was not rewritten by it:
+its `content-hash` is the one the host's older Composer computed for the new `composer.json`, set by hand on the
+otherwise untouched lock (letting that older Composer write the file stripped every `published-time`). The container's
+Composer 2.11.4 then reports `composer.json is valid` and `install --dry-run` reports nothing to install.
+
 An earlier whole-suite run on the pre-merge tree had one failure, `ConstantTimeAuthBranchingBenchmarkTest`, a timing
 ratio: its subject (`Shared/ErrorContract`) is byte-identical to `main`, it passed three of four isolated re-runs on
 the same tree, and it passed in the final run above. The machine was shared with other suites at the time.
