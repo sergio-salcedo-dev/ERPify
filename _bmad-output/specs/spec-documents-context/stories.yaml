@@ -525,8 +525,10 @@
     (SPEC); the mechanism that refuses a second live successor is decided here.
   invoke_dev_with: >-
     Touches erasure semantics, so it owes a recorded adversarial pass. Each version is its own
-    aggregate (decided); the series is a scalar id plus a read projection. Authorise the caller with document.write (RBAC; no row-level voter), and answer an absent
-    predecessor like a non-Ready one. The chain is
+    aggregate (decided); the series is a scalar id plus a read projection. Authorise the caller with document.write and document.version (RBAC:
+    MANAGER by an explicit grant, ADMIN by the wildcard; EDITOR and VIEWER never) and with an object-level reach decided
+    at the declare only (VersionReach): a holder of document.download files a version of any document, anyone else only
+    of a document it uploaded. Answer a predecessor that is absent or outside that reach like a non-Ready one. The chain is
     linear: the new-version transaction takes the new scope's keystore row and then FOR UPDATE on
     the predecessor after the new bytes are sealed (never across the stream), rechecks Ready; the
     loser of a successor race maps to a conflict and its bytes fall into the aborted-upload class.
@@ -538,7 +540,8 @@
     alternatives. Erasure, the scan compare-and-sets, the cap sweep and ReplayErasure take no series lock, and
     ErasureLimits::TRANSACTION_LOCKS stays 3. A series erasure closes the series first (closed_at) so no version is
     filed or reopened in it afterwards (opened again only when its first ledger entry was certainly not durable and
-    nothing was erased), and the new-version declare asks document.write and document.download. A version_no with UNIQUE
+    nothing was erased), and the new-version declare asks document.write and document.version, no longer document.download, which stays
+    ADMIN-only. A version_no with UNIQUE
     (series_id, version_no) alone does not refuse two concurrent successors. The mechanism keeps the SPEC
     properties (including the cascade that frees a contiguous run of Erased nodes when its last live
     descendant goes, series_id copied from the locked predecessor row, one winner among concurrent
@@ -569,9 +572,20 @@
     gate and an audit row. Depends on doc-8 and doc-12.
   invoke_dev_with: >-
     Reads the original through the same decrypt stream as the scanner: no plaintext on persistent storage
-    (tmpfs for tool temp files, swap off, core dumps off), digest-pinned image, backend network only, and the
-    sidecar holds no secret (never the KEK). The new reader registers in CryptoReadBoundaryGateTest::READERS.
-    Re-check the ADR D4 rename decision. Owes a recorded adversarial pass.
+    (tmpfs for tool temp files, swap off, core dumps off), digest-pinned image, an internal network of its own
+    joined by php alone, and the sidecar holds no secret (never the KEK). The new reader registers in
+    CryptoReadBoundaryGateTest::READERS. Re-check the ADR D4 rename decision. Owes a recorded adversarial pass.
+    Design as delivered (memlog, 2026-12-02 and 2026-12-24; ADR images-vs-documents-conservation-contract.md D9):
+    poppler pdftoppm behind a Python standard-library server reached over raw TCP, which takes a renderer only after
+    the commit byte sent once size and digest matched the row; PDF only, at most the first 10 pages, rendered on the
+    first view by an ADMIN and reused, the page number in image.origin_part, unique with the origin. Route GET
+    /api/v1/documents/{id}/preview/{page} under document.download, behind documents.read_enabled and the Ready gate,
+    one DOCUMENT_PREVIEW_READ audit row per view carrying the page, Cache-Control no-store. A per-document advisory
+    lock polled 2 s and two global render places answer 503 preview-renderer-unavailable with Retry-After past
+    either; a page that cannot be shown answers 404 preview-unavailable with the cause in a log line only. The
+    renderer's answer is re-encoded by the images pipeline before it is kept, and a kept page with no bytes is
+    released through ReleaseDerivatives and rendered again on a later view. The PWA shows a preview on a back-office
+    page of its own, ADMIN-only, never in a list. D4 re-checked and kept.
 - id: "doc-12"
   title: First consumer — BankAccount evidence and the PWA surface
   description: >-
