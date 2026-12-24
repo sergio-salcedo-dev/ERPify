@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, ExternalLink, History } from "lucide-react";
 import { ProblemDisplay, Spinner } from "@/components/erpify";
@@ -10,14 +10,16 @@ import { cn } from "@/components/cn";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
+import type { AuditedRecord } from "@/context/backoffice/audit/domain/AuditedRecord";
 import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import {
   auditTrailHrefFor,
-  isAddressableRecord,
-  type AuditedRecord,
+  auditedRecord,
 } from "@/context/backoffice/audit/application/recordHistory";
 import { useAuditEventDetail } from "@/context/backoffice/audit/application/useAuditEventDetail";
 import {
@@ -25,9 +27,14 @@ import {
   type RecordHistoryState,
 } from "@/context/backoffice/audit/application/useRecordHistory";
 import { ActorChip } from "./ActorChip";
-import { AuditChangesBody } from "./AuditChangesBody";
+import { AuditChangesBody, AuditChangesFailure } from "./AuditChangesBody";
 
 interface RecordHistoryProps extends AuditedRecord {
+  /**
+   * What tells one state of the record from the next — its `updatedAt`. When it moves while the
+   * history is on screen the section says so and waits to be asked before reading again.
+   */
+  revision?: string;
   /** The surface this history belongs to (`bank-history`); every element's test id derives from it. */
   testIdPrefix: string;
   className?: string;
@@ -43,35 +50,52 @@ interface RecordHistoryProps extends AuditedRecord {
  * else it is absent and NO request leaves, rather than a section that answers 403. The check here is
  * what keeps a refused request off the wire; what protects the data is the API's own.
  *
- * It starts closed and reads nothing until opened: every read of the audit trail is written to the
- * audit trail, and a section that loaded with its page would record one for each visit to a business
- * record by anyone holding the permission.
- *
- * Mount it keyed by the record id, so moving between records drops the previous one's entries.
+ * Every read of the audit trail is written to the audit trail, so nothing here reads without a
+ * gesture. The section starts closed; the list and each entry's diff are read once, on their first
+ * opening, and stay loaded while hidden; a write to the record raises a notice instead of a re-read.
+ * A different record starts over, closed.
  */
 export function RecordHistory({
   resourceType,
   resourceId,
+  revision,
   testIdPrefix,
   className,
 }: Readonly<RecordHistoryProps>) {
   const mayReadAuditTrail = useCan(Permission.AUDIT_TRAIL_READ);
-  const record: AuditedRecord = { resourceType, resourceId };
+  const record = auditedRecord(resourceType, resourceId);
 
-  if (!mayReadAuditTrail || !isAddressableRecord(record)) return null;
+  // The API answers a malformed id with a 422, so one that is not a UUID becomes neither a request
+  // nor a link.
+  if (!mayReadAuditTrail || record.resourceType === "" || !isUuid(record.resourceId)) return null;
 
-  return <RecordHistorySection record={record} testIdPrefix={testIdPrefix} className={className} />;
+  return (
+    <RecordHistorySection
+      key={`${record.resourceType}:${record.resourceId}`}
+      record={record}
+      revision={revision}
+      testIdPrefix={testIdPrefix}
+      className={className}
+    />
+  );
 }
 
 function RecordHistorySection({
   record,
+  revision,
   testIdPrefix,
   className,
-}: Readonly<{ record: AuditedRecord; testIdPrefix: string; className?: string }>) {
+}: Readonly<{
+  record: AuditedRecord;
+  revision?: string;
+  testIdPrefix: string;
+  className?: string;
+}>) {
   const headingId = useId();
   const bodyId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const auditTrailHref = auditTrailHrefFor(record);
+  const [everOpened, setEverOpened] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
 
   return (
@@ -92,24 +116,29 @@ function RecordHistorySection({
           History
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          {auditTrailHref ? (
-            <Link
-              href={safeHref(auditTrailHref)}
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-              data-icon="inline-end"
-              aria-label="Open in audit log"
-              title="Open the audit log filtered to this record"
-              data-testid={`${testIdPrefix}__audit-link`}
-            >
-              Open in audit log
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </Link>
-          ) : null}
+          <Link
+            href={safeHref(auditTrailHrefFor(record))}
+            // The audit screen reads the trail as it loads; prefetching it would do so on every
+            // visit to this page, with no gesture.
+            prefetch={false}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+            data-icon="inline-end"
+            aria-label="Open in audit log"
+            title="Open the audit log filtered to this record"
+            data-testid={`${testIdPrefix}__audit-link`}
+          >
+            Open in audit log
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </Link>
           <Button
+            ref={toggleRef}
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setOpen((shown) => !shown)}
+            onClick={() => {
+              setOpen((shown) => !shown);
+              setEverOpened(true);
+            }}
             aria-expanded={open}
             aria-controls={bodyId}
             aria-label={open ? "Hide history" : "Show history"}
@@ -122,9 +151,16 @@ function RecordHistorySection({
         </div>
       </header>
 
-      {/* Mounted only while open: reading the trail is itself recorded, so it waits to be asked for. */}
-      <div id={bodyId} hidden={!open} className="flex flex-col gap-3">
-        {open ? <RecordHistoryList record={record} testIdPrefix={testIdPrefix} /> : null}
+      {/* Mounted on the first opening and kept while hidden, so hiding and showing reads nothing. */}
+      <div id={bodyId} hidden={!open} className={cn(open && "flex flex-col gap-3")}>
+        {everOpened ? (
+          <RecordHistoryList
+            record={record}
+            revision={revision}
+            testIdPrefix={testIdPrefix}
+            sectionToggleRef={toggleRef}
+          />
+        ) : null}
       </div>
     </section>
   );
@@ -132,9 +168,41 @@ function RecordHistorySection({
 
 function RecordHistoryList({
   record,
+  revision,
   testIdPrefix,
-}: Readonly<{ record: AuditedRecord; testIdPrefix: string }>) {
-  const history = useRecordHistory(record);
+  sectionToggleRef,
+}: Readonly<{
+  record: AuditedRecord;
+  revision?: string;
+  testIdPrefix: string;
+  sectionToggleRef: RefObject<HTMLButtonElement | null>;
+}>) {
+  const history = useRecordHistory(record, revision);
+  const entryToggleIdBase = useId();
+  const loadMoreRef = useRef<HTMLButtonElement>(null);
+  const shownBeforeMoreRef = useRef<number | null>(null);
+  const { loadingMore, entries } = history;
+
+  // "Load more" is disabled while it works and gone when nothing remains, so the focus it held is
+  // handed on once the page arrives: to the first entry it brought, else back to the control, else
+  // to the section's own.
+  useEffect(() => {
+    const shownBefore = shownBeforeMoreRef.current;
+    if (loadingMore || shownBefore === null) return;
+    shownBeforeMoreRef.current = null;
+    const firstNew = entries[shownBefore];
+    const target =
+      (firstNew ? document.getElementById(`${entryToggleIdBase}-${firstNew.id}`) : null) ??
+      loadMoreRef.current ??
+      sectionToggleRef.current;
+    target?.focus();
+  }, [loadingMore, entries, entryToggleIdBase, sectionToggleRef]);
+
+  // Both controls disappear with what they answer, so the focus moves before they do.
+  const rereadFromTheTop = (): void => {
+    sectionToggleRef.current?.focus();
+    history.reload();
+  };
 
   return (
     <>
@@ -146,52 +214,92 @@ function RecordHistoryList({
         {summaryOf(history)}
       </output>
 
+      {history.stale ? (
+        <div
+          className="record-history__stale border-border bg-bg-subtle flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
+          data-testid={`${testIdPrefix}__stale`}
+        >
+          <p className="text-foreground text-xs">
+            This record changed since the history was loaded.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={rereadFromTheTop}
+            aria-label="Reload history"
+            title="Read this record's change history again"
+            data-testid={`${testIdPrefix}__reload`}
+          >
+            Reload history
+          </Button>
+        </div>
+      ) : null}
+
       {history.status === ViewStatus.ERROR && history.problem ? (
         <ProblemDisplay
           problem={history.problem}
           action={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={history.reload}
-              aria-label="Retry"
-              title="Load the history again"
-              data-testid={`${testIdPrefix}__retry`}
-            >
-              Retry
-            </Button>
+            // A withdrawn permission answers the same to every retry.
+            history.problem.status === HttpStatus.FORBIDDEN ? undefined : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={rereadFromTheTop}
+                aria-label="Retry"
+                title="Load the history again"
+                data-testid={`${testIdPrefix}__retry`}
+              >
+                Retry
+              </Button>
+            )
           }
         />
       ) : null}
 
-      {history.entries.length > 0 ? (
+      {entries.length > 0 ? (
         <ol
           className="record-history__entries flex flex-col"
           data-testid={`${testIdPrefix}__entries`}
         >
-          {history.entries.map((entry) => (
-            <RecordHistoryEntry key={entry.id} entry={entry} testIdPrefix={testIdPrefix} />
+          {entries.map((entry) => (
+            <RecordHistoryEntry
+              key={entry.id}
+              entry={entry}
+              toggleId={`${entryToggleIdBase}-${entry.id}`}
+              testIdPrefix={testIdPrefix}
+            />
           ))}
         </ol>
       ) : null}
 
       {history.moreProblem ? <ProblemDisplay problem={history.moreProblem} /> : null}
 
+      {history.truncated ? (
+        <p className="text-muted-foreground text-xs" data-testid={`${testIdPrefix}__truncated`}>
+          Earlier changes exist but could not be loaded here. Open the audit log to see them.
+        </p>
+      ) : null}
+
       {history.hasMore ? (
         <div className="record-history__more flex justify-center">
           <Button
+            ref={loadMoreRef}
             type="button"
             variant="outline"
             size="sm"
-            onClick={history.loadMore}
-            disabled={history.loadingMore}
+            onClick={() => {
+              shownBeforeMoreRef.current = entries.length;
+              history.loadMore();
+            }}
+            disabled={loadingMore}
             aria-label="Load more"
             title="Load earlier changes"
             data-testid={`${testIdPrefix}__load-more`}
           >
-            {history.loadingMore ? <Spinner /> : null}
-            {history.loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? <Spinner /> : null}
+            {loadingMore ? "Loading…" : "Load more"}
           </Button>
         </div>
       ) : null}
@@ -209,6 +317,7 @@ function summaryOf(history: RecordHistoryState): string {
 
   const shown = history.entries.length;
   const noun = shown === 1 ? "change" : "changes";
+  if (history.truncated) return `Showing the ${shown} most recent ${noun}.`;
   return history.hasMore
     ? `Showing the ${shown} most recent ${noun}. Earlier ones are available.`
     : `Showing all ${shown} ${noun}.`;
@@ -216,9 +325,11 @@ function summaryOf(history: RecordHistoryState): string {
 
 function RecordHistoryEntry({
   entry,
+  toggleId,
   testIdPrefix,
-}: Readonly<{ entry: AuditEntry; testIdPrefix: string }>) {
+}: Readonly<{ entry: AuditEntry; toggleId: string; testIdPrefix: string }>) {
   const [expanded, setExpanded] = useState(false);
+  const [everExpanded, setEverExpanded] = useState(false);
   const panelId = useId();
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
@@ -250,10 +361,14 @@ function RecordHistoryEntry({
       />
       <div>
         <Button
+          id={toggleId}
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => setExpanded((open) => !open)}
+          onClick={() => {
+            setExpanded((shown) => !shown);
+            setEverExpanded(true);
+          }}
           aria-expanded={expanded}
           aria-controls={panelId}
           aria-label={expanded ? "Hide changes" : "Show changes"}
@@ -264,8 +379,11 @@ function RecordHistoryEntry({
           {expanded ? "Hide changes" : "Show changes"}
         </Button>
       </div>
+      {/* Read on the first opening and kept while hidden, so hiding and showing reads nothing. */}
       <div id={panelId} hidden={!expanded}>
-        {expanded ? <RecordHistoryChanges entryId={entry.id} testIdPrefix={testIdPrefix} /> : null}
+        {everExpanded ? (
+          <RecordHistoryChanges entryId={entry.id} testIdPrefix={testIdPrefix} />
+        ) : null}
       </div>
     </li>
   );
@@ -280,16 +398,15 @@ function RecordHistoryChanges({
   entryId,
   testIdPrefix,
 }: Readonly<{ entryId: string; testIdPrefix: string }>) {
-  const { detail, failed } = useAuditEventDetail(entryId);
+  const { detail, problem, retry } = useAuditEventDetail(entryId);
 
-  if (failed) {
+  if (problem) {
     return (
-      <p
-        className="text-muted-foreground text-xs"
-        data-testid={`${testIdPrefix}__changes-failed-${entryId}`}
-      >
-        {"These changes could not be loaded. Hide and show them again to retry."}
-      </p>
+      <AuditChangesFailure
+        problem={problem}
+        onRetry={retry}
+        testId={`${testIdPrefix}__changes-${entryId}`}
+      />
     );
   }
   if (detail === null) {
