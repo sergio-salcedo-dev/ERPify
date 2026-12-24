@@ -128,10 +128,8 @@ final class ScopedCorrelationContextTest extends TestCase
         $stack = new RequestStack();
         $context = new ScopedCorrelationContext($stack);
         $ofProcess = $context->current();
-        $stack->push($this->requestCarrying(self::REQUEST_ID));
 
-        $context->enterRequest();
-        $stack->pop();
+        $this->rememberARequestThatHasLeftTheStack($stack, $context);
 
         $this->assertSame(self::REQUEST_ID, $context->current(), 'the terminate phase runs with an empty stack');
 
@@ -201,9 +199,7 @@ final class ScopedCorrelationContextTest extends TestCase
         $stack = new RequestStack();
         $context = new ScopedCorrelationContext($stack);
         $ofProcess = $context->current();
-        $stack->push($this->requestCarrying(self::REQUEST_ID));
-        $context->enterRequest();
-        $stack->pop();
+        $this->rememberARequestThatHasLeftTheStack($stack, $context);
         $context->enterDelivery(self::CARRIED_ID);
 
         $this->resetAsTheKernelAndTheWorkerDo($context);
@@ -212,6 +208,16 @@ final class ScopedCorrelationContextTest extends TestCase
         $this->assertNotSame(self::CARRIED_ID, $afterReset);
         $this->assertNotSame(self::REQUEST_ID, $afterReset);
         $this->assertNotSame($ofProcess, $afterReset);
+    }
+
+    /**
+     * The state the terminate phase runs in: the request was on the stack when its scope opened, and is gone.
+     */
+    private function rememberARequestThatHasLeftTheStack(RequestStack $stack, ScopedCorrelationContext $context): void
+    {
+        $stack->push($this->requestCarrying(self::REQUEST_ID));
+        $context->enterRequest();
+        $stack->pop();
     }
 
     private function resetAsTheKernelAndTheWorkerDo(ResetInterface $service): void
