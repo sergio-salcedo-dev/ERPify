@@ -155,21 +155,36 @@ describe("ApiIdentityRepository.me", () => {
     );
   });
 
-  // The API publishes permissions for resources this console does not gate on (banks, audit). They are
-  // dropped rather than carried, so the session type keeps meaning what it says.
+  // The API publishes permissions for resources this console does not gate on (reading banks, an
+  // account's status). They are dropped rather than carried, so the session type keeps meaning what it says.
   it("drops permissions the client does not declare", async () => {
     const get = vi.fn().mockResolvedValue({
       data: {
         id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
         email: "a@b.com",
         roles: ["ADMIN"],
-        permissions: ["bank.read", "users.read", "auditTrail.read", "bankAccount.changeStatus"],
+        permissions: ["bank.read", "users.read", "bankAccount.changeStatus"],
       },
     });
 
     const identity = await new ApiIdentityRepository(httpClientGetting(get)).me();
 
     expect(identity?.permissions).toEqual(["users.read"]);
+  });
+
+  it("keeps auditTrail.read, the permission a record's history section gates on", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: {
+        id: "0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d",
+        email: "a@b.com",
+        roles: ["AUDIT_READER"],
+        permissions: ["auditTrail.read"],
+      },
+    });
+
+    const identity = await new ApiIdentityRepository(httpClientGetting(get)).me();
+
+    expect(identity?.permissions).toEqual(["auditTrail.read"]);
   });
 
   it("keeps bank.write, the permission the bank logo control gates on", async () => {

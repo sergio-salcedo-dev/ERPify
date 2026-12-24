@@ -73,6 +73,27 @@ Feature: Investigate the audit timeline
     And the JSON node "data" should have 1 elements
     And the JSON node "data[0].action" should be equal to "LOGIN"
 
+  # One record's change history is the timeline narrowed by resource type, resource id and the change level.
+  # The seed holds what each filter must leave out: another record of the same type, a record of another type
+  # carrying the same id, and a read (`activity`) of the record itself.
+  Scenario: Filtering by resource type, resource id and level returns only that record's changes
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000011','change','BANK_CREATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 10:00:00+00'), ('0190a001-0000-7000-8000-000000000012','change','BANK_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 11:00:00+00'), ('0190a001-0000-7000-8000-000000000013','change','BANK_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000002','{}',NULL,NULL,false,false,'2026-03-02 12:00:00+00'), ('0190a001-0000-7000-8000-000000000014','change','BANK_ACCOUNT_UPDATED','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','BankAccount','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 13:00:00+00'), ('0190a001-0000-7000-8000-000000000015','activity','ROUTE_BACKOFFICE_BANK_GET','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000','Bank','0190b000-0000-7000-8000-000000000001','{}',NULL,NULL,false,false,'2026-03-02 14:00:00+00')"
+    When I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=resourceType&filters[0][operator]=eq&filters[0][value]=Bank&filters[1][field]=resourceId&filters[1][operator]=eq&filters[1][value]=0190b000-0000-7000-8000-000000000001&filters[2][field]=level&filters[2][operator]=eq&filters[2][value]=change"
+    Then the response status code should be 200
+    And the JSON node "data" should have 2 elements
+    And the JSON node "data[0].action" should be equal to "BANK_UPDATED"
+    And the JSON node "data[0].id" should be equal to "0190a001-0000-7000-8000-000000000012"
+    And the JSON node "data[1].action" should be equal to "BANK_CREATED"
+    And the JSON node "data[0].resourceId" should be equal to "0190b000-0000-7000-8000-000000000001"
+    And the JSON node "pagination.hasNext" should be false
+
+  Scenario: A malformed uuid on the resourceId filter returns 422 invalid-search-value
+    When I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=resourceId&filters[0][operator]=eq&filters[0][value]=not-a-uuid"
+    Then the response status code should be 422
+    And the header "Content-Type" should be equal to "application/problem+json"
+    And the JSON node "type" should be equal to "invalid-search-value"
+    And the JSON node "field" should be equal to "resourceId"
+
   Scenario: A tampered cursor is rejected as 422 invalid-cursor
     When I send a "GET" request to "/backoffice/audit/timeline?after=not-a-real-cursor"
     Then the response status code should be 422

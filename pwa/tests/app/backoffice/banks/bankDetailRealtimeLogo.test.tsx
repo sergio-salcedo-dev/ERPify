@@ -18,6 +18,10 @@ const BANK = Bank.fromPrimitives({
 
 const realtime = vi.hoisted(() => ({ handlers: null as BankRealtimeHandlers | null }));
 
+vi.mock("@/context/shared/access/application/useCan", async () =>
+  (await import("./_mocks")).useCanMock(),
+);
+
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "77777777-7777-4777-8777-777777777777" }),
   useRouter: () => ({ push: vi.fn() }),
