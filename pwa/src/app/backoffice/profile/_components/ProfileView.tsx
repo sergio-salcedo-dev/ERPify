@@ -61,7 +61,9 @@ export function ProfileView() {
           userId={id}
           email={email}
           hasAvatar={hasAvatar}
-          onHoldsChange={(holds) => override({ user: { hasAvatar: holds } })}
+          onHoldsChange={(holds) =>
+            override({ user: { hasAvatar: holds, avatarRevision: Date.now() } })
+          }
           testIdPrefix="account-profile__avatar-field"
         />
       </section>

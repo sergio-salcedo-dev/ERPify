@@ -170,12 +170,16 @@ describe("Backoffice profile page", () => {
           },
         });
         await waitFor(() =>
-          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: true } }),
+          expect(override).toHaveBeenLastCalledWith({
+            user: { hasAvatar: true, avatarRevision: expect.any(Number) },
+          }),
         );
         fireEvent.click(screen.getByTestId("account-profile__avatar-field__remove"));
 
         await waitFor(() =>
-          expect(override).toHaveBeenLastCalledWith({ user: { hasAvatar: false } }),
+          expect(override).toHaveBeenLastCalledWith({
+            user: { hasAvatar: false, avatarRevision: expect.any(Number) },
+          }),
         );
         expect(override).toHaveBeenCalledTimes(2);
       });
