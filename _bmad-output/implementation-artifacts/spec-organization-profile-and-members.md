@@ -2,7 +2,7 @@
 title: 'Organization profile and member list (read-only back-office surface)'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-progress'
+status: 'in-review'
 route: 'dispatch'
 review_loop_iteration: 0
 baseline_commit: 'cfcc6f9b94f01e667889791ee4a7d7ffc7e6e04f'
@@ -69,31 +69,69 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `api/src/Organization/Organization/{Application,Domain/Exception,Infrastructure/Http,Infrastructure/Controller}` -- profile finder, `OrganizationNotFound`, resource + mapper, `GET /organization` controller gated `organization.read`.
-- [ ] `api/src/Organization/Membership/{Domain/Projection,Domain/Repository,Application,Infrastructure}` -- member row, search port, searcher, Doctrine JOIN repository, resource + mapper, `GET /organization/members` controller gated `users.read`.
-- [ ] `api/config/routes.yaml` + registries -- mount `src/Organization/` under `/api/v1`; catalog, seams, manifest, credential-proof policy.
-- [ ] `api/tests`, `api/features/backoffice/organization` -- unit, functional (isolation with a second organization) and Behat per role.
-- [ ] `pwa/src/context/backoffice/organization/**` -- domain, application ports/use cases, API adapters, Inversify bindings.
-- [ ] `pwa/src/app/backoffice/companies/**` -- page, profile card, member table; menu entry and permission gating.
-- [ ] docs -- architecture pages, `api/docs`, bounded contexts, ADR paragraph, `api/CLAUDE.md` line.
+- [x] `api/src/Organization/Organization/{Application,Domain/Exception,Infrastructure/Http,Infrastructure/Controller}` -- profile finder, `OrganizationNotFound`, resource + mapper, `GET /organization` controller gated `organization.read`.
+- [x] `api/src/Organization/Membership/{Domain/Projection,Domain/Repository,Application,Infrastructure}` -- member row, search port, searcher, Doctrine JOIN repository, resource + mapper, `GET /organization/members` controller gated `users.read`.
+- [x] `api/config/routes.yaml` + registries -- mount `src/Organization/` under `/api/v1`; catalog, seams, manifest, credential-proof policy.
+- [x] `api/tests`, `api/features/backoffice/organization` -- unit, functional (isolation with a second organization) and Behat per role.
+- [x] `pwa/src/context/backoffice/organization/**` -- domain, application ports/use cases, API adapters, Inversify bindings.
+- [x] `pwa/src/app/backoffice/companies/**` -- page, profile card, member table; menu entry and permission gating.
+- [x] docs -- architecture pages, `api/docs`, bounded contexts, ADR paragraph, `api/CLAUDE.md` line.
 
 **Acceptance Criteria:**
 - AC1 Given a member holding `organization.read`, when it reads the profile, then it receives its own organization's `id`, `name`, `createdAt`, `updatedAt` and nothing else.
 - AC2 Given a caller without `organization.read`, when it reads the profile, then 401 (anonymous) or 403.
-- AC3 Given a caller with the permission and no membership, when it reads the profile or the members, then 404 `organization-not-found`.
+- AC3 Given a caller with the permission and no membership, when it reads the profile, then 404 `organization-not-found`; when it reads the members, then 404 `caller-membership-not-found`.
 - AC4 Given an administrator, when it reads the members, then each row carries `userId`, `email`, `status`, `roles`, `joinedAt` under the cursor-only envelope, in one data query.
 - AC5 Given any role other than ADMIN, when it reads the members, then 403.
 - AC6 Given two organizations, when an administrator of one reads the members, then no member of the other appears.
-- AC7 Given a filter or an unknown sort on the members route, then the search pipeline refuses it.
+- AC7 Given a filter or an unknown sort on the members route, then the search pipeline refuses it (422).
 - AC8 Given a PWA session without `organization.read`, when it opens the page, then an access-denied state renders and no request is sent; without `users.read` the profile renders and the member request is not sent.
 - AC9 Given the page with data, then the profile card and member table render with loading, empty and error states, and each member links to its user detail.
 - AC10 Given the menu, then the organization entry is painted only for a session holding `organization.read`.
 
+**AC → test matrix:**
+
+| AC | Tests |
+|----|-------|
+| AC1 | `OrganizationReadSurfaceFunctionalTest::testTheProfileIsTheCallersOrganizationAndStatesOnlyWhatTheAggregateHolds`, `…FollowsTheMembershipWhenTheCallerBelongsToTheOtherOrganization`, `…AReadTierMemberReadsTheProfile`; `OrganizationProfileFinderTest`; `OrganizationResourceMapperTest`; `features/backoffice/organization/read.feature` (administrator, viewer, editor, manager) |
+| AC2 | `read.feature` (anonymous 401, role-less 403); `StaticAuthorizationPolicyOrganizationResourceTest` (AUDIT_READER and no role denied, tier-only grant) |
+| AC3 | `OrganizationReadSurfaceFunctionalTest::testACallerWithNoMembershipHasNoProfileToRead`, `…AnAdministratorWithNoMembershipHasNoMembersToList`; `OrganizationProfileFinderTest`, `OrganizationMemberSearcherTest` |
+| AC4 | `read.feature` (members envelope, 3 statements on the connection, row shape); `OrganizationReadSurfaceFunctionalTest::testAMemberRowCarriesTheIdentityDisplayDataAndNeverTheMembershipId`; `OrganizationMemberResourceMapperTest`; `OrganizationMemberRowTest` |
+| AC5 | `read.feature` (viewer, editor, manager, role-less, default session → 403; anonymous → 401); `OrganizationReadSurfaceFunctionalTest::testAMemberWithoutTheRegisterPermissionIsRefusedTheMembers` |
+| AC6 | `OrganizationReadSurfaceFunctionalTest::testTheMembersAreThoseOfTheCallersOrganizationAndNoOther`, `…TheKeysetWalkStaysInsideTheCallersOrganization`, `…TheDefaultOrderWalksEveryMemberOnce`; `OrganizationMemberSearcherTest::testItListsTheOrganizationOfTheCallerAndNoOther` |
+| AC7 | `OrganizationReadSurfaceFunctionalTest::testNoFilterIsPublished`, `…AnUnpublishedSortIsRefused`; `read.feature` (filtering refused) |
+| AC8 | `pwa/tests/app/backoffice/companies/organizationPage.test.tsx` ("issues no request when…" ×2, "shows the profile and asks for no member…") |
+| AC9 | `organizationPage.test.tsx` (profile + members, link encoding, users-register link, skeletons, empty, both error/retry paths, next/prev, page size, empty followed page); `ApiOrganizationRepository.test.ts`; `sameOriginPaginationLink.test.ts` |
+| AC10 | `pwa/tests/app/backoffice/backOfficeMenuPermissions.test.tsx` ("offers the organization entry to every session that may read the organization, and to no other") |
+
 ## Implementation Notes
+
+- The workflow's implementation and review steps dispatch to subagents; this session has no subagent capability, so it implemented directly from the spec, and the independent review layers of step 4 did not run (see "Where the review layers ran").
+- The caller's user id reaches the controllers through `Shared\Audit\Application\ActorContextFactory`, the same seam the Documents controllers use, so `Organization` imports no `Iam` security type.
+- `OrganizationProfileFinder` consumes `FindUserOrganizationId` (the seam `Iam` already uses) — one allowlist line; `DoctrineOrganizationMemberSearchRepository` imports `Iam`'s `User` — the second. Both mirrored in deptrac `skip_violations`.
+- `organization.read`: one line in `PermissionCatalog`, no row in `StaticAuthorizationPolicy` (tier verb). `/me` therefore publishes it to every tier.
+- Fixtures: `trent`, `victor` and `edith` gained a membership (`Membership.yaml`) so the Behat lane can read the profile per tier; `leo` stays without one, which other scenarios depend on.
+- The page-level route stays `/backoffice/companies`; its menu leaf is renamed "My organization" and gated on `organization.read`, and its `PlannedModules` line is deleted. `Employees` and `Departments` stay planned.
+- `sameOriginPaginationLink` (`pwa/src/context/shared/search/infrastructure`) is a new shared helper used by the organization adapter. Five existing navigators carry a private copy of the same guard; converging them is proposed, not done here (it touches code this change does not otherwise edit).
+- Not built, by decision: `PUT /organization` (no editable attribute with behaviour), member management, any legal/fiscal profile field (convergence roadmap, owner decision), `organization_id` on business tables (SaaS roadmap phase H).
+- (decision by director under the owner's delegation) A caller with no membership answers two distinct 404 types, one per module (`organization-not-found`, `caller-membership-not-found`), because `FindUserOrganizationId` deliberately hands no exception across the module boundary. `membership-not-found` was not reused: `docs/api-error-contract.md` records that type as retired with a different meaning.
 
 ## Spec Change Log
 
+- **Unknown sort is 422, not 400.** The frozen matrix row said `400 unknown-sort-field`; the shared search pipeline maps the whole `InvalidSearchCriteria` family to 422 (`docs/api-error-contract.md`), measured by the functional test. The row misdescribed an existing shared contract rather than this change's behaviour; the tests assert 422 and AC7 says so. The frozen block is left as approved. (decision by director under the owner's delegation)
+- **Members without a membership is `caller-membership-not-found`.** AC3 first named `organization-not-found` for both routes; see Implementation Notes.
+
 ## Review Triage Log
+
+Self-administered second look by the implementing session — not an independent layer.
+
+| Finding | Verdict | Evidence / outcome |
+|---------|---------|--------------------|
+| A followed pagination link answering with no rows left the member list in its empty state with no pagination to leave by | medium — patched | `useOrganizationMembers` returns to the first page; `organizationPage.test.tsx` "starts over from the first page…" |
+| With no `sort`, the keyset cursor needs `createdAt`/`id` on the projection and nothing exercised that path beyond one page | low — patched (test) | `testTheDefaultOrderWalksEveryMemberOnce` |
+| `membership-not-found` would have revived a retired problem type under a new meaning | medium — patched | renamed to `caller-membership-not-found`; documented in `docs/api-error-contract.md` |
+| Successful reads of the member list write no `audit_log` row | false | Access-log audit is opt-in per route (`_audit_canonical`); the users register, which exposes the same data, declares none either |
+| The same-origin pagination-link guard exists as five private copies beside the new shared helper | low — proposed, not applied | Outside the files this change edits; named in the PR body |
 
 ## Design Notes
 
@@ -112,4 +150,4 @@ context:
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run.
+Pending. Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run on this change: the build workflow's own review step needs subagents this session could not launch, and the orchestrator runs the three layers after this report. The only review so far is the self-administered second look in the Review Triage Log.

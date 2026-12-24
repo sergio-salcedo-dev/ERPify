@@ -22,11 +22,12 @@ Feature: Server-side session registry and admission gate
   # through an explicit grant each rather than a tier verb. Neither role reaches the identity plane, so the set holds no
   # `users.*` — pinned exhaustively, since the count alone would not catch one capability swapped for another.
   # Nor does it hold `document.rescan`, `document.erase`, `document.download` or `document.custody`: none is a tier verb, so only the
-  # ADMIN wildcard reaches them.
+  # ADMIN wildcard reaches them. `organization.read` is a tier verb MANAGER holds: it opens the organization's
+  # PROFILE only, and the member list — a person's email, roles and status — asks `users.read`, which is absent here.
   Scenario: The signed-in user reads the permissions their roles grant
     When I send a "GET" request to "/me"
     Then the response status code should be 200
-    And the JSON node "data.permissions" should have 10 elements
+    And the JSON node "data.permissions" should have 11 elements
     And the JSON nodes should be equal to:
       | data.permissions[0] | auditTrail.read          |
       | data.permissions[1] | bank.read                |
@@ -37,7 +38,10 @@ Feature: Server-side session registry and admission gate
       | data.permissions[6] | bankAccount.delete       |
       | data.permissions[7] | bankAccount.changeStatus |
       | data.permissions[8] | document.write           |
-      | data.permissions[9] | document.version         |
+      | data.permissions[9]  | document.version        |
+      | data.permissions[10] | organization.read       |
+    # Every index is named above and there is no twelfth: `users.read` is not in the set under any position.
+    And the JSON node "data.permissions[11]" should not exist
 
   # Deriving the set is a catalog walk over an in-memory policy: it must cost nothing at the database. Of the two
   # statements, one is the admission gate's own read of the session; the other is the unlocked read of whether the
@@ -267,7 +271,7 @@ Feature: Server-side session registry and admission gate
   # not incidental: the firewall ejects a session whose refreshed role set differs from the one its token
   # carries (the scenario below pins that), so replacing the set would refuse the request before the filter
   # under test ever ran, and this scenario would report the ejection as if it were the filter. The permission
-  # count is what proves the discarded value conceded nothing — it is the same 8 the uncorrupted identity holds.
+  # count is what proves the discarded value conceded nothing — it is the same set the uncorrupted identity holds.
   Scenario: A role the enum no longer knows is discarded without taking the others with it
     Given I reload the fixtures
     When I execute the SQL query "UPDATE identity_user SET roles = to_json(ARRAY['AUDIT_READER','MANAGER','GHOST_ROLE']) WHERE id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'"
@@ -278,7 +282,7 @@ Feature: Server-side session registry and admission gate
     And the JSON node "data.roles" should have 2 elements
     And the JSON node "data.roles[0]" should be equal to "AUDIT_READER"
     And the JSON node "data.roles[1]" should be equal to "MANAGER"
-    And the JSON node "data.permissions" should have 10 elements
+    And the JSON node "data.permissions" should have 11 elements
     # See the credential scenarios above: the next scenario's session is minted from the database before any
     # of its steps run, so a corrupt row left here rides into a request its own reload has already repaired.
     And I reload the fixtures
