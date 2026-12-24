@@ -22,8 +22,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * cycle. The actor comes from {@see ActorContextFactory}, the instant from {@see Clock} and the
  * correlation id from {@see CorrelationContext} — the request's when one is in flight, the id a message
  * carried when a worker is handling it, the process's otherwise — so an entry never carries a null
- * correlation id and the rows one unit of work writes share theirs. The client `ip` and `user_agent` are read from the same
- * in-flight request — `ip` via `Request::getClientIp()`, the exact trust-boundary decision the
+ * correlation id and the rows one unit of work writes share theirs. The client `ip` and `user_agent` are
+ * read from the same in-flight request — `ip` via `Request::getClientIp()`, the exact trust-boundary decision the
  * rate-limiter already makes (honours `SYMFONY_TRUSTED_PROXIES`, which prod leaves empty, so the value is
  * the TCP peer unless a deployment names a load balancer there) — and are null off-request; both stay
  * tainted downstream.

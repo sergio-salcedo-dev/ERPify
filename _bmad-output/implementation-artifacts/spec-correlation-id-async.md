@@ -1,6 +1,6 @@
 ---
 title: One correlation id from the request to its last queued consequence
-status: in-progress
+status: in-review
 branch: feat/shared-correlation-id-async-oqrd
 ---
 
@@ -114,7 +114,28 @@ initialiser is the only listener ahead of the scope.
 
 ## Verification
 
-Pending — filled in from the final tree.
+On the tree merged with `origin/main`, in this order, each from a fresh run in the worktree's own stack:
+
+| Check | Exit | Result |
+|-------|------|--------|
+| `make php.stan` | 0 | no errors |
+| `make -k php.quality` (apply) | 2 | two reds: `composer.check.missing-deps` (`Extension "apcu" does not exist`, the local image) and `php.cs.dry-run` on one 124-character docblock line, reflowed before the next row |
+| `make -k php.quality.dry-run` | 2 | one red: `composer.check.missing-deps` (apcu); deptrac `Violations 0, Uncovered 0` |
+| `make php.unit` | 0 | 6975 tests, 70964 assertions, 19 skipped |
+| `make php.behat` | 0 | 701 scenarios, 7130 steps |
+
+The docblock reflow is the one edit made after `php.stan` ran; it is a comment. Not run: the PWA suites (no `pwa/`
+change), `make php.scanner.integration`, and no migration exists to verify.
+
+Two things the first push got wrong, both found by CI and fixed at their cause. The delivery-order case read the
+Doctrine transport's order, which sorts on `available_at` at one-second resolution, so four messages queued in the same
+second arrived in no promised order; it is keyed by step now. And `#[AsEventListener]` inferred its event from a
+parameter the fixers remove as unused, which left the container unable to compile under `php.quality`; both events are
+named in the attribute.
+
+An earlier whole-suite run on the pre-merge tree had one failure, `ConstantTimeAuthBranchingBenchmarkTest`, a timing
+ratio: its subject (`Shared/ErrorContract`) is byte-identical to `main`, it passed three of four isolated re-runs on
+the same tree, and it passed in the final run above. The machine was shared with other suites at the time.
 
 ## Where the review layers ran
 
