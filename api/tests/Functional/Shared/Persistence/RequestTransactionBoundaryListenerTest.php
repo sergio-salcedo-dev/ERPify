@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Persistence;
 
 use Doctrine\DBAL\Connection;
-use Erpify\Shared\Correlation\Infrastructure\Http\RequestCorrelationScopeListener;
 use Erpify\Shared\Persistence\Infrastructure\DoctrineConnectionResetListener;
 use Erpify\Shared\Persistence\Infrastructure\LeakedTransactionContainment;
 use Erpify\Shared\Persistence\Infrastructure\RequestTransactionBoundaryListener;
-use Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ProbesATransactionScopedLock;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\RecordingLogger;
 use LogicException;
@@ -161,7 +159,7 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
                     $ours[$eventName][] = $priority;
                 } elseif ($owner instanceof DoctrineConnectionResetListener) {
                     continue;
-                } elseif (!$this->onlyClosesTheCorrelationScope($owner)) {
+                } elseif (!\is_object($owner) || !$this->onlyClosesTheCorrelationScope($owner)) {
                     $others[$eventName][] = $priority;
                 }
             }
@@ -179,13 +177,14 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
     }
 
     /**
-     * The one listener that must run BELOW the terminate-phase check, and the probe that reads it: the check
-     * reports a leak at `critical`, and that record carries the request's correlation id only while the
-     * scope is still open. Neither touches the connection, so neither can leak what the check exists to catch.
+     * The one listener that must run BELOW the terminate-phase check, and the test probe that reads it: the
+     * check reports a leak at `critical`, and that record carries the request's correlation id only while
+     * the scope is still open. Neither touches the connection, so neither can leak what the check exists to
+     * catch. Matched by namespace: the correlation module registers nothing else on this event.
      */
-    private function onlyClosesTheCorrelationScope(mixed $owner): bool
+    private function onlyClosesTheCorrelationScope(object $owner): bool
     {
-        return $owner instanceof RequestCorrelationScopeListener || $owner instanceof RequestPhaseCorrelationProbe;
+        return \str_contains($owner::class, '\\Shared\\Correlation\\');
     }
 
     private function listener(string $environment): RequestTransactionBoundaryListener
