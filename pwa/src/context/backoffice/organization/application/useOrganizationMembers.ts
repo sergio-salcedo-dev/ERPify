@@ -41,7 +41,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [links, setLinks] = useState<PaginationLinks>(NO_LINKS);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-  const [pageSize, setPageSizeState] = useState(initialPageSize);
+  const [pageSize, setPageSize] = useState(initialPageSize);
   // The link that produced the current view, or null for the first page.
   const [activeLink, setActiveLink] = useState<string | null>(null);
 
@@ -98,7 +98,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
     pageSize,
     setPageSize: (next: number) => {
       setActiveLink(null);
-      setPageSizeState(next);
+      setPageSize(next);
     },
     hasPrev: links.prev !== null,
     hasNext: links.next !== null,

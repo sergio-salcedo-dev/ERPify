@@ -155,11 +155,16 @@ Pinned by `StaticAuthorizationPolicyOrganizationResourceTest::testTheSurfaceGran
 
 ## Verification
 
-**Commands:**
-- `make php.stan` -- expected: exit 0
-- `make -k php.quality` / `make -k php.quality.dry-run` -- expected: only `composer.check.missing-deps` red (apcu absent locally)
-- `make php.unit`, `make php.behat` -- expected: exit 0
-- `cd pwa && npx vitest run && npm run lint && npm run lint:graph && npm run typecheck && npm run format` -- expected: exit 0
+**Results on the final tree (after merging `origin/main`):**
+
+- `make php.stan` -- exit 0
+- `make -k php.quality` -- exit 2, single red `composer.check.missing-deps` (`Extension "apcu" does not exist`, local image only)
+- `make -k php.quality.dry-run` -- exit 2, same single red
+- `make php.unit` -- 6976 tests; one failure, `ConstantTimeAuthBranchingBenchmarkTest` (a nanosecond timing ratio, measured under a host load average of 13 on 4 CPUs); it passes when re-run alone on a quieter host and touches nothing this change edits. The run before the merge was exit 0 (6954 tests)
+- `make php.behat` -- exit 0, 715 scenarios, 7222 steps
+- `pwa`: `npx vitest run` exit 0 (346 files, 2984 tests); `npm run lint`, `lint:graph`, `typecheck`, `format` exit 0
+- No migration; `make db.diff` not applicable (no mapping changed)
+- Not run: Playwright e2e, `make shell.lint` (no shell touched)
 
 ## Where the review layers ran
 
