@@ -89,7 +89,7 @@ library fit.
 | 4 sign-in from catalogues in both | `tests/app/(auth)/loginFormLocale.test.tsx` (es), the three existing `loginForm*.test.tsx` (en, unchanged assertions); e2e sign-in under es in `login-locale.spec.ts`, under en in `backoffice/login.spec.ts` |
 | 5 parity gate, falsified | `tests/i18n-catalogue-parity.test.ts` + mutations below |
 | 6 copy-language gate replaced | `tests/ui-copy-language.test.ts` (pinned cases unchanged, two new subjects) |
-| 7 ratchet | `tests/hardcoded-copy.test.ts` (ceiling 1187) |
+| 7 ratchet | `tests/hardcoded-copy.test.ts` (ceiling 1192: 1187 measured on the branch, 1192 after merging `main` at #1416, which added five literals before the ratchet existed) |
 | 8 layering rule, non-vacuous | `tests/dependency-cruiser-rules-are-not-vacuous.test.ts` + planted imports below |
 | 9 docs | the files named above |
 
