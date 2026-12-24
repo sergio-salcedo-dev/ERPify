@@ -15,6 +15,12 @@ status: open
 
 **The asymmetry is worth keeping, because it is the general lesson and not a detail of this PR.** #943 was authored by an agent, about a rule governing agents, and the argument for skipping its own review was written into its own body by that same agent. Nothing mechanical catches that shape.
 
+**Re-medido el 2026-12-24: sigue abierta; falta una frase y su sitio es el `CLAUDE.md` raíz.**
+
+- **Evidencia:** la sección «Code review» del `CLAUDE.md` raíz ya hace que las tres capas se deban a toda historia y a todo cambio no-historia que toque seguridad, GDPR o auditoría, y cita el propio PR que retiró el gate como caso medido. Lo que no dice en ningún sitio es la lección concreta de esta entrada: que quien firma un cambio no es quien puede argumentar que ese cambio no debe revisión.
+- **Por qué no se cierra aquí:** añadir esa frase es editar las instrucciones que gobiernan a los agentes, y lo iba a hacer un agente por encargo de otro. Es la misma forma que la entrada describe, así que la decide el usuario.
+- **Condición de cierre:** el usuario aprueba (o descarta) una frase en «Code review», del tipo: «The author of a change never rules that it owes no review: an argument for skipping the layers written by the agent or person the rule governs is itself a claim to review.»
+
 ### DW-3: Lesson: an open PR can merge mid-review, and the note recording it landed on a deleted branch
 
 status: done 2026-09-24
@@ -55,6 +61,12 @@ status: open
 - **Evidencia:** solo dos entidades implementan `AuditedEntity` (`Bank` y `BankAccount`), y `#[PersonalData]` solo aparece en `BankAccount`: `holderName` e `iban`, ambos `string`, y `alias`, `?string`. El único campo `#[PersonalData]` nullable de una entidad auditada sigue siendo `BankAccount.alias`, el mismo sobre el que razonó el product owner.
 - **Condición de cierre:** el trigger de arriba, es decir, la primera entidad auditada con otro campo `#[PersonalData]` nullable.
 - **Alcance de la evidencia:** lo medido es un `grep` de `implements AuditedEntity` y `#[PersonalData]` sobre `api/src`. No juzga si la presencia o ausencia de `alias` es sensible; eso lo decidió el product owner.
+
+**Re-medido el 2026-12-24: sigue abierta, el trigger no ha saltado.**
+
+- **Evidencia:** ya son tres las clases que implementan `AuditedEntity`: `Bank`, `BankAccount` y, desde #1311, `BankAccountEvidence`. `#[PersonalData]` aparece en `BankAccount` (`holderName`, `holderNameNormalized` e `iban`, los tres `string`, y `alias`, `?string`) y en `BankAccountEvidence::$documentId`, que es `string` y no admite nulo. El único campo `#[PersonalData]` nullable de una entidad auditada sigue siendo `BankAccount.alias`.
+- **Lo que sí cambió:** el universo creció en una entidad auditada con un campo personal. No dispara el trigger porque ese campo nunca está vacío, así que `ChangeKind.Empty` no se le aplica.
+- **Alcance de la evidencia:** un `grep` de `implements AuditedEntity` y de `#[PersonalData]` sobre `api/src`, leyendo el tipo de cada propiedad marcada.
 
 ### DW-8: EventStoreSubjectAnonymiser::anonymise takes two consecutive strings; swapping them is a silent no-op
 
@@ -126,6 +138,11 @@ status: open
 - **Alcance de la evidencia:** que el trigger no haya saltado prueba solo que ese mecanismo no existe hoy. No prueba que no haya riesgo.
 - **Lo que sí cambió:** #1103 indexa el predicado preventivo (DW-15) sin estrechar su alcance.
 
+**Re-medido el 2026-12-24: sigue abierta por diseño, el trigger no ha saltado.**
+
+- **Evidencia:** `EventStore` sigue exponiendo solo `append` y `stream`. Las columnas de `event_store` (`EventStoreSchemaListener`) son las doce de siempre, sin flag de borrado, y la única migración posterior a #1103 (`Version20261027120000`) añade dos `CHECK` sobre la forma de `payload` y `metadata`. Ningún agregado se rehidrata desde el log: `git grep` de `rehydrat`, `reconstitute`, `fromEvents` y `fromHistory` en `api/src` no encuentra ningún agregado reconstruido por eventos.
+- **Alcance de la evidencia:** prueba que el mecanismo no existe hoy, no que no haya riesgo.
+
 ### DW-15: Erasure UPDATE on event_store is a sequential scan inside the erase transaction
 
 status: done 2026-10-23
@@ -157,7 +174,8 @@ Section note: Accepted as real but outside the conservation-contract ADR (docs/a
 origin: migrated from legacy ledger ("Deferred from: removal of the image upload surface (2026-07-23)"), 2026-09-24
 location: docs/rules/architecture.md
 reason: The #[ORM\Embeddable] rule uses hypothetical examples and git grep finds none in api/src, against the repo's no-speculative-docs density. Decide when the first real embeddable appears: anchor the example in it, or retire the rule.
-status: open
+status: done 2026-12-24
+resolution: closed by #1411 — `git grep 'ORM\\Embedd' -- api/src` still returns nothing, so the rule was retired rather than anchored: `docs/rules/architecture.md` no longer names embeddables in the passive-metadata exception (heading and text). No other document referenced the heading or the pattern.
 
 **(docs/rules — ejemplo huérfano) La regla de embeddables no tiene ninguna instancia viva.** `docs/rules/architecture.md` describe el patrón `#[ORM\Embeddable]` con ejemplos hipotéticos: `git grep 'ORM\Embedd' -- api/src` no devuelve nada. La regla sigue siendo orientación legítima, pero contradice la densidad documental del repo (nada especulativo). Decidir al aparecer el primer embeddable real: anclar el ejemplo en él, o retirar la regla.
 
@@ -166,7 +184,8 @@ status: open
 origin: migrated from legacy ledger ("Deferred from: removal of the image upload surface (2026-07-23)"), 2026-09-24
 location: api/src/Shared/Audit/Infrastructure/Persistence/AuditWriteCaptureListener.php:145-152
 reason: The last to-one association in the app (Bank → Media) was removed, so the branch's test was retired while the code stays as general capability. Trigger: the first aggregate with a mapped association — restore the test.
-status: open
+status: done 2026-12-24
+resolution: closed by #1411 — `AuditWriteCaptureToOneAssociationFunctionalTest` drives the registered `onFlush` listener through a real flush on Postgres with a test-only pair of mapped entities (a second entity manager on the application's connection and event manager, a mapping driver over `tests/Functional/Shared/Audit/Fixtures/ToOne` alone, temporary tables inside a rolled-back transaction) and asserts the deletion snapshot records the referenced id, and `null` for an empty association. Falsified: `referencedId()` returning `null` and the to-one loop skipped each red it. The fixtures are outside every ORM mapping of `doctrine.yaml`, so `make db.diff` stays empty.
 
 **(api/Shared/Audit — cobertura) La rama de asociaciones to-one de `AuditWriteCaptureListener` se queda sin ninguna entidad que la ejercite.** `AuditWriteCaptureListener.php:145-152` snapshotea una asociación to-one como el id referenciado; su único fixture posible era el `ManyToOne` de `Bank` hacia `Media`, que era **la última asociación to-one de toda la aplicación** (la regla per-agregado referencia por id, no por grafo — ver [`../../docs/adr/bank-bankaccount-modeling.md`](../../docs/adr/bank-bankaccount-modeling.md)). El código se mantiene porque es capacidad general del listener, pero su test se retiró al quedarse sin sujeto. Trigger: al aparecer el primer agregado con una asociación mapeada, restaurar el test. Ref: `api/src/Shared/Audit/Infrastructure/Persistence/AuditWriteCaptureListener.php`.
 
@@ -225,7 +244,8 @@ archived: 2026-10-21
 origin: migrated from legacy ledger ("Deferred from: code review of rm-2-cierre-fingerprint-keyset-437 (2026-07-07)"), 2026-09-24
 location: api/src/Shared/Search/Infrastructure/Persistence/Doctrine/DoctrineSearchEngine.php (baseQueryIdentity), api/src/Backoffice/Audit/Infrastructure/Persistence/Dbal/AuditTimelineKeysetSource.php (fingerprint)
 reason: Byte-for-byte DQL determinism between mint and follow-up is an unguarded precondition; no trigger today (4 fixed-shape consumers). Risks: a consumer with auto-generated params or request-conditional JOIN/WHERE (spurious 422 on page 2), or a Doctrine upgrade re-minting all fingerprints. Hardening: a format-independent identity or a request-invariance guardrail.
-status: open
+status: done 2026-12-24
+resolution: closed by #1411 with the guardrail, not a redesign — `KeysetBaseQueryRequestInvarianceGateTest` (functional: it boots a kernel, so it is filed under `tests/Functional/Shared/Persistence` and has no line in `api/.artifact-gate-placement`) derives from the constructors under `api/src` every repository holding `DoctrineSearchEngine` or `AuditTimelineKeysetPaginator` (six today), drives each through its real search method against Postgres under ten requests differing in filters, sort, direction, page size, pagination mode, navigation direction, cursor and scope id, and requires one sealed base-query text with no positional placeholder. Falsified with ten plants, all red. What it does not prove — environment-dependent base queries, a builder not created by the injected manager/connection, and a Doctrine upgrade re-minting every fingerprint at once (accepted, bounded: cursors are ephemeral) — is recorded in `docs/adr/keyset-pagination.md` → "Base Query Text Contract".
 
 **(Shared/Search — hardening) La identidad base-query del cursor está acoplada al formato de `getDQL()` de Doctrine.** `DoctrineSearchEngine::baseQueryIdentity()` sella `$queryBuilder->getDQL()` en el fingerprint; su determinismo byte-a-byte entre mint y follow-up es precondición **no guardada** (mitigada sólo con nota en el docblock). Dos ejes de riesgo, sin trigger hoy (los **4** consumidores son fixed-shape con placeholders nombrados — re-medidos uno a uno el 2026-09-20, y son cuatro consumidores del motor, no los 6 que esta bala registró el 2026-09-03 (el árbol tiene cinco `->paginate(`; el quinto es `AuditTimelineKeysetPaginator`, que es el paginador DBAL hermano y acuña su fingerprint de los criterios, no del texto DQL, así que el eje de riesgo de `baseQueryIdentity()` no le aplica): `git log -S` no encuentra ningún consumidor borrado desde entonces, así que el 6 nunca fue. `doctrine/orm` está bloqueado en 3.6.8, el dato que al eje (b) le faltaba: ninguno usa parámetro auto-generado ni JOIN/WHERE condicional por request, y el único `join` del árbol es incondicional): (a) un consumidor futuro con parámetro auto-generado (`?1`, `expr()->in()`) o JOIN/WHERE condicional por request → 422 espurio en la página 2; (b) un upgrade de Doctrine que cambie la generación de DQL re-acuña todos los fingerprints a la vez (acotado — cursores efímeros). Endurecimiento posible: derivar una identidad base-query estable e independiente del formato (p. ej. parts normalizados o un token de identidad explícito), o un guardrail que asegure base-query request-invariante. Ref: `api/src/Shared/Search/Infrastructure/Persistence/Doctrine/DoctrineSearchEngine.php` (`baseQueryIdentity`).
 
@@ -418,6 +438,11 @@ status: open
 
 **The session retention sweep's cost is asserted rather than measured, unlike the prune it sits beside.** Neither retention branch is served by an index (`iam_session` carries only `iam_session_pkey` and `idx_iam_session_user_id_status`), so each tick is a sequential scan, and the schedule's catch-up means an outage is followed by one deleting sweep plus one full scan per missed period. `audit_log`'s prune has its equivalent cost measured to the millisecond and documented at the statement. Not measurable today — the table holds zero rows in dev and there is no production deployment — so an index would be a speculative optimisation; revisit with a real row count.
 
+**Re-medido el 2026-12-24: sigue abierta, sin dato con el que medir.**
+
+- **Evidencia:** `iam_session` conserva solo `iam_session_pkey` e `idx_iam_session_user_id_status` (`Session.php` y la migración `Version20260710192657`; ninguna migración posterior le añade un índice). El `CLAUDE.md` raíz sigue declarando que ERPify no tiene despliegue en producción, así que no existe un número real de filas.
+- **Alcance de la evidencia:** el árbol y sus migraciones. No se consultó ninguna base de datos desplegada.
+
 ### DW-50: hardNavigate: a throwing own-caller callback strands the queued losers
 
 status: done 2026-09-28
@@ -434,6 +459,12 @@ reason: Once hidden while pending, a claim stays preemptible after re-show, so c
 status: open
 
 **(hardNavigate seam) `preemptible` is sticky for the life of the claim, which partly gives back the determinism #830 bought.** Once the document has been hidden while a navigation is pending, that claim stays preemptible even after the tab is visible again and its budget resumes — so for the rest of its life an ordinary concurrent race resolves last-wins rather than first-wins. Deliberate: #831's own scenario is "the user comes back and clicks Sign out", so clearing the flag on re-show would leave that item open. The cost is real and is recorded rather than implied away; revisit if a third `hardNavigate` caller appears, since two callers is what makes the window unobservable today. Ref: `hardNavigate.ts` (`NavigationClaim.preemptible`).
+
+**Re-medido el 2026-12-24: el trigger ha saltado. Pendiente de decisión, no implementado.**
+
+- **Evidencia:** `pwa/src` tiene ahora tres llamadas a `hardNavigate` fuera de su propio módulo y de los tests: `BackOfficeLayoutClient.tsx` (cierre de sesión), y dos en `FetchHttpClient.ts` — el rebote por sesión caducada y, desde #1339 (2026-12-02), la recarga tras sustituir la credencial (`DepartureReason.CREDENTIAL_REPLACED`). Los módulos que la importan siguen siendo dos.
+- **Qué significa:** la entrada pedía revisar la decisión «si aparece un tercer llamante», porque dos llamantes eran lo que hacía inobservable la ventana last-wins de un claim `preemptible`. La tercera llamada vive en el mismo módulo que la segunda y pasa por `claimDeparture()`, así que puede que no abra una carrera nueva; eso no está medido.
+- **Condición de cierre:** revisar si la recarga por credencial sustituida puede competir con el cierre de sesión o con el rebote bajo un claim que quedó `preemptible`, y decidir si el flag debe limpiarse al volver a ser visible el documento.
 
 ### DW-52: Un metadata.changes almacenado como null o escalar se sirve tal cual y el guard PWA rechaza todo el sobre del detalle.
 
