@@ -1,9 +1,13 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "../../../shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "../../../shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "../../../shared/http-client/domain/HttpClient";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
-import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
-import { Bank, type BankPrimitives } from "../domain/Bank";
+import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
+import { Bank } from "../domain/Bank";
 import type {
   BankInput,
   BankRepository,
@@ -11,14 +15,20 @@ import type {
   BankSearchPage,
 } from "../domain/BankRepository";
 
-interface BankSearchResponse {
-  data: BankPrimitives[];
-  pagination: PageEnvelope;
-}
+// The wire shapes are the API's own, generated from its OpenAPI document: a member the API renames
+// or drops stops this file compiling instead of failing a guard at runtime.
+type BankSearchResponse = ApiResponseBody<"backoffice_bank_search", 200>;
+type BankSingleResponse = ApiResponseBody<"backoffice_bank_get", 200>;
+type BankWriteResponse =
+  ApiResponseBody<"backoffice_bank_create", 201> | ApiResponseBody<"backoffice_bank_update", 200>;
+type BankRow = BankSearchResponse["data"][number];
 
-interface BankSingleResponse {
-  data: BankPrimitives;
-}
+/**
+ * What the guards admit. The API always sends `logoImageId` on a read view; a body without it is
+ * still read, as "no logo", so one missing member does not fail a whole page.
+ */
+type Tolerant<Row extends { logoImageId: unknown }> = Omit<Row, "logoImageId"> &
+  Partial<Pick<Row, "logoImageId">>;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -31,13 +41,12 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-// An absent `logoImageId` is read as `null` ("no logo"): the field is optional on the wire, and a missing
-// optional field must not fail the whole page. Any other non-string value is a malformed row.
+// An absent `logoImageId` is read as `null` ("no logo"). Any other non-string value is a malformed row.
 function isOptionalLogoImageId(value: unknown): boolean {
   return value === undefined || value === null || typeof value === "string";
 }
 
-function isBankPrimitives(value: unknown): value is BankPrimitives {
+function isBankRow(value: unknown): value is Tolerant<BankRow> {
   return (
     isObjectRecord(value) &&
     typeof value.id === "string" &&
@@ -65,12 +74,14 @@ function isStringOrNull(value: unknown): value is string | null {
  * surfaces as a typed failure instead of a silent mismap. Shared by the query
  * adapter and the navigation adapter ({@link ApiBankSearchNavigator}).
  */
-export function isBankSearchResponse(value: unknown): value is BankSearchResponse {
+export function isBankSearchResponse(
+  value: unknown,
+): value is Omit<BankSearchResponse, "data"> & { data: Tolerant<BankRow>[] } {
   if (!isObjectRecord(value) || !Array.isArray(value.data)) {
     return false;
   }
   const { data, pagination } = value;
-  if (!data.every(isBankPrimitives) || !isObjectRecord(pagination)) {
+  if (!data.every(isBankRow) || !isObjectRecord(pagination)) {
     return false;
   }
   const { hasNext, hasPrev, count, links } = pagination;
@@ -84,20 +95,22 @@ export function isBankSearchResponse(value: unknown): value is BankSearchRespons
   );
 }
 
-export function isBankSingleResponse(value: unknown): value is BankSingleResponse {
-  return isObjectRecord(value) && isBankPrimitives(value.data);
+export function isBankSingleResponse(
+  value: unknown,
+): value is { data: Tolerant<BankSingleResponse["data"]> } {
+  return isObjectRecord(value) && isBankRow(value.data);
 }
 
 // Write-path responses (POST/PUT) carry no accountCount: each view has its own Resource
 // DTO on the server, and the create/update ones are deliberately the narrowest bank view —
-// the count belongs to the read views, which compose it from the account projection. So the
-// field is optional here, and a write response that omits it is valid rather than malformed.
+// the count belongs to the read views, which compose it from the account projection. A body
+// that carries one anyway is still read, and the count is held to the same rule as a read view's.
 // The same holds for `logoImageId`, which no write view carries: the `Bank` a create/update
 // returns reads 0 accounts and no logo whatever the bank holds, so it is never a read model to
 // replace a screen's state with — reload through `find()` for that.
 function isBankWriteSingleResponse(
   value: unknown,
-): value is { data: Omit<BankPrimitives, "accountCount"> & { accountCount?: number } } {
+): value is { data: BankWriteResponse["data"] & { accountCount?: number } } {
   if (!isObjectRecord(value) || !isObjectRecord(value.data)) {
     return false;
   }
@@ -117,7 +130,9 @@ function isBankWriteSingleResponse(
  * carried through verbatim (the `links` are server-composed and never rebuilt).
  * Shared so the query and navigation adapters map identically.
  */
-export function toBankSearchPage(response: BankSearchResponse): BankSearchPage {
+export function toBankSearchPage(
+  response: Omit<BankSearchResponse, "data"> & { data: Tolerant<BankRow>[] },
+): BankSearchPage {
   return {
     banks: response.data.map(Bank.fromPrimitives),
     hasNext: response.pagination.hasNext,
@@ -165,18 +180,20 @@ export class ApiBankRepository implements BankRepository {
   }
 
   async create(input: BankInput): Promise<Bank> {
+    const body: ApiRequestBody<"backoffice_bank_create"> = input;
     const response = await this.httpClient.post(
       API_ENDPOINTS.BACKOFFICE.BANKS.CREATE,
-      input,
+      body,
       isBankWriteSingleResponse,
     );
     return Bank.fromPrimitives({ ...response.data, accountCount: response.data.accountCount ?? 0 });
   }
 
   async update(id: string, input: BankInput): Promise<Bank> {
+    const body: ApiRequestBody<"backoffice_bank_update"> = input;
     const response = await this.httpClient.put(
       API_ENDPOINTS.BACKOFFICE.BANKS.UPDATE(id),
-      input,
+      body,
       isBankWriteSingleResponse,
     );
     return Bank.fromPrimitives({ ...response.data, accountCount: response.data.accountCount ?? 0 });

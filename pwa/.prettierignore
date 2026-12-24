@@ -5,3 +5,5 @@ playwright-report/
 test-results/
 reports/playwright/
 reports/vitest/
+# Generated from api/openapi.json; rewritten whole by `make pwa.contract`.
+src/context/shared/http-client/infrastructure/apiContract.generated.ts
