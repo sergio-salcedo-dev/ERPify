@@ -400,6 +400,15 @@ final class Document extends AggregateRoot
         return $this->uploaderId;
     }
 
+    /**
+     * Whether `$actorId` filed this document. Nobody did once the uploader's erasure has rewritten the column to the
+     * erased-person marker, which is no actor's id.
+     */
+    public function wasUploadedBy(string $actorId): bool
+    {
+        return \strtolower($actorId) === $this->uploaderId;
+    }
+
     public function state(): DocumentState
     {
         return $this->state;

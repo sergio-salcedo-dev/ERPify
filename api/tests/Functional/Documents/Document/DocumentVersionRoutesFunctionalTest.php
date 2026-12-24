@@ -24,8 +24,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The three versioning routes through the kernel, against real Postgres: who may call each, what each answers, and the
- * reopen of a failed version whose slot a sibling holds, end to end through the re-scan route.
+ * The three versioning routes through the kernel, against real Postgres: what each answers, who may read a series and
+ * erase one, and the reopen of a failed version whose slot a sibling holds, end to end through the re-scan route. Who
+ * may file a version is {@see DeclareVersionAuthorizationFunctionalTest}.
  *
  * @internal
  *
@@ -54,39 +55,6 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
     {
         $this->emptyDocumentTables();
         parent::tearDown();
-    }
-
-    #[Test]
-    public function aVersionOfAReadyDocumentIsDeclaredByWhoeverMayWriteAndDownload(): void
-    {
-        $this->authenticateAdminClient($this->client);
-        $first = $this->plantVersion(DocumentState::Ready);
-
-        $this->send(Request::METHOD_POST, '/api/v1/documents/' . $first . '/versions', $this->declaration());
-
-        $this->assertStatus(Response::HTTP_CREATED);
-        $this->assertSame('declared', Dig::value($this->data(), 'state'));
-        $intentId = Dig::string($this->data(), 'id');
-        $this->forgetAfterTest($intentId);
-        $this->assertSame($first, $this->connection()->fetchOne(
-            'SELECT predecessor_id FROM upload_intent WHERE id = CAST(:id AS UUID)',
-            ['id' => $intentId],
-        ));
-    }
-
-    #[Test]
-    public function aCallerThatMayWriteButNotDownloadMayNotDeclareAVersion(): void
-    {
-        $this->authenticateClient($this->client);
-        $first = $this->plantVersion(DocumentState::Ready);
-
-        $this->send(Request::METHOD_POST, '/api/v1/documents/' . $first . '/versions', $this->declaration());
-
-        $this->assertStatus(Response::HTTP_FORBIDDEN);
-        $this->assertSame(0, $this->intOf($this->connection()->fetchOne(
-            'SELECT COUNT(*) FROM upload_intent WHERE predecessor_id = CAST(:id AS UUID)',
-            ['id' => $first],
-        )));
     }
 
     #[Test]

@@ -65,10 +65,11 @@ final class PermissionResolverTest extends TestCase
             [...$tierRead, 'auditTrail.read'],
         ];
 
-        // `bankAccount.changeStatus` is not a tier verb — MANAGER reaches it through an explicit grant.
-        yield 'audit reader and manager compose tier verbs with both explicit grants' => [
+        // `bankAccount.changeStatus` and `document.version` are no tier's verbs — MANAGER reaches each through
+        // an explicit grant.
+        yield 'audit reader and manager compose tier verbs with their explicit grants' => [
             [Role::AUDIT_READER->value, Role::MANAGER->value],
-            [...$managerTier, 'bankAccount.changeStatus', 'auditTrail.read'],
+            [...$managerTier, 'bankAccount.changeStatus', 'document.version', 'auditTrail.read'],
         ];
 
         yield 'no roles hold nothing' => [[], []];

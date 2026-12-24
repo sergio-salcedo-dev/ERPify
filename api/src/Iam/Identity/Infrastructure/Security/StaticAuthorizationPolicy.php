@@ -77,6 +77,10 @@ final readonly class StaticAuthorizationPolicy implements AuthorizationPolicy
      * `bankAccount.readEvidence` are declared on the same terms: the evidence they reach is filed and read through
      * those ADMIN-only Documents verbs.
      *
+     * `document.version` names the filing of a new version of a document. No tier carries the verb, so the row is
+     * what reaches MANAGER — as with `bankAccount.changeStatus`, ADMIN needs no listing — and an EDITOR, who holds
+     * `document.write`, is refused it. It grants no read: `document.download` stays ADMIN-only.
+     *
      * @var array<string, list<string>>
      */
     private const array EXPLICIT_GRANTS = [
@@ -86,6 +90,7 @@ final readonly class StaticAuthorizationPolicy implements AuthorizationPolicy
         'bankAccount.readEvidence' => [Role::ADMIN->value],
         'document.custody' => [Role::ADMIN->value],
         'document.download' => [Role::ADMIN->value],
+        'document.version' => [Role::MANAGER->value],
         'users.read' => [Role::ADMIN->value],
         'users.invite' => [Role::ADMIN->value],
         'users.revokeInvitation' => [Role::ADMIN->value],

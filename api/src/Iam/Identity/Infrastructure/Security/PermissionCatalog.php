@@ -60,6 +60,7 @@ final readonly class PermissionCatalog implements PublishedPermissions
         'document.erase',
         'document.download',
         'document.custody',
+        'document.version',
         'users.read',
         'users.invite',
         'users.revokeInvitation',
