@@ -151,8 +151,9 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     reload();
     return;
   }
-  // A surface is still holding the reload an earlier 401 of this replacement asked for. Bouncing this
-  // one would put a login screen saying the session expired over the content the hold protects.
+  // A surface is still holding the reload an earlier 401 of this replacement asked for, and the
+  // replacement is recent enough for this 401 to be the same stale cookie. Bouncing it would put a
+  // login screen saying the session expired over the content the hold protects.
   if (credentialReplacementReloadIsOwed()) return;
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
@@ -172,8 +173,10 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // wedge this adapter — every later 401 in the document swallowed, no bounce and no signal.
   //
   // Except on the last attempt, where the claim is deliberately kept — see MAX_EXPIRY_BOUNCES.
-  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, () => {
-    bouncesGivenUpOn += 1;
+  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, (failure) => {
+    // Taken over by a later navigation, not failed: counting it could reach the cap on a bounce
+    // that was never shown to stay, and keep "session expired" claimed over a sign-out.
+    if (failure !== "preempted") bouncesGivenUpOn += 1;
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });

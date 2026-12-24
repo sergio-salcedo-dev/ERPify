@@ -82,11 +82,14 @@ export function deferCredentialReplacementReload(reload: () => void): boolean {
 }
 
 /**
- * True while a surface is holding a reload a 401 already asked for. Every other 401 of that window is the
- * same stale cookie, and the reload it is owed is the one already kept.
+ * True while a surface is holding a reload a 401 already asked for AND the replacement that caused it
+ * is still recent. Inside that window another 401 can be a request sent under the old cookie, and the
+ * reload it is owed is the one already kept. Past it no such request can still be in flight, so a 401
+ * means the session itself is gone and has to be treated as one.
  */
-export function credentialReplacementReloadIsOwed(): boolean {
-  return deferredReload !== null;
+export function credentialReplacementReloadIsOwed(now: number = Date.now()): boolean {
+  if (deferredReload === null || actedOn === null) return false;
+  return now - actedOn <= CREDENTIAL_REPLACEMENT_WINDOW_MS;
 }
 
 /** Test seam: a fresh document has acted on nothing and holds nothing. */

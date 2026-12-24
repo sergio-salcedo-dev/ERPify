@@ -612,6 +612,27 @@ describe("BackOfficeLayoutClient", () => {
     }
   });
 
+  it("owns the departure once it takes the document from a reload the tab went hidden for", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get");
+    try {
+      hidden.mockReturnValue(true);
+      claimDeparture(DepartureReason.CREDENTIAL_REPLACED);
+      hardNavigate("/backoffice/banks", releaseDeparture);
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event("visibilitychange"));
+      replace.mockClear();
+
+      renderLayout();
+      await openAccountMenu();
+      fireEvent.click(screen.getByTestId(menuTestId(ACCOUNT_LOGOUT)));
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(Routes.HOME));
+      expect(currentDeparture()).toBe(DepartureReason.SIGN_OUT);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it("holds RequireAuth's redirect until the winning navigation is known to have stayed, then lets it through", async () => {
     // The combination an adversarial pass flagged as untested: logout() actually flips the
     // session to unauthenticated (as it does in production, in its own `finally`, regardless
