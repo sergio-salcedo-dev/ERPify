@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CREDENTIAL_REPLACEMENT_WINDOW_MS,
+  credentialReplacementReloadIsOwed,
+  deferCredentialReplacementReload,
+  holdCredentialReplacementReload,
   markCredentialReplaced,
   resetCredentialReplacementForTests,
   takeCredentialReplacement,
@@ -28,6 +31,24 @@ describe("credentialReplacement", () => {
 
     expect(takeCredentialReplacement(1_000 + 5_000)).toBe(true);
     expect(takeCredentialReplacement(1_000 + 6_000)).toBe(false);
+  });
+
+  it("does not act on a marker dated after now", () => {
+    // A clock stepped back, or a value somebody wrote: the difference is negative, and read as
+    // "inside the window" it would stay inside for as long as the clock takes to catch up.
+    markCredentialReplaced(60_000);
+
+    expect(takeCredentialReplacement(1_000)).toBe(false);
+  });
+
+  it("owes no held reload once the clock reads earlier than the marker it acted on", () => {
+    markCredentialReplaced(60_000);
+    expect(takeCredentialReplacement(60_000)).toBe(true);
+    holdCredentialReplacementReload();
+    expect(deferCredentialReplacementReload(() => undefined)).toBe(true);
+    expect(credentialReplacementReloadIsOwed(61_000)).toBe(true);
+
+    expect(credentialReplacementReloadIsOwed(1_000)).toBe(false);
   });
 
   it("lets a later replacement be acted on again", () => {
