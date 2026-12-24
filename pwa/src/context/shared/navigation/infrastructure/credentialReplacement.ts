@@ -30,6 +30,16 @@ export function markCredentialReplaced(now: number = Date.now()): void {
 }
 
 /**
+ * Bounded on both sides. A marker dated after `now` — a clock stepped back, a value written by hand —
+ * gives a negative age, and read as "recent" it would stay recent for as long as the clock takes to
+ * catch up: 401s swallowed under a hold, or a dead session reloading in a loop without one.
+ */
+function isInsideWindow(markedAt: number, now: number): boolean {
+  const age = now - markedAt;
+  return age >= 0 && age <= CREDENTIAL_REPLACEMENT_WINDOW_MS;
+}
+
+/**
  * True once per marker per document, and only while the marker is recent. A tab acting on a stale
  * marker would turn an unrelated session expiry into a reload instead of the login screen, so
  * the window is the whole condition; acting once keeps a document that keeps getting 401 from
@@ -45,7 +55,7 @@ export function takeCredentialReplacement(now: number = Date.now()): boolean {
   if (raw === null) return false;
   const markedAt = Number(raw);
   if (!Number.isFinite(markedAt)) return false;
-  if (now - markedAt > CREDENTIAL_REPLACEMENT_WINDOW_MS) return false;
+  if (!isInsideWindow(markedAt, now)) return false;
   if (actedOn === markedAt) return false;
   actedOn = markedAt;
   return true;
@@ -79,6 +89,17 @@ export function deferCredentialReplacementReload(reload: () => void): boolean {
   if (holds === 0) return false;
   deferredReload = reload;
   return true;
+}
+
+/**
+ * True while a surface is holding a reload a 401 already asked for AND the replacement that caused it
+ * is still recent. Inside that window another 401 can be a request sent under the old cookie, and the
+ * reload it is owed is the one already kept. Past it no such request can still be in flight, so a 401
+ * means the session itself is gone and has to be treated as one.
+ */
+export function credentialReplacementReloadIsOwed(now: number = Date.now()): boolean {
+  if (deferredReload === null || actedOn === null) return false;
+  return isInsideWindow(actedOn, now);
 }
 
 /** Test seam: a fresh document has acted on nothing and holds nothing. */

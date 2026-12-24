@@ -22,8 +22,12 @@ import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
-import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  hardNavigate,
+  type HardNavigationFailure,
+} from "@/context/shared/navigation/infrastructure/hardNavigate";
+import {
+  credentialReplacementReloadIsOwed,
   deferCredentialReplacementReload,
   takeCredentialReplacement,
 } from "@/context/shared/navigation/infrastructure/credentialReplacement";
@@ -64,6 +68,18 @@ function trimBase(url: string): string {
 // the cap is rare enough (two DEMONSTRABLY failed navigations in a navigable that drops them) that
 // the manual link is a reasonable floor rather than a dead end.
 const MAX_EXPIRY_BOUNCES = 2;
+
+// Which reports count towards the cap. Keyed by every report there is, so a new one cannot be
+// added without deciding it here. `preempted` is a bounce a later navigation took the document
+// from, not one that stayed: counted, it could reach the cap on a bounce nobody saw fail and keep
+// "session expired" claimed over the sign-out that took over. Its claim is still released, since
+// the navigation that took over is the one that needs it.
+const BOUNCE_DEMONSTRABLY_STAYED: Record<HardNavigationFailure, boolean> = {
+  refused: true,
+  superseded: true,
+  "not-committed": true,
+  preempted: false,
+};
 
 // Per document, like the claim it guards: a committed navigation discards this module with the
 // rest of the document, so only a bounce that DEMONSTRABLY failed is ever counted.
@@ -150,6 +166,10 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     reload();
     return;
   }
+  // A surface is still holding the reload an earlier 401 of this replacement asked for, and the
+  // replacement is recent enough for this 401 to be the same stale cookie. Bouncing it would put a
+  // login screen saying the session expired over the content the hold protects.
+  if (credentialReplacementReloadIsOwed()) return;
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
@@ -168,8 +188,8 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // wedge this adapter — every later 401 in the document swallowed, no bounce and no signal.
   //
   // Except on the last attempt, where the claim is deliberately kept — see MAX_EXPIRY_BOUNCES.
-  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, () => {
-    bouncesGivenUpOn += 1;
+  hardNavigate(`${Routes.LOGIN}?next=${next}&reason=session-expired`, (failure) => {
+    if (BOUNCE_DEMONSTRABLY_STAYED[failure]) bouncesGivenUpOn += 1;
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });
