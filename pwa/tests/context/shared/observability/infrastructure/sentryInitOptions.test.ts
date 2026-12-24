@@ -58,7 +58,14 @@ describe("sentryInitOptions", () => {
       response: { deny: expect.arrayContaining(["forwarded", "-ip", "-user"]) },
     });
     expect(collection?.urlQueryParams).toEqual({
-      deny: expect.arrayContaining(["actorid", "resourceid", "correlationid", "[value]"]),
+      deny: expect.arrayContaining([
+        "actorid",
+        "resourceid",
+        "correlationid",
+        "[value]",
+        "after",
+        "before",
+      ]),
     });
     expect(collection?.stackFrameVariables).toBe(false);
   });

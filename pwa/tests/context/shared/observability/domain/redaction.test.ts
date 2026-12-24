@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CURSOR_KEYS,
   IDENTITY_AXES,
   REDACTION_DENYLIST,
   isDenylistedKey,
@@ -61,6 +62,16 @@ describe("identity axes", () => {
   it("does not match a key that merely contains an axis", () => {
     expect(isIdentityAxisKey("actorIdList")).toBe(false);
     expect(isIdentityAxisKey("xcorrelationid")).toBe(false);
+  });
+
+  // A cursor is sealed by the API, so this hides an opaque token; it is what keeps a format that stopped
+  // being opaque out of the event.
+  it("matches the two keyset cursor parameters whole, in any casing", () => {
+    expect([...CURSOR_KEYS]).toEqual(["after", "before"]);
+    expect(isIdentityAxisKey("after")).toBe(true);
+    expect(isIdentityAxisKey("Before")).toBe(true);
+    expect(isIdentityAxisKey("createdAfter")).toBe(false);
+    expect(isIdentityAxisKey("beforeTax")).toBe(false);
   });
 
   it("leaves the non-identity axes of the same grammar alone", () => {

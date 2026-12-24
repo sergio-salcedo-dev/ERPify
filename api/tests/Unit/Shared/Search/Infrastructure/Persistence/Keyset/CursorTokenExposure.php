@@ -31,7 +31,8 @@ final class CursorTokenExposure
      */
     public static function spellingsOf(string $value): array
     {
-        $spellings = [$value, \rawurlencode($value), \urlencode($value), \bin2hex($value), \strtoupper(\bin2hex($value))];
+        $hex = \bin2hex($value);
+        $spellings = [$value, \rawurlencode($value), \urlencode($value), $hex, \strtoupper($hex)];
 
         foreach (self::BASE64_VARIANTS as $variant) {
             for ($lead = 0; $lead < 3; ++$lead) {

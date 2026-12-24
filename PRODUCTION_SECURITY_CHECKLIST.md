@@ -983,6 +983,34 @@ described in its own topic above or in an ADR, where a reader looking for _this_
 find them. Closing one means striking it here **and** correcting whatever above describes the
 mitigated state. Accepting one means recording who accepted it and against which customer.
 
+- [x] **A keyset cursor published the boundary row's sort value and id to every reader of a URL, closed
+      2026-12-24.** The cursor was `base64url(json{v, dir, values, fp})` plus a truncated HMAC: authentic,
+      and readable by anyone. On a list sorted by a personal column the `after`/`before` parameter of every
+      server-issued `next`/`prev` link therefore carried that column's value for the page's boundary row — a
+      user's email on the users register, a holder name on both bank-account lists — and the row's id on every
+      list. It sat in browser history and, whenever such a request errored, in the per-error line's
+      `request_uri`, the router's `Matched route` line and both deployables' Sentry request data, since no
+      redaction rule matched those two keys; none of those sinks has an erasure owner. The body is now sealed
+      (XChaCha20-Poly1305 under an HKDF-derived key, padded to 64-byte blocks, `v: 2`) and the two keys are
+      redacted on both sides as a second layer. The same change closes a cursor the server minted and then
+      refused: the length cap applied on decode only, so a boundary value past about 215 characters produced a
+      `next` link answering 422; the cap is now 2560 on both sides and sized from a 255-character column. Gate:
+      `KeysetCursorConfidentialityGateTest`; decision: `docs/adr/keyset-pagination.md` → Cursor
+      confidentiality. **Residuals, none gated:**
+      - The cursor is a bearer token for a position. It is bound to the query (fingerprint) and to nothing
+        else — not to a session, a user or a time — so a copied link is replayable for as long as
+        `APP_SECRET` stands. It grants nothing the route's own authorization does not: the follow-up request is
+        authenticated and authorized like any other, and the token only chooses where a page starts.
+      - A token's length still names a 64-byte bucket of the position's size, so a reader of two links can
+        tell a very long sort value from a short one, never read it.
+      - Links minted before this change and still in a browser history, a log or an error tracker keep what
+        they carried; nothing rewrites those sinks.
+      - The gate holds the codec and the lists that reach it. A class that built a token of its own, or a
+        personal value placed in a query string by anything other than a cursor (a filter value the client
+        itself sends is redacted, not sealed), is outside it.
+      - Rotating `APP_SECRET` invalidates every live cursor (a 422, and the client restarts from the first
+        page). Accepted: no cursor needs to outlive a rotation.
+
 - [x] **Post-auth open redirect through `?next=`, closed 2026-08-21.** `safeInternalPath` accepted a
       destination whose second character was a TAB, LF or CR and returned it unchanged, because
       `String.trim()` strips those three only at the **ends** while the WHATWG URL parser strips them

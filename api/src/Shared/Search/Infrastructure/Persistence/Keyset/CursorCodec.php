@@ -21,7 +21,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * The body is ENCRYPTED, not only authenticated: `values` is the boundary row's sort values and its id, and a
  * cursor travels in a query string — browser history, the per-error log line, an error tracker — where nothing
  * erases it. A list sorted by a personal column would otherwise publish that column, one row a page, to every
- * reader of a URL. The AEAD tag is what guards integrity; no separate signature exists.
+ * reader of a URL. The AEAD tag is what guards integrity; no separate signature exists. The body is padded to
+ * a block before it is sealed, so a token's length gives away a size bucket and not the sort value's length.
  *
  * The key is derived from the application secret with HKDF-SHA256 under a label of this codec's own, so the
  * bytes that seal a cursor seal nothing else and a format change is a label change. The nonce is 192 random
@@ -46,8 +47,9 @@ final readonly class CursorCodec
      * Max wire length, accepted and minted. Sized from the largest position a sortable column can produce:
      * one 255-character sort value at JSON's worst expansion (six bytes for a control character, against at
      * most four for an unescaped multi-byte one) is 1530 bytes; the UUID tie-break, the two column names, the
-     * fingerprint and the JSON framing add under 200; the nonce and tag add 40; base64url turns three bytes
-     * into four. That is about 2350 characters, held here with headroom for a longer column name.
+     * fingerprint and the JSON framing add under 200; padding rounds that up to a block; the nonce and tag add
+     * 40; base64url turns three bytes into four. That is about 2360 characters, held here with headroom for a
+     * longer column name.
      */
     public const int MAX_ENCODED_LENGTH = 2560;
 
@@ -57,6 +59,9 @@ final readonly class CursorCodec
     private const int NONCE_LENGTH = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
 
     private const int TAG_LENGTH = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_ABYTES;
+
+    /** The sealed body is padded to a multiple of this many bytes. */
+    private const int PADDING_BLOCK = 64;
 
     private const int JSON_FLAGS = JSON_THROW_ON_ERROR
         | JSON_UNESCAPED_UNICODE
@@ -100,8 +105,13 @@ final readonly class CursorCodec
             self::JSON_FLAGS,
         );
 
+        // An AEAD hides a body's bytes and not its length, which tracks the sort value's. Trailing spaces —
+        // insignificant to the JSON parser — round it up to a block, so a token's length names a bucket.
+        $blocks = \intdiv(\strlen($json) + self::PADDING_BLOCK - 1, self::PADDING_BLOCK);
+        $padded = \str_pad($json, $blocks * self::PADDING_BLOCK);
+
         $nonce = \random_bytes(self::NONCE_LENGTH);
-        $sealed = \sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($json, '', $nonce, $this->key);
+        $sealed = \sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($padded, '', $nonce, $this->key);
         $encoded = \sodium_bin2base64($nonce . $sealed, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
 
         if (\strlen($encoded) > self::MAX_ENCODED_LENGTH) {

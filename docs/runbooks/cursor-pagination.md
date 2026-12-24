@@ -125,9 +125,9 @@ The four causes map to the cursor-validation DAG (signature → version → payl
 
 | `cursor_cause` | What it means | Likely trigger |
 |----------------|---------------|----------------|
-| `signature`  | HMAC signature mismatch | Tampered/truncated cursor; wrong `APP_SECRET`; a hand-crafted `after`/`before`. |
+| `signature`  | The token does not open under this deployment's key (AEAD tag mismatch) | Tampered cursor; a rotated or different `APP_SECRET`; a hand-crafted `after`/`before`; a cursor of the retired signed format with its separator removed. |
 | `version`    | `v` (schema version) not the current one | **A release bumped the cursor format (FR15)** — in-flight cursors from before the deploy. |
-| `payload`    | Decoded payload malformed / wrong arity | Garbage cursor; a cursor replayed against a different sort/filter shape. |
+| `payload`    | Not a token at all (over 2560 characters, outside the base64url alphabet, too short to hold a nonce and a tag), or an opened body that is malformed / of the wrong arity / bound to the other direction | Garbage or truncated cursor; a cursor of the retired signed format (its `.` is outside the alphabet); a cursor replayed against a different sort shape or direction. |
 | `fingerprint`| `fp` does not match the current query trace | Cursor replayed under changed `filters[]`/`sort`/`direction`, or a query-semantics change that altered the `QueryExecutionTrace` (AR24). |
 
 ### ⚠️ Post-deploy spike of `cause=version` or `cause=fingerprint` — DO NOT rotate secrets
@@ -137,6 +137,10 @@ query semantics (a new sort/visibility dimension entering the trace, AR24). Old 
 become `422 invalid-cursor`; clients recover by re-fetching the first page (the PWA discards cursors on
 any query change, W8). **Verify the bump first** (changelog / `v` constant), do **not** assume a leaked
 or rotated `APP_SECRET`. A signature-secret problem shows as `cause=signature`, not `version`.
+
+The release that replaced the signed cursor with the sealed one (`v: 2`) shows as `cause=payload`, not
+`version`: a signed token carries a `.`, which the sealed format's alphabet does not hold, so it is refused
+before anything reads a version.
 
 A spike of `cause=signature` with **no** deploy is the real alarm: check `APP_SECRET` consistency
 across instances and look for tampering.

@@ -169,6 +169,17 @@ export const QUERY_KEYS = ["filename"] as const;
 const QUERY_KEY_FRAGMENTS: readonly string[] = QUERY_KEYS;
 
 /**
+ * The two parameters a keyset cursor travels under, matched WHOLE like the identity axes. The API seals the
+ * token, so its value names nobody; it is withheld all the same because it is a bearer of a position in
+ * somebody's list, and because this rule is what keeps a cursor format that stopped being opaque out of the
+ * sinks. Mirrors `RequestUriRedaction::CURSOR_KEYS` on the API side, and `RedactionVocabularyParityTest`
+ * holds the two equal.
+ */
+export const CURSOR_KEYS = ["after", "before"] as const;
+
+const CURSOR_KEY_NAMES: readonly string[] = CURSOR_KEYS;
+
+/**
  * The path of the evidence PUT, on which the whole query is withheld rather than matched pair by pair: a
  * misspelt key the API ignores still travels in the URL. Admits the front controller's `/index.php` spelling.
  * Mirrors `RequestUriRedaction::WHOLE_QUERY_PATH`.
@@ -213,14 +224,15 @@ export function withholdsWholeQuery(path: string): boolean {
 }
 
 /**
- * True when a query-parameter name is an identity axis, the value axis of the search grammar, or carries one
- * of the {@link QUERY_KEYS}.
+ * True when a query-parameter name is an identity axis, a keyset cursor, the value axis of the search grammar,
+ * or carries one of the {@link QUERY_KEYS}.
  */
 export function isIdentityAxisKey(key: string): boolean {
   const reduced: string = reduceKey(key);
 
   return (
     IDENTITY_AXIS_KEYS.includes(reduced) ||
+    CURSOR_KEY_NAMES.includes(reduced) ||
     SEARCH_VALUE_KEY.test(reduced) ||
     QUERY_KEY_FRAGMENTS.some((fragment: string) => reduced.includes(fragment))
   );

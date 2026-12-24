@@ -76,6 +76,14 @@ enum RequestUriRedaction
     public const array QUERY_KEYS = ['filename'];
 
     /**
+     * The two parameters a keyset cursor travels under, matched WHOLE like {@see IDENTITY_KEYS}. The token is
+     * sealed, so its value names nobody; it is withheld all the same because it is a bearer of a position in
+     * somebody's list, and because this rule is what keeps a cursor format that stopped being opaque out of
+     * the sinks. Mirrored by the PWA vocabulary, which `RedactionVocabularyParityTest` holds equal.
+     */
+    public const array CURSOR_KEYS = ['after', 'before'];
+
+    /**
      * The path of the evidence PUT, on which the whole query is redacted. Anchored at the end and permissive
      * before it (a scheme and host, the front controller's `/index.php` spelling, any id segment, any case):
      * over-matching a log is the safe direction. Matched against the path as written and as the router
@@ -330,6 +338,7 @@ enum RequestUriRedaction
     private static function namesASensitiveAxis(string $key): bool
     {
         return \in_array($key, self::IDENTITY_KEYS, true)
+            || \in_array($key, self::CURSOR_KEYS, true)
             || 1 === \preg_match(self::SEARCH_VALUE_KEY, $key)
             || \array_any(self::QUERY_KEYS, static fn (string $queryKey): bool => \str_contains($key, $queryKey))
             || \array_any(

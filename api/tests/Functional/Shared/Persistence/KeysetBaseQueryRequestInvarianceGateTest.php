@@ -19,10 +19,10 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngin
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\FieldMapDerivedRequests;
+use Erpify\Tests\Functional\Shared\Persistence\Fixtures\KeysetHolders;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\QueryTextReads;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ReadRecordingConnection;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ReadRecordingEntityManager;
-use Erpify\Tests\Support\ConstructorDependents;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -105,7 +105,7 @@ final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
     public function theEntryPointsAreTheHoldersOfTheKeysetPaginator(): void
     {
         $this->assertSame(
-            ConstructorDependents::of(KeysetPaginator::class),
+            KeysetHolders::entryPoints(),
             self::sorted(self::ENTRY_POINTS),
             'ENTRY_POINTS must name exactly the classes under api/src whose constructor takes the keyset paginator.',
         );
@@ -114,14 +114,8 @@ final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
     #[Test]
     public function theRepositoriesAreTheHoldersOfAnEntryPoint(): void
     {
-        $holders = [];
-
-        foreach (self::ENTRY_POINTS as $entryPoint) {
-            $holders = [...$holders, ...ConstructorDependents::of($entryPoint)];
-        }
-
         $this->assertSame(
-            self::sorted($holders),
+            KeysetHolders::repositories(),
             self::sorted(self::REPOSITORIES),
             'REPOSITORIES must name exactly the classes under api/src whose constructor takes a keyset entry point.',
         );

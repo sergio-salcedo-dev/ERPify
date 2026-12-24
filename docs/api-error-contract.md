@@ -773,12 +773,13 @@ The denylist is applied AFTER the reserved-key `unset()` layer and BEFORE the wh
 | `actorId`, `resourceId`        | exact, ci            | person ids; the audit screen filters by them                      |
 | `correlationId`                | exact, ci            | not a person id — one names a single request                      |
 | `filters[N][value]`, `…[value][]` | pattern           | the positional search grammar carries the same ids to the API     |
+| `after`, `before`              | exact, ci            | the keyset cursor — sealed, so it names nobody; withheld as a bearer of a list position and as the control that holds if a format stops being opaque |
 
 **Sentinel (`REDACTED`), not strip** — the opposite of the map denylist, deliberately: a URI's diagnostic value is its shape, so `filters[0][field]=actorId` survives while its value does not, and an operator can still tell a filtered request from an unfiltered one. The access log no longer participates in this vocabulary — it keeps no query string at all — so the sentinel's job here is entirely to keep the per-error line readable.
 
 The sink is what makes this a leak rather than verbosity: in prod Monolog writes to `php://stderr` behind `fingers_crossed`, so one 5xx flushes the buffered WARNING lines of unrelated 4xx into the json-file Docker driver — bounded by size, still no TTL, no owner of erasure. A person id landing there outlives the erasure the application confirmed to the subject.
 
-The identity axes are **not** folded into `RedactionDenylist::KEYS`: that list is substring-matched against problem-details extension keys too, and `actorId`/`resourceId`/`correlationId` are Resource DTO property names, so adding them there would silently start stripping fields out of response bodies. Adding a key here means extending `RequestUriRedaction::IDENTITY_KEYS` plus a row in `RequestUriRedactionTest::provideRedactedCases`.
+The identity axes are **not** folded into `RedactionDenylist::KEYS`: that list is substring-matched against problem-details extension keys too, and `actorId`/`resourceId`/`correlationId` are Resource DTO property names, so adding them there would silently start stripping fields out of response bodies. Adding a key here means extending `RequestUriRedaction::IDENTITY_KEYS` plus a row in `RequestUriRedactionTest::provideRedactedCases`. The cursor keys are `RequestUriRedaction::CURSOR_KEYS`, mirrored by the PWA's `CURSOR_KEYS` and held equal by `RedactionVocabularyParityTest`.
 
 ### What a key is reduced to before it is matched
 

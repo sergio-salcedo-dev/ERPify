@@ -11,6 +11,7 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Keyset\CursorTokenExposure;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -117,6 +118,47 @@ final class UserSearchCursorFunctionalTest extends WebTestCase
         $back = $this->get($prev);
         self::assertResponseIsSuccessful();
         $this->assertSame($this->emails($page1), $this->emails($back), 'prev round-trips to page 1');
+    }
+
+    /**
+     * The register sorts by a column that names a person, so the boundary of every page is somebody's
+     * address: the link the server hands back must not carry it, and the widest address the column holds
+     * must still mint a link the server accepts.
+     *
+     * @throws JsonException
+     */
+    public function testTheNextLinkOfAPageSortedByEmailCarriesNeitherTheBoundaryAddressNorItsRow(): void
+    {
+        $widest = \str_repeat('0', 255 - \strlen('@erpify.test')) . '@erpify.test';
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager()->persist(
+            UserFixtureFactory::create($id, $widest, 'seed-password', [Role::VIEWER->value]),
+        );
+        $this->entityManager()->flush();
+        $this->entityManager()->clear();
+
+        $page1 = $this->get(self::ENDPOINT . '?filters[0][field]=email&filters[0][operator]=contains'
+            . '&filters[0][value]=erpify.test&sort=email&direction=ASC&limit=1');
+        self::assertResponseIsSuccessful();
+        $this->assertSame([$widest], $this->emails($page1));
+
+        $next = $this->link($this->pagination($page1), 'next');
+        $this->assertNotNull($next);
+
+        foreach ([$widest, $id] as $boundaryValue) {
+            foreach (CursorTokenExposure::spellingsOf($boundaryValue) as $spelling) {
+                $this->assertStringNotContainsString($spelling, $next);
+            }
+        }
+
+        \parse_str((string) \parse_url($next, PHP_URL_QUERY), $query);
+        $this->assertIsString($query['after'] ?? null);
+        $this->assertFalse(CursorTokenExposure::readsAsAPosition($query['after']));
+
+        // The server accepts the link it minted for the widest address the column holds.
+        $page2 = $this->get($next);
+        self::assertResponseIsSuccessful();
+        $this->assertSame(['cursor-1@erpify.test'], $this->emails($page2));
     }
 
     private function entityManager(): EntityManagerInterface
