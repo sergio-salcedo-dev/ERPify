@@ -313,13 +313,11 @@ final readonly class DoctrineSearchEngine
      * Structural, not value-bound: the `:bankId` placeholder — not its value — is what the two nested
      * requests share, so a cursor binds to the route's scope shape, not to one bank.
      *
-     * Precondition (unguarded, holds for every current consumer): the base query's DQL must be
-     * BYTE-STABLE across the mint request and every follow-up — a fixed-shape base builder with NAMED
-     * placeholders. A base predicate carrying a Doctrine AUTO-generated parameter name (`?1`,
+     * Precondition: the base query's DQL must be BYTE-STABLE across the mint request and every follow-up — a
+     * fixed-shape base builder with NAMED placeholders. A positional or auto-generated parameter (`?1`,
      * `expr()->in()`), or a JOIN/WHERE added conditionally on request state, would shift the DQL between
-     * pages and reject a legitimate cursor (spurious 422). The binding is likewise coupled to Doctrine's
-     * DQL string generation: a library upgrade that alters it re-mints every fingerprint at once
-     * (bounded — cursors are ephemeral, a retry re-mints).
+     * pages and reject a legitimate cursor (spurious 422). `KeysetBaseQueryRequestInvarianceGateTest` holds
+     * every repository that takes this engine to it.
      */
     private function baseQueryIdentity(QueryBuilder $queryBuilder): string
     {

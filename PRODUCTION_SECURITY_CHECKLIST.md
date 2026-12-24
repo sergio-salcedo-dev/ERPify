@@ -3530,6 +3530,24 @@ mitigated state. Accepting one means recording who accepted it and against which
       touches `failed_attempts`/`locked_until`. `second_factor_code_per_identity` stays in front as an attenuator.
       mfa-3's disable route spends the same counter (owner, 2026-11-29), and a refused recovery code counts on it
       like a wrong app code. ADR `two-step-verification.md` D5, D7.
+- [ ] **A revoked session is not bounced while the recovery-codes screen holds its reload, for up to 30 seconds.**
+      Enabling a second factor replaces the session cookie, and a request still in flight under the old one answers
+      401 without the session having ended. The screen showing the once-only recovery codes holds the reload that
+      401 asks for, and `FetchHttpClient` swallows the other 401s of that window instead of bouncing them to
+      `/login?reason=session-expired` over the codes. Inside `CREDENTIAL_REPLACEMENT_WINDOW_MS` (30 s, the
+      transport's own request budget) it cannot tell that stale cookie from a session an administrator revoked or
+      that genuinely expired in those seconds: such a session keeps looking signed in until the window passes or
+      the codes are acknowledged, whichever comes first. Nothing is served to it meanwhile — every request still
+      answers 401 — so the exposure is a screen that looks signed in, not access. Past the window a 401 is
+      bounced whether or not the screen is still up, and the codes on it are lost to the user, who has to issue
+      a new set after signing in. **Reopen** if the hold gains a second consumer whose content is not once-only,
+      or if the window is ever widened beyond the request budget.
+      That loss is the intended trade, so that a revoked session never stays looking signed in: past the window
+      the "session expired" curtain replaces the back-office subtree, the codes screen unmounts and its
+      `beforeunload` guard goes with it. Whether the browser's leave prompt still appears first was not measured
+      in a real browser. **Accepted — director under the owner's delegation, 2026-12-24 (no deployment yet);
+      reopen if** recovery codes are lost to an expiry in practice — the alternative is keeping the codes mounted
+      under the curtain.
 
 ## 8. Deploy & verify
 
