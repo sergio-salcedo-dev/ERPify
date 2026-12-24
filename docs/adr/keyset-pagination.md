@@ -176,20 +176,39 @@ que escribe el repositorio — el DQL en el motor ORM, el SQL renderizado en el 
 forma y nunca por valor ligado. Ese texto debe ser el mismo en la petición que acuña un cursor y en todas
 las que lo siguen: forma fija, placeholders con nombre, ningún `JOIN`/`WHERE` condicionado por la petición;
 si no, el repositorio rechaza su propia página 2 con un 422. Lo sostiene
-`KeysetBaseQueryRequestInvarianceGateTest`: deriva de los constructores de `api/src` los repositorios que
-reciben un punto de entrada keyset (`DoctrineSearchEngine`, `AuditTimelineKeysetPaginator`), los conduce
-contra Postgres por su método de búsqueda real y exige un único texto sellado, sin placeholder posicional,
-bajo peticiones que varían filtros, orden, dirección, tamaño de página, modo, sentido de navegación, cursor
-e id de ámbito. Descartada una identidad independiente del formato (partes normalizadas, o un token
-explícito por ruta): la primera reimplementa la canonicalización de Doctrine y la segunda es un nombre que
-nada obliga a cambiar cuando cambia la consulta, que es la deriva que el texto impide. **Lo que ese gate no
-prueba:** (1) varía la petición, no el entorno — una consulta base que dependa del usuario autenticado, del
-reloj o de configuración pasa; (2) observa el primer texto leído de un builder creado por el manager o la
-conexión inyectados, así que un repositorio que construya su builder por otra vía falla por no haber leído
-texto, nunca en silencio, pero tampoco queda medido; (3) no fija el texto entre versiones: un upgrade de
-`doctrine/orm` o `doctrine/dbal` que cambie la generación de DQL/SQL re-acuña todos los fingerprints a la
-vez. Ese coste está aceptado y acotado — los cursores son efímeros: un 422 `invalid-cursor` por cursor en
-vuelo en ese despliegue, y recargar la pantalla reinicia desde la página 1.
+`KeysetBaseQueryRequestInvarianceGateTest`. Los puntos de entrada son los que reciben `KeysetPaginator` en
+su constructor y los repositorios son los que reciben un punto de entrada; ambos conjuntos se derivan de
+`api/src` y deben coincidir con los que el gate nombra. A cada repositorio lo conduce contra Postgres por su
+método de búsqueda real, con peticiones derivadas de sus propios mapas: cada campo ordenable en ambos
+sentidos, cada campo filtrable con cada operador que admite, todos sus filtros a la vez, y además tamaño de
+página, modo, sentido de navegación, un cursor y un id de ámbito nuevo en cada petición. Exige que el primer
+texto leído de **cada** builder que el repositorio crea sea idéntico en todas, y que ninguno lleve un
+placeholder posicional (`?1` en DQL, un `?` suelto en SQL; `??` es el escape de DBAL para los operadores JSON
+y los literales entre comillas se descartan antes de mirar). Descartada una identidad independiente del
+formato (partes normalizadas, o un token explícito por ruta): la primera reimplementa la canonicalización de
+Doctrine y la segunda es un nombre que nada obliga a cambiar cuando cambia la consulta, que es la deriva que
+el texto impide. **Lo que ese gate no prueba:**
+
+1. Varía la petición, no el entorno: una consulta base que dependa del usuario autenticado, del reloj o de
+   configuración pasa.
+2. Observa los builders creados por el manager o la conexión inyectados. Uno construido por otra vía no se
+   observa; si es el único, el gate falla por no haber leído texto, y si convive con otro observado, pasa
+   sin medirlo.
+3. No recorre el producto de campos y operadores: cada par campo-operador va solo y hay una única petición
+   con todos los filtros juntos. Una consulta base condicionada por una combinación concreta distinta de
+   esas pasa. Tampoco varía los valores de un filtro más allá de uno por tipo.
+4. Lee los mapas de campos de los métodos sin argumentos del repositorio que los devuelven. Un repositorio
+   sin método de filtros debe escribir `new SearchFieldMap([])` literalmente o el gate falla; un mapa
+   construido por cualquier otra vía no se conduce.
+5. No conduce ningún cursor acuñado válidamente: la petición con cursor lleva uno que el motor rechaza. La
+   afirmación descansa en que el texto se lee antes de validar el cursor, no en haber recorrido una
+   segunda página (eso lo cubren `KeysetBaseQueryScopeTest` y los tests de cada repositorio).
+6. No conduce `DoctrineSearchEngine::synthesizeCursor()`, que deriva la misma identidad sobre el builder
+   sin mutar; su paridad con `paginate()` la sostiene `KeysetGoToDateSeamTest`.
+7. No fija el texto entre versiones: un upgrade de `doctrine/orm` o `doctrine/dbal` que cambie la generación
+   de DQL/SQL re-acuña todos los fingerprints a la vez. Ese coste está aceptado y acotado — los cursores son
+   efímeros: un 422 `invalid-cursor` por cursor en vuelo en ese despliegue, y recargar la pantalla reinicia
+   desde la página 1.
 
 **Pipeline del motor (fijo):** resolver sort + tie-break → aplicar filtros → aplicar limit →
 **sellar trace** + fingerprint → validar cursor (intrínseco primero: firma → versión → payload →

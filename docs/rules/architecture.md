@@ -28,13 +28,12 @@ The application follows Clean Architecture with these layers:
 
 #### Documented exception — passive metadata attributes on entities
 
-Domain entities and aggregates MAY carry framework
-**persistence and validation metadata**: `#[ORM\…]` mapping and `#[Assert\…]` constraints (including
-`UniqueEntity` and `#[Assert\Callback]` hooks). Rationale: one source of truth for persistence
-shape and invariants, enforced via the shared `Validator::ensure($entity)` right before save;
-`UniqueEntity` inherently needs the database. The prohibition stays absolute
-for **behavioral** framework code in `Domain/`: no `Request`/`Response`, no `EntityManagerInterface`, no
-`HttpException`, no Messenger envelopes, no service or HTTP calls. Example:
+Domain entities and aggregates MAY carry framework **persistence and validation metadata**: `#[ORM\…]`
+mapping and `#[Assert\…]` constraints (including `UniqueEntity` and `#[Assert\Callback]` hooks). Rationale:
+one source of truth for persistence shape and invariants, enforced via the shared
+`Validator::ensure($entity)` right before save; `UniqueEntity` inherently needs the database. The
+prohibition stays absolute for **behavioral** framework code in `Domain/`: no `Request`/`Response`, no
+`EntityManagerInterface`, no `HttpException`, no Messenger envelopes, no service or HTTP calls. Example:
 `api/src/Backoffice/Bank/Domain/Entity/Bank.php` (entity).
 
 **Serializer `#[Groups]` are NOT blessed metadata — the entity is never the HTTP wire contract.** Each

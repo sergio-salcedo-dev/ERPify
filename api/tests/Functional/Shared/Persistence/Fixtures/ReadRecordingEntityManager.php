@@ -9,7 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Override;
 
 /**
- * The real entity manager, except that the query builders it hands out report each DQL text read off them.
+ * The real entity manager, except that each query builder it hands out reports the first DQL text read off
+ * it.
  *
  * @internal
  */

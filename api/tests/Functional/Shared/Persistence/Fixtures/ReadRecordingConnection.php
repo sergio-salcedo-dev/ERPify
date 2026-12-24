@@ -9,8 +9,8 @@ use Doctrine\DBAL\Query\QueryBuilder;
 use Override;
 
 /**
- * A second connection to the database of the one it is built from, whose query builders report each SQL text
- * read off them.
+ * A second connection to the database of the one it is built from, each of whose query builders reports the
+ * first SQL text read off it.
  *
  * @internal
  */
