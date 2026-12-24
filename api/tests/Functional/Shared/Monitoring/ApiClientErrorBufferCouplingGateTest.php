@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Shared\Monitoring;
 
+use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\NotFound;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder;
@@ -242,6 +243,7 @@ final class ApiClientErrorBufferCouplingGateTest extends KernelTestCase
             $this->service(ProblemDetailsResponder::class),
             new Logger('app', [$sink]),
             $this->service(ApiRequestMatcher::class),
+            $this->service(CorrelationContext::class),
         );
 
         $event = new ExceptionEvent(

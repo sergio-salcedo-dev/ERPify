@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Event\Infrastructure\Messenger;
 
 use DateTimeImmutable;
+use Erpify\Shared\Correlation\Infrastructure\Messenger\CorrelationIdStamp;
 use Erpify\Shared\Event\Application\DeadLetterEntry;
 use Erpify\Shared\Event\Infrastructure\Messenger\MessengerDeadLetterReader;
 use Erpify\Tests\Unit\Shared\Domain\Event\SerializableTestDomainEvent;
@@ -45,6 +46,7 @@ final class MessengerDeadLetterReaderTest extends TestCase
         $envelope = new Envelope($event, [
             new RedeliveryStamp(3, $failedAt),
             ErrorDetailsStamp::create(new RuntimeException('mailer down')),
+            new CorrelationIdStamp('019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f'),
         ]);
 
         $entries = (new MessengerDeadLetterReader($this->transport([$envelope], 1)))->entries();
@@ -59,6 +61,22 @@ final class MessengerDeadLetterReaderTest extends TestCase
         );
         $this->assertSame(RuntimeException::class, $entry->errorClass);
         $this->assertSame('mailer down', $entry->errorMessage);
+        $this->assertSame('019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f', $entry->correlationId);
+    }
+
+    #[Test]
+    public function aStampThatIsNotACanonicalIdIsReportedAsAbsent(): void
+    {
+        $transport = $this->transport(
+            [new Envelope(new RuntimeException('x'), [new CorrelationIdStamp("\e[31mchosen-by-hand")])],
+            1,
+        );
+
+        $entries = (new MessengerDeadLetterReader($transport))->entries();
+
+        $entry = \reset($entries);
+        $this->assertInstanceOf(DeadLetterEntry::class, $entry);
+        $this->assertNull($entry->correlationId, "a queue row would be printed raw to an operator's terminal");
     }
 
     #[Test]
@@ -73,6 +91,7 @@ final class MessengerDeadLetterReaderTest extends TestCase
         $this->assertNull($entry->eventId);
         $this->assertNotInstanceOf(DateTimeImmutable::class, $entry->failedAt);
         $this->assertNull($entry->errorClass);
+        $this->assertNull($entry->correlationId, 'a message queued without a stamp has none to report');
     }
 
     #[Test]

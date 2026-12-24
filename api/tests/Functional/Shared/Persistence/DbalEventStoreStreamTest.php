@@ -67,7 +67,7 @@ final class DbalEventStoreStreamTest extends KernelTestCase
                     'SELECT jsonb_typeof(metadata) FROM event_store WHERE event_id = :eventId',
                     ['eventId' => $event->eventId()],
                 ),
-                'empty envelope metadata is stored as a JSON object, never an array',
+                'envelope metadata is stored as a JSON object, never an array',
             );
 
             $this->assertSame([], $this->collect($store->stream(0, [], 10)), 'an empty name filter streams nothing');

@@ -9,6 +9,7 @@ use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSendTransaction;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use Erpify\Tests\Support\Dig;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -68,9 +69,14 @@ final class SentryUploadRedactionTest extends TestCase
 
         $event->setSpans([$span]);
 
-        $sent = (new SentryBeforeSendTransaction(new SentryEventScrubber()))($event);
+        $sent = (new SentryBeforeSendTransaction(new SentryEventScrubber(), new FixedCorrelationContext()))($event);
 
         $this->assertStringNotContainsString(self::SECRET, $this->serialised($sent));
+        $this->assertSame(
+            FixedCorrelationContext::ID,
+            $sent->getTags()['correlation_id'] ?? null,
+            'a transaction leaves with the correlation id an error of the same request would carry',
+        );
     }
 
     public function testAnErrorOnAFiveBytePutLeavesWithoutTheBodyOrTheFilename(): void
@@ -88,7 +94,11 @@ final class SentryUploadRedactionTest extends TestCase
             'dsn' => 'https://public@sentry.invalid/1',
             'default_integrations' => false,
             'integrations' => [new RequestIntegration(new RequestFetcher($requests))],
-            'before_send' => new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber()),
+            'before_send' => new SentryBeforeSend(
+                new SentryEventFilter(),
+                new SentryEventScrubber(),
+                new FixedCorrelationContext(),
+            ),
         ])->setTransport($this->recordingTransport($sent))->getClient());
 
         $hub->captureException(new RuntimeException('a fault'));

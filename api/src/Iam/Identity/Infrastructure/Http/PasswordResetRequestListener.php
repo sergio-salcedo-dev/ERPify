@@ -42,7 +42,8 @@ use Throwable;
  *
  * `kernel.terminate` runs after `finishRequest()` has popped the request, so it is pushed back for the
  * duration: the events the use case publishes are stamped from the current request, and without it they would
- * seal a `system` actor and a fresh correlation id — see {@see RecoveryThrottleAuditListener}.
+ * seal a `system` actor and no client address — see {@see RecoveryThrottleAuditListener}. The correlation id
+ * does not depend on the push: it is answered for the request until its terminate phase ends.
  */
 final readonly class PasswordResetRequestListener
 {
