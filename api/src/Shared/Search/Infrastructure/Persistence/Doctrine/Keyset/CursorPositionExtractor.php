@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset;
 
+use BackedEnum;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -78,6 +79,12 @@ final readonly class CursorPositionExtractor
 
         if ($value instanceof Stringable) {
             return (string) $value;
+        }
+
+        // An enum-mapped column hydrates as the case and stores its backing value, which is what the keyset
+        // predicate compares against.
+        if ($value instanceof BackedEnum) {
+            return $value->value;
         }
 
         throw new InvalidArgumentException(

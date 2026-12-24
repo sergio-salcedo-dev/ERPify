@@ -165,6 +165,29 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
         });
     }
 
+    public function testKeysetCursorRoundTripsAcrossPagesByStatus(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->truncate();
+            $at = $this->atTime('2026-01-01 10:00:00');
+            $this->persistUser('suspended@erpify.test', $at, [Role::VIEWER->value], 'SUSPENDED');
+            $this->persistUser('active@erpify.test', $at, [Role::VIEWER->value]);
+            $this->persistUser('invited@erpify.test', $at, [Role::VIEWER->value], 'INVITED');
+            $this->flushAndClear();
+
+            $page1 = $this->repository->search(new SearchCriteria(limit: 2, sort: 'status'));
+            $this->assertSame(['active@erpify.test', 'invited@erpify.test'], $this->emails($page1));
+            $this->assertNotNull($page1->nextCursor);
+
+            $page2 = $this->repository->search(new SearchCriteria(
+                cursor: $page1->nextCursor,
+                limit: 2,
+                sort: 'status',
+            ));
+            $this->assertSame(['suspended@erpify.test'], $this->emails($page2));
+        });
+    }
+
     public function testDescendingEmailSortReversesTheRegister(): void
     {
         $this->inRolledBackTransaction(function (): void {
