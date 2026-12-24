@@ -1,6 +1,6 @@
 ---
 title: A record's own change history on its detail page
-status: in-progress
+status: in-review
 branch: feat/backoffice-entity-change-history-tb3j
 ---
 
