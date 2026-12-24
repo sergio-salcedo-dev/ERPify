@@ -1,0 +1,62 @@
+# Locale resolution, end to end
+
+Supported: `en`, `es`. Formatting locale by fixed map: `en` → `en-GB`, `es` → `es-ES`. Time zone: the viewer's.
+
+## PWA page request (SSR and first paint)
+
+Resolved once per request on the server, in this order; the first allowlisted answer wins:
+
+1. Cookie `erpify-locale` (`SameSite=Lax; Secure; Path=/; Max-Age=1y`, not `HttpOnly` — the switcher writes it).
+2. `Accept-Language`, negotiated against the allowlist.
+3. Installation default (OQ-1).
+
+The result feeds `<html lang>`, the server-rendered messages and the client provider, so server and client agree and
+nothing flashes. *Discarded:* `localStorage` (invisible to SSR); reading the stored preference during SSR (the PWA
+server makes no session-authenticated call today, and the first paint would wait on the API).
+
+## Switching
+
+The switcher writes the cookie and refreshes the route. Signed in, it also stores the preference through
+`PUT /api/v1/me/preferences`, with the write discipline the theme uses (`keepalive`, last write wins, a refused write
+restores the acknowledged value and raises a toast).
+
+## Sign-in reconciliation
+
+| Stored language | Cookie | Result |
+|---|---|---|
+| `es` or `en` | anything | stored wins: cookie rewritten, route refreshed |
+| `null` | set through the switcher | cookie's language stored once |
+| `null` | absent or only negotiated | nothing stored |
+
+`null` means "never chose", never "chose the default" (`docs/adr/user-preferences.md` D9).
+
+## API request
+
+`Accept-Language` negotiated against the allowlist; no header or no match → `en`. The PWA's HTTP client sets the
+header to the active locale on every request. The stored preference is not read per request.
+
+*Discarded — the PWA translating errors from `type` + params:* it duplicates ~111 titles and 37 constraint messages
+into a second deployable behind a cross-deployable parity gate, needs rule parameters added to the wire for every
+violation, and leaves every non-PWA client English-only. RFC 9457 names proactive negotiation as how a `title` varies.
+
+What the PWA still owns: its three client-minted types (`network-error`, `request-timeout`,
+`malformed-response-envelope`) and every label or action it picks by `problem.type`.
+
+## Mail (worker, console, request alike)
+
+Resolved at send time from the recipient through a `Shared` port (`RecipientLocale`, by person id) implemented in
+`Iam/Preferences`:
+
+1. The recipient's stored language.
+2. Installation default — also for a recipient with no account (invitation) and for an operational address
+   (bank-changed notification).
+
+Never taken from the triggering request, never carried in an event or a message payload.
+
+## Where translation happens
+
+| Rendered text | Translated at | Stays English |
+|---|---|---|
+| Problem `title`, `detail`, `violations[].message` | the step that renders `ProblemDetails` | the thrown exception, the per-error log line, Sentry |
+| Mail subject and bodies | the sender, before `RedactingMailer` | `MailDeliveryFailed` diagnostics |
+| PWA copy, route titles, formats | the component / `generateMetadata` | `data-testid`, dev-only surfaces |
