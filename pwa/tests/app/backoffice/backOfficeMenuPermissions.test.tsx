@@ -65,9 +65,13 @@ function sessionHolding(permissions: Session["permissions"], role: Role): Sessio
   };
 }
 
-// Both sessions hold `organization.read`, as every tier does, so the one entry that tells them apart is the
-// gated one these cases are about.
-const ADMIN = sessionHolding([Permission.ORGANIZATION_READ, Permission.USERS_READ], Role.ADMIN);
+// Every session on the ladder holds `organization.read`, so the entries that tell these sessions apart are
+// the gated ones these cases are about.
+const ADMIN = sessionHolding(
+  [Permission.ORGANIZATION_READ, Permission.USERS_READ, Permission.AUDIT_TRAIL_READ],
+  Role.ADMIN,
+);
+const AUDIT_READER = sessionHolding([Permission.AUDIT_TRAIL_READ], Role.AUDIT_READER);
 const MANAGER = sessionHolding([Permission.ORGANIZATION_READ], Role.MANAGER);
 
 // The same permission the sidebar cases gate on, so both surfaces are read against one fact.
@@ -122,7 +126,17 @@ describe("the back-office sidebar and the permission each entry declares", () =>
     expect(within(group).queryByTitle(GATED_ENTRY)).toBeNull();
     // The parent survives: its other leaves are ungated, so withholding the whole group would take
     // three working destinations away with the one that does not work.
+    expect(within(group).getByTitle("System Health")).toBeInTheDocument();
+    expect(within(group).queryByTitle("Audit Logs")).toBeNull();
+  });
+
+  it("offers the audit log to a session holding only auditTrail.read, and not the users entry", () => {
+    auth.session = AUDIT_READER;
+    render(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
+
+    const group = openGatedGroup();
     expect(within(group).getByTitle("Audit Logs")).toBeInTheDocument();
+    expect(within(group).queryByTitle(GATED_ENTRY)).toBeNull();
   });
 
   it("re-points a parent whose own destination was the withheld leaf", () => {
@@ -158,7 +172,8 @@ describe("the back-office sidebar and the permission each entry declares", () =>
 
     expect(admin).toEqual(backofficeMenuGroups);
     expect(leafNames(manager).map((sub) => sub.name)).not.toContain(GATED_ENTRY);
-    expect(leafNames(manager)).toHaveLength(leafNames(admin).length - 1);
+    expect(leafNames(manager).map((sub) => sub.name)).not.toContain("Audit Logs");
+    expect(leafNames(manager)).toHaveLength(leafNames(admin).length - 2);
   });
 
   // The avatar menu renders from `accountMenuItem` and not from the groups, so it is a second surface

@@ -14,6 +14,10 @@ import { ACME as BANK } from "./_fixtures";
 
 const push = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
+vi.mock("@/context/shared/access/application/useCan", async () =>
+  (await import("./_mocks")).useCanMock(),
+);
+
 vi.mock("next/navigation", async () => ({
   ...(await import("./_mocks")).routerMock({ push, refresh }),
   useParams: () => ({ id: "11111111-1111-4111-8111-111111111111" }),

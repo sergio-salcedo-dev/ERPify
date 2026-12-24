@@ -22,4 +22,11 @@ final class BankAuditResourceTest extends TestCase
         $this->assertSame('Bank', $resource->type);
         $this->assertSame(BankMother::DEFAULT_ID, $resource->id);
     }
+
+    public function testTheBackOfficeHistoryOfABankFiltersOnThisResourceTypeSpelling(): void
+    {
+        // pwa/src/context/backoffice/audit/domain/AuditedRecord.ts holds the same string: the filter is an
+        // equality, so the two change together or the history of every bank reads empty.
+        $this->assertSame('Bank', BankMother::create()->auditResource()->type);
+    }
 }

@@ -797,6 +797,44 @@ siempre importable; la captura no entra en el `Domain/` de ningún contexto.
 Descartado: todo en `Backoffice` (la captura es transversal, la disparan todos los contextos).
 Descartado: todo en `Shared` (la vista/consulta admin es una feature de negocio, no kernel).
 
+### D5.1 — A record's own history reads the two existing routes; no third one
+
+The history section on an audited record's page (`<RecordHistory>`, Bank and BankAccount) is the timeline
+narrowed by `resourceType` + `resourceId` + `level = change`, and each entry's diff is the event route, read only
+when that entry is opened. So it inherits, without restating them, the permission (`auditTrail.read`), the
+closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` self-audit row.
+
+- **The filter is index-served by what already exists.** `audit_log_resource_idx (resource_type, resource_id)`
+  serves it; `AuditTimelineRecordPlanFunctionalTest` asks the planner over a population where walking
+  `(occurred_on, id)` is the expensive plan. No migration.
+- **Discarded: a route returning a record's entries with their diffs inline.** It would put the JSONB diff on a
+  paginated path the timeline keeps slim on purpose, and give the disclosure rules a second route to hold. It
+  would also change what the trail records: today each diff read is one `AUDIT_TRAIL_READ` row naming the event,
+  and a bundled page would either write one row for many events or none per event.
+- **Discarded: reading every diff of the page on load.** Ten event reads per visit means ten self-audit rows
+  nobody asked for, on every visit to a business page.
+- **The section starts closed, and each thing is read once** (director under the owner's delegation,
+  2026-12-24). Visiting the page already writes one `activity` row for the record (the access-log hook on
+  `GET /banks/{id}` and `GET /bank-accounts/{id}`); opening the history adds a second row, at the `security`
+  level, and each opened diff one more. `ADMIN` holds `auditTrail.read`, so a section that loaded with its page
+  would write that retained row on every administrator visit. After its first opening the list, and each
+  entry's diff, stay loaded while hidden: Hide → Show reads nothing. A re-read is always an explicit press
+  (Retry, Reload history, Load more). Discarded: exempting this read from the self-audit (the trail would then
+  be readable, a record at a time, with no trace).
+- **A write to the record while its history is open raises a notice, not a re-read** (same delegation). The
+  entries stay, "This record changed since the history was loaded." appears with a "Reload history" button, and
+  only that button reads again. Discarded: re-reading on every change (one audit row per remote edit) and
+  collapsing the section (loses what the reader was looking at). The signal is the record's `updatedAt`, which
+  has second precision: two writes within one second raise no notice for the second.
+- **A page that says more exists and names no link is malformed, never the end** (same delegation). The section
+  says it shows the most recent entries and points at the audit screen; it never says "all". A `next` link the
+  client refuses (not same-origin, or not the timeline route) ends the same way.
+- **`level = change`, not every level.** The reads of a record (`activity`) share its resource name and would
+  bury the writes; the section links to the audit screen filtered to the record, which shows all of them.
+- **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource
+  type and id, and the filter is an equality on one record. Reaching them needs a parent reference the row does
+  not carry.
+
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 
 Toda entrada de auditoría (`AuditLogEntry`) lleva, sin excepción, `correlation_id` (id de request estable) y `actor_id`

@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { AuditEntry } from "../domain/AuditEntry";
@@ -13,6 +11,7 @@ import type {
   AuditTimelineNavigator,
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
+import { problemOf } from "./problemOf";
 
 /** DI binding identifiers — kept in lock-step with the audit bindings in `Container.ts`. */
 const REPOSITORY_KEY = "BackOfficeAuditTimelineRepository";
@@ -31,17 +30,6 @@ export interface UseAuditTimelineConfig {
   criteria: AuditTimelineCriteria;
   /** Whether any filter is active — distinguishes a true empty log from filtered-to-zero. */
   hasActiveFilter: boolean;
-}
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
 }
 
 /**
@@ -110,8 +98,7 @@ export function useAuditTimeline({
       setState(ViewStatus.READY);
     } catch (err) {
       if (!mountedRef.current || seq !== seqRef.current) return;
-      const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
-      setProblem(err instanceof HttpError ? err.problem : genericProblem(fallbackDetail));
+      setProblem(problemOf(err));
       setState(ViewStatus.ERROR);
     } finally {
       if (seq === seqRef.current) reloadingRef.current = false;

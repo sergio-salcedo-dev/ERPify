@@ -240,7 +240,12 @@ export const backofficeMenuGroups: NavGroup[] = [
             permission: Permission.USERS_READ,
           },
           { name: "Features & Modules", path: `${BASE}/settings/features`, icon: SlidersVertical },
-          { name: "Audit Logs", path: `${BASE}/audit`, icon: History },
+          {
+            name: "Audit Logs",
+            path: `${BASE}/audit`,
+            icon: History,
+            permission: Permission.AUDIT_TRAIL_READ,
+          },
           { name: "System Health", path: `${BASE}/health`, icon: Activity },
         ],
       },
