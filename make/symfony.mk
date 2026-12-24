@@ -3,7 +3,7 @@
 # =============================================================================
 
 .PHONY: sf sf.cc sf.cache.warmup sf.routes sf.about \
-        sf.routes.manifest sf.config.reference \
+        sf.routes.manifest sf.openapi sf.config.reference \
         sf.messenger.stop-workers \
         sf.clear.vendor sf.clear.var sf.clear.var.log sf.clear.var.cache \
         sf.chown.var sf.clear sf.clear.sudo \
@@ -65,6 +65,33 @@ sf.routes.manifest: php.lint.prod-container ## Regenerate api/.route-manifest.js
 	fi; \
 	rm -f "$$dump"; \
 	echo "✓ $(ROUTE_MANIFEST) regenerated"
+
+## —— API contract ———————————————————————————————————————————————————————————
+
+# Writes api/openapi.json — the OpenAPI document of every route the PROD router declares, with
+# the request and response schemas each action's code states. `make pwa.contract` then turns it
+# into the PWA's transport types; both files are committed.
+#
+# `php.lint.prod-container` is a prerequisite for the reason sf.routes.manifest gives: the dump
+# asks the prod router, and under -j4 that gate clears the directory the router reads.
+#
+# Deterministic: paths, operations and schemas are sorted and nothing carries a timestamp. Never
+# hand-edit the output — php.lint.openapi re-derives it and fails on any drift. The temp file and
+# the braces are the ones sf.routes.manifest explains.
+sf.openapi: php.lint.prod-container ## Regenerate api/openapi.json from the prod router and the DTOs
+	@dump="$$(mktemp)"; \
+	if ! { $(OPENAPI_DUMP) > "$$dump"; }; then \
+		rm -f "$$dump"; \
+		echo "✗ sf.openapi: the contract could not be derived — $(OPENAPI_DOCUMENT) left unchanged" >&2; \
+		exit 1; \
+	fi; \
+	if ! cat "$$dump" > $(OPENAPI_DOCUMENT); then \
+		rm -f "$$dump"; \
+		echo "✗ sf.openapi: could not write $(OPENAPI_DOCUMENT)" >&2; \
+		exit 1; \
+	fi; \
+	rm -f "$$dump"; \
+	echo "✓ $(OPENAPI_DOCUMENT) regenerated — run 'make pwa.contract' to refresh the PWA types"
 
 ## —— Config reference ————————————————————————————————————————————————————————
 # Regenerates `api/config/reference.php` from what THIS vendor tree produces. The dump lands in a

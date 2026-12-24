@@ -1,0 +1,43 @@
+# Operation facets `api/openapi.json` lists without a schema, each with the reason.
+#
+# The document is generated from the code: a request body is the DTO an action maps with
+# `#[MapRequestPayload]`, a response is the resource DTO an action hands a shared responder. An
+# action that reads its body by hand, or builds its answer by hand, states neither in a form the
+# generator can read — and a schema written from memory is exactly what the document exists to
+# replace. Such an operation is still listed, path and verb included, and carries `x-untyped` with
+# the line below; its response is `2XX` with no content promised.
+#
+# Format, one per line. `::` is the field separator, so no field may contain it:
+#   <route-name> :: request  :: <what the body is, and who reads it>
+#   <route-name> :: response :: <what the body is, and who writes it>
+#
+# This file can shrink and cannot grow unnoticed. The generator stops when a facet is underivable
+# and has no line, and when a line's facet has become derivable; `OpenApiContractGateTest` holds
+# the count to a ceiling that is only ever lowered. To remove a line, make the action state the
+# shape through a DTO, then regenerate (`make sf.openapi`).
+#
+# WHAT A LINE DOES NOT PROVE. The reason is a statement by whoever wrote it, never a derivation:
+# "no body is read" over an action that reads one passes every gate. Review is the control on that.
+#
+# "The method carries a body" is true of every POST, PUT and PATCH, so an action that maps no
+# payload DTO is listed here even when it reads nothing. That is deliberate: the sign-in body is
+# consumed by the firewall before any action runs, so "the action takes no Request" proves nothing.
+
+backoffice_bank_count :: response :: a bare `{ "total": <int> }` with no `data` envelope, written into a JsonResponse by the action
+backoffice_bank_logo_set :: request :: the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type
+backoffice_bank_logo_set :: response :: a bare `{ "imageId": <uuid> }` with no `data` envelope, written into a JsonResponse by the action
+backoffice_health :: response :: `{ "data": { status, service, datetime } }`, assembled as an array literal by the action
+backoffice_health_database :: response :: `{ "data": { status, service, datetime } }`, assembled as an array literal by the action
+backoffice_user_avatar_get :: response :: the image bytes under their own Content-Type
+backoffice_user_avatar_set :: request :: the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type
+backoffice_user_avatar_set :: response :: a bare `{ "imageId": <uuid> }` with no `data` envelope, written into a JsonResponse by the action
+backoffice_user_invitation_resend :: request :: no body is read
+backoffice_user_unlock :: request :: no body is read
+documents_preview :: response :: one rendered page as image bytes
+documents_read :: response :: the original bytes, streamed under their own Content-Type
+documents_upload_content :: request :: the raw original bytes, streamed into the spool by the upload pipeline
+frontoffice_health :: response :: `{ "data": { status, service, datetime } }`, assembled as an array literal by the action
+iam_revoke_current_session :: request :: no body is read
+iam_revoke_other_sessions :: request :: no body is read
+identity_login :: request :: `{ "email", "password" }`, consumed by the firewall's json_login before the action runs
+shared_image_get :: response :: the image bytes under their own Content-Type
