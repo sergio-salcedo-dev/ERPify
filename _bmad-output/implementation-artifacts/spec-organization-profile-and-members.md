@@ -185,4 +185,13 @@ The three layers ran on PR #1417 at `9b03f74`, 2026-12-24, as parallel read-only
 
 ## Verification
 
-VERIFICATION_PLACEHOLDER
+Results on the final tree (after merging `origin/main`, 2026-12-24):
+
+- `make php.stan` -- exit 0
+- `make -k php.quality` -- exit 2, single red `composer.check.missing-deps` (`Extension "apcu" does not exist`, local image only; CI is the arbiter — the new `use` lines under `api/src` name only `doctrine/dbal`, `symfony/dependency-injection` and PHP core)
+- `make -k php.quality.dry-run` -- exit 2, same single red (`php.lint.bounded-context`, `php.deptrac`, `php.lint.route-manifest`, `php.lint.openapi` green inside it)
+- `make php.unit` -- 7080 tests, exit 2 with one failure: `ConstantTimeAuthBranchingBenchmarkTest`, a nanosecond timing ratio measured under a host load average of 15 on 4 CPUs. Re-run alone twice: one pass, one fail. It touches nothing this change edits
+- `make php.behat` -- exit 0, 720 scenarios, 7267 steps
+- `pwa`: `npx vitest run` -- 358 files, 3103 tests, one failure: `tests/eslint/hardNavigationGate.test.ts` timed out at its 5 s default under the same load; re-run alone it passes (51 tests). `npm run lint`, `lint:graph`, `typecheck`, `format` and `make pwa.contract.dry-run` exit 0
+- No migration; no mapping changed
+- Not run: Playwright e2e, `make shell.lint` (no shell touched)
