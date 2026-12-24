@@ -33,8 +33,12 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { bankRoutes } from "../_lib/bankRoutes";
 import { DeleteBankButton } from "../_components/DeleteBankButton";
 import { bankTopics, useBankRealtime } from "@/context/backoffice/bank/infrastructure/bankRealtime";
+import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
 
 type State = ViewStatus;
+
+/** The name `audit_log` files a bank's rows under (its `resource_type`). */
+const BANK_AUDIT_RESOURCE_TYPE = "Bank";
 
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "banks-detail__back-to-list";
@@ -405,6 +409,15 @@ function BankDetailReady({
           </dd>
         </div>
       </dl>
+
+      <RecordHistory
+        // Keyed by the bank and its last write: another bank, or a change to this one, starts the
+        // history over instead of leaving entries that no longer end at the record on screen.
+        key={`${bank.id}:${bank.updatedAt}`}
+        resourceType={BANK_AUDIT_RESOURCE_TYPE}
+        resourceId={bank.id}
+        testIdPrefix="banks-detail-history"
+      />
     </>
   );
 }
