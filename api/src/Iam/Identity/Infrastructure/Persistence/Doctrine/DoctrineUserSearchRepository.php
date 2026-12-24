@@ -91,6 +91,8 @@ final readonly class DoctrineUserSearchRepository implements UserSearchRepositor
     {
         return new SortFieldMap([
             'email' => 'u.email',
+            // Orders by the stored string — ACTIVE, DEACTIVATED, INVITED, REVOKED, SUSPENDED — which is
+            // alphabetical, not the order of the lifecycle.
             'status' => 'u.status',
             'createdAt' => 'u.createdAt',
             'updatedAt' => 'u.updatedAt',

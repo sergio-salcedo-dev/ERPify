@@ -122,11 +122,11 @@ and add to the same entry: "A series erasure closes the series first (closed_at)
 
 **`SPEC.md`, intended amendment (re-derived the same way):** in the "a version is its own `Document` aggregate" bullet, the paragraph that compares the two designs ends with "doc-9 chose a third: a series row used only as the mutex of the slot takes, with the slot derived by a lock-free read (ADR D12)"; the Open question "Version-slot mechanism" becomes "Decided by doc-9: ADR `documents-custody-log.md` D12".
 
-### To apply locally with memlog.py (2026-12-24, not applied yet)
+### To apply locally with memlog.py (2026-12-24)
 
-`_bmad/scripts/memlog.py` is not installed in the cloud session that made the 2026-12-24 change, so `.memlog.md` and
-`stories.yaml` were not edited. Append these three entries in this order, then re-derive the doc-9 entry of
-`stories.yaml`, which still says "the new-version declare asks document.write and document.download":
+**Applied on 2026-12-24** (the three entries through `memlog.py`, in this order; the doc-9 entry of `stories.yaml`
+and the version bullet of `SPEC.md` re-derived to `document.write` + `document.version`). Kept below as the record of
+what was applied.
 
 ```
 - (direction) Owner (2026-12-24): the mechanism of the version permission, its object-level scope and the acceptance of its residuals are delegated to the director; who may file a version stays the owner's.
