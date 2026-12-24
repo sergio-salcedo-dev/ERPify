@@ -33,7 +33,8 @@ export interface RecordHistoryState {
   truncated: boolean;
   /** The record was written after the entries shown were read. Nothing is re-read until asked. */
   stale: boolean;
-  loadMore: () => void;
+  /** Starts reading the next page; false when there is none or a read is already in flight. */
+  loadMore: () => boolean;
   reload: () => void;
 }
 
@@ -107,14 +108,13 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
 
   const { nextLink } = continuation;
 
-  const loadMore = useCallback(async () => {
-    if (busyRef.current || nextLink === null) return;
+  const followNext = useCallback(async (link: string) => {
     const seq = ++seqRef.current;
     busyRef.current = true;
     setLoadingMore(true);
     setMoreProblem(null);
     try {
-      const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(nextLink);
+      const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(link);
       if (seq !== seqRef.current) return;
       setEntries((shown) => [...shown, ...page.entries]);
       setContinuation(continuationOf(page));
@@ -132,7 +132,13 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
         setLoadingMore(false);
       }
     }
-  }, [nextLink]);
+  }, []);
+
+  const loadMore = useCallback((): boolean => {
+    if (busyRef.current || nextLink === null) return false;
+    followNext(nextLink);
+    return true;
+  }, [nextLink, followNext]);
 
   const reload = useCallback(() => {
     if (busyRef.current) return;
