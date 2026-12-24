@@ -148,3 +148,15 @@ export function banksListPageMocks() {
       }),
   };
 }
+
+/**
+ * `useCan` mock for the detail page, which gates its history section on the session's permissions.
+ * The default grants nothing, so a spec about the bank itself renders no history and needs no
+ * `AuthProvider`; pass the permissions a spec wants held.
+ */
+export function useCanMock(held: readonly string[] = []) {
+  return {
+    useCan: (permission: string): boolean => held.includes(permission),
+    useCanRole: (): boolean => false,
+  };
+}

@@ -11,7 +11,7 @@ import { humanizeAuditAction } from "@/context/backoffice/audit/application/huma
 import { AuditLevelBadge } from "./AuditLevelBadge";
 import { ActorChip } from "./ActorChip";
 import { ErasedResource } from "./ErasedResource";
-import { AuditChangeDiff } from "./AuditChangeDiff";
+import { AuditChangesBody, UnreadableAuditChanges } from "./AuditChangesBody";
 import { MetadataBlock } from "./MetadataBlock";
 
 interface AuditEntryDrawerProps {
@@ -206,55 +206,21 @@ function AuditEntryDrawerBody({
 
       {entry.level === AuditLevel.Change ? (
         <Section title="Changes">
-          {detail ? <ChangesBody detail={detail} /> : <DormantDetail />}
+          {detail ? (
+            <AuditChangesBody detail={detail} testId="audit-entry-drawer__diff" />
+          ) : (
+            <DormantDetail />
+          )}
         </Section>
       ) : null}
 
       <Section title="Metadata">
         {entry.level !== AuditLevel.Change && detail?.changesUnreadable ? (
-          <UnreadableChanges />
+          <UnreadableAuditChanges testId="audit-entry-drawer__diff--unreadable" />
         ) : null}
         {detail ? <MetadataBlock value={nonDiffMetadata(detail)} /> : <DormantDetail />}
       </Section>
     </div>
-  );
-}
-
-/**
- * A diff the client could not read, or one the entry never stored, is said to be so — never rendered as an
- * empty diff: "No changes recorded" would claim the write changed nothing, which neither case shows.
- */
-function ChangesBody({ detail }: Readonly<{ detail: AuditEventDetail }>) {
-  if (detail.changesUnreadable) {
-    return <UnreadableChanges />;
-  }
-
-  if (detail.metadata.changes === undefined) {
-    return (
-      <p className="text-muted-foreground text-xs" data-testid="audit-entry-drawer__diff--absent">
-        {"No change record was stored with this entry."}
-      </p>
-    );
-  }
-
-  return (
-    <AuditChangeDiff
-      changes={detail.metadata.changes}
-      operation={detail.metadata.operation}
-      testId="audit-entry-drawer__diff"
-    />
-  );
-}
-
-/**
- * Shown wherever an unreadable `changes` would otherwise vanish: the client drops the value from the typed
- * metadata, so on any level the only trace of it is this notice.
- */
-function UnreadableChanges() {
-  return (
-    <p className="text-muted-foreground text-xs" data-testid="audit-entry-drawer__diff--unreadable">
-      {"Diff unavailable — this change record cannot be shown."}
-    </p>
   );
 }
 
