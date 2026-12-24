@@ -9,8 +9,10 @@ use Erpify\Shared\Search\Domain\Exception\InvalidCursorCause;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Keyset\Mother\CursorMother;
+use LengthException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -53,44 +55,15 @@ final class CursorCodecTest extends TestCase
         $this->assertSame($cursor->fingerprint, $decoded->fingerprint);
     }
 
-    #[Test]
-    public function itEmitsExactlyOneDotSeparator(): void
-    {
-        $encoded = $this->codec->encode(CursorMother::create());
-
-        $this->assertSame(1, \substr_count($encoded, '.'));
-    }
-
     /**
-     * Known-answer (golden) vector: the expected token is a hardcoded LITERAL,
-     * not re-derived from the production signing expression. A silent change to
-     * the wire format — HMAC algo, the 32-hex/128-bit truncation, key order,
-     * base64url variant, the `.` separator — flips this byte-for-byte. The other
-     * tests forge tokens with {@see signedBody}, which copies production, so only
-     * this vector pins the actual on-the-wire bytes.
+     * Every shape the position extractors hand over: a scalar of each kind, `null`, a datetime at column
+     * precision, an enum's backing value, and text that JSON would otherwise escape.
      */
     #[Test]
-    public function itEncodesToTheKnownGoldenVector(): void
+    #[DataProvider('provideItRoundTripsEveryBoundaryValueTypeExactlyCases')]
+    public function itRoundTripsEveryBoundaryValueTypeExactly(mixed $value): void
     {
-        $cursor = new Cursor(
-            1,
-            Cursor::DIRECTION_AFTER,
-            ['createdAt' => '2026-06-10T12:30:45+00:00', 'id' => '0190a0e0-0000-7000-8000-000000000000'],
-            '00000000000000000000000000000000',
-        );
-
-        $expected = 'eyJ2IjoxLCJkaXIiOiJhZnRlciIsInZhbHVlcyI6eyJjcmVhdGVkQXQiOiIyMDI2'
-            . 'LTA2LTEwVDEyOjMwOjQ1KzAwOjAwIiwiaWQiOiIwMTkwYTBlMC0wMDAwLTcwMDAtODAwMC0w'
-            . 'MDAwMDAwMDAwMDAifSwiZnAiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCJ9'
-            . '.09701f1c1040b8ed3a7779d9347cfc96';
-
-        $this->assertSame($expected, $this->codec->encode($cursor));
-    }
-
-    #[Test]
-    public function itRoundTripsASecondPrecisionDatetimeValueExactly(): void
-    {
-        $values = ['createdAt' => '2026-06-10T12:30:45+00:00', 'id' => CursorMother::DEFAULT_ID];
+        $values = ['sorted' => $value, 'id' => CursorMother::DEFAULT_ID];
         $cursor = CursorMother::create(values: $values, fingerprint: $this->canonicalFingerprint());
 
         $decoded = $this->codec->decode(
@@ -102,35 +75,202 @@ final class CursorCodecTest extends TestCase
         $this->assertSame($values, $decoded->values);
     }
 
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideItRoundTripsEveryBoundaryValueTypeExactlyCases(): iterable
+    {
+        yield 'string' => ['BBVA'];
+        yield 'empty string' => [''];
+        yield 'email' => ['someone@example.test'];
+        yield 'multi-byte text' => ['Señor Ñandú 日本語 😀'];
+        yield 'text with slashes and quotes' => ['a/b "c" \\d'];
+        yield 'control characters' => ["line\nbreak\ttab\x01"];
+        yield 'integer' => [42];
+        yield 'negative integer' => [-7];
+        yield 'float' => [12.5];
+        yield 'float with a zero fraction' => [3.0];
+        yield 'true' => [true];
+        yield 'false' => [false];
+        yield 'null' => [null];
+        yield 'second-precision datetime' => ['2026-06-10T12:30:45+00:00'];
+        yield 'microsecond-precision datetime' => ['2026-06-10T12:30:45.123456+00:00'];
+        yield 'enum backing value' => ['DEACTIVATED'];
+    }
+
     #[Test]
-    public function itRejectsACursorWithATamperedSignature(): void
+    public function itEmitsOneRunOfTheBase64UrlAlphabet(): void
+    {
+        $this->assertMatchesRegularExpression('/\A[A-Za-z0-9_-]+\z/', $this->codec->encode(CursorMother::create()));
+    }
+
+    #[Test]
+    public function itMintsADifferentTokenForTheSamePositionEachTime(): void
+    {
+        $cursor = CursorMother::create(fingerprint: $this->canonicalFingerprint());
+
+        $first = $this->codec->encode($cursor);
+        $second = $this->codec->encode($cursor);
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame(
+            $this->codec->decode($first, $this->canonicalFingerprint(), $cursor->direction)->values,
+            $this->codec->decode($second, $this->canonicalFingerprint(), $cursor->direction)->values,
+        );
+    }
+
+    /**
+     * Known-answer vector: the token is a hardcoded LITERAL sealed under a fixed nonce, not re-derived from
+     * the production expression. A silent change to the wire format — the key label, the derivation, the
+     * cipher, the nonce's position, the base64url variant — stops it opening. The other tests forge tokens
+     * with {@see sealed}, which copies production, so only this vector pins the bytes on the wire.
+     */
+    #[Test]
+    public function itOpensTheKnownGoldenVector(): void
+    {
+        $token = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHAXTMqWuaqO_7dX7Recwu4U9GhrbL3TQx_e7EE6'
+            . '6Igu3bzpot1iwNFxzzjXPNLqyWdW4G1dPjM6VUuFrvm7lBaqqROrvlNNg45q7rYnuh3P4b'
+            . '-CsQcn3LcJpsuULBfsSLDmbOuNByh400csKI-jUyBIfq7e0AWpM2MsgTPOHcrmvGFr3TXH'
+            . '-Yf_2WNDlhuNY0U88ZZlVjIS3XxLUf0Zt8bdE5HfyrGUZvgaOcrQ';
+
+        $decoded = $this->codec->decode($token, '00000000000000000000000000000000', Cursor::DIRECTION_AFTER);
+
+        $this->assertSame(
+            ['createdAt' => '2026-06-10T12:30:45+00:00', 'id' => '0190a0e0-0000-7000-8000-000000000000'],
+            $decoded->values,
+        );
+    }
+
+    /**
+     * The body is sealed, not merely signed: no spelling of a boundary value a reader of the URL could
+     * reverse appears in the token, and the token is not an encoded JSON document.
+     */
+    #[Test]
+    public function itKeepsThePositionOutOfTheToken(): void
+    {
+        $email = 'sentinel.person@example.test';
+        $token = $this->codec->encode(CursorMother::create(values: ['u.email' => $email, 'id' => CursorMother::DEFAULT_ID]));
+
+        foreach ([$email, CursorMother::DEFAULT_ID] as $value) {
+            foreach (CursorTokenExposure::spellingsOf($value) as $spelling) {
+                $this->assertStringNotContainsString($spelling, $token);
+            }
+        }
+
+        $this->assertFalse(CursorTokenExposure::readsAsAPosition($token));
+    }
+
+    #[Test]
+    public function itRejectsATokenWithAnySingleBitFlipped(): void
     {
         $encoded = $this->codec->encode(CursorMother::create(fingerprint: $this->canonicalFingerprint()));
-        $tampered = \substr($encoded, 0, -1) . (\str_ends_with($encoded, 'a') ? 'b' : 'a');
+        $raw = \sodium_base642bin($encoded, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Signature, $tampered, $this->canonicalFingerprint());
+        // Every byte of every region: the nonce, the ciphertext and the tag.
+        for ($offset = 0, $length = \strlen($raw); $offset < $length; ++$offset) {
+            $tampered = $raw;
+            $tampered[$offset] = \chr(\ord($raw[$offset]) ^ 0x01);
+
+            $this->assertDecodeFailsWith(
+                InvalidCursorCause::Signature,
+                \sodium_bin2base64($tampered, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING),
+                $this->canonicalFingerprint(),
+            );
+        }
+    }
+
+    #[Test]
+    public function itRejectsEveryTruncationOfAToken(): void
+    {
+        $encoded = $this->codec->encode(CursorMother::create(fingerprint: $this->canonicalFingerprint()));
+
+        for ($length = 0, $full = \strlen($encoded); $length < $full; ++$length) {
+            try {
+                $this->codec->decode(\substr($encoded, 0, $length), $this->canonicalFingerprint(), Cursor::DIRECTION_AFTER);
+                $this->fail(\sprintf('A token cut to %d of %d characters was accepted.', $length, $full));
+            } catch (InvalidCursor $invalidCursor) {
+                $this->assertContains(
+                    $invalidCursor->cause,
+                    [InvalidCursorCause::Payload, InvalidCursorCause::Signature],
+                );
+            }
+        }
+    }
+
+    #[Test]
+    public function itRejectsAnEmptyToken(): void
+    {
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, '', $this->canonicalFingerprint());
+    }
+
+    #[Test]
+    public function itRejectsATokenSealedUnderAnotherSecret(): void
+    {
+        $foreign = (new CursorCodec('another-deployment-secret'))->encode(
+            CursorMother::create(fingerprint: $this->canonicalFingerprint()),
+        );
+
+        $this->assertDecodeFailsWith(InvalidCursorCause::Signature, $foreign, $this->canonicalFingerprint());
+    }
+
+    /**
+     * A token of the retired signed-plaintext format — `base64url(json).hmac` under the same secret — is
+     * refused before anything reads it: its separator is outside the alphabet, and without it nothing opens.
+     */
+    #[Test]
+    public function itNeverReadsATokenOfTheSignedPlaintextFormat(): void
+    {
+        $body = \sodium_bin2base64(
+            \json_encode(
+                [
+                    'v' => 1,
+                    'dir' => Cursor::DIRECTION_AFTER,
+                    'values' => CursorMother::defaultValues(),
+                    'fp' => $this->canonicalFingerprint(),
+                ],
+                JSON_THROW_ON_ERROR,
+            ),
+            SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
+        );
+        $signature = \substr(\hash_hmac('sha256', $body, self::SECRET), 0, 32);
+
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $body . '.' . $signature, $this->canonicalFingerprint());
+        $this->assertDecodeFailsWith(InvalidCursorCause::Signature, $body, $this->canonicalFingerprint());
     }
 
     #[Test]
     public function itRejectsACursorWithAnUnknownVersion(): void
     {
-        $body = $this->signedBody([
-            'v' => 2,
-            'dir' => Cursor::DIRECTION_AFTER,
-            'values' => [],
-            'fp' => $this->canonicalFingerprint(),
-        ]);
+        foreach ([1, 3] as $version) {
+            $token = $this->sealed([
+                'v' => $version,
+                'dir' => Cursor::DIRECTION_AFTER,
+                'values' => [],
+                'fp' => $this->canonicalFingerprint(),
+            ]);
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Version, $body, $this->canonicalFingerprint());
+            $this->assertDecodeFailsWith(InvalidCursorCause::Version, $token, $this->canonicalFingerprint());
+        }
     }
 
     #[Test]
     public function itRejectsACursorWithACorruptPayload(): void
     {
-        // Valid signature and version, but the 'values' key is missing.
-        $body = $this->signedBody(['v' => 1, 'dir' => Cursor::DIRECTION_AFTER, 'fp' => $this->canonicalFingerprint()]);
+        // Sealed under the key and of the current version, but the 'values' key is missing.
+        $token = $this->sealed([
+            'v' => CursorCodec::CURRENT_VERSION,
+            'dir' => Cursor::DIRECTION_AFTER,
+            'fp' => $this->canonicalFingerprint(),
+        ]);
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $body, $this->canonicalFingerprint());
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $token, $this->canonicalFingerprint());
+    }
+
+    #[Test]
+    public function itRejectsASealedBodyThatIsNotAJsonObject(): void
+    {
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $this->sealedText('not json'), $this->canonicalFingerprint());
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $this->sealedText('"text"'), $this->canonicalFingerprint());
     }
 
     #[Test]
@@ -148,7 +288,7 @@ final class CursorCodecTest extends TestCase
             CursorMother::create(direction: Cursor::DIRECTION_AFTER, fingerprint: $this->canonicalFingerprint()),
         );
 
-        // dir mismatch is a payload-integrity failure, never a navigation decision (AR21).
+        // A direction mismatch is a payload-integrity failure, never a navigation decision.
         $this->assertDecodeFailsWith(
             InvalidCursorCause::Payload,
             $encoded,
@@ -158,24 +298,65 @@ final class CursorCodecTest extends TestCase
     }
 
     #[Test]
-    public function itRejectsAnOverLengthCursorBeforeAnyHmacWork(): void
+    public function itRejectsAnOverLengthCursorBeforeAnyCryptographicWork(): void
     {
-        $overLength = \str_repeat('A', 513);
+        $overLength = \str_repeat('A', CursorCodec::MAX_ENCODED_LENGTH + 1);
 
         $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $overLength, $this->canonicalFingerprint());
     }
 
+    /**
+     * The widest position a sortable column can produce — 255 characters, each at JSON's worst expansion —
+     * is minted, and what is minted is accepted back.
+     */
     #[Test]
-    public function itReportsSignatureBeforeVersionWhenBothAreInvalid(): void
+    #[DataProvider('provideItAcceptsBackTheWidestCursorItMintsCases')]
+    public function itAcceptsBackTheWidestCursorItMints(string $widest): void
     {
-        // v=2 would be a version failure, but a tampered signature is checked first.
-        $body = $this->signedBody([
-            'v' => 2,
+        $values = ['ba.holderNameNormalized' => $widest, 'id' => CursorMother::DEFAULT_ID];
+        $cursor = CursorMother::create(values: $values, fingerprint: $this->canonicalFingerprint());
+
+        $encoded = $this->codec->encode($cursor);
+
+        $this->assertLessThanOrEqual(CursorCodec::MAX_ENCODED_LENGTH, \strlen($encoded));
+        $this->assertSame(
+            $values,
+            $this->codec->decode($encoded, $this->canonicalFingerprint(), $cursor->direction)->values,
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideItAcceptsBackTheWidestCursorItMintsCases(): iterable
+    {
+        yield '255-character email' => [\str_repeat('a', 243) . '@example.test'];
+        yield '255 four-byte characters' => [\str_repeat('😀', 255)];
+        yield '255 quotes' => [\str_repeat('"', 255)];
+        yield '255 control characters' => [\str_repeat("\x01", 255)];
+    }
+
+    #[Test]
+    public function itRefusesToMintACursorItWouldNotAcceptBack(): void
+    {
+        $cursor = CursorMother::create(values: ['notes' => \str_repeat('a', 4000), 'id' => CursorMother::DEFAULT_ID]);
+
+        $this->expectException(LengthException::class);
+
+        $this->codec->encode($cursor);
+    }
+
+    #[Test]
+    public function itReportsTheSealBeforeTheVersionWhenBothAreInvalid(): void
+    {
+        // An unknown version would be a version failure, but the broken seal is found first.
+        $token = $this->sealed([
+            'v' => 3,
             'dir' => Cursor::DIRECTION_AFTER,
             'values' => [],
             'fp' => $this->canonicalFingerprint(),
         ]);
-        $tampered = \substr($body, 0, -1) . (\str_ends_with($body, 'a') ? 'b' : 'a');
+        $tampered = \substr($token, 0, -1) . (\str_ends_with($token, 'A') ? 'Q' : 'A');
 
         $this->assertDecodeFailsWith(InvalidCursorCause::Signature, $tampered, $this->canonicalFingerprint());
     }
@@ -183,19 +364,19 @@ final class CursorCodecTest extends TestCase
     #[Test]
     public function itReportsVersionBeforePayloadWhenBothAreInvalid(): void
     {
-        // Missing 'values' (payload) AND v=2 (version): version wins.
-        $body = $this->signedBody(['v' => 2, 'dir' => Cursor::DIRECTION_AFTER, 'fp' => $this->canonicalFingerprint()]);
+        // Missing 'values' (payload) AND an unknown version: version wins.
+        $token = $this->sealed(['v' => 3, 'dir' => Cursor::DIRECTION_AFTER, 'fp' => $this->canonicalFingerprint()]);
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Version, $body, $this->canonicalFingerprint());
+        $this->assertDecodeFailsWith(InvalidCursorCause::Version, $token, $this->canonicalFingerprint());
     }
 
     #[Test]
     public function itReportsPayloadBeforeFingerprintWhenBothAreInvalid(): void
     {
         // Missing 'fp' (payload) AND a mismatching expected fingerprint: payload wins.
-        $body = $this->signedBody(['v' => 1, 'dir' => Cursor::DIRECTION_AFTER, 'values' => []]);
+        $token = $this->sealed(['v' => CursorCodec::CURRENT_VERSION, 'dir' => Cursor::DIRECTION_AFTER, 'values' => []]);
 
-        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $body, 'ffffffffffffffffffffffffffffffff');
+        $this->assertDecodeFailsWith(InvalidCursorCause::Payload, $token, 'ffffffffffffffffffffffffffffffff');
     }
 
     private function assertDecodeFailsWith(
@@ -215,19 +396,25 @@ final class CursorCodecTest extends TestCase
     }
 
     /**
-     * Builds a `base64url(json).hmac` token for an arbitrary (possibly malformed)
-     * payload, signed with the test secret — lets each cause be isolated.
+     * Seals an arbitrary (possibly malformed) payload under the test secret, the way production does — lets
+     * each cause be isolated behind a seal that opens.
      *
      * @param array<string, mixed> $payload
      */
-    private function signedBody(array $payload): string
+    private function sealed(array $payload): string
     {
-        $body = \sodium_bin2base64(
-            \json_encode($payload, JSON_THROW_ON_ERROR),
+        return $this->sealedText(\json_encode($payload, JSON_THROW_ON_ERROR));
+    }
+
+    private function sealedText(string $body): string
+    {
+        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.v2.xchacha20poly1305');
+        $nonce = \random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+
+        return \sodium_bin2base64(
+            $nonce . \sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($body, '', $nonce, $key),
             SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
         );
-
-        return $body . '.' . \substr(\hash_hmac('sha256', $body, self::SECRET), 0, 32);
     }
 
     private function canonicalFingerprint(): string
