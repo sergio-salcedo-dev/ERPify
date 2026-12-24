@@ -131,13 +131,13 @@ final class UploadLockOrderFunctionalTest extends KernelTestCase
         $holder->executeStatement('SELECT id FROM upload_intent WHERE id = :id FOR UPDATE', ['id' => $intent->id]);
 
         $this->assertTrue($this->waits(fn () => $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         )));
 
         $holder->commit();
 
         $this->service(TransactionManager::class)->transactional(
-            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor),
+            fn (): int => $this->service(PurgeUserDocumentReferences::class)->eraseReferencesTo($actor)->total(),
         );
         $this->assertSame('expired', $this->intentConnection()->fetchOne(
             'SELECT state FROM upload_intent WHERE id = :id',

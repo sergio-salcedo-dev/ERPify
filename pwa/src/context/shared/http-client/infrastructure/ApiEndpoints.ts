@@ -201,6 +201,10 @@ export const API_ENDPOINTS = {
     SECOND_FACTOR_RECOVERY_CODES: `${API_PREFIX_V1}/me/second-factor/recovery-codes`,
     // Turn the factor off behind the password and a code (an app code or a recovery code): 204.
     SECOND_FACTOR_DISABLE: `${API_PREFIX_V1}/me/second-factor/totp/disable`,
+    // The signed-in person's own preferences (the theme): read, and replaced whole by the PUT, which
+    // answers 200 with what the server now holds. One path, one key per verb.
+    PREFERENCES: `${API_PREFIX_V1}/me/preferences`,
+    PREFERENCES_REPLACE: `${API_PREFIX_V1}/me/preferences`,
     SESSIONS: `${API_PREFIX_V1}/sessions`,
     SESSIONS_REVOKE_OTHERS: `${API_PREFIX_V1}/sessions/revoke-others`,
     SESSIONS_REVOKE_CURRENT: `${API_PREFIX_V1}/sessions/revoke-current`,

@@ -525,6 +525,7 @@ export class FetchHttpClient implements HttpClient {
         },
         cache: "no-store",
         body: JSON.stringify(body),
+        ...(options?.keepalive === true ? { keepalive: true } : {}),
       },
       options,
     );

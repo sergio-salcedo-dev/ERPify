@@ -200,4 +200,17 @@ describe("ThemeToggle", () => {
     expect(button.querySelector(".sr-only")).not.toBeNull();
     expect(button.querySelector("svg")).toHaveAttribute("aria-hidden");
   });
+
+  it("moves two steps for two clicks that land in one tick", () => {
+    renderToggle();
+    const toggle = screen.getByTestId(TEST_ID);
+
+    act(() => {
+      toggle.click();
+      toggle.click();
+    });
+
+    // system → light → dark, not system → light twice.
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(Theme.DARK);
+  });
 });

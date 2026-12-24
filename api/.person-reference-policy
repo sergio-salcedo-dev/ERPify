@@ -200,6 +200,7 @@ Erpify\Iam\Identity\Domain\Entity\ErasureResweep::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$id => non-person
 Erpify\Iam\Identity\Domain\Entity\TotpFactor::$scopeId => non-person
 Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert::$id => non-person
+Erpify\Iam\Preferences\Domain\Entity\UserPreferences::$id => non-person
 
 # The image aggregate's own primary key. It denotes a stored representation, never the person a picture may
 # happen to be of: this module holds no owner, no filename and no classification, and it is the CONSUMING
@@ -297,3 +298,8 @@ Erpify\Iam\Invitation\Domain\Entity\Invitation::$invitedUserId => person :: src/
 Erpify\Documents\Document\Domain\Entity\Document::$uploaderId => person :: src/Documents/Document/Application/PurgeUserDocumentReferences.php
 Erpify\Documents\Document\Domain\Entity\DocumentCustody::$actorId => person :: src/Documents/Document/Application/PurgeUserDocumentReferences.php
 Erpify\Documents\Document\Domain\Entity\UploadIntent::$actorId => person :: src/Documents/Document/Application/PurgeUserDocumentReferences.php
+
+# The preferences row of a person. It describes nothing but that person's choices, so the erasure deletes it
+# outright. Its owner is a use case of the module that holds the row, reached through the `Shared\Privacy` seam
+# like the Documents one, so the identity erasure imports nothing from it.
+Erpify\Iam\Preferences\Domain\Entity\UserPreferences::$userId => person :: src/Iam/Preferences/Application/PurgeUserPreferences.php
