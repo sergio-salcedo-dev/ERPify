@@ -41,13 +41,15 @@ function Header() {
 export function OrganizationView() {
   const profile = useOrganizationProfile();
 
-  if (
+  const belongsToNone =
     profile.state === ViewStatus.ERROR &&
-    profile.problem?.type === OrganizationProblemType.NOT_FOUND
-  ) {
-    return (
-      <div className="organization flex flex-col gap-6" data-testid="organization">
-        <Header />
+    profile.problem?.type === OrganizationProblemType.NOT_FOUND;
+
+  return (
+    <div className="organization flex flex-col gap-6" data-testid="organization">
+      <Header />
+
+      {belongsToNone ? (
         <div data-testid="organization__no-membership">
           <EmptyState
             variant="first-run"
@@ -55,17 +57,11 @@ export function OrganizationView() {
             description="This account does not belong to an organization, so there is nothing to show here. Ask an administrator to check the account."
           />
         </div>
-      </div>
-    );
-  }
+      ) : (
+        <OrganizationProfileCard profile={profile} />
+      )}
 
-  return (
-    <div className="organization flex flex-col gap-6" data-testid="organization">
-      <Header />
-
-      <OrganizationProfileCard profile={profile} />
-
-      {profile.state === ViewStatus.LOADING ? null : (
+      {belongsToNone || profile.state === ViewStatus.LOADING ? null : (
         <section
           className="organization__members flex flex-col gap-3"
           aria-labelledby="organization__members-heading"

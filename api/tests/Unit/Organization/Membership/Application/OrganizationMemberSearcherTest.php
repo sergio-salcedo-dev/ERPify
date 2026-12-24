@@ -82,10 +82,22 @@ final class OrganizationMemberSearcherTest extends TestCase
         $this->assertSame([[$first->userId(), $second->userId()]], $identities->batches);
         $this->assertSame(
             [
-                new OrganizationMember($first->userId(), 'first@erpify.test', 'ACTIVE', ['ADMIN', 'VIEWER'], $first->getCreatedAt()),
-                new OrganizationMember($second->userId(), 'second@erpify.test', 'INVITED', ['VIEWER'], $second->getCreatedAt()),
+                [
+                    'userId' => $first->userId(),
+                    'email' => 'first@erpify.test',
+                    'status' => 'ACTIVE',
+                    'roles' => ['ADMIN', 'VIEWER'],
+                    'joinedAt' => $first->getCreatedAt(),
+                ],
+                [
+                    'userId' => $second->userId(),
+                    'email' => 'second@erpify.test',
+                    'status' => 'INVITED',
+                    'roles' => ['VIEWER'],
+                    'joinedAt' => $second->getCreatedAt(),
+                ],
             ],
-            $page->items,
+            \array_map(\get_object_vars(...), $page->items),
         );
         $this->assertTrue($page->hasNext);
         $this->assertFalse($page->hasPrev);
