@@ -1,0 +1,136 @@
+# Cross-cutting consequences
+
+One section per concern: the rule the epic adopts, the story that delivers it, and the question it waits on.
+
+## Tenant context
+
+- A `TenantContext` port in `Shared` answers the current organization or throws; it is set once per entry
+  point and cleared when the unit of work ends (request, message, command), because FrankenPHP workers and
+  Messenger workers reuse the process.
+- **HTTP:** resolved from the `iam_session` row the admission gate already loads on every request, never from
+  the PHP session bag alone and never from the client. Anonymous routes have none.
+- **Console:** `--organization=<id>` on tenant-bound commands; optional while the installation holds exactly
+  one organization, required from the second.
+- **Messenger:** a stamp added on dispatch from the context and restored by a middleware before the handler,
+  following PR #1413's correlation stamp. A handler of an event read back from the log takes the tenant from
+  the stored event instead. A message with no stamp reaching a tenant-bound handler is rejected to the failure
+  transport, not run tenant-less.
+- **Schedules:** ticks are tenant-less. A sweep works on rows that carry their organization; it never adopts
+  one row's organization as its context to then act for a user.
+- **Tests and fixtures:** a test helper sets the context; the fixtures seed two organizations from mt-11.
+
+## Uniqueness (OQ-5)
+
+| Rule today | Proposed |
+| --- | --- |
+| `bank.name_normalized`, `bank.short_name` | per organization |
+| `bank_account.iban` | per organization |
+| `document.idempotency_key_hash`, `upload_intent.key_hash` | per organization |
+| `document.scope_id`, `upload_intent.scope_id`, `bank_account_evidence.document_id` | stay global: random ids, never client-chosen |
+| `identity_user.email` | global while the identity is global (OQ-3) |
+| `membership.user_id` | becomes `(user_id, organization_id)` under OQ-3 (b) |
+
+A global unique on a client-chosen value is an existence oracle across organizations: a 409 tells A what B
+holds. The harness asserts the opposite (G3, probe 5). The email is the one deliberate exception, and it is
+the one place the oracle survives a global identity: `SendInvitation` creates the identity and its membership
+in one transaction, so inviting an address that already belongs to another organization's member must answer
+exactly as a fresh address does. mt-8 measures today's answer and pins the uniform one.
+
+## Memberships and roles (OQ-3, OQ-4)
+
+- Isolation (mt-1 to mt-11) is delivered on today's cardinality: one membership per user, roles on `User`.
+  Nothing in those stories assumes it stays.
+- Under OQ-3 (b) a person has one identity and one membership per organization. The session names one
+  organization; switching mints a new session row. Roles on `User` then mean "administrator of A is
+  administrator of B", so OQ-4 (b) follows: `Membership` becomes the role authority and
+  `authorization-model-boundaries` D2 is acted on, reopening #549 deliberately.
+- The twelve `/backoffice/users` routes act on the **identity** today (status, roles, second-factor reset,
+  erasure). With a global identity an administrator of A must not lock, reset or erase a person who also works
+  for B. mt-12 splits them: membership acts (remove a member, change the role held here) belong to the
+  organization; identity acts (lock, reset the second factor, erase the account) stay with the person and
+  with a platform-level path. That split is a change of who may do what and is specified under a checkpoint.
+- The last-administrator invariant and the lockout alert become per organization in mt-8 under either answer.
+- Convergence phase 2's options A and B (legal entities in scope) sit below the tenant and are not built here.
+
+## Audit trail (roadmap 0.7, OQ-7)
+
+- `audit_log.organization_id`, nullable, stamped by the writer from the context: the change-capture listener,
+  the access-log listener and every `AuditLogger` call pass through one writer.
+- The timeline, a record's history and every filter take the tenant predicate and a tenant-led index
+  (`(organization_id, occurred_on, id)` and the action, actor and resource variants).
+- A row with no organization (a failed sign-in for an unknown address, anonymous traffic, a scheduler act) is
+  shown to no organization. An administrator of A reading the trail sees A's rows only.
+- The prune, the actor and resource anonymisers and the reconciler stay platform sweeps. The closed mutation
+  set of `SanctionedLogMutationGateTest` does not grow.
+- `AuditMetadataKey` gains no organization key: the column carries it.
+
+## Erasure across organizations (OQ-6)
+
+- Each customer organization is a controller of its own records; a request addressed to A cannot erase B's.
+- Proposed: **removal from an organization** deletes the membership and anonymises the person's references in
+  that organization's rows (audit actor and resource, document uploader and custody actor, invitations);
+  **erasure of the identity** remains what it is today and is reachable when no membership remains or at the
+  person's own request.
+- `PersonReferenceSource` gains the organization axis so the reconciler can report a reference in A that no
+  membership in A backs.
+- `event_store` anonymisation keeps keying on the person id; the tenant column lets it be bounded to one
+  organization's streams.
+- Crypto scopes are per resource or per identity and stay as they are; a `Document` or `BankAccount` scope
+  belongs to exactly one organization through its row, a `TotpFactor` scope to the identity.
+
+## Documents and Images
+
+- Rows carry the organization; storage keys do not (decision in the memlog). Conservation, custody and the
+  erasure ledger rules of `docs/adr/documents-custody-log.md` are unchanged.
+- The custody log's one sanctioned mutation and the ingest lock order are untouched; the tenant column is set
+  on append and never updated.
+- The scan sweep, the reaper and the completion sweep are platform sweeps in G4.
+- `GET /images/{imageId}`: `image-read-route-contract` D1 settled that the route carries no object-level
+  check. Tenancy tightens it: an image of B is absent for A. mt-7 amends D1. An avatar belongs to a person; its
+  visibility under several memberships is OQ-3's and is specified in mt-7 under a checkpoint.
+
+## Keyset cursors
+
+`QueryExecutionTrace::TENANT_SLOT` becomes the real organization (mt-3), so a cursor minted under A fails its
+fingerprint under B. This changes every fingerprint: outstanding cursors are invalidated once, which is
+acceptable with no production. Builds on PR #1418's sealed cursor.
+
+## Rate limiters and caches
+
+Limiters keyed on an identity, an email, a selector or a client address stay: none of those is tenant-owned.
+mt-15 classifies each of the 14 and every `cache_items` consumer, and scopes any key derived from a
+tenant-owned id. Per-organization quotas are a non-goal.
+
+## Realtime
+
+Topics carry the organization (`urn:erpify:org:{organizationId}:backoffice:banks`); the subscriber cookie
+lists only the session organization's topics; the publisher takes the organization from the event, not from
+ambient context (mt-10). The organization id appears in a topic IRI, which the Mercure hub logs: an
+organization id is not a person, and the residual is recorded with the existing Mercure log entry in §7.
+
+## PWA and the contract
+
+- No tenant in any path or request; `api/openapi.json` changes only where `/me` gains the active organization
+  (PR #1417 adds the profile read).
+- A switcher exists only if a person can belong to several organizations (mt-13, OQ-3). Without it the PWA
+  shows the organization's name and nothing else changes.
+- Problem types: a cross-tenant id is `not-found`; no new `type` is minted.
+
+## Operations
+
+- `organization:provision` creates the second and later organizations; `organization:administrator:create`
+  takes `--organization` (mt-11).
+- A shared database is backed up and restored whole. Restoring one organization, exporting one organization
+  and offboarding one are not possible with the current tooling; recorded as residuals in §7 by mt-11 and
+  named in Non-goals. The Documents erasure ledger replay stays installation-wide.
+- Logs, Sentry and the observability stream gain the organization id as a field where the correlation id
+  already travels, so an incident can be bounded to a customer (mt-1).
+
+## Migration with no production data
+
+Order: Bank (mt-3), then BankAccount, Documents, Images, identity plane and audit in any order (mt-5 to mt-9).
+Each migration adds the column nullable, backfills from the installation's only organization, then sets
+`NOT NULL`, the foreign key, the per-organization uniques and the tenant-led indexes; `down()` restores the
+previous uniques and drops the column. The backfill aborts when the installation holds zero or several
+organizations. Dev and test databases with no organization run `organization:provision` first (the fixtures
+do). From the first production deployment the two-release expand and contract of Phase H applies.
