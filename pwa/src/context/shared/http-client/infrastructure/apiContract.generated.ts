@@ -31,9 +31,7 @@ export interface ApiSchemas {
     resourceId: string | null;
     actorErased: boolean;
     resourceErased: boolean;
-    metadata: {
-      [key: string]: unknown;
-    };
+    metadata: Record<string, unknown>;
   };
   AuditTimelineResource: {
     id: string;
@@ -132,12 +130,12 @@ export interface ApiSchemas {
     code?: string | null;
   };
   ChangeUserRolesRequest: {
-    roles?: string[];
+    roles: string[];
     currentPassword: string;
     code?: string | null;
   };
   ChangeUserStatusRequest: {
-    status: ApiSchemas["IdentityStatus"];
+    status: "SUSPENDED" | "DEACTIVATED";
     currentPassword: string;
     code?: string | null;
   };
@@ -171,7 +169,11 @@ export interface ApiSchemas {
   };
   DocumentCustodyPageResource: {
     entries: ({
-      [key: string]: number | string | null;
+      actorId: string | null;
+      event: string;
+      occurredAt: string;
+      reason: string | null;
+      seq: number;
     })[];
     nextAfterSeq: number | null;
   };
@@ -188,7 +190,11 @@ export interface ApiSchemas {
     reviewAt: string | null;
     createdAt: string;
     entries: ({
-      [key: string]: number | string | null;
+      actorId: string | null;
+      event: string;
+      occurredAt: string;
+      reason: string | null;
+      seq: number;
     })[];
     nextAfterSeq: number | null;
   };
@@ -247,7 +253,8 @@ export interface ApiSchemas {
   FilterQuery: {
     field: string;
     operator: ApiSchemas["FilterOperator"];
-    value?: unknown[] | Record<string, never> | string;
+    value?: unknown[] | Record<string, unknown> | string;
+    [key: string]: unknown;
   };
   ForgotPasswordRequest: {
     email: string;
@@ -259,7 +266,7 @@ export interface ApiSchemas {
   IdentityStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "REVOKED";
   InviteUserRequest: {
     email: string;
-    roles?: string[];
+    roles: string[];
     currentPassword?: string;
     code?: string | null;
   };
@@ -301,7 +308,13 @@ export interface ApiSchemas {
     detail?: string;
     instance: string;
     "correlation-id": string;
+    violations?: ApiSchemas["ProblemViolation"][];
     [key: string]: unknown;
+  };
+  ProblemViolation: {
+    field: string;
+    message: string;
+    code: string;
   };
   RecoveryCodesResource: {
     recoveryCodes: string[];

@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { generate, typeOf } from "../../scripts/generate-api-contract.mjs";
+import { afterAll, describe, expect, it } from "vitest";
+import { generate, run, typeOf } from "../../scripts/generate-api-contract.mjs";
 
 /**
  * The emitter that turns `api/openapi.json` into the transport types the adapters compile against,
@@ -55,8 +56,48 @@ describe("the API contract emitter", () => {
     expect(typeOf({ anyOf: [{ $ref: "#/components/schemas/A" }, { type: "null" }] }, "x")).toBe(
       'ApiSchemas["A"] | null',
     );
-    expect(typeOf({ type: ["array", "object"] }, "x")).toBe("unknown[] | Record<string, never>");
+    expect(typeOf({ type: ["array", "object"] }, "x")).toBe("unknown[] | Record<string, unknown>");
     expect(typeOf({}, "x")).toBe("unknown");
+  });
+
+  it("reads an object as open unless the schema closes it", () => {
+    expect(typeOf({ type: "object" }, "x")).toBe("Record<string, unknown>");
+    expect(typeOf({ type: "object", additionalProperties: true }, "x")).toBe(
+      "Record<string, unknown>",
+    );
+    expect(typeOf({ type: "object", additionalProperties: false }, "x")).toBe(
+      "Record<string, never>",
+    );
+    expect(typeOf({ type: "object", additionalProperties: { type: "integer" } }, "x")).toMatch(
+      /^\{\s+\[key: string\]: number;\s+\}$/,
+    );
+    expect(typeOf({ type: "object", properties: { id: { type: "string" } } }, "x")).toMatch(
+      /id\?: string;\s+\[key: string\]: unknown;/,
+    );
+  });
+
+  it("reads a closed set as its literals, whatever it sits beside", () => {
+    const ref = "#/components/schemas/Status";
+
+    expect(typeOf({ $ref: ref, enum: ["SUSPENDED", "DEACTIVATED"] }, "x")).toBe(
+      '"SUSPENDED" | "DEACTIVATED"',
+    );
+    expect(typeOf({ type: ["string", "null"], enum: ["A", "B", null] }, "x")).toBe(
+      '"A" | "B" | null',
+    );
+    expect(typeOf({ anyOf: [{ $ref: ref }, { type: "null" }], enum: ["A", null] }, "x")).toBe(
+      '"A" | null',
+    );
+  });
+
+  it("refuses what would otherwise be emitted as something it is not", () => {
+    expect(() => typeOf({ type: "string", enum: [] }, "Bank.kind")).toThrow("an empty enum");
+    expect(() => typeOf({ $ref: "#/components/schemas/A", properties: {} }, "Bank.owner")).toThrow(
+      'a $ref carries "properties" beside it',
+    );
+    expect(() => typeOf({ type: "object", properties: {}, required: ["id"] }, "Bank")).toThrow(
+      '"id" is required but is not among the properties',
+    );
   });
 
   it("marks a member optional exactly when the schema does not require it", () => {
@@ -128,6 +169,57 @@ function sourceFiles(directory: string): string[] {
     return /\.tsx?$/.test(entry.name) ? [file] : [];
   });
 }
+
+describe("the command line of the emitter", () => {
+  const workspace = mkdtempSync(path.join(tmpdir(), "api-contract-"));
+  const document = path.join(workspace, "openapi.json");
+  const output = path.join(workspace, "generated.ts");
+  const said: string[] = [];
+  const io = {
+    document,
+    output,
+    log: (line: string) => said.push(line),
+    error: (line: string) => said.push(line),
+  };
+  const valid = JSON.stringify({
+    components: { schemas: { Bank: { type: "object", additionalProperties: false } } },
+    paths: { "/banks": { get: { operationId: "bank_search", responses: { 204: {} } } } },
+  });
+
+  afterAll(() => rmSync(workspace, { recursive: true, force: true }));
+
+  it("refuses an argument it does not know instead of writing the file", () => {
+    writeFileSync(document, valid);
+
+    expect(run(["--chekc"], io)).toBe(2);
+    expect(existsSync(output)).toBe(false);
+    expect(said.at(-1)).toContain('unknown argument "--chekc"');
+  });
+
+  it("answers a missing or unreadable document with one line, not a stack", () => {
+    expect(run([], { ...io, document: path.join(workspace, "absent.json") })).toBe(1);
+    expect(said.at(-1)).toContain("could not be turned into types");
+
+    writeFileSync(document, "{ not json");
+
+    expect(run(["--check"], io)).toBe(1);
+    expect(said.at(-1)).toContain("make sf.openapi");
+    expect(existsSync(output)).toBe(false);
+  });
+
+  it("writes, then reports fresh, then reports stale once the document moves", () => {
+    writeFileSync(document, valid);
+
+    expect(run(["--check"], io)).toBe(1);
+    expect(run([], io)).toBe(0);
+    expect(run(["--check"], io)).toBe(0);
+
+    writeFileSync(document, valid.replace("bank_search", "bank_list"));
+
+    expect(run(["--check"], io)).toBe(1);
+    expect(said.at(-1)).toContain("never hand-edit it");
+  });
+});
 
 describe("the committed API contract", () => {
   it("is imported by infrastructure adapters only", () => {

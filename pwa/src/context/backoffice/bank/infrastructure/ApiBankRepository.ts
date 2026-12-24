@@ -180,7 +180,11 @@ export class ApiBankRepository implements BankRepository {
   }
 
   async create(input: BankInput): Promise<Bank> {
-    const body: ApiRequestBody<"backoffice_bank_create"> = input;
+    // An object literal, so a member the API stops accepting is an excess property here.
+    const body: ApiRequestBody<"backoffice_bank_create"> = {
+      name: input.name,
+      shortName: input.shortName,
+    };
     const response = await this.httpClient.post(
       API_ENDPOINTS.BACKOFFICE.BANKS.CREATE,
       body,
@@ -190,7 +194,11 @@ export class ApiBankRepository implements BankRepository {
   }
 
   async update(id: string, input: BankInput): Promise<Bank> {
-    const body: ApiRequestBody<"backoffice_bank_update"> = input;
+    // An object literal, so a member the API stops accepting is an excess property here.
+    const body: ApiRequestBody<"backoffice_bank_update"> = {
+      name: input.name,
+      shortName: input.shortName,
+    };
     const response = await this.httpClient.put(
       API_ENDPOINTS.BACKOFFICE.BANKS.UPDATE(id),
       body,
