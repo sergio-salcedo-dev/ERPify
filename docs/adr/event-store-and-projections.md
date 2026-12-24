@@ -269,6 +269,15 @@ BI a 10 años). **`causation_id` se documenta hoy y se puebla cuando existan pro
 promoverse de `metadata` JSONB a columnas indexadas cuando una consulta de trazado lo pida. No se inventa hoy
 el cableado (CLAUDE.md: nada especulativo) — solo el hueco en el sobre.
 
+*Amendment — `correlation_id` is now written.* The stable id D9 waited for exists on both sides of the queue
+([`event-driven-architecture.md`](./event-driven-architecture.md) D8), so `PrimitivesDomainEventSerializer`
+writes `metadata.correlation_id`: the id of the unit of work that published the event. No schema change — it
+is the key this decision reserved, in the column that already exists, and no index until a tracing query asks
+for one. The worker's re-append on consume is absorbed by `ON CONFLICT (event_id) DO NOTHING`, so the value is
+the publisher's and is never rewritten. Rows appended before this carry no key and are not backfilled (the log
+is append-only; D12's sanctioned set is unchanged). The value names an act, never a person, so the erasure
+predicate of the subject anonymiser cannot match it. `causation_id` stays reserved.
+
 ### D10 — Payload content: state event by default, delta only when a consumer needs the diff
 
 A domain event carries the data of the change it represents, and different actions carry different fields

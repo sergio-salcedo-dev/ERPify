@@ -42,21 +42,8 @@ final class ScopedCorrelationContextTest extends TestCase
         $this->assertSame(self::REQUEST_ID, $context->current());
     }
 
-    /**
-     * @return iterable<string, array{mixed}>
-     */
-    public static function attributesThatAreNotACanonicalId(): iterable
-    {
-        yield 'absent' => [null];
-        yield 'not a string' => [42];
-        yield 'not a uuid' => ['not-a-uuid'];
-        yield 'upper case' => [\strtoupper(self::REQUEST_ID)];
-        yield 'a uuid of another version' => ['019877c2-1f3a-4b8c-8d2e-1a2b3c4d5e6f'];
-        yield 'a trailing newline' => [self::REQUEST_ID . "\n"];
-    }
-
     #[Test]
-    #[DataProvider('attributesThatAreNotACanonicalId')]
+    #[DataProvider('provideARequestAttributeThatIsNotCanonicalIsNotAdoptedCases')]
     public function aRequestAttributeThatIsNotCanonicalIsNotAdopted(mixed $attribute): void
     {
         $request = new Request();
@@ -66,6 +53,19 @@ final class ScopedCorrelationContextTest extends TestCase
 
         $this->assertTrue(CorrelationIdListener::isCanonical($current));
         $this->assertNotSame($attribute, $current);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function provideARequestAttributeThatIsNotCanonicalIsNotAdoptedCases(): iterable
+    {
+        yield 'absent' => [null];
+        yield 'not a string' => [42];
+        yield 'not a uuid' => ['not-a-uuid'];
+        yield 'upper case' => [\strtoupper(self::REQUEST_ID)];
+        yield 'a uuid of another version' => ['019877c2-1f3a-4b8c-8d2e-1a2b3c4d5e6f'];
+        yield 'a trailing newline' => [self::REQUEST_ID . "\n"];
     }
 
     #[Test]

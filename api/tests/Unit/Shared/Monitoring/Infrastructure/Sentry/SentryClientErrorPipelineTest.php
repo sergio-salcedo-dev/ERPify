@@ -118,7 +118,11 @@ final class SentryClientErrorPipelineTest extends TestCase
             'dsn' => 'https://public@sentry.invalid/1',
             'default_integrations' => false,
             'integrations' => [new RequestIntegration(new RequestFetcher($this->requestStack()))],
-            'before_send' => new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), new FixedCorrelationContext()),
+            'before_send' => new SentryBeforeSend(
+                new SentryEventFilter(),
+                new SentryEventScrubber(),
+                new FixedCorrelationContext(),
+            ),
         ])->setTransport($this->recordingTransport())->getClient();
         $hub = new Hub($client);
         SentrySdk::setCurrentHub($hub);

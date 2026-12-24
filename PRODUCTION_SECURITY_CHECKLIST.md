@@ -3531,6 +3531,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       mfa-3's disable route spends the same counter (owner, 2026-11-29), and a refused recovery code counts on it
       like a wrong app code. ADR `two-step-verification.md` D5, D7.
 
+- [ ] **The correlation id now rests in four sinks no erasure reaches, as a join key — accepted on the ground
+      that it names an act, recorded 2026-12-24.** Until the id crossed the queue it lived in `audit_log`
+      (pruned by retention) and in two log lines. It is now also a `CorrelationIdStamp` on every envelope in
+      `messenger_messages` (`async` has no TTL; `failed` is swept after 30 days), `metadata.correlation_id` on
+      every `event_store` row (permanent), `extra.correlation_id` on every log record (rotated by volume, no
+      TTL) and the `correlation_id` tag of every Sentry event (a third party). The value is a server-minted
+      UUIDv7: it is not derived from an identity or a session, an inbound `X-Correlation-Id` is ignored
+      (`CorrelationIdOwnershipGateTest`), and a carried stamp is held to the canonical shape. What it does do
+      is join those sinks to `audit_log` rows — including rows whose actor an erasure has anonymised, since
+      the erasure rewrites the actor and resource columns and keeps `correlation_id`. So after an erasure the
+      act can still be followed across sinks while the person cannot be read from any of them through this
+      value; a UUIDv7 also embeds the millisecond the act began. **What would reopen it:** deriving the id
+      from anything about a person, adopting a caller-supplied id, or writing a person's id beside it in one
+      of the four sinks (the stamp holds one string and nothing else). Nothing gates the first two beyond
+      the ownership gate and review.
+
 ## 8. Deploy & verify
 
 - [ ] `make deploy.local` (or `scripts/deploy/deploy-local.sh`) reaches a 200 on

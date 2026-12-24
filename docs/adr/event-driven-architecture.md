@@ -225,6 +225,40 @@ roto, peor observabilidad que `failed`). Descartado: `allow_no_handlers: true` g
 > Mecánica y estado actual — enrutado `async` → outbox → worker → `failed`, y la tabla N:M con los ejemplos
 > vivos de `Bank`: [`../architecture-api.md`](../architecture-api.md), sección *Async & messaging*.
 
+### D8 — One correlation id per chain, carried by a stamp and scoped by the worker's events
+
+A request's correlation id (server-minted UUIDv7; an inbound header stays ignored) used to end at the
+response: a queued message carried nothing, and off-request every audit row minted an id of its own, so two
+rows written by one handler shared nothing with each other or with their cause.
+
+- **One reader.** `CorrelationContext` (`Shared/Correlation/Application`) answers the id of the unit of work in
+  flight; the audit seal, the `event_store` envelope, the log processor, the Sentry tag and the stamping
+  middleware all read it. Its adapter resolves delivery → main request → process. *Discarded:* moving the
+  request's id into that holder and off the request attribute — the attribute dies with its request, which is
+  a stronger isolation than any reset, and `CorrelationIdOwnershipGateTest` already pins who may name it.
+- **A stamp, added once.** `StampCorrelationIdMiddleware` stamps an envelope that has no `CorrelationIdStamp`
+  and never replaces one, which is the whole rule: redeliveries, retries and dead letters keep their id, and a
+  message a handler publishes inherits the id of the delivery handling it. *Discarded:* a field on
+  `DomainEvent` — it would put transport lineage into the domain payload and miss every non-event message.
+- **The delivery scope follows the worker's events, not a receiving middleware.** Opened on
+  `WorkerMessageReceivedEvent`, closed on `WorkerRunningEvent`. The retry decision, the hand-over to `failed`
+  and the Sentry capture run on the failure event, after the bus has returned; a middleware's `finally` would
+  have closed the scope before any of them wrote its record. In-process handling (unrouted, `sync`) needs no
+  scope: it runs inside its publisher's.
+- **No originating request → an id of its own.** A scheduler tick or an unstamped message is its own unit of
+  work, and a console command keeps one id for the process. Sharing the worker's id across ticks would group
+  unrelated runs under one value in a trail that is pivoted on it.
+- **No causation id.** Every member of a chain shares the correlation id, and nothing reads a parent pointer;
+  the `event_store` envelope keeps the key reserved (`event-store-and-projections.md` D9).
+
+Consequences worth knowing before relying on it: a message queued by a release that did not stamp, and an
+`event_store` row written by one, carry no id, so a reader of `metadata.correlation_id` tolerates its absence;
+the scope assumes one delivery at a time, so a batch handler or a non-sync execution strategy — neither exists
+here — would flush work after its scope closed; a record written by a `kernel.request` listener ahead of
+`CorrelationIdListener` (priority above `1024`) carries the process's id, not the request's; and the Behat
+consumer context drives its worker on a private dispatcher that subscribes none of the application's delivery
+listeners, so the delivery scope is proven by `CorrelationPropagationFunctionalTest`, not by a scenario.
+
 ## Verificación
 
 - Behat de `Bank` (POST/PUT/DELETE) 100% verde, contrato RFC 9457 intacto; el delete con FK TOCTOU

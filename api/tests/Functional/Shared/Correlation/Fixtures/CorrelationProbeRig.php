@@ -46,6 +46,8 @@ use Symfony\Component\Messenger\Worker;
  * listeners write go through a logger carrying the container's log processors.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final class CorrelationProbeRig
 {
@@ -67,7 +69,7 @@ final class CorrelationProbeRig
     private readonly Logger $logger;
 
     /**
-     * @param Closure(CorrelationProbeMessage, MessageBus): void $onHandle what the handler does besides recording
+     * @param Closure(CorrelationProbeMessage, MessageBus): void $onHandle   what the handler does besides recording
      * @param iterable<ProcessorInterface>                       $processors
      */
     public function __construct(
@@ -98,7 +100,12 @@ final class CorrelationProbeRig
     {
         return new DoctrineTransport(
             new PostgreSqlConnection(
-                ['table_name' => 'messenger_messages', 'queue_name' => $queue, 'auto_setup' => false, 'use_notify' => false],
+                [
+                    'table_name' => 'messenger_messages',
+                    'queue_name' => $queue,
+                    'auto_setup' => false,
+                    'use_notify' => false,
+                ],
                 $connection,
             ),
             new PhpSerializer(),
@@ -138,7 +145,8 @@ final class CorrelationProbeRig
         $dispatcher->addSubscriber(new StopWorkerOnMessageLimitListener($deliveries));
 
         (new Worker([self::TRANSPORT => $receiver ?? $this->transport], $this->bus, $dispatcher, $this->logger))
-            ->run(['sleep' => 1000, 'time_limit' => 5]);
+            ->run(['sleep' => 1000, 'time_limit' => 5])
+        ;
     }
 
     /**

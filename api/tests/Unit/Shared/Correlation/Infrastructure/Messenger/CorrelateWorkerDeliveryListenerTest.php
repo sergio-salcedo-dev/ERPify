@@ -15,9 +15,6 @@ use stdClass;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
-use Symfony\Component\Messenger\Event\WorkerRunningEvent;
-use Symfony\Component\Messenger\MessageBus;
-use Symfony\Component\Messenger\Worker;
 
 /**
  * @internal
@@ -71,7 +68,7 @@ final class CorrelateWorkerDeliveryListenerTest extends TestCase
         $ofProcess = $this->context->current();
         $this->listener->onReceived($this->received([new CorrelationIdStamp(self::PUBLISHED_UNDER)]));
 
-        $this->listener->onRunning(new WorkerRunningEvent(new Worker([], new MessageBus()), false));
+        $this->listener->onRunning();
 
         $this->assertSame($ofProcess, $this->context->current());
     }

@@ -71,6 +71,8 @@ framework:
         # the ground that the id is harmless there.
         #
         # Enforced by api/.persistent-transport-policy and the gate over it (`make php.lint.persistent-transport`).
+        # That gate reads the message, not its stamps. The one stamp this application adds, CorrelationIdStamp,
+        # rests in both queues with the envelope: it holds a server-minted correlation id, which names an act.
         # Symfony's own SendEmailMessage stays unrouted for the neighbouring reason: it would serialise the whole
         # Email, plaintext token included, into this transport and `failed`.
 

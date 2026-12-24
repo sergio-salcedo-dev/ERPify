@@ -54,6 +54,8 @@ use Symfony\Component\Scheduler\Schedule;
  * real worker.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(ScopedCorrelationContext::class)]
 #[CoversClass(StampCorrelationIdMiddleware::class)]
@@ -80,23 +82,12 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         CorrelationProbeRig::purge($this->connection);
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         if (isset($this->connection)) {
             CorrelationProbeRig::purge($this->connection);
         }
-
         parent::tearDown();
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function transports(): iterable
-    {
-        yield 'in-memory, serialised' => ['in-memory'];
-        yield 'doctrine' => ['doctrine'];
     }
 
     #[Test]
@@ -107,10 +98,11 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         $rig = $this->rig($transport, function () use (&$sealed): void {
             $sealed[] = $this->service(AuditEntryFactory::class)
                 ->create('CORRELATION_PROBED', AuditLevel::ACTIVITY)
-                ->provenance->correlationId;
+                ->provenance->correlationId
+            ;
         });
 
-        $this->duringRequest(self::REQUEST_A, static fn () => $rig->bus()->dispatch(new CorrelationProbeMessage()));
+        $this->publishDuringRequest($rig, self::REQUEST_A);
         $rig->consume(1);
 
         $this->assertSame([self::REQUEST_A], $rig->handledIds());
@@ -132,7 +124,7 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
             }
         });
 
-        $this->duringRequest(self::REQUEST_A, static fn () => $rig->bus()->dispatch(new CorrelationProbeMessage()));
+        $this->publishDuringRequest($rig, self::REQUEST_A);
         $rig->consume(2);
 
         $this->assertSame(
@@ -150,19 +142,22 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
     {
         $rig = $this->rig($transport);
 
-        $this->duringRequest(self::REQUEST_A, static fn () => $rig->bus()->dispatch(new CorrelationProbeMessage('a')));
-        $this->duringRequest(self::REQUEST_B, static fn () => $rig->bus()->dispatch(new CorrelationProbeMessage('b')));
+        $this->publishDuringRequest($rig, self::REQUEST_A, 'a');
+        $this->publishDuringRequest($rig, self::REQUEST_B, 'b');
         // Two messages that reached the queue with no stamp, as one queued by a release that did not stamp.
         $rig->transport()->send(new Envelope(new CorrelationProbeMessage('unstamped-1')));
         $rig->transport()->send(new Envelope(new CorrelationProbeMessage('unstamped-2')));
         $rig->consume(4);
 
-        $ids = $rig->handledIds();
+        // Keyed by step, never by position: the Doctrine transport orders by `available_at`, which has a
+        // resolution of one second, so messages queued within the same second are delivered in no promised order.
+        $idByStep = \array_column($rig->handled(), 'correlationId', 'step');
 
-        $this->assertCount(4, $ids);
-        $this->assertSame([self::REQUEST_A, self::REQUEST_B], \array_slice($ids, 0, 2));
-        $this->assertContainsOnlyCanonicalIds($ids);
-        $this->assertCount(4, \array_unique($ids), 'a delivery ran under a stale id');
+        $this->assertCount(4, $idByStep);
+        $this->assertSame(self::REQUEST_A, $idByStep['a'] ?? null);
+        $this->assertSame(self::REQUEST_B, $idByStep['b'] ?? null);
+        $this->assertContainsOnlyCanonicalIds(\array_values($idByStep));
+        $this->assertCount(4, \array_unique($idByStep), 'a delivery ran under a stale id');
     }
 
     #[Test]
@@ -173,7 +168,7 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
             throw new RuntimeException('the handler failed');
         });
 
-        $this->duringRequest(self::REQUEST_A, static fn () => $rig->bus()->dispatch(new CorrelationProbeMessage()));
+        $this->publishDuringRequest($rig, self::REQUEST_A);
         $rig->consume(2);
 
         $this->assertSame([self::REQUEST_A, self::REQUEST_A], $rig->handledIds(), 'the retry ran under another id');
@@ -192,9 +187,18 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
             $this->assertSame(
                 self::REQUEST_A,
                 $failure->extra[CorrelationIdProcessor::EXTRA_KEY] ?? null,
-                'a record the worker wrote about a failed delivery does not carry that delivery\'s id',
+                "a record the worker wrote about a failed delivery does not carry that delivery's id",
             );
         }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function transports(): iterable
+    {
+        yield 'in-memory, serialised' => ['in-memory'];
+        yield 'doctrine' => ['doctrine'];
     }
 
     #[Test]
@@ -214,7 +218,7 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         $ids = $rig->handledIds();
         $this->assertCount(2, $ids);
         $this->assertContainsOnlyCanonicalIds($ids);
-        $this->assertCount(3, \array_unique([$ofProcess, ...$ids]), 'two ticks shared an id, or the worker\'s');
+        $this->assertCount(3, \array_unique([$ofProcess, ...$ids]), "two ticks shared an id, or the worker's");
     }
 
     #[Test]
@@ -254,7 +258,7 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         try {
             $this->duringRequest(
                 self::REQUEST_A,
-                static fn () => $bus->dispatch(new ScanDocumentMessage(Uuid::generate())),
+                static fn (): Envelope => $bus->dispatch(new ScanDocumentMessage(Uuid::generate())),
             );
         } finally {
             $this->connection->rollBack();
@@ -301,6 +305,14 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         foreach (['monolog.logger', 'monolog.logger.messenger', 'monolog.logger.observability'] as $id) {
             $this->assertNotEmpty($this->correlationProcessorsOf($id), $id . ' has no correlation processor');
         }
+    }
+
+    private function publishDuringRequest(CorrelationProbeRig $rig, string $correlationId, string $step = 'cause'): void
+    {
+        $this->duringRequest(
+            $correlationId,
+            static fn (): Envelope => $rig->bus()->dispatch(new CorrelationProbeMessage($step)),
+        );
     }
 
     private function duringRequest(string $correlationId, Closure $act): void

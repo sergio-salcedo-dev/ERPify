@@ -34,14 +34,14 @@ final readonly class CorrelateWorkerDeliveryListener
     {
     }
 
-    #[AsEventListener(priority: self::RECEIVED_PRIORITY)]
+    #[AsEventListener(event: WorkerMessageReceivedEvent::class, priority: self::RECEIVED_PRIORITY)]
     public function onReceived(WorkerMessageReceivedEvent $event): void
     {
         $this->correlation->enterDelivery($event->getEnvelope()->last(CorrelationIdStamp::class)?->correlationId);
     }
 
-    #[AsEventListener]
-    public function onRunning(WorkerRunningEvent $event): void
+    #[AsEventListener(event: WorkerRunningEvent::class)]
+    public function onRunning(): void
     {
         $this->correlation->leaveDelivery();
     }
