@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\RepositoryRoot;
+use Erpify\Tests\Support\ProdBackupScriptTestCase;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use PHPUnit\Framework\TestCase;
-use Symfony\Component\Process\Process;
 
 /**
  * The branch logic of `scripts/deploy/restore-prod.sh` that decides whether the writers come back, driven with a fake
@@ -20,70 +19,27 @@ use Symfony\Component\Process\Process;
  * The cases are the ones the ledger exists for: a failed replay holds the stack (no `start`), a valid override records
  * itself and then starts, an invalid one starts nothing, a replay that passes starts every writer including
  * `scheduler_worker` when Compose lists it, and a `pg_restore` that failed (the database rolled back) restarts the
- * writers like any other failure instead of holding them.
+ * writers like any other failure instead of holding them. Two cases hold them all the same: writers that were already
+ * stopped before the run, which an earlier restore may be holding, and a `pg_restore` cut short by a signal, whose
+ * transaction may have committed.
+ *
+ * **What a green does not prove.** The phrases production asks for are typed on a terminal no test here has, so what
+ * they compare is untested; that production refuses without `ALLOW_PROD_RESTORE` is tested.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per reason to hold or start the writers
  */
 #[CoversNothing]
-final class RestoreProdRecoveryModeGateTest extends TestCase
+final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
 {
-    private const string FAKE_DOCKER = <<<'SH'
-        #!/usr/bin/env bash
-        # Records `<sub-command> <arguments>` of every `docker compose` call and answers from FAKE_* variables.
-        shift
-        while [[ "$1" == -* ]]; do
-          case "$1" in -p | --env-file | -f) shift 2 ;; *) shift ;; esac
-        done
-        sub="$1"; shift
-        echo "$sub $*" >> "$FAKE_CALLS"
-        case "$sub" in
-          ps) echo fake-container ;;
-          config) printf '%s\n' "$FAKE_SERVICES" ;;
-          exec)
-            cat > /dev/null
-            if [[ "$*" == *"pg_restore -U"* ]]; then exit "${FAKE_PGRESTORE_EXIT:-0}"; fi
-            ;;
-          run)
-            if [[ "$*" == *replay-ledger* ]]; then exit "${FAKE_REPLAY_EXIT:-0}"; fi
-            if [[ "$*" == *set-override* ]]; then
-              echo 00000000-0000-4000-8000-000000000000
-              exit "${FAKE_OVERRIDE_EXIT:-0}"
-            fi
-            ;;
-        esac
-        exit 0
-        SH;
-
     private const array ORDER = ['stop', 'pg_restore', 'run replay', 'run set-override', 'start'];
 
-    private string $directory;
-
-    #[Override]
     protected function setUp(): void
     {
-        $this->directory = \sys_get_temp_dir() . '/restore-prod-' . \bin2hex(\random_bytes(6));
-        \mkdir($this->directory . '/bin', 0o777, true);
-        \mkdir($this->directory . '/backups');
-        \file_put_contents($this->directory . '/backups/db-S1.dump', "PGDMP\n");
-        \file_put_contents($this->directory . '/env', "SERVER_NAME=erpify.local\n");
-        \file_put_contents($this->directory . '/bin/docker', self::FAKE_DOCKER);
-        \chmod($this->directory . '/bin/docker', 0o755);
-    }
-
-    #[Override]
-    protected function tearDown(): void
-    {
-        foreach (['bin/docker', 'backups/db-S1.dump', 'backups/.backup.lock', 'env', 'calls'] as $file) {
-            if (\is_file($this->directory . '/' . $file)) {
-                \unlink($this->directory . '/' . $file);
-            }
-        }
-
-        foreach (['bin', 'backups', ''] as $directory) {
-            if (\is_dir($this->directory . '/' . $directory)) {
-                \rmdir($this->directory . '/' . $directory);
-            }
-        }
+        parent::setUp();
+        \file_put_contents($this->directory . '/backups/db-S1.dump', self::dumpOf());
+        self::shell(['tar', '-cf', $this->directory . '/backups/images-S1.tar', '-T', '/dev/null']);
     }
 
     #[Test]
@@ -165,6 +121,62 @@ final class RestoreProdRecoveryModeGateTest extends TestCase
         $this->assertNotContains('run replay', $this->kinds(), 'nothing to replay over a rolled-back database');
     }
 
+    #[Test]
+    public function aRunOverAHeldStackThatFailsInPgRestoreLeavesItHeld(): void
+    {
+        $this->assertNotSame(0, $this->restore(['FAKE_REPLAY_EXIT' => '1'])['exit']);
+
+        $result = $this->restore(['FAKE_PGRESTORE_EXIT' => '1']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands(), 'it rolls back to an un-replayed database');
+        $this->assertStringContainsString('the stack was already stopped when this run began', $result['output']);
+    }
+
+    #[Test]
+    #[DataProvider('provideAnInterruptedPgRestoreHoldsTheStackCases')]
+    public function anInterruptedPgRestoreHoldsTheStack(string $signal, string $exit): void
+    {
+        $result = $this->restore(['FAKE_PGRESTORE_SIGNAL' => $signal, 'FAKE_PGRESTORE_EXIT' => $exit]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands(), 'the transaction may have committed');
+        $this->assertStringContainsString('the outcome of pg_restore is unknown', $result['output']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAnInterruptedPgRestoreHoldsTheStackCases(): iterable
+    {
+        yield 'SIGTERM, and pg_restore still commits' => ['TERM', '0'];
+        yield 'SIGINT, and pg_restore still commits' => ['INT', '0'];
+        yield 'SIGTERM, and pg_restore dies of it' => ['TERM', '143'];
+    }
+
+    #[Test]
+    public function aCompleteRestoreStartsWritersThatWereStoppedBeforeIt(): void
+    {
+        $this->assertNotSame(0, $this->restore(['FAKE_REPLAY_EXIT' => '1'])['exit']);
+
+        $result = $this->restore([]);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+    }
+
+    #[Test]
+    public function productionRefusesWithoutItsSecondOptIn(): void
+    {
+        \file_put_contents($this->directory . '/env', "SERVER_NAME=erp.example.com\n");
+
+        $result = $this->restore([]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('ALLOW_PROD_RESTORE=1', $result['output']);
+        $this->assertNotContains('stop', $this->subcommands());
+    }
+
     /**
      * @param array<string, string> $environment
      *
@@ -172,48 +184,7 @@ final class RestoreProdRecoveryModeGateTest extends TestCase
      */
     private function restore(array $environment): array
     {
-        $root = RepositoryRoot::path();
-        $this->assertNotNull($root, 'The repository root is unreachable (/app/repo bind mount).');
-
-        $process = new Process(
-            ['bash', $root . '/scripts/deploy/restore-prod.sh', 'S1'],
-            null,
-            $environment + [
-                'PATH' => $this->directory . '/bin:' . (\getenv('PATH') ?: '/usr/bin:/bin'),
-                'PROD_ENV_FILE' => $this->directory . '/env',
-                'BACKUP_DIR' => $this->directory . '/backups',
-                'COMPOSE_PROJECT_NAME' => 'restore-test',
-                'RESTORE_YES' => '1',
-                'FAKE_CALLS' => $this->directory . '/calls',
-                'FAKE_SERVICES' => "php\nmessenger_worker\nscheduler_worker\ndatabase",
-            ],
-            null,
-            60,
-        );
-        $process->run();
-
-        return [
-            'exit' => (int) $process->getExitCode(),
-            'output' => $process->getOutput() . $process->getErrorOutput(),
-        ];
-    }
-
-    /**
-     * @return list<string> one entry per Compose call: the sub-command and its arguments
-     */
-    private function calls(): array
-    {
-        $file = $this->directory . '/calls';
-
-        return \is_file($file) ? \array_values(\array_filter(\explode("\n", (string) \file_get_contents($file)))) : [];
-    }
-
-    /**
-     * @return list<string> the sub-command of each call
-     */
-    private function subcommands(): array
-    {
-        return \array_map(static fn (string $call): string => \explode(' ', $call)[0], $this->calls());
+        return $this->runScript('restore-prod.sh', ['S1'], $environment);
     }
 
     /**
