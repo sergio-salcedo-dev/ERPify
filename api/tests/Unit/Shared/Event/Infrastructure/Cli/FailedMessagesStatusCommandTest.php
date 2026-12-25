@@ -74,8 +74,30 @@ final class FailedMessagesStatusCommandTest extends TestCase
                 'failedAt' => $failedAt->format(DateTimeImmutable::ATOM),
                 'errorClass' => 'RuntimeException',
                 'errorMessage' => 'boom',
+                'correlationId' => '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f',
             ]],
         ], $payload);
+    }
+
+    #[Test]
+    public function aDeadLetterWithoutACorrelationIdIsShownAsHavingNone(): void
+    {
+        $failedAt = new DateTimeImmutable('2026-06-22 09:00:00');
+        $entry = new DeadLetterEntry('App\Event\BankCreated', null, $failedAt, 'RuntimeException', 'boom');
+
+        $table = new CommandTester($this->command($this->reader(1, [$entry])));
+        $table->execute([]);
+        $json = new CommandTester($this->command($this->reader(1, [$entry])));
+        $json->execute(['--json' => true]);
+
+        $this->assertMatchesRegularExpression('/Correlation ID/', $table->getDisplay());
+        $this->assertMatchesRegularExpression('/\+00:00\s+—\s+RuntimeException: boom/u', $table->getDisplay());
+        $payload = \json_decode($json->getDisplay(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertIsArray($payload);
+        $this->assertIsArray($payload['messages'] ?? null);
+        $this->assertIsArray($payload['messages'][0] ?? null);
+        $this->assertArrayHasKey('correlationId', $payload['messages'][0]);
+        $this->assertNull($payload['messages'][0]['correlationId']);
     }
 
     #[Test]
@@ -123,6 +145,13 @@ final class FailedMessagesStatusCommandTest extends TestCase
 
     private function entry(string $messageType, DateTimeImmutable $failedAt): DeadLetterEntry
     {
-        return new DeadLetterEntry($messageType, 'event-' . $messageType, $failedAt, 'RuntimeException', 'boom');
+        return new DeadLetterEntry(
+            $messageType,
+            'event-' . $messageType,
+            $failedAt,
+            'RuntimeException',
+            'boom',
+            '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f',
+        );
     }
 }

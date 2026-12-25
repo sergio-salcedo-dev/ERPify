@@ -56,13 +56,13 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * holds, and a class invariant is one that reflection or `unserialize()` can bypass, so the guard sits at the
  * boundary where the value becomes syntax.
  *
- * **`metadata` is covered even though it is empty today, and that goes one column beyond D12's letter.** The
- * reason is NOT that the ADR reserves it for an actor id: D9 reserves `correlation_id` and `causation_id`,
- * which identify an event and a request rather than a person. It is that this anonymiser's guarantee is
- * defined over the ROW, not over a remembered list of columns — covering the third one removes an exception
- * rather than adding a responsibility. The predicate is by value, so while the column holds no person's
- * identifier the statement rewrites nothing; the day it does, nobody has to remember. Named here rather than
- * smuggled, and amended into D12 rather than left as a docblock speaking for an ADR.
+ * **`metadata` is covered even though it holds no person's id, and that goes one column beyond D12's letter.**
+ * The reason is NOT that the ADR reserves it for an actor id: D9 names `correlation_id` (written) and
+ * `causation_id` (reserved), which identify an event and a request rather than a person. It is that this
+ * anonymiser's guarantee is defined over the ROW, not over a remembered list of columns — covering the third
+ * one removes an exception rather than adding a responsibility. The predicate is by value, so while the
+ * column holds no person's identifier the statement rewrites nothing; the day it does, nobody has to remember.
+ * Named here rather than smuggled, and amended into D12 rather than left as a docblock speaking for an ADR.
  */
 #[AsAlias(EventStoreSubjectAnonymiser::class)]
 final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjectAnonymiser

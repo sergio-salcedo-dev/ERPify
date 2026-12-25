@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\Event\Infrastructure\Serialization;
 
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Infrastructure\Serialization\PrimitivesDomainEventSerializer;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -17,16 +18,16 @@ use PHPUnit\Framework\TestCase;
 final class PrimitivesDomainEventSerializerTest extends TestCase
 {
     #[Test]
-    public function itMapsTheEventPayloadAndLeavesMetadataEmpty(): void
+    public function itMapsTheEventPayloadAndRecordsTheCorrelationIdItWasPublishedUnder(): void
     {
         $event = $this->createStub(DomainEvent::class);
         $event->method('toPrimitives')->willReturn(['name' => 'Acme', 'shortName' => 'ACME']);
 
-        $envelope = (new PrimitivesDomainEventSerializer())->serialize($event);
+        $envelope = (new PrimitivesDomainEventSerializer(new FixedCorrelationContext()))->serialize($event);
 
         $this->assertSame([
             'payload' => ['name' => 'Acme', 'shortName' => 'ACME'],
-            'metadata' => [],
+            'metadata' => ['correlation_id' => FixedCorrelationContext::ID],
         ], $envelope);
     }
 }
