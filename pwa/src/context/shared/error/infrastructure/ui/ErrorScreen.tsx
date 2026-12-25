@@ -66,6 +66,7 @@ export function ErrorScreen({
 
   return (
     <div
+      lang="en"
       className="error-screen bg-background flex min-h-screen flex-col"
       data-testid={testIdPrefix}
     >

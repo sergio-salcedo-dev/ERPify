@@ -95,7 +95,7 @@ ERPify/
 │   │                               #   dependency-injection (Inversify) · dev-tools · environment · error (ProblemDetails) ·
 │   │                               #   http-client · images (upload port, pre-upload check) · keyboard · navigation (safeHref) · notification · observability · preferences (stored theme) · rate-limit ·
 │   │                               #   real-time (Mercure) · resource · routing · search · storage · styling · system-status ·
-│   │                               #   theme · uuid · validation (Zod) · view-state
+│   │                               #   theme · uuid · validation (Zod) · view-state · i18n (locale + catalogues)
 │   ├── scripts/                    # generate-api-contract.mjs — writes http-client/infrastructure/apiContract.generated.ts from api/openapi.json
 │   ├── tests/                      # Mirrors src/ (Vitest unit + Playwright e2e) + repo-guardrail tests (data-testid uniqueness, env allowlist, …)
 │   ├── docs/                       # PWA-specific docs (prod deploy, etc.)

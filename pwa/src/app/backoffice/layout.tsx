@@ -10,5 +10,9 @@ export const metadata: Metadata = {
 };
 
 export default function BackOfficeLayout({ children }: Readonly<{ children: ReactNode }>) {
-  return <BackOfficeLayoutClient>{children}</BackOfficeLayoutClient>;
+  return (
+    <div lang="en">
+      <BackOfficeLayoutClient>{children}</BackOfficeLayoutClient>
+    </div>
+  );
 }

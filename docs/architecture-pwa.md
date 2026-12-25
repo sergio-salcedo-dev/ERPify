@@ -22,6 +22,7 @@ table would be a second copy nothing compares against — seven of them had drif
 | Icons           | lucide-react                                      |
 | Animation       | tw-animate-css (+ CSS)                            |
 | Forms           | @hookform/resolvers                               |
+| Translations    | next-intl (no locale routing), ICU MessageFormat  |
 | DI              | Inversify (+ reflect-metadata)                    |
 | Class utilities | class-variance-authority, clsx, tailwind-merge    |
 | Unit tests      | Vitest (jsdom)                                    |
@@ -48,6 +49,7 @@ pwa/src/context/
     ├── rate-limit/ search/ validation/ debug-token/ storage/
     ├── http-client/ dependency-injection/                           # kernel: fetch transport + Inversify container
     ├── images/                                                      # image write port + adapter, pre-upload check, Problem Details copy
+    ├── i18n/                                                        # Locale allowlist + resolution (domain); next-intl request config + catalogue registry (infrastructure)
     ├── preferences/                                                 # the signed-in person's stored preferences (theme): port + API adapter + provider
     └── connectivity/ environment/ keyboard/ navigation/ routing/ system-status/ theme/ uuid/ view-state/
 ```
@@ -79,6 +81,18 @@ Evidence keeps its original byte, so it never travels through the images pipelin
 - **Erasure.** `DocumentEraser` (`DOCUMENT_ERASER_KEY`), implemented by `ApiDocumentEraser`: `POST /api/v1/documents/{id}/erase` with the reason (`ErasureReason`, the API's four values) and the caller's current password in the JSON body, never the URL. `documentEraseProblemMessage` maps the answers, and an outcome the client cannot know (a lost connection, a gateway or 500 answer, `erasure-outcome-unknown`) is reported as unknown, never as a failure.
 - **Progress.** `RequestOptions.onUploadProgress` on `putRaw`: `fetch` cannot report request-body progress, so `FetchHttpClient` sends that one request through an `XMLHttpRequest` that answers a `Response` and rejects like `fetch`, keeping the budget, the expiry bounce, the debug token and Problem Details parsing on one path (same-origin cookies, as `fetch`'s default).
 - **First consumer: bank-account evidence.** `BankAccountEvidenceSection` on the account detail (shown with `bankAccount.readEvidence`; attach needs `bankAccount.attachEvidence` and `document.write`; download needs `document.download`) lists the evidence, attaches a new document and erases a document filed by mistake (`EraseEvidenceDialog`, `document.erase`, reason `uploaded_in_error`, the caller's password re-proved through `<PasswordInput>`; the right original is then filed again). A link never changes account and is never removed on its own, so no screen can leave a certificate linked to no account or move it out of the way of a holder's erasure. A failed erasure lands in the section's persistent `MutationError`. The kind fixes the retention terms (`EVIDENCE_RETENTION`), never the screen. The control's own label and help say the original is kept unchanged, which is the D3 misfiling guard for a screen with no image control.
+
+### Languages — locale resolution and catalogues (`context/shared/i18n`, `messages/`)
+
+Two languages, `en` and `es`, with no locale in the URL. Decisions: [`adr/i18n.md`](adr/i18n.md).
+
+- **Domain** — `Locale` (the closed set), `parseLocale` (exact-token allowlist), `negotiateLocale` (`Accept-Language` against the allowlist, a bounded number of ranges) and `resolveLocale`: cookie `erpify-locale`, else the header, else the installation default (`APP_DEFAULT_LOCALE`, `es` when unset or unrecognised). No framework import.
+- **Infrastructure** — `request.ts` is the `next-intl` request configuration (`next.config.ts` names it through the plugin): it runs once per page request on the server and returns the locale and that locale's messages. `catalogues.ts` is a static registry of imports, so a catalogue is selected by an admitted `Locale` and never by a path built from a request value. `next-intl.d.ts` types translation keys against the English catalogue, so an unknown key is a `tsc` error.
+- **Catalogues** — `pwa/messages/<locale>/<namespace>.json`, ICU MessageFormat, one file per surface. English is the source of the key set; nothing falls back at runtime.
+- **Root layout** — `<html lang>` is the resolved locale, and `NextIntlClientProvider` hands the same locale and messages to client components, so the server render and hydration agree. Every page already renders per request (the CSP nonce), so resolving a locale costs no static prerender.
+- **Migrated so far** — the sign-in form. Its route title is still a literal `metadata.title` (route titles move together, with the gate that reads them). Shared components it renders (`SecondStepCodeForm`, `AccessWall`, `PasswordInput`'s toggle name, `FormField`'s required suffix) and every other surface are still English literals, each under a root that declares `lang="en"` until its story moves it.
+- **Layering** — `next-intl` is imported from `app/`, `components/` and `context/**/infrastructure`; `context/**/domain` and `application` may not reach it (dependency-cruiser `i18n-library-stays-out-of-domain-and-application`). A schema keeps its own English message; the form picks the catalogue key by the schema's issue code.
+- **Gates** — `tests/i18n-catalogue-parity.test.ts`, `tests/hardcoded-copy.test.ts`, `tests/ui-copy-language.test.ts`; what each proves and cannot see: [`../pwa/CLAUDE.md`](../pwa/CLAUDE.md) → "Rendered copy is a catalogue key".
 
 ### Shared execution toolkits — access (IAM) & resource (CRUD)
 
@@ -227,7 +241,7 @@ The PWA consumes the API's [RFC 9457 Problem Details](./api-error-contract.md) c
 - Build/dev: `next.config.*` (Turbopack-aware), `eslint.config.*`, `tsconfig.json`.
 - Tailwind 4: configured via CSS in `app/globals.css` (no separate `tailwind.config.*` required).
 - Tests: `vitest.config.ts`, `playwright.config.ts`.
-- Env: `pwa/.env.local` for host overrides; `NEXT_PUBLIC_*` vars are inlined at build time.
+- Env: `pwa/.env.local` for host overrides; `NEXT_PUBLIC_*` vars are inlined at build time. `APP_DEFAULT_LOCALE` (`es` | `en`) is server-only and read per request, so one image serves either value.
 
 ## Testing strategy
 

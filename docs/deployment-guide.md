@@ -93,6 +93,16 @@ name — never a weak fallback. Validate before deploying:
 make prod.env.check
 ```
 
+### Installation language (`APP_DEFAULT_LOCALE`, optional)
+
+The application speaks Spanish and English. A page is answered in the language the browser's
+`erpify-locale` cookie holds, else the one its `Accept-Language` asks for, else the installation's:
+`APP_DEFAULT_LOCALE`, `es` or `en`. Unset, or any other value, is `es`; `make prod.env.check` refuses a set
+value that is neither. `compose.yaml` passes it to the `pwa` service, whose server reads it per request — it
+is not a build argument, so changing it needs no rebuild, but the container has to be **recreated**
+(`ENV=prod make docker.up`, that is `docker compose up -d`): `docker compose restart` keeps the environment
+the container was created with. It decides nothing for a browser that asks for a supported language.
+
 ## Observability (Sentry)
 
 Error + performance monitoring for the API. The `SentryBundle` loads in **dev and

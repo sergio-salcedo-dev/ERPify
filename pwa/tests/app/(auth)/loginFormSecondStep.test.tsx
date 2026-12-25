@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { LoginOutcomeKind, type LoginOutcome } from "@/context/backoffice/user/domain/LoginOutcome";
 import type { LoginCredentials } from "@/context/backoffice/user/domain/LoginCredentials";
 
@@ -55,7 +56,7 @@ describe("LoginForm — the second step", () => {
       { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: LoginOutcomeKind.AUTHENTICATED },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
 
     signIn();
     const code = await screen.findByTestId("login-form__code");
@@ -84,7 +85,7 @@ describe("LoginForm — the second step", () => {
       { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: LoginOutcomeKind.AUTHENTICATED },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("7KQ2-M9XH-4TVA");
@@ -104,7 +105,7 @@ describe("LoginForm — the second step", () => {
       { kind: LoginOutcomeKind.INVALID_CREDENTIALS },
       { kind: LoginOutcomeKind.AUTHENTICATED },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("000000");
@@ -125,7 +126,7 @@ describe("LoginForm — the second step", () => {
 
   it("refuses to send an empty code", async () => {
     outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("");
@@ -141,7 +142,7 @@ describe("LoginForm — the second step", () => {
       { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: LoginOutcomeKind.INVALID_CREDENTIALS },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     fireEvent.click(await screen.findByTestId("login-form__code-cancel"));
@@ -156,7 +157,7 @@ describe("LoginForm — the second step", () => {
       { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: LoginOutcomeKind.SUSPENDED },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("123456");
@@ -169,7 +170,7 @@ describe("LoginForm — the second step", () => {
 
   it("keeps the step with a retryable error when the request fails", async () => {
     outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
     await screen.findByTestId("login-form__code");
     repoLogin.mockRejectedValueOnce(new Error("network down"));
@@ -183,7 +184,7 @@ describe("LoginForm — the second step", () => {
   it("never writes the credential to storage", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
     await enterCode("123456");
     await screen.findByTestId("login-form__code-refused");
@@ -199,7 +200,7 @@ describe("LoginForm — the second step", () => {
 describe("LoginForm — after the second step answers", () => {
   it("empties the code field after a refusal, so a spent code is never resent", async () => {
     outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("000000");
@@ -213,7 +214,7 @@ describe("LoginForm — after the second step answers", () => {
       { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: LoginOutcomeKind.RATE_LIMITED },
     );
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("123456");
@@ -232,7 +233,7 @@ describe("LoginForm — after the second step answers", () => {
       { kind: LoginOutcomeKind.AUTHENTICATED },
     );
     login.mockResolvedValueOnce(null);
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
 
     await enterCode("123456");
@@ -245,7 +246,7 @@ describe("LoginForm — after the second step answers", () => {
 
   it("drops the password from the form's own state on entering the step", async () => {
     outcomes.push({ kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<LoginForm />);
+    renderWithIntl(<LoginForm />);
     signIn();
     await screen.findByTestId("login-form__code");
 

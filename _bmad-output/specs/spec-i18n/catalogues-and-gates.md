@@ -21,19 +21,25 @@ moves to `require` and the translator is on in every environment; `config/packag
 
 - every locale holds every namespace file;
 - identical key sets;
-- identical ICU argument names and plural/select branches per key;
-- no empty value;
+- identical ICU arguments per key: names, kinds, number style and `select` branches. Plural categories belong to the
+  language, so only the argument and `other` are required;
+- no `date` or `time` argument (a date is formatted by `dateTimeProvider` and passed as a string) and no tag;
+- no empty value, and no key spelled with a dot;
 - every key is referenced from `pwa/src` (an unused key fails);
 - every referenced key exists (`tsc` through typed messages; an AST walk for namespaces);
-- a dynamic key is legal only as a template over a union type whose members the gate enumerates; any other computed
-  key fails closed.
+- every call passes exactly the arguments its message takes, as one object literal;
+- one usage shape is followed and everything else fails closed: **no dynamic key of any kind**, no spread or computed
+  argument, no translator or factory handed on, aliased or re-exported, no dynamic import of the library, no `t.rich` /
+  `t.markup` / `t.raw`. The story that first needs a dynamic key admits it as a template over a union the gate
+  enumerates.
 
 **`tests/ui-copy-language.test.ts`** — replaced in i18n-1, detector kept, two subjects: no Spanish literal in
 `pwa/src`, and no Spanish-reading value in an `en` catalogue.
 
 **`tests/hardcoded-copy.test.ts`** — counts rendered literals (JSX text, copy attributes) in `pwa/src` against a
-ceiling that only moves down. i18n-12 sets it to zero and turns it into an absolute rule. Dev-only surfaces are out of
-its universe by the `lang="en"` root they must declare, which the gate asserts.
+ceiling that only moves down, compared by equality. It is one net number: one literal in and one out stays green, and
+two PRs lowering it to the same value merge cleanly and red `main`. i18n-12 sets it to zero and turns it into an absolute rule. Until then it
+counts dev-only surfaces too; i18n-12 takes them out by the `lang="en"` root they must declare.
 
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a
 catalogue key, and the gate resolves it in every locale and asserts distinctness per locale.
@@ -43,7 +49,7 @@ catalogue key, and the gate resolves it in every locale and asserts distinctness
 **Layering** — a dependency-cruiser rule: nothing under `context/**/domain` or `application` reaches `next-intl`.
 
 Tests mount the real `en` catalogue through one shared wrapper, so copy assertions keep proving copy; e2e pins the
-cookie to `en` and adds a Spanish smoke spec.
+browser's locale to `en` (not the cookie, so negotiation itself stays under test) and adds a Spanish smoke spec.
 
 ## API gates (`make php.lint.translation-coverage`, in `php.quality` and its dry-run)
 

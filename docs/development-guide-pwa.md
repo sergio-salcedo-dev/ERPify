@@ -103,6 +103,7 @@ pwa/src/
 |------------------------------------|-----------------|------------------------------------|
 | `NEXT_PUBLIC_API_BASE_URL` | Client + server | API base URL the browser uses      |
 | `SYMFONY_INTERNAL_URL`             | Server only     | URL used for SSR / RSC fetches     |
+| `APP_DEFAULT_LOCALE`               | Server only     | Installation language, `es` or `en` (`es` when unset); read per request |
 | `NEXT_PUBLIC_*`                    | Public          | Must not contain secrets           |
 | Any other var                      | Server only     | Never read from a client component |
 

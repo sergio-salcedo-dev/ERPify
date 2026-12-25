@@ -8,7 +8,7 @@ Resolved once per request on the server, in this order; the first allowlisted an
 
 1. Cookie `erpify-locale` (`SameSite=Lax; Secure; Path=/; Max-Age=1y`, not `HttpOnly` — the switcher writes it).
 2. `Accept-Language`, negotiated against the allowlist.
-3. Installation default (OQ-1).
+3. Installation default: `APP_DEFAULT_LOCALE`, `es` unless set to `en`.
 
 The result feeds `<html lang>`, the server-rendered messages and the client provider, so server and client agree and
 nothing flashes. *Discarded:* `localStorage` (invisible to SSR); reading the stored preference during SSR (the PWA

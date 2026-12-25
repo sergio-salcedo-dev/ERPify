@@ -31,8 +31,10 @@ export function SecondFactorCodeField({
   ...inputProps
 }: Readonly<SecondFactorCodeFieldProps>) {
   return (
-    <FormField name="code" label={label} required error={error} helper={helper}>
-      <OneTimeCodeInput {...inputProps} data-testid={testId} />
-    </FormField>
+    <div lang="en">
+      <FormField name="code" label={label} required error={error} helper={helper}>
+        <OneTimeCodeInput {...inputProps} data-testid={testId} />
+      </FormField>
+    </div>
   );
 }

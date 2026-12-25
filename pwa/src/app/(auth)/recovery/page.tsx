@@ -6,5 +6,9 @@ export const metadata: Metadata = {
 };
 
 export default function RecoveryPage() {
-  return <RecoveryRedeemForm />;
+  return (
+    <div lang="en">
+      <RecoveryRedeemForm />
+    </div>
+  );
 }

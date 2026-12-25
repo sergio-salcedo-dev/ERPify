@@ -103,18 +103,26 @@ export function SecondStepCodeForm({
       aria-describedby={descriptionId}
       data-testid={testId("second-step")}
     >
-      <h1 className="text-foreground text-xl font-semibold">Two-step verification</h1>
+      <h1 lang="en" className="text-foreground text-xl font-semibold">
+        Two-step verification
+      </h1>
       <p id={descriptionId} className="text-muted-foreground text-sm">
         {description}
       </p>
       {refused ? (
-        <p role="alert" className="text-danger-strong text-sm" data-testid={testId("code-refused")}>
+        <p
+          role="alert"
+          lang="en"
+          className="text-danger-strong text-sm"
+          data-testid={testId("code-refused")}
+        >
           {REFUSED_MESSAGE}
         </p>
       ) : null}
       {rateLimited ? (
         <p
           role="alert"
+          lang="en"
           className="text-warning-strong text-sm"
           data-testid={testId("code-rate-limited")}
         >
@@ -124,6 +132,7 @@ export function SecondStepCodeForm({
       {requestFailed ? (
         <p
           role="alert"
+          lang="en"
           className="text-danger-strong text-sm"
           data-testid={testId("second-step-error")}
         >
