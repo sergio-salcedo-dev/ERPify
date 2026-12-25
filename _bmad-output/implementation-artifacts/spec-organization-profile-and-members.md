@@ -93,7 +93,7 @@ The frozen block above was renegotiated on 2026-12-24 by the director under the 
 - AC9 Given the page with data, then the profile card and member table render with loading, empty and error states, and each member links to its user detail.
 - AC10 Given the menu, then the organization entry is painted only for a session holding `organization.read`.
 - AC11 Given a membership whose identity is gone, then it is not listed and the request succeeds; given identities in any lifecycle state, then they are listed with it.
-- AC12 Given a `next` link of the members route, then its cursor contains no email and no user id.
+- AC12 Given a `next` link of the members route, then its cursor is sealed: no sort value or row id is readable in it.
 - AC13 Given an account with no membership in the PWA, then one explanation renders, nothing offers a retry and no member request is sent.
 
 **AC → test matrix:**
@@ -111,7 +111,7 @@ The frozen block above was renegotiated on 2026-12-24 by the director under the 
 | AC9 | `organizationPage.test.tsx`; `ApiOrganizationRepository.test.ts`; `sameOriginPaginationLink.test.ts` |
 | AC10 | `backOfficeMenuPermissions.test.tsx` |
 | AC11 | `OrganizationMemberSearchFunctionalTest::testAMembershipWhoseIdentityIsGoneIsNotListed`, `…WhateverTheirStatus`; `OrganizationMemberSearcherTest::testAMembershipWhoseIdentityIsGoneIsLeftOutAndTheNavigationIsKept` |
-| AC12 | `OrganizationMemberSearchFunctionalTest::testACursorOfThisRouteNamesNoPerson` |
+| AC12 | `KeysetCursorConfidentialityGateTest::noSortableFieldSurvivesInACursor` (this repository is one of its cases) |
 | AC13 | `organizationPage.test.tsx` ("explains once that the account belongs to no organization…") |
 
 ## Role → permission table
@@ -146,7 +146,7 @@ Every decision below was taken by the director under the owner's delegation (202
 - **Profile under `organization.read`, a tier verb with no policy row.** Discarded: no gate; a tier opt-out. (decision by director under the owner's delegation)
 - **Member list under `users.read`.** Discarded: a new `organization.readMembers`. (decision by director under the owner's delegation)
 - **Published batch read port instead of a JOIN.** Discarded: the DQL JOIN onto `Iam`'s `User` (Level 1 of `docs/rules/database.md`, and a dependency cycle with `Iam`); amending the rule. (decision by director under the owner's delegation)
-- **One sort, `joinedAt`; no filter.** Discarded: `sort=email` — the signed cursor would carry the boundary member's email in the query string of every link. (decision by director under the owner's delegation)
+- **One sort, `joinedAt`; no filter.** Discarded: `sort=email` — the email is `Iam`'s column, so ordering by it needs the JOIN discarded above. (decision by director under the owner's delegation)
 - **One 404 (`organization-not-found`) through one resolver; a dangling organization is a 500.** Discarded: a type per route. (decision by director under the owner's delegation)
 - **Every identity status is listed; an unbacked membership is omitted.** (decision by director under the owner's delegation)
 
@@ -165,7 +165,7 @@ The three layers ran on PR #1417 at `9b03f74`, 2026-12-24, as parallel read-only
 | Finding | Severity | Outcome |
 |---------|----------|---------|
 | D-1 Cross-context JOIN onto `Iam`'s `User` (rule conflict, mutual dependency) | MAJOR | Replaced by the published `IdentitySummaries` port; entity seams removed |
-| D-2 `sort=email` put the boundary member's email in every cursor | MAJOR | `email` removed from the sort map; cursor content pinned by a test; the "by construction" claims deleted |
+| D-2 `sort=email` put the boundary member's email in every cursor | MAJOR | `email` removed from the sort map; cursor content pinned by a test, since replaced by the sealed-cursor gate of #1418; the "by construction" claims deleted |
 | D-3 Which identities are listed was undecided | — | Every status listed, orphan omitted; pinned and documented |
 | D-4 Two 404 types, two resolution paths | — | One type, one resolver; dangling organization is a 500 |
 | A1 Router mounted over the whole context | patch | One resource per Controller dir; manifest paths unchanged |
@@ -197,3 +197,4 @@ Results on the final tree (after merging `origin/main`, 2026-12-24):
 - `pwa`: `npx vitest run` -- 358 files, 3103 tests, one failure: `tests/eslint/hardNavigationGate.test.ts` timed out at its 5 s default under the same load; re-run alone it passes (51 tests). `npm run lint`, `lint:graph`, `typecheck`, `format` and `make pwa.contract.dry-run` exit 0
 - No migration; no mapping changed
 - Not run: Playwright e2e, `make shell.lint` (no shell touched)
+- After merging #1418 (sealed cursor): the member list restarts once when the API refuses a followed cursor, as the other lists do

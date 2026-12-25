@@ -282,9 +282,9 @@ organization" is indistinguishable from a correct one. *Discarded:* a problem ty
 fact about the caller.
 
 **The list names no person in a URL.** It publishes no filter, and its only sort is the instant the membership
-was granted. The second half matters as much as the first: the keyset cursor is signed, not encrypted, and
-travels in the query string of every `next`/`prev` link, so a sort on the email would have put the boundary
-member's address there. *Discarded:* sorting by email for the reader's convenience.
+was granted. *Discarded:* sorting by email for the reader's convenience: the address belongs to `Iam`, so
+ordering by it needs a JOIN across contexts. The sealed cursor keeps any sort value out of the links' query
+string, so it is not the reason.
 
 **Who is listed.** Every membership whose identity exists, whatever its lifecycle state — an invited, suspended
 or deactivated identity is shown with its status, as the register shows it. That includes a `REVOKED` invitee:

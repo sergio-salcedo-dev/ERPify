@@ -178,36 +178,6 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
     }
 
     /**
-     * The cursor is signed, not encrypted, and travels in the query string of every `next`/`prev` link. It
-     * carries the membership's instant and the membership's own id — neither names a person.
-     *
-     * @throws JsonException
-     */
-    public function testACursorOfThisRouteNamesNoPerson(): void
-    {
-        $this->signInAsAdministratorOf(self::OWN_ORGANIZATION_ID);
-
-        $page = $this->get(self::MEMBERS . '?sort=joinedAt&direction=DESC&limit=1');
-        $next = $this->link($page, 'next');
-        $this->assertIsString($next);
-
-        $payload = \sodium_base642bin(
-            \explode('.', $this->cursorOf($next))[0],
-            SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING,
-        );
-
-        $this->assertJson($payload);
-        $row = $this->rows($page)[0] ?? [];
-        $email = $row['email'] ?? null;
-        $userId = $row['userId'] ?? null;
-        $this->assertIsString($email);
-        $this->assertIsString($userId);
-        $this->assertStringNotContainsString($email, $payload);
-        $this->assertStringNotContainsString($userId, $payload);
-        $this->assertStringNotContainsString('@', \urldecode($next));
-    }
-
-    /**
      * @throws JsonException
      */
     public function testACursorMintedUnderAnotherLimitOrOnAnotherRouteIsRefused(): void

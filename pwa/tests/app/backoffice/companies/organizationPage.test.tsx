@@ -350,6 +350,25 @@ describe("OrganizationPage", () => {
     expect(members).toHaveBeenCalledTimes(2);
   });
 
+  it("starts over by itself, once, when the API refuses the cursor of a followed link", async () => {
+    me.mockResolvedValue(ADMIN);
+    members
+      .mockResolvedValueOnce(page([MEMBER], NEXT_LINK))
+      .mockResolvedValueOnce(page([SECOND_MEMBER]));
+    followMembers.mockRejectedValue(problem(422, "invalid-cursor"));
+
+    renderPage();
+    await screen.findByTestId(ROW);
+    fireEvent.click(screen.getByTestId("organization-members-pagination__next"));
+
+    expect(
+      await screen.findByTestId(`organization-members__row-${SECOND_MEMBER.userId}`),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("organization-members__retry")).not.toBeInTheDocument();
+    expect(followMembers).toHaveBeenCalledTimes(1);
+    expect(members).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps Next available on a page shorter than its limit, and on one with no rows at all", async () => {
     me.mockResolvedValue(ADMIN);
     members.mockResolvedValue(page([MEMBER], NEXT_LINK));

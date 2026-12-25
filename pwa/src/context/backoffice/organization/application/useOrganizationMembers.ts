@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { PaginationLinks } from "@/context/shared/search/domain";
@@ -38,8 +39,9 @@ const NO_LINKS: PaginationLinks = { next: null, prev: null };
  * - Only the links say whether there is more. A page may hold fewer rows than asked for, or none, while a
  *   `next` or `prev` link exists; it is shown with its pagination. A followed page with no rows and no links
  *   has nowhere to go, so the list starts over.
- * - A followed link that fails cannot be retried usefully — it may be the link that is dead — so retrying
- *   after such a failure returns to the first page.
+ * - A followed link whose cursor the API refuses is dead for good, so the list starts over by itself; the first
+ *   page carries no cursor, so that happens once. After any other failed follow, retrying returns to the first
+ *   page too.
  *
  * It asks on mount, so a surface that must not ask — a session without the permission — does not mount it.
  */
@@ -75,6 +77,10 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
       setState(page.items.length === 0 && !leadsSomewhere ? ViewStatus.EMPTY : ViewStatus.READY);
     } catch (error) {
       if (seq !== seqRef.current) return;
+      if (activeLink !== null && isDeadCursor(error)) {
+        setActiveLink(null);
+        return;
+      }
       setProblem(toProblem(error));
       setState(ViewStatus.ERROR);
     }

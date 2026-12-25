@@ -175,7 +175,7 @@ A keyset endpoint whose scope is the CALLER's — `GET /organization/members` li
 
 - **Derive the scope in the use case, from the caller.** The controller reads the acting user id from `ActorContextFactory` and puts it in the query object; the handler (`OrganizationMemberSearcher`) resolves the scope from it and passes it to the port as a parameter (`search(string $organizationId, SearchCriteria $criteria)`), which adds the `WHERE` to the base query. There is no route parameter to validate and none a client could substitute.
 - **Page your own rows; ask the other context for the rest.** The repository pages this context's table alone. Another context's columns are composed afterwards, once per page, through that context's published batch read port (`IdentitySummaries::forIds()`: an Application interface plus a plain DTO, one `IN` statement) — never a JOIN across contexts, never a foreign entity or repository. A row the port does not answer for is left out, so document that a page may hold fewer rows than `limit` while `hasNext` is true, and that `count` counts the paged table's rows.
-- **Sort only on your own, non-personal columns.** The keyset cursor is signed, not encrypted: it carries the boundary row's sort values and travels in the `after`/`before` query parameter of every link. A sort on a person's email would put that email in a URL. With no filter published and the only sort on the membership's own timestamp, nothing this route puts in a query string or a cursor names a person.
+- **Sort only on your own, non-personal columns.** The other context's columns are not in the paged table, so sorting by one needs the JOIN refused above. The cursor is sealed, so this is not what keeps a sort value out of a URL.
 
 ### IBAN wire contract
 
