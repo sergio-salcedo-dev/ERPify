@@ -5,7 +5,7 @@ created: '2026-12-25'
 status: 'in-review'
 baseline_commit: 'f500fcaf'
 route: 'dispatch'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '{project-root}/_bmad-output/specs/spec-i18n/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/catalogues-and-gates.md'
@@ -36,7 +36,7 @@ the datum's; the time zone is the viewer's.
 | Dates rendered through the instance | 19 component files, plus the banks filter chips |
 | Numbers by hand | banks total; evidence file size (`toFixed`); percentages: evidence upload, roadmap (2) |
 | `timeZone` | `UTC` for next-intl's own provider in the root error boundary; it formats no date |
-| Left plain on purpose | counters bounded below 1,000 (page selection, active filters, name length), MB caps, HTTP statuses, raw audit values |
+| Left plain on purpose | counters bounded below 1,000 (the selection announcement, active filters, name length), MB caps, HTTP statuses, raw audit values |
 | Machine values, untouched | `formatToISO` and the filter bounds, `<input type="date">` values |
 
 No amount is rendered anywhere yet: `formatMoney` has tests and no consumer.
@@ -46,9 +46,9 @@ No amount is rendered anywhere yet: `formatMoney` has tests and no consumer.
 | # | Acceptance | Evidence |
 |---|---|---|
 | 1 | Provider formats by language; `en` byte-identical | `spanishDates.test.ts`; `DateFnsDateTimeProvider.test.ts`, `dateFnsRelative.test.ts`, `singletonRelative.test.ts`, `auditFormatters.test.ts` pass with no line changed |
-| 2 | `NumberFormatter`: number, money, percentage | `IntlNumberFormatter.test.ts` (`€1,234.56`, `1.234,56 €`, `45 %`, JPY, an amount beyond a double) |
+| 2 | `NumberFormatter`: number, money, percentage | `IntlNumberFormatter.test.ts` (`€1,234.56`, `1.234,56 €`, `45 %`, 0.175 points, a negative that rounds to zero, an amount beyond a double) |
 | 3 | `DateField` follows; `DatePickerField` | `surfaceLanguage.test.tsx`. The native picker does **not** follow, and the criterion was amended: in Chromium an `en-US` browser draws `04/15/2026` under `lang="es"`, an `es-ES` one `15/04/2026` under `lang="en"` |
-| 4 | Gate, falsified | `locale-formatting-boundary.test.ts`: 21 refused cases, 6 admitted, and five plants on the tree, each red and restored |
+| 4 | Gate, falsified | `locale-formatting-boundary.test.ts`: 31 refused cases, 8 admitted, and five plants on the tree, each red and restored; the layout plant repeated after the review inverted the rule on a bare `lang` |
 | 5 | An unmigrated surface formats in English for a Spanish reader | `surfaceLanguage.test.tsx` (hook, real banks layout, portal, server render); production build in a Spanish browser |
 
 Plants on the tree: `toLocaleString("en-GB")` in the banks list; `<div lang="en">` back on the banks layout; the
@@ -60,7 +60,7 @@ organization card.
 Node 24, on the branch:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each.
-- `npx vitest run` -- exit 0, 379 files, 3534 passed | 1 skipped (3535)
+- `npx vitest run` -- exit 0, 381 files, 3590 passed | 1 skipped (3591), after the review and the merge of main at be2aaa47
 - `npm run build` -- exit 0.
 - `node .next/standalone/server.js` in Chromium with a mocked API and a New York time zone: under `es` the document
   is `lang="es"` and the banks list reads `12 months ago`, `01/01/2026, 05:00:00`, `1,234 banks total` inside
@@ -68,9 +68,14 @@ Node 24, on the branch:
 - Not run here: the end-to-end suite against the real API (CI); the PHP suites (no PHP file changed); the first day of
   the week of the native picker; Firefox and Safari.
 
-52 test files failed for want of the provider the root layout mounts; 48 were edited to render through `renderWithIntl`
-(some share a helper). No existing assertion in them changed.
+The components now need the provider the root layout mounts, so 53 existing test files render through
+`renderWithIntl` (one of them a shared helper). `banksListCount.test.tsx` also gained a case; no existing assertion
+changed.
 
 ## Where the review layers ran
 
-Pending: none of the three has run.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor, 2026-12-25, at 3301ea25: no GRAVE, one MAJOR (the branch was
+behind `main`, where two new tests rendered without the provider and broke with no conflict). Every patch is applied
+in the same pull request: a closed set of currencies with stated decimals, percentages shifted in decimal, no minus
+sign on a rounded zero, a file size whose unit follows its rounded value, account and selection counts through the
+formatter, and a gate that admits only words and primitives under a bare `lang`. One finding was dismissed.
