@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Tests\Support\ProdBackupScriptTestCase;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -18,9 +19,16 @@ use PHPUnit\Framework\Attributes\Test;
  * The cases are the ones the ledger exists for: a failed replay holds the stack (no `start`), a valid override records
  * itself and then starts, an invalid one starts nothing, a replay that passes starts every writer including
  * `scheduler_worker` when Compose lists it, and a `pg_restore` that failed (the database rolled back) restarts the
- * writers like any other failure instead of holding them.
+ * writers like any other failure instead of holding them. Two cases hold them all the same: writers that were already
+ * stopped before the run, which an earlier restore may be holding, and a `pg_restore` cut short by a signal, whose
+ * transaction may have committed.
+ *
+ * **What a green does not prove.** The phrases production asks for are typed on a terminal no test here has, so what
+ * they compare is untested; that production refuses without `ALLOW_PROD_RESTORE` is tested.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per reason to hold or start the writers
  */
 #[CoversNothing]
 final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
@@ -111,6 +119,62 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         $this->assertNotSame(0, $result['exit']);
         $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
         $this->assertNotContains('run replay', $this->kinds(), 'nothing to replay over a rolled-back database');
+    }
+
+    #[Test]
+    public function aRunOverAHeldStackThatFailsInPgRestoreLeavesItHeld(): void
+    {
+        $this->assertNotSame(0, $this->restore(['FAKE_REPLAY_EXIT' => '1'])['exit']);
+
+        $result = $this->restore(['FAKE_PGRESTORE_EXIT' => '1']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands(), 'it rolls back to an un-replayed database');
+        $this->assertStringContainsString('the stack was already stopped when this run began', $result['output']);
+    }
+
+    #[Test]
+    #[DataProvider('provideAnInterruptedPgRestoreHoldsTheStackCases')]
+    public function anInterruptedPgRestoreHoldsTheStack(string $signal, string $exit): void
+    {
+        $result = $this->restore(['FAKE_PGRESTORE_SIGNAL' => $signal, 'FAKE_PGRESTORE_EXIT' => $exit]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands(), 'the transaction may have committed');
+        $this->assertStringContainsString('the outcome of pg_restore is unknown', $result['output']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideAnInterruptedPgRestoreHoldsTheStackCases(): iterable
+    {
+        yield 'SIGTERM, and pg_restore still commits' => ['TERM', '0'];
+        yield 'SIGINT, and pg_restore still commits' => ['INT', '0'];
+        yield 'SIGTERM, and pg_restore dies of it' => ['TERM', '143'];
+    }
+
+    #[Test]
+    public function aCompleteRestoreStartsWritersThatWereStoppedBeforeIt(): void
+    {
+        $this->assertNotSame(0, $this->restore(['FAKE_REPLAY_EXIT' => '1'])['exit']);
+
+        $result = $this->restore([]);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertContains('start php messenger_worker scheduler_worker', $this->calls());
+    }
+
+    #[Test]
+    public function productionRefusesWithoutItsSecondOptIn(): void
+    {
+        \file_put_contents($this->directory . '/env', "SERVER_NAME=erp.example.com\n");
+
+        $result = $this->restore([]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertStringContainsString('ALLOW_PROD_RESTORE=1', $result['output']);
+        $this->assertNotContains('stop', $this->subcommands());
     }
 
     /**

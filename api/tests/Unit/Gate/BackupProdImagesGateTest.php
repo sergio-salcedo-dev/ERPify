@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Tests\Support\ProdBackupScriptTestCase;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -15,6 +16,8 @@ use PHPUnit\Framework\Attributes\Test;
  * dump lists its images this way — the drill of `docs/vps-deployment.md` does.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per way a backup can go wrong
  */
 #[CoversNothing]
 final class BackupProdImagesGateTest extends ProdBackupScriptTestCase
@@ -57,6 +60,11 @@ final class BackupProdImagesGateTest extends ProdBackupScriptTestCase
 
         $this->assertSame(0, $result['exit'], $result['output']);
         $this->assertStringContainsString('backup_images=0 backup_images_lost=0', $result['output']);
+        $this->assertStringContainsString(
+            'FROM image WHERE origin_id IS NULL"',
+            $this->sql(),
+            'what still lives is asked of every image but the previews',
+        );
     }
 
     #[Test]
@@ -81,17 +89,85 @@ final class BackupProdImagesGateTest extends ProdBackupScriptTestCase
         $this->assertNotSame(0, $this->backup(self::imageRow($image, 'what was uploaded'))['exit']);
     }
 
+    /**
+     * @param array<string, string> $environment
+     */
     #[Test]
-    public function aStoreThatIsNotThereFailsTheRunBeforeAnythingGoesOffsite(): void
+    #[DataProvider('provideImagesThatCannotBeArchivedDoNotKeepTheDatabaseFromGoingOffsiteCases')]
+    public function imagesThatCannotBeArchivedDoNotKeepTheDatabaseFromGoingOffsite(array $environment): void
     {
-        \rmdir($this->directory . '/volume/images');
+        \touch($this->directory . '/backups/db-old.dump', \time() - 40 * 86_400);
 
-        $result = $this->backup();
+        $result = $this->backupWith($environment, self::imageRow($this->storeImage('logo bytes'), 'logo bytes'));
 
         $this->assertNotSame(0, $result['exit']);
-        $this->assertSame([], $this->offsite());
+        $this->assertSame([$this->artifact('db-*.dump')], $this->offsite(), 'only the expired dump is gone');
+        $this->assertStringContainsString('expires after RETENTION_DAYS=14', $result['output']);
         $this->assertSame([], $this->artifacts('images-*.tar'));
         $this->assertSame([], $this->artifacts('.backup-work.*'), 'the lists of identifiers must not stay behind');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function provideImagesThatCannotBeArchivedDoNotKeepTheDatabaseFromGoingOffsiteCases(): iterable
+    {
+        yield 'the store cannot be read' => [['FAKE_IMAGE_SCRIPT_FAILS' => 'tar -C']];
+        yield 'the volume is not there' => [['FAKE_IMAGE_SCRIPT_FAILS' => 'cd "$STORAGE_LOCAL_PATH"']];
+        yield 'the images do not fit' => [['FAKE_FREE_HOST_KIB' => '1026']];
+    }
+
+    #[Test]
+    public function anOffsiteCopyThatFailedFailsTheRun(): void
+    {
+        $this->assertNotSame(0, $this->backupWith(['BACKUP_SYNC_CMD' => 'exit 3 # $BACKUP_IMAGES_FILE'])['exit']);
+    }
+
+    #[Test]
+    public function aHookThatDoesNotNameTheImagesIsCalledOut(): void
+    {
+        $warning = 'does not name BACKUP_IMAGES_FILE';
+
+        $this->assertStringContainsString($warning, $this->backupWith(['BACKUP_SYNC_CMD' => 'true'])['output']);
+        $this->assertStringNotContainsString($warning, $this->backup()['output']);
+    }
+
+    #[Test]
+    public function bothArtifactsAreReadableByTheirOwnerAlone(): void
+    {
+        $this->assertSame(0, $this->backup()['exit']);
+
+        foreach ([$this->artifact('db-*.dump'), $this->artifact('images-*.tar')] as $artifact) {
+            $this->assertSame(0o600, \fileperms($artifact) & 0o777, $artifact);
+        }
+    }
+
+    #[Test]
+    public function theLostImagesAreNamedOnlyToWhoeverAsks(): void
+    {
+        $lost = ImageId::generate();
+        $this->liveKeys($lost);
+
+        $result = $this->backupWith(['BACKUP_SHOW_LOST' => '1'], self::imageRow($lost, 'lost'));
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertMatchesRegularExpression('#^lost: ../../' . $lost->toString() . '$#m', $result['output']);
+    }
+
+    #[Test]
+    public function whatAKilledRestoreLeftOnTheVolumeIsTidied(): void
+    {
+        $logo = $this->storeImage('logo bytes');
+        \rename($this->directory . '/volume/images', $this->directory . '/volume/.images-replaced');
+        \mkdir($this->directory . '/volume/images');
+        \mkdir($this->directory . '/volume/.images-restoring');
+        \file_put_contents($this->directory . '/volume/.images-restoring/copy', 'a second copy of an avatar');
+        $this->storeImage('uploaded since');
+
+        $result = $this->backup(self::imageRow($logo, 'logo bytes'));
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertSame(['logo bytes', 'uploaded since'], $this->volumeContents());
     }
 
     #[Test]
@@ -132,9 +208,19 @@ final class BackupProdImagesGateTest extends ProdBackupScriptTestCase
      */
     private function backup(string ...$imageRows): array
     {
+        return $this->backupWith([], ...$imageRows);
+    }
+
+    /**
+     * @param array<string, string> $environment
+     *
+     * @return array{exit: int, output: string}
+     */
+    private function backupWith(array $environment, string ...$imageRows): array
+    {
         \file_put_contents($this->directory . '/dump', self::dumpOf(...$imageRows));
 
-        return $this->runScript('backup-prod.sh', [], [
+        return $this->runScript('backup-prod.sh', [], $environment + [
             'BACKUP_SYNC_CMD' => \sprintf(
                 'printf "%%s\n" "$BACKUP_DB_FILE" "$BACKUP_IMAGES_FILE" > %s',
                 \escapeshellarg($this->directory . '/offsite'),

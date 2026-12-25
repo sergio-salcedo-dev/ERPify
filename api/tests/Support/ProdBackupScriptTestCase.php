@@ -34,23 +34,45 @@ abstract class ProdBackupScriptTestCase extends TestCase
         done
         sub="$1"; shift
         if [[ "$sub" == run && "$*" == *"--entrypoint sh"* ]]; then
+          while [[ "$1" != -euc ]]; do shift; done
+          script="$2"; shift 2
           echo "run image-script" >> "$FAKE_CALLS"
-          script="${*: -1}"
+          [[ -z "${FAKE_IMAGE_SCRIPT_FAILS:-}" || "$script" != *"$FAKE_IMAGE_SCRIPT_FAILS"* ]] || exit 1
           cd "$FAKE_CONTAINER_TMP" || exit 99
-          STORAGE_LOCAL_PATH="$FAKE_VOLUME" exec sh -euc "${script//\/tmp\//$PWD/}"
+          export STORAGE_LOCAL_PATH="$FAKE_VOLUME"
+          if [[ -n "${FAKE_STAGED_BYTES:-}" && "$script" == *"-C .images-restoring -xf"* ]]; then
+            exec sh -euc "${script//\/tmp\//$PWD/}" "$@" < <(sed "$FAKE_STAGED_BYTES")
+          fi
+          if [[ -n "${FAKE_IMAGE_STDIN_LOST:-}" && "$script" == *"$FAKE_IMAGE_STDIN_LOST"* ]]; then
+            exec < /dev/null
+          fi
+          exec sh -euc "${script//\/tmp\//$PWD/}" "$@"
         fi
-        echo "$sub $*" >> "$FAKE_CALLS"
+        args="$*"
+        echo "$sub ${args//$'\n'/ }" >> "$FAKE_CALLS"
         case "$sub" in
-          ps) echo fake-container ;;
+          ps)
+            if [[ "$*" != *--format* ]]; then echo fake-container
+            elif [[ -e "$FAKE_STOPPED" ]]; then echo True
+            else echo False; fi
+            ;;
+          stop) touch "$FAKE_STOPPED" ;;
+          start) rm -f "$FAKE_STOPPED" ;;
           config) printf '%s\n' "$FAKE_SERVICES" ;;
           exec)
             case "$*" in
-              *"pg_restore -U"*) cat > /dev/null; exit "${FAKE_PGRESTORE_EXIT:-0}" ;;
+              *"pg_restore -U"*) FAKE_SCRIPT_PID=$PPID exec sh -c "${*: -1}" ;;
               *"pg_restore -f - "*) cat ;;
               *pg_dump*) cat "$FAKE_DUMP" ;;
-              *"SELECT "*) cat "$FAKE_LIVE_KEYS" ;;
-              *"psql "*"-f -"*) cat > "$FAKE_SQL" ;;
-              *"DELETE FROM image"*) exit "${FAKE_DROP_PREVIEWS_EXIT:-0}" ;;
+              *"psql "*)
+                statement="${*: -1}"
+                [[ "$statement" != *"-f -"* ]] || statement="$(cat)"
+                printf '%s\n' "$statement" >> "$FAKE_SQL"
+                case "$statement" in
+                  *"SELECT "*) cat "$FAKE_LIVE_KEYS" ;;
+                  *"origin_id IS NOT NULL"*) exit "${FAKE_DROP_PREVIEWS_EXIT:-0}" ;;
+                esac
+                ;;
               *) cat > /dev/null ;;
             esac
             ;;
@@ -65,6 +87,23 @@ abstract class ProdBackupScriptTestCase extends TestCase
         exit 0
         SH;
 
+    /** The database container's own pg_restore. Asked to, it interrupts the script that is waiting for it. */
+    private const string FAKE_PG_RESTORE = <<<'SH'
+        #!/usr/bin/env bash
+        cat > /dev/null
+        [[ -z "${FAKE_PGRESTORE_SIGNAL:-}" ]] || kill -s "$FAKE_PGRESTORE_SIGNAL" "$FAKE_SCRIPT_PID"
+        exit "${FAKE_PGRESTORE_EXIT:-0}"
+        SH;
+
+    /** Free space is the real one unless a case names it: the volume is asked as `.`, the host by its path. */
+    private const string FAKE_DF = <<<'SH'
+        #!/usr/bin/env bash
+        free="${FAKE_FREE_HOST_KIB:-}"
+        [[ "${*: -1}" != . ]] || free="${FAKE_FREE_VOLUME_KIB:-}"
+        [[ -n "$free" ]] || exec /usr/bin/env -S PATH=/usr/bin:/bin df "$@"
+        printf 'Filesystem 1024-blocks Used Available Capacity Mounted\nfake 1 1 %s 1%% /\n' "$free"
+        SH;
+
     protected string $directory = '';
 
     #[Override]
@@ -77,8 +116,14 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \mkdir($this->directory . '/volume/images', 0o777, true);
         \file_put_contents($this->directory . '/env', "SERVER_NAME=erpify.local\n");
         \file_put_contents($this->directory . '/live-keys', '');
-        \file_put_contents($this->directory . '/bin/docker', self::FAKE_DOCKER);
-        \chmod($this->directory . '/bin/docker', 0o755);
+        \file_put_contents($this->directory . '/sql', '');
+
+        $commands = ['docker' => self::FAKE_DOCKER, 'pg_restore' => self::FAKE_PG_RESTORE, 'df' => self::FAKE_DF];
+
+        foreach ($commands as $name => $body) {
+            \file_put_contents($this->directory . '/bin/' . $name, $body);
+            \chmod($this->directory . '/bin/' . $name, 0o755);
+        }
     }
 
     #[Override]
@@ -112,6 +157,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
                 'FAKE_DUMP' => $this->directory . '/dump',
                 'FAKE_LIVE_KEYS' => $this->directory . '/live-keys',
                 'FAKE_CONTAINER_TMP' => $this->directory . '/container-tmp',
+                'FAKE_STOPPED' => $this->directory . '/stopped',
                 'FAKE_SQL' => $this->directory . '/sql',
                 'FAKE_VOLUME' => $this->directory . '/volume',
                 'FAKE_SERVICES' => "php\nmessenger_worker\nscheduler_worker\ndatabase",
@@ -147,6 +193,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
             $id->toString(),
             '2026-12-01 10:00:00+00',
             \hash('sha256', $bytes),
+            (string) \strlen($bytes),
             null === $documentId ? '\N' : 'Documents.Document',
             $documentId ?? '\N',
         ]);
@@ -154,7 +201,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
 
     protected static function dumpOf(string ...$imageRows): string
     {
-        return "PGDMP\nCOPY public.image (id, created_at, digest, origin_type, origin_id) FROM stdin;\n"
+        return "PGDMP\nCOPY public.image (id, created_at, digest, byte_size, origin_type, origin_id) FROM stdin;\n"
             . \implode('', \array_map(static fn (string $row): string => $row . "\n", $imageRows))
             . "\\.\n";
     }
@@ -185,6 +232,14 @@ abstract class ProdBackupScriptTestCase extends TestCase
         $process->mustRun();
 
         return $process->getOutput();
+    }
+
+    /**
+     * What the scripts asked of `psql`, statement after statement, exactly as sent.
+     */
+    protected function sql(): string
+    {
+        return (string) \file_get_contents($this->directory . '/sql');
     }
 
     protected function storedPath(ImageId $id): string

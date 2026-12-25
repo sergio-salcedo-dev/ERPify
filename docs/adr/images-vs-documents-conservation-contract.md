@@ -141,7 +141,10 @@ The volume holds both kinds of image, and a backup treats them differently becau
 - **A restore deletes the rows of derivatives.** Without their bytes they would each cost one failed view (D9 releases them and asks the caller to come back) and an `error` line about a loss that is not one.
 - **A restore replaces the store, it does not merge into it.** What the archive lacks has no row in the restored database, and nothing keyed on an identifier or an origin could ever delete it.
 - **The dump comes first.** An image deleted between the two is a row without bytes, which every reader and `DeleteImage` already treat as an absence; the opposite order could archive bytes no row names. *Discarded: stopping the writers for the length of a backup* (nightly downtime for a divergence that is harmless) and *a hard-linked snapshot of the volume taken before the dump* (a run cut short would leave a second copy of erased bytes).
-- **An avatar is archived, and that is a person's picture.** Its exposure after an erasure is the one of the identity's rows in the same dump, and is recorded open for the owner in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+- **A broken image store does not hold back the database.** The run prunes, sends the dump offsite and fails last. *Discarded: stopping at the first image error*, which would leave every later night with no database copy off the host.
+- **An avatar is archived, and that is a person's picture.** Its exposure after an erasure is the one of the identity's rows in the same dump. An avatar its owner removed or replaced comes back too, and nothing records that it should not. Both are recorded open for the owner in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+
+Authority: backing up the volume was approved by the owner (2026-12-24/25). The exclusion of previews, the order, the replacement of the whole store, the failure that waits for the offsite copy, the limit on older dumps and the retention deadline are each a (decision by director under the owner's delegation).
 
 ## Invariants for downstream work
 

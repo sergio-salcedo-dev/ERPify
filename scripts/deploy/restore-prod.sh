@@ -13,11 +13,11 @@
 # before you ever need it for real. The dump is fully verified up front, so a
 # corrupt backup is caught before any live data is touched, and the run refuses
 # to proceed without an explicit confirmation. The writers are restarted on any
-# exit, so a failed restore never leaves the app headless — EXCEPT when the
-# erasure ledger could not be replayed over the restored database: then the stack
-# stays in recovery mode (writers and the scheduler stopped) until the ledger is
-# readable or the documented override is set. The same holds while the image store
-# has not been put beside the database it belongs to.
+# exit, so a failed restore never leaves the app headless — EXCEPT in recovery mode,
+# which keeps the writers and the scheduler stopped: when the erasure ledger could
+# not be replayed over the restored database (until it is readable, or the documented
+# override is set), when the image store was not put beside that database, when a run
+# was cut short inside pg_restore, and when the writers were already stopped before it.
 #
 # Images: the archive is read back against the dump, unpacked beside the live
 # store and verified there BEFORE anything is stopped, and takes the store's place
@@ -43,8 +43,8 @@
 #                          could not be replayed, accepting that keys destroyed since the backup may be live again.
 #                          Production asks for a typed phrase. Reads answer 410 until a readable ledger is replayed.
 #   IMAGE_ARCHIVE_OVERRIDE   archive_missing | archive_incomplete — proceed although this stamp cannot bring every
-#                          stored image back; the row of an image left without bytes is deleted. archive_missing keeps the bytes the live store still holds for the
-#                          restored rows and deletes every other object. Production asks for a typed phrase.
+#                          stored image back. Bytes the live store still holds intact for a restored row are kept, every other object is
+#                          deleted, and so is the row of an image left without bytes. Production asks for a typed phrase.
 #
 # Usage: scripts/deploy/restore-prod.sh <stamp>   (or `STAMP=<stamp> make restore.prod`)
 set -euo pipefail
@@ -124,6 +124,9 @@ ls -lh "$db_file"
 # One handler from here on: the lists name people's pictures, so their directory
 # goes; images unpacked and not installed go; writers this run stopped come back,
 # unless the run holds them (the reasons are given where it stops them).
+#
+# In this order, and deaf to a second Ctrl-C: the writers are what must not be left
+# undecided, and a leftover that cannot be deleted must not cost the application.
 umask 077
 images_sweep_work "$BACKUP_DIR"
 work_dir="$(mktemp -d "$BACKUP_DIR/.restore-work.XXXXXX")"
@@ -143,38 +146,69 @@ restart_writers() {
     || log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
 }
 on_exit() {
-  rm -rf "$work_dir"
-  if [[ "$images_staged" == "1" ]]; then
-    images_discard_staged || log_error "could not delete the images unpacked beside the store (.images-restoring on the image volume)."
-  fi
+  trap '' INT TERM
   restart_writers
+  if [[ "$images_staged" == "1" ]]; then
+    images_recover || log_error "could not tidy the image volume (.images-restoring, .images-replaced): the next backup or restore does it."
+  fi
+  rm -rf "$work_dir" || log_error "could not delete $work_dir, which lists people's pictures: delete it by hand."
 }
 trap on_exit EXIT
 trap 'exit 130' INT TERM
 
-images_of_dump "$db_file" > "$work_dir/expected" \
-  || { log_error "the dump holds no readable list of images — was it taken under this schema?"; exit 1; }
+# Nothing below may be read as a damaged artifact when it is this directory that is full.
+if (( $(images_free_kib "$BACKUP_DIR") < IMAGES_MARGIN_KIB )); then
+  log_error "less than $((IMAGES_MARGIN_KIB / 1024))MB free in $BACKUP_DIR: the lists of images do not fit. Nothing was changed."
+  exit 1
+fi
+status=0
+images_of_dump "$db_file" "$work_dir/kib" > "$work_dir/expected" || status=$?
+case "$status" in
+  0) ;;
+  2) log_error "could not write in $BACKUP_DIR (is it full?). Nothing was changed."; exit 1 ;;
+  *) log_error "the dump holds no readable list of images: it was taken under another schema (docs/vps-deployment.md § Backups)."; exit 1 ;;
+esac
+
+# Compared with the dump, not trusted: what counts is the bytes each restored row will find.
+: > "$work_dir/archived"
+: > "$work_dir/deleted"
+if [[ -f "$images_file" ]]; then
+  status=0
+  images_of_archive "$images_file" > "$work_dir/archived" || status=$?
+  if (( status == 2 )); then
+    log_error "could not write in $BACKUP_DIR (is it full?). Nothing was changed."
+    exit 1
+  elif (( status != 0 )); then
+    log_warn "the image archive cannot be read to its end."
+  fi
+  images_deleted_since_dump "$images_file" | LC_ALL=C sort > "$work_dir/deleted"
+fi
+LC_ALL=C comm -12 "$work_dir/expected" "$work_dir/archived" > "$work_dir/verified"
+LC_ALL=C comm -23 "$work_dir/expected" "$work_dir/verified" > "$work_dir/missing"
+LC_ALL=C comm -23 "$work_dir/missing" "$work_dir/deleted" > "$work_dir/unexplained"
+
 images_case=""
-if [[ ! -f "$images_file" ]]; then
-  images_case=archive_missing
-  log_error "missing image archive: $images_file"
-  log_error "the dump has a row for $(images_count "$work_dir/expected") image(s) (bank logos, user avatars)."
-else
-  # Compared with the dump, not trusted: what counts is the bytes each restored row will find.
-  images_of_archive "$images_file" > "$work_dir/archived" || log_warn "the image archive cannot be read to its end."
-  LC_ALL=C comm -12 "$work_dir/expected" "$work_dir/archived" > "$work_dir/verified"
-  images_absent=$(( $(images_count "$work_dir/expected") - $(images_count "$work_dir/verified") ))
-  if (( images_absent > 0 )); then
+images_absent=$(images_count "$work_dir/unexplained")
+if (( images_absent > 0 )); then
+  if [[ -f "$images_file" ]]; then
     images_case=archive_incomplete
     log_error "$images_absent of the dump's $(images_count "$work_dir/expected") image(s) have no intact bytes in $images_file."
   else
-    log_success "Image archive verified: $(images_count "$work_dir/verified") image(s) match the digests of the dump."
+    images_case=archive_missing
+    log_error "missing image archive: $images_file"
+    log_error "the dump has a row for $images_absent image(s) (bank logos, user avatars)."
+  fi
+else
+  log_success "Image archive verified: $(images_count "$work_dir/verified") image(s) match the digests of the dump."
+  if [[ -s "$work_dir/missing" ]]; then
+    log_info "$(images_count "$work_dir/missing") more had been deleted by the time the archive was made, and are not expected back."
   fi
 fi
 
 if [[ -n "$images_case" && "${IMAGE_ARCHIVE_OVERRIDE:-}" != "$images_case" ]]; then
-  log_error "Fetch the archive of this stamp from the offsite copy, or accept rows without a picture with"
-  log_error "IMAGE_ARCHIVE_OVERRIDE=$images_case (docs/vps-deployment.md § Backups). Nothing was changed."
+  log_error "Fetch this stamp's archive from the offsite copy. To restore without it, IMAGE_ARCHIVE_OVERRIDE=$images_case"
+  log_error "keeps the bytes the live store still holds intact and DELETES THE ROW of every other image: its logo or avatar"
+  log_error "is gone from this system (docs/vps-deployment.md § Backups). Nothing was changed."
   exit 1
 fi
 
@@ -228,11 +262,16 @@ fi
 # —— Unpack the images beside the live store ——————————————————————————————
 # Before anything stops: the slow part and the one that can run out of disk costs
 # no downtime, and a failure here leaves the live system as it was.
-if [[ "$images_case" != archive_missing ]]; then
-  log_info "Unpacking $(images_count "$work_dir/verified") image(s) beside the live store …"
-  images_staged=1
-  images_stage "$work_dir/verified" "$images_file" \
-    || { log_error "the images could not be unpacked intact on the image volume. Nothing was changed."; exit 1; }
+log_info "Unpacking $(images_count "$work_dir/verified") image(s) beside the live store …"
+images_staged=1
+status=0
+images_stage "$work_dir/verified" "$images_file" "$(( $(< "$work_dir/kib") + IMAGES_MARGIN_KIB ))" || status=$?
+if (( status == 28 )); then
+  log_error "the image volume has no room for a second copy of the images. Nothing was changed."
+  exit 1
+elif (( status != 0 )); then
+  log_error "the images could not be unpacked intact on the image volume. Nothing was changed."
+  exit 1
 fi
 
 # —— Restore (stop writers → DB → images → replay the erasure ledger → start writers) ——
@@ -249,9 +288,17 @@ fi
 # objects and complete erasures — stay stopped, so nothing is served, scanned or
 # swept over that database. The image store is put in place inside the same window,
 # since a database beside another stamp's pictures is not a recovery point either.
-# `hold_reason` is set only once pg_restore returned 0 and
-# cleared only by the replay or the override: a pg_restore that failed rolled the
-# database back to what it was, so its writers are restarted like any other failure.
+#
+# `hold_reason` says why the writers may not come back, and is set in two places.
+# * Before stopping: writers that are ALREADY stopped are not this run's to start on
+#   a failure. An earlier restore may be holding them over a database with no ledger
+#   replayed, and a pg_restore that fails rolls back to THAT database.
+# * Before pg_restore: a signal is only acted on once the child has ended, when the
+#   transaction may have committed, so an interrupted pg_restore has an unknown
+#   outcome. Only its own refusal (exit 75 below) proves the rollback, and then the
+#   writers come back like after any other failure, unless they were stopped before.
+# The replay clears it, or the override. A target whose writers were created and
+# never started (a move to another Postgres major) is started by that same success.
 writers=(php messenger_worker)
 # The prod stack runs the Documents sweeps in their own scheduler; the rehearsal
 # overlay has none (its messenger_worker consumes the schedule), so ask Compose.
@@ -261,6 +308,14 @@ services="$(compose config --services)"
 if grep -qx scheduler_worker <<< "$services"; then
   writers+=(scheduler_worker)
 fi
+
+inherited_hold=""
+# A one-off container (the ledger replay is one) carries its service's name and is no writer.
+if [[ "$(compose ps --status running --status restarting --format '{{.Label "com.docker.compose.oneoff"}}' "${writers[@]}")" != *False* ]]; then
+  inherited_hold="the stack was already stopped when this run began"
+  log_warn "The writers are already stopped: only a complete restore starts them."
+fi
+hold_reason="$inherited_hold"
 
 log_info "Stopping writers (${writers[*]}) …"
 writers_stopped=1
@@ -273,9 +328,21 @@ log_info "Restoring database from $db_file …"
 # The single quotes are load-bearing: $POSTGRES_USER and $POSTGRES_DB are the
 # container's environment, expanded by the shell inside it. Expanding them here
 # would pass the host's empty values.
+hold_reason="the outcome of pg_restore is unknown"
+status=0
 # shellcheck disable=SC2016
-compose exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' < "$db_file"
-# Reached only when pg_restore returned 0 (set -e): from here the database is the dump's, whatever the ledger says.
+compose exec -T database sh -c '
+  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction && exit 0
+  status=$?; [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
+if (( status == 75 )); then
+  hold_reason="$inherited_hold"
+  log_error "pg_restore failed and rolled back: the database is what it was before this run."
+  exit 1
+elif (( status != 0 )); then
+  log_error "pg_restore was cut short (exit $status): the database may or may not be the dump's."
+  exit 1
+fi
+# From here the database is the dump's, whatever the ledger says.
 hold_reason="the image store was not put beside the restored database"
 
 # —— Images —————————————————————————————————————————————————————————————————
@@ -283,18 +350,17 @@ hold_reason="the image store was not put beside the restored database"
 log_info "Dropping the page previews of the restored database (rendered again on their next view) …"
 # shellcheck disable=SC2016
 compose exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -c "DELETE FROM image WHERE origin_id IS NOT NULL"' < /dev/null
-if [[ "$images_case" == archive_missing ]]; then
-  log_warn "No archive: keeping what the live store holds for the restored rows and deleting the rest …"
-  images_keep_only "$work_dir/expected" > "$work_dir/lost"
-else
-  LC_ALL=C comm -23 "$work_dir/expected" "$work_dir/verified" > "$work_dir/lost"
-  images_install_staged
-  images_staged=0
-  log_success "Image store replaced: $(images_count "$work_dir/verified") image(s)."
+# What the archive lacks may still be intact in the live store: it is asked before that store goes.
+: > "$work_dir/lost"
+if [[ -s "$work_dir/missing" ]]; then
+  images_salvage "$work_dir/missing" > "$work_dir/lost"
 fi
+images_install_staged
+images_staged=0
+log_success "Image store replaced: $(( $(images_count "$work_dir/expected") - $(images_count "$work_dir/lost") )) image(s)."
 if [[ -s "$work_dir/lost" ]]; then
   images_forget_rows "$work_dir/lost"
-  log_warn "$(images_count "$work_dir/lost") image(s) could not be brought back: their logo or avatar shows as absent until it is uploaded again."
+  log_warn "$(images_count "$work_dir/lost") image(s) could not be brought back: their row is deleted, and the logo or avatar shows as absent until it is uploaded again."
 fi
 hold_reason="the erasure ledger was not replayed over this database"
 
@@ -348,5 +414,6 @@ writers_stopped=0
 log_success "Restore of $STAMP complete."
 # Said on every run because nothing in the database can say it: only Documents erasures have a ledger.
 log_warn "Identity, bank-account and audit erasures confirmed after $STAMP are undone — the person's avatar included."
-log_warn "Re-run each one from the off-host operator log now (docs/vps-deployment.md § Disaster-recovery readiness, gate 3)."
+log_warn "So is every avatar or logo its owner removed or replaced since: the old picture is back, and no log lists those."
+log_warn "Re-run each erasure from the off-host operator log now (docs/vps-deployment.md § Disaster-recovery readiness, gate 3)."
 log_info "Smoke test: confirm the app answers and the recovery point's data is back (runbook: docs/vps-deployment.md § Backups)."

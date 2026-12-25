@@ -209,7 +209,7 @@ plaintext: an archived page would stay legible after its document's key was dest
 it again on its next view ([decision](./adr/images-vs-documents-conservation-contract.md), D10).
 `make php.lint.volume-backup` fails when a production volume has neither a backup nor a declared reason.
 The `document_storage` volume (`DOCUMENTS_STORAGE_PATH`, `staging/` and `final/`) is the evidence
-scope: nothing writes to it before the upload story, and its encrypted offsite backup and restore drill are
+scope: nothing writes to it while production keeps `documents.ingest_enabled` closed, and its encrypted offsite backup and restore drill are
 owned there (`PRODUCTION_SECURITY_CHECKLIST.md` §7). `caddy_data` holds Caddy's ACME account key and issued
 certificates, and `caddy_config` its autosave. Losing them costs a certificate
 re-issue on the next boot, not data — but on a real domain that re-issue counts
@@ -232,16 +232,19 @@ recreated from `POSTGRES_USER` by Compose, which a drill confirms rather than as
 
 **The dump comes first and decides what is archived.** The two are not atomic, so each direction of drift has an
 answer. An image *uploaded* between them is in neither. One *deleted* between them is a row of the dump with no
-bytes: the run checks that the live row is gone too, counts it and goes on; restoring that stamp then needs
-`IMAGE_ARCHIVE_OVERRIDE=archive_incomplete` (below). The opposite order could archive bytes no restored row names,
+bytes: the run checks that the live row is gone too and writes its name in a list inside the archive (`.deleted`),
+so restoring that stamp expects the gap and needs no override. The opposite order could archive bytes no restored row names,
 which no erasure could ever find.
 
-**A lost image fails the run.** When a *live* image has no intact bytes, the archive and the offsite copy are still
-made, so nothing else is held back, and the run then exits non-zero (`backup_images_lost=<n>` with n > 0): the
-heartbeat stops, every night, until it is settled. No identifier is printed, because an avatar's is personal data.
-To settle it, look for the bytes in an older archive (`images_of_archive` in `scripts/deploy/lib/images.sh` lists
-one); if no copy exists, delete the `image` row, and the logo or avatar reads as absent until it is uploaded again.
-A failure to archive or to read the archive back stops the run at once, before retention and the offsite copy.
+**A problem with the images fails the run, last.** When a *live* image has no intact bytes
+(`backup_images_lost=<n>` with n > 0), or no archive can be made at all, the run still prunes, still hands the hook
+what there is (`BACKUP_IMAGES_FILE` is empty when there is no archive), and then exits non-zero: the heartbeat stops,
+every night, until it is settled. **The deadline is `RETENTION_DAYS`:** retention goes on, so the last whole archive
+on this host expires 14 days after it was made. Settle it with *A lost image*, below.
+
+**A dump older than the `image` table's `origin_id` and `byte_size` columns is refused** by the restore, because
+nothing in it tells a page preview from a logo. Restore it with the checkout of the release that took it, which has
+its own `restore.prod`, and deploy forward from there.
 
 The run emits the dump's exact byte count twice: once as a plain `backup_bytes=<n>` line for grepping (the
 decorated status lines carry ANSI colour unconditionally, and a cron log is a file, not a terminal), and once
@@ -249,6 +252,42 @@ on the success line. It is taken **before** retention runs, so a suspicious arti
 anything has been deleted on its strength. That number is the signal worth watching over time: the read-back
 proves the archive is *readable*, never that it holds what you expect — an empty schema dumps perfectly
 cleanly — so a run whose size falls off a cliff against yesterday's is the cheapest thing you can alert on.
+
+#### A lost image
+
+The run prints a count and no identifier, because an avatar's is personal data and cron keeps the output. Ask for the
+names on your own terminal, never in the cron job; each line is `lost: <key>`, and the last part of a key is the image's id:
+
+```bash
+dc() { docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml "$@"; }
+BACKUP_SHOW_LOST=1 make backup.prod
+KEY=<aa>/<bb>/<id>; ID="${KEY##*/}"
+
+# whose it is
+echo "SELECT 'bank ' || id FROM bank WHERE logo_image_id = '$ID'
+      UNION ALL SELECT 'user ' || id FROM identity_user WHERE avatar_image_id = '$ID'" \
+  | dc exec -T database sh -c 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+
+# which archives here have it (older ones: pull them back from the offsite copy)
+for a in /var/backups/erpify/images-*.tar; do tar -tf "$a" "$KEY" >/dev/null 2>&1 && echo "$a"; done
+```
+
+**An archive has it:** put the bytes back, as the user the application runs as.
+
+```bash
+tar -xOf /var/backups/erpify/images-<stamp>.tar "$KEY" | dc run --rm --no-deps -T --entrypoint sh php -euc \
+  'f="$STORAGE_LOCAL_PATH/images/$1"; mkdir -p "${f%/*}"; cat > "$f"' sh "$KEY"
+```
+
+**No archive has it:** delete what is left of the file, then the row, in that order. The logo or avatar reads as
+absent until it is uploaded again.
+
+```bash
+dc run --rm --no-deps -T --entrypoint sh php -euc 'rm -f -- "$STORAGE_LOCAL_PATH/images/$1"' sh "$KEY" </dev/null
+echo "DELETE FROM image WHERE id = '$ID'" | dc exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Then run `make backup.prod` again: `backup_images_lost=0` closes it.
 
 The run also warns when it finds `objects-*.tar.gz` in `BACKUP_DIR`: nothing produces or expires those any
 more, and they carry the same personal data as the dump. See *Orphan object archives* below.
@@ -271,8 +310,11 @@ PATH=/usr/local/bin:/usr/bin:/bin
 credentials and `HC_PING_URL`. The ping URL is a capability secret — anyone holding it can send a green
 ping — so it lives there and never in the crontab or a process listing. The script
 hands the hook the pair it has just written, as `BACKUP_DB_FILE` and `BACKUP_IMAGES_FILE`, and **the hook must copy
-both**: a dump without its images is refused by the restore, and nothing but the drill notices a hook that sends
-one. A snapshot of the whole `BACKUP_DIR` would carry up to fourteen pairs and stretch the retention
+both**: a dump without its images is refused by the restore. **Upgrading a crontab from before the image archive:**
+its hook names `BACKUP_DB_FILE` alone, exits 0 and pings green while the images stay on this host. Replace it with the
+line above. The run warns in the log when `BACKUP_SYNC_CMD` does not name `BACKUP_IMAGES_FILE`; that a hook really
+copies both is proven by a restore from the offsite copy (gate 2 of *Disaster-recovery readiness*), not by the drill,
+which starts from local files. A snapshot of the whole `BACKUP_DIR` would carry up to fourteen pairs and stretch the retention
 below by that much.
 
 cron runs with a stripped `PATH` — set it explicitly (or use absolute paths) so
@@ -338,8 +380,10 @@ flags) inside the command, so the script never learns what sits behind it.
   it without the privacy decision recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 - **Run `restic check` periodically** (monthly, with a read-data subset). Pruning is a separate command from
   backing up; neither verifies the other.
-- **To pull a stamp back** (both files travel in one snapshot): `restic restore latest --tag erpify --target <dir>`
-  with the repository password, then point `BACKUP_DIR` at `<dir>` for `make restore.prod`.
+- **To pull a stamp back** (both files travel in one snapshot): find the snapshot whose paths name the stamp with
+  `restic snapshots --tag erpify`, then `restic restore <snapshot> --target <dir>` with the repository password.
+  restic recreates the absolute path, so the files are under it: `BACKUP_DIR=<dir>/var/backups/erpify` for
+  `make restore.prod`.
 
 The backup strategy assumes local storage is the primary retention layer.
 Offsite sync failures do not block local retention management — retention prunes
@@ -409,8 +453,14 @@ restore never leaves the app headless — with one deliberate exception, the
 restored database in a one-off container (`documents:erasure:replay-ledger`) and
 restarts the writers only when that succeeds (see gate 3).
 
+**Two more cases keep the writers stopped.** Writers that were *already* stopped when the run began are not started
+by a run that fails: an earlier restore may be holding them over a database with no ledger replayed, and a rollback
+returns to that same database. And a run interrupted inside `pg_restore` cannot know whether it committed. Both end
+the same way: clear the cause and run the restore again until it completes, which starts the writers.
+
 **The images come back with the rows.** Before anything stops, the script reads the archive back against the dump
-and unpacks it beside the live store, where it verifies every file again. After `pg_restore` it drops the rows of
+and unpacks it beside the live store, where it verifies every file again (the volume needs room for a second copy;
+a full disk is reported as such). After `pg_restore` it drops the rows of
 page previews and puts the unpacked store in the place of the live one. The whole store is replaced, so a picture
 uploaded after the dump does not stay behind without a row, out of reach of every erasure. If this step fails,
 the writers stay stopped, as they do for the ledger; re-run the restore.
@@ -419,11 +469,12 @@ A stamp that cannot bring every image back is **refused before anything stops**.
 exactly the case it names, and production asks for a second typed phrase
 (`override image archive <project> <stamp>`):
 
-- `archive_missing` — there is no `images-<stamp>.tar`. The live store is kept for the rows it still answers, and
-  every other object in it is deleted.
-- `archive_incomplete` — the archive lacks intact bytes for some rows. What is intact is restored.
+- `archive_missing` — there is no `images-<stamp>.tar`, and the dump has rows for some images.
+- `archive_incomplete` — the archive lacks intact bytes for some rows, other than those it lists as deleted while the
+  backup ran.
 
-Either way the row of an image left without bytes is deleted and its logo or avatar reads as absent. Fetch the
+Either way the store keeps what is intact in the archive or in the live store, every other object is deleted, **and
+so is the row of an image left without bytes**: its logo or avatar reads as absent. Fetch the
 archive from the offsite copy first; a later run of the same stamp with its archive brings everything back.
 
 Use it first for the **restore drill and
@@ -488,7 +539,7 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
   exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DELETE FROM image WHERE origin_id IS NOT NULL"'
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   run --rm --no-deps -T --entrypoint sh php -euc \
-  'cd "$STORAGE_LOCAL_PATH"; rm -rf .images-restoring; mkdir .images-restoring; tar -C .images-restoring -xf - --no-same-owner; rm -rf images; mv .images-restoring images' \
+  'cd "$STORAGE_LOCAL_PATH"; rm -rf .images-restoring; mkdir .images-restoring; tar -C .images-restoring -xf - --no-same-owner --exclude=.deleted; rm -rf images .images-replaced; mv .images-restoring images' \
   < /var/backups/erpify/images-<stamp>.tar
 
 # 3) replay the erasure ledger over it — a one-off container, the writers are down. Non-zero means the ledger
@@ -597,7 +648,9 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
      `bank-account:gdpr:erase-subject` / `audit:gdpr:erase` where they apply) for every subject in it. The person's
      **avatar** comes back with them, row and bytes; the identity erasure deletes both again, which it can because the
-     restore leaves no picture without a row. The restore script prints this reminder on every run. It
+     restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
+     too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
+     (open in `PRODUCTION_SECURITY_CHECKLIST.md` §7). The restore script prints this reminder on every run. It
      starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
      window must stay closed.
 

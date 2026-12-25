@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Tests\Support\ProdBackupScriptTestCase;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,6 +16,8 @@ use PHPUnit\Framework\Attributes\Test;
  * restored bytes meet is proven by the drill of `docs/vps-deployment.md`, not here.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one method per state of the archive and the volume
  */
 #[CoversNothing]
 final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
@@ -39,6 +42,11 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $this->assertSame(
             ['stop', 'pg_restore', 'drop previews', 'image-script', 'replay', 'start'],
             $this->orderFromTheStop(),
+        );
+        $this->assertStringContainsString(
+            '-c "DELETE FROM image WHERE origin_id IS NOT NULL"',
+            $this->sql(),
+            'a wider statement would take the restored logos and avatars with it',
         );
     }
 
@@ -68,7 +76,79 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $result['exit'], $result['output']);
         $this->assertSame(['avatar bytes'], $this->volumeContents());
         $this->assertStringContainsString('1 image(s) could not be brought back', $result['output']);
-        $this->assertSame([\basename($this->storedLogo)], $this->forgottenRows());
+        $this->assertForgotten(\basename($this->storedLogo));
+    }
+
+    #[Test]
+    public function alteredLiveBytesDoNotOutliveTheRowThatIsForgotten(): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+        \unlink($this->directory . '/backups/images-' . $stamp . '.tar');
+        \file_put_contents($this->storedLogo, 'altered');
+
+        $this->assertSame(0, $this->restore($stamp, ['IMAGE_ARCHIVE_OVERRIDE' => 'archive_missing'])['exit']);
+        $this->assertSame(['avatar bytes'], $this->volumeContents());
+    }
+
+    /**
+     * A run killed between the two renames, seen before and after a start of the application made the directory again.
+     */
+    #[Test]
+    #[DataProvider('provideAStoreSetAsideByAKilledRunIsTheLiveOneCases')]
+    public function aStoreSetAsideByAKilledRunIsTheLiveOne(bool $directoryMadeAgain, bool $stagedStillThere): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+        \unlink($this->directory . '/backups/images-' . $stamp . '.tar');
+        \rename($this->directory . '/volume/images', $this->directory . '/volume/.images-replaced');
+
+        if ($directoryMadeAgain) {
+            \mkdir($this->directory . '/volume/images');
+        }
+
+        if ($stagedStillThere) {
+            \mkdir($this->directory . '/volume/.images-restoring');
+        }
+
+        $result = $this->restore($stamp, ['IMAGE_ARCHIVE_OVERRIDE' => 'archive_missing']);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertSame(['avatar bytes', 'logo bytes'], $this->volumeContents());
+        $this->assertStringNotContainsString('COPY lost_image', $this->sql(), 'no row is forgotten');
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function provideAStoreSetAsideByAKilledRunIsTheLiveOneCases(): iterable
+    {
+        yield 'no live store' => [false, true];
+        yield 'an empty live store' => [true, true];
+        yield 'an empty live store and nothing staged' => [true, false];
+    }
+
+    #[Test]
+    public function aDeletionTheBackupRecordedIsNotMistakenForDamage(): void
+    {
+        $logo = $this->storeImage('logo bytes');
+        $gone = ImageId::generate();
+        $stamp = $this->backedUp(self::imageRow($logo, 'logo bytes'), self::imageRow($gone, 'deleted meanwhile'));
+
+        $result = $this->restore($stamp);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
+        $this->assertSame(['logo bytes'], $this->volumeContents(), 'the list in the archive is not an image');
+        $this->assertForgotten($gone->toString());
+    }
+
+    #[Test]
+    public function aStampWithNoImagesAsksForNoArchive(): void
+    {
+        $stamp = $this->backedUp();
+        \unlink($this->directory . '/backups/images-' . $stamp . '.tar');
+
+        $result = $this->restore($stamp);
+
+        $this->assertSame(0, $result['exit'], $result['output']);
     }
 
     /**
@@ -87,8 +167,8 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $result = $this->restore($stamp, ['IMAGE_ARCHIVE_OVERRIDE' => 'archive_incomplete']);
 
         $this->assertSame(0, $result['exit'], $result['output']);
-        $this->assertContains($this->volumeContents(), [['avatar bytes'], ['logo bytes']]);
-        $this->assertCount(1, $this->forgottenRows());
+        $this->assertSame(['avatar bytes', 'logo bytes'], $this->volumeContents(), 'the live store still had both');
+        $this->assertStringNotContainsString('COPY lost_image', $this->sql());
     }
 
     /**
@@ -99,6 +179,7 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         yield 'one member altered' => [
             static fn (string $tar): string => \str_replace('logo bytes', 'l0g0 bytes', $tar),
         ];
+        yield 'not an archive at all' => [static fn (): string => 'garbage'];
         yield 'cut after its first member' => [static fn (string $tar): string => \substr($tar, 0, 1024 + 512 + 4)];
     }
 
@@ -132,6 +213,59 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
     }
 
     #[Test]
+    public function aStoreThatCannotBeSwappedHoldsTheStack(): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+
+        $result = $this->restore($stamp, ['FAKE_IMAGE_SCRIPT_FAILS' => 'mv .images-restoring images']);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertNotContains('start', $this->subcommands());
+        $this->assertNotContains('replay', $this->orderFromTheStop());
+        $this->assertStringContainsString('the image store was not put beside', $result['output']);
+    }
+
+    #[Test]
+    public function aListThatDoesNotReachTheVolumeIsNotReadAsAnEmptyStore(): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+        \unlink($this->directory . '/backups/images-' . $stamp . '.tar');
+
+        $result = $this->restore($stamp, [
+            'IMAGE_ARCHIVE_OVERRIDE' => 'archive_missing',
+            'FAKE_IMAGE_STDIN_LOST' => 'ln "$key"',
+        ]);
+
+        $this->assertNotSame(0, $result['exit']);
+        $this->assertSame(['avatar bytes', 'kept page', 'logo bytes'], $this->volumeContents());
+        $this->assertNotContains('start', $this->subcommands());
+    }
+
+    #[Test]
+    public function bytesThatArriveAlteredOnTheVolumeStopNothing(): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+
+        $result = $this->restore($stamp, ['FAKE_STAGED_BYTES' => 's/logo bytes/l0g0 bytes/']);
+
+        $this->assertRefusedUntouched($result, 'could not be unpacked intact');
+    }
+
+    #[Test]
+    public function aFullDiskIsNotReportedAsADamagedArchive(): void
+    {
+        $stamp = $this->backedUpLogoAndAvatar();
+
+        $reasons = ['FAKE_FREE_HOST_KIB' => 'the lists of images do not fit', 'FAKE_FREE_VOLUME_KIB' => 'no room'];
+
+        foreach ($reasons as $disk => $reason) {
+            $result = $this->restore($stamp, [$disk => '1024']);
+            $this->assertRefusedUntouched($result, $reason);
+            $this->assertStringNotContainsString('IMAGE_ARCHIVE_OVERRIDE', $result['output']);
+        }
+    }
+
+    #[Test]
     public function aVolumeThatCannotTakeTheImagesStopsNothing(): void
     {
         $stamp = $this->backedUpLogoAndAvatar();
@@ -149,16 +283,23 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
         $logo = $this->storeImage('logo bytes');
         $avatar = $this->storeImage('avatar bytes');
         $this->storedLogo = $this->storedPath($logo);
-        \file_put_contents($this->directory . '/dump', self::dumpOf(
+
+        return $this->backedUp(
             self::imageRow($logo, 'logo bytes'),
             self::imageRow($avatar, 'avatar bytes'),
             self::imageRow($this->storeImage('kept page'), 'kept page', self::DOCUMENT_ID),
-        ));
+        );
+    }
+
+    private function backedUp(string ...$imageRows): string
+    {
+        \file_put_contents($this->directory . '/dump', self::dumpOf(...$imageRows));
         $result = $this->runScript('backup-prod.sh', [], []);
         $this->assertSame(0, $result['exit'], $result['output']);
         $dumps = \glob($this->directory . '/backups/db-*.dump') ?: [];
         $this->assertCount(1, $dumps);
         \unlink($this->directory . '/calls');
+        \file_put_contents($this->directory . '/sql', '');
 
         return \substr(\basename($dumps[0], '.dump'), 3);
     }
@@ -185,16 +326,15 @@ final class RestoreProdImagesGateTest extends ProdBackupScriptTestCase
     }
 
     /**
-     * The ids fed to the statement that deletes the rows of images without bytes.
-     *
-     * @return list<string>
+     * The exact statements, because a wider DELETE would take rows whose bytes are there.
      */
-    private function forgottenRows(): array
+    private function assertForgotten(string $id): void
     {
-        $sql = (string) \file_get_contents($this->directory . '/sql');
-        \preg_match('/^COPY lost_image FROM stdin;\n(.*?)\\\\\.$/ms', $sql, $rows);
-
-        return \array_values(\array_filter(\explode("\n", $rows[1] ?? '')));
+        $this->assertStringContainsString(
+            "CREATE TEMP TABLE lost_image (id uuid);\nCOPY lost_image FROM stdin;\n" . $id . "\n\\.\n"
+            . 'DELETE FROM image USING lost_image WHERE image.id = lost_image.id;',
+            $this->sql(),
+        );
     }
 
     /**

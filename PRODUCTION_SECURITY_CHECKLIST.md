@@ -2517,14 +2517,18 @@ mitigated state. Accepting one means recording who accepted it and against which
       identity row and the picture together, the application serves both as soon as the writers start, and the
       erasure ledger does not cover it, because it records Documents erasures only. Re-running
       `identity:gdpr:erase-subject` deletes both again (exercised in a rehearsal), but it depends on the off-host
-      operator log and on a person, as the keystore item below says for the row. The options are: accept both with
-      the same retention decision as the dumps; leave avatars out of the archive, which `images_of_dump` can do by
-      row at the cost of every avatar in a disaster; or a ledger for identity erasures, which closes (b) for the
-      row and the picture alike. **Open — owner: the product owner; decide before the first customer, together with
-      the item "A restore from an older backup resurrects keys destroyed since".** Two smaller limits: the offsite hook
-      is the operator's command, so nothing checks that it copies `BACKUP_IMAGES_FILE` until a drill restores from offsite
-      (gate 2, §8); and the pair is not atomic, so an image deleted while a backup runs makes that stamp ask for
-      `IMAGE_ARCHIVE_OVERRIDE=archive_incomplete`.
+      operator log and on a person, as the keystore item below says for the row; **(c)** a user who removed or
+      replaced their OWN avatar after the backup, and kept the account, gets the old picture back on a restore.
+      Nothing detects it and no procedure repairs it: no off-host log holds an entry, the `USER_AVATAR_REMOVED`
+      row is rolled back with everything else, and re-running the erasure would delete the account. The restore's
+      closing reminder says so and can name nobody. The options are: accept all three with the same retention
+      decision as the dumps; leave avatars out of the archive, which `images_of_dump` can do by row at the cost of
+      every avatar in a disaster (it closes the picture, not the row); a ledger for identity erasures, which closes
+      (b) for the row and the picture and does not touch (c); or a ledger of image releases, the ids whose bytes were
+      let go, replayed after a restore, which closes the picture in (b) and (c). **Open — owner: the product owner; decide before the first customer, together with
+      the item "A restore from an older backup resurrects keys destroyed since".** One smaller limit: the offsite hook
+      is the operator's command, so the run only warns when it does not name `BACKUP_IMAGES_FILE`, and nothing proves
+      that it copies the file until a restore starts from offsite (gate 2, §8).
 
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach

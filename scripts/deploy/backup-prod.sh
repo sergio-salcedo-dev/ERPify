@@ -13,9 +13,10 @@
 # one uploaded between them is in neither. Sealed documents (`document_storage`)
 # are NOT here: their backup is unprovisioned (docs/runbooks/documents-restore-proof.md).
 #
-# A run fails when the archive cannot be made or read back, and also — after the
-# offsite copy, so the rest is not held back — when a live image has no intact
-# bytes in the store.
+# A run fails when the archive cannot be made or read back, and when a live image
+# has no intact bytes in the store. Both are the LAST thing it says: retention and
+# the offsite copy of what there is come first, so a broken image store never
+# leaves the database without a copy off this host.
 #
 # Restore the same stamp with restore-prod.sh (runbook:
 # docs/vps-deployment.md § Backups).
@@ -30,7 +31,11 @@
 #                          (a snapshot tool, never a mirror — see docs/vps-deployment.md § Offsite copy;
 #                          exit 0 must mean the snapshot was committed offsite). It
 #                          receives BACKUP_DB_FILE and BACKUP_IMAGES_FILE and must
-#                          copy BOTH: a dump without its images does not restore
+#                          copy BOTH: a dump without its images does not restore.
+#                          BACKUP_IMAGES_FILE is empty when no archive could be made
+#   BACKUP_SHOW_LOST       1 prints the keys of the lost images, for the person who
+#                          is going to repair them. Never from cron: an avatar's
+#                          identifier is personal data, and that output is a log
 #
 # Usage: scripts/deploy/backup-prod.sh   (or `make backup.prod`)
 set -euo pipefail
@@ -126,29 +131,60 @@ echo "backup_bytes=$db_bytes"
 
 # —— 2) Stored images ————————————————————————————————————————————————————
 # Every byte is read back from the finished archive and compared with the digest
-# its row holds, so an archive that exists is one that restores.
-log_info "Archiving the stored images to $images_file …"
-images_of_dump "$db_file" > "$work_dir/expected" \
-  || { log_error "the dump holds no readable list of images — the backup is incomplete."; exit 1; }
-images_archive "$work_dir/expected" > "$work_dir/images.tar" \
-  || { log_error "the stored images could not be archived — the backup is incomplete."; exit 1; }
-images_of_archive "$work_dir/images.tar" > "$work_dir/archived" \
-  || { log_error "the image archive is unreadable — the backup is incomplete."; exit 1; }
-LC_ALL=C comm -23 "$work_dir/expected" "$work_dir/archived" | cut -c67- | LC_ALL=C sort > "$work_dir/absent"
-
-# An image without intact bytes was either deleted since the dump — its deletion
-# removes the bytes, then the row, hence the pause — or is lost in the live store.
+# its row holds. What the archive lacks is either gone from the application too, and
+# then listed inside it so that a restore of this stamp expects the gap, or lost.
+# Every step is guarded by hand: `set -e` is off inside a function that is tested.
 images_lost=0
-if [[ -s "$work_dir/absent" ]]; then
-  sleep 2
-  images_live_keys > "$work_dir/live"
-  LC_ALL=C comm -12 "$work_dir/absent" "$work_dir/live" > "$work_dir/lost"
-  images_lost=$(images_count "$work_dir/lost")
-  log_warn "$(images_count "$work_dir/absent") image(s) of the dump are not in the archive; $images_lost of them still exist in the application."
-fi
+archive_images() {
+  local lists="$work_dir/lists" needed_kib free_kib status=0
+  mkdir "$lists" || return 1
+  images_recover \
+    || { log_error "the image volume could not be read, or not put back in one piece after a killed run."; return 1; }
+  images_of_dump "$db_file" "$lists/kib" > "$lists/expected" || status=$?
+  case "$status" in
+    0) ;;
+    2) log_error "the list of images could not be written in $BACKUP_DIR (is it full?)."; return 1 ;;
+    *) log_error "the dump holds no readable list of images."; return 1 ;;
+  esac
+  needed_kib=$(( $(< "$lists/kib") + MIN_FREE_MB * 1024 )) || return 1
+  free_kib="$(images_free_kib "$BACKUP_DIR")" || return 1
+  if (( free_kib < needed_kib )); then
+    log_error "the images need $((needed_kib / 1024))MB free in $BACKUP_DIR, margin included, and there are $((free_kib / 1024))MB."
+    return 1
+  fi
+  images_archive "$lists/expected" > "$work_dir/images.tar" \
+    || { log_error "the stored images could not be archived."; return 1; }
+  images_of_archive "$work_dir/images.tar" > "$lists/archived" \
+    || { log_error "the image archive could not be read back."; return 1; }
+  LC_ALL=C comm -23 "$lists/expected" "$lists/archived" > "$lists/absent" || return 1
 
-mv "$work_dir/images.tar" "$images_file"
-echo "backup_images=$(images_count "$work_dir/archived") backup_images_lost=$images_lost"
+  # A deletion removes the bytes, then the row, hence the pause before the live rows are asked.
+  : > "$lists/lost"
+  if [[ -s "$lists/absent" ]]; then
+    sleep 2
+    images_live_keys > "$lists/live" || { log_error "the live images could not be listed."; return 1; }
+    awk 'FILENAME == ARGV[1] { live[$0]; next } substr($0, 67) in live' "$lists/live" "$lists/absent" > "$lists/lost" || return 1
+    awk 'FILENAME == ARGV[1] { live[$0]; next } !(substr($0, 67) in live)' "$lists/live" "$lists/absent" > "$lists/.deleted" || return 1
+    if [[ -s "$lists/.deleted" ]]; then
+      images_record_deleted "$work_dir/images.tar" "$lists" \
+        || { log_error "the images deleted since the dump could not be recorded in the archive."; return 1; }
+      log_info "$(images_count "$lists/.deleted") image(s) were deleted while the backup ran; the archive says so."
+    fi
+  fi
+  mv "$work_dir/images.tar" "$images_file" || return 1
+
+  images_lost=$(images_count "$lists/lost")
+  echo "backup_images=$(images_count "$lists/archived") backup_images_lost=$images_lost"
+  if (( images_lost > 0 )) && [[ "${BACKUP_SHOW_LOST:-}" == "1" ]]; then
+    sed 's/^.\{66\}/lost: /' "$lists/lost"
+  fi
+}
+
+log_info "Archiving the stored images to $images_file …"
+if ! archive_images; then
+  log_error "This stamp has no image archive. The run goes on, so that the database still reaches the offsite copy, and fails at the end."
+  images_file=""
+fi
 
 # —— 3) Local retention ———————————————————————————————————————————————————
 # Retention intentionally runs before offsite sync.
@@ -183,12 +219,16 @@ if (( orphan_objects > 0 )); then
   log_warn "They hold the same personal data as the dump — see docs/vps-deployment.md § Backups."
 fi
 
-log_success "Backup $STAMP written: $db_file ($db_bytes bytes) and $images_file"
-ls -lh "$db_file" "$images_file"
+log_success "Backup $STAMP written: $db_file ($db_bytes bytes)${images_file:+ and $images_file}"
+ls -lh "$db_file" ${images_file:+"$images_file"}
 
 # —— 4) Optional offsite sync ————————————————————————————————————————————
 # The command may embed credentials/tokens — log a static line, never the value.
 if [[ -n "${BACKUP_SYNC_CMD:-}" ]]; then
+  if [[ "$BACKUP_SYNC_CMD" != *BACKUP_IMAGES_FILE* ]]; then
+    log_warn "BACKUP_SYNC_CMD does not name BACKUP_IMAGES_FILE: unless something it calls does, the images are NOT copied offsite"
+    log_warn "and this stamp will not restore from there (docs/vps-deployment.md § Schedule it)."
+  fi
   log_info "Running offsite sync hook …"
   BACKUP_DB_FILE="$db_file" BACKUP_IMAGES_FILE="$images_file" sh -c "$BACKUP_SYNC_CMD"
   log_success "Offsite sync done."
@@ -197,8 +237,13 @@ fi
 # —— 5) Verdict ———————————————————————————————————————————————————————————
 # Last on purpose: a lost picture must turn the run red, and must not keep the
 # database and every other image from reaching the offsite copy.
-if (( images_lost > 0 )); then
-  log_error "$images_lost live image(s) have no intact bytes in the store: this backup cannot bring them back."
-  log_error "Find and replace them (docs/vps-deployment.md § Backups); every run fails until then."
+if [[ -z "$images_file" ]] || (( images_lost > 0 )); then
+  if [[ -z "$images_file" ]]; then
+    log_error "The stored images are NOT in this backup (the reason is above)."
+  else
+    log_error "$images_lost live image(s) have no intact bytes in the store: this backup cannot bring them back."
+  fi
+  log_error "Repair it now (docs/vps-deployment.md § A lost image): every run fails until then, and the last archive"
+  log_error "here that is whole expires after RETENTION_DAYS=$RETENTION_DAYS days."
   exit 1
 fi
