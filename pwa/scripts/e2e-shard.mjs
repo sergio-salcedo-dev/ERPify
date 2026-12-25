@@ -10,8 +10,10 @@
  * runs here. `chromium` alone is split, and the last shard then runs `recovery-wall` by itself, which keeps the
  * order the dependency states on the one stack that needs it.
  *
- * The runs stop at the first that fails, as a dependency would, and that run's exit code is this one's. The
- * extra arguments go to every run, so they are options and not a spec path.
+ * The runs stop at the first that fails, as a dependency would, and that run's exit code is this one's.
+ *
+ * The extra arguments go to every run. Pass only options that keep every test, such as `--repeat-each`: a path,
+ * `--grep` or `--last-failed` leaves one of the runs with nothing and fails it. To filter, run the suite unsharded.
  */
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -20,49 +22,61 @@ import { fileURLToPath } from "node:url";
 const PWA_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLAYWRIGHT_CLI = path.join(PWA_ROOT, "node_modules/@playwright/test/cli.js");
 
+const WALL_PROJECT = "recovery-wall";
+
 /**
- * The Playwright runs shard `current` of `total` is made of, in order.
+ * The Playwright runs one shard is made of, in order.
  *
- * @param {number} current
- * @param {number} total
+ * @param {string} shard `<current>/<total>`
  * @param {readonly string[]} [extraArgs]
- * @returns {{ args: string[], env: Record<string, string> }[]}
+ * @returns {{ project: string, args: string[], env: Record<string, string> }[]}
  */
-export function shardRuns(current, total, extraArgs = []) {
-  if (!Number.isInteger(current) || !Number.isInteger(total) || current < 1 || current > total) {
-    throw new Error(`Not a shard: "${current}/${total}". Expected <current>/<total>, such as 1/2.`);
+export function shardRuns(shard, extraArgs = []) {
+  const [, current, total] = (/^(\d+)\/(\d+)$/.exec(shard) ?? []).map(Number);
+  if (!(current >= 1 && current <= total)) {
+    throw new Error(`Not a shard: "${shard}". Expected <current>/<total>, such as 1/2.`);
   }
 
   const split = {
+    project: "chromium",
     args: ["--project=chromium", `--shard=${current}/${total}`, ...extraArgs],
     env: {},
   };
   if (current < total) return [split];
 
-  // A blob report clears its directory unless it is given a file of its own, which would discard the shard's.
+  // Each reporter clears what the run before it wrote, so the wall's reports get places of their own.
   const wall = {
-    args: ["--project=recovery-wall", "--no-deps", ...extraArgs],
-    env: { PLAYWRIGHT_BLOB_OUTPUT_FILE: "blob-report/report-recovery-wall.zip" },
+    project: WALL_PROJECT,
+    args: [`--project=${WALL_PROJECT}`, "--no-deps", ...extraArgs],
+    env: {
+      PLAYWRIGHT_BLOB_OUTPUT_FILE: "blob-report/report-recovery-wall.zip",
+      PLAYWRIGHT_HTML_OUTPUT_DIR: "reports/playwright/html-report-recovery-wall",
+    },
   };
 
   return [split, wall];
 }
 
 function main([shard = "", ...extraArgs]) {
-  const [current, total] = shard.split("/").map(Number);
+  const runs = shardRuns(shard, extraArgs);
 
-  for (const { args, env } of shardRuns(current, total, extraArgs)) {
+  for (const [index, { project, args, env }] of runs.entries()) {
     const { status } = spawnSync(process.execPath, [PLAYWRIGHT_CLI, "test", ...args], {
       cwd: PWA_ROOT,
       env: { ...process.env, ...env },
       stdio: "inherit",
     });
-    if (status !== 0) return status ?? 1;
+    if (status === 0) continue;
+
+    for (const skipped of runs.slice(index + 1)) {
+      console.error(`${skipped.project} not run: ${project} failed.`);
+    }
+    return status ?? 1;
   }
 
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   process.exitCode = main(process.argv.slice(2));
 }

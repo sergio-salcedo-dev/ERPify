@@ -20,7 +20,8 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 | DW-7 | Stays open: `BankAccount.alias` is still the only nullable `#[PersonalData]` field of an audited entity |
 | DW-14 | Stays open: `event_store` has no erasure flag and no person aggregate is event-sourced |
 | DW-49 | Stays open: no deployment, so no real row count to measure against |
-| DW-20, 37, 41, 43, 50, 70, 71, 75, 77, 78 | Already closed. The code behind 41, 43, 70, 75 and 77 was found in the tree; the rest rest on their recorded resolutions |
+| DW-78 | Was closed as "does not recur", and it had recurred. Cause established, fixed on `main` by #1390; the entry is corrected here |
+| DW-20, 37, 41, 43, 50, 70, 71, 75, 77 | Already closed. The code behind 41, 43, 70, 75 and 77 was found in the tree; the rest rest on their recorded resolutions |
 
 ## Decisions
 
@@ -37,7 +38,12 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 - **Separate Playwright runs, in a script.** Playwright shards only projects nothing depends on. Discarded: dropping the
   dependency (the wall would run beside other specs) and a `teardown` project (it runs whole in every shard).
 - **The unsharded run keeps the dependency**, so local `make pwa.test.e2e` and the burn-in are unchanged.
-- **The empty-run guard is a reporter**, because Playwright counts tests before dividing them. It covers any future cause.
+- **The empty-run guard is a reporter**, because Playwright counts tests before dividing them. It acts only on
+  an empty shard that would otherwise pass, so a failed setup keeps its own error and `--only-changed` still works.
+- **Filters run unsharded.** A path, `--grep` or `--last-failed` leaves one of the shard's runs empty, so the script
+  documents them as unsupported.
+- **DW-78 gets no retry and no other port.** The CI overlay already publishes on 127.0.0.1, which the runner's listener
+  does not hold. The retry now prints the host's listeners, which is what the four logs lacked.
 
 ## Acceptance criteria and tests
 
@@ -45,11 +51,12 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 |---|-----------|------|
 | 1 | A signed-in user is named by their id; anonymous, system and API key are refused | `CallerTest` |
 | 2 | A caller who is not a user is refused on the erase route | `EraseDocumentControllerTest` |
-| 3 | The credential-proof gate still sees spend, verify and order | `make php.lint.credential-proof`, seven mutations, all red |
+| 3 | The credential-proof gate still sees spend, verify and order | `make php.lint.credential-proof`, eight mutations, all red |
 | 4 | The shards add up to the suite, with no repeat and none empty, for 2 and 3 shards | `e2e-shard.test.ts`, over Playwright's own listing |
 | 5 | The wall runs once, alone and last | `e2e-shard.test.ts` |
-| 6 | A run that selects no test fails | `refuse-empty-run.test.ts`, and a real run |
-| 7 | Both runs' exit codes count and both blob reports survive a merge | Measured on a seven-test scratch suite; CI on the real one |
+| 6 | A shard that selects no test fails, and no other verdict changes | `refuse-empty-run.test.ts`, and a real run |
+| 7 | A failure in a real-API spec that may not run twice is never reported as a pass | `retries: 0` in both specs; `e2e-shard.test.ts` refuses a spec that reads its retry; measured on a scratch suite, test body and `beforeAll` |
+| 8 | Both runs' exit codes count and both blob reports survive a merge | Measured on a seven-test scratch suite; CI on the real one |
 
 ## Verification
 
@@ -57,4 +64,5 @@ See the pull request body for the checks and their exit codes.
 
 ## Where the review layers ran
 
-Pending.
+All three on 2026-12-25, at 3c82d24b: Blind Hunter, Edge Case Hunter and Acceptance Auditor. No GRAVE, two MAJOR (DW-78
+wrongly closed; two real-API specs that failed, skipped the retry and were reported as passing). Every patch is applied.
