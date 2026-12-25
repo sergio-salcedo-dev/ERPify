@@ -104,8 +104,12 @@ final class ReconcileSubjectErasuresHandlerTest extends TestCase
     /**
      * @param list<string> $unreconciledScopes
      */
-    private function handle(array $unreconciledScopes, LoggerInterface $logger, int $correlatedEntries = 0, int $correlatedEvents = 0): void
-    {
+    private function handle(
+        array $unreconciledScopes,
+        LoggerInterface $logger,
+        int $correlatedEntries = 0,
+        int $correlatedEvents = 0,
+    ): void {
         $reconciler = $this->createStub(SubjectErasureReconciler::class);
         $reconciler->method('unreconciledScopes')->willReturn($unreconciledScopes);
 

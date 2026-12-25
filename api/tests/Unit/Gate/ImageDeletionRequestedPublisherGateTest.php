@@ -24,7 +24,8 @@ use PHPUnit\Framework\TestCase;
  * Two sets:
  *
  *  - {@see self::NAMING_SITES} — files that name the class and create nothing: the declaration, the handler
- *    consuming it, the port documenting it and the reconciler counting its stored rows. A creating site never belongs here; the sweep refuses one;
+ *    consuming it, the port documenting it and the reconciler counting its stored
+ *    rows. A creating site never belongs here; the sweep refuses one;
  *  - {@see self::PUBLISHERS} — `creating site => [use case, functional test]`. Each entry is checked by
  *    {@see self::registrationProblems()}, which is also driven with planted maps, so its checks are exercised
  *    whatever the real map holds.

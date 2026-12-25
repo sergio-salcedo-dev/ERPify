@@ -149,8 +149,9 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
 
             $class = 'Erpify\\' . \strtr(\substr($file->getPathname(), \strlen($source) + 1, -4), '/', '\\');
 
-            if (\str_contains((string) \file_get_contents($file->getPathname()), 'StoredUncorrelated')
-                && \is_subclass_of($class, StoredUncorrelated::class)) {
+            $code = (string) \file_get_contents($file->getPathname());
+
+            if (\str_contains($code, 'StoredUncorrelated') && \is_subclass_of($class, StoredUncorrelated::class)) {
                 $declared[] = $class;
             }
         }

@@ -14,7 +14,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Runs the GDPR subject-erasure reconciliation on the daily schedule and alarms when a destroyed key has no
  * `GDPR_SUBJECT_ERASED` evidence, or when a row of either log an erasure leaves uncorrelated still
  * carries a correlation id, so the divergence surfaces in monitoring instead of staying silent. It only reports —
- * remediation stays a human decision. Each finding is a line of its own because they are repaired differently, and none hides another.
+ * remediation stays a human decision. Each finding is a line of its own because they are
+ * repaired differently, and none hides another.
  *
  * `error` and not `warning`, and the reason is no longer the buffered handler: this alarm goes to the
  * always-on `observability` channel, which `monolog.yaml` excludes from `fingers_crossed` by name, so it
