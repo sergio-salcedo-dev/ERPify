@@ -205,10 +205,14 @@ final class CursorCodecTest extends TestCase
         yield 'one byte into the fourth block' => [193, 395];
     }
 
+    /** @SuppressWarnings("PHPMD.DevelopmentCodeFragment") the debug dumper IS the sink under test */
     #[Test]
     public function itKeepsItsKeyOutOfADump(): void
     {
-        $this->assertSame([], $this->codec->__debugInfo());
+        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.xchacha20poly1305');
+
+        $this->assertStringNotContainsString($key, \print_r($this->codec, true));
+        $this->assertStringNotContainsString(self::SECRET, \print_r($this->codec, true));
     }
 
     /**
