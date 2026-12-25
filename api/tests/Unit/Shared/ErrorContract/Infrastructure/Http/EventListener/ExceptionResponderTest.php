@@ -680,6 +680,8 @@ final class ExceptionResponderTest extends TestCase
         );
 
         $this->assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        $this->assertSame('en', $response->headers->get('Content-Language'));
+        $this->assertSame('Accept-Language', $response->headers->get('Vary'));
         $cacheControl = $response->headers->get('Cache-Control');
         $this->assertNotNull($cacheControl);
         $this->assertStringContainsString('no-store', $cacheControl);

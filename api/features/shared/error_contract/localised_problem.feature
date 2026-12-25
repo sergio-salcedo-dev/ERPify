@@ -41,7 +41,7 @@ Feature: A Problem Details body is worded in the language the request asks for
     Given I add "Accept-Language" header equal to "es"
     When I send a "GET" request to "http://localhost/api/test/_throw-validation"
     Then the response status code should be 422
-    And the JSON node "title" should be equal to "La validación ha fallado."
+    And the JSON node "title" should be equal to "Algunos datos no son válidos."
     And the JSON node "violations" should have 3 elements
     And the JSON node "violations[0].field" should be equal to "name"
     And the JSON node "violations[0].message" should be equal to "This value should not be blank."
@@ -77,3 +77,43 @@ Feature: A Problem Details body is worded in the language the request asks for
     And the header "Content-Language" should be equal to "es"
     And the JSON node "type" should be equal to "unauthenticated"
     And the JSON node "title" should be equal to "No has iniciado sesión o las credenciales no son válidas."
+
+  @anonymous
+  Scenario: A request past the budget is refused in Spanish
+    Given the anonymous API rate-limit budget is exhausted for client "127.0.0.1"
+    And I add "Accept-Language" header equal to "es"
+    When I send a "GET" request to "/backoffice/health"
+    Then the response status code should be 429
+    And the header "Content-Language" should be equal to "es"
+    And the header "Retry-After" should exist
+    And the JSON node "type" should be equal to "rate-limited"
+    And the JSON node "title" should be equal to "Se ha alcanzado el límite de solicitudes. Espera un momento antes de volver a intentarlo."
+
+  Scenario: An act refused by a rule of the organisation is explained in Spanish
+    Given I am logged in as an administrator
+    And I add "Content-Type" header equal to "application/json"
+    And I add "Accept-Language" header equal to "es"
+    When I send a PATCH request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66/status" with body:
+    """
+    {"currentPassword": "admin-password", "status": "SUSPENDED"}
+    """
+    Then the response status code should be 409
+    And the header "Content-Language" should be equal to "es"
+    And the JSON node "type" should be equal to "self-status-change-forbidden"
+    And the JSON node "title" should be equal to "Un administrador no puede cambiar el estado de su propia cuenta."
+
+  Scenario: An act that a dependency could not record is refused in Spanish
+    Given I execute the SQL query "TRUNCATE bank_account_evidence, upload_intent, document_custody, document, document_series"
+    And a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e05" named "plan.pdf" in state "ready" created 100 seconds ago
+    And the erasure ledger cannot make an entry durable
+    And I am logged in as an administrator
+    And I add "Content-Type" header equal to "application/json"
+    And I add "Accept-Language" header equal to "es"
+    When I send a "POST" request to "/documents/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e05/erase" with body:
+    """
+    {"reason": "data_subject_request", "currentPassword": "admin-password"}
+    """
+    Then the response status code should be 503
+    And the header "Content-Language" should be equal to "es"
+    And the JSON node "type" should be equal to "erasure-ledger-unavailable"
+    And the JSON node "title" should be equal to "No se ha podido registrar el borrado, así que no se ha borrado nada. Inténtalo de nuevo."

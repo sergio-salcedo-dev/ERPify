@@ -27,7 +27,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * The language of an answer reaches its title and two headers, and nothing a machine or an operator reads: the
- * same failure asked for in English and in Spanish leaves the same log records and the same tracker event.
+ * same failure asked for in English and in Spanish leaves the same per-error record and the same tracker event. The
+ * warning about a title with no translation is a record of its own, which these failures do not cause.
  *
  * The tracker's bundle is not registered in this environment, so its own listener is handed the exception event the
  * request raised, once the answer is written.
@@ -79,7 +80,7 @@ final class LocalisedProblemMachineContractFunctionalTest extends WebTestCase
         ];
         yield 'a violation list, whose messages stay as they are' => [
             '/api/test/_throw-validation',
-            'La validación ha fallado.',
+            'Algunos datos no son válidos.',
         ];
         yield 'an unhandled exception' => ['/api/test/_throw-runtime', 'Se ha producido un error inesperado.'];
     }

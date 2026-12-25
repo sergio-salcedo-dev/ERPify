@@ -1,4 +1,5 @@
 import { useLocale, useTranslations } from "next-intl";
+import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
@@ -6,9 +7,6 @@ import {
   REQUEST_TIMEOUT,
 } from "@/context/shared/http-client/domain/HttpClient";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
-
-/** RFC 9457's type for a problem that says no more than its status. */
-const UNTYPED = "about:blank";
 
 interface ProblemText {
   title: string;
@@ -21,12 +19,12 @@ interface ProblemText {
  * What a problem says to the reader, and the language each part is in, which a surface has to declare because it
  * may sit on a page written in another one.
  *
- * The API words its own problems in the language the request asked for, so they are shown as received. The three
- * this application mints never reached the API: their words are the catalogue's. The detail of an unexpected
- * envelope names the endpoint for whoever investigates it, in English like every diagnostic, and so is a problem
- * with no `type` of its own, which this application words around a failure it could not read.
+ * A problem the API worded is shown as received, in the language its answer stated. The three this application mints
+ * never reached the API: their words are the catalogue's, except the detail of an unexpected envelope, which names
+ * the endpoint for whoever investigates it, in English like every diagnostic.
  *
- * `writtenIn` is for a surface that replaced the title with its own sentence, which then stands whatever the type.
+ * `writtenIn` is for a surface that replaced the title of a problem that may be one of those three with its own
+ * sentence, which then stands whatever the type. Any other rewritten problem already declares English.
  */
 export function useProblemText(problem: ProblemDetails, writtenIn?: Locale): ProblemText {
   const t = useTranslations("errors");
@@ -62,9 +60,7 @@ export function useProblemText(problem: ProblemDetails, writtenIn?: Locale): Pro
         detail: problem.detail,
         detailLang: Locale.EN,
       };
-    case UNTYPED:
-      return asReceived(Locale.EN);
     default:
-      return asReceived(locale);
+      return asReceived(problemLanguage(problem));
   }
 }

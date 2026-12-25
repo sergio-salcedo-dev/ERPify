@@ -2,10 +2,10 @@
 title: 'i18n-4: API translator and localised problems'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'be2aaa47'
 route: 'dispatch'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '{project-root}/_bmad-output/specs/spec-i18n/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/locale-resolution.md'
@@ -36,23 +36,24 @@ OQ-2, which is still open and the owner's.
 |---|---|---|
 | 1 | Translator in `require` and on everywhere | `api/composer.json`, `config/packages/translation.yaml`; `php.lint.prod-container` and `composer.check.missing-deps` green |
 | 2 | Negotiation against the allowlist, no header → English | `PreferredLocaleTest` (weights, wildcard, refused, unsupported, hostile, oversized) |
-| 3 | Localised where rendered | `features/shared/error_contract/localised_problem.feature`, 14 cases; `ProblemLocaliserTest`, `ProblemDetailsResponderTest`. `detail`: no producer mints one, so a problem that had one is answered whole in English instead of in two languages |
+| 3 | Localised where rendered | `features/shared/error_contract/localised_problem.feature`, 17 cases, 409, 429 and 503 included; `ProblemLocaliserTest`, `ProblemDetailsResponderTest`. `detail`: no producer mints one, so a problem that had one is answered whole in English instead of in two languages |
 | 4 | Log line and tracker event identical | `LocalisedProblemMachineContractFunctionalTest`, three failures in both languages. The tracker's bundle is not registered under `test`, so its own listener is handed the raised event, through the production `before_send` |
 | 5 | Coverage gate | `make php.lint.translation-coverage`; on the real tree a removed title, an orphan and an argument each red it |
-| 6 | PWA sends its language; its three types from its catalogue | `FetchHttpClient.language.test.ts`, `FetchHttpClient.uploadProgress.test.ts`, `documentLocale.test.ts`, `ProblemDisplay.test.tsx`, `MutationError.test.tsx`; `client-minted-problem-types.test.ts` |
+| 6 | PWA sends its language; its three types from its catalogue | `FetchHttpClient.language.test.ts`, `FetchHttpClient.uploadProgress.test.ts`, `documentLocale.test.ts`, `ProblemDisplay.test.tsx`, `MutationError.test.tsx`, `serverFieldError.test.tsx`, `clientMintedTitles.test.ts`; `client-minted-problem-types.test.ts` |
 | 7 | Contract page | `docs/api-error-contract.md`, "Localisation"; `make php.lint.error-contract` |
 
 ## Verification
 
-On the tree merged with `main` at 3b9cc531:
+On the tree merged with `main` at cf30bf92, with every review patch applied:
 
-- `make -k php.quality.dry-run` and `make -k php.quality` -- exit 0 each, PHPStan, deptrac, the prod-container gate, `composer.check.missing-deps`, OpenAPI and the config reference included.
-- `make php.unit` -- exit 0, 7407 tests, 19 skipped.
-- `make php.behat` -- exit 0, 747 scenarios.
-- `npm run typecheck`, `lint`, `lint:graph`, `format`, `contract:check` -- exit 0 each; `npx vitest run` -- exit 0, 384 files, 3603 passed, 1 skipped.
-- Earlier whole PHPUnit runs were red. The first found two real defects, fixed here: the new warning was on a channel production discards, and `enabled_locales` puts a `_locale` requirement on every route, which one test read as a pattern on its identifier. The second had two errors in the through-Caddy probes: the running server held a compiled container that the quality run had deleted. Restarting it and rerunning the whole suite gave the result above.
-- Not run here: the Playwright suite (CI), the production image build, and a browser check of a Spanish refusal end to end.
+- `make -k php.quality.dry-run` -- exit 0, OpenAPI, the config reference and the prod-container gate included; `make pwa.contract.dry-run` -- exit 0.
+- `make php.unit` -- exit 0, 7443 tests, 19 skipped. `make php.behat` -- exit 0, 753 scenarios.
+- `npm run typecheck`, `lint`, `lint:graph`, `format`, `contract:check`, `build` -- exit 0 each; `npx vitest run` -- exit 0, 388 files, 3663 passed, 1 skipped.
+- In Chromium against the worktree's stack, on a Spanish page: a wrong current password in the change-status dialog sends `Accept-Language: es`, is answered 403 with `Content-Language: es`, and shows "La contraseña actual que has introducido no es correcta." with `lang="es"` inside a dialog whose surface is `lang="en"`. The page came from `next dev` on the host behind a local proxy that rewrites `Host` and `Origin`, not from the PWA container.
+- Not run here: the Playwright suite (CI) and the production image build.
 
 ## Where the review layers ran
 
-Blind Hunter, Edge Case Hunter and Acceptance Auditor: pending. None has run.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor: 2026-12-25, on PR #1432 at 322fddce. No GRAVE, two distinct
+MAJOR, both fixed on the branch: a refusal put on a form field was Spanish inside an English surface, and the PWA
+guessed the language of a problem instead of reading `Content-Language`. The fixes had no second review pass.

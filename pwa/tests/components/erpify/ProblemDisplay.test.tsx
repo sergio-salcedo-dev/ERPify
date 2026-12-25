@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { ProblemDisplay } from "@/components/erpify/ProblemDisplay";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 
@@ -42,7 +43,7 @@ describe("ProblemDisplay", () => {
   it("words the problems this application mints in the reader's language", () => {
     const minted = [
       ["network-error", "No se ha podido conectar con el servidor", "Revisa tu conexión"],
-      ["request-timeout", "El servidor no ha respondido a tiempo", "Se ha dejado de esperar"],
+      ["request-timeout", "El servidor no ha respondido a tiempo", "Si estabas guardando algo"],
     ];
     for (const [type, title, detail] of minted) {
       const { unmount } = renderWithIntl(
@@ -77,19 +78,22 @@ describe("ProblemDisplay", () => {
     expect(detail).toHaveAttribute("lang", "en");
   });
 
-  it("shows a server problem as received, never translated a second time", () => {
+  it.each([
+    [Locale.ES, "No se ha encontrado el banco."],
+    [Locale.EN, "Bank not found."],
+  ])("shows a server problem as received, in the %s it was answered in", (language, sentence) => {
     renderWithIntl(
-      <ProblemDisplay problem={{ ...baseProblem, title: "No se ha encontrado el banco." }} />,
+      <ProblemDisplay problem={receivedIn({ ...baseProblem, title: sentence }, language)} />,
       Locale.ES,
     );
     const title = screen.getByTestId("problem-display__title");
-    expect(title).toHaveTextContent("No se ha encontrado el banco.");
-    expect(title).toHaveAttribute("lang", "es");
+    expect(title).toHaveTextContent(sentence);
+    expect(title).toHaveAttribute("lang", language);
   });
 
-  it("declares English for a problem that has no type of its own", () => {
+  it("declares English for a problem this application built, whatever its type", () => {
     renderWithIntl(
-      <ProblemDisplay problem={{ ...baseProblem, type: "about:blank", title: "HTTP 502" }} />,
+      <ProblemDisplay problem={{ ...baseProblem, type: "invalid-uuid" }} />,
       Locale.ES,
     );
     expect(screen.getByTestId("problem-display__title")).toHaveAttribute("lang", "en");

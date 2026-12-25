@@ -58,7 +58,7 @@
     "networkTitle": "No se ha podido conectar con el servidor",
     "networkDetail": "Revisa tu conexión e inténtalo de nuevo.",
     "timeoutTitle": "El servidor no ha respondido a tiempo",
-    "timeoutDetail": "Se ha dejado de esperar la respuesta, así que puede que la solicitud se haya aplicado."
+    "timeoutDetail": "Si estabas guardando algo, comprueba si se ha aplicado antes de volver a intentarlo."
   },
   "unexpectedAnswer": "La respuesta del servidor no tiene el formato esperado"
 }

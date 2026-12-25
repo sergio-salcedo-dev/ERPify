@@ -58,7 +58,7 @@
     "networkTitle": "Could not reach the server",
     "networkDetail": "Check your connection and try again.",
     "timeoutTitle": "The server did not answer in time",
-    "timeoutDetail": "The request was given up on before an answer arrived, so it may still have been applied."
+    "timeoutDetail": "If you were saving something, check whether it was applied before trying again."
   },
   "unexpectedAnswer": "API response did not match the expected shape"
 }

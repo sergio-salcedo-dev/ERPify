@@ -11,8 +11,8 @@ const DEFAULT_HELPER =
 type CodeInputProps = Omit<ComponentProps<typeof OneTimeCodeInput>, "id">;
 
 interface SecondFactorCodeFieldProps extends CodeInputProps {
-  /** The RHF error message for the field, shown under it and kept until the next submit. */
-  error?: string;
+  /** The form state's error for the field, shown under it and kept until the next submit. */
+  error?: ComponentProps<typeof FormField>["error"];
   label?: string;
   helper?: string;
   /** The field's QA address; the consumer owns the surface. */

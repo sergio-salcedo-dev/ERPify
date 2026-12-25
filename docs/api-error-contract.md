@@ -49,18 +49,18 @@ Encoding: `\json_encode($problemDetails->toArray(), JSON_UNESCAPED_UNICODE | JSO
 |---|---|
 | `title`, and the `Content-Language` header | `type`, `status`, `instance`, `correlation-id`, every extension member (`violations[]`, its messages included, and `debug`), key order, `Vary`, the per-error log line, `exception_category`, the Sentry event, audit rows |
 
-- **Route on `type`, never on `title`.** The English title is unchanged, so a client that asks for no language reads the same body as before.
+- **Route on `type`, never on `title`.** The English title is unchanged, so a client that asks for no language reads the title the code states. A violation message can differ from the constraint's own default in one respect: with the translator on, Symfony's English catalogue rewords some of them (`This is not a valid UUID.` becomes `This value is not a valid UUID.`). Route on `violations[].code`.
 - **No usable preference is answered in English, whatever language the installation defaults to** (`APP_DEFAULT_LOCALE` is the PWA's setting for a person's first page): no header, an empty one, `*`, only unsupported languages, a refused language (`es;q=0`), a header over 1 KiB, or something that is not a language list. A client that sends no preference is a machine until it says otherwise.
 - **One Spanish title per `type`, with nothing about the occurrence in it.** `api/translations/problems+intl-icu.es.yaml` is keyed by `type`, a vocabulary the code owns, and takes no argument, so no value from a request can become a message id or part of an ICU pattern. The cost: where the English title names a count or an identifier, or tells apart two causes of one type, the Spanish one does not. Counts and identifiers are in the extension members.
 - **Uniform answers stay uniform.** Failures that share a type share the Spanish title, so a refusal that must not reveal its cause does not reveal it in Spanish either.
-- **A missing or unreadable title is answered in English**, with `Content-Language: en` and one `warning` naming the type and the language. It never shows the key and never turns a 4xx into a 500. The last-resort body is always English.
+- **A missing or unreadable title is answered in English**, with `Content-Language: en` and one `warning` naming the type and the language, which is the one record that exists in only one language. A log that cannot be written costs that warning and not the answer. It never shows the key and never turns a 4xx into a 500. The last-resort body is always English, and states `Content-Language` and `Vary` like any other.
 - **A non-null `detail` keeps the whole problem in English.** No producer mints one; a body in two languages would have no truthful `Content-Language`.
 - **The 16 KiB body cap is measured on the English body**, before the title is worded, so truncation is the same in both languages and a Spanish body may exceed the cap by the difference between the two titles.
 - **Constraint messages (`violations[].message`) are English in every language for now**; localising them is separate work.
 
 The wording step is [`ProblemLocaliser`](../api/src/Shared/ErrorContract/Application/ProblemLocaliser.php), called by `ProblemDetailsResponder` after the log line is written. The translator's own locale stays `en` in requests, commands and the worker: a caller names the language on each lookup and nothing sets an ambient one. Decision record: [`adr/i18n.md`](adr/i18n.md) (D9).
 
-Gate: `make php.lint.translation-coverage` reads every `type` a `DomainException` or `ProblemDetailsFactory` mints and reds on a type with no Spanish title, a title nothing mints, an empty one, one equal to its key and one taking an argument. A `type:` it cannot read (a variable, a concatenation, an overridden `type()`) is an error, not a skip. A green says nothing about the quality of a translation, nor about whether one sentence is true of every failure that shares the type.
+Gate: `make php.lint.translation-coverage` reads every `type` a `DomainException` or `ProblemDetailsFactory` mints and reds on a type with no Spanish title, a title nothing mints, an empty one, one equal to its key and one taking an argument. A `type:` it cannot read (a concatenation, a `match`, a ternary, an overridden `type()`, a variable other than the ones the factory is known to pass on) is refused, not skipped. A green says nothing about the quality of a translation, nor about whether one sentence is true of every failure that shares the type.
 
 ## Marker interface → HTTP status table
 
@@ -761,7 +761,9 @@ failure and the opposite of what a timeout means.
 
 The client words these three itself, from its own catalogue (`pwa/messages/*/errors.json`), when it shows them; a
 problem the API minted is shown as received and never translated a second time. The minted object keeps its English
-text, which is what "Copy JSON" gives.
+text, which is what "Copy JSON" gives. The language a received problem is declared in is the one its
+`Content-Language` states; with no header, or one outside `en` and `es`, and for any problem the client built itself,
+it is English.
 
 ## PWA consumption example
 
@@ -1021,7 +1023,7 @@ The bench is **not** CI-blocking. The contract tests above are CI-blocking (NFR4
 | `RedactionDenylistTest`                                                                           | denylist semantics + extension procedure (NFR8) |
 | `RequestUriRedactionTest`                                                                         | logged `request_uri` carries no secret or person id |
 | `ProblemLocaliserTest`, `PreferredLocaleTest`                                                     | what a language may change; how a header is negotiated |
-| `LocalisedProblemMachineContractFunctionalTest`                                                   | same log records and tracker event in English and Spanish |
+| `LocalisedProblemMachineContractFunctionalTest`                                                   | same per-error record and tracker event in English and Spanish |
 | `TranslationCoverageGateTest`                                                                     | every minted `type` has a Spanish title |
 | `ErrorContractGateTest`                                                                           | no catch-and-respond; this page documents every marker |
 | `ConstraintMessageValueGateTest`                                                                  | no constraint message interpolates the value it rejected |

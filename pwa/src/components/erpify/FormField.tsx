@@ -14,6 +14,7 @@ import {
 import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/components/cn";
+import { languageOfFieldError, type FieldErrorText } from "./serverFieldError";
 
 interface FormFieldContextValue {
   id: string;
@@ -45,8 +46,11 @@ interface FormFieldProps {
   children: ReactNode;
   required?: boolean;
   helper?: string;
-  /** Direct error message — typically from RHF formState.errors[name]?.message. */
-  error?: string;
+  /**
+   * The error to show: a sentence in the language of the form, or the form state's own error
+   * (`errors.x`), which carries the language too when {@link serverFieldError} made it.
+   */
+  error?: string | FieldErrorText;
   /** RFC 9457 violations — the entry where field === name is used as fallback. */
   violations?: ProblemViolation[];
   /** Layout direction. */
@@ -69,7 +73,9 @@ export function FormField({
   const id = `field-${name}-${baseId}`;
   const helperId = helper ? `${id}-helper` : undefined;
 
-  const resolvedError = error ?? violations?.find((v) => v.field === name)?.message;
+  const direct = typeof error === "string" ? { message: error } : error;
+  const errorLang = direct === undefined ? undefined : languageOfFieldError(direct);
+  const resolvedError = direct?.message ?? violations?.find((v) => v.field === name)?.message;
   const errorId = resolvedError ? `${id}-error` : undefined;
   const invalid = Boolean(resolvedError);
 
@@ -134,6 +140,7 @@ export function FormField({
               id={errorId}
               role="alert"
               aria-live="polite"
+              lang={errorLang}
               className="text-destructive mt-1 text-xs"
             >
               {resolvedError}

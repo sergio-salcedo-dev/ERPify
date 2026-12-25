@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
@@ -129,11 +130,13 @@ describe("MintRecoverySecretForm — one presentation per intent", () => {
 describe("MintRecoverySecretForm — where each refusal lands", () => {
   it("hangs a rejected password on the field the user typed it in, not on the banner", async () => {
     mint.mockRejectedValue(
-      new HttpError(
-        problem(
-          HttpStatus.FORBIDDEN,
-          "invalid-current-password",
-          "The current password is not correct.",
+      answeredInSpanish(
+        new HttpError(
+          problem(
+            HttpStatus.FORBIDDEN,
+            "invalid-current-password",
+            "The current password is not correct.",
+          ),
         ),
       ),
     );
@@ -142,7 +145,10 @@ describe("MintRecoverySecretForm — where each refusal lands", () => {
     typePassword("wrong-password");
     fireEvent.submit(screen.getByTestId("mint-recovery-secret"));
 
-    expect(await screen.findByText("The current password is not correct.")).toBeInTheDocument();
+    expect(await screen.findByText("The current password is not correct.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     // The banner is the owner's surface for everything this form cannot explain in place; a
     // wrong password is not one of those, and routing it there loses the field association.
     expect(onProblem).not.toHaveBeenCalled();

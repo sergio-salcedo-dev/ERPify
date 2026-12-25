@@ -14,7 +14,7 @@ import {
   MintRecoverySecretSchema,
   type MintRecoverySecretFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/MintRecoverySecretSchema";
-import { FormField, Spinner } from "@/components/erpify";
+import { FormField, Spinner, serverFieldError } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,19 +121,11 @@ export function MintRecoverySecretForm({
       }
       if (isInvalidSecondFactorCode(problem)) {
         demandCode();
-        setError(
-          "code",
-          { type: "server", message: problem.detail ?? problem.title },
-          { shouldFocus: true },
-        );
+        setError("code", serverFieldError(problem), { shouldFocus: true });
         return;
       }
       if (problem.type === INVALID_CURRENT_PASSWORD) {
-        setError(
-          "currentPassword",
-          { type: "server", message: problem.detail ?? problem.title },
-          { shouldFocus: true },
-        );
+        setError("currentPassword", serverFieldError(problem), { shouldFocus: true });
         return;
       }
       onProblem(problem);
@@ -167,7 +159,7 @@ export function MintRecoverySecretForm({
         name="currentPassword"
         label="Current password"
         required
-        error={errors.currentPassword?.message}
+        error={errors.currentPassword}
         helper="Minting a recovery secret requires your password, so a borrowed session cannot create one."
       >
         <PasswordInput
@@ -181,7 +173,7 @@ export function MintRecoverySecretForm({
 
       {asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code?.message}
+          error={errors.code}
           testId="mint-recovery-secret__code"
           {...register("code")}
         />

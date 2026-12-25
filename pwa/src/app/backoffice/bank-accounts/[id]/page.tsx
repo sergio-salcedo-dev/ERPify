@@ -44,7 +44,6 @@ import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
 import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
-import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 type State = ViewStatus;
 
@@ -401,7 +400,6 @@ function BankAccountDetailReady({
       {shownDeleteProblem ? (
         <MutationError
           problem={shownDeleteProblem}
-          writtenIn={shownDeleteProblem === deleteProblem ? undefined : Locale.EN}
           onDismiss={() => setDeleteProblem(null)}
           testId="bank-accounts-detail__delete-error"
         />

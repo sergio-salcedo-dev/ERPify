@@ -132,10 +132,9 @@ function CopyToolbar({
 }
 
 /**
- * The copied payload is the problem exactly as received from the wire, with
- * one defense-in-depth exception: in production builds the `debug` extension
- * is stripped, mirroring what `<ProblemDisplay>` renders — what you can copy
- * is exactly what you can see.
+ * The copied payload is the problem the surface was given, in its own words: for one this client mints, or a title
+ * a surface wrote, that is the English it was built with, and the screen may show the catalogue's sentence instead.
+ * In production builds the `debug` extension is left out, as `<ProblemDisplay>` leaves it out of the screen.
  */
 function copyableProblem(problem: ProblemDetails): Record<string, unknown> {
   if (!isProductionEnv()) return problem;

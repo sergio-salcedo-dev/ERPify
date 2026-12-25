@@ -1,0 +1,11 @@
+var R=require("./chunks/[turbopack]_runtime.js")("server/instrumentation.js")
+R.c("server/chunks/[root-of-the-server]__06dpjrsqbxues._.js")
+R.c("server/chunks/node_modules_@sentry_nextjs_build_cjs_14rao5t9tk6o9._.js")
+R.c("server/chunks/node_modules_@sentry_conventions_dist_13srevzygah-u._.js")
+R.c("server/chunks/node_modules_@sentry_core_build_cjs_0r2mzzintzbfg._.js")
+R.c("server/chunks/node_modules_@sentry_server-utils_build_cjs_0f6eianc0vnlm._.js")
+R.c("server/chunks/node_modules_@sentry_node_build_cjs_index_0d24d3cn56mnt.js")
+R.c("server/chunks/[root-of-the-server]__1e3axrnofvtxs._.js")
+R.c("server/chunks/[root-of-the-server]__06212y69wvk7n._.js")
+R.m("[project]/instrumentation.ts [instrumentation] (ecmascript)")
+module.exports=R.m("[project]/instrumentation.ts [instrumentation] (ecmascript)").exports

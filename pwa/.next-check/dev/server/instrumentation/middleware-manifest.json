@@ -1,0 +1,17 @@
+{
+  "sorted_middleware": [],
+  "middleware": {},
+  "instrumentation": {
+    "files": [
+      "server/edge/chunks/node_modules_@sentry_core_build_esm_09l3vr6drjne-._.js",
+      "server/edge/chunks/node_modules_@sentry_nextjs_build_esm_1ox2zqgdpfl9n._.js",
+      "server/edge/chunks/node_modules_@sentry_conventions_dist_0ckus2y5cum49._.js",
+      "server/edge/chunks/node_modules_@sentry_server-utils_build_esm_0xgk3s411vu65._.js",
+      "server/edge/chunks/node_modules_1a18b9g_qem_3._.js",
+      "server/edge/chunks/[root-of-the-server]__0sa_dt54vla9j._.js",
+      "server/edge/chunks/turbopack-node_modules_next_dist_esm_build_templates_edge-wrapper_028cpwfxs-z0-.js"
+    ],
+    "name": "instrumentation"
+  },
+  "functions": {}
+}

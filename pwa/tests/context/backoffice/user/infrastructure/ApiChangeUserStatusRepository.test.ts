@@ -65,7 +65,7 @@ describe("ApiChangeUserStatusRepository", () => {
     vi.mocked(client.patch).mockRejectedValue(
       new HttpError({
         type: "last-active-administrator-protected",
-        title: "Cannot suspend or deactivate the last active administrator.",
+        title: "The organization cannot be left without its last active administrator.",
         status: HttpStatus.CONFLICT,
         instance: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
         "correlation-id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c",

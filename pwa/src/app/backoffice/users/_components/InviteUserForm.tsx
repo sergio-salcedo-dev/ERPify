@@ -18,7 +18,7 @@ import {
 import { ALL_ROLES, Role } from "@/context/shared/access/domain/Role";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { useCan } from "@/context/shared/access/application/useCan";
-import { FormField, MutationError, Spinner } from "@/components/erpify";
+import { FormField, MutationError, Spinner, serverFieldError } from "@/components/erpify";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -111,20 +111,12 @@ export function InviteUserForm() {
     // inviter may not invite.
     if (isInvalidSecondFactorCode(err.problem)) {
       demandCode();
-      setError(
-        "code",
-        { type: "server", message: err.problem.detail ?? err.problem.title },
-        { shouldFocus: true },
-      );
+      setError("code", serverFieldError(err.problem), { shouldFocus: true });
       setProblem(null);
       return;
     }
     if (err.problem.type === UserProblemType.INVALID_CURRENT_PASSWORD) {
-      setError(
-        "currentPassword",
-        { type: "server", message: err.problem.detail ?? err.problem.title },
-        { shouldFocus: true },
-      );
+      setError("currentPassword", serverFieldError(err.problem), { shouldFocus: true });
       setProblem(null);
       return;
     }
@@ -268,7 +260,7 @@ export function InviteUserForm() {
         name="email"
         label="Email"
         required
-        error={errors.email?.message}
+        error={errors.email}
         helper="The invited person receives an email to set their password and sign in."
       >
         <Input
@@ -331,7 +323,7 @@ export function InviteUserForm() {
           name="currentPassword"
           label="Your current password"
           required
-          error={errors.currentPassword?.message}
+          error={errors.currentPassword}
           helper="Inviting an administrator asks for your password, so a borrowed session cannot create one."
         >
           <PasswordInput
@@ -346,7 +338,7 @@ export function InviteUserForm() {
 
       {grantsAdmin && asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code?.message}
+          error={errors.code}
           helper="The code from your own authenticator app, or one of your recovery codes."
           testId="invite-user-form__code"
           {...register("code", { shouldUnregister: true })}

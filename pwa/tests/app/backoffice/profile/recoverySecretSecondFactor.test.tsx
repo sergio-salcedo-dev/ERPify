@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -46,7 +47,9 @@ describe("MintRecoverySecretForm — the caller's second factor", () => {
   it("shows the code field on the server's demand, keeps the refusal there, and sends the code next", async () => {
     mint
       .mockRejectedValueOnce(
-        refusal("invalid-second-factor-code", "The verification code is not valid."),
+        answeredInSpanish(
+          refusal("invalid-second-factor-code", "The verification code is not valid."),
+        ),
       )
       .mockResolvedValueOnce(MINTED);
     const onMinted = vi.fn();
@@ -61,7 +64,10 @@ describe("MintRecoverySecretForm — the caller's second factor", () => {
     fireEvent.click(screen.getByTestId("mint-recovery-secret__submit"));
 
     const code = await screen.findByTestId("mint-recovery-secret__code");
-    expect(await screen.findByText("The verification code is not valid.")).toBeInTheDocument();
+    expect(await screen.findByText("The verification code is not valid.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     await waitFor(() => expect(code).toHaveFocus());
 
     fireEvent.change(code, { target: { value: "123456" } });

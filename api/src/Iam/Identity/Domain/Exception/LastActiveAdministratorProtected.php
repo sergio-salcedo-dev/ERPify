@@ -26,7 +26,7 @@ final class LastActiveAdministratorProtected extends DomainException implements 
     {
         return new self(
             type: 'last-active-administrator-protected',
-            title: 'Cannot suspend or deactivate the last active administrator of the organization.',
+            title: 'The organization cannot be left without its last active administrator.',
             context: ['userId' => $userId],
         );
     }

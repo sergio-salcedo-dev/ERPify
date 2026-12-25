@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Shared\ErrorContract\Application\ProblemLocaliser;
+use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\ProblemTypes;
@@ -126,5 +127,55 @@ final class TranslationCoverageGateTest extends TestCase
         yield 'a concatenation' => ["function a() { return new self(type: 'a-' . 'b', title: 'x'); }"];
         yield 'an unknown constant' => ['function a() { return new self(type: self::NOWHERE); }'];
         yield 'type() overridden' => ["function type(): string { return 'x'; }"];
+    }
+
+    #[Test]
+    #[DataProvider('provideAFactoryTypeThatCannotBeReadIsRefusedCases')]
+    public function aFactoryTypeThatCannotBeReadIsRefused(string $body): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        ProblemTypes::ofFactory(self::class, '<?php class Planted { ' . $body . ' }');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAFactoryTypeThatCannotBeReadIsRefusedCases(): iterable
+    {
+        yield 'an unknown constant' => ['function a() { new P(type: self::NOWHERE, title: 1); }'];
+        yield 'an unknown variable' => ['function a() { new P(type: $t, title: 1); }'];
+        yield 'a match, whose arms hold commas' => [
+            "function a() { new P(type: match (true) { \$a => 'x', default => 'y' }, title: 1); }",
+        ];
+        yield 'a ternary' => ["function a() { new P(type: \$a ? 'x' : 'y'); }"];
+        yield 'a fallback after a map that is not one of types' => [
+            "function a() { new P(type: self::OTHER[\$a] ?? 'x'); }",
+        ];
+        yield 'a resolver returning something else' => [
+            'function resolveDomainType() { return self::NOWHERE; }',
+        ];
+    }
+
+    #[Test]
+    public function aFactoryTypeIsReadToTheEndOfItsArgument(): void
+    {
+        $source = <<<'SOURCE'
+            <?php class Planted {
+                function a() {
+                    new P(type: 'one', title: 1);
+                    new P(type: self::UNHANDLED_TITLE_FALLBACK);
+                    new P(type: self::HTTP_STATUS_TYPE_MAP[$e->status(1, 2)] ?? 'three', title: 1);
+                    new P(type: $type);
+                }
+                function resolveDomainType() { return $explicitType; return 'four'; }
+                function other() { return 'not-a-type'; }
+            }
+            SOURCE;
+
+        $this->assertSame(
+            ['one', 'An unexpected error occurred.', 'three', 'four'],
+            ProblemTypes::ofFactory(ProblemDetailsFactory::class, $source),
+        );
     }
 }

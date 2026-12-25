@@ -24,6 +24,18 @@ final class ProblemTypes
     /** The factory's maps, whose values are types. */
     private const array FACTORY_MAPS = ['MARKER_DEFAULT_TYPE_MAP', 'HTTP_STATUS_TYPE_MAP'];
 
+    /** The factory's method whose returns are types. */
+    private const string FACTORY_RESOLVER = 'resolveDomainType';
+
+    /** What the factory hands on as a type without minting one, spelled exactly. */
+    private const array FACTORY_PASSED_ON = [
+        '$type',
+        '$explicitType',
+        '$base->type',
+        '$problemDetails->type',
+        '$this->resolveDomainType($throwable->type(),$firstMarker)',
+    ];
+
     /**
      * @return list<string> sorted, without duplicates
      */
@@ -88,7 +100,46 @@ final class ProblemTypes
     }
 
     /**
-     * The maps' values and every quoted literal the factory passes, or falls back to, as a `type`.
+     * The types a factory passes, or its resolver returns, as a constant expression.
+     *
+     * @param class-string $class  resolves `self::`
+     * @param string       $source the class's own source
+     *
+     * @return list<string>
+     */
+    public static function ofFactory(string $class, string $source): array
+    {
+        $tokens = new SignificantPhpTokens($source);
+        $types = [];
+        $function = '';
+
+        foreach ($tokens->indices() as $index) {
+            if (T_FUNCTION === $tokens->idAt($index) && T_STRING === $tokens->idAt($index + 1)) {
+                $function = $tokens->textAt($index + 1);
+            }
+
+            $start = match (true) {
+                self::isTypeArgumentAt($tokens, $index) => $index + 2,
+                T_RETURN === $tokens->idAt($index) && self::FACTORY_RESOLVER === $function => $index + 1,
+                default => null,
+            };
+
+            if (null === $start) {
+                continue;
+            }
+
+            $type = self::factoryTypeOf(self::expressionAt($tokens, $start), $class, $source);
+
+            if (null !== $type) {
+                $types[] = $type;
+            }
+        }
+
+        return $types;
+    }
+
+    /**
+     * The maps' values and every type the factory writes itself.
      *
      * @return list<string>
      */
@@ -103,34 +154,60 @@ final class ProblemTypes
             }
         }
 
-        return [...$types, ...self::literalsPassedOrReturnedIn(self::sourceOf(ProblemDetailsFactory::class))];
+        return [
+            ...$types,
+            ...self::ofFactory(ProblemDetailsFactory::class, self::sourceOf(ProblemDetailsFactory::class)),
+        ];
     }
 
     /**
-     * @return list<string>
+     * The type an expression adds, or null when it passes on one that is read elsewhere: a map of types, or one of
+     * the values {@see self::FACTORY_PASSED_ON} names.
+     *
+     * @param class-string $class
      */
-    private static function literalsPassedOrReturnedIn(string $source): array
+    private static function factoryTypeOf(string $expression, string $class, string $source): ?string
     {
-        $tokens = new SignificantPhpTokens($source);
-        $literals = [];
+        $map = 'self::(?:' . \implode('|', self::FACTORY_MAPS) . ')\[[^\]]+\]';
 
-        foreach ($tokens->indices() as $index) {
-            if (T_RETURN === $tokens->idAt($index) && T_CONSTANT_ENCAPSED_STRING === $tokens->idAt($index + 1)) {
-                $literals[] = \trim($tokens->textAt($index + 1), '\'"');
-            }
-
-            if (!self::isTypeArgumentAt($tokens, $index)) {
-                continue;
-            }
-
-            for ($at = $index + 2; !\in_array($tokens->textAt($at), [',', ''], true); ++$at) {
-                if (T_CONSTANT_ENCAPSED_STRING === $tokens->idAt($at)) {
-                    $literals[] = \trim($tokens->textAt($at), '\'"');
-                }
-            }
+        if (
+            \in_array($expression, self::FACTORY_PASSED_ON, true)
+            || 1 === \preg_match('/^' . $map . '$/', $expression)
+        ) {
+            return null;
         }
 
-        return $literals;
+        if (1 === \preg_match('/^' . $map . "\\?\\?'([^']+)'$/", $expression, $fallback)) {
+            return $fallback[1];
+        }
+
+        return self::valueAt(new SignificantPhpTokens('<?php f(' . $expression . ')'), 3, $class, $source);
+    }
+
+    /**
+     * The source of the expression at `$start`, without spaces, up to the `,`, `;` or bracket that ends it.
+     */
+    private static function expressionAt(SignificantPhpTokens $tokens, int $start): string
+    {
+        $depth = 0;
+        $expression = '';
+
+        for ($index = $start; '' !== $tokens->textAt($index); ++$index) {
+            $text = $tokens->textAt($index);
+
+            if (0 === $depth && \in_array($text, [',', ';', ')'], true)) {
+                break;
+            }
+
+            $depth += match ($text) {
+                '(', '[', '{' => 1,
+                ')', ']', '}' => -1,
+                default => 0,
+            };
+            $expression .= $text;
+        }
+
+        return $expression;
     }
 
     private static function isTypeArgumentAt(SignificantPhpTokens $tokens, int $index): bool
@@ -180,10 +257,14 @@ final class ProblemTypes
         }
 
         foreach ($candidates as $candidate) {
-            $constant = $candidate . '::' . $tokens->textAt($index + 2);
+            $constants = \class_exists($candidate) || \interface_exists($candidate)
+                ? (new ReflectionClass($candidate))->getConstants()
+                : [];
 
-            if (\defined($constant)) {
-                return \constant($constant);
+            $name = $tokens->textAt($index + 2);
+
+            if (\array_key_exists($name, $constants)) {
+                return $constants[$name];
             }
         }
 

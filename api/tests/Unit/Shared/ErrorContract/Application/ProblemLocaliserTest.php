@@ -10,6 +10,7 @@ use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Tests\Double\I18n\InMemoryMessageCatalogue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 
@@ -81,6 +82,18 @@ final class ProblemLocaliserTest extends TestCase
             ['type' => 'bank-not-found', 'locale' => 'es', 'failure_class' => RuntimeException::class],
             $this->contextOfTheOnlyRecord($logger),
         );
+    }
+
+    public function testALoggerThatFailsCostsTheWarningAndNotTheAnswer(): void
+    {
+        $problem = $this->problem();
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('warning')->willThrowException(new RuntimeException('The log is unreachable.'));
+
+        $localised = (new ProblemLocaliser(new InMemoryMessageCatalogue([]), $logger))->localise($problem, Locale::ES);
+
+        $this->assertSame($problem, $localised->problem);
+        $this->assertSame(Locale::EN, $localised->language);
     }
 
     /**

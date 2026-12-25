@@ -41,8 +41,8 @@ final readonly class ProblemLocaliser
     }
 
     /**
-     * A catalogue that cannot be read costs the translation and never the answer: propagated, it would turn the
-     * client's 4xx into the pipeline's last-resort 500.
+     * A catalogue that cannot be read costs the translation, and a log that cannot be written the warning, never
+     * the answer: propagated, either would turn the client's 4xx into the pipeline's last-resort 500.
      */
     private function titleOf(ProblemDetails $problem, Locale $locale): ?string
     {
@@ -55,13 +55,22 @@ final readonly class ProblemLocaliser
         }
 
         if (null === $title) {
+            $this->warnOfAMissingTitle($problem, $locale, $failure);
+        }
+
+        return $title;
+    }
+
+    private function warnOfAMissingTitle(ProblemDetails $problem, Locale $locale, ?Throwable $failure): void
+    {
+        try {
             $this->logger->warning('Problem title not available in the requested language.', [
                 'type' => $problem->type,
                 'locale' => $locale->value,
                 'failure_class' => $failure instanceof Throwable ? $failure::class : null,
             ]);
+        } catch (Throwable) {
+            // The answer is already decided.
         }
-
-        return $title;
     }
 }
