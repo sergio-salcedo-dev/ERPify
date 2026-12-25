@@ -53,26 +53,37 @@ problemas, proponer soluciones y ejecutar acciones — con o sin aprobación.
 
 ## Estado de partida (lo que ya hay)
 
-Verificado contra el código el 2026-11-17. El detalle por submódulo, con su
-evidencia, está en `roadmap.ts`.
+Verificado contra el código el 2026-11-17 y puesto al día el 2026-12-25 con lo
+entregado desde entonces. El detalle por submódulo, con su evidencia, está en
+`roadmap.ts`.
 
 - **Hecho:** backbone de eventos (dispatcher, outbox como `event_store` más el
   transporte Doctrine de Messenger, reintentos, cola de errores, idempotencia,
-  repetición de proyecciones); infraestructura de API (criterios, paginación por
-  cursor, RFC 9457, DTO); autenticación por sesión, RBAC, invitaciones,
-  bloqueo y recuperación de cuenta; auditoría regulatoria con su pantalla;
-  garantías de borrado RGPD con crypto-shredding; imágenes compartidas; backend
-  de Documents (ingesta, antivirus, custodia, lectura auditada); Banks y
-  cuentas bancarias; usuarios; Sentry y logs estructurados; CI con CodeQL,
-  Semgrep y SonarQube; copias de seguridad con simulacro de restauración.
+  repetición de proyecciones, correlation-id de la petición al último mensaje);
+  infraestructura de API (criterios, paginación por cursor, RFC 9457, DTO);
+  autenticación por sesión, RBAC, invitaciones, bloqueo y recuperación de cuenta,
+  que pide a cada administrador un secreto de recuperación, y verificación en dos
+  pasos opcional; auditoría regulatoria
+  con su pantalla y el historial de cada banco y cuenta en su ficha;
+  garantías de borrado RGPD con crypto-shredding; imágenes compartidas, con el
+  logo de banco y el avatar de usuario como consumidores; backend de Documents
+  (ingesta, antivirus, custodia, lectura auditada, borrado, versionado y vista
+  previa de páginas); Banks y cuentas bancarias, con documentos
+  justificativos; usuarios; Sentry y logs estructurados; CI con CodeQL, Semgrep y SonarQube; copias de seguridad con simulacro de restauración.
 - **A medias:** multi-tenant (existen `Organization` y `Membership`, pero
-  ninguna tabla de negocio lleva `organization_id`), Documents (sin versionado
-  ni pantalla, con la ingesta apagada), notificaciones (un solo handler de
-  referencia), correlation-id en mensajes asíncronos, retención de auditoría
-  (suelo hecho, archivado no).
-- **Sin empezar:** i18n, modo offline, métricas, exportación de auditoría,
+  ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
+  y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
+  pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
+  la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
+  el servidor y catálogos `en`/`es`, que solo usa el formulario de acceso; sin
+  selector de idioma, traducciones en la API ni formatos por idioma), preferencias
+  de usuario (el tema se guarda en la cuenta; idioma y notificaciones no), contrato
+  de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
+  tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
+  handler de negocio), retención de auditoría (suelo hecho, archivado no).
+- **Sin empezar:** modo offline, métricas, exportación de auditoría,
   prueba de manipulación del log y todas las fases 1.2 a 5 salvo lo anterior.
-  Las 24 rutas de backoffice de esos módulos son páginas de marcador
+  Las rutas de backoffice de esos módulos son páginas de marcador
   (`PlannedModulePage`).
 
 **Banks** sigue siendo la **plantilla de oro** (DDD + hexagonal, PHPUnit,
@@ -88,8 +99,8 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan i18n, tenant en datos de negocio, offline y métricas) |
-| 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización sin interfaz) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan casi toda la traducción, tenant en datos de negocio, offline y métricas) |
+| 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |
 | 4 | Analytics & Decision Layer | Media-Baja | Pendiente |
@@ -106,8 +117,8 @@ el plan original; no añaden esfuerzo pendiente salvo sus filas `planned`.
 El mapa **granular de bounded contexts** (agregados, value objects, invariantes
 y los eventos por los que se integran) está en
 [`bounded-contexts.md`](bounded-contexts.md). El **Media & Document System**
-(core transversal, módulo `0.8`) está pendiente de diseño: su capa de negocio
-(`Document`, versionado, permisos) se describe en
+(core transversal, módulo `0.8`) está a medias (ver *Estado de partida*); su capa
+de negocio por obra o cliente (módulo 2.2), sin empezar, se describe en
 [`bounded-contexts.md`](bounded-contexts.md).
 
 ## Estrategia de implementación — modelado de datos (muy importante)
@@ -338,8 +349,9 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
 - **Exportación** — CSV / Excel / PDF en todas las tablas; plantillas de informe de
   obra.
 - **i18n (es/en) desde el inicio** — términos del dominio traducidos
-  (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy la
-  superficie no está internacionalizada — es trabajo transversal (módulo 0.6).
+  (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy
+  solo el formulario de acceso está traducido y el resto sigue en inglés — es
+  trabajo transversal (módulo 0.6).
 - **Accesibilidad WCAG 2.1 AA** — `aria-label`/`role`/contraste; hoy parcial vía
   jsx-a11y + Sonar; elevar a objetivo explícito y verificar con axe/Lighthouse.
 - **Regresión visual** — Storybook + Chromatic sobre componentes clave
@@ -365,7 +377,7 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
 
 ## Verificación pendiente de las marcas (2026-11-17)
 
-Las marcas `done` y `in-progress` de `roadmap.ts` (49 y 4) salen de una pasada de lectura sobre el
+Las marcas `done` y `in-progress` que `roadmap.ts` tenía ese día (49 y 4) salen de una pasada de lectura sobre el
 código, los ADR y las épicas cerradas, y no de ejecutar nada. Se contrastaron a mano con el código las
 que quedaban en duda (orden de los criterios de búsqueda, reintentos y cola de errores, idempotencia,
 borrado RGPD, bloqueo de login, antivirus, ingesta de Documents, copias de seguridad). **El resto no se
@@ -375,6 +387,8 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Sin confirmar:** la propagación del correlation-id a los mensajes asíncronos y la vista de
-  historial por entidad de la auditoría (siguen `planned` con nota «unverified»).
+- **Actualización del 2026-12-25:** 54 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
+  código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
+  (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos y consumidores de
+  imágenes. No es el muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.
