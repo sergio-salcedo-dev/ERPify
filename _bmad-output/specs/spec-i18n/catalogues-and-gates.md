@@ -42,11 +42,10 @@ moves to `require` and the translator is on in every environment; `config/packag
 **`tests/ui-copy-language.test.ts`** — replaced in i18n-1, detector kept, two subjects: no Spanish literal in
 `pwa/src`, and no Spanish-reading value in an `en` catalogue.
 
-**`tests/hardcoded-copy.test.ts`** — counts rendered literals (JSX text, copy attributes) in `pwa/src` against a
-ceiling that only moves down, compared by equality. It is one net number: one literal in and one out stays green, and
-two PRs lowering it to the same value merge cleanly and red `main`. It is zero; i18n-12 turns it into an absolute
-rule. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
-hides them, and the gate requires their `lang="en"`; so are the data it lists by literal.
+**`tests/hardcoded-copy.test.ts`** — refuses every rendered literal (JSX text, copy attributes) in `pwa/src`,
+naming the file and the text. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
+hides them, and the gate requires their `lang="en"`; so are the data it lists by
+literal, where an entry its file no longer shows is refused.
 
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a
 catalogue key, and the gate resolves it in every locale and asserts distinctness per locale.

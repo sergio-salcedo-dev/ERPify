@@ -70,16 +70,16 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   (ingesta, antivirus, custodia, lectura auditada, borrado, versionado y vista
   previa de páginas); Banks y cuentas bancarias, con documentos
   justificativos; usuarios; Sentry y logs estructurados; CI con CodeQL, Semgrep y
-  SonarQube; copias de seguridad con simulacro de restauración.
+  SonarQube; copias de seguridad con simulacro de restauración; i18n en inglés y
+  español (todas las páginas del producto, fechas y números, errores y mensajes de
+  validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
+  la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
+  idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
 - **A medias:** multi-tenant (existen `Organization` y `Membership`, pero
   ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
-  la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
-  el servidor, selector de idioma y catálogos `en`/`es`, que usan
-  todas las páginas del producto, formatos de
-  fecha y número en el idioma de cada página, títulos de error y mensajes de validación
-  de la API en el idioma pedido y correos en el idioma de quien los recibe), preferencias
+  la ingesta y la lectura apagadas en producción), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -393,9 +393,9 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Actualización del 2026-12-25:** 60 `done` y 5 `in-progress`. Las marcas nuevas se contrastaron con el
+- **Actualización del 2026-12-25:** 61 `done` y 4 `in-progress`. Las marcas nuevas se contrastaron con el
   código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
   (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos, consumidores de
-  imágenes, selección de idioma, catálogos de la PWA y textos de la API en el idioma pedido. No es el
+  imágenes, selección de idioma, catálogos de la PWA, textos de la API en el idioma pedido y cobertura de traducción en CI. No es el
   muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.

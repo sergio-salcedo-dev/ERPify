@@ -2,7 +2,7 @@
 title: 'i18n-7: dates, numbers and money in the language of the surface'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'f500fcaf'
 route: 'dispatch'
 review_loop_iteration: 1

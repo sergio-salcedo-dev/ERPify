@@ -5,7 +5,7 @@ companions:
   - locale-resolution.md
   - catalogues-and-gates.md
   - story-plan.md
-  - glossary.md
+  - ../../../docs/rules/spanish-glossary.md
   - ../../../docs/api-error-contract.md
 sources: []
 ---
@@ -27,7 +27,7 @@ aggregate the preference belongs to.
 
 - **CAP-1**
   - **intent:** A person uses every production surface in English or Spanish.
-  - **success:** Under locale `es` no rendered string of a migrated surface is English and the reverse, proven by the catalogue parity gate plus the hardcoded-copy gate reading zero, and an e2e walk of sign-in, banks list and profile in each locale.
+  - **success:** Under locale `es` no rendered string of a migrated surface is English and the reverse, proven by the catalogue parity gate plus the hardcoded-copy gate finding no literal, and an e2e walk of sign-in, banks list and profile in each locale.
 - **CAP-2**
   - **intent:** The document declares the language it speaks.
   - **success:** `<html lang>` equals the resolved locale in the server-rendered response, with no hydration mismatch and no flash of the other language; pinned by a server render test per locale and an e2e assertion on the raw response.
@@ -62,7 +62,7 @@ aggregate the preference belongs to.
 - **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2 is open; the plan proceeds on its recommendation).
 - **Unmigrated surfaces say so.** A surface with no catalogue yet declares English on its root with `<SurfaceLanguage lang="en">`, which the formatters read too; the story that migrates it deletes that declaration.
 - **English is the source; no runtime fallback in the PWA.** The API answers a problem whose title has no translation in English, says so in `Content-Language` and logs a warning (decision by director under the owner's delegation); its gate is where a missing title fails. `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
-- **The ceiling only moves down.** From i18n-1 a PR that adds a rendered literal to `pwa/src` fails; the copy-language gate is replaced in that story, not deleted. Design: `catalogues-and-gates.md`.
+- **No literal in rendered position.** A PR that adds one to `pwa/src` fails, naming the file and the text; the copy-language gate is replaced in i18n-1, not deleted. Design: `catalogues-and-gates.md`.
 - **Named steps stay reachable in both languages.** Copy naming a step ("use the sign-in page") is pinned per locale by a test asserting the named `href` or route.
 - **No new person data, no new sink.** The cookie holds one of two tokens; the language column is erased with its row by the existing `PurgeUserPreferences`.
 - **Frameworks stay in infrastructure.** `next-intl` under `pwa/src/context/shared/i18n/infrastructure` and the app layer; Symfony Translation behind a port in `Shared`; neither is imported from `Domain/`.
@@ -101,5 +101,5 @@ Open:
 
 - **OQ-2 — URL strategy.** (a) no locale segment, cookie-resolved: nothing in routing, Caddy, the manifest or e2e paths changes; one URL serves two languages, so the landing page is not indexable per language and a shared link opens in the reader's language. (b) `/es`, `/en` prefixes: shareable and indexable; every `Routes` constant, `safeHref` call, proxy matcher, Caddy pattern and e2e path changes — an L story with security-review surface. **Recommendation: (a).** Affects i18n-1.
 - **OQ-4 — Whose language a mail speaks.** (a) the recipient's stored language, else the installation default. (b) always the installation default: simpler; an English-speaking user of a Spanish installation gets Spanish security mail. (c) for invitations, the inviter picks. **Recommendation: (a) now, (c) later if needed.** Affects i18n-6.
-- **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** `glossary.md` in this folder holds the terms i18n-2 ships, sourced ones apart from proposals; the owner corrects it in that PR, later stories translate against it.
+- **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** `docs/rules/spanish-glossary.md` holds the terms in use, sourced ones apart from proposals; the owner corrects it there.
 - **OQ-6 — Long-form pages** (roadmap, docs, about: about 670 of the measured copy sites, story i18n-11, size L). Translate, or keep English under `lang="en"` on their container. **Recommendation: translate, last;** cutting is safe.
