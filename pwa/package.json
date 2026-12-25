@@ -22,6 +22,7 @@
     "test:unit": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:shard": "node scripts/e2e-shard.mjs",
     "test:e2e:reports": "playwright show-report reports",
     "clean": "rm -rf .next .next-e2e"
   },

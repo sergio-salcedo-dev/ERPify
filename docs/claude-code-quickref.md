@@ -95,7 +95,7 @@ make pwa.production.start           # Serve the production build on :80.
 make pwa.test                       # Vitest + Playwright.
 make pwa.test.unit c='path/to.test' # Vitest single file.
 make pwa.test.unit.watch            # Vitest watch mode.
-make pwa.test.e2e                   # Playwright. Sharded: CI_SHARD=N CI_TOTAL_SHARDS=M make pwa.test.e2e.
+make pwa.test.e2e                   # Playwright. Sharded: CI_SHARD=N CI_TOTAL_SHARDS=M make pwa.test.e2e (pwa/scripts/e2e-shard.mjs; c= takes options, not a spec path).
 make pwa.test.e2e.reports           # Open the Playwright HTML report.
 make pwa.lint                       # ESLint --fix.
 make pwa.lint.graph                 # dependency-cruiser boundary gate over pwa/src (check-only).

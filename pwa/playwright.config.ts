@@ -114,9 +114,13 @@ export default defineConfig({
   workers: playwrightWorkers(),
   // CI shards emit `blob` reports so a downstream job can merge them into one HTML.
   // Locally, write the HTML report directly.
-  reporter: process.env.CI
-    ? [["blob", { outputDir: "blob-report" }]]
-    : [["html", { outputFolder: "reports/playwright/html-report" }]],
+  // The guard comes first so the report that follows it records the failure it raises.
+  reporter: [
+    ["./tests/e2e/reporters/refuseEmptyRun.ts"],
+    process.env.CI
+      ? ["blob", { outputDir: "blob-report" }]
+      : ["html", { outputFolder: "reports/playwright/html-report" }],
+  ],
   use: {
     baseURL: playwrightBaseURL,
     trace: "on-first-retry",
@@ -142,7 +146,8 @@ export default defineConfig({
     {
       name: "recovery-wall",
       testMatch: RECOVERY_WALL_SPEC,
-      // After every other spec has finished, never beside one.
+      // After every other spec has finished, never beside one. A sharded run cannot use this dependency, so
+      // `scripts/e2e-shard.mjs` states the same order as two runs, and names both projects.
       dependencies: ["chromium"],
       use: chromiumUse,
     },
