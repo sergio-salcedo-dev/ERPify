@@ -208,10 +208,7 @@ final class CursorCodecTest extends TestCase
     #[Test]
     public function itKeepsItsKeyOutOfADump(): void
     {
-        $key = \hash_hkdf('sha256', self::SECRET, 32, 'erpify.keyset-cursor.xchacha20poly1305');
-
-        $this->assertStringNotContainsString($key, \print_r($this->codec, true));
-        $this->assertStringNotContainsString(self::SECRET, \print_r($this->codec, true));
+        $this->assertSame([], $this->codec->__debugInfo());
     }
 
     /**
