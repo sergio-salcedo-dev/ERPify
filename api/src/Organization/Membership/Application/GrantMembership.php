@@ -15,7 +15,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
  * Binds a user to the installation's organization — the published entry point both user-onboarding paths, the
- * CLI bootstrap and invitation, funnel through, so a user never exists without exactly one membership.
+ * CLI bootstrap and invitation, funnel through, so a user is never onboarded without exactly one membership.
  * It resolves the single organization itself, so callers in other contexts stay unaware of the organization
  * aggregate and only depend on this one service.
  */

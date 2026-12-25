@@ -287,10 +287,10 @@ ordering by it needs a JOIN across contexts. The sealed cursor keeps any sort va
 string, so it is not the reason.
 
 **Who is listed.** Every membership whose identity exists, whatever its lifecycle state — an invited, suspended
-or deactivated identity is shown with its status, as the register shows it. That includes a `REVOKED` invitee:
-revoking an invitation withdraws the identity and leaves its membership row, and removing the membership on
-revocation is not built (no lifecycle logic was added for it here). A membership whose identity is gone is not
-listed; it is an unreconciled erasure, which the privacy reconciler reports.
+or deactivated identity is shown with its status, as the register shows it. A `REVOKED` invitee is not: it holds
+no membership, because revoking the invitation removes it ([`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md)
+D15), and the list filters nothing for it. A membership whose identity is gone is not listed; it is an
+unreconciled erasure, which the privacy reconciler reports.
 
 How the list reads identity data across the context boundary is not an authorization decision; it is recorded
 with the rule it follows, in [`../rules/database.md`](../rules/database.md) ("Reading another context's data for

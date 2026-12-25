@@ -187,10 +187,12 @@ Dos caras del mismo núcleo compartido:
   `Iam\Identity\Application\Directory\IdentitySummaries` — sin JOIN entre
   contextos y sin importar la entidad `User`. Sin escritura: el agregado no tiene
   atributo editable, y altas, bajas y suspensiones se hacen en el registro de
-  usuarios.
+  usuarios. Revocar una invitación sin aceptar elimina también la membership que
+  concedió: quien nunca entró no es miembro.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
-  instalación; un usuario pertenece a exactamente una organización.
+  instalación; un usuario pertenece como máximo a una organización:
+  a una mientras está pendiente o en servicio, a ninguna si se revocó su invitación.
 - **Diseño pendiente** (ADR de tenancy, aún no escrito): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
   `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias

@@ -199,6 +199,32 @@ final class AcceptInvitationTest extends TestCase
     }
 
     /**
+     * A revocation of another invitation of the same person can commit while this one is held, so the status that
+     * counts is the one read under the identity's lock.
+     */
+    #[Test]
+    public function itRejectsWhenTheIdentityIsWithdrawnWhileItWaitsForTheRow(): void
+    {
+        [$invitation, $token] = $this->sentInvitation($this->future());
+        $user = UserMother::invited(self::USER_ID);
+        $invitations = new InMemoryInvitationRepository($invitation);
+        $users = new InMemoryUserRepository($user);
+        $users->onFindByIdForUpdate = static function () use ($user): void {
+            $user->revokeInvitation();
+            $user->pullDomainEvents();
+        };
+        $eventBus = new RecordingEventBus();
+
+        $this->assertRejected(
+            fn (): mixed => $this->useCase($invitations, $users, $eventBus)->accept($token, $this->password()),
+            $invitations,
+            $users,
+            $eventBus,
+        );
+        $this->assertSame([self::USER_ID], $users->forUpdateCalls);
+    }
+
+    /**
      * A write that fails AFTER the activate/accept flips. Every other rejection here is refused by a guard
      * before anything mutates, so none of them reaches the half of the flow this one exercises.
      *

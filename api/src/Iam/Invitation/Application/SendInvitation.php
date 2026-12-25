@@ -20,7 +20,7 @@ use SensitiveParameter;
 
 /**
  * Orchestrates a new invitation across three contexts, in ONE transaction: it provisions the `INVITED` identity
- * ({@see InviteUser}), funnels it through {@see GrantMembership} so the user never exists without exactly one
+ * ({@see InviteUser}), funnels it through {@see GrantMembership} so nobody is invited without exactly one
  * membership, then mints the {@see Invitation} (`CREATED → SENT`) carrying the token digest — and publishes
  * its events on the outbox. The email is sent AFTER commit (its plaintext token never touches the transaction or
  * a domain event).

@@ -12,8 +12,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
  * The authoritative user↔organization link: it binds an identity to the organization it belongs to. A user is
- * never "global" — exactly one membership per user (the UNIQUE `user_id`), assigned before the user is ever
- * active.
+ * never "global" — at most one membership per user (the UNIQUE `user_id`), granted before the user is ever active
+ * and removed when the invitation that granted it is revoked unaccepted.
  *
  * It carries no roles. Authorization is answered from the identity aggregate alone (`identity_user.roles`), so
  * there is exactly one role authority and no second source that can disagree with it about what a person may

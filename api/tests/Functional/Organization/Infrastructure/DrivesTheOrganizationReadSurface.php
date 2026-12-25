@@ -69,7 +69,7 @@ trait DrivesTheOrganizationReadSurface
             [Role::EDITOR->value, Role::VIEWER->value],
             'DEACTIVATED',
         );
-        $this->seedMember('orgread-own-3@erpify.test', self::OWN_ORGANIZATION_ID, [], 'REVOKED');
+        $this->seedMember('orgread-own-3@erpify.test', self::OWN_ORGANIZATION_ID, []);
         $this->seedMember('orgread-other-1@erpify.test', self::OTHER_ORGANIZATION_ID, [Role::ADMIN->value]);
         $entityManager->clear();
     }
