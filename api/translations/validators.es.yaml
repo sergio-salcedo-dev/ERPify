@@ -5,7 +5,7 @@
 # address the reader as "usted", or name something in other words than the rest of the application.
 #
 # An entry names the rule and never the value it refused, and takes exactly the placeholders of its English; a `|`
-# separates the singular from the plural. Voice and terms: `_bmad-output/specs/spec-i18n/glossary.md`.
+# separates the singular from the plural. Voice and terms: `docs/rules/spanish-glossary.md`.
 # Gates: `make php.lint.translation-coverage`, `ConstraintMessageValueGateTest`.
 
 # Banks and bank accounts

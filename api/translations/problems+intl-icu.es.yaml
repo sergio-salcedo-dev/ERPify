@@ -2,7 +2,7 @@
 #
 # One title per type, so it has to be true of every failure that mints the type, and it names nothing about the
 # occurrence: identifiers, counts and limits travel as extension members. No entry takes an argument.
-# Voice and terms: `_bmad-output/specs/spec-i18n/glossary.md`. Gate: `make php.lint.translation-coverage`.
+# Voice and terms: `docs/rules/spanish-glossary.md`. Gate: `make php.lint.translation-coverage`.
 aborted-upload: 'La subida se ha interrumpido. Inicia una nueva.'
 account-deactivated: 'Tu cuenta no está activa.'
 account-suspended: 'Tu cuenta está suspendida. Contacta con tu administrador para recuperar el acceso.'

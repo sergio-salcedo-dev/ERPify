@@ -2,7 +2,7 @@ import ts from "typescript";
 
 /**
  * The copy a component writes into its own source, read from the TypeScript AST. What counts as copy, and
- * what this cannot see, is documented where the count is held: `tests/hardcoded-copy.test.ts`.
+ * what this cannot see, is documented where the rule is held: `tests/hardcoded-copy.test.ts`.
  */
 const COPY_ATTRIBUTES = new Set([
   "aria-label",

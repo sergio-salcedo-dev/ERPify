@@ -1,4 +1,4 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   test,
@@ -13,8 +13,12 @@ import {
   deleteBank,
   uniqueRunPrefix,
 } from "../fixtures/banks-real-api";
+import {
+  closeBankAccount,
+  createBankAccount,
+  deleteBankAccount,
+} from "../fixtures/bank-accounts-real-api";
 
-const BANK_ACCOUNTS_PATH = "/api/v1/backoffice/bank-accounts";
 const DOCUMENTS_PATH = "/api/v1/documents";
 const CONTENT_ROUTE = /\/api\/v1\/documents\/uploads\/[^/?]+\/content\?/;
 
@@ -45,16 +49,6 @@ const ID = {
  * screen is covered by the unit suite.
  */
 test.describe.configure({ mode: "serial" });
-
-/** A valid German IBAN for a random account number, so parallel runs never collide on it. */
-function randomIban(): string {
-  const bban = `37040044${String(randomInt(0, 10_000_000_000)).padStart(10, "0")}`;
-  // Move the country code and "00" to the end, letters as numbers (D=13, E=14), then mod 97.
-  const numeric = `${bban}131400`;
-  let remainder = 0;
-  for (const digit of numeric) remainder = (remainder * 10 + Number(digit)) % 97;
-  return `DE${String(98 - remainder).padStart(2, "0")}${bban}`;
-}
 
 /**
  * Non-ASCII, spaces and parentheses, so the query encoding is exercised, yet inside the download
@@ -87,23 +81,7 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
     api = await createApiContext(workerStorageState);
     const bank = await createBank(api, `${runPrefix} Bank`, runPrefix.slice(-40));
     bankId = bank.id;
-    const response = await api.post(BANK_ACCOUNTS_PATH, {
-      data: {
-        bankId,
-        holderName: `${runPrefix} Holder`,
-        iban: randomIban(),
-        bic: null,
-        alias: null,
-        currency: "EUR",
-      },
-      headers: { "Content-Type": "application/json" },
-    });
-    if (!response.ok()) {
-      throw new Error(
-        `POST ${BANK_ACCOUNTS_PATH} failed (${response.status()}): ${await response.text()}`,
-      );
-    }
-    accountId = ((await response.json()) as { data: { id: string } }).data.id;
+    accountId = await createBankAccount(api, bankId, `${runPrefix} Holder`);
   });
 
   test.afterAll(async () => {
@@ -121,15 +99,8 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
       ]);
     }
     steps.push(
-      [
-        `close account ${accountId}`,
-        () =>
-          api.patch(`${BANK_ACCOUNTS_PATH}/${accountId}/status`, {
-            data: { status: "CLOSED" },
-            headers: { "Content-Type": "application/json" },
-          }),
-      ],
-      [`delete account ${accountId}`, () => api.delete(`${BANK_ACCOUNTS_PATH}/${accountId}`)],
+      [`close account ${accountId}`, () => closeBankAccount(api, accountId)],
+      [`delete account ${accountId}`, () => deleteBankAccount(api, accountId)],
       [`delete bank ${bankId}`, () => deleteBank(api, bankId)],
     );
     for (const [label, step] of steps) {
