@@ -123,8 +123,8 @@ sources — the two-minters-no-owner shape the root `CLAUDE.md` names and refuse
 **Considered and declined separately: moving `rebindEmptyPropertyPath()` to the HTTP boundary.** Three of the
 six symbols (`ConstraintViolation`, `ConstraintViolationList`, `ConstraintViolationListInterface`) serve only
 that private method, which repairs the wire's `field` name on a scalar-root violation — wire formatting, not
-validation policy — and `ProblemDetailsFactory` already carries an equivalent last-resort fallback
-(`VIOLATION_FIELD_FALLBACK`). Moving it would shrink the entry to 3 symbols before any decision on the
+validation policy — and `ViolationProjection` already carries an equivalent last-resort fallback
+(`FIELD_FALLBACK`). Moving it would shrink the entry to 3 symbols before any decision on the
 remaining ones, but it is a real behavioural move (a different class assembles the violation list, no caller
 today exercises the `propertyPath:` argument to notice a regression) and is out of scope for a "leave it,
 argued" change — a candidate for its own PR, not folded in here.

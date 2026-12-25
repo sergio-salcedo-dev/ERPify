@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { violationLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { isUnexpectedProblem } from "@/context/shared/error/domain/unexpectedProblem";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
@@ -307,12 +308,19 @@ export function ProblemDisplay({
       {violations.length > 0 ? (
         <ul
           className="problem-display__violations text-muted-foreground ml-10 list-disc space-y-0.5 text-xs sm:text-sm"
-          lang="en"
           data-testid="problem-display__violations"
         >
           {violations.map((v, i) => (
-            <li key={`${v.field}-${i}`} className="break-words">
-              <span className="text-foreground font-medium">{v.field}</span>: {v.message}
+            <li key={`${v.field}-${i}`} className="break-words" lang={violationLanguage(v)}>
+              {v.field ? (
+                <>
+                  <span className="text-foreground font-medium" lang="en">
+                    {`${v.field}`}
+                  </span>
+                  {": "}
+                </>
+              ) : null}
+              {v.message}
             </li>
           ))}
         </ul>

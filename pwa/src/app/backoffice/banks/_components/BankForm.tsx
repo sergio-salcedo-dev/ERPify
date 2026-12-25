@@ -129,7 +129,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
   const nameLength = (watch("name") ?? "").length;
 
   const handleHttpError = (err: HttpError) => {
-    if (err.problem.status !== HttpStatus.BAD_REQUEST || !err.problem.violations) {
+    if (err.problem.status !== HttpStatus.UNPROCESSABLE_ENTITY || !err.problem.violations) {
       setProblem(err.problem);
       return;
     }

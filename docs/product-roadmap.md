@@ -78,9 +78,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
   el servidor, selector de idioma y catálogos `en`/`es`, que usan
   todas las páginas menos la hoja de ruta, la documentación y «Acerca de», formatos de
-  fecha y número en el idioma de cada página, títulos de error de la API en el idioma
-  pedido y correos en el idioma de quien los recibe; esas tres páginas y los mensajes de
-  validación siguen en inglés), preferencias
+  fecha y número en el idioma de cada página, títulos de error y mensajes de validación
+  de la API en el idioma pedido y correos en el idioma de quien los recibe; solo esas tres
+  páginas siguen en inglés), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -103,7 +103,7 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de tres páginas, los correos y los mensajes de validación, tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de tres páginas, tenant en datos de negocio, offline y métricas) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |
@@ -354,9 +354,8 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
   obra.
 - **i18n (es/en) desde el inicio** — términos del dominio traducidos
   (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy
-  están traducidos el acceso, la estructura del backoffice, los ajustes del perfil y
-  las páginas de error; el contenido de las demás páginas sigue en inglés — es
-  trabajo transversal (módulo 0.6).
+  están traducidas todas las páginas menos la hoja de ruta, la documentación y
+  «Acerca de» — es trabajo transversal (módulo 0.6).
 - **Accesibilidad WCAG 2.1 AA** — `aria-label`/`role`/contraste; hoy parcial vía
   jsx-a11y + Sonar; elevar a objetivo explícito y verificar con axe/Lighthouse.
 - **Regresión visual** — Storybook + Chromatic sobre componentes clave

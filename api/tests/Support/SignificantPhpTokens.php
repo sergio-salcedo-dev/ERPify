@@ -92,6 +92,80 @@ final readonly class SignificantPhpTokens
     }
 
     /**
+     * Where each argument of the call opened by the `(` at `$open` begins, one inside another call excluded.
+     *
+     * @return list<int>
+     */
+    public function argumentsAt(int $open): array
+    {
+        $close = $this->closingParenthesisOf($open);
+
+        if ('(' !== $this->textAt($open) || $close === $open + 1) {
+            return [];
+        }
+
+        $starts = [$open + 1];
+        $depth = 0;
+
+        for ($index = $open + 1; $index < $close - 1; ++$index) {
+            $depth += $this->nestingAt($index);
+
+            if (0 === $depth && ',' === $this->textAt($index)) {
+                $starts[] = $index + 1;
+            }
+        }
+
+        return $starts;
+    }
+
+    /**
+     * The tokens of the argument that begins at `$start`, without those inside a parenthesis of its own.
+     *
+     * @return list<int>
+     */
+    public function ownTokensOfTheArgumentAt(int $start): array
+    {
+        $own = [];
+        $depth = 0;
+
+        for ($index = $start; '' !== $this->textAt($index); ++$index) {
+            if ('(' === $this->textAt($index)) {
+                $index = $this->closingParenthesisOf($index);
+
+                continue;
+            }
+
+            $depth += $this->nestingAt($index);
+
+            if ($depth < 0 || (0 === $depth && ',' === $this->textAt($index))) {
+                break;
+            }
+
+            $own[] = $index;
+        }
+
+        return $own;
+    }
+
+    /**
+     * The index of the name before the `(` that the token at `$index` sits in, or 0 when it sits in none.
+     */
+    public function calleeAt(int $index): int
+    {
+        $depth = 0;
+
+        for ($cursor = $index - 1; $cursor > 0; --$cursor) {
+            $depth -= $this->nestingAt($cursor);
+
+            if ($depth < 0) {
+                return $cursor - 1;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
      * The index of the nearest `function` keyword at or before `$index` that declares a NAMED function — a
      * closure's is followed by `(`, so it is passed over — or 0 when there is none.
      */
@@ -104,5 +178,14 @@ final readonly class SignificantPhpTokens
         }
 
         return 0;
+    }
+
+    private function nestingAt(int $index): int
+    {
+        return match ($this->textAt($index)) {
+            '(', '[', '{' => 1,
+            ')', ']', '}' => -1,
+            default => 0,
+        };
     }
 }

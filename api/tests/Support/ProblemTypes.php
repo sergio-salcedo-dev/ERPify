@@ -223,52 +223,11 @@ final class ProblemTypes
      */
     private static function valueAt(SignificantPhpTokens $tokens, int $index, string $class, string $source): string
     {
-        $isLiteral = T_CONSTANT_ENCAPSED_STRING === $tokens->idAt($index);
-        $end = $index + ($isLiteral ? 1 : 3);
-        $value = $isLiteral
-            ? \trim($tokens->textAt($index), '\'"')
-            : self::constantAt($tokens, $index, $class, $source);
-
-        return \is_string($value) && \in_array($tokens->textAt($end), [',', ')'], true)
-            ? $value
-            : throw new RuntimeException(\sprintf(
+        return PhpConstantExpression::valueAt($tokens, $index, $class, $source)
+            ?? throw new RuntimeException(\sprintf(
                 '%s passes a `type:` that is neither a quoted literal nor a class constant.',
                 $class,
             ));
-    }
-
-    /**
-     * @param class-string $class
-     */
-    private static function constantAt(SignificantPhpTokens $tokens, int $index, string $class, string $source): mixed
-    {
-        if (T_DOUBLE_COLON !== $tokens->idAt($index + 1)) {
-            return null;
-        }
-
-        $owner = $tokens->textAt($index);
-        $namespace = \substr($class, 0, (int) \strrpos($class, '\\'));
-        $candidates = ['self' === $owner ? $class : $namespace . '\\' . $owner];
-
-        foreach (ClassImports::of($source) as $import) {
-            if (\str_ends_with($import['name'], '\\' . $owner)) {
-                $candidates[] = $import['name'];
-            }
-        }
-
-        foreach ($candidates as $candidate) {
-            $constants = \class_exists($candidate) || \interface_exists($candidate)
-                ? (new ReflectionClass($candidate))->getConstants()
-                : [];
-
-            $name = $tokens->textAt($index + 2);
-
-            if (\array_key_exists($name, $constants)) {
-                return $constants[$name];
-            }
-        }
-
-        return null;
     }
 
     /**

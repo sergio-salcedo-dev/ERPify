@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { describe, expect, it } from "vitest";
-import { FormField, serverFieldError } from "@/components/erpify";
+import { FormField, serverFieldError, serverViolationError } from "@/components/erpify";
 import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -40,6 +40,17 @@ describe("serverFieldError", () => {
     const error = await screen.findByRole("alert");
     expect(error).toHaveTextContent(REFUSED.title);
     expect(error).toHaveAttribute("lang", "es");
+  });
+
+  it.each([Locale.ES, Locale.EN])("words a violation in the %s its answer stated", (language) => {
+    const violation = { field: "password", message: "x" };
+    receivedIn({ ...REFUSED, violations: [violation] }, language);
+
+    expect(serverViolationError(violation).types.lang).toBe(language);
+  });
+
+  it("takes a violation no answer carried for English", () => {
+    expect(serverViolationError({ field: "password", message: "x" }).types.lang).toBe(Locale.EN);
   });
 
   it("leaves a sentence of the form's own in the language of the form", async () => {

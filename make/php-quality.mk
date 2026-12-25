@@ -141,12 +141,13 @@ php.lint.event-bus: ## Application-layer framework-seam gate
 php.lint.orm-sort-direction: ## ORM sort-direction gate (no string passed to orderBy/addOrderBy)
 	@$(PHP_TEST) bin/phpunit --filter=OrmSortDirectionGateTest
 
-# Every Problem Details `type` the API mints has one Spanish title in translations/, and no title is an orphan.
-# Every phrase a mail names is in the mail catalogue of both languages with the arguments the code passes, and no
-# phrase is an orphan. At runtime either gap degrades to English with a warning, so nothing else reds. Whether a
-# sentence is a good translation, or true of every failure sharing the type, is review's.
-php.lint.translation-coverage: ## Translation coverage gate (every problem type and every mail phrase is worded in both languages)
-	@$(PHP_TEST) bin/phpunit --filter=TranslationCoverageGateTest
+# Every Problem Details `type` the API mints has one Spanish title in translations/, every sentence a validation
+# failure is written from has a Spanish one there or in the validator's own catalogue, every phrase a mail names is in
+# the mail catalogue of both languages with the arguments the code passes, and no entry is an orphan. At runtime any
+# gap degrades to English with a warning, so nothing else reds. Whether a sentence is a good translation, or true of
+# every failure sharing the type, is review's.
+php.lint.translation-coverage: ## Translation coverage gate (every problem type, validation message and mail phrase is worded in both languages)
+	@$(PHP_TEST) bin/phpunit --filter='(TranslationCoverage|ValidationMessage(Coverage|Source))GateTest'
 
 ## —— Person-resource erasure gate ——————————————————————————————————————————
 

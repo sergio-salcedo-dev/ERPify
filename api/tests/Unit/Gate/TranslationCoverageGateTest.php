@@ -22,9 +22,9 @@ use Symfony\Component\Yaml\Yaml;
  * catalogue holds a title nothing mints. At runtime a missing title is not visible as a defect: the problem is
  * answered in English, with a warning in the log. This is where it is one.
  *
- * What a green does not prove: that a translation says what its English says, nor that it is true of every failure
- * that shares the type. It reads the types a `DomainException` and `ProblemDetailsFactory` mint, so a problem body
- * written anywhere else is outside it, and so is any message that is not a problem title.
+ * What a green does not prove: that a translation says what its English says, nor that a title is true of every
+ * failure that shares the type. It reads the types a `DomainException` and `ProblemDetailsFactory` mint, so a problem
+ * body written anywhere else is outside it. The validation messages are {@see ValidationMessageCoverageGateTest}'s.
  *
  * @internal
  */
