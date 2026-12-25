@@ -32,7 +32,7 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 
 | # | Acceptance | Evidence |
 |---|---|---|
-| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 540; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
+| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 541; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
 | 1 | The shell's Spanish notice quotes the panel's label | the tie test reads the panel's own title and button in each locale |
 | 2 | Accessible names of the shared primitives | `sharedPieces.test.tsx`: the same component in an English surface and a Spanish one, popups included; `live-region-surfaces` and `password-input-adoption` green |
 | 3 | Copy that names a step is reachable, per locale | `namedStepsReachable.test.tsx`: the link found by its translated name, its `href` read; `identity-in-spanish.spec.ts` follows them in a browser |

@@ -6,8 +6,6 @@ import { cn } from "@/components/cn";
  * copy). It means «deliberately cleared» — semantically distinct from a real null (rendered «—»);
  * the two are never collapsed. The literal `[REDACTED]` is the datum itself, shown verbatim.
  */
-const REDACTED = "[REDACTED]";
-
 interface RedactedValueProps {
   className?: string;
   testId?: string;
@@ -22,7 +20,7 @@ export function RedactedValue({ className, testId }: Readonly<RedactedValueProps
       )}
       data-testid={testId}
     >
-      {REDACTED}
+      [REDACTED]
     </span>
   );
 }
