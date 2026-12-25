@@ -7,7 +7,7 @@ namespace Erpify\Iam\Preferences\Infrastructure\Controller;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
 use Erpify\Iam\Preferences\Infrastructure\Http\UpdateMyPreferencesRequest;
 use Erpify\Iam\Preferences\Infrastructure\Http\UserPreferencesResourceMapper;
-use Erpify\Iam\Preferences\Infrastructure\Security\Caller;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Symfony\Component\HttpFoundation\Response;

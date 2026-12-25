@@ -6,7 +6,7 @@ namespace Erpify\Iam\Preferences\Infrastructure\Controller;
 
 use Erpify\Iam\Preferences\Application\ReadUserPreferences;
 use Erpify\Iam\Preferences\Infrastructure\Http\UserPreferencesResourceMapper;
-use Erpify\Iam\Preferences\Infrastructure\Security\Caller;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;

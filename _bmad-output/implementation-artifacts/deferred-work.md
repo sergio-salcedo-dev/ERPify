@@ -813,20 +813,19 @@ severity: low
 origin: CI de #1091, 2026-10-23
 location: api/frankenphp/docker-entrypoint.sh (composer install), .github/workflows/ci.yml, make/docker.mk (docker.up.wait.no-build)
 reason: dos jobs distintos (API Behat en 2d635b1 y PWA E2E shard 1 en 9de680f) murieron sin ejecutar ningún test porque `composer install` del entrypoint no terminó de descargar paquetes (`library::Connection refused`) y el contenedor nunca quedó sano. La sesión no podía relanzar jobs (403) y hubo que pedírselo al usuario.
-status: done 2026-11-28
-resolution: (#1308) no se repite y la mitigación propuesta ya está en el árbol. Las 50 ejecuciones completadas más recientes de `ci.yml` en `main` (run 3443 del 2026-11-12 a run 3628 del 2026-11-27, sobre 0d3cbeb) dan 4 fallos y ninguno en el arranque del stack: los jobs fallidos que arrancan el stack tienen su paso "Start … stack" en `success`, y el cuarto fallo es el job estático, que no lo arranca. Los fallos fueron PHPUnit (3612 strict gate, 3582 y 3489 cobertura) y advisories de composer (3608). Todos los jobs que arrancan el stack restauran antes `api/vendor` con `.github/actions/api-vendor-cache` (cache por hash de `composer.lock`), así que el entrypoint no descarga nada en un acierto exacto. Sin reintento añadido en `docker-entrypoint.sh`.
+status: done 2026-12-22
+resolution: fixed in #1390 (`compose.ci.yaml`); causa establecida en #1429. El cierre anterior (#1308, 2026-11-28, «no se repite») era erróneo: volvió a fallar en los runs 49179378225 (Behat, 2026-12-13), 50595527772 (PHPUnit, 2026-12-20) y 51007436263 (dos jobs, 2026-12-22). Los cuatro logs dicen lo mismo en el primer arranque de `php`: `failed to bind host port 0.0.0.0:443/tcp: address already in use`. El error de red de composer es la consecuencia: el reintento de `make/docker.mk` arranca el mismo contenedor, que ya no resuelve ningún nombre, ni `database`. Causa, fuera del repo: algunos runners `ubuntu-26.04` de `westus2` traen un `outbound-proxy` de GitHub en 127.0.0.2:443 (https://github.com/actions/runner-images/issues/15496), y Docker no puede publicar en 0.0.0.0:443 mientras esté; los cuatro fallos son de `westus2`. Desde #1390 (2026-12-22 10:51 UTC) CI publica solo en 127.0.0.1. Medido hasta el 2026-12-25: 448 arranques del stack en CI, ningún fallo; en una muestra de 160 logs, todos con el overlay y al primer intento, 23 de ellos en `westus2`. #1429 añade `ss -ltnp` al reintento para que un puerto ocupado se vea en el log. Sin probar: los logs no nombran el proceso, la pérdida de red del contenedor reutilizado no se reproduce con Docker 29.10.2 (CI usaba 29.4.2), y los dos fallos de octubre no se han vuelto a leer.
 severity: low
 
-**Para cerrarla:**
-- **Volver a medir:** desde #1145 el job de E2E arranca a partir del build. Comprobar en las ejecuciones recientes de `main` si el fallo se repite.
-- **Si se repite:** que la imagen de CI ya traiga `vendor/` (una capa de build con `composer install`) o restaurarlo desde caché, para que el entrypoint no descargue nada en tiempo de arranque. Como mínimo, reintentar `composer install` con backoff dentro del entrypoint.
+**Si vuelve a fallar:** leer primero el arranque original de `php` y la lista de puertos del reintento, no el error de composer.
 
 ### DW-79: La guarda «el actor es un usuario con id, si no AccessDeniedException» está copiada en ocho controladores
 
 origin: revisión de #1417 (lectura de la organización y sus miembros), 2026-12-24
 location: api/src/Documents/Document/Infrastructure/Controller/{DeclareUploadController,DeclareVersionController,EraseDocumentController,EraseDocumentSeriesController,RescanDocumentController,UploadEvidenceController}.php, api/src/Organization/Organization/Infrastructure/Controller/OrganizationGetController.php, api/src/Organization/Membership/Infrastructure/Controller/OrganizationMemberSearchController.php
 reason: los ocho leen `ActorContextFactory::current()` y repiten `if (ActorType::USER !== $actor->type || null === $actor->actorId) { throw new AccessDeniedException(); }`. No se extrae en #1417 porque `make php.lint.credential-proof` lee el orden de los tokens dentro del cuerpo de la acción de los controladores `credential-affecting` (dos de los seis de Documents lo son): mover la guarda a un colaborador cambia lo que ese gate ve y hay que rehacerlo con él delante.
-status: open
+status: done 2026-12-25
+resolution: fixed in #1429: `Shared\Access\Infrastructure\Caller::userId()` answers the acting user's id or throws `AccessDeniedException`, and the eight controllers ask it. The collaborator already existed in `Iam/Preferences`, a ninth copy this entry did not count; it was moved, not written again. `CredentialProofPolicy` and its rules are unchanged: the gate still reds on both erase routes when the budget is spent after the proof, when the spend is gone, when `verify()` is gone, and when the spend is replaced by a call on `Caller`.
 severity: low
 
 **Para cerrarla:**

@@ -13,14 +13,12 @@ use Erpify\Documents\Document\Infrastructure\Http\UploadResourceMapper;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRetryAfter;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -51,7 +49,7 @@ final readonly class UploadEvidenceController
 {
     public function __construct(
         private UploadEvidence $uploadEvidence,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -65,11 +63,7 @@ final readonly class UploadEvidenceController
         // A malformed id is a request-target error (400 `invalid-uuid`), answered before any lookup.
         Uuid::ensure($id);
 
-        $actor = $this->actorContext->current();
-
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
+        $actorId = $this->caller->userId();
 
         // Nothing below writes to the session, and an upload may stream for minutes: release the session's lock
         // now, or every other request of the same caller waits behind the upload (measured on the prod image: a
@@ -80,7 +74,7 @@ final readonly class UploadEvidenceController
 
         $command = new UploadEvidenceCommand(
             uploadId: $id,
-            actorId: $actor->actorId,
+            actorId: $actorId,
             contentLength: $this->contentLengthOf($request),
             filename: FilenameSubmission::fromQueryValues(
                 FilenameQuery::valuesIn($request->server->getString('QUERY_STRING')),

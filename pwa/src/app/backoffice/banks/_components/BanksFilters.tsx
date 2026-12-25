@@ -90,8 +90,12 @@ export function BanksFilters({
 
   const debouncedName = useDebouncedValue(nameInput, FILTER_DEBOUNCE_MS);
   const debouncedShortName = useDebouncedValue(shortNameInput, FILTER_DEBOUNCE_MS);
+  // A value whose delay has just elapsed can still be waiting to render when Reset or a chip clears the box.
+  // Only what the box still shows is committed, or the cleared text would come back.
+  const settled = debouncedName === nameInput && debouncedShortName === shortNameInput;
 
   useEffect(() => {
+    if (!settled) return;
     if (debouncedName === filter.name && debouncedShortName === filter.shortName) {
       return;
     }
@@ -99,7 +103,7 @@ export function BanksFilters({
     // We intentionally only react to the debounced values; `filter` is read
     // as the latest closure value each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedName, debouncedShortName]);
+  }, [debouncedName, debouncedShortName, settled]);
 
   useSlashFocus(searchRef);
 

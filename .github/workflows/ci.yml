@@ -429,10 +429,13 @@ jobs:
       matrix:
         # Single source of truth for E2E sharding. To scale, just extend this
         # list (e.g. [1, 2, 3]); the job name and CI_TOTAL_SHARDS both derive
-        # the count from `strategy.job-total` automatically. Two shards split the
-        # suite across isolated per-shard stacks (own DB/containers), so the
-        # wall-clock halves without the shared-state flakiness that raising
-        # in-shard workers would risk.
+        # the count from `strategy.job-total` automatically. The shards divide the
+        # `chromium` project across isolated per-shard stacks (own DB/containers),
+        # without the shared-state flakiness that raising in-shard workers would
+        # risk; the last one then runs `recovery-wall` alone on its own stack.
+        # Building and starting a stack (a little over two minutes) is paid per
+        # shard, so only the test time divides. A shard that selects no test
+        # fails (pwa/scripts/e2e-shard.mjs, pwa/tests/e2e/reporters/).
         shard: [1, 2]
 
     steps:
