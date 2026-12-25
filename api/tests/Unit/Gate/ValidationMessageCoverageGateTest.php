@@ -8,20 +8,19 @@ use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Validation\Infrastructure\PasswordPolicy;
 use Erpify\Tests\Support\ConstraintMessages;
 use Erpify\Tests\Support\ConstraintTranslations;
+use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
 /**
  * Every sentence a validation failure is written from has a translation in every language but the one the code is
  * written in, ours or the one the validator ships, and no entry of ours is an orphan. At runtime a missing one is not
  * visible as a defect: the whole problem is answered in English, with a warning in the log. This is where it is one.
  *
- * What a green does not prove: that a translation says what its English says. It reads the places
- * {@see ConstraintMessages} names, so a sentence a vendor class builds by hand, or the untouched default of a
- * constraint nested in an attribute, is outside it.
+ * What a green does not prove: that a translation says what its English says, or that a sentence was written where
+ * nothing looks. {@see ConstraintMessages} lists the places it reads and those it does not see.
  *
  * @internal
  */
@@ -31,13 +30,14 @@ final class ValidationMessageCoverageGateTest extends TestCase
     /** A floor, so that a collector that stops reading cannot pass by finding nothing. */
     private const int MINIMUM_MESSAGES = 60;
 
-    /** In order: an attribute, a constraint's own type, a violation built by hand twice, a body, the framework. */
+    /** In order: an attribute, a constraint's own type, two violations by hand, a body, a denormalizer, the framework. */
     private const array ONE_MESSAGE_FROM_EACH_PLACE = [
         'The name field is required.',
         PasswordPolicy::TOO_SHORT_MESSAGE,
         'Choose at least one preference.',
         'This field is not part of this request.',
         'The password must not be empty.',
+        'Send this file as an upload; a request body cannot describe one.',
         'This value should be of type {{ type }}.',
     ];
 
@@ -123,51 +123,53 @@ final class ValidationMessageCoverageGateTest extends TestCase
         ));
     }
 
+    /**
+     * The application's own forms refuse some rules before the API does. Where both say the same English, a reader
+     * who meets the rule on either side reads one sentence.
+     */
     #[Test]
-    #[DataProvider('provideAMessageThatCannotBeReadIsRefusedCases')]
-    public function aMessageThatCannotBeReadIsRefused(string $body): void
+    public function theClientSaysTheSameRuleInTheSameWords(): void
     {
-        $this->expectException(RuntimeException::class);
+        $spanish = ConstraintTranslations::ofTheApplication(Locale::ES);
+        $shared = 0;
 
-        ConstraintMessages::writtenIn(self::class, self::planted($body));
+        foreach (\glob(RepositoryRoot::path() . '/pwa/messages/en/*.json') ?: [] as $file) {
+            $translated = self::sentencesOf(\str_replace('/en/', '/es/', $file));
+
+            foreach (self::sentencesOf($file) as $key => $english) {
+                if (\is_string($english) && \array_key_exists($english, $spanish)) {
+                    ++$shared;
+                    $this->assertSame($spanish[$english], $translated[$key] ?? null, \basename($file) . ' ' . $key);
+                }
+            }
+        }
+
+        $this->assertGreaterThan(0, $shared);
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return array<string, mixed> by the path of the key
      */
-    public static function provideAMessageThatCannotBeReadIsRefusedCases(): iterable
+    private static function sentencesOf(string $file): array
     {
-        yield 'a violation from a variable' => ['$context->buildViolation($message)->addViolation();'];
-        yield 'a concatenation' => ["\$context->buildViolation('a ' . 'b')->addViolation();"];
-        yield 'a constraint given a call' => ['new Assert\NotBlank(message: \sprintf($a, $b));'];
-        yield 'a violation built by hand' => ['new ConstraintViolation($message, null, [], null, null, null);'];
-        yield 'an unknown constant' => ['$context->buildViolation(self::NOWHERE)->addViolation();'];
+        $catalogue = \json_decode((string) \file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+
+        return self::flattened((array) $catalogue, '');
     }
 
-    #[Test]
-    public function everyMessageASourceWritesIsRead(): void
+    /**
+     * @param array<array-key, mixed> $branch
+     *
+     * @return array<string, mixed>
+     */
+    private static function flattened(array $branch, string $path): array
     {
-        $source = self::planted(<<<'BODY'
-            $context->buildViolation("It's one.")->addViolation();
-            new Assert\All([new Assert\Choice(callback: [1, 2], multipleMessage: 'Two.', max: 3)]);
-            new ConstraintViolation('Three.', 'Three.', [], null, null, null);
-            new ConstraintViolation(message: $violation->getMessage(), messageTemplate: 'Four.');
-            new ProblemViolation(message: $hint);
-            BODY);
+        $leaves = [];
 
-        $messages = ConstraintMessages::writtenIn(self::class, $source);
+        foreach ($branch as $key => $value) {
+            $leaves += \is_array($value) ? self::flattened($value, $path . $key . '.') : [$path . $key => $value];
+        }
 
-        $this->assertSame(["It's one.", 'Two.', 'Three.', 'Four.'], \array_values(\array_intersect(
-            $messages,
-            ["It's one.", 'Two.', 'Three.', 'Four.'],
-        )));
-        // The defaults of a constraint built in a body are what it says when nothing replaces them.
-        $this->assertContains('The value you selected is not a valid choice.', $messages);
-    }
-
-    private static function planted(string $body): string
-    {
-        return '<?php use Symfony\Component\Validator\Constraints as Assert; class Planted { function a() { '
-            . $body . ' } }';
+        return $leaves;
     }
 }

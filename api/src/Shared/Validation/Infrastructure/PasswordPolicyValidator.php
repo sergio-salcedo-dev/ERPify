@@ -57,22 +57,21 @@ final class PasswordPolicyValidator extends ConstraintValidator
         $length = \mb_strlen($value);
 
         if ($length < PasswordPolicy::MIN_LENGTH) {
-            $this->addLimitViolation(PasswordPolicy::TOO_SHORT_MESSAGE, PasswordPolicy::MIN_LENGTH);
+            $this->context
+                ->buildViolation(PasswordPolicy::TOO_SHORT_MESSAGE)
+                ->setParameter('{{ limit }}', (string) PasswordPolicy::MIN_LENGTH)
+                ->addViolation()
+            ;
 
             return;
         }
 
         if ($length > PasswordPolicy::MAX_LENGTH) {
-            $this->addLimitViolation(PasswordPolicy::TOO_LONG_MESSAGE, PasswordPolicy::MAX_LENGTH);
+            $this->context
+                ->buildViolation(PasswordPolicy::TOO_LONG_MESSAGE)
+                ->setParameter('{{ limit }}', (string) PasswordPolicy::MAX_LENGTH)
+                ->addViolation()
+            ;
         }
-    }
-
-    private function addLimitViolation(string $message, int $limit): void
-    {
-        $this->context
-            ->buildViolation($message)
-            ->setParameter('{{ limit }}', (string) $limit)
-            ->addViolation()
-        ;
     }
 }

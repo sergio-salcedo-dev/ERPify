@@ -1,6 +1,7 @@
 # Catalogues and their gates
 
-ICU MessageFormat on both sides: one placeholder syntax for whoever translates and for the gates.
+ICU MessageFormat on both sides, except the validation messages: those keep the validator's own `{{ limit }}` and `|`,
+because their key is the constraint's English sentence and the validator's Spanish is written that way.
 
 ## Where catalogues live
 
@@ -8,7 +9,7 @@ ICU MessageFormat on both sides: one placeholder syntax for whoever translates a
 |---|---|---|---|
 | PWA | `pwa/messages/<locale>/<namespace>.json`, namespace = surface (`auth`, `shell`, `banks`, …) | hierarchical key | `en` catalogue (source of the key set) |
 | API problems | `api/translations/problems+intl-icu.es.yaml` | `ProblemDetails.type` | the literal in code |
-| API validation | `api/translations/validators+intl-icu.es.yaml` (built-ins: the Spanish catalogue `symfony/validator` ships) | the English message | the literal in code |
+| API validation | `api/translations/validators.es.yaml`, read after the Spanish `symfony/validator` ships and rewording some of it | the English message | the literal in code |
 | API mail | `api/translations/mail+intl-icu.<locale>.yaml` | hierarchical key | `en` catalogue |
 
 One PWA file per namespace so parallel bulk stories do not conflict. English API titles and messages stay in code so

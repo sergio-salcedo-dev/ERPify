@@ -69,7 +69,7 @@ final class PhpConstantExpression
      *
      * @return list<class-string>
      */
-    private static function classesNamed(string $name, string $class, string $source): array
+    public static function classesNamed(string $name, string $class, string $source): array
     {
         $candidates = ['self' === $name ? $class : \substr($class, 0, (int) \strrpos($class, '\\')) . '\\' . $name];
 

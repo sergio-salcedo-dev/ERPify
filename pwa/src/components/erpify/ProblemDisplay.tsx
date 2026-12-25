@@ -310,10 +310,15 @@ export function ProblemDisplay({
         >
           {violations.map((v, i) => (
             <li key={`${v.field}-${i}`} className="break-words" lang={violationLanguage(v)}>
-              <span className="text-foreground font-medium" lang="en">
-                {`${v.field}`}
-              </span>
-              : {v.message}
+              {v.field ? (
+                <>
+                  <span className="text-foreground font-medium" lang="en">
+                    {`${v.field}`}
+                  </span>
+                  {": "}
+                </>
+              ) : null}
+              {v.message}
             </li>
           ))}
         </ul>

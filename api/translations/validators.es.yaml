@@ -43,7 +43,7 @@
 'The password must not be empty.': 'La contraseña no puede estar vacía.'
 'The password must be at least {{ limit }} characters.': 'La contraseña debe tener al menos {{ limit }} caracteres.'
 'The password must not exceed {{ limit }} characters.': 'La contraseña no puede superar los {{ limit }} caracteres.'
-'The password must contain at least one non-whitespace character.': 'La contraseña no puede estar formada solo por espacios.'
+'The password must contain at least one non-whitespace character.': 'La contraseña debe contener al menos un carácter que no sea un espacio en blanco.'
 'The token is required.': 'El token es obligatorio.'
 'The token is malformed.': 'El formato del token no es correcto.'
 'Choose at least one preference.': 'Elige al menos una preferencia.'
@@ -73,6 +73,7 @@
 'This field is not part of this request.': 'Este campo no forma parte de esta solicitud.'
 'This attribute was not expected.': 'Este campo no se esperaba.'
 'This value was of an unexpected type.': 'Este valor es de un tipo que no se esperaba.'
+'Send this file as an upload; a request body cannot describe one.': 'Envía este archivo como una subida; el cuerpo de la petición no puede describirlo.'
 'The data must be one of the following values: {{ choices }}': 'El valor debe ser uno de los siguientes: {{ choices }}'
 
 # Reworded from the validator's own Spanish

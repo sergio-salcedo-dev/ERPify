@@ -78,7 +78,7 @@ final class ViolationProjectionTest extends TestCase
         string $template,
         mixed $hint,
         string $expectedMessage,
-        ?string $expectedTemplate,
+        string $expectedTemplate,
     ): void {
         $entry = $this->entryOf($this->unexpectedType($hint, $template));
 
@@ -87,12 +87,12 @@ final class ViolationProjectionTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, mixed, string, string|null}>
+     * @return iterable<string, array{string, mixed, string, string}>
      */
     public static function provideAHintIsUsedOnlyWhenItIsSafeAndSaysMoreCases(): iterable
     {
-        yield 'another sentence, which has no template to look up' => [
-            self::UNINFORMATIVE, 'It must be a colour.', 'It must be a colour.', null,
+        yield 'another sentence, looked up by its own words' => [
+            self::UNINFORMATIVE, 'It must be a colour.', 'It must be a colour.', 'It must be a colour.',
         ];
         yield 'one naming a class' => [
             self::UNINFORMATIVE, 'The class Erpify\Foo is missing.', self::UNINFORMATIVE, self::UNINFORMATIVE,

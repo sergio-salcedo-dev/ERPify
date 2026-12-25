@@ -183,6 +183,14 @@ describe("ProblemDisplay", () => {
     expect(list).toHaveTextContent("invalid format");
   });
 
+  it("prints a violation that names no field as its message alone", () => {
+    const violations = [
+      { message: "must not be blank" },
+    ] as unknown as ProblemDetails["violations"];
+    renderWithIntl(<ProblemDisplay problem={{ ...baseProblem, status: 422, violations }} />);
+    expect(screen.getByTestId("problem-display__violations").textContent).toBe("must not be blank");
+  });
+
   it("declares each violation in the language of the answer, even under a title the surface wrote", () => {
     const received = receivedIn(
       { ...baseProblem, status: 422, violations: [{ field: "name", message: "Es obligatorio." }] },

@@ -146,7 +146,7 @@ php.lint.orm-sort-direction: ## ORM sort-direction gate (no string passed to ord
 # At runtime a missing one degrades to English with a warning, so nothing else reds. Whether a sentence is a
 # good translation, or true of every failure sharing the type, is review's.
 php.lint.translation-coverage: ## Translation coverage gate (every problem type and validation message, in every language)
-	@$(PHP_TEST) bin/phpunit --filter='(Translation|ValidationMessage)CoverageGateTest'
+	@$(PHP_TEST) bin/phpunit --filter='(TranslationCoverage|ValidationMessage(Coverage|Source))GateTest'
 
 ## —— Person-resource erasure gate ——————————————————————————————————————————
 

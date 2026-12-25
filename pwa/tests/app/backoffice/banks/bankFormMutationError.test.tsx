@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { renderWithIntl } from "../../../_intl";
 import { BankForm } from "@/app/backoffice/banks/_components/BankForm";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
 import { ACME } from "./_fixtures";
 
@@ -154,7 +156,7 @@ describe("BankForm — persistent mutation-error surface", () => {
     });
   });
 
-  describe("400 violations vs the surface", () => {
+  describe("422 violations vs the surface", () => {
     it("clears a previous surface when every violation maps to a field", async () => {
       createRun.mockRejectedValueOnce(new HttpError(problem()));
       renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
@@ -166,7 +168,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       createRun.mockRejectedValueOnce(
         new HttpError(
           problem({
-            status: 400,
+            status: 422,
             type: "validation-failed",
             violations: [{ field: "name", message: "The name field is required." }],
           }),
@@ -180,11 +182,34 @@ describe("BankForm — persistent mutation-error surface", () => {
       );
     });
 
+    it("puts the rule the server worded in Spanish on its own field", async () => {
+      createRun.mockRejectedValue(
+        answeredInSpanish(
+          new HttpError(
+            problem({
+              status: 422,
+              type: "validation-failed",
+              violations: [{ field: "name", message: "Ya existe un banco con ese nombre." }],
+            }),
+          ),
+        ),
+      );
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />, Locale.ES);
+
+      fillValidValues();
+      submit();
+
+      const name = screen.getByTestId("bank-form__name");
+      await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+      expect(name).toHaveAccessibleDescription(/Ya existe un banco con ese nombre\./);
+      expect(screen.queryByTestId("bank-form__mutation-error")).not.toBeInTheDocument();
+    });
+
     it("shows both field errors and the surface when violations are partially mapped", async () => {
       createRun.mockRejectedValue(
         new HttpError(
           problem({
-            status: 400,
+            status: 422,
             type: "validation-failed",
             title: "Validation failed.",
             violations: [

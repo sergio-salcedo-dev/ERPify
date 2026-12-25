@@ -26,9 +26,8 @@ final class ViolationProjection
     private const string UNINFORMATIVE_TEMPLATE = 'This value was of an unexpected type.';
 
     /**
-     * How `BackedEnumNormalizer` (symfony/serializer) opens the one hint that reaches a client here, before the
-     * admissible values. It arrives already written out, so the values are cut from it to be said in another
-     * language; a hint that opens otherwise has no template.
+     * How `BackedEnumNormalizer` (symfony/serializer) opens its hint, before the admissible values. It arrives already
+     * written out, so the values are cut from it to be said in another language. Any other hint is its own template.
      */
     private const string ENUM_HINT_OPENING = 'The data must be one of the following values: ';
 
@@ -84,7 +83,7 @@ final class ViolationProjection
                 template: self::ENUM_HINT_OPENING . '{{ choices }}',
                 arguments: ['{{ choices }}' => \substr($hint, \strlen(self::ENUM_HINT_OPENING))],
             )
-            : new ProblemViolation(field: $field, message: $hint, code: $code);
+            : new ProblemViolation(field: $field, message: $hint, code: $code, template: $hint);
     }
 
     /**
