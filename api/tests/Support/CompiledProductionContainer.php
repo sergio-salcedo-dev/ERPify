@@ -16,10 +16,17 @@ use Symfony\Component\Process\Process;
  * dumped factories judges that other tree without any error at all. The build directory is therefore a new one per
  * PHPUnit process, which nothing earlier filled and no parallel target clears.
  *
+ * The CACHE directory stays the shared one, because `Erpify\Kernel::getCacheDir()` does not read `APP_CACHE_DIR`. What
+ * the compilation writes there is the translation catalogues, under names derived from their content; the container, its
+ * parameters and the router all come from the build directory.
+ *
  * @internal test support
  */
 final class CompiledProductionContainer
 {
+    /** Two seconds alone, and Process gives up at 60 by default: this one runs beside the whole lint sweep. */
+    private const int TIMEOUT_SECONDS = 300;
+
     private static ?self $compiled = null;
 
     /**
@@ -50,6 +57,7 @@ final class CompiledProductionContainer
             ['php', 'bin/console', 'debug:container', '--parameters', '--format=json', '--no-interaction'],
             \dirname(__DIR__, 2),
             ['APP_ENV' => 'prod', 'APP_DEBUG' => '0', 'APP_BUILD_DIR' => $root],
+            timeout: self::TIMEOUT_SECONDS,
         );
         $process->mustRun();
 

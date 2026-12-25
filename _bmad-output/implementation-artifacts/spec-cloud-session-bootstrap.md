@@ -28,8 +28,8 @@ causes and the operator's view: `docs/runbooks/cloud-agent-session.md`.
 
 | AC | Proof |
 |----|-------|
-| Without image, vendor, caches or volumes, `make cloud.bootstrap` exits 0 | cold run |
-| The image is built from the committed Dockerfile and holds `apcu` and `xdebug` | `image_has_extensions` in the script |
+| Without image tag, vendor, caches or volumes, `make cloud.bootstrap` exits 0 | run with the Docker layer cache present; from an empty Docker it is unproven |
+| The image is built from the committed Dockerfile and holds `apcu` and `xdebug` | `make cloud.image.build` (`docker compose … build php`), then `php -m` inside the image |
 | `composer.check.missing-deps` runs to a verdict | proof step of the script |
 | The four live-stack probes pass | proof step of the script |
 | Production, staging and CI never layer the overlay | `make ENV=prod docker.info`; the CI run |
@@ -38,8 +38,11 @@ causes and the operator's view: `docs/runbooks/cloud-agent-session.md`.
 
 ## Verification
 
-The commands and their exit codes are in the PR body.
+@@TABLE@@
 
 ## Where the review layers ran
 
-Pending.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor, 2026-12-25, at `f74f463b`: no GRAVE, one MAJOR (an empty Docker was
+unproven and its known failure, Docker Hub's 429, unhandled). Every patch was applied except one part: the child kernel
+gets no private `APP_CACHE_DIR`, because `Erpify\Kernel::getCacheDir()` does not read it and only translation catalogues
+land there.

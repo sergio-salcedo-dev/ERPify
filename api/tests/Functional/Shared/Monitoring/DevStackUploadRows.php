@@ -106,9 +106,10 @@ final class DevStackUploadRows
         // The answer is part of the message because the usual cause is the stack, not the probe: a dev worker serving
         // from a compiled container whose directory is gone answers the sign-in and fails this request with a 500.
         throw new RuntimeException(\sprintf(
-            "The probe's own session is not listed: the dev stack answered %d to the session list (%s).",
+            "The probe's own session is not listed: the dev stack answered %d to the session list (%s%s).",
             \curl_getinfo($listing, CURLINFO_RESPONSE_CODE),
-            \substr($answer, 0, 400),
+            \curl_error($listing),
+            \mb_strcut($answer, 0, 400),
         ));
     }
 

@@ -124,16 +124,14 @@ else
     COMPOSE_FILES += -f compose.ci.yaml
   endif
   ENV_FILE_ARGS :=
-  # A cloud agent session's machine-local overlay, written by scripts/cloud-session/bootstrap.sh
-  # (`make cloud.bootstrap`) and layered LAST, on the dev stack only and only when the file exists:
-  # it hands the image builds the session's proxy and mounts the session's CA bundle into the
-  # containers, so Composer and npm inside them can verify the egress gateway that re-terminates their TLS.
-  # It lives outside every checkout — one file serves all worktrees and none can commit it — and no
-  # gate reads it: the stacks the compose gates judge stay the tracked files above. Runbook:
-  # docs/runbooks/cloud-agent-session.md.
+  # A cloud agent session's machine-local overlay, written by `make cloud.bootstrap` and layered LAST,
+  # on the dev stack only, when the file exists and never on a GitHub runner. The compose gates do not
+  # read it: the stacks they judge stay the tracked files above. Runbook: docs/runbooks/cloud-agent-session.md.
   CLOUD_SESSION_OVERLAY ?= $(HOME)/.config/erpify/compose.cloud-session.yaml
-  ifneq ($(wildcard $(CLOUD_SESSION_OVERLAY)),)
-    COMPOSE_FILES += -f $(CLOUD_SESSION_OVERLAY)
+  ifneq ($(GITHUB_ACTIONS),true)
+    ifneq ($(wildcard $(CLOUD_SESSION_OVERLAY)),)
+      COMPOSE_FILES += -f $(CLOUD_SESSION_OVERLAY)
+    endif
   endif
 endif
 # The rehearsal's own overlay (mailpit), only for a tls-internal env file — the

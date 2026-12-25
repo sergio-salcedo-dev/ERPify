@@ -393,15 +393,17 @@ php.lint.schedule-consumption: ## Schedule transport-consumption gate
 # It also proves nothing about runtime — only that every service definition can be resolved.
 #
 # Not strictly read-only, unlike its neighbours in php.quality.dry-run: it rewrites var/cache/prod.
-# One other member of the sweep reads that directory — php.lint.route-manifest boots a prod kernel —
-# and it declares this target as a prerequisite so make orders the two rather than letting the -j4
-# fan-out race a clear against a boot. Everything else in the sweep runs under APP_ENV=test, and
+# Three other members of the sweep boot a prod kernel over that directory — php.lint.route-manifest,
+# php.lint.openapi and php.lint.persistent-transport — and each declares this target as a prerequisite,
+# so make orders them rather than letting the -j4 fan-out race a clear against a boot. Everything else in the sweep runs under APP_ENV=test, and
 # PHPStan owns var/cache/phpstan.
 #
 # The directory is removed rather than cleared through the console: `cache:clear` boots the kernel first, a non-debug
 # kernel boots from the container already compiled there, and one compiled before a constructor changed dies on
-# ArgumentCountError without clearing anything, so the gate would red on a correct tree until someone deleted it.
+# ArgumentCountError without clearing anything, so the gate would red on a correct tree until someone deleted it. The guard is there
+# because under ENV=prod that directory is the one a live container serves from.
 php.lint.prod-container: ## Prod service-container compile gate
+	$(call guard_var_writable,php.lint.prod-container)
 	@$(PHP_PROD) rm -rf var/cache/prod
 	@$(PHP_PROD) php bin/console cache:warmup --env=prod
 
