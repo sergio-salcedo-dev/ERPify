@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\SecondStepNoticeDirectory;
 use Override;
@@ -35,6 +36,12 @@ final readonly class FixedSecondStepNoticeDirectory implements SecondStepNoticeD
     #[Override]
     public function activeAdministratorsOtherThan(string $userId): array
     {
-        return \array_values(\array_diff_key($this->administrators, [$userId => true]));
+        $others = \array_diff_key($this->administrators, [$userId => true]);
+
+        return \array_map(
+            static fn (string $id, string $email): MailRecipient => new MailRecipient($id, $email),
+            \array_keys($others),
+            \array_values($others),
+        );
     }
 }

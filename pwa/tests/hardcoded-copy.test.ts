@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
 import { declaresAtRoot, undeclaredLiterals } from "./_englishParts";
 import { renderedLiterals } from "./_renderedLiterals";
+import { SHOWN_DATA, withoutData } from "./_shownData";
 
 /**
  * Copy written into a component is copy no catalogue holds, so it is rendered in one language whatever
@@ -25,7 +26,7 @@ import { renderedLiterals } from "./_renderedLiterals";
  *   {@link DEV_ONLY_COMPONENTS}, each mounted only by such a page or behind the same check. Every page of such
  *   a folder has to hide itself, nothing outside may import from it, and each surface has to declare its
  *   English;
- * - a **datum** ({@link DATA}): text shown exactly as the machine writes it, which no language translates.
+ * - a **datum** ({@link SHOWN_DATA}): text shown exactly as the machine writes it, which no language translates.
  *
  * **What is counted** ({@link renderedLiterals}), read from the TypeScript AST of every `.tsx` under
  * `src/`:
@@ -58,19 +59,6 @@ const CEILING = 0;
 const TSX = new Set([".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */
 const FILE_FLOOR = 200;
-
-/** Literals that are the datum itself, by the file showing them. Exactly these, so none outlives its use. */
-const DATA: Readonly<Record<string, readonly string[]>> = {
-  // The member names of the API's `debug` block, which only a development build receives.
-  "src/components/erpify/ProblemDisplay.tsx": ["exception", "message", "file", "chain"],
-  // Files of the repository a page names.
-  "src/app/backoffice/about/page.tsx": ["docs/bounded-contexts.md"],
-  "src/app/backoffice/roadmap/page.tsx": ["roadmap.ts"],
-  // The product's name.
-  "src/components/erpify/Logo.tsx": ["Erpify"],
-  // The sentinel the API writes over an erased value.
-  "src/context/backoffice/audit/infrastructure/ui/RedactedValue.tsx": ["[REDACTED]"],
-};
 
 /** Dev-only components that live outside a dev-only page's folder. */
 const DEV_ONLY_COMPONENTS: Readonly<Record<string, string>> = {
@@ -145,10 +133,10 @@ function isDevOnly(file: string): boolean {
 }
 
 function copyIn({ file, source }: SourceEntry): string[] {
-  const data = DATA[file] ?? [];
-  return renderedLiterals(file, source)
-    .map(({ text }) => text)
-    .filter((text) => !data.includes(text));
+  return withoutData(
+    file,
+    renderedLiterals(file, source).map(({ text }) => text),
+  );
 }
 
 const perFile = files
@@ -183,7 +171,7 @@ describe("copy still written into components", () => {
   });
 
   it("exempts only data that is still shown", () => {
-    for (const [file, data] of Object.entries(DATA)) {
+    for (const [file, data] of Object.entries(SHOWN_DATA)) {
       const shown = renderedLiterals(file, sourceOf(file) ?? "").map(({ text }) => text);
       expect(
         data.filter((text) => !shown.includes(text)),

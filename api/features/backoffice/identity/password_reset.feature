@@ -53,6 +53,31 @@ Feature: Reset a forgotten password uniformly
     And the response status code should be 202
     And there should be 0 events stored named "erpify.iam.identity.password-reset-requested"
 
+  Scenario: The reset mail speaks the installation's language to a recipient who stored none
+    Given I add "Accept-Language" header equal to "es"
+    When I send a POST request to "/backoffice/forgot-password" with body:
+    """
+    { "email": "alice@erpify.test" }
+    """
+    Then the response status code should be 202
+    And 1 notification email was sent
+    And I get the sent notification email number 1
+    And The notification email subject should be equal to "Reset your ERPify password"
+
+  Scenario: The reset mail speaks the language its recipient stored, whatever the request asks for
+    Given I execute the SQL query "INSERT INTO iam_user_preferences (id, user_id, language, created_at, updated_at) VALUES ('0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5ef6', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'es', NOW(), NOW())"
+    And I add "Accept-Language" header equal to "en"
+    When I send a POST request to "/backoffice/forgot-password" with body:
+    """
+    { "email": "alice@erpify.test" }
+    """
+    Then the response status code should be 202
+    And 1 notification email was sent
+    And I get the sent notification email number 1
+    And The notification email recipient should be "alice@erpify.test"
+    And The notification email subject should be equal to "Restablece tu contraseña de ERPify"
+    And The notification email body should contain "Si no has solicitado este cambio, puedes ignorar este mensaje: tu contraseña no cambiará."
+
   Scenario: A valid token for a suspended identity is walled and not consumed
     Given I execute the SQL query "INSERT INTO identity_password_reset_token (id, user_id, token_hash, expires_at, created_at, updated_at) VALUES ('0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e03', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', '293faa10ffcf0a61669a7b47a1761ae5a07bfecfbbc2e69e3f90a2723c287948', NOW() + INTERVAL '1 hour', NOW(), NOW())"
     When I send a POST request to "/backoffice/reset-password" with body:

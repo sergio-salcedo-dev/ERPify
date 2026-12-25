@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use SensitiveParameter;
 
 /**
@@ -19,11 +20,11 @@ use SensitiveParameter;
  */
 interface AccountLockedEmailSender
 {
-    public function send(#[SensitiveParameter] string $recipientEmail): void;
+    public function send(#[SensitiveParameter] MailRecipient $recipient): void;
 
     /**
      * To another active administrator: an administrator account was locked. It names no account — the audit trail
      * does, for an administrator who signs in to look — and, like the owner's notice, carries nothing exercisable.
      */
-    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void;
+    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void;
 }

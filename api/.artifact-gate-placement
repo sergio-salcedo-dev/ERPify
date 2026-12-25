@@ -297,3 +297,5 @@ tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
 tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
 tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
 tests/Unit/Gate/TranslationCoverageGateTest.php :: home
+tests/Unit/Gate/MailTranslationCoverageGateTest.php :: home
+tests/Unit/Gate/MailNamedStepsGateTest.php :: home

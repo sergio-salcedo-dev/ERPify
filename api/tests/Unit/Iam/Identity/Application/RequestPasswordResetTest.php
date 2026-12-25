@@ -60,6 +60,7 @@ final class RequestPasswordResetTest extends TestCase
         // token just saved — the secret rides only in the email, never in the persisted row or the event.
         $this->assertCount(1, $emails->sent);
         $this->assertSame(UserMother::DEFAULT_EMAIL, $emails->sent[0]['email']);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($emails->recipients, 'userId'));
         $this->assertStringStartsWith($tokens->saved[0]->getId() . '.', $emails->sent[0]['token']);
     }
 

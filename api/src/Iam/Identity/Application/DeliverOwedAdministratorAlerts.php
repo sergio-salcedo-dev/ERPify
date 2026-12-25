@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -125,7 +126,7 @@ final readonly class DeliverOwedAdministratorAlerts
      * Every recipient is sent to, a failed send included, so one dead mailbox never keeps the others from hearing —
      * until the budget refuses a send.
      *
-     * @param list<string> $recipients
+     * @param list<MailRecipient> $recipients
      *
      * @return int|null how many were reached, or `null` when the budget refused the very first send
      */
@@ -175,7 +176,7 @@ final readonly class DeliverOwedAdministratorAlerts
             || \in_array(Role::ADMIN, $subject->roles(), true);
     }
 
-    private function send(AdministratorAlertKind $kind, #[SensitiveParameter] string $recipient): bool
+    private function send(AdministratorAlertKind $kind, #[SensitiveParameter] MailRecipient $recipient): bool
     {
         return match ($kind) {
             AdministratorAlertKind::SecondStepLock => $this->sender->sendAdministratorAlert($recipient),

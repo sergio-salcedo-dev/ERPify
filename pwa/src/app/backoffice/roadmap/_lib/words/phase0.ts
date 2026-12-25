@@ -189,7 +189,10 @@ export async function phase0Words(locale: Locale): Promise<RoadmapPhaseCopy> {
             name: t("modules.i18n.submodules.preference.name"),
             note: t("modules.i18n.submodules.preference.note"),
           },
-          backend: { name: t("modules.i18n.submodules.backend.name") },
+          backend: {
+            name: t("modules.i18n.submodules.backend.name"),
+            note: t("modules.i18n.submodules.backend.note"),
+          },
           problems: {
             name: t("modules.i18n.submodules.problems.name"),
             note: t("modules.i18n.submodules.problems.note"),

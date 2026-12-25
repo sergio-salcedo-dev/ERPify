@@ -101,6 +101,8 @@ final class BestEffortReportChannelGateTest extends TestCase
         'InterventionImageProcessor.php',
         'KeptPages.php',
         'LeakedTransactionContainment.php',
+        'MailLocale.php',
+        'MailWording.php',
         'MaterialiseDerivative.php',
         'PasswordResetRequestListener.php',
         'PhpUploadBodySpool.php',

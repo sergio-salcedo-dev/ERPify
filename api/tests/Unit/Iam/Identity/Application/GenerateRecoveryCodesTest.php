@@ -169,6 +169,7 @@ final class GenerateRecoveryCodesTest extends TestCase
         ;
 
         $this->assertSame(['replaced ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($this->emails->recipients, 'userId'));
         $this->assertSame([true], $committedFirst);
     }
 

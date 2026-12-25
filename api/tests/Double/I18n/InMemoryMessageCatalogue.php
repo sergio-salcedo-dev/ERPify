@@ -24,7 +24,7 @@ final readonly class InMemoryMessageCatalogue implements MessageCatalogue
     }
 
     #[Override]
-    public function find(string $domain, string $key, Locale $locale): ?string
+    public function find(string $domain, string $key, Locale $locale, array $arguments = []): ?string
     {
         if ($this->failure instanceof Throwable) {
             throw $this->failure;

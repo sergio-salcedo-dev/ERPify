@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Iam\Preferences\Application;
 
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
@@ -25,7 +25,7 @@ final readonly class UpdateUserPreferences
     ) {
     }
 
-    public function update(string $userId, ?Theme $theme, ?Language $language): UserPreferences
+    public function update(string $userId, ?Theme $theme, ?Locale $language): UserPreferences
     {
         $chosen = UserPreferences::undecided(Uuid::generate(), $userId);
 
@@ -33,7 +33,7 @@ final readonly class UpdateUserPreferences
             $chosen->chooseTheme($theme);
         }
 
-        if ($language instanceof Language) {
+        if ($language instanceof Locale) {
             $chosen->chooseLanguage($language);
         }
 

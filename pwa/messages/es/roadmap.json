@@ -49,7 +49,7 @@
   "phases": {
     "platform": {
       "label": "Fundación de la plataforma",
-      "summary": "La base de nivel empresarial sobre la que se apoya todo lo demás. La infraestructura de eventos, la autenticación, RBAC, el registro de auditoría, las garantías de privacidad, las imágenes y el backend de documentos están entregados, y los documentos tienen su primer consumidor, los documentos justificativos de las cuentas bancarias; la i18n cubre todas las páginas, con un selector de idioma. Falta la traducción de los correos y de los mensajes de validación, acotar los datos de negocio por tenant, el funcionamiento sin conexión, las métricas y una pantalla de documentos."
+      "summary": "La base de nivel empresarial sobre la que se apoya todo lo demás. La infraestructura de eventos, la autenticación, RBAC, el registro de auditoría, las garantías de privacidad, las imágenes y el backend de documentos están entregados, y los documentos tienen su primer consumidor, los documentos justificativos de las cuentas bancarias; la i18n cubre todas las páginas, con un selector de idioma, y todos los correos. Falta la traducción de los mensajes de validación, acotar los datos de negocio por tenant, el funcionamiento sin conexión, las métricas y una pantalla de documentos."
     },
     "core": {
       "label": "Núcleo operativo del ERP",
@@ -274,7 +274,8 @@
           "note": "La elección se guarda en la cuenta y sigue a la persona en todos sus dispositivos; sin sesión iniciada se queda en el navegador"
         },
         "backend": {
-          "name": "Traducciones del backend (Symfony Translation: validación, correos)"
+          "name": "Traducciones del backend (Symfony Translation: validación, correos)",
+          "note": "Cada correo se escribe en el idioma que guardó quien lo recibe o, si no guardó ninguno, en el de la instalación; los mensajes de validación están solo en inglés"
         },
         "problems": {
           "name": "Mensajes de error RFC 9457 localizados",
@@ -286,7 +287,7 @@
         },
         "coverage": {
           "name": "Cobertura de traducción en CI (una clave que falta hace fallar)",
-          "note": "La paridad de los catálogos hace fallar CI y un contador vigila el texto sin traducir; un tipo de problema de la API sin título en español también falla. Los mensajes de validación y los correos aún no tienen catálogo"
+          "note": "La paridad de los catálogos hace fallar CI y un contador vigila el texto sin traducir; un tipo de problema de la API sin título en español también falla. Una frase de un correo que falte en cualquiera de los dos idiomas también lo hace fallar. Los mensajes de validación aún no tienen catálogo"
         }
       }
     },

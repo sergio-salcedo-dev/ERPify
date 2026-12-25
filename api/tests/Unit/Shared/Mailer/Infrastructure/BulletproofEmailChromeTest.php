@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -16,16 +17,21 @@ final class BulletproofEmailChromeTest extends TestCase
 {
     public function testWrapsTheInnerHtmlInTheSharedEnvelope(): void
     {
-        $html = (new BulletproofEmailChrome())->render('<p>inner-marker</p>');
+        $html = (new BulletproofEmailChrome())->render('<p>inner-marker</p>', Locale::EN);
 
         $this->assertStringContainsString('<!doctype html>', $html);
         $this->assertStringContainsString('<html lang="en">', $html);
         $this->assertStringContainsString('<p>inner-marker</p>', $html);
     }
 
+    public function testTheRootNamesTheLanguageOfTheBody(): void
+    {
+        $this->assertStringContainsString('<html lang="es">', (new BulletproofEmailChrome())->render('', Locale::ES));
+    }
+
     public function testCarriesTheDarkModeStylesAndTheSystemFontStack(): void
     {
-        $html = (new BulletproofEmailChrome())->render('');
+        $html = (new BulletproofEmailChrome())->render('', Locale::EN);
 
         $this->assertStringContainsString('@media (prefers-color-scheme: dark)', $html);
         $this->assertStringContainsString(

@@ -49,7 +49,7 @@
   "phases": {
     "platform": {
       "label": "Platform foundation",
-      "summary": "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page, with a language switcher. What is missing is the translation of the mails and the validation messages, tenant scoping of business data, offline support, metrics and a documents screen."
+      "summary": "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page, with a language switcher, and every mail. What is missing is the translation of the validation messages, tenant scoping of business data, offline support, metrics and a documents screen."
     },
     "core": {
       "label": "Operational ERP core",
@@ -274,7 +274,8 @@
           "note": "The choice is stored in the account and follows the person across devices; signed out it stays in the browser"
         },
         "backend": {
-          "name": "Backend translations (Symfony Translation: validation, emails)"
+          "name": "Backend translations (Symfony Translation: validation, emails)",
+          "note": "Every email is written in the language its recipient stored, else the installation's; validation messages are English only"
         },
         "problems": {
           "name": "Localised RFC 9457 error messages",
@@ -286,7 +287,7 @@
         },
         "coverage": {
           "name": "Translation coverage in CI (missing keys fail)",
-          "note": "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. Validation messages and emails have no catalogue yet"
+          "note": "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. An email phrase missing in either language fails as well. Validation messages have no catalogue yet"
         }
       }
     },

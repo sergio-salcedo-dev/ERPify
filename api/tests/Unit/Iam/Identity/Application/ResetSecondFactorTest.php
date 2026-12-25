@@ -95,6 +95,7 @@ final class ResetSecondFactorTest extends TestCase
         $this->assertSame(['SECOND_FACTOR_RESET'], \array_column($this->audit->records, 'action'));
         $this->assertSame([[]], \array_column($this->audit->records, 'metadata'), 'nothing but the act is recorded');
         $this->assertSame(['reset ' . UserMother::DEFAULT_EMAIL], $this->emails->sent, 'no administrator alerted');
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($this->emails->recipients, 'userId'));
     }
 
     /**

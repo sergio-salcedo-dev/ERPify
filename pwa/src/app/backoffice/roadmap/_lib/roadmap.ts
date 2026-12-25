@@ -201,7 +201,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           { id: "catalogues", status: "done" },
           { id: "detection", status: "done" },
           { id: "preference", status: "done" },
-          { id: "backend" },
+          { id: "backend", status: "in-progress" },
           { id: "problems", status: "in-progress" },
           { id: "formatting", status: "done" },
           { id: "coverage", status: "in-progress" },
