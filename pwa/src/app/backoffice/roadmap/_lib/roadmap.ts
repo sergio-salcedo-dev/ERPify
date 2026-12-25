@@ -362,8 +362,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "Language selector + persistence (user preference)",
-            status: "in-progress",
-            note: "The selector exists and keeps the choice in this browser; the preference store holds the theme only",
+            status: "done",
+            note: "The choice is stored in the account and follows the person across devices; signed out it stays in the browser",
           },
           { name: "Backend translations (Symfony Translation: validation, emails)" },
           { name: "Localised RFC 9457 error messages" },
@@ -481,7 +481,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "State management (preferences, list caching)",
-            note: "Resource hooks exist; the theme is stored in the account, every other preference in localStorage only",
+            note: "Resource hooks exist; the theme and the language are stored in the account, every other preference in localStorage only",
           },
           { name: "Offline-first foundations (service worker, sync queue)" },
           { name: "Lazy loading / code splitting per module" },
@@ -626,7 +626,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "User profile & preferences",
             status: "in-progress",
-            note: "Password, two-step verification, recovery secret, sessions, avatar and theme are real; no language preference yet and the notifications page is a placeholder",
+            note: "Password, two-step verification, recovery secret, sessions, avatar, theme and language are real; the notifications page is a placeholder",
           },
         ],
       },

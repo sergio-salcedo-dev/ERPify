@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Preferences\Domain;
 
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
+use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
@@ -27,13 +28,14 @@ final class UserPreferencesTest extends TestCase
         FreezeSystemClockExtension::pin();
     }
 
-    public function testAPersonStartsFromTheDefaults(): void
+    public function testAPersonStartsHavingChosenNothing(): void
     {
         $userId = Uuid::generate();
 
-        $preferences = UserPreferences::defaultsFor(Uuid::generate(), $userId);
+        $preferences = UserPreferences::undecided(Uuid::generate(), $userId);
 
-        $this->assertSame(Theme::default(), $preferences->theme());
+        $this->assertNull($preferences->theme());
+        $this->assertNull($preferences->language());
         $this->assertSame($userId, $preferences->userId());
     }
 
@@ -41,7 +43,7 @@ final class UserPreferencesTest extends TestCase
     {
         $userId = Uuid::generate();
 
-        $preferences = UserPreferences::defaultsFor(Uuid::generate(), \strtoupper($userId));
+        $preferences = UserPreferences::undecided(Uuid::generate(), \strtoupper($userId));
 
         $this->assertSame($userId, $preferences->userId());
     }
@@ -50,36 +52,65 @@ final class UserPreferencesTest extends TestCase
     {
         $this->expectException(InvalidUuidException::class);
 
-        UserPreferences::defaultsFor(Uuid::generate(), 'not-a-uuid');
+        UserPreferences::undecided(Uuid::generate(), 'not-a-uuid');
     }
 
     public function testItRefusesAnIdThatIsNotAUuid(): void
     {
         $this->expectException(InvalidUuidException::class);
 
-        UserPreferences::defaultsFor('not-a-uuid', Uuid::generate());
+        UserPreferences::undecided('not-a-uuid', Uuid::generate());
     }
 
     public function testChoosingAThemeChangesItAndStampsTheChange(): void
     {
-        $preferences = UserPreferences::defaultsFor(Uuid::generate(), Uuid::generate());
+        $preferences = UserPreferences::undecided(Uuid::generate(), Uuid::generate());
         $later = SystemClock::now()->modify('+1 hour');
         SystemClock::set(new FixedClock($later));
 
         $preferences->chooseTheme(Theme::DARK);
 
         $this->assertSame(Theme::DARK, $preferences->theme());
+        $this->assertNull($preferences->language(), 'choosing a theme says nothing about the language');
         $this->assertSame($later, $preferences->getUpdatedAt());
     }
 
     public function testChoosingTheThemeAlreadyHeldLeavesTheRowUntouched(): void
     {
-        $preferences = UserPreferences::defaultsFor(Uuid::generate(), Uuid::generate());
-        $created = $preferences->getUpdatedAt();
-        SystemClock::set(new FixedClock($created->modify('+1 hour')));
+        $preferences = UserPreferences::undecided(Uuid::generate(), Uuid::generate());
+        $preferences->chooseTheme(Theme::SYSTEM);
 
-        $preferences->chooseTheme(Theme::default());
+        $held = $preferences->getUpdatedAt();
+        SystemClock::set(new FixedClock($held->modify('+1 hour')));
 
-        $this->assertSame($created, $preferences->getUpdatedAt());
+        $preferences->chooseTheme(Theme::SYSTEM);
+
+        $this->assertSame($held, $preferences->getUpdatedAt());
+    }
+
+    public function testChoosingALanguageChangesItAndStampsTheChange(): void
+    {
+        $preferences = UserPreferences::undecided(Uuid::generate(), Uuid::generate());
+        $later = SystemClock::now()->modify('+1 hour');
+        SystemClock::set(new FixedClock($later));
+
+        $preferences->chooseLanguage(Language::SPANISH);
+
+        $this->assertSame(Language::SPANISH, $preferences->language());
+        $this->assertNull($preferences->theme(), 'choosing a language says nothing about the theme');
+        $this->assertSame($later, $preferences->getUpdatedAt());
+    }
+
+    public function testChoosingTheLanguageAlreadyHeldLeavesTheRowUntouched(): void
+    {
+        $preferences = UserPreferences::undecided(Uuid::generate(), Uuid::generate());
+        $preferences->chooseLanguage(Language::ENGLISH);
+
+        $held = $preferences->getUpdatedAt();
+        SystemClock::set(new FixedClock($held->modify('+1 hour')));
+
+        $preferences->chooseLanguage(Language::ENGLISH);
+
+        $this->assertSame($held, $preferences->getUpdatedAt());
     }
 }

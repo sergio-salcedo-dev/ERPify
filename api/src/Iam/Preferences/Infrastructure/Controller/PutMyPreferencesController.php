@@ -30,7 +30,11 @@ final readonly class PutMyPreferencesController
     ): Response {
         return $this->resourceResponder->respond(
             $this->mapper->toResource(
-                $this->updateUserPreferences->update($this->caller->userId(), $request->theme()),
+                $this->updateUserPreferences->update(
+                    $this->caller->userId(),
+                    $request->theme(),
+                    $request->language(),
+                ),
             ),
         );
     }

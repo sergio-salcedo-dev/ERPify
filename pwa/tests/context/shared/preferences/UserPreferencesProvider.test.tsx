@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { ThemeProvider } from "next-themes";
 
 const read = vi.fn();
-const replace = vi.fn();
+const save = vi.fn();
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
   container: {
     get: () => ({
       read: (...args: unknown[]) => read(...args),
-      replace: (...args: unknown[]) => replace(...args),
+      save: (...args: unknown[]) => save(...args),
     }),
   },
 }));
@@ -20,6 +21,9 @@ vi.mock("@/context/shared/access/application/useSession", () => ({
   }),
 }));
 
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 const toastError = vi.fn();
 vi.mock("@/context/shared/notification/infrastructure/Toast", () => ({
   toastNotifier: { error: (...args: unknown[]) => toastError(...args) },
@@ -30,9 +34,13 @@ vi.mock("@/context/shared/observability/infrastructure", () => ({
   telemetry: { warn: (...args: unknown[]) => telemetryWarn(...args) },
 }));
 
-import { ThemePreferenceProvider } from "@/context/shared/preferences/infrastructure/ui/ThemePreferenceProvider";
+import { UserPreferencesProvider } from "@/context/shared/preferences/infrastructure/ui/UserPreferencesProvider";
 import { useThemePreference } from "@/context/shared/preferences/application/useThemePreference";
 import { Theme, THEME_STORAGE_KEY } from "@/context/shared/theme/domain/Theme";
+import { useLanguagePreference } from "@/context/shared/preferences/application/useLanguagePreference";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { installCookieJar, removeCookieJar } from "../../../_cookieJar";
 import { renderWithIntl } from "../../../_intl";
 
 function Probe() {
@@ -64,9 +72,9 @@ function tree() {
       storageKey={THEME_STORAGE_KEY}
       disableTransitionOnChange
     >
-      <ThemePreferenceProvider>
+      <UserPreferencesProvider>
         <Probe />
-      </ThemePreferenceProvider>
+      </UserPreferencesProvider>
     </ThemeProvider>
   );
 }
@@ -96,7 +104,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("<ThemePreferenceProvider>", () => {
+describe("<UserPreferencesProvider>", () => {
   it("asks the server nothing while nobody is signed in, and still applies a choice", async () => {
     renderWithIntl(tree());
 
@@ -104,14 +112,14 @@ describe("<ThemePreferenceProvider>", () => {
 
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
     expect(read).not.toHaveBeenCalled();
-    expect(replace).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(screen.getByTestId("probe__state")).toHaveTextContent("idle");
   });
 
   it("applies the theme the server holds once somebody is signed in, over the cached one", async () => {
     localStorage.setItem(THEME_STORAGE_KEY, Theme.LIGHT);
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValue({ theme: Theme.DARK });
+    read.mockResolvedValue({ theme: Theme.DARK, language: null });
 
     renderWithIntl(tree());
 
@@ -125,12 +133,12 @@ describe("<ThemePreferenceProvider>", () => {
   it("keeps the device theme of a person who never chose and stores it for them", async () => {
     localStorage.setItem(THEME_STORAGE_KEY, Theme.DARK);
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValue(null);
-    replace.mockResolvedValue({ theme: Theme.DARK });
+    read.mockResolvedValue({ theme: null, language: null });
+    save.mockResolvedValue(undefined);
 
     renderWithIntl(tree());
 
-    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK }));
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK }));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
     await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
     expect(toastError).not.toHaveBeenCalled();
@@ -138,12 +146,12 @@ describe("<ThemePreferenceProvider>", () => {
 
   it("stores nothing for a person who never chose on a device that never chose either", async () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValue(null);
+    read.mockResolvedValue({ theme: null, language: null });
 
     renderWithIntl(tree());
 
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-    expect(replace).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("system");
   });
 
@@ -161,7 +169,9 @@ describe("<ThemePreferenceProvider>", () => {
 
   it("reads again for the next person who signs in on the same device", async () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValueOnce({ theme: Theme.DARK }).mockResolvedValueOnce({ theme: Theme.LIGHT });
+    read
+      .mockResolvedValueOnce({ theme: Theme.DARK, language: null })
+      .mockResolvedValueOnce({ theme: Theme.LIGHT, language: null });
     const view = renderWithIntl(tree());
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
 
@@ -174,10 +184,10 @@ describe("<ThemePreferenceProvider>", () => {
 
   it("applies a choice at once, stores it and reports it saved", async () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValue({ theme: Theme.LIGHT });
-    let acknowledge: (value: { theme: Theme }) => void = () => undefined;
-    replace.mockReturnValue(
-      new Promise((resolve) => {
+    read.mockResolvedValue({ theme: Theme.LIGHT, language: null });
+    let acknowledge: () => void = () => undefined;
+    save.mockReturnValue(
+      new Promise<void>((resolve) => {
         acknowledge = resolve;
       }),
     );
@@ -188,10 +198,10 @@ describe("<ThemePreferenceProvider>", () => {
 
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
     expect(screen.getByTestId("probe__state")).toHaveTextContent("saving");
-    await waitFor(() => expect(replace).toHaveBeenCalledWith({ theme: Theme.DARK }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ theme: Theme.DARK }));
 
     await act(async () => {
-      acknowledge({ theme: Theme.DARK });
+      acknowledge();
     });
 
     await waitFor(() => expect(screen.getByTestId("probe__state")).toHaveTextContent("saved"));
@@ -201,8 +211,8 @@ describe("<ThemePreferenceProvider>", () => {
 
   it("restores the previous theme and shows an error when the server refuses the choice", async () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
-    read.mockResolvedValue({ theme: Theme.LIGHT });
-    replace.mockRejectedValue(new Error("refused"));
+    read.mockResolvedValue({ theme: Theme.LIGHT, language: null });
+    save.mockRejectedValue(new Error("refused"));
     renderWithIntl(tree());
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("light"));
 
@@ -226,5 +236,138 @@ describe("<ThemePreferenceProvider>", () => {
     await waitFor(() => expect(telemetryWarn).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
     expect(toastError).not.toHaveBeenCalled();
+  });
+});
+
+describe("<UserPreferencesProvider> and the language of the page", () => {
+  const ADA = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+
+  function LanguageProbe() {
+    const remember = useLanguagePreference();
+    return (
+      <button type="button" data-testid="probe__english" onClick={() => remember(Locale.EN)}>
+        english
+      </button>
+    );
+  }
+
+  function languageTree(locale: Locale) {
+    return (
+      <NextIntlClientProvider locale={locale} messages={CATALOGUES[locale]} timeZone="UTC">
+        <ThemeProvider storageKey={THEME_STORAGE_KEY}>
+          <UserPreferencesProvider>
+            <input aria-label="Draft" defaultValue="" />
+            <LanguageProbe />
+          </UserPreferencesProvider>
+        </ThemeProvider>
+      </NextIntlClientProvider>
+    );
+  }
+
+  afterEach(() => {
+    removeCookieJar();
+    vi.restoreAllMocks();
+  });
+
+  it("puts the page in the stored language with one read, one refresh, and what was typed kept", async () => {
+    installCookieJar();
+    session.userId = ADA;
+    read.mockResolvedValue({ theme: Theme.DARK, language: Locale.ES });
+    const { rerender } = render(languageTree(Locale.EN));
+    fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "half a thought" } });
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(document.cookie).toBe("erpify-locale=es");
+
+    // The page the refresh brings: same provider, new language. It must not start over.
+    rerender(languageTree(Locale.ES));
+    await act(async () => undefined);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(router.refresh).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Draft")).toHaveValue("half a thought");
+  });
+
+  it("gives a browser that lost its cookie the stored language back without a refresh", async () => {
+    installCookieJar();
+    session.userId = ADA;
+    read.mockResolvedValue({ theme: null, language: Locale.ES });
+
+    render(languageTree(Locale.ES));
+
+    await waitFor(() => expect(document.cookie).toBe("erpify-locale=es"));
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh for a browser that refuses the cookie, where it would change nothing", async () => {
+    const { write } = installCookieJar({ blocked: true });
+    session.userId = ADA;
+    read.mockResolvedValue({ theme: null, language: Locale.ES });
+
+    render(languageTree(Locale.EN));
+
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh offline, where a failed one would reload the page", async () => {
+    installCookieJar();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    session.userId = ADA;
+    read.mockResolvedValue({ theme: null, language: Locale.ES });
+
+    render(languageTree(Locale.EN));
+
+    await waitFor(() => expect(document.cookie).toBe("erpify-locale=es"));
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([Locale.EN, Locale.ES])(
+    "says the account does not have the choice, and leaves the page in it (%s)",
+    async (locale) => {
+      installCookieJar({ held: "erpify-locale=en" });
+      session.userId = ADA;
+      read.mockResolvedValue({ theme: null, language: null });
+      save.mockRejectedValue(new Error("refused"));
+      render(languageTree(locale));
+
+      fireEvent.click(screen.getByTestId("probe__english"));
+
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledExactlyOnceWith(
+          CATALOGUES[locale].preferences.language.saveFailed,
+          expect.anything(),
+        ),
+      );
+      expect(save).toHaveBeenCalledExactlyOnceWith({ language: Locale.EN });
+      expect(document.cookie).toBe("erpify-locale=en");
+      expect(router.refresh).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the language of the browser when the person signs out", async () => {
+    const { write } = installCookieJar();
+    session.userId = ADA;
+    read.mockResolvedValue({ theme: null, language: Locale.ES });
+    const { rerender } = render(languageTree(Locale.ES));
+    await waitFor(() => expect(write).toHaveBeenCalledOnce());
+
+    session.userId = null;
+    rerender(languageTree(Locale.ES));
+
+    expect(document.cookie).toBe("erpify-locale=es");
+    expect(write).toHaveBeenCalledOnce();
+  });
+
+  it("reports a failed read once for both preferences and changes nothing", async () => {
+    installCookieJar({ held: "erpify-locale=en" });
+    session.userId = ADA;
+    read.mockRejectedValue(new Error("unreachable"));
+
+    render(languageTree(Locale.EN));
+
+    await waitFor(() => expect(telemetryWarn).toHaveBeenCalledOnce());
+    expect(document.cookie).toBe("erpify-locale=en");
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });

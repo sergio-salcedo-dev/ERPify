@@ -13,7 +13,7 @@ trait ReadsPreferenceRows
     /**
      * @param list<array<string, mixed>> $rows
      *
-     * @return array{id: string, theme: string, created_at: string, updated_at: string}
+     * @return array{id: string, theme: ?string, language: ?string, created_at: string, updated_at: string}
      */
     private function onlyRow(array $rows): array
     {
@@ -21,7 +21,14 @@ trait ReadsPreferenceRows
         $row = $rows[0];
         $shaped = [];
 
-        foreach (['id', 'theme', 'created_at', 'updated_at'] as $column) {
+        foreach (['theme', 'language'] as $preference) {
+            $this->assertArrayHasKey($preference, $row);
+            $value = $row[$preference];
+            $this->assertTrue(null === $value || \is_string($value));
+            $shaped[$preference] = $value;
+        }
+
+        foreach (['id', 'created_at', 'updated_at'] as $column) {
             $this->assertArrayHasKey($column, $row);
             $this->assertIsString($row[$column]);
             $shaped[$column] = $row[$column];

@@ -28,7 +28,7 @@ ERPify/
 │   │   │   ├── Identity/           # User aggregate + session firewall + parked RBAC core (Permission/AuthorizationPolicy/PermissionVoter) — adr/auth-rbac-subsystem.md, adr/rbac-authorization-model.md; the avatar: UserAvatarHolder/Setter/Remover (ImageHolder over Shared/Images), UserAvatarVoter, the owner-scoped read controller
 │   │   │   ├── Invitation/         # reserved skeleton — identity/invitation epic
 │   │   │   ├── Session/            # reserved skeleton — identity/invitation epic
-│   │   │   └── Preferences/        # UserPreferences aggregate (theme) + own-user /me/preferences routes — adr/user-preferences.md
+│   │   │   └── Preferences/        # UserPreferences aggregate (theme, language) + own-user /me/preferences routes — adr/user-preferences.md
 │   │   ├── Organization/           # tenancy — multi-tenant-ready, operation deferred (adr/identity-invitation-lifecycle.md D2)
 │   │   │   ├── Organization/       # tenant aggregate — one org per installation, CLI bootstrap (organization:provision / :administrator:create); profile read route
 │   │   │   └── Membership/         # authoritative user↔org link (belonging only — roles are authoritative on User); references User/Organization by id; member-list read route
@@ -93,7 +93,7 @@ ERPify/
 │   │       ├── frontoffice/        # health  — {application,domain,infrastructure}
 │   │       └── shared/             # capability modules (the dissolved shared kernel): access · date-time-provider · debug-token ·
 │   │                               #   dependency-injection (Inversify) · dev-tools · environment · error (ProblemDetails) ·
-│   │                               #   http-client · images (upload port, pre-upload check) · keyboard · navigation (safeHref) · notification · observability · preferences (stored theme) · rate-limit ·
+│   │                               #   http-client · images (upload port, pre-upload check) · keyboard · navigation (safeHref) · notification · observability · preferences (stored theme and language) · rate-limit ·
 │   │                               #   real-time (Mercure) · resource · routing · search · storage · styling · system-status ·
 │   │                               #   theme · uuid · validation (Zod) · view-state · i18n (locale, catalogues, cookie writer)
 │   ├── scripts/                    # generate-api-contract.mjs — writes http-client/infrastructure/apiContract.generated.ts from api/openapi.json

@@ -23,6 +23,7 @@
   },
   "language": {
     "title": "Idioma",
-    "description": "Elige el idioma que usa ERPify en este navegador."
+    "description": "Elige el idioma que usa ERPify. Cuando has iniciado sesión, se guarda en tu cuenta y te acompaña en todos los dispositivos en los que inicies sesión.",
+    "saveFailed": "El idioma ha cambiado en este navegador, pero no se ha podido guardar en tu cuenta. La próxima vez que abras ERPify puede volver al anterior."
   }
 }

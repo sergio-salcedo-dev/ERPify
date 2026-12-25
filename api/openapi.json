@@ -4777,13 +4777,12 @@
                 "type": "object",
                 "properties": {
                     "theme": {
-                        "type": "string",
-                        "minLength": 1
+                        "type": "string"
+                    },
+                    "language": {
+                        "type": "string"
                     }
                 },
-                "required": [
-                    "theme"
-                ],
                 "additionalProperties": false
             },
             "UploadResource": {
@@ -4913,10 +4912,17 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "language": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
-                    "theme"
+                    "theme",
+                    "language"
                 ],
                 "additionalProperties": false
             }

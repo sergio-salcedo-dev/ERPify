@@ -11,14 +11,6 @@ namespace Erpify\Iam\Preferences\Domain\Enum;
 enum Theme: string
 {
     /**
-     * What a person who never chose gets: the device decides.
-     */
-    public static function default(): self
-    {
-        return self::SYSTEM;
-    }
-
-    /**
      * @return list<string>
      */
     public static function values(): array

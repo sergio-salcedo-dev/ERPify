@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Preferences\Application\PurgeUserPreferences;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
+use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DbalUserPreferencesPersonReferences;
 use Erpify\Shared\Privacy\Application\ChainedPersonReferenceErasure;
@@ -58,7 +59,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $subject = Uuid::generate();
         $bystander = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK);
+        $update->update($subject, Theme::DARK, Language::SPANISH);
         $update->update($bystander, Theme::LIGHT);
 
         $erasure = $this->service(PersonReferenceErasure::class);
@@ -71,6 +72,18 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         );
         $this->assertSame([$bystander], $this->storedUserIds([$subject, $bystander]));
         $this->assertSame(0, $erasure->eraseReferencesTo($subject)->total(), 'a second pass finds nothing');
+    }
+
+    public function testARowHoldingALanguageAloneIsErasedToo(): void
+    {
+        $subject = Uuid::generate();
+        $this->service(UpdateUserPreferences::class)->update($subject, language: Language::SPANISH);
+        $this->assertSame([$subject], $this->storedUserIds([$subject]));
+
+        $erased = $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject);
+
+        $this->assertSame(1, $erased->total());
+        $this->assertSame([], $this->storedUserIds([$subject]));
     }
 
     public function testTheDetectiveSourceListsAPersonUntilTheirRowIsErased(): void

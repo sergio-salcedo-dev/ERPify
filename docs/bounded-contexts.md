@@ -175,7 +175,7 @@ Dos caras del mismo núcleo compartido:
   D1–D2): ⬢ `Organization` (solo `name`; una por instalación, `organization:provision`)
   · `Membership(userId, organizationId)` — pertenencia sin roles, `user_id` único.
   La identidad (`User`), la invitación, la sesión y las preferencias de la persona
-  (`UserPreferences`, hoy solo el tema) viven en `Iam/` (`Identity`, `Invitation`,
+  (`UserPreferences`, el tema y el idioma) viven en `Iam/` (`Identity`, `Invitation`,
   `Session`, `Preferences`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
   no de la membership.
 - **Superficie HTTP (solo lectura):** `GET /api/v1/organization` (perfil de la

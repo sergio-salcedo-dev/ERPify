@@ -1,4 +1,5 @@
 import { Theme } from "@/context/shared/theme/domain/Theme";
+import type { UserPreferences } from "../domain/UserPreferences";
 import type { UserPreferencesRepository } from "../domain/UserPreferencesRepository";
 
 export const ThemeSaveState = {
@@ -12,7 +13,8 @@ export type ThemeSaveState = (typeof ThemeSaveState)[keyof typeof ThemeSaveState
 export interface ThemePreferenceSyncPorts {
   repository: () => UserPreferencesRepository;
   onState: (state: ThemeSaveState) => void;
-  onReadFailure: (error: unknown) => void;
+  /** The device's theme could not be stored for a person who had none. Nothing changed for them. */
+  onAdoptionFailure: (error: unknown) => void;
 }
 
 /**
@@ -79,8 +81,9 @@ export class ThemePreferenceSync {
    * A person signed in.
    *
    * @param device the theme this device shows at that moment
+   * @param stored their preferences, asked for by the caller, who also reports a failed read
    */
-  async start(device: Theme): Promise<void> {
+  async start(device: Theme, stored: Promise<UserPreferences>): Promise<void> {
     const person = ++this.person;
     const choice = this.choice;
     const pending = this.pending;
@@ -96,19 +99,19 @@ export class ThemePreferenceSync {
     }
 
     try {
-      const stored = await this.ports.repository().read();
+      const { theme } = await stored;
       // A choice made since is newer than what this read saw: it decides, not the read.
       if (person !== this.person || choice !== this.choice) return;
 
-      if (stored === null) {
+      if (theme === null) {
         if (device !== Theme.SYSTEM) this.adopt(device, person);
         return;
       }
 
-      this.confirmed = stored.theme;
-      this.applyTheme(stored.theme);
-    } catch (error) {
-      if (person === this.person) this.ports.onReadFailure(error);
+      this.confirmed = theme;
+      this.applyTheme(theme);
+    } catch {
+      // Nothing is known of the stored theme, so the one on the device stays.
     } finally {
       await this.writes;
     }
@@ -144,9 +147,9 @@ export class ThemePreferenceSync {
       if (person !== this.person || choice !== this.choice) return;
 
       try {
-        const saved = await this.ports.repository().replace({ theme: next });
+        await this.ports.repository().save({ theme: next });
         if (person !== this.person) return;
-        this.acknowledged(saved.theme);
+        this.acknowledged(next);
         if (choice === this.choice) this.ports.onState(ThemeSaveState.SAVED);
       } catch (error) {
         // A later choice is already on its way and will decide what is shown.
@@ -163,8 +166,7 @@ export class ThemePreferenceSync {
 
   /**
    * Stores a theme the device already shows, so the account takes it over. Nothing changes on the
-   * device whatever the outcome, which is why a failure is reported like a failed read and not as
-   * a choice that was undone.
+   * device whatever the outcome, which is why a failure is not reported as a choice that was undone.
    */
   private adopt(theme: Theme, person: number): void {
     const choice = this.choice;
@@ -173,10 +175,10 @@ export class ThemePreferenceSync {
       if (person !== this.person || choice !== this.choice) return;
 
       try {
-        const saved = await this.ports.repository().replace({ theme });
-        if (person === this.person) this.acknowledged(saved.theme);
+        await this.ports.repository().save({ theme });
+        if (person === this.person) this.acknowledged(theme);
       } catch (error) {
-        if (person === this.person) this.ports.onReadFailure(error);
+        if (person === this.person) this.ports.onAdoptionFailure(error);
       }
     });
   }

@@ -59,7 +59,7 @@ aggregate the preference belongs to.
 - **RFC 9457 pipeline only.** Localisation is one step inside it; `docs/api-error-contract.md` is updated in the same PR (NFR26); a body that varies by language carries `Content-Language` and `Vary: Accept-Language`.
 - **Stable machine contract.** A request with no `Accept-Language`, or none matching, is answered in `en` whatever the installation default; the `en` path stays byte-identical to today's.
 - **Bounded contexts.** The language field belongs to `Iam/Preferences`; other contexts reach a recipient's language only through a `Shared` port. No domain event for a language change; no locale in a queued payload.
-- **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2 is open; the plan proceeds on its recommendation).
+- **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2).
 - **Unmigrated surfaces say so.** A surface with no catalogue yet declares `lang="en"` on its root; the story that migrates it deletes the attribute.
 - **English is the source; no runtime fallback.** `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
 - **The ceiling only moves down.** From i18n-1 a PR that adds a rendered literal to `pwa/src` fails; the copy-language gate is replaced in that story, not deleted. Design: `catalogues-and-gates.md`.
@@ -96,10 +96,10 @@ Answered by the owner, 2026-12-24:
 
 - **OQ-1 — Installation default language: (c).** Deploy-time `APP_DEFAULT_LOCALE` (`es` | `en`), shipped `es`. It applies only when neither the cookie nor `Accept-Language` names a supported language. Binds i18n-1, i18n-6.
 - **OQ-3 — `language` on `UserPreferences`: yes.** A nullable state-oriented field on the existing aggregate beside the theme: one column, one `CHECK`, one enum, `null` = never chose, erased with the row. Binds i18n-3, i18n-6.
+- **OQ-2 — URL strategy: no locale segment** (recorded 2026-12-25)**.** One URL serves both languages, resolved by cookie; nothing in routing, Caddy, the manifest or e2e paths changes. The landing page is not indexable per language. Affects i18n-1.
 
 Open:
 
-- **OQ-2 — URL strategy.** (a) no locale segment, cookie-resolved: nothing in routing, Caddy, the manifest or e2e paths changes; one URL serves two languages, so the landing page is not indexable per language and a shared link opens in the reader's language. (b) `/es`, `/en` prefixes: shareable and indexable; every `Routes` constant, `safeHref` call, proxy matcher, Caddy pattern and e2e path changes — an L story with security-review surface. **Recommendation: (a).** Affects i18n-1.
 - **OQ-4 — Whose language a mail speaks.** (a) the recipient's stored language, else the installation default. (b) always the installation default: simpler; an English-speaking user of a Spanish installation gets Spanish security mail. (c) for invitations, the inviter picks. **Recommendation: (a) now, (c) later if needed.** Affects i18n-6.
 - **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** `glossary.md` in this folder holds the terms i18n-2 ships, sourced ones apart from proposals; the owner corrects it in that PR, later stories translate against it.
 - **OQ-6 — Long-form pages** (roadmap, docs, about: about 670 of the measured copy sites, story i18n-11, size L). Translate, or keep English under `lang="en"` on their container. **Recommendation: translate, last;** cutting is safe.
