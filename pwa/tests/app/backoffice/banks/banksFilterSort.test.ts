@@ -19,23 +19,7 @@ describe("DEFAULT_SORT", () => {
 
 describe("BANKS_SORTABLE_COLUMNS", () => {
   it("matches the sortable columns rendered by the table headers", () => {
-    expect(BANKS_SORTABLE_COLUMNS.map((column) => column.id)).toEqual([
-      "shortName",
-      "name",
-      "createdAt",
-      "updatedAt",
-    ]);
-  });
-
-  it("exposes a human label for every option (used by the filters panel select)", () => {
-    for (const column of BANKS_SORTABLE_COLUMNS) {
-      expect(column.label.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("labels the shortName column 'Code' (the unique upper-case bank code)", () => {
-    const column = BANKS_SORTABLE_COLUMNS.find((c) => c.id === "shortName");
-    expect(column?.label).toBe("Code");
+    expect(BANKS_SORTABLE_COLUMNS).toEqual(["shortName", "name", "createdAt", "updatedAt"]);
   });
 });
 
@@ -101,44 +85,50 @@ describe("hasActiveFilter", () => {
   });
 });
 
+/** The local calendar days a created chip carries. */
+function createdChip(from: string | null, to: string | null) {
+  const day = (iso: string | null) => (iso === null ? null : dateTimeProvider.parseISO(iso));
+  return { key: "created", from: day(from), to: day(to) };
+}
+
 describe("buildActiveFilterChips", () => {
   it("returns no chips for the empty filter at the default sort", () => {
     expect(buildActiveFilterChips(EMPTY_FILTER, DEFAULT_SORT, dateTimeProvider)).toEqual([]);
   });
 
-  it("labels name and code chips", () => {
+  it("carries the trimmed name and code", () => {
     const chips = buildActiveFilterChips(
-      { ...EMPTY_FILTER, name: "Acme", shortName: "ACM" },
+      { ...EMPTY_FILTER, name: " Acme ", shortName: "ACM" },
       DEFAULT_SORT,
       dateTimeProvider,
     );
     expect(chips).toEqual([
-      { key: "name", label: "Name: Acme" },
-      { key: "shortName", label: "Code: ACM" },
+      { key: "name", value: "Acme" },
+      { key: "shortName", value: "ACM" },
     ]);
   });
 
-  it("renders an adaptive created chip (range / after / before) as dd/mm/yyyy", () => {
+  it("carries the bounds the created filter has", () => {
     const range = buildActiveFilterChips(
       { ...EMPTY_FILTER, createdFrom: "2026-06-01", createdTo: "2026-06-30" },
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(range[0]).toEqual({ key: "created", label: "Created: 01/06/2026 – 30/06/2026" });
+    expect(range[0]).toEqual(createdChip("2026-06-01", "2026-06-30"));
 
     const from = buildActiveFilterChips(
       { ...EMPTY_FILTER, createdFrom: "2026-06-01" },
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(from[0]).toEqual({ key: "created", label: "Created after: 01/06/2026" });
+    expect(from[0]).toEqual(createdChip("2026-06-01", null));
 
     const to = buildActiveFilterChips(
       { ...EMPTY_FILTER, createdTo: "2026-06-30" },
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(to[0]).toEqual({ key: "created", label: "Created before: 30/06/2026" });
+    expect(to[0]).toEqual(createdChip(null, "2026-06-30"));
   });
 
   it("drops an unparseable created bound instead of echoing the raw value", () => {
@@ -154,14 +144,14 @@ describe("buildActiveFilterChips", () => {
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(validFrom[0]).toEqual({ key: "created", label: "Created after: 01/06/2026" });
+    expect(validFrom[0]).toEqual(createdChip("2026-06-01", null));
 
     const validTo = buildActiveFilterChips(
       { ...EMPTY_FILTER, createdFrom: "bad", createdTo: "2026-06-30" },
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(validTo[0]).toEqual({ key: "created", label: "Created before: 30/06/2026" });
+    expect(validTo[0]).toEqual(createdChip(null, "2026-06-30"));
   });
 
   it("normalises an inverted created range to chronological order", () => {
@@ -170,7 +160,7 @@ describe("buildActiveFilterChips", () => {
       DEFAULT_SORT,
       dateTimeProvider,
     );
-    expect(inverted[0]).toEqual({ key: "created", label: "Created: 01/06/2026 – 30/06/2026" });
+    expect(inverted[0]).toEqual(createdChip("2026-06-01", "2026-06-30"));
   });
 
   it("adds a sort chip only when sort drifts from the default", () => {
@@ -180,9 +170,9 @@ describe("buildActiveFilterChips", () => {
         { columnId: "createdAt", direction: "desc" },
         dateTimeProvider,
       ),
-    ).toEqual([{ key: "sort", label: "Sorted: Created ↓" }]);
+    ).toEqual([{ key: "sort", sort: { columnId: "createdAt", direction: "desc" } }]);
     expect(buildActiveFilterChips(EMPTY_FILTER, null, dateTimeProvider)).toEqual([
-      { key: "sort", label: "Unsorted" },
+      { key: "sort", sort: null },
     ]);
     expect(buildActiveFilterChips(EMPTY_FILTER, DEFAULT_SORT, dateTimeProvider)).toEqual([]);
   });

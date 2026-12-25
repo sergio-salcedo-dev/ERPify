@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import {
   DataTable,
@@ -12,13 +13,16 @@ import {
   type ListDensity,
 } from "@/components/erpify";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { BankAccountStatus } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { BankAccountCollectionRow } from "@/context/backoffice/bankaccount/domain/BankAccountCollectionRow";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountRowActions } from "../../banks/[id]/accounts/_components/BankAccountRowActions";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 import type { BankAccountColumnKey } from "../_lib/bankAccountColumns";
-import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { useBankAccountColumnLabels } from "../_lib/useBankAccountColumnLabels";
+import { useBankAccountStatusLabels } from "../_lib/useBankAccountStatusLabels";
 import { useIbanReveal } from "./useIbanReveal";
 
 interface BankAccountsTableProps {
@@ -34,6 +38,9 @@ interface BankAccountsTableProps {
 }
 
 interface ColumnContext {
+  labels: Readonly<Record<BankAccountColumnKey, string>>;
+  statusLabels: Readonly<Record<BankAccountStatus, string>>;
+  actionsLabel: string;
   visible: Set<BankAccountColumnKey>;
   revealedId: string | null;
   onReveal: (id: string) => void;
@@ -47,6 +54,9 @@ const emptyCell = <span className="text-muted-foreground">—</span>;
 // Built outside the component so the cell renderers are not re-declared on every
 // render — the table's reveal state flows in as `ColumnContext`.
 function buildColumns({
+  labels,
+  statusLabels,
+  actionsLabel,
   visible,
   revealedId,
   onReveal,
@@ -57,7 +67,7 @@ function buildColumns({
   const columns: DataTableColumn<BankAccountCollectionRow>[] = [
     {
       id: "bank",
-      header: "Bank",
+      header: labels.bank,
       colClassName: "w-[20%]",
       className: "min-w-0",
       cell: (account) => (
@@ -76,7 +86,7 @@ function buildColumns({
     },
     {
       id: "holderName",
-      header: "Holder",
+      header: labels.holderName,
       sortable: true,
       colClassName: "w-[20%]",
       className: "min-w-0",
@@ -84,7 +94,7 @@ function buildColumns({
     },
     {
       id: "iban",
-      header: "IBAN",
+      header: labels.iban,
       colClassName: "w-[24%]",
       cell: (account) => (
         <IbanCell
@@ -101,7 +111,7 @@ function buildColumns({
   if (visible.has("alias")) {
     columns.push({
       id: "alias",
-      header: "Alias",
+      header: labels.alias,
       colClassName: "w-[12%] max-lg:hidden",
       className: "banks-accounts-list__col--alias hidden lg:table-cell min-w-0",
       cell: (account) =>
@@ -111,7 +121,7 @@ function buildColumns({
   if (visible.has("bic")) {
     columns.push({
       id: "bic",
-      header: "BIC",
+      header: labels.bic,
       colClassName: "w-[12%] max-xl:hidden",
       className: "bank-accounts-list__col--bic hidden xl:table-cell",
       cell: (account) =>
@@ -125,7 +135,7 @@ function buildColumns({
   if (visible.has("currency")) {
     columns.push({
       id: "currency",
-      header: "Currency",
+      header: labels.currency,
       colClassName: "w-[10%] max-xl:hidden",
       className: "bank-accounts-list__col--currency hidden xl:table-cell",
       cell: (account) => <span className="font-mono">{account.currency}</span>,
@@ -134,13 +144,13 @@ function buildColumns({
   if (visible.has("status")) {
     columns.push({
       id: "status",
-      header: "Status",
+      header: labels.status,
       colClassName: "w-24",
       className: "whitespace-nowrap",
       cell: (account) => (
         <StatusBadge
           variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
-          label={BANK_ACCOUNT_STATUS_LABEL[account.status]}
+          label={statusLabels[account.status]}
         />
       ),
     });
@@ -148,7 +158,7 @@ function buildColumns({
 
   columns.push({
     id: "actions",
-    header: "Actions",
+    header: actionsLabel,
     align: "right",
     colClassName: "w-28",
     className: "bank-accounts-list__col--actions",
@@ -184,12 +194,18 @@ export function BankAccountsTable({
   selection,
   density = "compact",
 }: Readonly<BankAccountsTableProps>) {
+  const t = useTranslations("bankAccounts");
   const router = useRouter();
+  const labels = useBankAccountColumnLabels();
+  const statusLabels = useBankAccountStatusLabels();
   const { revealedId, reveal, hide } = useIbanReveal(accounts);
 
   const columns = useMemo(
     () =>
       buildColumns({
+        labels,
+        statusLabels,
+        actionsLabel: t("fields.actions"),
         visible: new Set(visible),
         revealedId,
         onReveal: reveal,
@@ -197,19 +213,29 @@ export function BankAccountsTable({
         onAccountDeleted,
         onAccountDeleteFailed,
       }),
-    [visible, revealedId, reveal, hide, onAccountDeleted, onAccountDeleteFailed],
+    [
+      labels,
+      statusLabels,
+      t,
+      visible,
+      revealedId,
+      reveal,
+      hide,
+      onAccountDeleted,
+      onAccountDeleteFailed,
+    ],
   );
 
   return (
     <div
-      className="bank-accounts-list__table overflow-x-auto sm:mx-0 lg:overflow-x-visible"
+      className="bank-accounts-list__table relative overflow-x-auto sm:mx-0 lg:overflow-x-visible"
       data-testid="bank-accounts-list__table"
     >
       <DataTable
         columns={columns}
         data={accounts}
         rowKey={(account) => account.id}
-        caption="Bank accounts across all banks"
+        caption={t("list.caption")}
         density={density}
         sort={sort ?? undefined}
         onSortChange={onSortChange}

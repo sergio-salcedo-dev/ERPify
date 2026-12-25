@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { BankAccountsPagination } from "@/app/backoffice/banks/[id]/accounts/_components/BankAccountsPagination";
 import {
   BANK_ACCOUNTS_PAGE_SIZE_OPTIONS,
@@ -16,7 +17,7 @@ describe("bank-accounts paginate options", () => {
 
 describe("BankAccountsPagination (cursor-only, D-A11y)", () => {
   it("renders prev/next PERSISTENTLY and disables — never hides — a control with no target", () => {
-    render(
+    renderWithIntl(
       <BankAccountsPagination
         pageSize={25}
         hasPrev={false}
@@ -35,7 +36,7 @@ describe("BankAccountsPagination (cursor-only, D-A11y)", () => {
   it("fires onPrev/onNext only for enabled controls", () => {
     const onPrev = vi.fn();
     const onNext = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsPagination
         pageSize={25}
         hasPrev={true}
@@ -54,7 +55,7 @@ describe("BankAccountsPagination (cursor-only, D-A11y)", () => {
   });
 
   it("offers only page sizes within the wire ceiling (D-Cap)", () => {
-    render(
+    renderWithIntl(
       <BankAccountsPagination
         pageSize={25}
         hasPrev={false}

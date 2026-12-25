@@ -32,7 +32,7 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 
 | # | Acceptance | Evidence |
 |---|---|---|
-| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 541; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
+| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 170; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
 | 1 | The shell's Spanish notice quotes the panel's label | the tie test reads the panel's own title and button in each locale |
 | 2 | Accessible names of the shared primitives | `sharedPieces.test.tsx`: the same component in an English surface and a Spanish one, popups included; `live-region-surfaces` and `password-input-adoption` green |
 | 3 | Copy that names a step is reachable, per locale | `namedStepsReachable.test.tsx`: the link found by its translated name, its `href` read; `namedControlsReachable.test.tsx`: each state of the second-factor and recovery panels, and the button its sentence names; `identity-in-spanish.spec.ts` follows them in a browser |
@@ -50,21 +50,25 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
   scrolls inside its frame; the users table scrolled the page sideways on a tablet; a long dialog title ran under
   the close button.
 
-## Left to the merge with i18n-8
+## Merged with i18n-8 (#1433)
 
-- `useResourceList` still announces "List refreshed" in English on the users list: it takes the sentence as `copy`
-  in #1433, so the list passes it when both are in.
-- The banks and bank-accounts tables have the same `overflow-x-auto` wrapper without `relative`; they are #1433's.
+- The shared components keep this story's version; the English declarations #1433 put in them, `EnglishRecordHistory`,
+  `ownerLang` and the wrappers around both bulk bars and the logo field are gone, and the banks files pass their own
+  nouns.
+- `useResourceList` has no English arm: `copy` is required and the users list passes its own.
+- From #1433: `detailLang` and the focus rule of `MutationError`, and violations always declared English.
+- The banks and bank-accounts tables gained the `relative` the users table needed.
 
 ## Verification
 
-Node 24, on the branch with main at cf30bf92:
+Node 24, on the branch with main at 93463f20:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
-- `npx vitest run` -- exit 0, 387 files, 3720 passed | 1 skipped (3721).
+- `npx vitest run` -- exit 0, 394 files, 3860 passed | 1 skipped (3861).
 - `bin/phpunit tests/Unit`, in a throwaway container -- exit 0, 5769 tests, 1 skipped. No PHP file changed, but the gates under
   `tests/Unit/Gate` read `pwa/` and `docs/`: the first push was red on `AuditRedactionSentinelParityTest`.
-- `identity-in-spanish.spec.ts` against the production build with a mocked API -- 9 passed. With the previous
+- `identity-in-spanish`, `banks-spanish` and `language-switcher` against the production build with a mocked API -- all
+  passed. With the previous
   layout the users, audit and both dialog cases fail.
 - Not run here: the end-to-end suite against the real API and `php.quality.dry-run` (CI); a screen reader; Firefox
   and Safari.

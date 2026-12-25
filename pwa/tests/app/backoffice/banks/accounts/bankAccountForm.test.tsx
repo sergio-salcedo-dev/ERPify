@@ -144,8 +144,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
     fillValid();
     submit();
 
-    // Once under its field, once in the list the surface keeps.
-    expect(await screen.findAllByText("The BIC does not match the IBAN country.")).toHaveLength(2);
+    expect(await screen.findByText("The BIC does not match the IBAN country.")).toBeInTheDocument();
     const surface = await screen.findByTestId("bank-account-form__mutation-error");
     expect(within(surface).getByText("Validation failed.")).toBeInTheDocument();
   });

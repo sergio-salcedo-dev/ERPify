@@ -89,10 +89,12 @@ interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope from the API. Rendered verbatim — never paraphrased. */
   problem: ProblemDetails;
   /**
-   * The language the envelope's own words (title, detail, violations) are written in: the API's, unless the
-   * owner rewrote them in the language of its surface.
+   * The language the title and the detail are written in: the API's, unless the owner rewrote them in the
+   * language of its surface. The violations are always the API's, whatever the title says.
    */
   problemLang?: Locale;
+  /** The language of `detail` where the owner rewrote the title alone. */
+  detailLang?: Locale;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
   className?: string;
@@ -224,6 +226,7 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 export function ProblemDisplay({
   problem,
   problemLang = Locale.EN,
+  detailLang = problemLang,
   variant = "inline",
   action,
   className,
@@ -290,7 +293,7 @@ export function ProblemDisplay({
           </h3>
           {problem.detail ? (
             <p
-              lang={problemLang}
+              lang={detailLang}
               className="problem-display__detail text-muted-foreground mt-1 text-xs break-words sm:text-sm"
               data-testid="problem-display__detail"
             >
@@ -303,12 +306,12 @@ export function ProblemDisplay({
       {violations.length > 0 ? (
         <ul
           className="problem-display__violations text-muted-foreground ml-10 list-disc space-y-0.5 text-xs sm:text-sm"
+          lang="en"
           data-testid="problem-display__violations"
         >
           {violations.map((v, i) => (
             <li key={`${v.field}-${i}`} className="break-words">
-              <span className="text-foreground font-medium">{v.field}</span>:{" "}
-              <span lang={problemLang}>{v.message}</span>
+              <span className="text-foreground font-medium">{v.field}</span>: {v.message}
             </li>
           ))}
         </ul>

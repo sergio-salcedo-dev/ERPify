@@ -137,6 +137,9 @@ no file but must not share a migration window. i18n-12 is last.
    page translated drops its `lang="en"`.
 3. An e2e walks list → detail → edit under `es`.
 
+**Split with i18n-9.** The shared components these pages render kept their English, declared inside the component, until
+i18n-9 translated them and dropped every declaration, the wrappers and the English nouns the banks files held for them.
+
 ### i18n-9 — Identity, audit and shared components
 
 1. `users`, `profile`, the remaining `(auth)` routes, `audit` and the `components/erpify`

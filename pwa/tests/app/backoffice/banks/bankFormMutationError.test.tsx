@@ -199,8 +199,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       fillValidValues();
       submit();
 
-      // Once under its field, once in the list the surface keeps.
-      expect(await screen.findAllByText("The name field is required.")).toHaveLength(2);
+      expect(await screen.findByText("The name field is required.")).toBeInTheDocument();
       const surface = await screen.findByTestId("bank-form__mutation-error");
       expect(within(surface).getByText("Validation failed.")).toBeInTheDocument();
     });

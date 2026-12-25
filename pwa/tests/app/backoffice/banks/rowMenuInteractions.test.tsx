@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { render } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { openRowDeleteItem } from "./_interactions";
 
 const SURFACE = "fake-table";
@@ -34,13 +34,13 @@ function FlakyRowMenu({ opensBeforeItemRenders }: Readonly<{ opensBeforeItemRend
 
 describe("openRowDeleteItem", () => {
   it("retries the open when the first one renders no items", async () => {
-    render(<FlakyRowMenu opensBeforeItemRenders={1} />);
+    renderWithIntl(<FlakyRowMenu opensBeforeItemRenders={1} />);
 
     expect(await openRowDeleteItem(SURFACE, ID)).toBeInTheDocument();
   });
 
   it("still fails when the item never renders, so a real defect is not masked", async () => {
-    render(<FlakyRowMenu opensBeforeItemRenders={Number.POSITIVE_INFINITY} />);
+    renderWithIntl(<FlakyRowMenu opensBeforeItemRenders={Number.POSITIVE_INFINITY} />);
 
     await expect(openRowDeleteItem(SURFACE, ID)).rejects.toThrow();
   });

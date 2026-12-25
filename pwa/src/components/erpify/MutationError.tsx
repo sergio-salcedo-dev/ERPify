@@ -15,11 +15,13 @@ interface MutationErrorProps {
   problem: ProblemDetails;
   /** The language of the envelope's own words; see `<ProblemDisplay>`. */
   problemLang?: Locale;
+  /** The language of `detail` where the owner rewrote the title alone. */
+  detailLang?: Locale;
   onDismiss: () => void;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
   /**
-   * Move focus to the surface when it appears or its problem is replaced
+   * Move focus to the surface when it appears or another failure replaces it
    * (default). Disable only on showcase surfaces (e.g. the error gallery)
    * where the error is not the outcome of a user action.
    */
@@ -43,6 +45,7 @@ interface MutationErrorProps {
 export function MutationError({
   problem,
   problemLang,
+  detailLang,
   onDismiss,
   action,
   focusOnMount = true,
@@ -52,10 +55,12 @@ export function MutationError({
   const t = useSurfaceTranslations("components");
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // The failure itself, not the object: the same one in other words must not take the focus again.
+  const occurrence = `${problem["correlation-id"]} ${problem.instance}`;
   useEffect(() => {
     if (!focusOnMount) return;
     containerRef.current?.focus();
-  }, [problem, focusOnMount]);
+  }, [occurrence, focusOnMount]);
 
   return (
     <div
@@ -67,6 +72,7 @@ export function MutationError({
       <ProblemDisplay
         problem={problem}
         problemLang={problemLang}
+        detailLang={detailLang}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={

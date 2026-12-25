@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { BankAccountCollectionRow } from "@/context/backoffice/bankaccount/domain/BankAccountCollectionRow";
 import type { CreateBankAccountInput } from "@/context/backoffice/bankaccount/domain/BankAccountRepository";
@@ -11,6 +12,7 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { useQueryState } from "@/context/shared/resource/application/createQueryState";
 import { useResourceList } from "@/context/shared/resource/application/useResourceList";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import {
   AsyncBoundary,
@@ -49,6 +51,7 @@ import {
   type BankAccountsFilter,
   type BankAccountsSort,
 } from "./_lib/bankAccountsFilterSort";
+import { useBankAccountsListCopy } from "./_lib/useBankAccountsListCopy";
 import { toBankAccountFilters, toBankAccountSort } from "./_lib/bankAccountsSearchCriteria";
 import { BANK_ACCOUNTS_PAGE_SIZE_DEFAULT, isBankAccountsPageSize } from "./_lib/paginate";
 import {
@@ -68,6 +71,9 @@ function isBankAccountsView(value: unknown): value is BankAccountsView {
 }
 
 export default function BankAccountsListPage() {
+  const t = useTranslations("bankAccounts");
+  const shell = useTranslations("shell");
+  const copy = useBankAccountsListCopy();
   const query = useQueryState<BankAccountsFilter>({
     emptyFilter: EMPTY_FILTER,
     defaultSort: toBankAccountSort(DEFAULT_SORT),
@@ -106,11 +112,12 @@ export default function BankAccountsListPage() {
     }),
     hasActiveFilter,
     getLabel: (account) => account.holderName,
-    entitySingular: "account",
-    entityPlural: "accounts",
+    copy,
     rowFocusTestIds: (id) => [`bank-accounts-list__row-${id}`, `bank-accounts-stacked__row-${id}`],
     bulkDeleteTestId: BULK_DELETE_TESTID,
   });
+  const worded = useWordedProblem(problem);
+  const wordedDelete = useWordedProblem(deleteError?.problem ?? null);
 
   // Hydration-safe persisted preferences: SSR and first client paint always
   // render the defaults; the stored values apply after hydration.
@@ -193,11 +200,11 @@ export default function BankAccountsListPage() {
               // Fire-and-forget: the handler resolves all errors internally.
               void handleDeleteErrorRefresh();
             }}
-            aria-label="Refresh list"
-            title="Refresh the accounts list"
+            aria-label={t("list.refresh")}
+            title={t("list.refreshHint")}
             data-testid="bank-accounts-list__delete-error-refresh"
           >
-            Refresh list
+            {t("list.refresh")}
           </Button>
         );
       case BankAccountProblemType.NOT_CLOSED: {
@@ -207,11 +214,11 @@ export default function BankAccountsListPage() {
           <Link
             href={safeHref(bankAccountRoutes.edit(account.id))}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label="Edit account"
-            title="Edit this account to close it"
+            aria-label={t("actions.editAccount")}
+            title={t("actions.editToClose")}
             data-testid="bank-accounts-list__delete-error-edit"
           >
-            Edit account
+            {t("actions.editAccount")}
           </Link>
         );
       }
@@ -253,13 +260,13 @@ export default function BankAccountsListPage() {
             className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
             data-testid="bank-accounts-list__title"
           >
-            Bank Accounts
+            {shell("menu.bankAccounts")}
           </h1>
           <p
             className="text-muted-foreground mt-1 text-sm"
             data-testid="bank-accounts-list__subtitle"
           >
-            Every bank account across all banks in the back office.
+            {t("list.subtitle")}
           </p>
         </div>
         <BankAccountIbanLookup />
@@ -295,7 +302,8 @@ export default function BankAccountsListPage() {
 
       {deleteError ? (
         <MutationError
-          problem={deleteError.problem}
+          problem={wordedDelete.problem ?? deleteError.problem}
+          problemLang={wordedDelete.lang}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="bank-accounts-list__delete-error"
@@ -305,7 +313,8 @@ export default function BankAccountsListPage() {
       <AsyncBoundary
         state={boundaryState}
         data={items}
-        error={problem ?? undefined}
+        error={worded.problem ?? undefined}
+        problemLang={worded.lang}
         loading={<BankAccountsListSkeleton view={view} rows={Math.min(query.pageSize, 8)} />}
         errorAction={
           <Button
@@ -315,16 +324,16 @@ export default function BankAccountsListPage() {
             onClick={() => {
               reload();
             }}
-            title="Retry loading accounts"
-            aria-label="Retry loading accounts"
+            title={t("list.retryName")}
+            aria-label={t("list.retryName")}
             data-testid="bank-accounts-list__retry"
           >
-            Retry
+            {t("list.retry")}
           </Button>
         }
         emptyVariant="first-run"
-        emptyHeading="No bank accounts yet"
-        emptyDescription="Bank accounts created under any bank will appear here."
+        emptyHeading={t("list.emptyHeading")}
+        emptyDescription={t("list.emptyDescription")}
       >
         {() =>
           items.length === 0 ? (

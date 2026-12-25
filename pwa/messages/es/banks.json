@@ -1,0 +1,150 @@
+{
+  "fields": {
+    "id": "ID",
+    "name": "Nombre",
+    "code": "Código",
+    "status": "Estado",
+    "accounts": "Cuentas",
+    "associatedAccounts": "Cuentas asociadas",
+    "created": "Creado",
+    "updated": "Actualizado",
+    "actions": "Acciones",
+    "identifier": "Identificador"
+  },
+  "status": {
+    "new": "Nuevo",
+    "active": "Activo"
+  },
+  "copyId": {
+    "label": "Copiar ID",
+    "copied": "ID copiado",
+    "failed": "No se ha podido copiar",
+    "row": "Copiar el ID del banco {name}",
+    "detail": "Copiar el ID del banco: {id}"
+  },
+  "list": {
+    "subtitle": "Gestiona los bancos disponibles en el back office.",
+    "total": "{count, plural, one {{total} banco en total} other {{total} bancos en total}}",
+    "label": "Bancos",
+    "caption": "Bancos del back office",
+    "create": "Crear un nuevo banco",
+    "view": "Vista de los bancos",
+    "select": "Seleccionar el banco {name}",
+    "retry": "Reintentar",
+    "retryName": "Reintentar la carga de los bancos",
+    "emptyHeading": "Aún no hay bancos",
+    "emptyDescription": "Crea el primer banco para empezar.",
+    "emptyAction": "Crear tu primer banco",
+    "noMatchHeading": "Ningún banco coincide con tus filtros",
+    "noMatchDescription": "Ajusta los filtros o límpialos para ver la lista completa.",
+    "deleted": "Banco eliminado",
+    "deletedMany": "{count, plural, one {# banco eliminado} other {# bancos eliminados}}",
+    "bulkBlocked": "No se han podido eliminar los bancos: consulta los detalles del error",
+    "bulkPartial": "Algunos bancos no se han podido eliminar",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
+    "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+    "selectionCleared": "Selección anulada",
+    "refreshed": "Lista actualizada",
+    "refresh": "Actualizar lista",
+    "refreshHint": "Actualizar la lista de bancos",
+    "inUseHint": "Abre cada banco señalado más abajo para ver sus cuentas."
+  },
+  "pagination": {
+    "label": "Paginación de los bancos",
+    "pageSize": "Elementos por página",
+    "previous": "Anterior",
+    "previousName": "Página anterior",
+    "next": "Siguiente",
+    "nextName": "Página siguiente"
+  },
+  "filters": {
+    "label": "Filtros y orden de los bancos",
+    "fields": "Campos de filtro de los bancos",
+    "searchPlaceholder": "Buscar por nombre…",
+    "searchName": "Buscar bancos por nombre",
+    "searchHint": "Buscar bancos por nombre (pulsa / para ir al campo)",
+    "toggle": "Filtros",
+    "toggleActive": "Filtros, {count} en este panel",
+    "codePlaceholder": "p. ej., ACM",
+    "createdFrom": "Creado desde",
+    "createdTo": "Creado hasta",
+    "sortBy": "Ordenar por",
+    "sortNone": "Sin orden",
+    "direction": "Sentido",
+    "directionName": "Sentido del orden",
+    "ascending": "Ascendente",
+    "descending": "Descendente",
+    "active": "Filtros activos",
+    "remove": "Quitar el filtro {filter}",
+    "clear": "Limpiar todo",
+    "clearName": "Limpiar todo: filtros y orden"
+  },
+  "chips": {
+    "name": "Nombre: {value}",
+    "code": "Código: {value}",
+    "createdBetween": "Creado: {from} – {to}",
+    "createdAfter": "Creado desde: {date}",
+    "createdBefore": "Creado hasta: {date}",
+    "sorted": "Orden: {column} {arrow}",
+    "unsorted": "Sin orden"
+  },
+  "peek": {
+    "open": "Abrir detalle",
+    "openHint": "Abrir {name}"
+  },
+  "accounts": {
+    "view": "Ver cuentas",
+    "viewName": "Ver cuentas asociadas",
+    "viewHint": "Ver las cuentas asociadas a este banco",
+    "viewOf": "Ver las cuentas del banco {name}",
+    "none": "Ninguna"
+  },
+  "actions": {
+    "edit": "Editar",
+    "editNamed": "Editar el banco {name}",
+    "more": "Más acciones",
+    "moreNamed": "Más acciones para el banco {name}",
+    "delete": "Eliminar",
+    "refresh": "Actualizar",
+    "refreshHint": "Actualizar este banco"
+  },
+  "guard": {
+    "title": "No se puede eliminar el banco",
+    "description": "{count, plural, one {No se puede eliminar {name}: tiene {total} cuenta asociada. Elimínala o reasígnala primero.} other {No se puede eliminar {name}: tiene {total} cuentas asociadas. Elimínalas o reasígnalas primero.}}"
+  },
+  "detail": {
+    "back": "Volver a los bancos",
+    "loading": "Cargando el banco…",
+    "redirecting": "Volviendo a la lista de bancos…",
+    "notFound": "Banco no encontrado",
+    "notFoundDescription": "No hemos encontrado ningún banco con ese ID. Puede que se haya eliminado.",
+    "errorId": "ID del error:"
+  },
+  "form": {
+    "newSubtitle": "Crea un nuevo banco.",
+    "editSubtitle": "Actualiza {name}.",
+    "backToBank": "Volver al banco",
+    "backToDetail": "Volver al banco",
+    "logo": "Logotipo",
+    "nameHelper": "Debe ser único. No se distinguen mayúsculas ni acentos: «BBVA» coincide con «bbva», y «Sociedad Anónima» con «Sociedad Anonima».",
+    "nameRequired": "El nombre es obligatorio.",
+    "nameTooLong": "El nombre no puede superar los {max, number} caracteres.",
+    "codeHelper": "Se guarda en mayúsculas ASCII y sin acentos: «bbva» → «BBVA», «GLÉ» → «GLE».",
+    "codeRequired": "El código es obligatorio.",
+    "codeTooLong": "El código no puede superar los {max, number} caracteres.",
+    "cancel": "Cancelar",
+    "cancelNew": "Cancelar y volver",
+    "cancelEdit": "Cancelar y volver al banco",
+    "create": "Crear banco",
+    "save": "Guardar cambios",
+    "saveName": "Guardar cambios del banco",
+    "saving": "Guardando…",
+    "created": "Banco creado",
+    "saved": "Cambios guardados",
+    "logoName": "Logotipo del banco"
+  },
+  "noun": {
+    "one": "banco",
+    "other": "bancos"
+  }
+}

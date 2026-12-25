@@ -1,6 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { useParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
@@ -17,6 +19,7 @@ import { useBankAccountEditLoader } from "../../_components/useBankAccountEditLo
 const BACK_TO_ACCOUNTS_TESTID = "bank-accounts-edit__back-to-accounts";
 
 export default function EditBankAccountPage() {
+  const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string; accountId: string }>();
   const bankId = params?.id ?? "";
   const accountId = params?.accountId ?? "";
@@ -26,6 +29,7 @@ export default function EditBankAccountPage() {
       expectedBankId: bankId,
       backToListTestId: BACK_TO_ACCOUNTS_TESTID,
     });
+  const worded = useWordedProblem(problem);
 
   return (
     <div
@@ -38,12 +42,12 @@ export default function EditBankAccountPage() {
       <Link
         href={safeHref(bankAccountRoutes.list(bankId))}
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-        aria-label="Back to accounts"
-        title="Back to accounts"
+        aria-label={t("form.back")}
+        title={t("form.back")}
         data-testid="bank-accounts-edit__back-link"
       >
         <ChevronLeft className="size-3" aria-hidden="true" />
-        Back to accounts
+        {t("form.back")}
       </Link>
 
       {state === ViewStatus.LOADING ? (
@@ -53,7 +57,7 @@ export default function EditBankAccountPage() {
           aria-live="polite"
           data-testid="bank-accounts-edit__loading"
         >
-          Loading account…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -61,17 +65,17 @@ export default function EditBankAccountPage() {
         <div data-testid="bank-accounts-edit__not-found">
           <EmptyState
             variant="first-run"
-            heading="Account not found"
-            description="We could not find an account with that id. It may have been deleted."
+            heading={t("detail.notFound")}
+            description={t("detail.notFoundDescription")}
             action={
               <div className="flex flex-col items-center gap-2">
-                <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+                <CorrelationIdChip id={problem["correlation-id"]} label={t("detail.errorId")} />
                 <Link
                   href={safeHref(bankAccountRoutes.list(bankId))}
                   className={cn(buttonVariants())}
                   data-testid={BACK_TO_ACCOUNTS_TESTID}
                 >
-                  Back to accounts
+                  {t("form.back")}
                 </Link>
               </div>
             }
@@ -81,7 +85,11 @@ export default function EditBankAccountPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-edit__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={worded.problem ?? problem}
+            problemLang={worded.lang}
+            variant="panel"
+          />
         </div>
       ) : null}
 
@@ -95,13 +103,13 @@ export default function EditBankAccountPage() {
               className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
               data-testid="bank-accounts-edit__title"
             >
-              Edit account
+              {t("actions.editAccount")}
             </h1>
             <p
               className="text-muted-foreground text-sm break-words"
               data-testid="bank-accounts-edit__subtitle"
             >
-              Update {account.holderName}.
+              {t("form.editSubtitle", { name: account.holderName })}
             </p>
           </header>
 

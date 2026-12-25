@@ -1,3 +1,4 @@
+import { englishResourceListCopy } from "./_resourceListCopy";
 import { describe, it, expect, beforeAll } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -95,8 +96,7 @@ function Harness() {
     toCriteria: (_filter, sort, limit) => ({ filters: [], sort, limit }),
     hasActiveFilter: () => false,
     getLabel: (row) => row.name,
-    entitySingular: "row",
-    entityPlural: "rows",
+    copy: englishResourceListCopy({ entitySingular: "row", entityPlural: "rows" }),
   });
   return (
     <div>
@@ -139,8 +139,7 @@ function DivergentHarness() {
     toCriteria: (_filter, sort, limit) => ({ filters: [], sort, limit }),
     hasActiveFilter: () => false,
     getLabel: (row) => row.name,
-    entitySingular: "row",
-    entityPlural: "rows",
+    copy: englishResourceListCopy({ entitySingular: "row", entityPlural: "rows" }),
   });
   return (
     <div>

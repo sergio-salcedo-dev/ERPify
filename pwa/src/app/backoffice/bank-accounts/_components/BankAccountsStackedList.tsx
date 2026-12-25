@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { StatusBadge, TruncatedText, type ListDensity } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
@@ -10,7 +11,8 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountRowActions } from "../../banks/[id]/accounts/_components/BankAccountRowActions";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
-import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { useBankAccountStatusLabels } from "../_lib/useBankAccountStatusLabels";
 import { useIbanReveal } from "./useIbanReveal";
 
 interface BankAccountsStackedListProps {
@@ -42,6 +44,8 @@ export function BankAccountsStackedList({
   density = "compact",
   className,
 }: Readonly<BankAccountsStackedListProps>) {
+  const t = useTranslations("bankAccounts");
+  const statusLabels = useBankAccountStatusLabels();
   const { revealedId, reveal, hide } = useIbanReveal(accounts);
   const { focusedRow, setFocusedRow, rowRefs, handleKeyDown } =
     useRowKeyboardNavigation<BankAccountCollectionRow>({
@@ -57,7 +61,7 @@ export function BankAccountsStackedList({
 
   return (
     <ul
-      aria-label="Bank accounts"
+      aria-label={t("list.label")}
       className={cn("bank-accounts-stacked flex list-none flex-col gap-2 p-0", className)}
       data-testid="bank-accounts-stacked"
     >
@@ -76,7 +80,7 @@ export function BankAccountsStackedList({
               {onToggleSelect ? (
                 <input
                   type="checkbox"
-                  aria-label={`Select account ${account.holderName}`}
+                  aria-label={t("list.select", { name: account.holderName })}
                   checked={selected}
                   onChange={() => onToggleSelect(account.id)}
                   className="bank-accounts-stacked__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
@@ -90,7 +94,7 @@ export function BankAccountsStackedList({
                   </span>
                   <StatusBadge
                     variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
-                    label={BANK_ACCOUNT_STATUS_LABEL[account.status]}
+                    label={statusLabels[account.status]}
                     className="flex-none"
                   />
                 </div>

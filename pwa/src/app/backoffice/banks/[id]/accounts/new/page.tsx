@@ -10,9 +10,9 @@ import { BankAccountForm } from "../_components/BankAccountForm";
 // Next's route announcer reads `document.title` and speaks only when it changes, so a route
 // inheriting the root title arrives unnamed for assistive technology.
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("routes");
+  const routes = await getTranslations("routes");
   return {
-    title: t("newAccount"),
+    title: routes("newAccount"),
   };
 }
 
@@ -20,6 +20,8 @@ export default async function NewBankAccountPage({
   params,
 }: Readonly<{ params: Promise<{ id: string }> }>) {
   const { id: bankId } = await params;
+  const t = await getTranslations("bankAccounts");
+  const routes = await getTranslations("routes");
 
   return (
     <div
@@ -33,21 +35,21 @@ export default async function NewBankAccountPage({
         <Link
           href={safeHref(bankAccountRoutes.list(bankId))}
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-          aria-label="Back to accounts"
-          title="Back to accounts"
+          aria-label={t("form.back")}
+          title={t("form.back")}
           data-testid="bank-accounts-new__back-link"
         >
           <ChevronLeft className="size-3" aria-hidden="true" />
-          Back to accounts
+          {t("form.back")}
         </Link>
         <h1
           className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
           data-testid="bank-accounts-new__title"
         >
-          New account
+          {routes("newAccount")}
         </h1>
         <p className="text-muted-foreground text-sm" data-testid="bank-accounts-new__subtitle">
-          Create a new account for this bank.
+          {t("form.newSubtitle")}
         </p>
       </header>
 

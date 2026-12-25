@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ResourceBulkBar } from "@/components/erpify";
 
 interface BanksBulkBarProps {
@@ -19,14 +20,15 @@ export function BanksBulkBar({
   onClear,
   onConfirmDelete,
 }: Readonly<BanksBulkBarProps>) {
+  const t = useTranslations("banks");
   return (
     <ResourceBulkBar
       count={count}
       names={names}
       onClear={onClear}
       onConfirmDelete={onConfirmDelete}
-      entitySingular="bank"
-      entityPlural="banks"
+      entitySingular={t("noun.one")}
+      entityPlural={t("noun.other")}
       testIdPrefix="banks-list"
       deleteTestId={BULK_DELETE_TESTID}
     />

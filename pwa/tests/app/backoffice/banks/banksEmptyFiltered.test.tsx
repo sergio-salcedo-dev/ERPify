@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksEmptyFiltered } from "@/app/backoffice/banks/_components/BanksEmptyFiltered";
 
 describe("BanksEmptyFiltered", () => {
   it("renders the distinct dashed-border empty state and wires Reset", () => {
     const onReset = vi.fn();
-    render(<BanksEmptyFiltered onReset={onReset} />);
+    renderWithIntl(<BanksEmptyFiltered onReset={onReset} />);
 
     const section = screen.getByTestId("banks-list__empty-filtered");
     expect(section).toHaveClass("border-dashed");

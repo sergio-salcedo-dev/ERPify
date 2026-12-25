@@ -1,0 +1,284 @@
+{
+  "fields": {
+    "bank": "Bank",
+    "holder": "Holder",
+    "iban": "IBAN",
+    "bic": "BIC",
+    "alias": "Alias",
+    "currency": "Currency",
+    "status": "Status",
+    "actions": "Actions",
+    "created": "Created",
+    "updated": "Updated",
+    "identifier": "Identifier"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "closed": "Closed"
+  },
+  "currency": {
+    "eur": "Euro (EUR)"
+  },
+  "iban": {
+    "show": "Show IBAN",
+    "hide": "Hide IBAN",
+    "copy": "Copy IBAN",
+    "copied": "IBAN copied",
+    "failed": "Copy failed"
+  },
+  "copyId": {
+    "label": "Copy ID",
+    "copied": "ID copied",
+    "failed": "Copy failed",
+    "row": "Copy account {name} ID",
+    "detail": "Copy account ID {id}"
+  },
+  "actions": {
+    "edit": "Edit",
+    "editAccount": "Edit account",
+    "editNamed": "Edit account {name}",
+    "editToClose": "Edit this account to close it",
+    "more": "More actions",
+    "moreNamed": "More actions for account {name}",
+    "delete": "Delete",
+    "deleteAccount": "Delete account",
+    "deleteNamed": "Delete account {name}",
+    "refresh": "Refresh",
+    "refreshHint": "Refresh this account"
+  },
+  "guard": {
+    "title": "Can't delete account",
+    "description": "{name} can't be deleted — only closed accounts may be removed. Set its status to Closed first."
+  },
+  "list": {
+    "subtitle": "Every bank account across all banks in the back office.",
+    "label": "Bank accounts",
+    "caption": "Bank accounts across all banks",
+    "view": "Bank accounts view",
+    "select": "Select account {name}",
+    "retry": "Retry",
+    "retryName": "Retry loading accounts",
+    "emptyHeading": "No bank accounts yet",
+    "emptyDescription": "Bank accounts created under any bank will appear here.",
+    "noMatchHeading": "No accounts match your filters",
+    "noMatchDescription": "Adjust the filters or clear them to see the full list.",
+    "deleted": "Account deleted",
+    "deletedMany": "{count, plural, one {# account deleted} other {# accounts deleted}}",
+    "bulkBlocked": "Couldn't delete accounts — see error details",
+    "bulkPartial": "Some accounts could not be deleted",
+    "bulkPartialDetail": "{failed, plural, other {{failed, number} of {total, number}}} could not be deleted. See error details.",
+    "selected": "{count, plural, one {# selected} other {# selected}}",
+    "selectionCleared": "Selection cleared",
+    "refreshed": "List refreshed",
+    "refresh": "Refresh list",
+    "refreshHint": "Refresh the accounts list"
+  },
+  "ofBank": {
+    "back": "Back to bank",
+    "subtitle": "Accounts linked to this bank.",
+    "caption": "Accounts associated with this bank",
+    "create": "Create a new account",
+    "emptyHeading": "No associated accounts",
+    "emptyDescription": "This bank has no associated accounts.",
+    "invalidBank": "Invalid bank reference",
+    "invalidBankDetail": "The bank id in the URL is not a valid identifier."
+  },
+  "pagination": {
+    "label": "Bank accounts pagination",
+    "pageSize": "Items per page",
+    "previous": "Prev",
+    "previousName": "Previous page",
+    "next": "Next",
+    "nextName": "Next page"
+  },
+  "lookup": {
+    "label": "Find by IBAN",
+    "placeholder": "e.g. DE89370400440532013000",
+    "submit": "Find account by IBAN",
+    "notFound": "No account found for that IBAN."
+  },
+  "filters": {
+    "label": "Bank account filters and sort",
+    "fields": "Bank account filter fields",
+    "searchPlaceholder": "Search by holder…",
+    "searchName": "Search accounts by holder",
+    "searchHint": "Search accounts by holder (press / to focus)",
+    "toggle": "Filters",
+    "toggleActive": "Filters, {count} in this panel",
+    "aliasPlaceholder": "e.g. Payroll",
+    "bankPlaceholder": "Name or code, e.g. Acme or ACME",
+    "sortBy": "Sort by",
+    "sortNone": "None",
+    "direction": "Direction",
+    "directionName": "Sort direction",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "active": "Active filters",
+    "remove": "Remove filter {filter}",
+    "clear": "Clear all",
+    "clearName": "Clear all filters and sort"
+  },
+  "chips": {
+    "holder": "Holder: {value}",
+    "alias": "Alias: {value}",
+    "bank": "Bank: {value}",
+    "sorted": "Sorted: {column} {arrow}",
+    "unsorted": "Unsorted"
+  },
+  "detail": {
+    "back": "Back to bank accounts",
+    "loading": "Loading account…",
+    "redirecting": "Returning to the accounts list…",
+    "notFound": "Account not found",
+    "notFoundDescription": "We could not find an account with that id. It may have been deleted.",
+    "errorId": "Error ID:",
+    "viewBank": "View bank",
+    "deletedElsewhere": "It was removed and is no longer available."
+  },
+  "liveEvidence": {
+    "unknown": "This account still holds evidence documents that are not erased. Each document must be erased before the account can be deleted.",
+    "counted": "{count, plural, one {This account still holds # evidence document that is not erased. Each document must be erased before the account can be deleted.} other {This account still holds # evidence documents that are not erased. Each document must be erased before the account can be deleted.}}",
+    "detail": "Each document has to be erased for its real reason, which is an administrator action through Documents."
+  },
+  "form": {
+    "back": "Back to accounts",
+    "newSubtitle": "Create a new account for this bank.",
+    "editSubtitle": "Update {name}.",
+    "holder": "Holder name",
+    "holderHelper": "The legal name of the account holder.",
+    "holderRequired": "The holder name field is required.",
+    "holderTooLong": "The holder name must not exceed {max, number} characters.",
+    "ibanHelper": "Saved canonicalised — spaces removed and upper-cased. Must be unique.",
+    "ibanRequired": "The IBAN field is required.",
+    "ibanTooLong": "The IBAN must not exceed {max, number} characters.",
+    "ibanInvalid": "Please enter a valid IBAN.",
+    "bicHelper": "Optional. Must match the IBAN's country; saved in upper-case.",
+    "bicTooLong": "The BIC must not exceed {max, number} characters.",
+    "bicInvalid": "Please enter a valid BIC.",
+    "aliasHelper": "Optional.",
+    "aliasTooLong": "The alias must not exceed {max, number} characters.",
+    "currencyInvalid": "Please select a valid currency.",
+    "cancel": "Cancel",
+    "cancelName": "Cancel and go back to accounts",
+    "create": "Create account",
+    "save": "Save changes",
+    "saveName": "Save account changes",
+    "saving": "Saving…",
+    "created": "Account created",
+    "saved": "Changes saved"
+  },
+  "lifecycle": {
+    "description": "Transition the account's lifecycle. Only a CLOSED account can be deleted.",
+    "label": "Account status",
+    "change": "Change status",
+    "changeNamed": "Change {name} status",
+    "changed": "Status updated"
+  },
+  "evidence": {
+    "heading": "Evidence",
+    "description": "Documents kept as proof about this account, stored exactly as they were uploaded.",
+    "loading": "Loading evidence…",
+    "forbidden": "You don't have access to this account's evidence.",
+    "retry": "Retry",
+    "retryHint": "Load the evidence again",
+    "refresh": "Refresh",
+    "refreshHint": "Refresh the evidence list",
+    "empty": "No evidence attached yet.",
+    "unnamed": "Unnamed document",
+    "kind": {
+      "ownershipCertificate": "Ownership certificate",
+      "unknown": "Unknown kind"
+    },
+    "state": {
+      "received": "Received",
+      "scanning": "Scanning",
+      "ready": "Ready",
+      "quarantined": "Quarantined",
+      "scanFailed": "Scan failed",
+      "erased": "Erased",
+      "unknown": "Unknown"
+    },
+    "preview": "Preview",
+    "previewHint": "Preview the first page of {name}",
+    "download": "Download",
+    "downloadHint": "Download {name}",
+    "erase": "Erase",
+    "eraseHint": "Erase {name} because it was filed by mistake"
+  },
+  "attach": {
+    "heading": "Attach evidence: {kind}",
+    "help": "The original file is kept unchanged, byte for byte, as evidence — it is never converted or re-encoded. Any file type, up to {max, number} MB.",
+    "button": "Attach original file",
+    "buttonName": "Attach evidence",
+    "buttonHint": "Attach an original file as ownership certificate evidence",
+    "progress": "Upload progress",
+    "uploading": "Uploading…",
+    "finishing": "Finishing upload…",
+    "attaching": "Attaching…",
+    "attached": "Evidence attached",
+    "attachAgain": "Try attaching again",
+    "attachAgainHint": "Attach {name} again, without uploading it again",
+    "uploadAgain": "Try again",
+    "uploadAgainHint": "Try uploading {name} again"
+  },
+  "fileRefusal": {
+    "empty": "This file is empty. Choose the document to keep.",
+    "tooLarge": "This file is larger than {max, number} MB. Choose a smaller one.",
+    "name": "This file name cannot be kept: it is empty, longer than 255 bytes, or contains invisible or control characters. Rename the file and choose it again."
+  },
+  "attachFailure": {
+    "accountGone": "This account no longer exists. Reload the page.",
+    "unavailable": "The document is no longer available to attach: it was erased or the scan flagged it.",
+    "retentionMismatch": "The document was filed under different retention terms than an ownership certificate needs, so it was not attached.",
+    "alreadyAttached": "This document is already attached to the account.",
+    "attachedElsewhere": "This document is already the evidence of another bank account. A document can prove one account only.",
+    "readOnly": "Documents are read-only right now, so the document could not be attached.",
+    "expired": "The upload expired before the file arrived. Try again.",
+    "lengthRequired": "The size of the upload could not be confirmed, so nothing was kept. Try again.",
+    "sizeChanged": "The file changed size while it was being sent, so nothing was kept. Try again.",
+    "nameRefused": "The file name cannot be kept as it is. Rename the file and try again.",
+    "interrupted": "The upload was interrupted, so nothing was kept. Try again.",
+    "inProgress": "This file is already being uploaded. Wait for it to finish.",
+    "clash": "This upload clashes with an earlier one.",
+    "offline": "The connection to the server was lost.",
+    "timedOut": "The server did not answer in time.",
+    "sizeRange": "The file must be at least one byte and at most {max, number} MB.",
+    "throttled": "Too many uploads at once. Wait a moment and try again.",
+    "throttledFor": "{seconds, plural, one {Too many uploads in a short time. Wait # second and try again.} other {Too many uploads in a short time. Wait # seconds and try again.}}",
+    "signedOut": "Your session has expired. Sign in again to continue.",
+    "denied": "You do not have permission to attach evidence to this account.",
+    "notUploaded": "The file could not be uploaded.",
+    "notAttached": "The document could not be attached."
+  },
+  "afterFailure": {
+    "uploadUnknown": "It is not known whether \"{name}\" was filed. It may have been filed without being attached to this account. An administrator can find it in the documents listing.",
+    "uploadLost": "\"{name}\" was not kept. Nothing was attached to the account.",
+    "attachUnknown": "\"{name}\" was filed as a document, but it is not known whether it was attached. The list above has been reloaded and shows the evidence actually attached.",
+    "attachRepeatable": "\"{name}\" was filed as a document but is not attached to the account. Attaching it again will not upload it twice.",
+    "attachLost": "\"{name}\" was filed as a document but is not attached to the account. An administrator can find it in the documents listing."
+  },
+  "erase": {
+    "title": "Erase this document",
+    "description": "{name} will be erased for good and cannot be recovered, not even from a backup. Do this only for a document filed by mistake; you can then file the right original on the correct account.",
+    "confirm": "Erase permanently",
+    "helper": "Erasing asks for your password, so a borrowed session cannot do it.",
+    "erased": "Document erased",
+    "failed": "Couldn't erase the document — see error details"
+  },
+  "eraseFailure": {
+    "gone": "This document no longer exists. The list has been reloaded.",
+    "notRecorded": "The erasure could not be recorded, so nothing was erased. Try again.",
+    "mayComplete": "It is not known whether the document was erased: the erasure may still complete. The list has been reloaded; check the document before trying again.",
+    "signedOut": "Your session has expired. Sign in again to continue.",
+    "denied": "You do not have permission to erase documents.",
+    "throttled": "Too many password attempts. The limit is shared with every other check of your password. Wait a few minutes before trying again.",
+    "throttledFor": "{seconds, plural, one {Too many password attempts. The limit is shared with every other check of your password. Wait # second before trying again.} other {Too many password attempts. The limit is shared with every other check of your password. Wait # seconds before trying again.}}",
+    "refused": "The document could not be erased.",
+    "unknown": "It is not known whether the document was erased. The list has been reloaded; check the document before trying again."
+  },
+  "noun": {
+    "one": "account",
+    "other": "accounts"
+  }
+}

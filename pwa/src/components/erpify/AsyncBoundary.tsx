@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { ApiStatus, ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { EmptyState } from "./EmptyState";
 import { ProblemDisplay } from "./ProblemDisplay";
 
@@ -27,6 +28,8 @@ interface AsyncBoundaryProps<TData> {
   state: AsyncBoundaryState;
   data?: TData;
   error?: ProblemDetails;
+  /** The language of the problem's own words; see `<ProblemDisplay>`. */
+  problemLang?: Locale;
   /** Variant for the empty state. Defaults to "first-run". */
   emptyVariant?: "first-run" | "filtered-to-zero" | "permission-denied";
   emptyHeading?: string;
@@ -44,6 +47,7 @@ export function AsyncBoundary<TData>({
   state,
   data,
   error,
+  problemLang,
   emptyVariant = "first-run",
   emptyHeading,
   emptyDescription,
@@ -77,7 +81,7 @@ export function AsyncBoundary<TData>({
   if (state === ViewStatus.ERROR && error) {
     return (
       <div className="async-boundary__error space-y-4">
-        <ProblemDisplay problem={error} variant="panel" />
+        <ProblemDisplay problem={error} problemLang={problemLang} variant="panel" />
         {errorAction ? (
           <div className="async-boundary__error-action flex justify-center">{errorAction}</div>
         ) : null}

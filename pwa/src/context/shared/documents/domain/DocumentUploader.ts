@@ -37,7 +37,7 @@ export interface DocumentUploadObserver {
  * with the original filename — because neither is meaningful alone to a caller.
  *
  * Every rejection surfaces as the transport's `HttpError`; callers read the Problem Details `type`
- * (see {@link import("./documentUploadProblemMessage").documentUploadProblemMessage}).
+ * (see {@link import("./documentUploadProblemReason").documentUploadProblemReason}).
  */
 export interface DocumentUploader {
   upload(

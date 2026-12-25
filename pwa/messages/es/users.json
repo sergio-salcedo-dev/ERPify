@@ -42,7 +42,15 @@
     "noMatchHint": "Ajusta los filtros o límpialos para ver la lista completa.",
     "view": "Vista de usuarios",
     "openDetail": "Abrir el detalle",
-    "openHint": "Abrir {email}"
+    "openHint": "Abrir {email}",
+    "deleted": "Usuario eliminado",
+    "deletedMany": "{count, plural, one {# usuario eliminado} other {# usuarios eliminados}}",
+    "bulkBlocked": "No se han podido eliminar los usuarios: consulta los detalles del error",
+    "bulkPartial": "Algunos usuarios no se han podido eliminar",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
+    "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+    "selectionCleared": "Selección anulada",
+    "refreshed": "Lista actualizada"
   },
   "pages": {
     "label": "Paginación de usuarios",

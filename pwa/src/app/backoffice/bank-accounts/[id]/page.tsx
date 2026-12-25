@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Clock, Landmark, Pencil, RefreshCw, Trash2 } from "lucide-react";
@@ -12,13 +13,13 @@ import {
   bankAccountTopics,
   useBankAccountRealtime,
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
-import { BankAccountProblemType } from "@/context/backoffice/bankaccount/domain/BankAccountProblemType";
-import { liveDocumentsOf } from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -26,12 +27,13 @@ import {
   EmptyState,
   MutationError,
   ProblemDisplay,
+  SLOT,
+  SlottedMessage,
   StatusBadge,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -39,7 +41,9 @@ import { toastNotifier } from "@/context/shared/notification/infrastructure/Toas
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { bankRoutes } from "../../banks/_lib/bankRoutes";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
-import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { useBankAccountStatusLabels } from "../_lib/useBankAccountStatusLabels";
+import { useDeleteRefusal } from "./_lib/useDeleteRefusal";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
@@ -50,42 +54,6 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
 
-/** How many live evidence documents the account holds, as the refusal reports it. */
-function liveEvidenceHeld(count: number | null): string {
-  if (count === null) return "This account still holds evidence documents that are not erased.";
-  const documents =
-    count === 1 ? "1 evidence document that is" : `${count} evidence documents that are`;
-  return `This account still holds ${documents} not erased.`;
-}
-
-/**
- * A delete refused because the account still holds live evidence speaks the remedy in English — the
- * count the server reports, and that each document has to be erased first, for its real reason, by
- * an administrator through Documents. It deliberately does not point at the Evidence section's
- * Erase: that is only for a document filed by mistake, and an account whose proof is genuine is
- * not one to delete by erasing it. Every other refusal is rendered as the server sent it.
- */
-function describeDeleteProblem(problem: ProblemDetails): ProblemDetails {
-  if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return problem;
-  return {
-    ...problem,
-    title: `${liveEvidenceHeld(liveDocumentsOf(problem))} Each document must be erased before the account can be deleted.`,
-    detail:
-      "Each document has to be erased for its real reason, which is an administrator action through Documents.",
-  };
-}
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
 // Validate the route id as a UUID before it flows into the Mercure detail topic
 // IRI (defense in depth): a malformed id never opens a junk subscription, and
 // the detail fetch already rejects it with a 400/404. Subscribing to
@@ -95,12 +63,14 @@ function detailTopics(id: string): string[] {
 }
 
 export default function BankAccountDetailPage() {
+  const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params?.id ?? "";
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [account, setAccount] = useState<BankAccount | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const worded = useWordedProblem(problem);
   const [revealed, setRevealed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   // Set once a remote delete lands: suppress the detail UI (so the now-deleted id
@@ -138,11 +108,11 @@ export default function BankAccountDetailPage() {
   }, [router]);
 
   const handleDeleted = useCallback((): void => {
-    toastNotifier.info("Account deleted", {
-      description: "It was removed and is no longer available.",
+    toastNotifier.info(t("list.deleted"), {
+      description: t("detail.deletedElsewhere"),
     });
     redirectToList();
-  }, [redirectToList]);
+  }, [redirectToList, t]);
 
   // Loads the account by id. `silent` skips the LOADING flash and keeps the
   // current account on a transient failure (realtime reconcile / update refetch);
@@ -165,7 +135,7 @@ export default function BankAccountDetailPage() {
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     },
@@ -221,7 +191,7 @@ export default function BankAccountDetailPage() {
           aria-live="polite"
           data-testid="bank-accounts-detail__redirecting"
         >
-          Returning to the accounts list…
+          {t("detail.redirecting")}
         </p>
       ) : null}
 
@@ -232,7 +202,7 @@ export default function BankAccountDetailPage() {
           aria-live="polite"
           data-testid="bank-accounts-detail__loading"
         >
-          Loading account…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -240,17 +210,17 @@ export default function BankAccountDetailPage() {
         <div data-testid="bank-accounts-detail__not-found">
           <EmptyState
             variant="first-run"
-            heading="Account not found"
-            description="We could not find an account with that id. It may have been deleted."
+            heading={t("detail.notFound")}
+            description={t("detail.notFoundDescription")}
             action={
               <div className="flex flex-col items-center gap-2">
-                <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+                <CorrelationIdChip id={problem["correlation-id"]} label={t("detail.errorId")} />
                 <Link
                   href={bankAccountRoutes.list}
                   className={cn(buttonVariants())}
                   data-testid={BACK_TO_LIST_TESTID}
                 >
-                  Back to bank accounts
+                  {t("detail.back")}
                 </Link>
               </div>
             }
@@ -260,7 +230,11 @@ export default function BankAccountDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={worded.problem ?? problem}
+            problemLang={worded.lang}
+            variant="panel"
+          />
         </div>
       ) : null}
 
@@ -291,6 +265,8 @@ function BankAccountDetailReady({
   /** Runs after a successful delete — the owner suppresses the UI and redirects. */
   onDeleted: () => void;
 }>) {
+  const t = useTranslations("bankAccounts");
+  const statusLabels = useBankAccountStatusLabels();
   const dates = useDateTimeProvider();
   // Only the "View bank" meta link needs the owning bank; a partial payload
   // (no bankId) simply hides that link. Edit/Delete key off the account id.
@@ -304,11 +280,7 @@ function BankAccountDetailReady({
   const canAttachEvidence = mayAttachEvidence && mayFileDocuments;
   const canDownloadEvidence = useCan(Permission.DOCUMENT_DOWNLOAD);
   const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
-  // Stable per problem: MutationError refocuses whenever its problem changes identity.
-  const shownDeleteProblem = useMemo(
-    () => (deleteProblem === null ? null : describeDeleteProblem(deleteProblem)),
-    [deleteProblem],
-  );
+  const deleteRefusal = useDeleteRefusal(deleteProblem);
 
   return (
     <>
@@ -326,7 +298,7 @@ function BankAccountDetailReady({
           <div className="mt-1 flex min-w-0 items-center gap-2">
             <StatusBadge
               variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
-              label={BANK_ACCOUNT_STATUS_LABEL[account.status]}
+              label={statusLabels[account.status]}
               testId="bank-accounts-detail__status"
             />
           </div>
@@ -337,16 +309,16 @@ function BankAccountDetailReady({
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             data-icon="inline-start"
             data-testid="bank-accounts-detail__edit-button"
-            aria-label={`Edit account ${account.holderName}`}
-            title={`Edit account ${account.holderName}`}
+            aria-label={t("actions.editNamed", { name: account.holderName })}
+            title={t("actions.editNamed", { name: account.holderName })}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
-            Edit
+            {t("actions.edit")}
           </Link>
           <DeleteResourceButton
             id={account.id}
             resourceLabel={account.holderName}
-            entityNoun="account"
+            entityNoun={t("noun.one")}
             testIdPrefix="bank-accounts-detail"
             trigger={
               <Button
@@ -355,30 +327,28 @@ function BankAccountDetailReady({
                 data-icon="inline-start"
                 className="text-destructive hover:text-destructive"
                 data-testid="bank-accounts-detail__delete-button"
-                aria-label="Delete account"
-                title={`Delete account ${account.holderName}`}
+                aria-label={t("actions.deleteAccount")}
+                title={t("actions.deleteNamed", { name: account.holderName })}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
-                Delete
+                {t("actions.delete")}
               </Button>
             }
             onConfirmDelete={(accountId) =>
               container.get<DeleteBankAccount>("BackOfficeDeleteBankAccount").run(accountId)
             }
             onSuccess={() => {
-              toastNotifier.success("Account deleted", { description: account.holderName });
+              toastNotifier.success(t("list.deleted"), { description: account.holderName });
               onDeleted();
             }}
             onError={setDeleteProblem}
             guard={{
               active: !isClosed,
-              title: "Can't delete account",
+              title: t("guard.title"),
               description: (
-                <>
-                  <span className="font-semibold">{account.holderName}</span> can&apos;t be deleted
-                  — only <span className="font-semibold">closed</span> accounts may be removed. Set
-                  its status to Closed first.
-                </>
+                <SlottedMessage message={t("guard.description", { name: SLOT })}>
+                  <span className="font-semibold">{account.holderName}</span>
+                </SlottedMessage>
               ),
               action: (
                 <Link
@@ -386,10 +356,10 @@ function BankAccountDetailReady({
                   className={cn(buttonVariants({ size: "sm" }))}
                   data-icon="inline-start"
                   data-testid="bank-accounts-detail__delete-guard-edit"
-                  aria-label="Edit account"
-                  title={`Edit account ${account.holderName}`}
+                  aria-label={t("actions.editAccount")}
+                  title={t("actions.editNamed", { name: account.holderName })}
                 >
-                  Edit account
+                  {t("actions.editAccount")}
                 </Link>
               ),
             }}
@@ -397,9 +367,10 @@ function BankAccountDetailReady({
         </div>
       </header>
 
-      {shownDeleteProblem ? (
+      {deleteRefusal ? (
         <MutationError
-          problem={shownDeleteProblem}
+          problem={deleteRefusal.problem}
+          problemLang={deleteRefusal.lang}
           onDismiss={() => setDeleteProblem(null)}
           testId="bank-accounts-detail__delete-error"
         />
@@ -410,13 +381,13 @@ function BankAccountDetailReady({
         data-testid="bank-accounts-detail__meta"
       >
         <Field
-          label="Holder"
+          label={t("fields.holder")}
           value={account.holderName}
           testId="bank-accounts-detail__field-holder"
         />
         <div className="bank-accounts-detail__field">
           <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            IBAN
+            {t("fields.iban")}
           </dt>
           <dd className="mt-1">
             <IbanCell
@@ -429,18 +400,18 @@ function BankAccountDetailReady({
           </dd>
         </div>
         <Field
-          label="BIC"
+          label={t("fields.bic")}
           value={account.bic ?? "—"}
           valueClassName="font-mono text-xs uppercase"
           testId="bank-accounts-detail__field-bic"
         />
         <Field
-          label="Alias"
+          label={t("fields.alias")}
           value={account.alias ?? "—"}
           testId="bank-accounts-detail__field-alias"
         />
         <Field
-          label="Currency"
+          label={t("fields.currency")}
           value={account.currency}
           valueClassName="font-mono"
           testId="bank-accounts-detail__field-currency"
@@ -449,7 +420,7 @@ function BankAccountDetailReady({
           <div className="bank-accounts-detail__field">
             <dt className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium tracking-wide uppercase">
               <Landmark className="size-3.5" aria-hidden="true" />
-              Bank
+              {t("fields.bank")}
             </dt>
             <dd className="mt-1 text-sm">
               <Link
@@ -457,14 +428,14 @@ function BankAccountDetailReady({
                 className="text-[var(--erpify-brand)] hover:underline"
                 data-testid="bank-accounts-detail__bank-link"
               >
-                View bank
+                {t("detail.viewBank")}
               </Link>
             </dd>
           </div>
         ) : null}
         {account.createdAt ? (
           <Field
-            label="Created"
+            label={t("fields.created")}
             value={dates.formatIsoToRelative(account.createdAt)}
             valueTitle={dates.formatIsoToLocalDateTime(account.createdAt)}
             icon={<Clock className="size-3.5" aria-hidden="true" />}
@@ -473,7 +444,7 @@ function BankAccountDetailReady({
         ) : null}
         {account.updatedAt ? (
           <Field
-            label="Updated"
+            label={t("fields.updated")}
             value={dates.formatIsoToRelative(account.updatedAt)}
             valueTitle={dates.formatIsoToLocalDateTime(account.updatedAt)}
             icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
@@ -482,7 +453,7 @@ function BankAccountDetailReady({
         ) : null}
         <div className="bank-accounts-detail__field sm:col-span-2">
           <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Identifier
+            {t("fields.identifier")}
           </dt>
           <dd className="mt-1 flex items-center gap-2">
             <span
@@ -495,10 +466,10 @@ function BankAccountDetailReady({
               value={account.id}
               iconOnly
               size="icon-sm"
-              label="Copy ID"
-              copiedLabel="ID copied"
-              errorLabel="Copy failed"
-              title={`Copy account ID ${account.id}`}
+              label={t("copyId.label")}
+              copiedLabel={t("copyId.copied")}
+              errorLabel={t("copyId.failed")}
+              title={t("copyId.detail", { id: account.id })}
               testId="bank-accounts-detail__id-copy"
             />
           </dd>
@@ -528,16 +499,17 @@ function BankAccountDetailReady({
 }
 
 function BackLink() {
+  const t = useTranslations("bankAccounts");
   return (
     <Link
       href={bankAccountRoutes.list}
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-      aria-label="Back to bank accounts"
-      title="Back to bank accounts"
+      aria-label={t("detail.back")}
+      title={t("detail.back")}
       data-testid="bank-accounts-detail__back-link"
     >
       <ChevronLeft className="size-3" aria-hidden="true" />
-      Back to bank accounts
+      {t("detail.back")}
     </Link>
   );
 }

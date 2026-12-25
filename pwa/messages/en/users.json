@@ -42,7 +42,15 @@
     "noMatchHint": "Adjust the filters or clear them to see the full list.",
     "view": "Users view",
     "openDetail": "Open detail",
-    "openHint": "Open {email}"
+    "openHint": "Open {email}",
+    "deleted": "User deleted",
+    "deletedMany": "{count, plural, one {# user deleted} other {# users deleted}}",
+    "bulkBlocked": "Couldn't delete users — see error details",
+    "bulkPartial": "Some users could not be deleted",
+    "bulkPartialDetail": "{failed, plural, other {{failed, number} of {total, number}}} could not be deleted. See error details.",
+    "selected": "{count, plural, one {# selected} other {# selected}}",
+    "selectionCleared": "Selection cleared",
+    "refreshed": "List refreshed"
   },
   "pages": {
     "label": "Users pagination",

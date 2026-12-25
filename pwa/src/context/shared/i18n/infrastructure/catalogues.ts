@@ -1,5 +1,7 @@
 import auditEn from "../../../../../messages/en/audit.json";
 import authEn from "../../../../../messages/en/auth.json";
+import bankAccountsEn from "../../../../../messages/en/bankAccounts.json";
+import banksEn from "../../../../../messages/en/banks.json";
 import componentsEn from "../../../../../messages/en/components.json";
 import errorsEn from "../../../../../messages/en/errors.json";
 import historyEn from "../../../../../messages/en/history.json";
@@ -11,6 +13,8 @@ import usersEn from "../../../../../messages/en/users.json";
 import validationEn from "../../../../../messages/en/validation.json";
 import auditEs from "../../../../../messages/es/audit.json";
 import authEs from "../../../../../messages/es/auth.json";
+import bankAccountsEs from "../../../../../messages/es/bankAccounts.json";
+import banksEs from "../../../../../messages/es/banks.json";
 import componentsEs from "../../../../../messages/es/components.json";
 import errorsEs from "../../../../../messages/es/errors.json";
 import historyEs from "../../../../../messages/es/history.json";
@@ -27,6 +31,8 @@ export interface Messages {
   /** The audit investigation screen. */
   audit: typeof auditEn;
   auth: typeof authEn;
+  bankAccounts: typeof bankAccountsEn;
+  banks: typeof banksEn;
   /** Copy the shared `components/erpify` pieces own, whatever surface mounts them. */
   components: typeof componentsEn;
   errors: typeof errorsEn;
@@ -54,6 +60,8 @@ export const CATALOGUES: Readonly<Record<Locale, Messages>> = {
   [Locale.EN]: {
     audit: auditEn,
     auth: authEn,
+    bankAccounts: bankAccountsEn,
+    banks: banksEn,
     components: componentsEn,
     errors: errorsEn,
     history: historyEn,
@@ -67,6 +75,8 @@ export const CATALOGUES: Readonly<Record<Locale, Messages>> = {
   [Locale.ES]: {
     audit: auditEs,
     auth: authEs,
+    bankAccounts: bankAccountsEs,
+    banks: banksEs,
     components: componentsEs,
     errors: errorsEs,
     history: historyEs,

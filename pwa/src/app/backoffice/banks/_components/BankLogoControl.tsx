@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ImageUploadField } from "@/components/erpify";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { Permission } from "@/context/shared/access/domain/Permission";
@@ -34,6 +35,7 @@ export function BankLogoControl({
   onLogoChange,
   onStaleBank,
 }: Readonly<BankLogoControlProps>) {
+  const t = useTranslations("banks");
   // Resolved when a write happens, not on render: a reader without `bank.write` never reaches it.
   const uploader = () => container.get<ImageUploader>(IMAGE_UPLOADER_KEY);
   // A bank deleted in parallel answers every write 404, and retrying cannot heal it: the page
@@ -52,7 +54,7 @@ export function BankLogoControl({
   return (
     <Can permission={Permission.BANK_WRITE}>
       <section className="banks-edit__logo space-y-2" data-testid="banks-edit__logo">
-        <h2 className="text-foreground text-sm font-semibold">Logo</h2>
+        <h2 className="text-foreground text-sm font-semibold">{t("form.logo")}</h2>
         <ImageUploadField
           imageId={logoImageId}
           onImageChange={onLogoChange}
@@ -64,7 +66,7 @@ export function BankLogoControl({
           onRemove={() =>
             staleAware(() => uploader().remove(API_ENDPOINTS.BACKOFFICE.BANKS.LOGO_REMOVE(bankId)))
           }
-          label="Bank logo"
+          label={t("form.logoName")}
           testIdPrefix="banks-edit__logo-field"
         />
       </section>
