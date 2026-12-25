@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
-import { parse, TYPE, type MessageFormatElement } from "@formatjs/icu-messageformat-parser";
+import {
+  parse,
+  TYPE,
+  type MessageFormatElement,
+  type NumberElement,
+} from "@formatjs/icu-messageformat-parser";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_LOCALES, Locale } from "@/context/shared/i18n/domain/Locale";
@@ -7,6 +12,7 @@ import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
 import {
   entriesOf,
   flatCatalogueOf,
+  flatten,
   localesOnDisk,
   namespacesOf,
   readCatalogue,
@@ -25,24 +31,33 @@ import {
  *
  * **Catalogues.** The locale directories are exactly the supported locales; each holds the same namespace
  * files and nothing else; the registry the application imports holds exactly what is on disk; the key
- * sets are identical; every value is a non-empty string; and each message takes the same ICU arguments
- * in every locale — same names, same kinds, same `select` branches. Plural *categories* are deliberately
- * not compared, because they belong to the language (English has `one`/`other`, other languages more):
- * the argument and `other` are required, the rest is the translator's. A message holding a tag is
- * refused outright: no catalogue value is rendered as markup.
+ * sets are identical and none is spelled with a dot; every value is a non-empty string; and each message
+ * takes the same ICU arguments in every locale — same names, same kinds, same number style, same `select`
+ * branches. Plural *categories* are deliberately not compared, because they belong to the language (English
+ * has `one`/`other`, other languages more): the argument and `other` are required, the rest is the
+ * translator's. A message holding a tag is refused outright, since no catalogue value is rendered as markup,
+ * and so is a `date` or `time` argument: a date reaches the page through `dateTimeProvider`, and the
+ * library's own formatting would use whatever time zone the rendering side happens to run in.
  *
  * **Usage** ({@link translationUsage}). Every key is asked for somewhere in `src/`, and every key asked
- * for exists. The walk reads the TypeScript AST and follows exactly one shape — a translator bound to a
- * name by `useTranslations(…)` / `getTranslations(…)` and called with a literal key. Everything it cannot
- * follow fails closed rather than being skipped: a computed key or namespace, a translator handed to
- * another function, a second namespace under one name, `t.rich` / `t.markup` / `t.raw`, and any import
- * from the library outside {@link FOLLOWED_IMPORTS}.
+ * for exists, with exactly the arguments its message takes ({@link argumentProblems}): one left out makes the
+ * library render the key's path, and one misspelled is that plus a value nobody reads. The walk reads the
+ * TypeScript AST and follows exactly one shape — a translator bound to a name by `useTranslations(…)` /
+ * `getTranslations(…)` and called with a literal key and, where the message takes any, an object literal
+ * naming each argument. Everything it cannot follow fails closed rather than being skipped: a computed key
+ * or namespace; arguments held in a variable, spread or computed; a translator handed to another function; a
+ * second namespace under one name; `t.rich` / `t.markup` / `t.raw`; a factory mentioned anywhere but as the
+ * thing being called; and any road into the library outside {@link FOLLOWED_IMPORTS} — another name, a
+ * re-export, a dynamic `import()`, a `require`.
  *
  * **What a green does not prove.** That a translation is correct, natural or consistent; that a key is
- * asked for on a path anyone reaches; that copy still written as a literal is translated (the
- * hardcoded-copy gate counts those); or that two plural forms say the same thing. A dynamic key is not
- * supported at all yet — the day a surface needs one, it is admitted here as a template over a union this
- * gate enumerates, not by loosening the rule.
+ * asked for on a path anyone reaches; that an argument is given a value of the right kind, or the right
+ * value (names are compared, values are not read); that a translator listed among the dependencies of a call
+ * named like a hook is only a dependency there; that `import(variable)` does not name the library, since
+ * only a literal specifier is read; that copy still written as a literal is translated (the hardcoded-copy
+ * gate counts those); or that two plural forms say the same thing. A dynamic key is not supported at all
+ * yet — the day a surface needs one, it is admitted here as a template over a union this gate enumerates,
+ * not by loosening the rule.
  */
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */
@@ -58,8 +73,18 @@ const FOLLOWED_IMPORTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** Translator members that take a key the way a call does. */
 const KEY_METHODS = new Set(["has"]);
 
+interface TranslationCall {
+  at: string;
+  key: string;
+  /** The ICU arguments the call names. */
+  passes: string[];
+}
+
 interface Usage {
+  /** Every key asked for, by a call or by `has`. */
   keys: string[];
+  /** The calls that render a message, with what each hands it. */
+  calls: TranslationCall[];
   findings: string[];
 }
 
@@ -86,12 +111,59 @@ function namespaceOf(call: ts.CallExpression): string | null {
   return property === undefined ? "" : literalText(property.initializer);
 }
 
+/** The argument names an object literal states, or `null` when they cannot all be read off the source. */
+function argumentNames(values: ts.Expression | undefined): string[] | null {
+  if (values === undefined) return [];
+  if (!ts.isObjectLiteralExpression(values)) return null;
+  const names: string[] = [];
+  for (const property of values.properties) {
+    if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) {
+      return null;
+    }
+    if (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) return null;
+    names.push(property.name.text);
+  }
+  return names;
+}
+
+/** Whether an identifier is the name of a member, a prop or a type that merely shares its spelling. */
+function isMemberName(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  return (
+    (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+    (ts.isPropertyAssignment(parent) && parent.name === node) ||
+    ts.isJsxAttribute(parent) ||
+    ts.isTypeReferenceNode(parent)
+  );
+}
+
+/**
+ * The library specifier a node reaches by a road other than an import declaration: a re-export, a dynamic
+ * `import()`, a `require` in either spelling. `null` when it reaches none.
+ */
+function otherRoadIntoLibrary(node: ts.Node): string | null {
+  let specifier: ts.Node | undefined;
+  if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
+    specifier = node.moduleSpecifier;
+  } else if (ts.isExternalModuleReference(node)) {
+    specifier = node.expression;
+  } else if (
+    ts.isCallExpression(node) &&
+    (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+  ) {
+    specifier = node.arguments[0];
+  }
+  const text = literalText(specifier);
+  return text !== null && LIBRARY.test(text) ? text : null;
+}
+
 /**
  * The catalogue keys one source file asks for, and everything in it this walk refuses to guess about.
  */
 export function translationUsage(file: string, text: string): Usage {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const usage: Usage = { keys: [], findings: [] };
+  const usage: Usage = { keys: [], calls: [], findings: [] };
   const at = (node: ts.Node): string =>
     `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
   const refuse = (node: ts.Node, why: string): void => {
@@ -132,6 +204,21 @@ export function translationUsage(file: string, text: string): Usage {
   const namespaces = new Map<string, Set<string>>();
   const declarations = new Set<ts.Node>();
   const bind = (node: ts.Node): void => {
+    // An import binds the factory's name and is judged above; everywhere else the name may only be called.
+    if (ts.isImportDeclaration(node)) return;
+    const road = otherRoadIntoLibrary(node);
+    if (road !== null) refuse(node, `reaches "${road}" other than by an import declaration`);
+    if (
+      ts.isIdentifier(node) &&
+      factories.has(node.text) &&
+      !isMemberName(node) &&
+      !(ts.isCallExpression(node.parent) && node.parent.expression === node)
+    ) {
+      refuse(
+        node,
+        `mentions ${node.text} without calling it; an alias is a translator nobody follows`,
+      );
+    }
     if (
       ts.isCallExpression(node) &&
       ts.isIdentifier(node.expression) &&
@@ -163,26 +250,43 @@ export function translationUsage(file: string, text: string): Usage {
     }
   }
 
-  const record = (name: string, call: ts.CallExpression): void => {
+  const record = (name: string, call: ts.CallExpression, renders: boolean): void => {
     const key = literalText(call.arguments[0]);
     if (key === null) {
       refuse(call, "asks for a key that is not a literal");
       return;
     }
+    const [, values, ...formats] = call.arguments;
+    const passes = argumentNames(values);
+    if (renders && (passes === null || formats.length > 0)) {
+      refuse(call, "passes arguments that are not one object literal naming each of them");
+    }
     for (const namespace of namespaces.get(name) ?? []) {
-      usage.keys.push(namespace === "" ? key : `${namespace}.${key}`);
+      const full = namespace === "" ? key : `${namespace}.${key}`;
+      usage.keys.push(full);
+      if (renders && passes !== null) usage.calls.push({ at: at(call), key: full, passes });
     }
   };
 
-  /** A hook's dependency array names the translator without doing anything with it. */
+  /**
+   * A hook's dependency array names the translator without doing anything with it. It is told from an array the
+   * hook would keep (`useState([t])`) by its place: the last argument, straight after the function it guards.
+   */
   const isHookDependency = (node: ts.Identifier): boolean => {
     const array = node.parent;
     const call = array.parent;
+    if (
+      !ts.isArrayLiteralExpression(array) ||
+      !ts.isCallExpression(call) ||
+      !ts.isIdentifier(call.expression) ||
+      !/^use[A-Z]/.test(call.expression.text) ||
+      call.arguments.at(-1) !== array
+    ) {
+      return false;
+    }
+    const guarded = call.arguments.at(-2);
     return (
-      ts.isArrayLiteralExpression(array) &&
-      ts.isCallExpression(call) &&
-      ts.isIdentifier(call.expression) &&
-      /^use[A-Z]/.test(call.expression.text)
+      guarded !== undefined && (ts.isArrowFunction(guarded) || ts.isFunctionExpression(guarded))
     );
   };
 
@@ -190,15 +294,10 @@ export function translationUsage(file: string, text: string): Usage {
   const follow = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && namespaces.has(node.text) && !declarations.has(node)) {
       const parent = node.parent;
-      const isMemberName =
-        (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node) ||
-        ts.isJsxAttribute(parent) ||
-        ts.isTypeReferenceNode(parent);
-      if (isMemberName || isHookDependency(node)) {
+      if (isMemberName(node) || isHookDependency(node)) {
         // Not the translator: a member that merely shares its name, or a dependency list.
       } else if (ts.isCallExpression(parent) && parent.expression === node) {
-        record(node.text, parent);
+        record(node.text, parent, true);
       } else if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
         const call = parent.parent;
         if (
@@ -206,7 +305,7 @@ export function translationUsage(file: string, text: string): Usage {
           ts.isCallExpression(call) &&
           call.expression === parent
         ) {
-          record(node.text, call);
+          record(node.text, call, false);
         } else {
           refuse(parent, `uses ${node.text}.${parent.name.text}, which this gate does not follow`);
         }
@@ -224,27 +323,47 @@ export function translationUsage(file: string, text: string): Usage {
   return usage;
 }
 
-/** The arguments a message takes, as comparable strings, and why it is refused if it is. */
-export function icuSignature(message: string): { signature: string[]; refusal: string | null } {
+export interface IcuReading {
+  /** The arguments a message takes, each with its kind, as comparable strings. */
+  signature: string[];
+  /** The names alone, which is what a call has to hand over. */
+  names: string[];
+  /** Why the message is refused, if it is. */
+  refusal: string | null;
+}
+
+export function icuSignature(message: string): IcuReading {
   let elements: MessageFormatElement[];
   try {
     elements = parse(message);
   } catch (error) {
     return {
       signature: [],
+      names: [],
       refusal: `is not valid ICU MessageFormat (${(error as Error).message})`,
     };
   }
+  const names = new Set<string>();
   const signature = new Set<string>();
   let refusal: string | null = null;
   const walk = (nodes: readonly MessageFormatElement[]): void => {
     for (const node of nodes) {
+      if (node.type !== TYPE.literal && node.type !== TYPE.pound && node.type !== TYPE.tag) {
+        names.add(node.value);
+      }
       switch (node.type) {
         case TYPE.literal:
         case TYPE.pound:
           break;
         case TYPE.tag:
           refusal = `holds the tag <${node.value}>; no catalogue value is rendered as markup`;
+          break;
+        case TYPE.date:
+        case TYPE.time:
+          refusal = `formats {${node.value}} as a ${TYPE[node.type]}; pass a string from dateTimeProvider`;
+          break;
+        case TYPE.number:
+          signature.add(`${node.value}: number (${numberStyle(node.style)})`);
           break;
         case TYPE.select: {
           const branches = Object.keys(node.options).sort();
@@ -265,7 +384,32 @@ export function icuSignature(message: string): { signature: string[]; refusal: s
     }
   };
   walk(elements);
-  return { signature: [...signature].sort(), refusal };
+  return { signature: [...signature].sort(), names: [...names].sort(), refusal };
+}
+
+/** A number's style as comparable text: a named one, a skeleton's tokens, or `default` for none. */
+function numberStyle(style: NumberElement["style"]): string {
+  if (!style) return "default";
+  return typeof style === "string" ? style : JSON.stringify(style.tokens);
+}
+
+/** What each call hands its message against what the message takes: nothing left out, nothing nobody reads. */
+export function argumentProblems(
+  calls: readonly TranslationCall[],
+  messages: ReadonlyMap<string, string>,
+): string[] {
+  return calls.flatMap(({ at, key, passes }) => {
+    const message = messages.get(key);
+    // A key no catalogue holds is the key comparison's finding, not this one's.
+    if (message === undefined) return [];
+    const takes = icuSignature(message).names;
+    const missing = difference(takes, new Set(passes));
+    const unread = difference(passes, new Set(takes));
+    return [
+      ...missing.map((name) => `${at} ${key} takes {${name}}, which the call does not pass`),
+      ...unread.map((name) => `${at} ${key} does not take {${name}}, which the call passes`),
+    ];
+  });
 }
 
 const difference = <T>(from: Iterable<T>, minus: ReadonlySet<T>): T[] =>
@@ -371,6 +515,23 @@ describe("the keys src/ asks for", () => {
   });
 });
 
+describe("the arguments src/ passes", () => {
+  it("are read from calls that are really there", () => {
+    expect(usages.flatMap((usage) => usage.calls).some(({ passes }) => passes.length > 0)).toBe(
+      true,
+    );
+  });
+
+  it("are exactly the ones each message takes", () => {
+    expect(
+      argumentProblems(
+        usages.flatMap((usage) => usage.calls),
+        sourceCatalogue.messages,
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("the usage walk", () => {
   const usageOf = (body: string): Usage =>
     translationUsage(
@@ -379,7 +540,7 @@ describe("the usage walk", () => {
     );
 
   it("reads a literal key under its namespace", () => {
-    expect(usageOf(`const t = useTranslations("auth"); return t("login.title");`)).toEqual({
+    expect(usageOf(`const t = useTranslations("auth"); return t("login.title");`)).toMatchObject({
       keys: ["auth.login.title"],
       findings: [],
     });
@@ -392,7 +553,7 @@ describe("the usage walk", () => {
        return t.has("c") ? label() : null;`,
     );
 
-    expect(usage).toEqual({ keys: ["auth.a.b", "auth.c"], findings: [] });
+    expect(usage).toMatchObject({ keys: ["auth.a.b", "auth.c"], findings: [] });
   });
 
   it("reads a server translator, awaited, and one bound without a namespace", () => {
@@ -406,7 +567,7 @@ describe("the usage walk", () => {
        }`,
     );
 
-    expect(usage).toEqual({ keys: ["auth.login.title", "auth.login.submit"], findings: [] });
+    expect(usage).toMatchObject({ keys: ["auth.login.title", "auth.login.submit"], findings: [] });
   });
 
   it("lets a hook's dependency list name the translator", () => {
@@ -414,7 +575,7 @@ describe("the usage walk", () => {
       `const t = useTranslations("auth"); useEffect(() => { t("a"); }, [t]); return null;`,
     );
 
-    expect(usage).toEqual({ keys: ["auth.a"], findings: [] });
+    expect(usage).toMatchObject({ keys: ["auth.a"], findings: [] });
   });
 
   it.each([
@@ -437,8 +598,96 @@ describe("the usage walk", () => {
       "a parameter shadowing the translator",
       `const t = useTranslations("auth"); return items.map((t) => t.name);`,
     ],
+    [
+      "the translator kept in state through an array",
+      `const t = useTranslations("auth"); const [kept] = useState([t]); return kept;`,
+    ],
+    [
+      "the translator handed to a hook ahead of its function",
+      `const t = useTranslations("auth"); useThing([t], () => {}, 1); return null;`,
+    ],
+    [
+      "an array of translators a hook takes after a value",
+      `const t = useTranslations("auth"); useLabels(ids, [t]); return null;`,
+    ],
+    [
+      "arguments held in a variable",
+      `const t = useTranslations("auth"); return t("login.email.tooLong", values);`,
+    ],
+    [
+      "arguments spread from elsewhere",
+      `const t = useTranslations("auth"); return t("login.email.tooLong", { max: 1, ...rest });`,
+    ],
+    [
+      "a computed argument name",
+      `const t = useTranslations("auth"); return t("login.email.tooLong", { [name]: 1 });`,
+    ],
+    [
+      "formats beside the arguments",
+      `const t = useTranslations("auth"); return t("login.email.tooLong", { max: 1 }, formats);`,
+    ],
+    [
+      "a factory under another name",
+      `const translator = useTranslations; const t = translator("auth"); return t(key);`,
+    ],
+    ["a factory handed to a helper", `return labelled(useTranslations);`],
+    ["a factory kept in an object", `const kept = { useTranslations }; return kept;`],
+    ["a factory called through a member", `return useTranslations.call(null, "auth");`],
   ])("refuses %s", (_case, body) => {
     expect(usageOf(body).findings).not.toEqual([]);
+  });
+
+  it.each([
+    ["passes nothing", `t("login.email.tooLong")`, ["max"], []],
+    ["passes an empty object", `t("login.email.tooLong", {})`, ["max"], []],
+    ["misspells the argument", `t("login.email.tooLong", { maximum: 1 })`, ["max"], ["maximum"]],
+    ["passes one too many", `t("login.email.tooLong", { max: 1, min })`, [], ["min"]],
+    ["passes one to a message that takes none", `t("login.title", { "max": 1 })`, [], ["max"]],
+    ["passes exactly what it takes", `t("login.email.tooLong", { max: LIMIT })`, [], []],
+  ])("compares the arguments of a call that %s", (_case, call, missing, unread) => {
+    const usage = usageOf(`const t = useTranslations("auth"); return ${call};`);
+    const problems = argumentProblems(usage.calls, sourceCatalogue.messages).join("\n");
+
+    expect(usage.findings).toEqual([]);
+    expect([...problems.matchAll(/ takes \{(\w+)\}/g)].map(([, name]) => name)).toEqual(missing);
+    expect([...problems.matchAll(/not take \{(\w+)\}/g)].map(([, name]) => name)).toEqual(unread);
+  });
+
+  it("asks nothing of the arguments of `has`, which renders no message", () => {
+    const usage = usageOf(
+      `const t = useTranslations("auth"); return t.has("login.email.tooLong");`,
+    );
+
+    expect(usage.findings).toEqual([]);
+    expect(argumentProblems(usage.calls, sourceCatalogue.messages)).toEqual([]);
+  });
+
+  it.each([
+    ["a named re-export", `export { useTranslations } from "next-intl";`],
+    ["a re-export of everything", `export * from "next-intl";`],
+    ["a re-export under a namespace", `export * as intl from "use-intl";`],
+    ["a dynamic import", `export const load = () => import("next-intl");`],
+    ["a require", `const intl = require("next-intl/server");`],
+    ["an import by require", `import intl = require("next-intl");`],
+    [
+      "an import re-exported from this module",
+      `import { useTranslations } from "next-intl"; export { useTranslations };`,
+    ],
+    [
+      "an import re-exported as the default",
+      `import { useTranslations } from "next-intl"; export default useTranslations;`,
+    ],
+  ])("refuses %s of the library", (_case, statement) => {
+    expect(translationUsage("planted.ts", statement).findings).not.toEqual([]);
+  });
+
+  it("leaves another module's re-export, dynamic import and require alone", () => {
+    const usage = translationUsage(
+      "planted.ts",
+      `export * from "./next-intl"; const a = import("./chart"); const b = require("next");`,
+    );
+
+    expect(usage.findings).toEqual([]);
   });
 
   it.each([
@@ -457,6 +706,7 @@ describe("the usage walk", () => {
     );
     expect(translationUsage("b.ts", `const t = (key: string) => key; t(name);`)).toEqual({
       keys: [],
+      calls: [],
       findings: [],
     });
   });
@@ -474,6 +724,12 @@ describe("the ICU reading", () => {
     ["a renamed argument", "Up to {max} characters", "Hasta {maximo} caracteres"],
     ["a dropped argument", "Up to {max} characters", "Hasta 255 caracteres"],
     ["an argument of another kind", "{max, number} characters", "{max} caracteres"],
+    ["a number in another style", "{rate, number, percent}", "{rate, number}"],
+    [
+      "a number under another skeleton",
+      "{sum, number, ::currency/EUR}",
+      "{sum, number, ::currency/USD}",
+    ],
     [
       "a select with another branch set",
       "{role, select, admin {Administrator} other {Member}}",
@@ -501,7 +757,30 @@ describe("the ICU reading", () => {
     ["a tag", "Read the <b>terms</b>"],
     ["an unclosed argument", "Up to {max characters"],
     ["a plural with no other", "{n, plural, one {# bank}}"],
+    ["a date", "Signed in on {when, date, short}"],
+    ["a time inside a plural branch", "{n, plural, other {# at {when, time}}}"],
   ])("refuses %s", (_case, message) => {
     expect(icuSignature(message).refusal).not.toBeNull();
+  });
+
+  it("names what to use instead of a formatted date", () => {
+    expect(icuSignature("{when, date}").refusal).toContain("dateTimeProvider");
+  });
+});
+
+describe("the catalogue reading", () => {
+  it("reports a key spelled with a dot, which the library would read as nesting", () => {
+    const { messages, malformed } = flatten("auth", { login: { "email.label": "Email" } });
+
+    expect(malformed).toEqual(["auth.login.email.label"]);
+    expect([...messages.keys()]).toEqual([]);
+  });
+
+  it("reports a leaf that is no message, and an empty group", () => {
+    expect(flatten("auth", { a: 1, b: {}, c: ["x"] }).malformed).toEqual([
+      "auth.a",
+      "auth.b",
+      "auth.c",
+    ]);
   });
 });

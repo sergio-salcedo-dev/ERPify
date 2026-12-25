@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui/AccessWall";
 
 describe("AccessWall", () => {
@@ -48,6 +48,18 @@ describe("AccessWall", () => {
       expect(screen.getByTestId(testId)).toBeInTheDocument();
     },
   );
+
+  it("runs the caller's way back instead of linking to the route it may already be on", () => {
+    const onSignIn = vi.fn();
+    render(<AccessWall variant={AccessWallVariant.SUSPENDED} onSignIn={onSignIn} />);
+
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    const signIn = screen.getByRole("button", { name: "Sign in" });
+    expect(signIn).toHaveAttribute("data-testid", "access-wall__sign-in--suspended");
+    fireEvent.click(signIn);
+
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+  });
 
   it("renders the invalid-link wall with a two-action stack", () => {
     render(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);

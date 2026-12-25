@@ -38,10 +38,10 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
   // Reading the request headers opts every page into per-request rendering, which the
   // CSP nonce requires: `proxy.ts` mints it per request and Next stamps it onto its own
   // scripts only while rendering one. Static prerendering has no request to read it from.
-  const locale = await getLocale();
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const frankenHotReloadUrl = await fetchFrankenPhpHotReloadSubscribeUrl();
   // Skip the dev toolbar under Playwright: its injected profiler DOM (the AJAX

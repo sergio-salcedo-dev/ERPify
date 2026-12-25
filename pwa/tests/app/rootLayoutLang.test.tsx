@@ -23,7 +23,8 @@ vi.mock("next-intl/server", async () => {
     getRequestConfig,
     getLocale: async () => {
       const { default: resolve } = await import("@/context/shared/i18n/infrastructure/request");
-      return (await (resolve as unknown as () => Promise<{ locale: string }>)()).locale;
+      return (await (resolve as unknown as (params: object) => Promise<{ locale: string }>)({}))
+        .locale;
     },
   };
 });

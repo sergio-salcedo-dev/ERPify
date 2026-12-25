@@ -136,6 +136,8 @@ const nextConfig: NextConfig = {
   },
 };
 
+const withNextIntl = createNextIntlPlugin("./src/context/shared/i18n/infrastructure/request.ts");
+
 // Source-map upload credentials and the upload decision: see
 // `sentry-upload-options.ts`. A token that cannot upload is a misconfiguration
 // the build would otherwise carry out in silence — the image builds, traces stay
@@ -189,8 +191,6 @@ if (sentryUpload.warning !== null) {
 // build log: the SDK reports both as an error and carries on, and with `silent`
 // on it reports nothing. Keying it to `CI` would not help, because the image
 // builder never defines that variable. Gate: `tests/sentry-sourcemap-exposure.test.ts`.
-const withNextIntl = createNextIntlPlugin("./src/context/shared/i18n/infrastructure/request.ts");
-
 export default withSentryConfig(withNextIntl(nextConfig), {
   tunnelRoute: "/monitoring",
   silent: false,

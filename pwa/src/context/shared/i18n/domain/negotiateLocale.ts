@@ -14,11 +14,20 @@ interface WeightedLocale {
   quality: number;
 }
 
+/**
+ * The weight a range carries: `1` when it names none, `null` when anything it names `q` is not a weight. The
+ * name is case-insensitive and may be spaced from its value, so a refusal spelled `Q=0` is still a refusal.
+ */
 function qualityOf(parameters: readonly string[]): number | null {
-  const weight = parameters.map((parameter) => parameter.trim()).find((p) => p.startsWith("q="));
-  if (weight === undefined) return 1;
-  const value = weight.slice("q=".length);
-  return QUALITY.test(value) ? Number(value) : null;
+  let quality: number | null = null;
+  for (const parameter of parameters) {
+    const [name = "", ...value] = parameter.split("=");
+    if (name.trim().toLowerCase() !== "q") continue;
+    const weight = value.join("=").trim();
+    if (!QUALITY.test(weight)) return null;
+    quality ??= Number(weight);
+  }
+  return quality ?? 1;
 }
 
 function weigh(range: string): WeightedLocale | null {

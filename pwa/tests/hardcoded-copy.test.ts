@@ -12,10 +12,15 @@ import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
  * arrive unseen. A surface that moves to catalogues lowers the number by what it moved, in the same
  * change. The number never goes up: copy a person reads is a catalogue key.
  *
+ * It is one net number. A change that adds a literal and removes another stays green, and two pull requests
+ * that each lower it to the same value merge without a conflict and red `main`, where the constant is then
+ * re-measured. It counts dev-only surfaces too (the error gallery, the throwing fixture), which stay English
+ * and leave this universe once the production surfaces are done.
+ *
  * **What is counted** ({@link renderedLiterals}), read from the TypeScript AST of every `.tsx` under
  * `src/`:
  *
- * - a JSX text node holding at least one letter;
+ * - a JSX text node holding at least one letter, a character reference (`&nbsp;`) not being one;
  * - a literal in a JSX expression that renders — an element's `{…}` child — reached through the operators
  *   that only choose between values (`a ? "x" : "y"`, `a && "x"`, `a ?? "x"`, parentheses) and through a
  *   template's static text;
@@ -58,6 +63,8 @@ const COPY_ATTRIBUTES = new Set([
 ]);
 const COPY_SUFFIX = /(?:Label|Title|Description|Message|Text|Heading|Placeholder|Hint)$/;
 const LETTER = /\p{L}/u;
+/** A character reference spells a symbol with letters: `&nbsp;` and `&middot;` are not copy. */
+const ENTITY = /&[#\w]+;/g;
 const CHOOSING_OPERATORS = new Set([
   ts.SyntaxKind.AmpersandAmpersandToken,
   ts.SyntaxKind.BarBarToken,
@@ -105,7 +112,7 @@ export function renderedLiterals(file: string, source: string): RenderedLiteral[
   const count = (nodes: readonly ts.Node[]): void => {
     for (const node of nodes) {
       const text = textOf(node).trim();
-      if (LETTER.test(text)) {
+      if (LETTER.test(text.replace(ENTITY, ""))) {
         const { line } = tree.getLineAndCharacterOfPosition(node.getStart());
         found.push({ line: line + 1, text });
       }
@@ -194,6 +201,8 @@ describe("the count", () => {
     expect(texts(`<p className="text-sm" data-testid="login-form__error" id="x" />`)).toEqual([]);
     expect(texts(`<p>{t("login.title")}</p>`)).toEqual([]);
     expect(texts(`<p>{count} / {total} — 100%</p>`)).toEqual([]);
+    expect(texts(`<p>{a}&nbsp;&middot;&#160;&#xA0;{b}</p>`)).toEqual([]);
+    expect(texts(`<p>Don&apos;t &amp; won&apos;t</p>`)).toHaveLength(1);
     expect(texts(`<Input type="email" autoComplete="email" variant={"ghost"} />`)).toEqual([]);
   });
 

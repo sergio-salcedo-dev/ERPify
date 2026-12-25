@@ -2,7 +2,7 @@
 title: 'i18n-1: PWA i18n foundation and the sign-in slice in English and Spanish'
 type: 'feature'
 created: '2026-12-24'
-status: 'in-review'
+status: 'done'
 baseline_commit: '0295a78fbf7e53bf2952a41e3a316afb338a4546'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -103,8 +103,8 @@ library fit.
   changed or removed. With `skipLibCheck` off the library adds one error (its plugin's types import
   `webpack`); the tree's setting was not touched.
 - **Owner answers arrived mid-story** (2026-12-24): default language Spanish, configurable per deployment;
-  language stored on `UserPreferences`. Both are in the memlog as `(decision by user)`. `SPEC.md` still lists
-  OQ-1 and OQ-3 as open: it is derived through `bmad-spec` and was not hand-edited.
+  language stored on `UserPreferences`. Both are in the memlog as `(decision by user)` and `SPEC.md`
+  shows OQ-1 and OQ-3 as answered.
 - **Falsification, on the real tree** (each run of the named gate, then restored):
   delete `login.signedIn` from `es` → parity red (`answer the same keys`); delete it from `en` → red (keys,
   usage); add an unused key to both → red (`none unused`); `{max, number}` → `{maximo, number}` in `es` → red
@@ -120,7 +120,7 @@ library fit.
 - **Decisions taken under the delegation** are in the memlog (plugin without experimental options; static
   registry; one followable usage shape; ratchet by equality; validation copy by issue code; slice boundary;
   Spanish register; `APP_DEFAULT_LOCALE` wiring).
-- **Left English on the sign-in screen under `es`** (owned by i18n-9 / i18n-10): `SecondStepCodeForm`'s
+- **Left English on the sign-in screen under `es`**, each declaring `lang="en"` except the two titles (owned by i18n-9 / i18n-10): `SecondStepCodeForm`'s
   heading and three notices, `SecondFactorCodeField`, `AccessWall`, `PasswordInput`'s toggle name,
   `FormField`'s "(required)" suffix, the root `metadata` title and description, and the sign-in route's own
   `metadata.title` (see the next note).
@@ -156,8 +156,33 @@ On the merged tree (`main` at #1416), Node 24.24:
 - The four raw-response specs of `login-locale.spec.ts` through an ad-hoc Playwright config against that
   build -- 4 passed. The browser spec and everything behind Caddy: CI only.
 
+On the tree after the review patches (2026-12-25), Node 24.24:
+
+- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each; `npx vitest run` -- exit 0,
+  366 files, 3304 passed, 1 skipped; `npm run build` -- exit 0.
+- `next start` on that build with no cookie and no header: `/login` declares `es` with its shared pieces `en`; `/`,
+  `/status`, the four token and recovery pages, `/offline` and a 404 declare `en` on their root;
+  `Accept-Language: es;Q=0, en;q=0.5` is answered in English.
+- `api/tests/Unit/Gate` in a throwaway PHP 8.5 container -- exit 0, 1131 tests; the new `APP_DEFAULT_LOCALE` cases red
+  without the script's hunk.
+- Every rule added to the parity gate was mutated out in turn, and each time its planted case reddened.
+
 ## Where the review layers ran
 
-Pending. Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run on this story; it also owes a
-recorded adversarial pass (the locale cookie and `Accept-Language` are untrusted input on a
-pre-authentication surface).
+Blind Hunter, Edge Case Hunter and Acceptance Auditor, on 2026-12-25, at local head `0d288104` (PR #1422). No GRAVE.
+The adversarial read owed for the untrusted input (the locale cookie, `Accept-Language`) is the Blind Hunter layer; no
+separate pass was run.
+Every patch was applied on the PR:
+
+- **Language of parts.** Unmigrated surfaces and the shared English pieces of the sign-in screen declare `lang="en"`;
+  the remaining gap (portalled popups, toasts, title and description) is in `docs/adr/i18n.md`.
+- **Negotiation.** `es;Q=0` was read as an unweighted request for Spanish; the weight's name is now case-insensitive and
+  may be spaced from its value, and a weight that does not parse drops its range.
+- **Parity gate.** Call arguments against message arguments, aliased and re-exported factories, dynamic imports, a hook
+  keeping a translator in an array, ICU dates, number styles and dotted keys were each unseen; each has a planted case.
+- **Explicit locale.** `getTranslations({ locale })` was answered in the request's language.
+- **Ratchet.** Character references no longer count as letters; the ceiling did not move. Its net-count nature is stated.
+- **Operator error.** `make prod.env.check` refuses an `APP_DEFAULT_LOCALE` that is neither `es` nor `en`.
+- **Sign-in.** "Sign in" on a suspended or deactivated wall raised by the login form now returns the form; the enrolment
+  gate names the password reset by what it does instead of by a label the reader may see in Spanish.
+- **Record.** ADR ownership of D2, the cookie's missing writer, the new publisher scopes, recreate rather than restart.

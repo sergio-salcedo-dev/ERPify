@@ -51,6 +51,13 @@ describe("negotiateLocale", () => {
     ["the earlier of two equally weighted ranges", "en, es", Locale.EN],
     ["a supported range behind unsupported ones", "fr-FR, de;q=0.9, es;q=0.1", Locale.ES],
     ["whitespace around the separators", " es ; q=0.5 , en ; q=0.4", Locale.ES],
+    ["a refusal whose weight name is in upper case", "es;Q=0, en;q=0.5", Locale.EN],
+    ["an earlier range weighed down in upper case", "en;Q=0.1, es;q=0.9", Locale.ES],
+    ["a later range outweighing an upper-case weight", "es;Q=0.1,en;q=0.9", Locale.EN],
+    ["whitespace around the weight's equals sign", "es; q = 0.1, en;q=0.5", Locale.EN],
+    ["a parameter that is not a weight", "es;level=1, en;q=0.5", Locale.ES],
+    ["a range whose second weight does not parse", "es;q=0.9;q=high, en;q=0.1", Locale.EN],
+    ["a range whose weight has no value", "es;q, en;q=0.1", Locale.EN],
   ])("picks from %s", (_case, header, expected) => {
     expect(negotiateLocale(header)).toBe(expected);
   });

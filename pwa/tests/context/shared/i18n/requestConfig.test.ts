@@ -21,8 +21,9 @@ vi.mock("next-intl/server", () => ({
 
 import requestConfig from "@/context/shared/i18n/infrastructure/request";
 
-type Resolve = () => Promise<{ locale: string; messages: unknown }>;
-const resolve = requestConfig as unknown as Resolve;
+type Resolve = (params?: { locale?: string }) => Promise<{ locale: string; messages: unknown }>;
+const configFor = requestConfig as unknown as (params: { locale?: string }) => ReturnType<Resolve>;
+const resolve: Resolve = (params = {}) => configFor(params);
 
 beforeEach(() => {
   cookie = undefined;
@@ -85,6 +86,20 @@ describe("the request's language", () => {
     acceptLanguage = "de";
 
     expect((await resolve()).locale).toBe("es");
+  });
+
+  it("is the one a caller names, over everything the request asks for", async () => {
+    cookie = "en";
+    acceptLanguage = "en";
+
+    expect(await resolve({ locale: "es" })).toEqual({ locale: "es", messages: CATALOGUES.es });
+  });
+
+  it("passes over a named language outside the allowlist, to the request's", async () => {
+    cookie = "es";
+    vi.stubEnv("APP_DEFAULT_LOCALE", "en");
+
+    expect(await resolve({ locale: "../en" })).toEqual({ locale: "es", messages: CATALOGUES.es });
   });
 
   it("puts the installation's setting behind the cookie and the browser", async () => {

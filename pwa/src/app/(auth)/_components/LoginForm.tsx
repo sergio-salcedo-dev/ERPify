@@ -51,6 +51,8 @@ export function LoginForm() {
   const router = useRouter();
   const { login } = useSession();
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
+  // The wall was left through its own "Sign in": the control that did it is gone, so the form takes the focus.
+  const [returnedFromWall, setReturnedFromWall] = useState(false);
   const [credentialsError, setCredentialsError] = useState(false);
   const [requestFailed, setRequestFailed] = useState(false);
   const [rateLimited, setRateLimited] = useState(false);
@@ -85,6 +87,11 @@ export function LoginForm() {
   const leaveSecondStep = (): void => {
     setPending(null);
     clearNotices();
+  };
+
+  const leaveWall = (): void => {
+    setWall(null);
+    setReturnedFromWall(true);
   };
 
   const attempt = async (credentials: LoginCredentials): Promise<LoginOutcome | null> => {
@@ -177,7 +184,7 @@ export function LoginForm() {
   };
 
   if (wall) {
-    return <AccessWall variant={wall} />;
+    return <AccessWall variant={wall} onSignIn={leaveWall} />;
   }
 
   if (pending) {
@@ -238,6 +245,8 @@ export function LoginForm() {
         <Input
           type="email"
           autoComplete="email"
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={returnedFromWall}
           {...register("email")}
           data-testid="login-form__email"
         />

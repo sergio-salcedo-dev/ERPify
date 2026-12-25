@@ -45,7 +45,11 @@ export interface FlatCatalogue {
   malformed: string[];
 }
 
-/** Flattens a catalogue to `namespace.group.key` → message. A leaf that is not a string is reported, never coerced. */
+/**
+ * Flattens a catalogue to `namespace.group.key` → message. A leaf that is not a string is reported, never coerced,
+ * and so is a key spelled with a dot: the library reads a dot as nesting, so `{ "a.b": … }` flattens to a key that
+ * looks held and is never found.
+ */
 export function flatten(namespace: string, catalogue: unknown): FlatCatalogue {
   const flat: FlatCatalogue = { messages: new Map(), malformed: [] };
   const walk = (key: string, value: unknown): void => {
@@ -54,7 +58,10 @@ export function flatten(namespace: string, catalogue: unknown): FlatCatalogue {
     } else if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       const entries = Object.entries(value);
       if (entries.length === 0) flat.malformed.push(key);
-      for (const [child, nested] of entries) walk(`${key}.${child}`, nested);
+      for (const [child, nested] of entries) {
+        if (child.includes(".")) flat.malformed.push(`${key}.${child}`);
+        else walk(`${key}.${child}`, nested);
+      }
     } else {
       flat.malformed.push(key);
     }

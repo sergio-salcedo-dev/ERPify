@@ -126,6 +126,34 @@ describe("LoginForm — access outcomes", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["suspended", LoginOutcomeKind.SUSPENDED],
+    ["deactivated", LoginOutcomeKind.DEACTIVATED],
+  ] as const)(
+    "returns from the %s wall to a form ready for another attempt",
+    async (wall, kind) => {
+      outcome = { kind };
+      renderWithIntl(<LoginForm />);
+      signIn();
+
+      fireEvent.click(await screen.findByTestId(`access-wall__sign-in--${wall}`));
+
+      expect(screen.queryByTestId(`access-wall--${wall}`)).not.toBeInTheDocument();
+      expect(screen.getByTestId("login-form__email")).toHaveFocus();
+      expect(screen.getByTestId("login-form__password")).toHaveValue("");
+
+      outcome = { kind: LoginOutcomeKind.AUTHENTICATED };
+      signIn();
+      await waitFor(() => expect(push).toHaveBeenCalled());
+    },
+  );
+
+  it("does not take the focus on arrival", () => {
+    renderWithIntl(<LoginForm />);
+
+    expect(screen.getByTestId("login-form__email")).not.toHaveFocus();
+  });
+
   it("surfaces the neutral retryable error when the server fails to finalise the session (503)", async () => {
     outcome = { kind: LoginOutcomeKind.REQUEST_FAILED };
     renderWithIntl(<LoginForm />);
