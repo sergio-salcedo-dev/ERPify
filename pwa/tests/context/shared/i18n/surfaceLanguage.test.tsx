@@ -66,6 +66,17 @@ describe("the language of a surface decides how its dates and numbers read", () 
     expect(written(Locale.ES)).toBe("1,5 KB");
   });
 
+  it.each([
+    [1023, "1,023 B"],
+    [1024, "1.0 KB"],
+    [10_239, "10 KB"],
+    [1_048_063, "1,023 KB"],
+    [1_048_575, "1.0 MB"],
+    [1_073_741_823, "1.0 GB"],
+  ])("writes %d bytes in the unit its rounded value belongs to", (bytes, written) => {
+    expect(formatByteSize(bytes, new IntlNumberFormatter(Locale.EN))).toBe(written);
+  });
+
   it("does so in what the surface opens outside its element", () => {
     renderWithIntl(
       <SurfaceLanguage lang="en">{createPortal(<Figures />, document.body)}</SurfaceLanguage>,

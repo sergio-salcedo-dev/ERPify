@@ -24,8 +24,9 @@ export interface DateTimeProvider {
 
   /**
    * Format a date for end-user display as `dd/mm/yyyy, HH:mm:ss` in 24-hour
-   * time, rendered in the viewer's own local timezone. The instant is unchanged — only its wall-clock presentation is
-   * localized, so a UTC timestamp from the API shows as the user's local time.
+   * time, rendered in the viewer's own local timezone. The instant is unchanged —
+   * only its wall-clock presentation is localized, so a UTC timestamp from the API
+   * shows as the user's local time.
    */
   formatToDisplay(date: Date): string;
 

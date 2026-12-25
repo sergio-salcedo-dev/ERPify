@@ -17,8 +17,18 @@ import { describe, expect, it } from "vitest";
  *   wrap words and never a component that could format. The hooks read the declarations ABOVE the caller,
  *   so the file that writes a declaration does not call them.
  *
- * A green does not see a unit glued on by hand (`${n}%`, `${n} €`), a language passed as a computed value,
- * an element made with `createElement`, or a machine value that should not have been formatted at all.
+ * Inside a bare declaration only words, HTML and primitives (a package's or `components/ui`'s) are admitted;
+ * any other tag, any call but a `map`, and anything the enclosing function was given are refused.
+ *
+ * A green does not see:
+ * - a number rendered raw (`{count}`), or a unit glued on by hand (`${n}%`, `${n} €`);
+ * - a date assembled by hand from `getDate()` and `getMonth()`;
+ * - a component held in a variable or a constant (`{row}`), destructured from the props in the body, or
+ *   passed to a primitive through an attribute (`render={slot}`), inside a bare declaration;
+ * - a language passed as a computed value, or an element made with `createElement`;
+ * - a machine value that should not have been formatted at all.
+ *
+ * next-intl's own `useFormatter` is refused by `i18n-catalogue-parity.test.ts`.
  */
 const SRC = path.resolve(__dirname, "../src");
 
@@ -58,23 +68,18 @@ function declaredLanguage(opening: ts.JsxOpeningLikeElement): boolean {
   });
 }
 
-/** The components of the file that this project wrote and that are more than a `components/ui` primitive. */
-function ownComponents(tree: ts.SourceFile): Set<string> {
+/** Names imported from a package or from `components/ui`: the only tags a bare declaration may wrap. */
+function primitives(tree: ts.SourceFile): Set<string> {
   const names = new Set<string>();
   for (const statement of tree.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name) names.add(statement.name.text);
-    if (ts.isVariableStatement(statement)) {
-      for (const { name, initializer } of statement.declarationList.declarations) {
-        if (initializer && ts.isFunctionLike(initializer)) names.add(name.getText());
-      }
-    }
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
       continue;
     }
     const from = statement.moduleSpecifier.text;
-    if (!/^(?:@\/|\.)/.test(from) || from.startsWith("@/components/ui/")) continue;
+    if (/^(?:@\/|\.)/.test(from) && !from.startsWith("@/components/ui/")) continue;
     const { name, namedBindings } = statement.importClause ?? {};
     if (name) names.add(name.text);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) names.add(namedBindings.name.text);
     if (namedBindings && ts.isNamedImports(namedBindings)) {
       for (const element of namedBindings.elements) names.add(element.name.text);
     }
@@ -82,20 +87,79 @@ function ownComponents(tree: ts.SourceFile): Set<string> {
   return names;
 }
 
+function isComponentTag(tag: string): boolean {
+  return /^[^a-z]/.test(tag) || tag.includes(".");
+}
+
+function bindingNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) =>
+    ts.isBindingElement(element) ? bindingNames(element.name) : [],
+  );
+}
+
+/** What the functions around an element were given: anything, a rendered component included. */
+function parametersAround(element: ts.Node): Set<string> {
+  const names = new Set<string>();
+  for (let node: ts.Node = element; node.parent !== undefined; node = node.parent) {
+    if (!ts.isFunctionLike(node.parent)) continue;
+    for (const { name } of node.parent.parameters) {
+      for (const bound of bindingNames(name)) names.add(bound);
+    }
+  }
+  return names;
+}
+
+/** Whether what `{expression}` puts on the page may hold a component this file does not show. */
+function mayRenderUnseen(expression: ts.Expression, given: ReadonlySet<string>): boolean {
+  const ask = (inner: ts.Expression): boolean => mayRenderUnseen(inner, given);
+  if (ts.isParenthesizedExpression(expression)) return ask(expression.expression);
+  if (ts.isConditionalExpression(expression)) {
+    return ask(expression.whenTrue) || ask(expression.whenFalse);
+  }
+  if (ts.isBinaryExpression(expression)) return ask(expression.left) || ask(expression.right);
+  if (ts.isPrefixUnaryExpression(expression)) return false;
+  if (ts.isIdentifier(expression)) return given.has(expression.text);
+  if (ts.isPropertyAccessExpression(expression) || ts.isElementAccessExpression(expression)) {
+    let root: ts.Expression = expression;
+    while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root)) {
+      root = root.expression;
+    }
+    return ts.isIdentifier(root) && given.has(root.text);
+  }
+  if (ts.isCallExpression(expression)) {
+    const [callback] = expression.arguments;
+    const mapped =
+      ts.isPropertyAccessExpression(expression.expression) &&
+      expression.expression.name.text === "map" &&
+      callback !== undefined &&
+      ts.isArrowFunction(callback);
+    if (!mapped) return true;
+    return ts.isBlock(callback.body) || ask(callback.body);
+  }
+  return false;
+}
+
 function violations(file: string, source: string): string[] {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const own = ownComponents(tree);
+  const known = primitives(tree);
   const found: string[] = [];
   let declares = false;
   let asksForFormatter = false;
 
   const wrapsMoreThanWords = (element: ts.Node): boolean => {
+    const given = parametersAround(element);
     let more = false;
     const visit = (node: ts.Node): void => {
-      if (ts.isIdentifier(node) && node.text === "children") more = true;
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText();
+        if (isComponentTag(tag) && !known.has(tag.split(".")[0])) more = true;
+      }
       if (
-        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-        own.has(node.tagName.getText())
+        ts.isJsxExpression(node) &&
+        node.expression !== undefined &&
+        !ts.isJsxAttribute(node.parent) &&
+        mayRenderUnseen(node.expression, given)
       ) {
         more = true;
       }
@@ -218,6 +282,36 @@ describe("what the gate refuses", () => {
       `import { Dates } from "./Dates"; const a = <p lang={Locale.EN}><Dates /></p>;`,
       ["<p lang> around a component"],
     ],
+    ...(
+      [
+        ["memoised here", `const Row = memo(() => <i />); const a = <p lang="en"><Row /></p>;`],
+        [
+          "loaded late",
+          `const Row = dynamic(() => import("./Row")); const a = <p lang="en"><Row /></p>;`,
+        ],
+        [
+          "of a namespace",
+          `import * as Bank from "./Bank"; const a = <p lang="en"><Bank.Row /></p>;`,
+        ],
+        ["given as a prop", `function A({ icon: Icon }) { return <p lang="en"><Icon /></p>; }`],
+        ["in a slot", `function A({ footer }) { return <p lang="en">{footer}</p>; }`],
+        ["in a slot of the props", `function A(props) { return <p lang="en">{props.footer}</p>; }`],
+        [
+          "in a slot, sometimes",
+          `function A({ footer }) { return <p lang="en">{on && (footer ?? "-")}</p>; }`,
+        ],
+        ["from a render function", `const a = <p lang="en">{renderRow(row)}</p>;`],
+        ["from a render function per row", `const a = <ul lang="en">{rows.map(renderRow)}</ul>;`],
+        [
+          "from a render function inside a map",
+          `const a = <ul lang="en">{rows.map((row) => renderRow(row))}</ul>;`,
+        ],
+      ] as const
+    ).map(([how, source]): [string, string, string[]] => [
+      `a bare declaration around a component ${how}`,
+      source,
+      [source.includes("<ul") ? "<ul lang> around a component" : "<p lang> around a component"],
+    ]),
     [
       "a formatter asked for above its declaration",
       `function A() { const d = useDateTimeProvider(); return <SurfaceLanguage lang="en">{d.now()}</SurfaceLanguage>; }`,
@@ -238,6 +332,14 @@ describe("what the gate refuses", () => {
     [
       "a bare declaration around a primitive",
       `import { Button } from "@/components/ui/button"; const a = <p lang="en"><Button>Hi</Button></p>;`,
+    ],
+    [
+      "a bare declaration around a list of words",
+      `const a = <ul lang="en">{NEEDS.map((need) => <li key={need}>{need}</li>)}</ul>;`,
+    ],
+    [
+      "a bare declaration around an icon and a package's namespace",
+      `import { Eye } from "lucide-react"; import * as Menu from "@base-ui/react/menu"; const a = <p lang="en"><Eye /><Menu.Item>Hi</Menu.Item>{LABEL}</p>;`,
     ],
     [
       "the declaration the formatters read",

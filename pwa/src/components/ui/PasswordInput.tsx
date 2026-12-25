@@ -49,7 +49,6 @@ export function PasswordInput({
 }: Readonly<PasswordInputProps>) {
   const [revealed, setRevealed] = useState(defaultRevealed);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const ToggleIcon = revealed ? EyeOff : Eye;
 
   // The caller's ref still has to reach the real input — RHF owns the field through it — so the
   // internal one is merged in rather than replacing it.
@@ -106,7 +105,11 @@ export function PasswordInput({
         className="password-input__toggle text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg outline-none focus-visible:ring-3"
         data-testid={toggleTestId}
       >
-        <ToggleIcon className="password-input__toggle-icon size-4" aria-hidden="true" />
+        {revealed ? (
+          <EyeOff className="password-input__toggle-icon size-4" aria-hidden="true" />
+        ) : (
+          <Eye className="password-input__toggle-icon size-4" aria-hidden="true" />
+        )}
         <span className="sr-only">{TOGGLE_LABEL}</span>
       </button>
     </div>

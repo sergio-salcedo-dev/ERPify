@@ -25,6 +25,7 @@ import { cn } from "@/components/cn";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { isRecentlyCreated } from "../_lib/bankRecency";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
@@ -266,6 +267,7 @@ function BankDetailReady({
   onRefresh: () => void;
 }>) {
   const dates = useDateTimeProvider();
+  const numbers = useNumberFormatter();
   return (
     <>
       <header
@@ -370,7 +372,7 @@ function BankDetailReady({
           <dd className="mt-1 text-sm" data-testid="banks-detail__field-accounts">
             {bank.accountCount > 0 ? (
               <>
-                {bank.accountCount}
+                {numbers.formatNumber(bank.accountCount)}
                 {" · "}
                 <Link
                   href={safeHref(bankRoutes.accounts(bank.id))}

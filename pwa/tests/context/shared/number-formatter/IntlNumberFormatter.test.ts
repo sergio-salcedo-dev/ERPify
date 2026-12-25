@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { BANK_ACCOUNT_CURRENCIES } from "@/context/backoffice/bankaccount/domain/BankAccount";
+import {
+  CURRENCY_DECIMALS,
+  type Currency,
+} from "@/context/shared/number-formatter/domain/Currency";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
 import { IntlNumberFormatter } from "@/context/shared/number-formatter/infrastructure/IntlNumberFormatter";
 
@@ -32,10 +37,23 @@ describe("IntlNumberFormatter", () => {
     expect(es.formatMoney(1234.56, "EUR")).toBe(`1.234,56${NBSP}€`);
   });
 
-  it("keeps the currency of the amount and the decimals that currency has", () => {
-    expect(en.formatMoney(1234.5, "USD")).toBe("US$1,234.50");
-    expect(es.formatMoney(1234.5, "USD")).toBe(`1.234,50${NBSP}US$`);
-    expect(es.formatMoney(1234, "JPY")).toBe(`1.234${NBSP}JPY`);
+  it("writes the cents of an amount that has none", () => {
+    expect(en.formatMoney(1234.5, "EUR")).toBe("€1,234.50");
+    expect(es.formatMoney(1234, "EUR")).toBe(`1.234,00${NBSP}€`);
+  });
+
+  it("knows every currency an account can be held in", () => {
+    // The assignment is the assertion: a currency missing from the closed set does not compile.
+    const held: readonly Currency[] = BANK_ACCOUNT_CURRENCIES;
+    expect(Object.keys(CURRENCY_DECIMALS)).toEqual(expect.arrayContaining([...held]));
+  });
+
+  it("writes no minus sign on what rounds to zero, and keeps it on what does not", () => {
+    expect(en.formatMoney(-0.004, "EUR")).toBe("€0.00");
+    expect(es.formatMoney(-0.004, "EUR")).toBe(`0,00${NBSP}€`);
+    expect(es.formatMoney(-0.4, "EUR")).toBe(`-0,40${NBSP}€`);
+    expect(en.formatNumber(-0)).toBe("0");
+    expect(es.formatPercentage(-0.001)).toBe(`0${NBSP}%`);
   });
 
   it("writes a negative amount and one a double cannot hold", () => {
@@ -49,5 +67,15 @@ describe("IntlNumberFormatter", () => {
     expect(es.formatPercentage(45)).toBe(`45${NBSP}%`);
     expect(es.formatPercentage(5.2)).toBe(`5,2${NBSP}%`);
     expect(en.formatPercentage(29)).toBe("29%");
+  });
+
+  it.each([
+    [0.175, "0.18%", "0,18"],
+    [1.005, "1.01%", "1,01"],
+    [1e-7, "0%", "0"],
+    [1e21, "1,000,000,000,000,000,000,000%", "1.000.000.000.000.000.000.000"],
+  ])("rounds %d points in decimal, not in binary", (points, english, spanish) => {
+    expect(en.formatPercentage(points)).toBe(english);
+    expect(es.formatPercentage(points)).toBe(`${spanish}${NBSP}%`);
   });
 });

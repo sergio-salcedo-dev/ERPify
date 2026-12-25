@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { bankRoutes } from "../_lib/bankRoutes";
 import { isRecentlyCreated } from "../_lib/bankRecency";
@@ -61,6 +62,7 @@ export function BanksCards({
   density = "compact",
 }: Readonly<BanksCardsProps>) {
   const dates = useDateTimeProvider();
+  const numbers = useNumberFormatter();
   return (
     <ul
       className="banks-cards grid list-none auto-rows-fr grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
@@ -157,7 +159,7 @@ export function BanksCards({
                     className="banks-cards__accounts text-foreground"
                     data-testid={`banks-cards__accounts-${bank.id}`}
                   >
-                    {bank.accountCount}
+                    {numbers.formatNumber(bank.accountCount)}
                   </dd>
                   <dt className="text-muted-foreground">Updated</dt>
                   <dd

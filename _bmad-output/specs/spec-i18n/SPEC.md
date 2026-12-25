@@ -44,8 +44,8 @@ aggregate the preference belongs to.
   - **intent:** A mail reaches its recipient in their language.
   - **success:** Each of the eight mails rendered for a recipient with stored `es` is Spanish in subject, text and HTML, for stored `en` is English, and for a recipient with no preference or no account uses the installation default — with no request in scope (worker).
 - **CAP-7**
-  - **intent:** Dates, times, numbers and money are shown in the format of the person's locale.
-  - **success:** One instant and one amount render as `24/12/2026` and `1.234,56 €` under `es` and in the `en-GB` forms under `en`, through the date-time provider and a number formatter port, with no direct `Intl` or `toLocale*` call left outside them.
+  - **intent:** Dates, times, numbers and money are written in the language of the surface they are on: the person's, or English on a surface not migrated yet.
+  - **success:** One instant and one amount render as `24/12/2026` and `1.234,56 €` on a Spanish surface and in the `en-GB` forms on an English one, through the date-time provider and a number formatter port, with no direct `Intl` or `toLocale*` call left outside them.
 - **CAP-8**
   - **intent:** A missing, orphaned or mismatched translation cannot merge.
   - **success:** Deleting one key from either locale, adding an unused key, changing an ICU argument in one locale only, or minting an API problem type, constraint message or mail key without its Spanish entry each turns a gate red in `make pwa.quality` or `make php.quality`.
@@ -60,7 +60,7 @@ aggregate the preference belongs to.
 - **Stable machine contract.** A request with no `Accept-Language`, or none matching, is answered in `en` whatever the installation default; the `en` path stays byte-identical to today's.
 - **Bounded contexts.** The language field belongs to `Iam/Preferences`; other contexts reach a recipient's language only through a `Shared` port. No domain event for a language change; no locale in a queued payload.
 - **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2 is open; the plan proceeds on its recommendation).
-- **Unmigrated surfaces say so.** A surface with no catalogue yet declares `lang="en"` on its root; the story that migrates it deletes the attribute.
+- **Unmigrated surfaces say so.** A surface with no catalogue yet declares English on its root with `<SurfaceLanguage lang="en">`, which the formatters read too; the story that migrates it deletes that declaration.
 - **English is the source; no runtime fallback.** `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
 - **The ceiling only moves down.** From i18n-1 a PR that adds a rendered literal to `pwa/src` fails; the copy-language gate is replaced in that story, not deleted. Design: `catalogues-and-gates.md`.
 - **Named steps stay reachable in both languages.** Copy naming a step ("use the sign-in page") is pinned per locale by a test asserting the named `href` or route.

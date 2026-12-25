@@ -89,15 +89,18 @@ const OFFERED_KIND = EvidenceKind.OWNERSHIP_CERTIFICATE;
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 
-/** A size for reading, in binary multiples (the cap is stated the same way). */
+/**
+ * A size for reading, in binary multiples (the cap is stated the same way). Unit and decimals are chosen
+ * from the rounded value, so a size just under a boundary reads `1.0 MB` and never `1,024 KB`.
+ */
 export function formatByteSize(bytes: number, numbers: NumberFormatter): string {
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+  while (Math.round(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  const digits = unit === 0 || value >= 10 ? 0 : 1;
+  const digits = unit === 0 || Math.round(value * 10) >= 100 ? 0 : 1;
   return `${numbers.formatNumber(value, digits)} ${BYTE_UNITS[unit]}`;
 }
 

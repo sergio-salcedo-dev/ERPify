@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountsStackedList } from "@/app/backoffice/bank-accounts/_components/BankAccountsStackedList";
 import { BankAccountsBulkBar } from "@/app/backoffice/bank-accounts/_components/BankAccountsBulkBar";
 import { BankAccountsEmptyFiltered } from "@/app/backoffice/bank-accounts/_components/BankAccountsEmptyFiltered";
@@ -13,7 +14,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", async 
 
 describe("BankAccountsStackedList", () => {
   it("renders one card-row per account with the holder link and bank name", () => {
-    render(
+    renderWithIntl(
       <BankAccountsStackedList
         accounts={[ACME_CHECKING, BETA_RESERVE]}
         onAccountDeleteFailed={vi.fn()}
@@ -28,7 +29,7 @@ describe("BankAccountsStackedList", () => {
 
   it("wires the per-row selection checkbox to onToggleSelect", () => {
     const onToggleSelect = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsStackedList
         accounts={[ACME_CHECKING]}
         onAccountDeleteFailed={vi.fn()}
@@ -46,7 +47,7 @@ describe("BankAccountsStackedList", () => {
 
 describe("BankAccountsBulkBar", () => {
   it("renders the bulk delete trigger even when no holder names are supplied", () => {
-    render(<BankAccountsBulkBar count={3} onClear={vi.fn()} onConfirmDelete={vi.fn()} />);
+    renderWithIntl(<BankAccountsBulkBar count={3} onClear={vi.fn()} onConfirmDelete={vi.fn()} />);
 
     expect(screen.getByTestId("bank-accounts-list__bulk-delete")).toBeInTheDocument();
   });
@@ -55,7 +56,7 @@ describe("BankAccountsBulkBar", () => {
 describe("BankAccountsEmptyFiltered", () => {
   it("invokes onReset when Clear all is pressed", () => {
     const onReset = vi.fn();
-    render(<BankAccountsEmptyFiltered onReset={onReset} />);
+    renderWithIntl(<BankAccountsEmptyFiltered onReset={onReset} />);
 
     fireEvent.click(screen.getByTestId("bank-accounts-list__reset-filters"));
 

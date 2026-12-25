@@ -9,6 +9,7 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { DeleteResourceButton } from "@/components/erpify";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { bankRoutes } from "../_lib/bankRoutes";
 
@@ -56,6 +57,7 @@ export function DeleteBankButton({
   onOpenChange,
 }: Readonly<DeleteBankButtonProps>) {
   const router = useRouter();
+  const numbers = useNumberFormatter();
 
   return (
     <DeleteResourceButton
@@ -79,8 +81,9 @@ export function DeleteBankButton({
         title: "Can't delete bank",
         description: (
           <>
-            <span className="font-semibold">{name}</span> can&apos;t be deleted — {accountCount}{" "}
-            associated {accountCount === 1 ? "account" : "accounts"}. Remove or reassign them first.
+            <span className="font-semibold">{name}</span> can&apos;t be deleted —{" "}
+            {numbers.formatNumber(accountCount)} associated{" "}
+            {accountCount === 1 ? "account" : "accounts"}. Remove or reassign them first.
           </>
         ),
         action: (

@@ -8,6 +8,7 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { DataTable, ImageDisplay, StatusBadge, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { isRecentlyCreated } from "../_lib/bankRecency";
 import { bankRoutes } from "../_lib/bankRoutes";
@@ -79,23 +80,25 @@ const renderUpdatedAtCell = (row: Bank) => (
   <RelativeCell iso={row.updatedAt} testId={`banks-table__updated-${row.id}`} />
 );
 
-const renderAccountsCell = (row: Bank) =>
-  row.accountCount > 0 ? (
+function AccountsCell({ row }: Readonly<{ row: Bank }>) {
+  const count = useNumberFormatter().formatNumber(row.accountCount);
+  const testId = `banks-table__accounts-${row.id}`;
+  return row.accountCount > 0 ? (
     <Link
       href={safeHref(bankRoutes.accounts(row.id))}
       className="text-[var(--erpify-brand)] tabular-nums text-xs hover:underline"
-      data-testid={`banks-table__accounts-${row.id}`}
+      data-testid={testId}
     >
-      {row.accountCount}
+      {count}
     </Link>
   ) : (
-    <span
-      className="text-muted-foreground tabular-nums text-xs"
-      data-testid={`banks-table__accounts-${row.id}`}
-    >
-      0
+    <span className="text-muted-foreground tabular-nums text-xs" data-testid={testId}>
+      {count}
     </span>
   );
+}
+
+const renderAccountsCell = (row: Bank) => <AccountsCell row={row} />;
 
 function buildBanksColumns(
   visible: BankColumnKey[],
