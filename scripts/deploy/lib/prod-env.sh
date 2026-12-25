@@ -249,6 +249,7 @@ prod_mem_limit_error() {
 prod_env_check() {
   local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes secret_chars
   local sender domain pw tmo dsn dsn_options dsn_timeout dsn_reason sentry_env bad_mem=""
+  local locale
   local -a overlays=()
   [[ "$(prod_tls_profile "$file")" == internal ]] && overlays=("$PROD_COMPOSE_REHEARSAL")
   keys="$(prod_required_keys "$root" "${overlays[@]}")" || return 1
@@ -376,6 +377,14 @@ prod_env_check() {
         return 1
       fi
     fi
+  fi
+
+  # Mirrors the PWA's Locale allowlist, which passes over any other value and speaks Spanish without a word in a log.
+  locale="$(prod_env_value APP_DEFAULT_LOCALE "$file" 2>/dev/null || true)"
+  if [[ -n "$locale" && "$locale" != es && "$locale" != en ]]; then
+    echo "✗ APP_DEFAULT_LOCALE='$locale': the installation's language is exactly 'es' or 'en' (unset means es)."
+    echo "  Any other value is ignored at runtime, so the installation would speak Spanish whatever was meant."
+    return 1
   fi
 
   for key in "${PROD_MEM_KNOBS[@]}"; do

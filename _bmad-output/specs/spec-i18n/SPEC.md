@@ -15,9 +15,9 @@ sources: []
 
 ## Why
 
-A vision with an accessibility mandate behind it. ERPify serves Spanish construction companies and speaks
-only English: `app/layout.tsx` fixes `lang="en"`, so a Spanish string is a defect announced under the wrong
-language, and a gate refuses it. Roadmap module 0.6 asks for the whole app in English and Spanish with the
+A vision with an accessibility mandate behind it. ERPify serves Spanish construction companies and spoke
+only English when this epic opened: `app/layout.tsx` fixed `lang="en"`, so a Spanish string was a defect
+announced under the wrong language, and a gate refused it. Roadmap module 0.6 asks for the whole app in English and Spanish with the
 language as a user preference, including mails, error messages and local formats. Every surface added before
 this lands is one more surface to migrate (measured in `brownfield.md`), and PR #1416 has just built the
 aggregate the preference belongs to.
@@ -58,7 +58,8 @@ aggregate the preference belongs to.
 - **RFC 9457 pipeline only.** Localisation is one step inside it; `docs/api-error-contract.md` is updated in the same PR (NFR26); a body that varies by language carries `Content-Language` and `Vary: Accept-Language`.
 - **Stable machine contract.** A request with no `Accept-Language`, or none matching, is answered in `en` whatever the installation default; the `en` path stays byte-identical to today's.
 - **Bounded contexts.** The language field belongs to `Iam/Preferences`; other contexts reach a recipient's language only through a `Shared` port. No domain event for a language change; no locale in a queued payload.
-- **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (pending OQ-2).
+- **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2 is open; the plan proceeds on its recommendation).
+- **Unmigrated surfaces say so.** A surface with no catalogue yet declares `lang="en"` on its root; the story that migrates it deletes the attribute.
 - **English is the source; no runtime fallback.** `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
 - **The ceiling only moves down.** From i18n-1 a PR that adds a rendered literal to `pwa/src` fails; the copy-language gate is replaced in that story, not deleted. Design: `catalogues-and-gates.md`.
 - **Named steps stay reachable in both languages.** Copy naming a step ("use the sign-in page") is pinned per locale by a test asserting the named `href` or route.
@@ -83,16 +84,21 @@ aggregate the preference belongs to.
 
 - Spanish is `es-ES` in wording and format; English formats stay `en-GB`, as the tree already chose.
 - Spanish wording of security mails and error titles is product copy, not published legal text: drafted by the director, reviewed by the owner in the PR.
-- PR #1416 merges before i18n-3 starts; i18n-1, 2, 4, 5 and 7 do not depend on it.
-- `next-intl` 4.x type-checks under TypeScript 6 and coexists with Turbopack on Next 16.4 (it declares no `typescript` peer); i18n-1 proves both or stops.
+- PR #1416, the aggregate i18n-3 extends, is merged.
+- `next-intl` 4.17.5 type-checks under TypeScript 6 and builds and serves under Turbopack on Next 16.4: proven in i18n-1 before any catalogue work.
 
 ## Open Questions
 
 Each is the owner's. The plan proceeds on the recommendation; a different answer changes only the stories named.
 
-- **OQ-1 — Installation default language** (no cookie and no matching `Accept-Language`; mails to a recipient with no stored language or no account). (a) `es`: fits the market; e2e must pin `en` (planned anyway). (b) `en`: zero churn; an invitation to a Spanish builder arrives in English. (c) deploy-time `APP_DEFAULT_LOCALE`, shipped `es`: one env var and a deployment-guide line. **Recommendation: (c).** Affects i18n-1, i18n-6.
+Answered by the owner, 2026-12-24:
+
+- **OQ-1 — Installation default language: (c).** Deploy-time `APP_DEFAULT_LOCALE` (`es` | `en`), shipped `es`. It applies only when neither the cookie nor `Accept-Language` names a supported language. Binds i18n-1, i18n-6.
+- **OQ-3 — `language` on `UserPreferences`: yes.** A nullable state-oriented field on the existing aggregate beside the theme: one column, one `CHECK`, one enum, `null` = never chose, erased with the row. Binds i18n-3, i18n-6.
+
+Open:
+
 - **OQ-2 — URL strategy.** (a) no locale segment, cookie-resolved: nothing in routing, Caddy, the manifest or e2e paths changes; one URL serves two languages, so the landing page is not indexable per language and a shared link opens in the reader's language. (b) `/es`, `/en` prefixes: shareable and indexable; every `Routes` constant, `safeHref` call, proxy matcher, Caddy pattern and e2e path changes — an L story with security-review surface. **Recommendation: (a).** Affects i18n-1.
-- **OQ-3 — `language` on `UserPreferences`** (aggregate boundary and persistence strategy). A nullable state-oriented field on the existing aggregate: one column, one `CHECK`, one enum, `null` = never chose, erased with the row. Alternatives (own aggregate; a column on `User`) were discarded for theme in `docs/adr/user-preferences.md` D2. Cost of yes: one reversible migration and a wider `PUT` body. **Recommendation: yes.** Affects i18n-3, i18n-6.
 - **OQ-4 — Whose language a mail speaks.** (a) the recipient's stored language, else the installation default. (b) always the installation default: simpler; an English-speaking user of a Spanish installation gets Spanish security mail. (c) for invitations, the inviter picks. **Recommendation: (a) now, (c) later if needed.** Affects i18n-6.
 - **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** i18n-2 adds `glossary.md` to this folder, the owner corrects it in that PR, later stories translate against it.
 - **OQ-6 — Long-form pages** (roadmap, docs, about: about 670 of the measured copy sites, story i18n-11, size L). Translate, or keep English under `lang="en"` on their container. **Recommendation: translate, last;** cutting is safe.

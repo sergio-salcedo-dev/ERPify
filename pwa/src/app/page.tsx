@@ -16,7 +16,7 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="landing-page min-h-screen flex flex-col bg-background font-sans">
+    <div lang="en" className="landing-page min-h-screen flex flex-col bg-background font-sans">
       <Navbar goToBackoffice={goToBackOffice} />
 
       {/* Main Section */}

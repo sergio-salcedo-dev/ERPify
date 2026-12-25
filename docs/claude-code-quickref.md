@@ -294,6 +294,7 @@ scripts/        Utility scripts
 | Cross-cutting kernel       | `pwa/src/context/shared/`                                                |
 | Reusable UI (Shadcn-based) | `pwa/src/components/`                                                    |
 | Pure helpers / hooks       | `pwa/src/context/shared/<capability>/`                                  |
+| Translations               | `pwa/messages/<locale>/<namespace>.json` + `pwa/src/context/shared/i18n/` |
 | Unit tests (Vitest)        | `pwa/tests/` (mirrors `src/`)                                            |
 | E2E tests (Playwright)     | `pwa/tests/e2e/`                                                         |
 

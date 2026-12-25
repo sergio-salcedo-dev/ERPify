@@ -2,20 +2,31 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { flatCatalogueOf } from "./_catalogues";
 
 /**
- * The rendered surface speaks the language the root layout declares.
+ * Spanish is rendered from the Spanish catalogue, and from nowhere else.
  *
- * `app/layout.tsx` fixes `lang="en"`, and no i18n module exists yet (it is roadmap module
- * 0.6), so English is not a preference here — it is the only locale the document claims.
- * A Spanish string on that surface is therefore a defect, not a placeholder: it is announced
- * to a screen reader under an `en` language context, which is what makes this an
- * accessibility bug and not a matter of taste.
+ * The document declares the language it speaks: `app/layout.tsx` sets `lang` to the locale the request
+ * resolved, and a page's copy comes from that locale's catalogue under `messages/`. So Spanish is
+ * legitimate in exactly one place, `messages/es/`. Anywhere else it is rendered whatever the document
+ * declares, and under `lang="en"` it is announced to a screen reader in the wrong language — which is
+ * what makes this an accessibility defect and not a matter of taste.
  *
- * The gate exists because a sweep of this defect closed on the CHROME only — a page title
- * here, a metadata description there — while three documentation pages and the whole audit
- * surface stayed Spanish end to end, ~280 lines of it, with nothing red because nothing was
- * looking. A prose rule had already been written and had already drifted.
+ * Two subjects, one detector:
+ *
+ * 1. **No Spanish literal in `src/`.** A surface that has not moved to catalogues yet is English, and a
+ *    surface that has moved holds no copy of its own; a Spanish literal is wrong in both.
+ * 2. **No Spanish-reading value in an English catalogue.** `messages/en/` is the source every other
+ *    locale mirrors, and a Spanish sentence pasted into it is served to every English reader.
+ *
+ * `messages/es/` is deliberately not read: it is where the detector's findings belong.
+ *
+ * The detector exists because a sweep of this defect closed on the CHROME only — a page title here, a
+ * metadata description there — while three documentation pages and the whole audit surface stayed
+ * Spanish end to end, ~280 lines of it, with nothing red because nothing was looking. A prose rule had
+ * already been written and had already drifted.
  *
  * **Three signals admit a string** ({@link spanishReason}), checked in this order:
  *
@@ -307,6 +318,10 @@ const CONTENT_WORDS = [
   "operaciones",
   "avanzadas",
   "inicialmente",
+  // `"Sesión iniciada"` planted in the English catalogue read as clean: one diacritic, no function word,
+  // and neither word listed. Found by mutating the catalogue, not by any signal.
+  "sesion",
+  "sesión",
 ];
 const CONTENT_WORD_RE = new RegExp(
   `(?<![\\p{L}])(?:${CONTENT_WORDS.join("|")})(?![\\p{L}])`,
@@ -428,13 +443,35 @@ function findingsIn(file: string): Finding[] {
   return found;
 }
 
-describe("rendered copy speaks the language the document declares", () => {
+describe("Spanish is rendered from the Spanish catalogue only", () => {
   it("carries no Spanish string or JSX text anywhere in src/", () => {
     const findings = sourceFiles(SRC_ROOT).flatMap(findingsIn);
 
     expect(
       findings.map((f) => `${f.file}:${f.line} reads as Spanish (${f.reason}): ${f.text}`),
     ).toEqual([]);
+  });
+
+  it("carries no Spanish-reading value in an English catalogue", () => {
+    const english = [...flatCatalogueOf(Locale.EN).messages];
+    expect(english.length).toBeGreaterThan(0);
+
+    expect(
+      english
+        .map(([key, message]) => ({ key, reason: spanishReason(message) }))
+        .filter(({ reason }) => reason !== null)
+        .map(({ key, reason }) => `messages/en: ${key} reads as Spanish (${reason})`),
+    ).toEqual([]);
+  });
+
+  it("would report the Spanish catalogue if it were served as English", () => {
+    // What keeps the English subject from being vacuous: the same reading, pointed at the catalogue
+    // where Spanish belongs, finds it. A detector that had gone blind to catalogue values would not.
+    const spanish = [...flatCatalogueOf(Locale.ES).messages.values()];
+
+    expect(spanish.filter((message) => spanishReason(message) !== null).length).toBeGreaterThan(
+      spanish.length / 2,
+    );
   });
 
   it("recognises the three shapes a chrome-only sweep misses", () => {
@@ -478,6 +515,8 @@ describe("rendered copy speaks the language the document declares", () => {
       // Found by hand rather than by any signal: one function word and an unknown noun clear
       // neither threshold. Pinned so its lexicon entry cannot quietly go away.
       "Entre bastidores:",
+      // The sign-in toast's Spanish, which passed every signal when planted in the English catalogue.
+      "Sesión iniciada",
     ];
 
     expect(missed.filter((text) => spanishReason(text) === null)).toEqual([]);

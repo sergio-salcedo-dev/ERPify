@@ -116,7 +116,11 @@ export function FormField({
               *
             </span>
           ) : null}
-          {required ? <span className="sr-only"> (required)</span> : null}
+          {required ? (
+            <span className="sr-only" lang="en">
+              {" (required)"}
+            </span>
+          ) : null}
         </Label>
         <div className={layout === "inline" ? "flex-1" : undefined}>
           {child}
