@@ -1,4 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
+
+const VIEWPORT_TABLET = { width: 768, height: 1024 };
+const EVERY_WIDTH = [VIEWPORT_MOBILE, VIEWPORT_TABLET, VIEWPORT_DESKTOP];
 
 /** The cookie the server resolves a request's language from. */
 export const SPANISH = { name: "erpify-locale", value: "es" };
@@ -28,4 +32,13 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
       ),
     )
     .toBeLessThanOrEqual(0);
+}
+
+/** No page of its own scrolls sideways, at any width; the widths are those the navigation changes at. */
+export async function expectFitsEveryWidth(page: Page): Promise<void> {
+  for (const viewport of EVERY_WIDTH) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  }
 }

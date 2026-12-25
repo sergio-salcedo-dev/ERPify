@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
 import DocsFlowPage from "@/app/backoffice/docs/flow/page";
+import { renderServerWithIntl } from "../../../../_intl";
+
+vi.mock("next-intl/server", () => import("../../../../_intlServer"));
 
 describe("DocsFlowPage legend", () => {
   /**
@@ -10,8 +13,8 @@ describe("DocsFlowPage legend", () => {
    */
   it.each(["Your request's path (there and back)", "In the background (asynchronous)"])(
     "separates %s from its rule by layout, never by a text space",
-    (label) => {
-      render(<DocsFlowPage />);
+    async (label) => {
+      await renderServerWithIntl(<DocsFlowPage />);
 
       const labels = screen.getAllByText(label);
 

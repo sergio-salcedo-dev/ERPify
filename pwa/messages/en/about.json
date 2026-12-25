@@ -1,0 +1,181 @@
+{
+  "page": {
+    "title": "What ERPify is",
+    "strategicNorth": "Strategic north",
+    "personas": "Who it is for",
+    "contexts": "Bounded contexts",
+    "contextsIntro": "Every capability is modelled as a context speaking the language of the domain (not generic «CRM»-style abstractions). Contexts share no entities: they integrate through events. Full model in {file}.",
+    "roadmap": "Roadmap {codes}",
+    "language": "Ubiquitous language",
+    "emits": "Emits",
+    "consumes": "Consumes",
+    "events": {
+      "title": "Integration event catalogue",
+      "intro": "The public contract through which contexts talk to each other. Every consumer translates the foreign event into its own model via an Anti-Corruption Layer.",
+      "event": "Event",
+      "emitter": "Emitted by",
+      "payload": "Payload (key)",
+      "consumers": "Consumers",
+      "any": "* (any)",
+      "anyDomainEvent": "* (any domain event)",
+      "everyContext": "all",
+      "everyTenantConsumer": "all (tenant provisioning)"
+    },
+    "counts": "{contexts} bounded contexts · {events} integration events in the catalogue.",
+    "references": "References",
+    "flowHint": "The workflows, step by step.",
+    "roadmapHint": "The plan by phase and module, with its status."
+  },
+  "areas": {
+    "commercial": "Commercial",
+    "site": "Site",
+    "operations": "Operations",
+    "finance": "Finance",
+    "platform": "Platform"
+  },
+  "overview": {
+    "tagline": "The ERP for the construction industry — from lead to certification, all event-driven.",
+    "whatItIs": "ERPify is a vertical ERP for construction companies (public and private works) covering the full life cycle of a site: commercial prospecting → cost study → execution in the field → invoicing → cost control → financial close.",
+    "whatFor": "It manages parties, projects, budgets, purchasing, stock, plant, treasury, certifications and cost allocation in a single system that speaks the language of the industry, not the generic jargon of a horizontal ERP.",
+    "strategicNorth": "ERPify does not compete as 'a set of modules' (CRM + invoicing + sites), nor as a verticalised Odoo, but as an execution engine for construction processes: automation built on events + rules + real site data. Everything emits events and everything is automatable; the site is the data source and the Automation Engine is the differentiator."
+  },
+  "personas": {
+    "engineer": {
+      "name": "Civil engineer",
+      "focus": "Technical tools: pavement configurator, cost studies and site execution (measurements, certifications, quality, health & safety)."
+    },
+    "sales": {
+      "name": "Sales manager",
+      "focus": "Public tenders, client proposals, the opportunity funnel and marketing campaigns."
+    },
+    "finance": {
+      "name": "Finance manager",
+      "focus": "Treasury, cashflow, direct and indirect cost allocation, and invoicing."
+    },
+    "developer": {
+      "name": "Developer",
+      "focus": "Maintains and extends the system on DDD + hexagonal architecture, context by context."
+    }
+  },
+  "contexts": {
+    "commercial": {
+      "responsibility": "Prospecting, the private-sales funnel and the history of the client relationship. Replaces the generic 'CRM' with domain language.",
+      "terms": {
+        "lead": "A potential contact, not yet qualified.",
+        "opportunity": "A private-sales opportunity in the funnel (deal).",
+        "campaign": "A marketing action leads are attributed to.",
+        "account": "The commercial role of a Party (client)."
+      }
+    },
+    "tender": {
+      "responsibility": "Tracking of public tenders through their own cycle: call → study → proposal → award, with regulated deadlines and documentation.",
+      "terms": {
+        "publicTender": "A public tender the company may bid for.",
+        "bidDecision": "The decision to bid or not (bid / no-bid).",
+        "awardStatus": "Terminal outcome: won, lost or unawarded."
+      }
+    },
+    "proposal": {
+      "responsibility": "Generation of the client-facing technical and commercial offer, with a validity period, distinct from the internal budget.",
+      "terms": {
+        "proposal": "The offer sent to the client (technical + commercial).",
+        "validityPeriod": "The period during which the offer stands.",
+        "costEstimate": "Client-facing cost summary, derived from a Budget."
+      }
+    },
+    "operations": {
+      "responsibility": "Managing the site end to end: structure (phases, milestones, tasks) and progress. Physical execution lives in SiteOperations.",
+      "terms": {
+        "project": "The site — the root of the construction work.",
+        "phase": "A stage of the site grouping tasks.",
+        "progressEntry": "A progress record the site's % is derived from."
+      }
+    },
+    "siteOperations": {
+      "responsibility": "The day to day of the site in the field: diary, measurements, certifications (to date), incidents, quality and safety. The core of the business.",
+      "terms": {
+        "certification": "A progress certification that enables the to-date invoice.",
+        "measurement": "A site measurement; once approved it is not edited.",
+        "siteDiary": "The daily report of what was executed on site.",
+        "safetyRecord": "A health and safety record."
+      }
+    },
+    "operationsBudgeting": {
+      "responsibility": "Per-site budgets with versioning and margins, including the layer-based configurator (pavements) that prices and generates line items.",
+      "terms": {
+        "budget": "A site budget; approving it freezes a version.",
+        "configuration": "A layered structure that derives its cost (configurator).",
+        "preBidStudy": "The cost study made before bidding for a tender."
+      }
+    },
+    "operationsProcurement": {
+      "responsibility": "Suppliers, purchasing and per-site stock control.",
+      "terms": {
+        "purchaseOrder": "An order placed with a supplier.",
+        "stockMovement": "A material receipt / issue / transfer.",
+        "reservation": "Material reserved for one specific site."
+      }
+    },
+    "resources": {
+      "responsibility": "Plant and vehicles as assets: assignment to a site, internal cost and maintenance. Neither people (Workforce) nor consumable material (Procurement).",
+      "terms": {
+        "machine": "A plant asset owned by the company.",
+        "assignment": "An asset assigned to a site/task for a period.",
+        "internalRate": "The asset's internal rate (cost per hour or day)."
+      }
+    },
+    "operationsWorkforce": {
+      "responsibility": "People, subcontractors and work logs with an hourly cost.",
+      "terms": {
+        "workLog": "A work log for an employee or subcontractor.",
+        "laborRate": "The hourly cost of labour."
+      }
+    },
+    "backoffice": {
+      "responsibility": "The financial core: invoicing, receipts/payments, treasury and per-project cost. Banks/Treasury is the reference vertical already delivered.",
+      "terms": {
+        "invoice": "A client or supplier invoice; once issued it is not edited but credited.",
+        "payment": "A receipt or payment; never exceeds the outstanding amount.",
+        "costEntry": "A cost charged to a site."
+      }
+    },
+    "costAllocation": {
+      "responsibility": "Cost centres and auditable allocation rules that spread real costs (hours, purchases, overheads) across sites.",
+      "terms": {
+        "costCenter": "A hierarchical cost centre.",
+        "allocationRule": "A driver + method rule that spreads a cost."
+      }
+    },
+    "commissions": {
+      "responsibility": "Per-beneficiary commission plans with event-driven accrual and settlement.",
+      "terms": {
+        "commissionPlan": "Commission rules (%, fixed or tiered).",
+        "commissionAccrual": "A commission accrual, idempotent per event."
+      }
+    },
+    "organization": {
+      "responsibility": "The multi-tenant boundary (organizations, users, teams) and the fine-grained directory of parties, referenceable by id, with per-context roles.",
+      "terms": {
+        "organization": "A tenant organization; the data-isolation boundary.",
+        "party": "The minimal legal identity of an actor, holding simultaneous roles.",
+        "partyRole": "Client / supplier / subcontractor / employee / freelancer over a Party."
+      }
+    },
+    "portals": {
+      "responsibility": "Self-service surfaces per type of external actor (client, supplier, subcontractor, employee); they expose other contexts' data through RBAC + ABAC.",
+      "terms": {
+        "portalAccess": "The link between an actor and the data scope they see.",
+        "accessScope": "What the actor may see/do, decided by an ABAC policy."
+      }
+    },
+    "shared": {
+      "name": "Platform services",
+      "responsibility": "Cross-cutting services subscribed to the event bus: notifications, feature flags, automation, reporting, audit and documents.",
+      "terms": {
+        "featureFlag": "Turns features on per tenant/user without a deploy.",
+        "automationRule": "Trigger + condition + actions over domain events.",
+        "notification": "An in-app / email / push alert, per preferences."
+      }
+    }
+  }
+}

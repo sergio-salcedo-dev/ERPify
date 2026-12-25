@@ -2,21 +2,14 @@ import { expect, test as anonymous, type Page } from "@playwright/test";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
 import { test } from "../fixtures/authenticatedTest";
 import { withPreferencesOfItsOwn } from "../fixtures/preferences";
-import { expectNoSidewaysScroll, expectSpanishPage, SPANISH } from "../helpers/spanish-pages";
-
-const VIEWPORT_TABLET = { width: 768, height: 1024 };
-const EVERY_WIDTH = [VIEWPORT_MOBILE, VIEWPORT_TABLET, VIEWPORT_DESKTOP];
+import {
+  expectFitsEveryWidth,
+  expectNoSidewaysScroll,
+  expectSpanishPage,
+  SPANISH,
+} from "../helpers/spanish-pages";
 
 const DOCUMENT_ID = "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1c01";
-
-/** No page of its own scrolls sideways, at any width; the widths are those the navigation changes at. */
-async function expectFitsEveryWidth(page: Page): Promise<void> {
-  for (const viewport of EVERY_WIDTH) {
-    await page.setViewportSize(viewport);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expectNoSidewaysScroll(page);
-  }
-}
 
 async function openPublicMenu(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Abrir el menú de navegación" }).click();

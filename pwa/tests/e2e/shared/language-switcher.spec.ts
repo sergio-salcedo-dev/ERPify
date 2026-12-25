@@ -160,16 +160,18 @@ test.describe("Language switcher in the back office", () => {
     await expect(page.getByRole("button", { name: "Ir a una página" })).toBeVisible();
   });
 
-  test("a page still in English says so inside the Spanish shell", async ({ page }) => {
+  test("a page whose words only the server holds changes language where it is", async ({
+    page,
+  }) => {
     await page.goto("/backoffice/roadmap");
     await page.getByTestId("bo-layout__topbar-language--es").click();
     await expectLanguage(page, "es");
     await expect(page).toHaveTitle("Hoja de ruta del producto");
 
     const heading = page.getByRole("heading", { level: 1 });
-    await expect(heading).toBeVisible();
+    await expect(heading).toHaveText("Hoja de ruta del producto");
     expect(await heading.evaluate((node) => node.closest("[lang]")?.getAttribute("lang"))).toBe(
-      "en",
+      "es",
     );
   });
 

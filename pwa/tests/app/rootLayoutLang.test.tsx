@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let cookie: string | undefined;
 let acceptLanguage: string | null;
+/** The messages the layout gave the browser's provider; `undefined` would inherit every one. */
+let handed: Record<string, unknown> | undefined;
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({
@@ -30,7 +32,16 @@ vi.mock("next-intl/server", async () => {
 });
 
 vi.mock("next-intl", () => ({
-  NextIntlClientProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  NextIntlClientProvider: ({
+    children,
+    messages,
+  }: {
+    children: ReactNode;
+    messages?: Record<string, unknown>;
+  }) => {
+    handed = messages;
+    return <>{children}</>;
+  },
 }));
 vi.mock("@/context/shared/i18n/infrastructure/ui/LocaleTabSync", () => ({
   LocaleTabSync: () => <i data-testid="locale-tab-sync" />,
@@ -61,6 +72,8 @@ vi.mock("@/context/shared/notification/infrastructure/Toast/SonnerToaster", () =
 }));
 
 import RootLayout from "@/app/layout";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { browserMessages } from "@/context/shared/i18n/infrastructure/browserMessages";
 
 async function documentFor(): Promise<string> {
   return renderToStaticMarkup(await RootLayout({ children: <main>page</main> }));
@@ -92,6 +105,14 @@ describe("the document declares the language it speaks", () => {
 
     expect(html.startsWith(`<html lang="${expected}"`)).toBe(true);
     expect(html.match(/lang="/g)).toHaveLength(1);
+  });
+
+  it("hands the browser the words of that language, without the long texts only the server reads", async () => {
+    cookie = "es";
+    await documentFor();
+
+    expect(handed).toEqual(browserMessages(Locale.ES));
+    expect(handed).not.toHaveProperty("roadmap");
   });
 
   it("keeps every tab in step with the language chosen in another one", async () => {

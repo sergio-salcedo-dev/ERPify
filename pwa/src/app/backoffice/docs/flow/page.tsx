@@ -3,12 +3,13 @@ import { getTranslations } from "next-intl/server";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/components/cn";
 import { flows, type Flow, type FlowDiagramNode, type FlowTone } from "./_lib/flows";
+import { flowWords, type FlowWords } from "./_lib/flowWords";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("routes");
+  const routes = await getTranslations("routes");
   return {
-    title: t("flow.title"),
-    description: t("flow.description"),
+    title: routes("flow.title"),
+    description: routes("flow.description"),
   };
 }
 
@@ -19,23 +20,30 @@ const TONE_ICON: Record<FlowTone, string> = {
   accent: "bg-accent text-accent-foreground",
 };
 
-function FlowMap({ flow }: Readonly<{ flow: Flow }>) {
+interface SpokenFlow {
+  flow: Flow;
+  words: FlowWords;
+}
+
+async function FlowMap({ flow, words }: Readonly<SpokenFlow>) {
+  const t = await getTranslations("flow");
   return (
     <nav
       className="flow__map border-border bg-card overflow-x-auto rounded-xl border p-4 shadow-sm"
-      aria-label={`Flow map: ${flow.title}`}
+      aria-label={t("page.map", { title: words.title })}
       data-testid={`docs-flow__map-${flow.id}`}
     >
       <ol className="flow__map-track flex items-start gap-1.5">
         {flow.steps.map((step, index) => {
           const Icon = step.icon;
+          const { title } = words.steps[step.id];
           const isLast = index === flow.steps.length - 1;
           return (
             <li key={step.id} className="flow__map-node flex items-start gap-1.5">
               <a
                 href={`#${flow.id}-step-${index + 1}`}
                 className="hover:bg-muted/60 focus-visible:ring-ring flex w-21 flex-col items-center gap-1 rounded-lg p-1.5 text-center focus-visible:ring-2 focus-visible:outline-none"
-                title={`Go to step ${index + 1}: ${step.title}`}
+                title={t("page.goToStep", { number: index + 1, title })}
                 data-testid={`docs-flow__map-link-${flow.id}-${step.id}`}
               >
                 <span
@@ -49,7 +57,7 @@ function FlowMap({ flow }: Readonly<{ flow: Flow }>) {
                 <span className="text-muted-foreground text-2xs font-semibold tracking-wider uppercase">
                   {index + 1}
                 </span>
-                <span className="text-foreground text-xs leading-snug">{step.title}</span>
+                <span className="text-foreground text-xs leading-snug">{title}</span>
               </a>
               {isLast ? null : (
                 <ArrowRight
@@ -99,9 +107,9 @@ function edgeGeometry(from: FlowDiagramNode, to: FlowDiagramNode) {
   };
 }
 
-function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
-  const diagram = flow.diagram;
-  if (!diagram) return null;
+async function FlowChart({ flow, words }: Readonly<SpokenFlow>) {
+  const t = await getTranslations("flow");
+  const { diagram } = flow;
   const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
   const cols = Math.max(...diagram.nodes.map((node) => node.col)) + 1;
   const rows = Math.max(...diagram.nodes.map((node) => node.row)) + 1;
@@ -116,7 +124,7 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={diagram.title}
+        aria-label={words.diagram.title}
         className="w-full"
         style={{ minWidth: `${Math.round(width * 0.85)}px` }}
       >
@@ -139,6 +147,7 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
             const to = byId.get(edge.to);
             if (!from || !to) return null;
             const { path, labelX, labelY } = edgeGeometry(from, to);
+            const label = edge.word ? words.diagram.edges[edge.word] : edge.label;
             return (
               <g key={`${edge.from}-${edge.to}`}>
                 <path
@@ -150,9 +159,9 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
                   markerEnd={`url(#${arrowId})`}
                   markerStart={edge.bidirectional ? `url(#${arrowId})` : undefined}
                 />
-                {edge.label ? (
+                {label ? (
                   <text x={labelX} y={labelY} textAnchor="middle" fontSize="10" fill="currentColor">
-                    {edge.label}
+                    {label}
                   </text>
                 ) : null}
               </g>
@@ -161,6 +170,7 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
         </g>
         {diagram.nodes.map((node) => {
           const { x, y, cx, cy } = nodeRect(node);
+          const { label, role } = words.diagram.nodes[node.id];
           return (
             <g key={node.id}>
               <rect
@@ -175,25 +185,23 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
               />
               <text
                 x={cx}
-                y={node.sublabel ? cy - 3 : cy + 4}
+                y={cy - 3}
                 textAnchor="middle"
                 fontSize="12"
                 fontWeight="600"
                 className="fill-foreground"
               >
-                {node.label}
+                {node.label ?? label}
               </text>
-              {node.sublabel ? (
-                <text
-                  x={cx}
-                  y={cy + 13}
-                  textAnchor="middle"
-                  fontSize="10"
-                  className="fill-muted-foreground"
-                >
-                  {node.sublabel}
-                </text>
-              ) : null}
+              <text
+                x={cx}
+                y={cy + 13}
+                textAnchor="middle"
+                fontSize="10"
+                className="fill-muted-foreground"
+              >
+                {role}
+              </text>
             </g>
           );
         })}
@@ -201,32 +209,34 @@ function FlowChart({ flow }: Readonly<{ flow: Flow }>) {
       <figcaption className="flow__chart-legend text-muted-foreground mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
         <span className="flex items-center gap-2">
           <span className="border-muted-foreground w-5 border-t" aria-hidden="true" />
-          {"Your request's path (there and back)"}
+          {t("page.legend.request")}
         </span>
         <span className="flex items-center gap-2">
           <span className="border-muted-foreground w-5 border-t border-dashed" aria-hidden="true" />
-          {"In the background (asynchronous)"}
+          {t("page.legend.background")}
         </span>
       </figcaption>
     </figure>
   );
 }
 
-function FlowJourney({ flow }: Readonly<{ flow: Flow }>) {
+async function FlowJourney({ flow, words }: Readonly<SpokenFlow>) {
+  const t = await getTranslations("flow");
   return (
     <section className="flow flex flex-col gap-5" data-testid={`docs-flow__flow-${flow.id}`}>
       <header className="flow__head flex flex-col gap-1">
-        <h2 className="text-foreground text-lg font-semibold tracking-tight">{flow.title}</h2>
-        <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">{flow.intro}</p>
+        <h2 className="text-foreground text-lg font-semibold tracking-tight">{words.title}</h2>
+        <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">{words.intro}</p>
       </header>
 
-      <FlowMap flow={flow} />
+      <FlowMap flow={flow} words={words} />
 
-      <FlowChart flow={flow} />
+      <FlowChart flow={flow} words={words} />
 
       <ol className="flow__steps flex flex-col">
         {flow.steps.map((step, index) => {
           const Icon = step.icon;
+          const { title, plain, tech } = words.steps[step.id];
           const isLast = index === flow.steps.length - 1;
           return (
             <li
@@ -251,17 +261,13 @@ function FlowJourney({ flow }: Readonly<{ flow: Flow }>) {
 
               <div className={cn("flow__step-body min-w-0 flex-1", isLast ? "pb-0" : "pb-8")}>
                 <p className="text-muted-foreground text-2xs font-semibold tracking-wider uppercase">
-                  Step {index + 1}
+                  {t("page.step", { number: index + 1 })}
                 </p>
-                <h3 className="text-foreground text-base font-semibold tracking-tight">
-                  {step.title}
-                </h3>
-                <p className="text-foreground mt-1 text-sm leading-relaxed">{step.plain}</p>
-                {step.tech ? (
-                  <p className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
-                    <span className="font-medium">Behind the scenes:</span> {step.tech}
-                  </p>
-                ) : null}
+                <h3 className="text-foreground text-base font-semibold tracking-tight">{title}</h3>
+                <p className="text-foreground mt-1 text-sm leading-relaxed">{plain}</p>
+                <p className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
+                  <span className="font-medium">{t("page.behindTheScenes")}</span> {tech}
+                </p>
               </div>
             </li>
           );
@@ -271,7 +277,9 @@ function FlowJourney({ flow }: Readonly<{ flow: Flow }>) {
   );
 }
 
-export default function DocsFlowPage() {
+export default async function DocsFlowPage() {
+  const t = await getTranslations("flow");
+  const words = await flowWords();
   return (
     <div className="docs-flow flex flex-col gap-8">
       <header className="docs-flow__head flex flex-col gap-1">
@@ -279,18 +287,14 @@ export default function DocsFlowPage() {
           className="text-foreground text-2xl font-semibold tracking-tight"
           data-testid="docs-flow__title"
         >
-          How ERPify works
+          {t("page.title")}
         </h1>
-        <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-          How ERPify is built on the inside, with the real pieces under their real names, explained
-          so anyone can follow it. Every step carries a &laquo;behind the scenes&raquo; note with
-          the exact technology, in case you want to go deeper.
-        </p>
+        <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">{t("page.intro")}</p>
       </header>
 
       <div className="docs-flow__flows flex flex-col gap-10">
         {flows.map((flow) => (
-          <FlowJourney key={flow.id} flow={flow} />
+          <FlowJourney key={flow.id} flow={flow} words={words[flow.id]} />
         ))}
       </div>
     </div>

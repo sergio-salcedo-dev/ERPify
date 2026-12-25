@@ -1,0 +1,181 @@
+{
+  "page": {
+    "title": "Qué es ERPify",
+    "strategicNorth": "Norte estratégico",
+    "personas": "Para quién es",
+    "contexts": "Contextos delimitados",
+    "contextsIntro": "Cada capacidad se modela como un contexto que habla el lenguaje del dominio (no abstracciones genéricas del tipo «CRM»). Los contextos no comparten entidades: se integran mediante eventos. El modelo completo está en {file}.",
+    "roadmap": "Hoja de ruta {codes}",
+    "language": "Lenguaje ubicuo",
+    "emits": "Emite",
+    "consumes": "Consume",
+    "events": {
+      "title": "Catálogo de eventos de integración",
+      "intro": "El contrato público con el que los contextos hablan entre sí. Cada consumidor traduce el evento ajeno a su propio modelo mediante una capa anticorrupción (Anti-Corruption Layer).",
+      "event": "Evento",
+      "emitter": "Lo emite",
+      "payload": "Payload (clave)",
+      "consumers": "Consumidores",
+      "any": "* (cualquiera)",
+      "anyDomainEvent": "* (cualquier evento de dominio)",
+      "everyContext": "todos",
+      "everyTenantConsumer": "todos (aprovisionamiento del tenant)"
+    },
+    "counts": "{contexts} contextos delimitados · {events} eventos de integración en el catálogo.",
+    "references": "Referencias",
+    "flowHint": "Los flujos de trabajo, paso a paso.",
+    "roadmapHint": "El plan por fase y módulo, con su estado."
+  },
+  "areas": {
+    "commercial": "Comercial",
+    "site": "Obra",
+    "operations": "Operaciones",
+    "finance": "Finanzas",
+    "platform": "Plataforma"
+  },
+  "overview": {
+    "tagline": "El ERP para el sector de la construcción: del lead a la certificación, todo basado en eventos.",
+    "whatItIs": "ERPify es un ERP vertical para empresas de construcción (obra pública y privada) que cubre el ciclo de vida completo de una obra: prospección comercial → estudio de costes → ejecución en campo → facturación → control de costes → cierre financiero.",
+    "whatFor": "Gestiona actores, obras, presupuestos, compras, stock, maquinaria, tesorería, certificaciones e imputación de costes en un único sistema que habla el lenguaje del sector, no la jerga genérica de un ERP horizontal.",
+    "strategicNorth": "ERPify no compite como «un conjunto de módulos» (CRM + facturación + obras) ni como un Odoo verticalizado, sino como un motor de ejecución de procesos de construcción: automatización basada en eventos + reglas + datos reales de obra. Todo emite eventos y todo es automatizable; la obra es la fuente de datos y el motor de automatización es lo que lo diferencia."
+  },
+  "personas": {
+    "engineer": {
+      "name": "Ingeniero de caminos",
+      "focus": "Herramientas técnicas: configurador de pavimentos, estudios de costes y ejecución de obra (mediciones, certificaciones, calidad, seguridad y salud)."
+    },
+    "sales": {
+      "name": "Gestor comercial",
+      "focus": "Licitaciones públicas, propuestas a clientes, el embudo de oportunidades y las campañas de marketing."
+    },
+    "finance": {
+      "name": "Gestor financiero",
+      "focus": "Tesorería, flujo de caja, imputación de costes directos e indirectos y facturación."
+    },
+    "developer": {
+      "name": "Desarrollador",
+      "focus": "Mantiene y amplía el sistema sobre DDD y arquitectura hexagonal, contexto a contexto."
+    }
+  },
+  "contexts": {
+    "commercial": {
+      "responsibility": "Prospección, embudo de venta privada e historial de la relación con el cliente. Sustituye al «CRM» genérico por lenguaje del dominio.",
+      "terms": {
+        "lead": "Un contacto potencial, todavía sin cualificar.",
+        "opportunity": "Una oportunidad de venta privada en el embudo.",
+        "campaign": "Una acción de marketing a la que se atribuyen leads.",
+        "account": "El rol comercial de una Party (cliente)."
+      }
+    },
+    "tender": {
+      "responsibility": "Seguimiento de las licitaciones públicas por su propio ciclo: convocatoria → estudio → propuesta → adjudicación, con plazos y documentación reglados.",
+      "terms": {
+        "publicTender": "Una licitación pública a la que la empresa puede presentarse.",
+        "bidDecision": "La decisión de presentarse o no.",
+        "awardStatus": "Resultado final: ganada, perdida o desierta."
+      }
+    },
+    "proposal": {
+      "responsibility": "Elaboración de la oferta técnica y económica para el cliente, con un plazo de validez, distinta del presupuesto interno.",
+      "terms": {
+        "proposal": "La oferta enviada al cliente (técnica y económica).",
+        "validityPeriod": "El plazo durante el que la oferta se mantiene.",
+        "costEstimate": "Resumen de costes para el cliente, derivado de un Budget."
+      }
+    },
+    "operations": {
+      "responsibility": "Gestión de la obra de principio a fin: estructura (fases, hitos, tareas) y avance. La ejecución física vive en SiteOperations.",
+      "terms": {
+        "project": "La obra: la raíz del trabajo de construcción.",
+        "phase": "Una etapa de la obra que agrupa tareas.",
+        "progressEntry": "Un registro de avance del que se deriva el % de la obra."
+      }
+    },
+    "siteOperations": {
+      "responsibility": "El día a día de la obra en campo: diario, mediciones, certificaciones (a origen), incidencias, calidad y seguridad. El núcleo del negocio.",
+      "terms": {
+        "certification": "Una certificación de avance que permite la factura a origen.",
+        "measurement": "Una medición de obra; una vez aprobada, no se edita.",
+        "siteDiary": "El parte diario de lo ejecutado en la obra.",
+        "safetyRecord": "Un registro de seguridad y salud."
+      }
+    },
+    "operationsBudgeting": {
+      "responsibility": "Presupuestos por obra con versionado y márgenes, incluido el configurador por capas (pavimentos) que calcula precios y genera partidas.",
+      "terms": {
+        "budget": "El presupuesto de una obra; aprobarlo congela una versión.",
+        "configuration": "Una estructura por capas de la que se deriva su coste (configurador).",
+        "preBidStudy": "El estudio de costes previo a presentarse a una licitación."
+      }
+    },
+    "operationsProcurement": {
+      "responsibility": "Proveedores, compras y control de stock por obra.",
+      "terms": {
+        "purchaseOrder": "Un pedido hecho a un proveedor.",
+        "stockMovement": "Una entrada, salida o traspaso de material.",
+        "reservation": "Material reservado para una obra concreta."
+      }
+    },
+    "resources": {
+      "responsibility": "Maquinaria y vehículos como activos: asignación a una obra, coste interno y mantenimiento. Ni personas (Workforce) ni material fungible (Procurement).",
+      "terms": {
+        "machine": "Una máquina propiedad de la empresa.",
+        "assignment": "Un activo asignado a una obra o tarea durante un periodo.",
+        "internalRate": "La tarifa interna del activo (coste por hora o por día)."
+      }
+    },
+    "operationsWorkforce": {
+      "responsibility": "Personas, subcontratas y partes de trabajo con coste por hora.",
+      "terms": {
+        "workLog": "El parte de trabajo de un empleado o de una subcontrata.",
+        "laborRate": "El coste por hora de la mano de obra."
+      }
+    },
+    "backoffice": {
+      "responsibility": "El núcleo financiero: facturación, cobros y pagos, tesorería y coste por obra. Bancos y tesorería es la vertical de referencia ya entregada.",
+      "terms": {
+        "invoice": "Una factura de cliente o de proveedor; una vez emitida no se edita, se rectifica.",
+        "payment": "Un cobro o un pago; nunca supera el importe pendiente.",
+        "costEntry": "Un coste imputado a una obra."
+      }
+    },
+    "costAllocation": {
+      "responsibility": "Centros de coste y reglas de imputación auditables que reparten los costes reales (horas, compras, costes indirectos) entre obras.",
+      "terms": {
+        "costCenter": "Un centro de coste jerárquico.",
+        "allocationRule": "Una regla de inductor y método que reparte un coste."
+      }
+    },
+    "commissions": {
+      "responsibility": "Planes de comisión por beneficiario con devengo por evento y liquidación.",
+      "terms": {
+        "commissionPlan": "Reglas de comisión (%, fija o por tramos).",
+        "commissionAccrual": "El devengo de una comisión, idempotente por evento."
+      }
+    },
+    "organization": {
+      "responsibility": "La frontera multi-tenant (organizaciones, usuarios, equipos) y el directorio detallado de actores, referenciables por ID, con roles por contexto.",
+      "terms": {
+        "organization": "Una organización tenant; la frontera de aislamiento de los datos.",
+        "party": "La identidad legal mínima de un actor, que puede tener varios roles a la vez.",
+        "partyRole": "Cliente / proveedor / subcontrata / empleado / autónomo sobre una Party."
+      }
+    },
+    "portals": {
+      "responsibility": "Superficies de autoservicio por tipo de actor externo (cliente, proveedor, subcontrata, empleado); exponen datos de otros contextos mediante RBAC + ABAC.",
+      "terms": {
+        "portalAccess": "El vínculo entre un actor y el alcance de datos que ve.",
+        "accessScope": "Lo que el actor puede ver y hacer, decidido por una política ABAC."
+      }
+    },
+    "shared": {
+      "name": "Servicios de plataforma",
+      "responsibility": "Servicios transversales suscritos al bus de eventos: notificaciones, activación de funciones, automatización, informes, auditoría y documentos.",
+      "terms": {
+        "featureFlag": "Activa funciones por tenant o por usuario sin un despliegue.",
+        "automationRule": "Desencadenante, condición y acciones sobre los eventos de dominio.",
+        "notification": "Un aviso en la aplicación, por correo o push, según las preferencias."
+      }
+    }
+  }
+}

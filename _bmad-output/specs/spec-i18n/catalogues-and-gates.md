@@ -35,13 +35,16 @@ moves to `require` and the translator is on in every environment; `config/packag
   `t.markup` / `t.raw`. The story that first needs a dynamic key admits it as a template over a union the gate
   enumerates.
 
+**`tests/server-only-namespaces.test.ts`** — a hook asks only for a namespace the root layout hands to the browser;
+`about`, `flow` and `roadmap` are withheld and read by Server Components.
+
 **`tests/ui-copy-language.test.ts`** — replaced in i18n-1, detector kept, two subjects: no Spanish literal in
 `pwa/src`, and no Spanish-reading value in an `en` catalogue.
 
 **`tests/hardcoded-copy.test.ts`** — counts rendered literals (JSX text, copy attributes) in `pwa/src` against a
 ceiling that only moves down, compared by equality. It is one net number: one literal in and one out stays green, and
-two PRs lowering it to the same value merge cleanly and red `main`. i18n-12 sets it to zero and turns it into an absolute rule. Only the
-long-form pages may hold what is left. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
+two PRs lowering it to the same value merge cleanly and red `main`. It is zero; i18n-12 turns it into an absolute
+rule. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
 hides them, and the gate requires their `lang="en"`; so are the data it lists by literal.
 
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a

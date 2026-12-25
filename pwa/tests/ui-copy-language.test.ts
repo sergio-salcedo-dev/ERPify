@@ -322,6 +322,12 @@ const CONTENT_WORDS = [
   // and neither word listed. Found by mutating the catalogue, not by any signal.
   "sesion",
   "sesión",
+  // `"Lenguaje ubicuo"`, `"Emite"` and `"Referencias"` were rendered on an English page: a noun with its
+  // adjective and two lone labels.
+  "lenguaje",
+  "ubicuo",
+  "emite",
+  "referencias",
 ];
 const CONTENT_WORD_RE = new RegExp(
   `(?<![\\p{L}])(?:${CONTENT_WORDS.join("|")})(?![\\p{L}])`,
@@ -552,6 +558,14 @@ describe("Spanish is rendered from the Spanish catalogue only", () => {
     expect(accented.filter(([word, text]) => !(spanishReason(text) ?? "").includes(word))).toEqual(
       [],
     );
+  });
+
+  it("recognises the labels of the domain model that only the lexicon sees", () => {
+    const labels = ["Lenguaje ubicuo", "Emite", "Referencias"];
+    expect(labels.filter((text) => spanishReason(text) === null)).toEqual([]);
+    expect(
+      ["Ubiquitous language", "Emits", "References"].filter((text) => spanishReason(text)),
+    ).toEqual([]);
   });
 
   it("recognises roadmap copy that only the lexicon sees", () => {

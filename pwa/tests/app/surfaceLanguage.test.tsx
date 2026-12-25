@@ -50,7 +50,7 @@ import LoginPage from "@/app/(auth)/login/page";
 import RecoveryPage from "@/app/(auth)/recovery/page";
 import ResetPasswordPage from "@/app/(auth)/reset-password/page";
 import BackOfficeLayout from "@/app/backoffice/layout";
-import RoadmapLayout from "@/app/backoffice/roadmap/layout";
+import DevToolsLayout from "@/app/backoffice/dev-tools/layout";
 import NotFound from "@/app/not-found";
 import LandingPage from "@/app/page";
 import StatusPage from "@/app/status/page";
@@ -123,9 +123,9 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
   it("lets the back-office shell do so, and leaves each English page inside it to declare itself", () => {
     renderInSpanish(
       <BackOfficeLayout>
-        <RoadmapLayout>
-          <h2>Roadmap</h2>
-        </RoadmapLayout>
+        <DevToolsLayout>
+          <h2>Dev tools</h2>
+        </DevToolsLayout>
       </BackOfficeLayout>,
     );
 

@@ -2,23 +2,23 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { Compass, Users, Boxes, Radio, ArrowUpRight, type LucideIcon } from "lucide-react";
+import { SLOT, SlottedMessage } from "@/components/erpify";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import {
-  erpifyOverview,
   domainContexts,
   integrationEvents,
   contextsByArea,
-  AREA_LABEL,
   AREA_ORDER,
   type ContextArea,
   type DomainContext,
 } from "./_lib/domainModel";
+import { definitionOf, domainWords, type DomainWords } from "./_lib/domainWords";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("routes");
+  const routes = await getTranslations("routes");
   return {
-    title: t("about.title"),
-    description: t("about.description"),
+    title: routes("about.title"),
+    description: routes("about.description"),
   };
 }
 
@@ -29,19 +29,6 @@ const AREA_ICON: Record<ContextArea, LucideIcon> = {
   finance: Boxes,
   platform: Radio,
 };
-
-const REFERENCES: ReadonlyArray<{ label: string; href: string; description: string }> = [
-  {
-    label: "How ERPify works",
-    href: `${Routes.BACKOFFICE}/docs/flow`,
-    description: "The workflows, step by step.",
-  },
-  {
-    label: "Product Roadmap",
-    href: `${Routes.BACKOFFICE}/roadmap`,
-    description: "The plan by phase and module, with its status.",
-  },
-];
 
 function Chip({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -65,30 +52,40 @@ function EventTag({ name, tone }: Readonly<{ name: string; tone: "emit" | "consu
   );
 }
 
-function ContextCard({ context }: Readonly<{ context: DomainContext }>) {
+async function ContextCard({
+  context,
+  words: domain,
+}: Readonly<{ context: DomainContext; words: DomainWords }>) {
+  const t = await getTranslations("about");
+  const words = domain.context(context);
+  const consumes = context.consumesEverything
+    ? [t("page.events.anyDomainEvent")]
+    : context.consumes;
   return (
     <article
       className="about__context bg-card border-border flex flex-col gap-3 rounded-xl border p-4 shadow-sm"
       data-testid={`about__context-${context.key}`}
     >
       <header className="about__context-head flex items-start justify-between gap-2">
-        <h4 className="text-foreground text-sm font-semibold tracking-tight">{context.name}</h4>
-        {context.roadmap ? <Chip>Roadmap {context.roadmap}</Chip> : null}
+        <h4 className="text-foreground text-sm font-semibold tracking-tight">
+          {context.name ?? words.name}
+        </h4>
+        {context.roadmap ? <Chip>{t("page.roadmap", { codes: context.roadmap })}</Chip> : null}
       </header>
 
       <p className="about__context-responsibility text-muted-foreground text-xs leading-relaxed">
-        {context.responsibility}
+        {words.responsibility}
       </p>
 
       <div className="about__lang flex flex-col gap-1.5">
         <p className="text-foreground text-2xs font-semibold tracking-wider uppercase">
-          Lenguaje ubicuo
+          {t("page.language")}
         </p>
         <dl className="about__lang-list flex flex-col gap-1">
-          {context.ubiquitousLanguage.map((entry) => (
-            <div key={entry.term} className="about__lang-entry flex flex-col text-xs">
-              <dt className="text-foreground font-mono font-medium">{entry.term}</dt>
-              <dd className="text-muted-foreground">{entry.definition}</dd>
+          {context.terms.map((term) => (
+            <div key={term} className="about__lang-entry flex flex-col text-xs">
+              <dt className="text-foreground font-mono font-medium">{term}</dt>
+              <dd className="text-muted-foreground">{definitionOf(words, term)}</dd>
             </div>
           ))}
         </dl>
@@ -104,7 +101,7 @@ function ContextCard({ context }: Readonly<{ context: DomainContext }>) {
         {context.emits.length ? (
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground text-2xs font-semibold tracking-wider uppercase">
-              Emite
+              {t("page.emits")}
             </p>
             <div className="flex flex-wrap gap-1">
               {context.emits.map((event) => (
@@ -113,13 +110,13 @@ function ContextCard({ context }: Readonly<{ context: DomainContext }>) {
             </div>
           </div>
         ) : null}
-        {context.consumes.length ? (
+        {consumes.length ? (
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground text-2xs font-semibold tracking-wider uppercase">
-              Consume
+              {t("page.consumes")}
             </p>
             <div className="flex flex-wrap gap-1">
-              {context.consumes.map((event) => (
+              {consumes.map((event) => (
                 <EventTag key={event} name={event} tone="consume" />
               ))}
             </div>
@@ -130,7 +127,7 @@ function ContextCard({ context }: Readonly<{ context: DomainContext }>) {
   );
 }
 
-function AreaSection({ area }: Readonly<{ area: ContextArea }>) {
+function AreaSection({ area, words }: Readonly<{ area: ContextArea; words: DomainWords }>) {
   const contexts = contextsByArea(area);
   if (!contexts.length) return null;
   const Icon = AREA_ICON[area];
@@ -141,19 +138,35 @@ function AreaSection({ area }: Readonly<{ area: ContextArea }>) {
           <Icon className="size-4" aria-hidden="true" />
         </span>
         <h3 className="text-foreground text-base font-semibold tracking-tight">
-          {AREA_LABEL[area]}
+          {words.areas[area]}
         </h3>
       </header>
       <div className="about__context-grid grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {contexts.map((context) => (
-          <ContextCard key={context.key} context={context} />
+          <ContextCard key={context.key} context={context} words={words} />
         ))}
       </div>
     </section>
   );
 }
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const t = await getTranslations("about");
+  const flow = await getTranslations("flow");
+  const routes = await getTranslations("routes");
+  const words = await domainWords();
+  const references = [
+    {
+      label: flow("page.title"),
+      href: `${Routes.BACKOFFICE}/docs/flow`,
+      description: t("page.flowHint"),
+    },
+    {
+      label: routes("roadmap.title"),
+      href: `${Routes.BACKOFFICE}/roadmap`,
+      description: t("page.roadmapHint"),
+    },
+  ];
   return (
     <div className="about flex flex-col gap-10">
       <header className="about__hero flex flex-col gap-3" data-testid="about__hero">
@@ -161,33 +174,35 @@ export default function AboutPage() {
           className="text-foreground text-2xl font-semibold tracking-tight"
           data-testid="about__title"
         >
-          What ERPify is
+          {t("page.title")}
         </h1>
         <p className="about__tagline text-foreground max-w-3xl text-base leading-relaxed">
-          {erpifyOverview.tagline}
+          {t("overview.tagline")}
         </p>
         <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-          {erpifyOverview.whatItIs}
+          {t("overview.whatItIs")}
         </p>
         <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-          {erpifyOverview.whatFor}
+          {t("overview.whatFor")}
         </p>
       </header>
 
       <section className="about__north bg-card border-border flex flex-col gap-2 rounded-xl border p-4 shadow-sm">
         <h2 className="text-foreground flex items-center gap-2 text-sm font-semibold">
           <Compass className="text-muted-foreground size-4" aria-hidden="true" />
-          Strategic north
+          {t("page.strategicNorth")}
         </h2>
         <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-          {erpifyOverview.strategicNorth}
+          {t("overview.strategicNorth")}
         </p>
       </section>
 
       <section className="about__personas flex flex-col gap-4">
-        <h2 className="text-foreground text-lg font-semibold tracking-tight">Who it is for</h2>
+        <h2 className="text-foreground text-lg font-semibold tracking-tight">
+          {t("page.personas")}
+        </h2>
         <div className="about__personas-grid grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {erpifyOverview.personas.map((persona) => (
+          {words.personas.map((persona) => (
             <article
               key={persona.name}
               className="about__persona bg-card border-border flex flex-col gap-1.5 rounded-xl border p-4 shadow-sm"
@@ -203,16 +218,17 @@ export default function AboutPage() {
 
       <section className="about__contexts flex flex-col gap-8">
         <div className="flex flex-col gap-1">
-          <h2 className="text-foreground text-lg font-semibold tracking-tight">Bounded contexts</h2>
+          <h2 className="text-foreground text-lg font-semibold tracking-tight">
+            {t("page.contexts")}
+          </h2>
           <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-            Every capability is modelled as a context speaking the language of the domain (not
-            generic &laquo;CRM&raquo;-style abstractions). Contexts share no entities: they
-            integrate through events. Full model in{" "}
-            <code className="text-foreground">docs/bounded-contexts.md</code>.
+            <SlottedMessage message={t("page.contextsIntro", { file: SLOT })}>
+              <code className="text-foreground">docs/bounded-contexts.md</code>
+            </SlottedMessage>
           </p>
         </div>
         {AREA_ORDER.map((area) => (
-          <AreaSection key={area} area={area} />
+          <AreaSection key={area} area={area} words={words} />
         ))}
       </section>
 
@@ -220,45 +236,51 @@ export default function AboutPage() {
         <div className="flex flex-col gap-1">
           <h2 className="text-foreground flex items-center gap-2 text-lg font-semibold tracking-tight">
             <Radio className="text-muted-foreground size-4.5" aria-hidden="true" />
-            Integration event catalogue
+            {t("page.events.title")}
           </h2>
           <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-            The public contract through which contexts talk to each other. Every consumer translates
-            the foreign event into its own model via an Anti-Corruption Layer.
+            {t("page.events.intro")}
           </p>
         </div>
         <div className="about__event-table border-border overflow-x-auto rounded-xl border">
           <table className="w-full min-w-160 border-collapse text-left text-xs">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 font-semibold">Event</th>
-                <th className="px-3 py-2 font-semibold">Emitted by</th>
-                <th className="px-3 py-2 font-semibold">Payload (key)</th>
-                <th className="px-3 py-2 font-semibold">Consumers</th>
+                <th className="px-3 py-2 font-semibold">{t("page.events.event")}</th>
+                <th className="px-3 py-2 font-semibold">{t("page.events.emitter")}</th>
+                <th className="px-3 py-2 font-semibold">{t("page.events.payload")}</th>
+                <th className="px-3 py-2 font-semibold">{t("page.events.consumers")}</th>
               </tr>
             </thead>
             <tbody>
               {integrationEvents.map((event) => (
-                <tr key={event.name} className="border-border border-t">
-                  <td className="text-foreground px-3 py-2 font-mono">{event.name}</td>
-                  <td className="text-muted-foreground px-3 py-2">{event.emitter}</td>
+                <tr key={event.name ?? "*"} className="border-border border-t">
+                  <td className="text-foreground px-3 py-2 font-mono">
+                    {event.name ?? t("page.events.any")}
+                  </td>
+                  <td className="text-muted-foreground px-3 py-2">
+                    {event.emitter ?? t("page.events.everyContext")}
+                  </td>
                   <td className="text-muted-foreground px-3 py-2 font-mono">{event.payload}</td>
-                  <td className="text-muted-foreground px-3 py-2">{event.consumers}</td>
+                  <td className="text-muted-foreground px-3 py-2">
+                    {event.consumers ?? t("page.events.everyTenantConsumer")}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="text-muted-foreground text-2xs">
-          {domainContexts.length} bounded contexts · {integrationEvents.length} integration events
-          in the catalogue.
+          {t("page.counts", { contexts: domainContexts.length, events: integrationEvents.length })}
         </p>
       </section>
 
       <section className="about__references flex flex-col gap-3">
-        <h2 className="text-foreground text-lg font-semibold tracking-tight">Referencias</h2>
+        <h2 className="text-foreground text-lg font-semibold tracking-tight">
+          {t("page.references")}
+        </h2>
         <ul className="about__references-list flex flex-col gap-2">
-          {REFERENCES.map((reference) => (
+          {references.map((reference) => (
             <li key={reference.href}>
               <Link
                 href={reference.href}
