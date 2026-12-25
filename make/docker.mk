@@ -163,6 +163,7 @@ docker.info: ## Show this checkout's resolved stack identity (project + host por
 		'$(if $(HTTP3_PORT),$(HTTP3_PORT),443)' '$(if $(POSTGRES_PORT),$(POSTGRES_PORT),15432)' \
 		'$(if $(MAILPIT_UI_PORT),$(MAILPIT_UI_PORT),8025)'
 	@printf '                      (0 = ephemeral/random; see `make docker.ps` for the assigned port)\n'
+	@printf 'compose files       : %s\n' '$(strip $(COMPOSE_FILES))'
 
 docker.down: ## Stop stack and remove orphans
 	$(DOCKER_COMPOSE) down --remove-orphans

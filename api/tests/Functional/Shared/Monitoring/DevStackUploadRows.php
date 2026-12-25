@@ -92,7 +92,9 @@ final class DevStackUploadRows
             throw new RuntimeException('The e2e administrator could not sign in through Caddy.');
         }
 
-        $sessions = \json_decode((string) \curl_exec(self::curl('/api/v1/sessions', $cookieJar)), true);
+        $listing = self::curl('/api/v1/sessions', $cookieJar);
+        $answer = (string) \curl_exec($listing);
+        $sessions = \json_decode($answer, true);
         $current = \is_array($sessions) && \is_array($sessions['data'] ?? null) ? $sessions['data'] : [];
 
         foreach ($current as $session) {
@@ -101,7 +103,13 @@ final class DevStackUploadRows
             }
         }
 
-        throw new RuntimeException("The probe's own session is not listed.");
+        // The answer is part of the message because the usual cause is the stack, not the probe: a dev worker serving
+        // from a compiled container whose directory is gone answers the sign-in and fails this request with a 500.
+        throw new RuntimeException(\sprintf(
+            "The probe's own session is not listed: the dev stack answered %d to the session list (%s).",
+            \curl_getinfo($listing, CURLINFO_RESPONSE_CODE),
+            \substr($answer, 0, 400),
+        ));
     }
 
     /**
