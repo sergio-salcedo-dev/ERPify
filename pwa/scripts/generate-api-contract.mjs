@@ -46,6 +46,7 @@ const ANNOTATIONS = new Set([
   "maxLength",
   "minItems",
   "maxItems",
+  "minProperties",
   "minimum",
   "maximum",
   "exclusiveMinimum",

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiUserPreferencesRepository } from "@/context/shared/preferences/infrastructure/ApiUserPreferencesRepository";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { Theme } from "@/context/shared/theme/domain/Theme";
 
 function httpClient(overrides: Partial<HttpClient>): HttpClient {
@@ -24,71 +25,65 @@ function guardHandedTo(call: unknown[]): ResponseGuard<unknown> {
 
 describe("ApiUserPreferencesRepository", () => {
   it("read() unwraps the {data} envelope from GET /me/preferences", async () => {
-    const get = vi.fn().mockResolvedValue({ data: { theme: "dark" } });
+    const get = vi.fn().mockResolvedValue({ data: { theme: "dark", language: "es" } });
 
     const preferences = await new ApiUserPreferencesRepository(httpClient({ get })).read();
 
     expect(get).toHaveBeenCalledWith(API_ENDPOINTS.IDENTITY.PREFERENCES, expect.any(Function));
-    expect(preferences).toEqual({ theme: Theme.DARK });
+    expect(preferences).toEqual({ theme: Theme.DARK, language: Locale.ES });
   });
 
-  it("read() answers nothing for a person who never chose, rather than a default", async () => {
-    const get = vi.fn().mockResolvedValue({ data: { theme: null } });
+  it("read() says which preferences the person never chose, rather than a default", async () => {
+    const get = vi.fn().mockResolvedValue({ data: { theme: null, language: null } });
 
-    expect(await new ApiUserPreferencesRepository(httpClient({ get })).read()).toBeNull();
-  });
-
-  it("refuses a null theme as the answer to a write", async () => {
-    const put = vi.fn().mockResolvedValue({ data: { theme: "light" } });
-    await new ApiUserPreferencesRepository(httpClient({ put })).replace({ theme: Theme.LIGHT });
-
-    expect(guardHandedTo((put.mock.calls[0] ?? []).slice(0, 3))({ data: { theme: null } })).toBe(
-      false,
-    );
-  });
-
-  it("replace() PUTs the whole set and answers what the server now holds", async () => {
-    const put = vi.fn().mockResolvedValue({ data: { theme: "light" } });
-
-    const saved = await new ApiUserPreferencesRepository(httpClient({ put })).replace({
-      theme: Theme.LIGHT,
+    expect(await new ApiUserPreferencesRepository(httpClient({ get })).read()).toEqual({
+      theme: null,
+      language: null,
     });
-
-    // keepalive: a reload or a navigation right after the click must not abort the write.
-    expect(put).toHaveBeenCalledWith(
-      API_ENDPOINTS.IDENTITY.PREFERENCES_REPLACE,
-      { theme: "light" },
-      expect.any(Function),
-      { keepalive: true },
-    );
-    expect(saved).toEqual({ theme: Theme.LIGHT });
   });
 
   it.each([
-    ["a theme this client does not know", { data: { theme: "sepia" } }],
-    ["a theme that is not a string", { data: { theme: 7 } }],
-    ["no theme", { data: {} }],
-    ["no envelope", { theme: "dark" }],
+    ["a theme", { theme: Theme.LIGHT }, { theme: "light" }],
+    ["a language", { language: Locale.ES }, { language: "es" }],
+  ])("save() sends %s and nothing about the other preference", async (_label, choice, body) => {
+    const put = vi.fn().mockResolvedValue({ data: { theme: "light", language: "es" } });
+
+    await new ApiUserPreferencesRepository(httpClient({ put })).save(choice);
+
+    // keepalive: a reload or a navigation right after the click must not abort the write.
+    expect(put).toHaveBeenCalledWith(
+      API_ENDPOINTS.IDENTITY.PREFERENCES_SAVE,
+      body,
+      expect.any(Function),
+      { keepalive: true },
+    );
+  });
+
+  async function readGuard(): Promise<ResponseGuard<unknown>> {
+    const get = vi.fn().mockResolvedValue({ data: { theme: null, language: null } });
+    await new ApiUserPreferencesRepository(httpClient({ get })).read();
+    return guardHandedTo(get.mock.calls[0] ?? []);
+  }
+
+  it.each([
+    ["a theme this client does not know", { data: { theme: "sepia", language: null } }],
+    ["a theme that is not a string", { data: { theme: 7, language: null } }],
+    ["no theme", { data: { language: "es" } }],
+    ["a language this client does not speak", { data: { theme: null, language: "fr" } }],
+    ["a language in another spelling", { data: { theme: null, language: "ES" } }],
+    ["a language carrying cookie attributes", { data: { theme: null, language: "es; Path=/x" } }],
+    ["no language", { data: { theme: "dark" } }],
+    ["no envelope", { theme: "dark", language: "es" }],
     ["a null body", null],
   ])("refuses %s as a malformed answer", async (_label, body) => {
-    const get = vi.fn().mockResolvedValue({ data: { theme: "dark" } });
-    await new ApiUserPreferencesRepository(httpClient({ get })).read();
-
-    expect(guardHandedTo(get.mock.calls[0] ?? [])(body)).toBe(false);
+    expect((await readGuard())(body)).toBe(false);
   });
 
-  it("accepts a null theme as nothing stored", async () => {
-    const get = vi.fn().mockResolvedValue({ data: { theme: "dark" } });
-    await new ApiUserPreferencesRepository(httpClient({ get })).read();
+  it("accepts every value the domain knows, and none chosen", async () => {
+    const guard = await readGuard();
 
-    expect(guardHandedTo(get.mock.calls[0] ?? [])({ data: { theme: null } })).toBe(true);
-  });
-
-  it("accepts every theme the domain knows", async () => {
-    const get = vi.fn().mockResolvedValue({ data: { theme: "dark" } });
-    await new ApiUserPreferencesRepository(httpClient({ get })).read();
-    const guard = guardHandedTo(get.mock.calls[0] ?? []);
-
-    for (const theme of Object.values(Theme)) expect(guard({ data: { theme } })).toBe(true);
+    for (const theme of [...Object.values(Theme), null])
+      for (const language of [...Object.values(Locale), null])
+        expect(guard({ data: { theme, language } })).toBe(true);
   });
 });

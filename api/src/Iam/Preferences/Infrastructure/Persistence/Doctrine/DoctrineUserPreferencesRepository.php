@@ -6,6 +6,8 @@ namespace Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
+use Doctrine\ORM\Query\ResultSetMappingBuilder;
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -21,19 +23,26 @@ final readonly class DoctrineUserPreferencesRepository implements UserPreference
      * writer updates the row the first one created instead of failing on it. `id` and `created_at` are absent
      * from the update list, which keeps the row's identity that of its first insert.
      *
-     * The stamp is decided here and not copied from the instance, which may have been read before another
-     * writer changed the row: it stays when the stored theme stays, and otherwise moves to this write's
-     * instant unless the row already carries a later one.
+     * Each preference is merged here, against the row as it is when the statement holds it: an undecided one
+     * keeps the stored value, so two writers choosing different preferences at once lose neither.
+     *
+     * The stamp is decided here and not copied from the instance, which knows nothing of the row: it stays
+     * when every stored preference stays, and otherwise moves to this write's instant unless the row already
+     * carries a later one.
      */
     private const string UPSERT = <<<'SQL'
-        INSERT INTO iam_user_preferences AS stored (id, user_id, theme, created_at, updated_at)
-        VALUES (:id, :userId, :theme, :createdAt, :updatedAt)
+        INSERT INTO iam_user_preferences AS stored (id, user_id, theme, language, created_at, updated_at)
+        VALUES (:id, :userId, :theme, :language, :createdAt, :updatedAt)
         ON CONFLICT (user_id) DO UPDATE SET
-            theme = EXCLUDED.theme,
+            theme = COALESCE(EXCLUDED.theme, stored.theme),
+            language = COALESCE(EXCLUDED.language, stored.language),
             updated_at = CASE
-                WHEN stored.theme = EXCLUDED.theme THEN stored.updated_at
+                WHEN COALESCE(EXCLUDED.theme, stored.theme) IS NOT DISTINCT FROM stored.theme
+                    AND COALESCE(EXCLUDED.language, stored.language) IS NOT DISTINCT FROM stored.language
+                    THEN stored.updated_at
                 ELSE GREATEST(stored.updated_at, :now)
             END
+        RETURNING %s
         SQL;
 
     public function __construct(
@@ -51,28 +60,29 @@ final readonly class DoctrineUserPreferencesRepository implements UserPreference
     }
 
     #[Override]
-    public function save(UserPreferences $preferences): void
+    public function save(UserPreferences $chosen): UserPreferences
     {
-        $this->entityManager->getConnection()->executeStatement(
-            self::UPSERT,
-            [
-                'id' => $preferences->getId(),
-                'userId' => $preferences->userId(),
-                'theme' => $preferences->theme()->value,
-                'createdAt' => $preferences->getCreatedAt(),
-                'updatedAt' => $preferences->getUpdatedAt(),
-                'now' => $this->clock->now(),
-            ],
-            [
-                'createdAt' => Types::DATETIME_IMMUTABLE,
-                'updatedAt' => Types::DATETIME_IMMUTABLE,
-                'now' => Types::DATETIME_IMMUTABLE,
-            ],
-        );
+        $row = new ResultSetMappingBuilder($this->entityManager);
+        $row->addRootEntityFromClassMetadata(UserPreferences::class, 'stored');
 
-        // The statement above is the whole write. An instance the ORM loaded would otherwise still look
-        // changed to it, and the next flush of the request would write the same row again.
-        $this->entityManager->detach($preferences);
+        $stored = $this->entityManager
+            ->createNativeQuery(\sprintf(self::UPSERT, $row->generateSelectClause()), $row)
+            // A copy the request loaded earlier would otherwise be handed back as it was before this write.
+            ->setHint(Query::HINT_REFRESH, true)
+            ->setParameters([
+                'id' => $chosen->getId(),
+                'userId' => $chosen->userId(),
+                'theme' => $chosen->theme()?->value,
+                'language' => $chosen->language()?->value,
+            ])
+            ->setParameter('createdAt', $chosen->getCreatedAt(), Types::DATETIME_IMMUTABLE)
+            ->setParameter('updatedAt', $chosen->getUpdatedAt(), Types::DATETIME_IMMUTABLE)
+            ->setParameter('now', $this->clock->now(), Types::DATETIME_IMMUTABLE)
+            ->getSingleResult()
+        ;
+        \assert($stored instanceof UserPreferences);
+
+        return $stored;
     }
 
     #[Override]

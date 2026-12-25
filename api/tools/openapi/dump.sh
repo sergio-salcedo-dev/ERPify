@@ -29,7 +29,8 @@
 #     all of them, and it stays open to the members a problem type adds.
 #   - A schema is never stricter than validation and is usually looser: only constraints with an
 #     exact JSON Schema keyword are translated, so a callback, a pattern, an IBAN check or a
-#     `UniqueEntity` refuses payloads this document admits.
+#     `UniqueEntity` refuses payloads this document admits. A rule of the whole class is stated
+#     only when it refuses `{}` and no member is required by name (`minProperties: 1`).
 #   - A query parameter or header an action reads by hand off the `Request` is absent — the
 #     original filename the upload route takes in its query is one.
 #   - A path parameter is a string or an integer and nothing finer: not a UUID, not a range.

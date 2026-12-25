@@ -1,7 +1,7 @@
 Feature: A person's own preferences
   As a signed-in person
-  In order that the appearance I chose follows me to every device and session
-  I need to read and replace my own preferences, and to have them erased with me
+  In order that the appearance and the language I chose follow me to every device and session
+  I need to read and store my own preferences, and to have them erased with me
 
   Background:
     Given I add "Content-Type" header equal to "application/json"
@@ -31,6 +31,7 @@ Feature: A person's own preferences
     When I send a "GET" request to "/me/preferences"
     Then the response status code should be 200
     And the JSON node "data.theme" should be null
+    And the JSON node "data.language" should be null
     And I execute the SQL query "SELECT id FROM iam_user_preferences"
     And there should have 0 records in SQL result
 
@@ -46,6 +47,35 @@ Feature: A person's own preferences
     And the JSON node "data.theme" should be equal to "dark"
     And I execute the SQL query "SELECT id FROM iam_user_preferences WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b' AND theme = 'dark'"
     And there should have 1 records in SQL result
+
+  # Two devices, each knowing of one choice: neither write may undo the other one, and choosing a language does
+  # not turn a theme nobody chose into a stored one.
+  Scenario: A person stores their language and their theme one at a time and keeps both
+    When I send a PUT request to "/me/preferences" with body:
+    """
+    { "language": "es" }
+    """
+    Then the response status code should be 200
+    And the JSON node "data.language" should be equal to "es"
+    And the JSON node "data.theme" should be null
+    And I send a PUT request to "/me/preferences" with body:
+    """
+    { "theme": "dark" }
+    """
+    And the response status code should be 200
+    And I send a "GET" request to "/me/preferences"
+    And the JSON node "data.language" should be equal to "es"
+    And the JSON node "data.theme" should be equal to "dark"
+
+  Scenario: A write that chooses nothing is refused
+    When I send a PUT request to "/me/preferences" with body:
+    """
+    {}
+    """
+    Then the response status code should be 422
+    And the JSON node "type" should be equal to "validation-failed"
+    And I execute the SQL query "SELECT id FROM iam_user_preferences"
+    And there should have 0 records in SQL result
 
   # A preference is a snapshot nobody else reacts to: the write records no business event, queues nothing and
   # leaves no audit row.
@@ -80,6 +110,18 @@ Feature: A person's own preferences
     And I execute the SQL query "SELECT id FROM iam_user_preferences"
     And there should have 0 records in SQL result
 
+  Scenario: A language the application does not speak is refused at the wire edge
+    When I send a PUT request to "/me/preferences" with body:
+    """
+    { "theme": "dark", "language": "fr" }
+    """
+    Then the response status code should be 422
+    And the JSON node "type" should be equal to "validation-failed"
+    And the JSON node "violations" should have 1 element
+    And the JSON node "violations[0].field" should be equal to "language"
+    And I execute the SQL query "SELECT id FROM iam_user_preferences"
+    And there should have 0 records in SQL result
+
   Scenario: A member the contract does not know is refused
     When I send a PUT request to "/me/preferences" with body:
     """
@@ -91,7 +133,7 @@ Feature: A person's own preferences
 
   # Seeded, not assumed: the row is asserted to exist before the erasure, so the zero after it is a deletion.
   Scenario: Erasing a person deletes their preferences and the reconciler reports nothing
-    Given I execute the SQL query "INSERT INTO iam_user_preferences (id, user_id, theme, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000ac01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c', 'dark', NOW(), NOW()), ('0190f200-0000-7000-8000-00000000ac02', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'light', NOW(), NOW())" on connection "seed"
+    Given I execute the SQL query "INSERT INTO iam_user_preferences (id, user_id, theme, language, created_at, updated_at) VALUES ('0190f200-0000-7000-8000-00000000ac01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c', NULL, 'es', NOW(), NOW()), ('0190f200-0000-7000-8000-00000000ac02', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'light', NULL, NOW(), NOW())" on connection "seed"
     And I execute the SQL query "SELECT id FROM iam_user_preferences WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'"
     And there should have 1 records in SQL result
     And I am logged in as an administrator
