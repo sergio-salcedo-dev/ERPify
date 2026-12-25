@@ -78,14 +78,18 @@ All by director under the owner's delegation.
 
 ## Verification
 
-Node 24, on the branch with `main` at 56b4e71b merged:
+Node 24, on the branch with the review applied and `main` at 4b017979 merged:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
-- `npx vitest run` -- exit 0, 404 files, 4004 passed | 1 skipped (4005).
-- `phpunit tests/Unit/Gate`, in a throwaway container -- exit 0, 1272 tests, 1 skipped. No PHP file changed by this story.
+- `npx vitest run` -- exit 0, 404 files, 4022 passed | 1 skipped (4023). A run beside a PHP container failed one test of
+  `secondFactorPanel.test.tsx`, which this story does not touch; it passes alone three times and in the run above.
+- `phpunit tests/Unit/Gate`, in a throwaway container -- exit 0, 1302 tests, 1 skipped. No PHP file changed by this story.
 - `long-form-in-spanish`, `public-and-organization-in-spanish`, `language-switcher`, `session-unavailable`, `dashboard`,
   `sidebar` and all of `frontoffice/`, against the production build with a mocked API -- 54 passed over two runs: in the
   first, six failed because the mock signed every visitor in and answered the members in a shape the API does not.
+- `long-form-in-spanish`, `public-and-organization-in-spanish` and `language-switcher` again after the review -- 25 passed.
+- Planted and refused after the review: `buses` and `dispatcher` swapped, a term of the about page bound to another, a
+  model name undeclared, a catalogue fallback declared English, an English sentence in Spanish, a stale exemption.
 - Planted and refused: a literal in the about page (two gates), the provider without its messages, a hook asking for
   `about`.
 - Rendered text, names, titles and fragments of the three pages and a planned page compared in a browser against the
@@ -95,7 +99,7 @@ Node 24, on the branch with `main` at 56b4e71b merged:
 
 ## Where the review layers ran
 
-All three on #1438 at f33af2ad: no GRAVE and no MAJOR. Every patch is applied in the commit "apply the review of the
-long-form pages" on the same branch: the English names of the model declare their language, the gate over withheld
+All three on #1438 at f33af2ad: no GRAVE and no MAJOR. Every patch is applied in 5f613071, on
+the same branch: the English names of the model declare their language, the gate over withheld
 namespaces reads the hook's other spellings, a text bound to the wrong id and an English left in the Spanish
 catalogue red a test, two payloads match the model, and seven Spanish strings changed.
