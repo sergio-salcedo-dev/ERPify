@@ -1,8 +1,9 @@
+import { useTranslations } from "next-intl";
 import { AlertTriangle, CheckCircle2, Loader2, XCircle, type LucideIcon } from "lucide-react";
-import type { DateTimeProvider } from "@/context/shared/date-time-provider/domain/DateTimeProvider";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { cn } from "@/components/cn";
-import { SystemStatus, systemHeadline } from "@/context/shared/system-status/domain/SystemStatus";
+import { SystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
+import { useSystemStatusWords } from "./useSystemStatusWords";
 
 const ICONS: Record<SystemStatus, LucideIcon> = {
   [SystemStatus.CHECKING]: Loader2,
@@ -36,20 +37,6 @@ export interface StatusBannerViewProps {
   detail?: string;
 }
 
-function subline(
-  status: SystemStatus,
-  datetime: string | null,
-  dates: DateTimeProvider,
-): string | null {
-  if (status === SystemStatus.DISRUPTED) {
-    return "We're having trouble reaching this service. Please try again shortly.";
-  }
-  if (datetime) {
-    return `as of ${dates.formatIsoToLocalDateTime(datetime)}`;
-  }
-  return null;
-}
-
 export function StatusBannerView({
   status,
   datetime,
@@ -59,7 +46,11 @@ export function StatusBannerView({
 }: Readonly<StatusBannerViewProps>) {
   const Icon = ICONS[status];
   const [iconClassName, containerClassName] = theme.palette[status];
-  const note = subline(status, datetime, useDateTimeProvider());
+  const t = useTranslations("systemStatus");
+  const words = useSystemStatusWords();
+  const dates = useDateTimeProvider();
+  const asOf = datetime ? t("asOf", { datetime: dates.formatIsoToLocalDateTime(datetime) }) : null;
+  const note = status === SystemStatus.DISRUPTED ? t("unreachable") : asOf;
 
   return (
     <div
@@ -83,7 +74,7 @@ export function StatusBannerView({
       />
       <div className={`${theme.classPrefix}__text`}>
         <p className={cn(`${theme.classPrefix}__headline font-semibold`, theme.headlineClassName)}>
-          {systemHeadline(status)}
+          {words.headline(status)}
         </p>
         {note ? (
           <p className={cn(`${theme.classPrefix}__subline text-sm`, theme.sublineClassName)}>

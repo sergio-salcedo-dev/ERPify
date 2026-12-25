@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, fireEvent } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { misdeclaredWords } from "../../../_spokenLanguage";
 import HealthPage from "@/app/backoffice/health/page";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HealthCheck } from "@/context/backoffice/health/domain/HealthCheck";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -86,7 +88,7 @@ describe("HealthPage", () => {
     fireEvent.click(screen.getByTestId("backoffice-health__refresh"));
 
     // The default MONITORED_COMPONENTS is fixed, so every refresh reports CHECKING for both
-    // — this is the line the roll call's punctuation guard exists for (see SystemStatus.ts).
+    // and each sentence ends once, without the ellipsis the pill carries.
     expect(screen.getByTestId("backoffice-health__banner")).toHaveTextContent(
       "BackOffice API: Checking. Database: Checking.",
     );
@@ -111,5 +113,55 @@ describe("HealthPage", () => {
       );
     });
     expect(screen.getByText(PROBLEM.title)).toBeInTheDocument();
+  });
+});
+
+describe("HealthPage in Spanish", () => {
+  const OK = HealthCheck.fromPrimitives({
+    status: "ok",
+    service: "backoffice",
+    datetime: "2026-06-02T10:00:00+02:00",
+  });
+
+  function renderPage(): void {
+    renderWithIntl(
+      <div lang={Locale.ES}>
+        <HealthPage />
+      </div>,
+      Locale.ES,
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backofficeRun.mockResolvedValue(OK);
+  });
+
+  it("speaks Spanish throughout, the roll call read out included", async () => {
+    databaseRun.mockResolvedValue(OK);
+    renderPage();
+
+    expect(screen.getByRole("status")).toHaveTextContent("Comprobando el estado del sistema…");
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "API del back office: en funcionamiento. Base de datos: en funcionamiento.",
+      );
+    });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Estado del sistema");
+    expect(screen.getByRole("button", { name: "Actualizar" })).toBeEnabled();
+    expect(misdeclaredWords()).toEqual([]);
+  });
+
+  it("explains a check that failed without an answer in Spanish, and never the raw cause", async () => {
+    databaseRun.mockRejectedValue(new TypeError("Cannot read properties of undefined"));
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "API del back office: en funcionamiento. Base de datos: servicio interrumpido.",
+      );
+    });
+    expect(screen.getByText("Error inesperado")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Cannot read properties");
   });
 });

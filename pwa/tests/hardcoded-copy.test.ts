@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
+import { declaresAtRoot, undeclaredLiterals } from "./_englishParts";
 import { renderedLiterals } from "./_renderedLiterals";
 
 /**
@@ -14,8 +16,16 @@ import { renderedLiterals } from "./_renderedLiterals";
  *
  * It is one net number. A change that adds a literal and removes another stays green, and two pull requests
  * that each lower it to the same value merge without a conflict and red `main`, where the constant is then
- * re-measured. It counts dev-only surfaces too (the error gallery, the throwing fixture), which stay English
- * and leave this universe once the production surfaces are done.
+ * re-measured.
+ *
+ * What is left is the long-form pages ({@link LONG_FORM}), and the count says so: a literal anywhere else is
+ * refused by name. Two things are outside it:
+ *
+ * - a **dev-only surface** ({@link isDevOnly}), which nobody using the product reads and which stays English:
+ *   the folder of a page that answers 404 when the dev tools are not available, and the components of
+ *   {@link DEV_ONLY_COMPONENTS}, each mounted only by such a page or behind the same check. In exchange each
+ *   has to declare its English;
+ * - a **datum** ({@link DATA}): text shown exactly as the machine writes it, which no language translates.
  *
  * **What is counted** ({@link renderedLiterals}), read from the TypeScript AST of every `.tsx` under
  * `src/`:
@@ -43,27 +53,72 @@ import { renderedLiterals } from "./_renderedLiterals";
  * A surface is migrated when its copy comes from a catalogue, which is a claim about the surface, checked
  * by reading it in the other language.
  */
-const CEILING = 170;
+const CEILING = 58;
 
 const TSX = new Set([".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */
 const FILE_FLOOR = 200;
 
-const files = sourceFiles(SRC_ROOT, TSX);
+/** Pages of prose, still written in English and declaring it. */
+const LONG_FORM = [
+  "src/app/backoffice/about/",
+  "src/app/backoffice/docs/flow/",
+  "src/app/backoffice/roadmap/",
+];
+
+/** Literals that are the datum itself, by the file showing them. Exactly these, so none outlives its use. */
+const DATA: Readonly<Record<string, readonly string[]>> = {
+  // The member names of the API's `debug` block, which only a development build receives.
+  "src/components/erpify/ProblemDisplay.tsx": ["exception", "message", "file", "chain"],
+  // The sentinel the API writes over an erased value.
+  "src/context/backoffice/audit/infrastructure/ui/RedactedValue.tsx": ["[REDACTED]"],
+};
+
+/** Dev-only components that live outside a dev-only page's folder. */
+const DEV_ONLY_COMPONENTS: Readonly<Record<string, string>> = {
+  DevSessionSwitcher: "src/context/shared/access/infrastructure/ui/DevSessionSwitcher.tsx",
+  DevToolsMenu: "src/context/shared/dev-tools/infrastructure/ui/DevToolsMenu.tsx",
+};
+
+const files = sourceFiles(SRC_ROOT, TSX).map((file) => ({
+  file: relativeToPwa(file),
+  source: readFileSync(file, "utf8"),
+}));
+const sourceOf = (file: string): string | undefined =>
+  files.find((candidate) => candidate.file === file)?.source;
+
+const HIDES_ITSELF = /if \(!isDevToolsAvailable\(\)\) \{\s*notFound\(\);/;
+const devOnlyPages = files.filter(
+  ({ file, source }) => path.basename(file) === "page.tsx" && HIDES_ITSELF.test(source),
+);
+const devOnlyFolders = devOnlyPages.map(({ file }) => `${path.dirname(file)}/`);
+
+function isDevOnly(file: string): boolean {
+  return (
+    Object.values(DEV_ONLY_COMPONENTS).includes(file) ||
+    devOnlyFolders.some((folder) => file.startsWith(folder))
+  );
+}
+
+function copyIn({ file, source }: { file: string; source: string }): string[] {
+  const data = DATA[file] ?? [];
+  return renderedLiterals(file, source)
+    .map(({ text }) => text)
+    .filter((text) => !data.includes(text));
+}
+
 const perFile = files
-  .map((file) => ({
-    file: relativeToPwa(file),
-    count: renderedLiterals(file, readFileSync(file, "utf8")).length,
-  }))
+  .filter(({ file }) => !isDevOnly(file))
+  .map((entry) => ({ file: entry.file, count: copyIn(entry).length }))
   .filter(({ count }) => count > 0);
 const total = perFile.reduce((sum, { count }) => sum + count, 0);
 
 describe("copy still written into components", () => {
   it("is counted over a universe that is really there", () => {
     expect(files.length).toBeGreaterThan(FILE_FLOOR);
-    expect(files.some((file) => relativeToPwa(file).startsWith("src/app/"))).toBe(true);
-    expect(files.some((file) => relativeToPwa(file).startsWith("src/components/"))).toBe(true);
-    expect(files.some((file) => relativeToPwa(file).startsWith("src/context/"))).toBe(true);
+    expect(files.some(({ file }) => file.startsWith("src/app/"))).toBe(true);
+    expect(files.some(({ file }) => file.startsWith("src/components/"))).toBe(true);
+    expect(files.some(({ file }) => file.startsWith("src/context/"))).toBe(true);
   });
 
   it("is exactly the ceiling: a new literal is refused, a removed one lowers the constant", () => {
@@ -82,6 +137,80 @@ describe("copy still written into components", () => {
       heaviest,
     });
   });
+
+  it("is left in the long-form pages alone", () => {
+    const elsewhere = perFile.filter(
+      ({ file }) => !LONG_FORM.some((folder) => file.startsWith(folder)),
+    );
+    expect(elsewhere).toEqual([]);
+
+    const finished = LONG_FORM.filter(
+      (folder) => !perFile.some(({ file }) => file.startsWith(folder)),
+    );
+    expect(finished).toEqual([]);
+  });
+
+  it("exempts only data that is still shown", () => {
+    for (const [file, data] of Object.entries(DATA)) {
+      const shown = renderedLiterals(file, sourceOf(file) ?? "").map(({ text }) => text);
+      expect(
+        data.filter((text) => !shown.includes(text)),
+        file,
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("a dev-only surface", () => {
+  it("is found by the check that hides it", () => {
+    expect(devOnlyPages.map(({ file }) => file)).toEqual(
+      expect.arrayContaining([
+        "src/app/(errors)/dev-throw/page.tsx",
+        "src/app/backoffice/dev-tools/page.tsx",
+        "src/app/backoffice/dev-tools/error-gallery/page.tsx",
+        "src/app/backoffice/dev-tools/image-upload/page.tsx",
+      ]),
+    );
+  });
+
+  it("declares its English on its root, or on a layout above it", () => {
+    const writing = devOnlyPages.filter((page) =>
+      files.some(
+        (entry) => entry.file.startsWith(`${path.dirname(page.file)}/`) && copyIn(entry).length > 0,
+      ),
+    );
+    const silent = writing.filter(({ file, source }) => {
+      if (declaresAtRoot(source)) return false;
+      for (let folder = path.dirname(file); folder !== "src"; folder = path.dirname(folder)) {
+        const layout = sourceOf(`${folder}/layout.tsx`);
+        if (layout !== undefined && declaresAtRoot(layout)) return false;
+      }
+      return true;
+    });
+
+    expect(writing.length).toBeGreaterThan(1);
+    expect(silent.map(({ file }) => file)).toEqual([]);
+  });
+
+  it.each(Object.entries(DEV_ONLY_COMPONENTS))(
+    "%s is mounted only where production does not reach, and its English is declared there or by itself",
+    (name, file) => {
+      const source = sourceOf(file) ?? "";
+      expect(renderedLiterals(file, source).length).toBeGreaterThan(0);
+
+      const mounts = files.filter((entry) => entry.source.includes(`<${name}`));
+      const outside = mounts.filter((entry) => !isDevOnly(entry.file));
+      const exposed = outside.filter(
+        (entry) =>
+          entry.source.split(`<${name}`).length !==
+          entry.source.split(`isDevToolsAvailable() ? <${name}`).length,
+      );
+
+      expect(mounts.length).toBeGreaterThan(0);
+      expect(exposed.map((entry) => entry.file)).toEqual([]);
+      expect(outside.length > 0 ? undeclaredLiterals(source) : []).toEqual([]);
+    },
+  );
 });
 
 describe("the count", () => {

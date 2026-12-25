@@ -1,0 +1,15 @@
+{
+  "denied": {
+    "title": "Access denied",
+    "view": "You don't have permission to view documents."
+  },
+  "preview": {
+    "pages": "Preview pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "page": "Page {page, number}",
+    "image": "Page {page, number} of the document",
+    "unavailable": "This preview is not available right now. The document may not be a PDF, it may have fewer pages than this one, or the preview service may be busy.",
+    "retry": "Try again"
+  }
+}

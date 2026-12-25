@@ -1,0 +1,25 @@
+{
+  "hero": "ERP for {sector}",
+  "sector": "Construction",
+  "navbar": {
+    "status": "Status",
+    "signIn": "Sign in",
+    "backOffice": "Backoffice",
+    "devTools": "Dev Tools",
+    "devToolsHint": "Internal QA / engineering tools (dev/test only)",
+    "open": "Open navigation menu",
+    "close": "Close navigation menu"
+  },
+  "sessionUnavailable": {
+    "notice": "Sign-in temporarily unavailable",
+    "retry": "Try again",
+    "retryHint": "Try again: ask whether sign-in is available"
+  },
+  "footer": {
+    "privacy": "Privacy Policy",
+    "terms": "Terms of Service",
+    "contact": "Contact",
+    "status": "Status",
+    "copyright": "© 2026 Erpify SaaS. All rights reserved."
+  }
+}

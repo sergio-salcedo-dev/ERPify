@@ -111,3 +111,27 @@ uses "auditoría", "actor" and "recurso", which are taken from there; the rest i
 | Invited, Active, Suspended, Deactivated, Revoked | Invitado, Activo, Suspendido, Desactivado, Revocado | User statuses |
 | Member | Miembro | A user, in the sentences of an administrative act |
 | Evidence (of a bank account) | Documento justificativo | In the audit action names; the bank-account pages use the same words |
+
+### Public pages, system status and planned modules (added by i18n-10)
+
+From the documentation: "licitación", "partida", "centro de coste", "imputar", "parte de trabajo", "subcontrata", "mano de
+obra", "desviación", "cuello de botella", "hito" and "lead" (untranslated) are the words of `docs/bounded-contexts.md`.
+The rest is proposed.
+
+| English | Spanish proposed | What to decide |
+| --- | --- | --- |
+| ERP for Construction | ERP para la construcción | As the site title already reads |
+| Operational, Degraded, Disrupted, Checking… | En funcionamiento, Servicio degradado, Servicio interrumpido, Comprobando… | One wording for an API and for a database, whatever its gender |
+| All Systems Operational | Todos los sistemas en funcionamiento | |
+| Partial Service Disruption, Service Disruption | Interrupción parcial del servicio, Interrupción del servicio | |
+| FrontOffice API, BackOffice API | API del front office, API del back office | "Front office" untranslated, like "back office" |
+| Privacy Policy, Terms of Service | Política de privacidad, Términos del servicio | The links lead nowhere yet; the legal texts are the owner's |
+| Members (of an organization), Joined | Miembros, Incorporación | |
+| Document preview | Vista previa del documento | |
+| Budgeting & Estimation engine | Motor de presupuestos y estimación | |
+| Configurator & Dynamic Pricing | Configurador y precios dinámicos | |
+| Workforce & Time Tracking | Personal y control de horas | |
+| Cost Allocation Engine | Motor de imputación de costes | |
+| Commission Engine | Motor de comisiones | |
+| Feature flags | Activación de funciones | |
+| Advanced analytics | Análisis avanzado | |
