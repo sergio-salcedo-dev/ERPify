@@ -130,7 +130,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered; what is missing is i18n, tenant scoping of business data, offline support, metrics and the documents UI.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n has started with the sign-in form. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -327,7 +327,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "Correlation ID propagation",
-            note: "Stamped on audit_log rows; propagation into async messages is unverified",
+            status: "done",
+            note: "One id from the request through queued messages, retries and the failed queue; on audit_log, event_store, log records and Sentry",
           },
           { name: "Sentry integration (backend + frontend)", status: "done" },
           { name: "Metrics hooks (future Prometheus)" },
@@ -349,16 +350,31 @@ export const roadmapPhases: RoadmapPhase[] = [
         ],
         boundedContext: "shared",
         submodules: [
-          { name: "PWA translation catalogues (next-intl)" },
-          { name: "Locale detection + switching (EN/ES)" },
-          { name: "Language selector + persistence (user preference)" },
+          {
+            name: "PWA translation catalogues (next-intl)",
+            status: "in-progress",
+            note: "English and Spanish catalogues exist; only the sign-in form reads them (ADR i18n)",
+          },
+          {
+            name: "Locale detection + switching (EN/ES)",
+            status: "in-progress",
+            note: "The server resolves cookie, Accept-Language and the installation default; there is no switcher and nothing writes the cookie yet",
+          },
+          {
+            name: "Language selector + persistence (user preference)",
+            note: "The preference store exists but holds the theme only",
+          },
           { name: "Backend translations (Symfony Translation: validation, emails)" },
           { name: "Localised RFC 9457 error messages" },
           {
             name: "Date/number/currency formatting per locale",
-            note: "dateTimeProvider already formats per locale",
+            note: "Not per locale yet: dateTimeProvider is fixed to en-GB",
           },
-          { name: "Translation coverage in CI (missing keys fail)" },
+          {
+            name: "Translation coverage in CI (missing keys fail)",
+            status: "in-progress",
+            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; the API has no catalogues to check",
+          },
         ],
       },
       {
@@ -381,7 +397,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           { name: "Filter + search by entity / user / action", status: "done" },
           {
             name: "Per-entity change history (timeline)",
-            note: "AuditTimelineSearcher exists; a per-entity view is unverified",
+            status: "done",
+            note: "RecordHistory on the bank and bank account detail pages, the audited records that have one",
           },
           { name: "Tenant-scoped audit queries" },
           {
@@ -419,19 +436,22 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "F1 · Local storage + per-tenant upload/download",
             status: "in-progress",
-            note: "Images: done. Documents: ingest, scan and audited read built, ingest switched off. Not tenant-scoped",
+            note: "Images: done. Documents: ingest, scan, audited read and page previews built, with ingest and read switched off in production. Not tenant-scoped",
           },
           { name: "F2 · Generic Media Library (reuse, no duplication, tags)" },
           {
             name: "F3 · Document System (Document aggregate, versioning, types, states)",
             status: "in-progress",
-            note: "Aggregate, custody log, scan, audited read and list shipped (doc-1 to doc-6). No versioning, draft/approved states or UI yet",
+            note: "Custody log, scan, audited read, erasure, versioning (API only), page previews and bank account evidence shipped (ADR documents-custody-log). No types, draft/approved states, documents screen or version UI yet",
           },
           {
             name: "F4 · Storage abstraction (S3/MinIO, swappable by config)",
             note: "Flysystem abstraction is in place; only local adapters are configured",
           },
-          { name: "F5 · SaaS optimisation (signed URLs, CDN, thumbnails, OCR)" },
+          {
+            name: "F5 · SaaS optimisation (signed URLs, CDN, thumbnails, OCR)",
+            note: "PDF page previews exist (F3); OCR and search are deferred until something needs them",
+          },
         ],
       },
       {
@@ -460,7 +480,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "State management (preferences, list caching)",
-            note: "Resource hooks exist; preferences are localStorage only",
+            note: "Resource hooks exist; the theme is stored in the account, every other preference in localStorage only",
           },
           { name: "Offline-first foundations (service worker, sync queue)" },
           { name: "Lazy loading / code splitting per module" },
@@ -522,8 +542,13 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "Recovery readiness checks",
-            status: "in-progress",
-            note: "Epic recovery-readiness; the next story is not started",
+            status: "done",
+            note: "An administrator with no live recovery secret is made to create one, or warned if it lapsed; epic recovery-readiness closed",
+          },
+          {
+            name: "Optional two-step verification (TOTP and recovery codes)",
+            status: "done",
+            note: "Off by default for everyone; administrator reset included (ADR two-step-verification)",
           },
         ],
       },
@@ -555,7 +580,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           { name: "Shared upload control and display (PWA)", status: "done" },
           {
             name: "Consumers: bank logo, user avatar",
-            status: "in-progress",
+            status: "done",
+            note: "The logo is managed from the bank edit page, the avatar from the user detail page",
           },
         ],
       },
@@ -598,7 +624,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "User profile & preferences",
-            note: "Password change, recovery secret and sessions are real; settings and notifications pages are placeholders",
+            status: "in-progress",
+            note: "Password, two-step verification, recovery secret, sessions, avatar and theme are real; no language preference yet and the notifications page is a placeholder",
           },
         ],
       },
@@ -1085,7 +1112,10 @@ export const roadmapPhases: RoadmapPhase[] = [
             name: "Notification center (in-app)",
             note: "toasts + Mercure realtime",
           },
-          { name: "Email notifications", note: "One reference handler (BankChanged)" },
+          {
+            name: "Email notifications",
+            note: "Account emails (invitation, password, lockout, second step) and one business handler (BankChanged)",
+          },
           { name: "Event subscriptions per user/role" },
           { name: "Notification preferences engine" },
           { name: "Push notifications (PWA)" },
@@ -1269,7 +1299,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           { name: "Behat BDD layer", status: "done" },
           {
             name: "Contract testing (API)",
-            note: "Endpoint and image contract tests exist; no OpenAPI or consumer-driven contracts",
+            status: "in-progress",
+            note: "OpenAPI document and PWA types generated from the code, drift fails CI (ADR api-contract-openapi); some operations are still untyped and most PWA adapters do not use the types yet",
           },
           { name: "Integration test harness", status: "done" },
           {

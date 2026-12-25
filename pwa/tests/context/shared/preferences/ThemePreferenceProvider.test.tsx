@@ -116,7 +116,7 @@ describe("<ThemePreferenceProvider>", () => {
 
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
     expect(read).toHaveBeenCalledTimes(1);
-    expect(document.documentElement).toHaveClass("dark");
+    await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
     // The cache next-themes paints from on the next visit now agrees with the server.
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(Theme.DARK);
   });
@@ -131,7 +131,7 @@ describe("<ThemePreferenceProvider>", () => {
 
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK }));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
-    expect(document.documentElement).toHaveClass("dark");
+    await waitFor(() => expect(document.documentElement).toHaveClass("dark"));
     expect(toastError).not.toHaveBeenCalled();
   });
 
@@ -209,7 +209,7 @@ describe("<ThemePreferenceProvider>", () => {
 
     await waitFor(() => expect(screen.getByTestId("probe__state")).toHaveTextContent("failed"));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("light");
-    expect(document.documentElement).toHaveClass("light");
+    await waitFor(() => expect(document.documentElement).toHaveClass("light"));
     expect(toastError).toHaveBeenCalledExactlyOnceWith(
       "Couldn't save your theme — the previous one was restored",
     );
