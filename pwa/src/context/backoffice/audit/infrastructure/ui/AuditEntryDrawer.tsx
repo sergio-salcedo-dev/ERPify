@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Footprints, GitBranch, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton, CorrelationIdChip, RecordSheet } from "@/components/erpify";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { AuditLevel, type AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -85,6 +85,7 @@ function AuditEntryDrawerBody({
   onFollowCorrelation,
   onFollowResource,
 }: Readonly<Omit<AuditEntryDrawerProps, "open" | "onClose"> & { entry: AuditEntry }>) {
+  const dates = useDateTimeProvider();
   const followActor = onFollowActor && entry.actorId !== null && !entry.actorErased;
   // Symmetrical to the actor guard above, and for the same reason: once an axis is erased its id is an
   // anonymisation pseudonym, so following it filters the trail by an identity that denotes nobody while
@@ -152,10 +153,10 @@ function AuditEntryDrawerBody({
         <Field label="When">
           <span className="flex flex-col gap-0.5">
             <span>
-              {dateTimeProvider.formatIsoToLocalDateTime(entry.occurredOn)}
+              {dates.formatIsoToLocalDateTime(entry.occurredOn)}
               <span className="text-text-subtle">
                 {" "}
-                · {dateTimeProvider.formatIsoToRelative(entry.occurredOn)}
+                · {dates.formatIsoToRelative(entry.occurredOn)}
               </span>
             </span>
             <span className="inline-flex items-center gap-1">

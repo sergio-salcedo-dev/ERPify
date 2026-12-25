@@ -6,7 +6,7 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { ImageDisplay, StatusBadge, TruncatedText } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
 import { cn } from "@/components/cn";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { bankRoutes } from "../_lib/bankRoutes";
 import { isRecentlyCreated } from "../_lib/bankRecency";
@@ -50,6 +50,7 @@ export function BanksStackedList({
   density = "compact",
   className,
 }: Readonly<BanksStackedListProps>) {
+  const dates = useDateTimeProvider();
   const { focusedRow, setFocusedRow, rowRefs, handleKeyDown } = useRowKeyboardNavigation<Bank>({
     items: banks,
     selectedIds,
@@ -71,7 +72,7 @@ export function BanksStackedList({
     >
       {banks.map((bank, index) => {
         const selected = selectedIds?.has(bank.id) ?? false;
-        const recent = isRecentlyCreated(bank.createdAt, dateTimeProvider);
+        const recent = isRecentlyCreated(bank.createdAt, dates);
         return (
           <li
             key={bank.id}

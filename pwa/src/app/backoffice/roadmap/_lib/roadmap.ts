@@ -369,7 +369,8 @@ export const roadmapPhases: RoadmapPhase[] = [
           { name: "Localised RFC 9457 error messages" },
           {
             name: "Date/number/currency formatting per locale",
-            note: "Not per locale yet: dateTimeProvider is fixed to en-GB",
+            status: "done",
+            note: "Dates, numbers, percentages and money are written in the language of the page they are on; no page shows an amount yet",
           },
           {
             name: "Translation coverage in CI (missing keys fail)",

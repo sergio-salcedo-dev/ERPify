@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { SystemStatusBanner } from "@/app/backoffice/health/_components/SystemStatusBanner";
 import { SystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
 
 describe("SystemStatusBanner", () => {
   it("shows the operational headline and an 'as of' subline with the datetime", () => {
-    render(
+    renderWithIntl(
       <SystemStatusBanner
         status={SystemStatus.OPERATIONAL}
         datetime="2026-06-02T10:00:00+02:00"
@@ -18,7 +19,7 @@ describe("SystemStatusBanner", () => {
   });
 
   it("exposes role=status with aria-live and is aria-busy only while checking", () => {
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <SystemStatusBanner status={SystemStatus.CHECKING} datetime={null} testId="x-banner" />,
     );
     const banner = screen.getByTestId("x-banner");
@@ -33,7 +34,7 @@ describe("SystemStatusBanner", () => {
   });
 
   it("shows the partial-disruption headline and an 'as of' subline when degraded", () => {
-    render(
+    renderWithIntl(
       <SystemStatusBanner
         status={SystemStatus.DEGRADED}
         datetime="2026-06-02T10:00:00+02:00"
@@ -47,7 +48,7 @@ describe("SystemStatusBanner", () => {
   });
 
   it("shows a disruption message and no datetime when disrupted", () => {
-    render(
+    renderWithIntl(
       <SystemStatusBanner status={SystemStatus.DISRUPTED} datetime={null} testId="x-banner" />,
     );
     const banner = screen.getByTestId("x-banner");
@@ -59,7 +60,7 @@ describe("SystemStatusBanner", () => {
   it("carries the detail inside its own live region, visually hidden", () => {
     // Inside, not beside: a second live region would announce over this one, which is what the
     // per-row regions did before they were removed.
-    render(
+    renderWithIntl(
       <SystemStatusBanner
         status={SystemStatus.DISRUPTED}
         datetime={null}
@@ -75,14 +76,14 @@ describe("SystemStatusBanner", () => {
   });
 
   it("renders no detail element when the caller passes none", () => {
-    render(
+    renderWithIntl(
       <SystemStatusBanner status={SystemStatus.OPERATIONAL} datetime={null} testId="x-banner" />,
     );
     expect(screen.queryByTestId("x-banner__detail")).not.toBeInTheDocument();
   });
 
   it("renders an aria-hidden icon", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <SystemStatusBanner status={SystemStatus.OPERATIONAL} datetime={null} testId="x-banner" />,
     );
     const svg = container.querySelector("svg");

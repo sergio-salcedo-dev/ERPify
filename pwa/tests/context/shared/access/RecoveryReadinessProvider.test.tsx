@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import type { Session } from "@/context/shared/access/domain/Session";
 
 const { auth } = vi.hoisted(() => ({ auth: { session: null as Session | null } }));
@@ -77,7 +78,7 @@ beforeEach(() => {
 describe("RecoveryReadinessProvider — the shell's read", () => {
   it("reads once for an active administrator and holds the server's verdict", async () => {
     read.mockResolvedValue(NONE);
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -89,7 +90,7 @@ describe("RecoveryReadinessProvider — the shell's read", () => {
 
   it("tells a lapsed secret from no secret, because the way out differs", async () => {
     read.mockResolvedValue({ ...LIVE, live: false });
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -100,7 +101,7 @@ describe("RecoveryReadinessProvider — the shell's read", () => {
 
   it("is unknown — never not-live — while the read is in flight", () => {
     read.mockReturnValue(new Promise(() => {}));
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -111,7 +112,7 @@ describe("RecoveryReadinessProvider — the shell's read", () => {
 
   it("stays unknown when the read fails", async () => {
     read.mockRejectedValue(new Error("network"));
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -124,7 +125,7 @@ describe("RecoveryReadinessProvider — the shell's read", () => {
 
   it("keeps a live verdict when the secret lapses with the page open — a snapshot, never a poll", async () => {
     read.mockResolvedValue({ ...LIVE, expiresAt: "2026-08-01T10:00:00.000Z" });
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -154,7 +155,7 @@ describe("RecoveryReadinessProvider — the shell's read", () => {
     },
   ])("asks nothing for $label", ({ session }) => {
     auth.session = session();
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
       </RecoveryReadinessProvider>,
@@ -177,7 +178,7 @@ describe("RecoveryReadinessProvider — mutations made elsewhere in the shell", 
   it("turns live on a mint, from the 201 alone and with no second GET", async () => {
     read.mockResolvedValue(NONE);
     mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
         <RecoverySecretPanel />
@@ -195,7 +196,7 @@ describe("RecoveryReadinessProvider — mutations made elsewhere in the shell", 
   it("turns not-live on a revoke, from the 204 alone and with no second GET", async () => {
     read.mockResolvedValue(LIVE);
     revoke.mockResolvedValue(undefined);
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
         <RecoverySecretPanel />
@@ -225,7 +226,7 @@ describe("RecoveryReadinessProvider — mutations made elsewhere in the shell", 
         }),
     );
     mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
         <RecoverySecretPanel />
@@ -262,7 +263,7 @@ describe("RecoveryReadinessProvider — whose verdict it holds", () => {
   it("takes the verdict from the panel's own read when the shell's read fails", async () => {
     // React runs a child's effects before its parent's: the panel's read is the first call.
     read.mockResolvedValueOnce(NONE).mockRejectedValueOnce(new Error("network"));
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
         <RecoverySecretPanel />
@@ -276,7 +277,7 @@ describe("RecoveryReadinessProvider — whose verdict it holds", () => {
   it("ignores what the panel learns for a session outside the audience", async () => {
     auth.session = sessionWith(["MANAGER"]);
     read.mockResolvedValue(NONE);
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <Verdict />
         <RecoverySecretPanel />
@@ -290,7 +291,7 @@ describe("RecoveryReadinessProvider — whose verdict it holds", () => {
   it("forgets the previous administrator's verdict when another one takes the shell", async () => {
     const second = held();
     read.mockResolvedValueOnce(NONE).mockReturnValueOnce(second.promise);
-    const { rerender } = render(tree());
+    const { rerender } = renderWithIntl(tree());
     await waitFor(() => expect(verdict()).toBe("not-live:none"));
 
     auth.session = sessionWith(["ADMIN"], UserStatus.ACTIVE, OTHER_ADMIN_ID);
@@ -308,7 +309,7 @@ describe("RecoveryReadinessProvider — whose verdict it holds", () => {
     const first = held();
     const second = held();
     read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const { rerender } = render(tree());
+    const { rerender } = renderWithIntl(tree());
 
     auth.session = sessionWith(["ADMIN"], UserStatus.ACTIVE, OTHER_ADMIN_ID);
     rerender(tree());

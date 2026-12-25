@@ -11,7 +11,8 @@ import {
 } from "@/components/erpify";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import type { DateTimeProvider } from "@/context/shared/date-time-provider/domain/DateTimeProvider";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import { useAuditTimeline } from "@/context/backoffice/audit/application/useAuditTimeline";
 import { useAuditEventDetail } from "@/context/backoffice/audit/application/useAuditEventDetail";
@@ -30,10 +31,15 @@ import { AUDIT_PAGE_SIZE_DEFAULT, type AuditPageSize } from "../_lib/auditPagina
 import { useAuditUrlState } from "../_lib/auditUrlState";
 
 /** Day-divider groups for the grouped timeline table. */
-function buildGroups(entries: ReadonlyArray<AuditEntry>): AuditTimelineGroup[] {
-  return groupEntriesByDay(entries, (iso) => dateTimeProvider.formatIsoToLongDate(iso)).map(
-    (day) => ({ key: day.label, header: day.label, entries: day.entries }),
-  );
+function buildGroups(
+  entries: ReadonlyArray<AuditEntry>,
+  dates: DateTimeProvider,
+): AuditTimelineGroup[] {
+  return groupEntriesByDay(entries, (iso) => dates.formatIsoToLongDate(iso)).map((day) => ({
+    key: day.label,
+    header: day.label,
+    entries: day.entries,
+  }));
 }
 
 /**
@@ -43,6 +49,7 @@ function buildGroups(entries: ReadonlyArray<AuditEntry>): AuditTimelineGroup[] {
  * outside the loaded page silently no-ops (the slim row is resolved from the page, not refetched).
  */
 export function AuditInvestigationScreen() {
+  const dates = useDateTimeProvider();
   const url = useAuditUrlState();
   const [density, setDensity] = useStoredPreference(
     LIST_DENSITY_STORAGE_KEY,
@@ -80,7 +87,7 @@ export function AuditInvestigationScreen() {
     retry: retryDetail,
   } = useAuditEventDetail(activeEntry?.id ?? null);
 
-  const groups = useMemo(() => buildGroups(entries), [entries]);
+  const groups = useMemo(() => buildGroups(entries, dates), [entries, dates]);
 
   const followActor = (entry: AuditEntry): void =>
     url.patchFilter({ actorType: entry.actorType, actorId: entry.actorId ?? "" });

@@ -3,29 +3,30 @@
 import type { ChangeEvent } from "react";
 import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
 import { Input } from "@/components/ui/input";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { FormField } from "./FormField";
 
-export const DD_MM_YYYY_PLACEHOLDER = "dd/mm/yyyy";
 export const DD_MM_YYYY_PATTERN = String.raw`\d{2}/\d{2}/\d{4}`;
-export const DD_MM_YYYY_TITLE = "Date format dd/mm/yyyy, e.g. 15/04/2026";
+/** A day past the twelfth, so the example cannot be read month first. */
+const EXAMPLE_DATE = new Date(2026, 3, 15);
 
 export interface DateFieldProps {
   /** `id`/`name` shared between the FormField label and the input. */
   name: string;
-  /** Visible label. The component appends a `(dd/mm/yyyy)` hint by default. */
+  /** Visible label. The component appends the format hint, e.g. `(dd/mm/yyyy)`, by default. */
   label: string;
   value: string;
   onChange: (next: string) => void;
-  /** Pass `false` to suppress the appended `(dd/mm/yyyy)` hint after the label. */
+  /** Pass `false` to suppress the appended format hint after the label. */
   appendFormatHint?: boolean;
   required?: boolean;
   helper?: string;
   error?: string;
   violations?: ProblemViolation[];
   testId?: string;
-  /** Placeholder; defaults to `dd/mm/yyyy`. */
+  /** Placeholder; defaults to the format hint. */
   placeholder?: string;
-  /** Tooltip shown on hover; defaults to a generic dd/mm/yyyy hint. */
+  /** Tooltip shown on hover; defaults to the format hint and an example. */
   title?: string;
   className?: string;
   /** Forwarded to the underlying input. */
@@ -37,6 +38,9 @@ export interface DateFieldProps {
  * (banks, customers, invoices…). It pairs with the date helpers on the
  * shared `DateTimeProvider` (`parseDdMmYyyy` /
  * `parseDdMmYyyyToStartTimestamp` / `parseDdMmYyyyToEndTimestamp`).
+ *
+ * The hint, the placeholder and the tooltip name the format in the language of the surface. The format
+ * itself is day first in both, so what is typed parses alike whatever the language.
  *
  * The input is intentionally `<input type="text">` rather than `type="date"`
  * so the visible format is dd/mm/yyyy on every browser/locale; native date
@@ -53,12 +57,14 @@ export function DateField({
   error,
   violations,
   testId,
-  placeholder = DD_MM_YYYY_PLACEHOLDER,
-  title = DD_MM_YYYY_TITLE,
+  placeholder,
+  title,
   className,
   autoComplete = "off",
 }: Readonly<DateFieldProps>) {
-  const composedLabel = appendFormatHint ? `${label} (${DD_MM_YYYY_PLACEHOLDER})` : label;
+  const dates = useDateTimeProvider();
+  const hint = dates.dateInputHint();
+  const composedLabel = appendFormatHint ? `${label} (${hint})` : label;
 
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
     onChange(event.target.value);
@@ -78,10 +84,10 @@ export function DateField({
         inputMode="numeric"
         value={value}
         onChange={handleChange}
-        placeholder={placeholder}
+        placeholder={placeholder ?? hint}
         pattern={DD_MM_YYYY_PATTERN}
         autoComplete={autoComplete}
-        title={title}
+        title={title ?? `${hint} (${dates.formatToDate(EXAMPLE_DATE)})`}
         className={className}
         data-testid={testId}
       />

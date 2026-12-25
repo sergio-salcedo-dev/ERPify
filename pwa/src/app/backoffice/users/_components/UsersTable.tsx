@@ -5,7 +5,7 @@ import type { User } from "@/context/backoffice/user/domain/User";
 import { DataTable, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
@@ -44,20 +44,21 @@ const renderStatusCell = (row: User) => (
   <UserStatusBadge status={row.status} testId={`users-table__status-${row.id}`} />
 );
 
-const renderRelativeCell = (iso: string, testId: string) => (
-  <span
-    className="tabular-nums"
-    title={dateTimeProvider.formatIsoToLocalDateTime(iso)}
-    data-testid={testId}
-  >
-    {dateTimeProvider.formatIsoToRelative(iso)}
-  </span>
-);
+function RelativeCell({ iso, testId }: Readonly<{ iso: string; testId: string }>) {
+  const dates = useDateTimeProvider();
+  return (
+    <span className="tabular-nums" title={dates.formatIsoToLocalDateTime(iso)} data-testid={testId}>
+      {dates.formatIsoToRelative(iso)}
+    </span>
+  );
+}
 
-const renderCreatedAtCell = (row: User) =>
-  renderRelativeCell(row.createdAt, `users-table__created-${row.id}`);
-const renderUpdatedAtCell = (row: User) =>
-  renderRelativeCell(row.updatedAt, `users-table__updated-${row.id}`);
+const renderCreatedAtCell = (row: User) => (
+  <RelativeCell iso={row.createdAt} testId={`users-table__created-${row.id}`} />
+);
+const renderUpdatedAtCell = (row: User) => (
+  <RelativeCell iso={row.updatedAt} testId={`users-table__updated-${row.id}`} />
+);
 
 function buildUsersColumns(
   visible: UserColumnKey[],

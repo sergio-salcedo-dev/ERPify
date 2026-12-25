@@ -8,7 +8,7 @@ import { CopyButton, CorrelationIdChip, TruncatedText } from "@/components/erpif
 import type { ListDensity } from "@/components/erpify";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { AuditLevel, type AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import { AuditLevelBadge } from "./AuditLevelBadge";
@@ -73,6 +73,7 @@ export function AuditTimelineTable({
   onFollowResource,
   testId,
 }: Readonly<AuditTimelineTableProps>) {
+  const dates = useDateTimeProvider();
   const groupIdBase = useId();
   const [focusedRow, setFocusedRow] = useState(0);
   const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
@@ -222,7 +223,7 @@ export function AuditTimelineTable({
                         accentClass,
                       )}
                     >
-                      {dateTimeProvider.formatIsoToLocalTimeOfDay(entry.occurredOn)}
+                      {dates.formatIsoToLocalTimeOfDay(entry.occurredOn)}
                     </td>
                     <td className="px-3">
                       <AuditLevelBadge level={entry.level} />

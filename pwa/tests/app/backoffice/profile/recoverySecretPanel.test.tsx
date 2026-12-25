@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -57,7 +58,7 @@ beforeEach(() => {
 
 describe("<RecoverySecretPanel> — revoking asks for the current password", () => {
   it("labels the password field, so it is reachable by its name and not only by its test id", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     await openRevokeDialog();
 
     expect(screen.getByLabelText(/current password/i)).toBe(
@@ -66,7 +67,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
   });
 
   it("hands the typed password to the port and closes the confirmation", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), PASSWORD);
 
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
@@ -78,7 +79,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
   });
 
   it("refuses to reach the port with no password, and keeps the confirmation open to say so", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     await openRevokeDialog();
 
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
@@ -102,7 +103,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
       ),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), "wrong-password");
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
 
@@ -121,7 +122,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
       ),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), "wrong-password");
     fireEvent.click(screen.getByTestId("recovery-secret__revoke-confirm"));
     await screen.findByTestId("recovery-secret__revoke-error");
@@ -135,7 +136,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
    * last way back in.
    */
   it("cancels without revoking, and drops the credential the user had typed", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), PASSWORD);
 
     fireEvent.click(screen.getByRole("button", { name: "Keep the recovery secret" }));
@@ -162,7 +163,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
         }),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     typePassword(await openRevokeDialog(), PASSWORD);
 
     const confirm = screen.getByTestId("recovery-secret__revoke-confirm");
@@ -178,7 +179,7 @@ describe("<RecoverySecretPanel> — revoking asks for the current password", () 
   });
 
   it("keeps the typed password masked until the reveal toggle is pressed", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     const field = await openRevokeDialog();
 
     expect(field).toHaveAttribute("type", "password");
@@ -212,7 +213,7 @@ describe("<RecoverySecretPanel> — a mint refused because one already exists", 
       .mockResolvedValue({ exists: true, live: true, mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
     mint.mockRejectedValue(new HttpError(alreadyExists));
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -230,7 +231,7 @@ describe("<RecoverySecretPanel> — a mint refused because one already exists", 
       .mockResolvedValue({ exists: true, live: true, mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
     mint.mockRejectedValue(new HttpError(alreadyExists));
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -249,7 +250,7 @@ describe("<RecoverySecretPanel> — a mint refused because one already exists", 
       ),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -279,7 +280,7 @@ describe("<RecoverySecretPanel> — a secret that has already lapsed", () => {
       expiresAt: LAPSED_AT,
     });
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     expect(await screen.findByTestId("recovery-secret__state")).toHaveTextContent("Expired");
     expect(
@@ -290,7 +291,7 @@ describe("<RecoverySecretPanel> — a secret that has already lapsed", () => {
   });
 
   it("still says Active while the server calls it live, so the badge is derived and not inverted", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     expect(await screen.findByTestId("recovery-secret__state")).toHaveTextContent("Active");
   });
@@ -304,7 +305,7 @@ describe("<RecoverySecretPanel> — a secret that has already lapsed", () => {
       mintedAt: MINTED_AT,
       expiresAt: LAPSED_AT,
     });
-    const { unmount } = render(<RecoverySecretPanel />);
+    const { unmount } = renderWithIntl(<RecoverySecretPanel />);
     expect(await screen.findByTestId("recovery-secret__state")).toHaveTextContent("Active");
     unmount();
 
@@ -314,7 +315,7 @@ describe("<RecoverySecretPanel> — a secret that has already lapsed", () => {
       mintedAt: MINTED_AT,
       expiresAt: EXPIRES_AT,
     });
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     expect(await screen.findByTestId("recovery-secret__state")).toHaveTextContent("Expired");
   });
 
@@ -326,7 +327,7 @@ describe("<RecoverySecretPanel> — a secret that has already lapsed", () => {
       expiresAt: LAPSED_AT,
     });
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     expect(await screen.findByTestId("recovery-secret__revoke")).toBeInTheDocument();
   });
@@ -336,7 +337,7 @@ describe("<RecoverySecretPanel> — what it says when there is nothing, or one a
   it("tells an account with no secret to create one while it still can", async () => {
     read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     expect(await screen.findByTestId("recovery-secret__empty")).toHaveTextContent(
       "You don't have a recovery secret yet. Create one now, while you can still sign in.",
@@ -358,7 +359,7 @@ describe("<RecoverySecretPanel> — what it says when there is nothing, or one a
       ),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -381,7 +382,7 @@ describe("<RecoverySecretPanel> — what it says when there is nothing, or one a
       ),
     );
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -394,7 +395,7 @@ describe("<RecoverySecretPanel> — what it says when there is nothing, or one a
 
 describe("<RecoverySecretPanel> — the instants that bound the secret's life", () => {
   it("renders both instants beside a secret the account already holds", async () => {
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     const mintedAt = await screen.findByTestId("recovery-secret__minted-at");
     const expiresAt = screen.getByTestId("recovery-secret__expires-at");
@@ -410,7 +411,7 @@ describe("<RecoverySecretPanel> — the instants that bound the secret's life", 
     read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
     mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
 
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
     fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });

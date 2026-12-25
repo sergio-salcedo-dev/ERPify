@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
@@ -72,7 +73,7 @@ describe("Bank detail — history", () => {
   });
 
   it("shows the bank's own history to a session that may read the audit trail", async () => {
-    render(
+    renderWithIntl(
       <WithSession session={sessionWith([Permission.AUDIT_TRAIL_READ])}>
         <BankDetailPage />
       </WithSession>,
@@ -94,7 +95,7 @@ describe("Bank detail — history", () => {
   });
 
   it("leaves the section out and reads no audit row for a session that may not", async () => {
-    render(
+    renderWithIntl(
       <WithSession session={BANK_WRITER}>
         <BankDetailPage />
       </WithSession>,
@@ -113,7 +114,7 @@ describe("Bank detail — history", () => {
       count: null,
       links: { next: null, prev: null },
     });
-    render(
+    renderWithIntl(
       <WithSession session={sessionWith([Permission.AUDIT_TRAIL_READ])}>
         <BankDetailPage />
       </WithSession>,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -44,7 +45,7 @@ describe("BankDetailPage — delete UX", () => {
   });
 
   it("shows a success toast and redirects to the list after a successful delete", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     expect(await screen.findByTestId("banks-detail__name")).toHaveTextContent("Acme Savings");
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
@@ -59,7 +60,7 @@ describe("BankDetailPage — delete UX", () => {
   });
 
   it("redirects cleanly without re-triggering the detail fetch and never flashes 'Bank not found'", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     expect(await screen.findByTestId("banks-detail__name")).toHaveTextContent("Acme Savings");
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
@@ -102,7 +103,7 @@ describe("BankDetailPage — failed delete lands in the persistent error surface
 
   it("409 bank-in-use: the dialog closes, the error persists under the header with a View accounts recovery", async () => {
     deleteRun.mockRejectedValue(new HttpError(IN_USE_PROBLEM));
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     await screen.findByTestId("banks-detail__name");
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
@@ -126,7 +127,7 @@ describe("BankDetailPage — failed delete lands in the persistent error surface
 
   it("404 stale: Refresh re-fetches and lands on the not-found empty state", async () => {
     deleteRun.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     await screen.findByTestId("banks-detail__name");
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));

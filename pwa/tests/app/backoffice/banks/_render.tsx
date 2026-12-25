@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import { ACME } from "./_fixtures";
 
@@ -8,6 +9,6 @@ import { ACME } from "./_fixtures";
  * entry point for list-page specs.
  */
 export async function renderWithRows(): Promise<void> {
-  render(<BanksListPage />);
+  renderWithIntl(<BanksListPage />);
   await screen.findByTestId(`banks-table__row-${ACME.id}`);
 }

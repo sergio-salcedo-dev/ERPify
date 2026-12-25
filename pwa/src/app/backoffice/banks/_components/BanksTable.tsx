@@ -7,7 +7,8 @@ import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { DataTable, ImageDisplay, StatusBadge, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { isRecentlyCreated } from "../_lib/bankRecency";
 import { bankRoutes } from "../_lib/bankRoutes";
@@ -52,45 +53,52 @@ const renderNameCell = (row: Bank) => (
 // Banks carry no domain status field; the list-level status is recency: a
 // recently-created bank reads "New", everything else "Active". The badge
 // lives in this dedicated column — never inline with the name.
-const renderStatusCell = (row: Bank) =>
-  isRecentlyCreated(row.createdAt, dateTimeProvider) ? (
+function RecencyCell({ row }: Readonly<{ row: Bank }>) {
+  const dates = useDateTimeProvider();
+  return isRecentlyCreated(row.createdAt, dates) ? (
     <StatusBadge variant="success" label="New" testId={`banks-table__new-${row.id}`} />
   ) : (
     <StatusBadge variant="neutral" label="Active" />
   );
+}
 
-const renderRelativeCell = (iso: string, testId: string) => (
-  <span
-    className="tabular-nums"
-    title={dateTimeProvider.formatIsoToLocalDateTime(iso)}
-    data-testid={testId}
-  >
-    {dateTimeProvider.formatIsoToRelative(iso)}
-  </span>
+const renderStatusCell = (row: Bank) => <RecencyCell row={row} />;
+
+function RelativeCell({ iso, testId }: Readonly<{ iso: string; testId: string }>) {
+  const dates = useDateTimeProvider();
+  return (
+    <span className="tabular-nums" title={dates.formatIsoToLocalDateTime(iso)} data-testid={testId}>
+      {dates.formatIsoToRelative(iso)}
+    </span>
+  );
+}
+
+const renderCreatedAtCell = (row: Bank) => (
+  <RelativeCell iso={row.createdAt} testId={`banks-table__created-${row.id}`} />
+);
+const renderUpdatedAtCell = (row: Bank) => (
+  <RelativeCell iso={row.updatedAt} testId={`banks-table__updated-${row.id}`} />
 );
 
-const renderCreatedAtCell = (row: Bank) =>
-  renderRelativeCell(row.createdAt, `banks-table__created-${row.id}`);
-const renderUpdatedAtCell = (row: Bank) =>
-  renderRelativeCell(row.updatedAt, `banks-table__updated-${row.id}`);
-
-const renderAccountsCell = (row: Bank) =>
-  row.accountCount > 0 ? (
+function AccountsCell({ row }: Readonly<{ row: Bank }>) {
+  const count = useNumberFormatter().formatNumber(row.accountCount);
+  const testId = `banks-table__accounts-${row.id}`;
+  return row.accountCount > 0 ? (
     <Link
       href={safeHref(bankRoutes.accounts(row.id))}
       className="text-[var(--erpify-brand)] tabular-nums text-xs hover:underline"
-      data-testid={`banks-table__accounts-${row.id}`}
+      data-testid={testId}
     >
-      {row.accountCount}
+      {count}
     </Link>
   ) : (
-    <span
-      className="text-muted-foreground tabular-nums text-xs"
-      data-testid={`banks-table__accounts-${row.id}`}
-    >
-      0
+    <span className="text-muted-foreground tabular-nums text-xs" data-testid={testId}>
+      {count}
     </span>
   );
+}
+
+const renderAccountsCell = (row: Bank) => <AccountsCell row={row} />;
 
 function buildBanksColumns(
   visible: BankColumnKey[],

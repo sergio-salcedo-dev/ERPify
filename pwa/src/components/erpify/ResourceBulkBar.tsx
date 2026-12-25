@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 
 interface ResourceBulkBarProps {
   count: number;
@@ -53,7 +54,9 @@ export function ResourceBulkBar({
   deleteTestId,
 }: Readonly<ResourceBulkBarProps>) {
   const [open, setOpen] = useState(false);
+  const numbers = useNumberFormatter();
   if (count === 0) return null;
+  const total = numbers.formatNumber(count);
   const noun = count === 1 ? entitySingular : entityPlural;
   const shownNames = names.slice(0, CONFIRM_NAMES_SHOWN);
   const remaining = count - shownNames.length;
@@ -73,7 +76,7 @@ export function ResourceBulkBar({
         className="text-foreground text-sm font-medium"
         data-testid={`${testIdPrefix}__bulk-count`}
       >
-        {count} selected
+        {total} selected
       </span>
       <div className="ml-auto flex items-center gap-2">
         <Button
@@ -95,8 +98,8 @@ export function ResourceBulkBar({
                 variant="destructive"
                 size="sm"
                 data-icon="inline-start"
-                aria-label={`Delete ${count} ${noun}`}
-                title={`Delete ${count} ${noun}`}
+                aria-label={`Delete ${total} ${noun}`}
+                title={`Delete ${total} ${noun}`}
                 data-testid={deleteTestId}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
@@ -118,10 +121,10 @@ export function ResourceBulkBar({
                 </span>
                 <div className="flex flex-1 flex-col gap-2">
                   <DialogTitle className="text-lg">
-                    Delete {count} {noun}
+                    Delete {total} {noun}
                   </DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
-                    Are you sure you want to delete {count} selected {noun}? This cannot be undone.
+                    Are you sure you want to delete {total} selected {noun}? This cannot be undone.
                   </DialogDescription>
                 </div>
               </div>
@@ -136,7 +139,9 @@ export function ResourceBulkBar({
                     {name}
                   </li>
                 ))}
-                {remaining > 0 ? <li className="text-xs">+{remaining} more</li> : null}
+                {remaining > 0 ? (
+                  <li className="text-xs">+{numbers.formatNumber(remaining)} more</li>
+                ) : null}
               </ul>
             ) : null}
             <DialogFooter>
@@ -155,8 +160,8 @@ export function ResourceBulkBar({
                 type="button"
                 variant="destructive"
                 onClick={handleConfirm}
-                aria-label={`Confirm delete of ${count} ${noun}`}
-                title={`Confirm delete of ${count} ${noun}`}
+                aria-label={`Confirm delete of ${total} ${noun}`}
+                title={`Confirm delete of ${total} ${noun}`}
                 data-testid={`${testIdPrefix}__bulk-delete-confirm`}
               >
                 Delete

@@ -10,6 +10,7 @@ import {
 } from "@/context/shared/images/domain/ImageUploader";
 import { userAvatarUrl } from "../_lib/userAvatarUrl";
 import { UserMonogram } from "./UserAvatar";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 interface AvatarControlProps {
   userId: string;
@@ -48,7 +49,7 @@ export function AvatarControl({
   }
 
   return (
-    <div lang="en" className="contents">
+    <SurfaceLanguage lang="en" className="contents">
       <ImageUploadField
         imageId={holds === true ? PRESENT : null}
         src={holds === false ? null : userAvatarUrl(userId, revision)}
@@ -66,6 +67,6 @@ export function AvatarControl({
         label="Avatar"
         testIdPrefix={testIdPrefix}
       />
-    </div>
+    </SurfaceLanguage>
   );
 }

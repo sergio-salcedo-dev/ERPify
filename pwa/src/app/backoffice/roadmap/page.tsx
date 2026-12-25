@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Check } from "lucide-react";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
 import { cn } from "@/components/cn";
+import { Percentage } from "@/context/shared/number-formatter/infrastructure/ui/Percentage";
 import {
   roadmapPhases,
   computeRoadmapProgress,
@@ -184,7 +185,7 @@ function PhaseSection({ phase }: Readonly<{ phase: RoadmapPhase }>) {
             label={`Phase ${phase.code} progress: ${phase.label}`}
           />
           <span className="text-muted-foreground text-2xs font-medium whitespace-nowrap">
-            {progress.done}/{progress.total} ({progress.donePercent}%)
+            {progress.done}/{progress.total} (<Percentage points={progress.donePercent} />)
           </span>
         </div>
       </header>
@@ -266,7 +267,7 @@ export default function RoadmapPage() {
               testId="roadmap__overall-progress"
             />
             <span className="text-muted-foreground text-2xs font-medium whitespace-nowrap">
-              {overall.donePercent}%
+              <Percentage points={overall.donePercent} />
             </span>
           </div>
         </div>

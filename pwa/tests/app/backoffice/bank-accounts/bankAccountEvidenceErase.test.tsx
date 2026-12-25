@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountEvidenceSection } from "@/app/backoffice/bank-accounts/[id]/_components/BankAccountEvidenceSection";
 import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -55,7 +56,7 @@ function httpError(type: string, status: number, detail?: string): HttpError {
 }
 
 function renderSection(canErase = true, canAttach = false) {
-  return render(
+  return renderWithIntl(
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
       canAttach={canAttach}

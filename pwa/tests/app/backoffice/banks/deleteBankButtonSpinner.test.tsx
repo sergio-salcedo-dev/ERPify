@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { DeleteBankButton } from "@/app/backoffice/banks/_components/DeleteBankButton";
 
 vi.mock("next/navigation", () => ({
@@ -39,7 +40,7 @@ describe("DeleteBankButton — spinner", () => {
       }),
     );
     const onDeleted = vi.fn();
-    render(
+    renderWithIntl(
       <DeleteBankButton
         id="abc"
         name="Acme Savings"

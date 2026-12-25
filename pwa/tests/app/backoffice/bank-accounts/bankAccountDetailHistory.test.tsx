@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { BankAccountRealtimeEvent } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
@@ -77,7 +78,7 @@ describe("BankAccountDetailPage — history", () => {
 
   it("shows the account's own history to a session that may read the audit trail", async () => {
     HELD.push("auditTrail.read");
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     expect(await screen.findByTestId("bank-accounts-detail-history__section")).toBeInTheDocument();
     expect(search).not.toHaveBeenCalled();
@@ -95,7 +96,7 @@ describe("BankAccountDetailPage — history", () => {
   });
 
   it("leaves the section out and reads no audit row for a session that may not", async () => {
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     await screen.findByTestId("bank-accounts-detail__holder");
     expect(screen.queryByTestId("bank-accounts-detail-history__section")).toBeNull();
@@ -125,7 +126,7 @@ describe("BankAccountDetailPage — history", () => {
       count: null,
       links: { next: null, prev: null },
     });
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
     fireEvent.click(await screen.findByTestId("bank-accounts-detail-history__toggle"));
     await screen.findByTestId("bank-accounts-detail-history__entries");
 

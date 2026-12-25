@@ -34,6 +34,10 @@ export interface DatePickerFieldProps {
  * `DateTimeProvider.parseIsoDateToStartTimestamp` /
  * `parseIsoDateToEndTimestamp` for filter ranges.
  *
+ * The browser draws the control in its own language: the order it shows, the first day of the week and
+ * the month names are its user's setting, which a page can neither read nor choose. Only the label
+ * follows the surface.
+ *
  * Use `DateField` instead when you need the dd/mm/yyyy text-typing
  * variant (e.g. timestamp-style display fields).
  */

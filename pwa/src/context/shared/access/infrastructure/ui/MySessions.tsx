@@ -2,7 +2,7 @@
 
 import { AsyncBoundary, MutationError, StatusBadge } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useMySessions } from "../../application/useMySessions";
 import type { SessionSummary } from "../../domain/SessionSummary";
 
@@ -83,6 +83,7 @@ export function MySessions() {
 }
 
 function SessionRow({ session }: Readonly<{ session: SessionSummary }>) {
+  const dates = useDateTimeProvider();
   return (
     <li
       className="my-sessions__row border-border flex items-center justify-between gap-3 rounded-md border p-3"
@@ -94,9 +95,9 @@ function SessionRow({ session }: Readonly<{ session: SessionSummary }>) {
         </p>
         <p
           className="my-sessions__created text-muted-foreground text-xs"
-          title={dateTimeProvider.formatIsoToLocalDateTime(session.createdAt)}
+          title={dates.formatIsoToLocalDateTime(session.createdAt)}
         >
-          Signed in {dateTimeProvider.formatIsoToRelative(session.createdAt)}
+          Signed in {dates.formatIsoToRelative(session.createdAt)}
         </p>
       </div>
       {session.current ? (

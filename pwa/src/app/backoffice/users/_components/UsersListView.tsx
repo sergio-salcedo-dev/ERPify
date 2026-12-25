@@ -23,7 +23,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UsersTable } from "./UsersTable";
@@ -72,6 +72,7 @@ function isUsersView(value: unknown): value is UsersView {
  * enforced by the API on the endpoint, and that remains the only control.
  */
 export function UsersListView() {
+  const dates = useDateTimeProvider();
   const query = useQueryState<UsersFilter>({
     emptyFilter: EMPTY_FILTER,
     defaultSort: toUserSort(DEFAULT_SORT),
@@ -391,7 +392,7 @@ export function UsersListView() {
             <div className="users-peek__field">
               <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
               <dd className="mt-0.5" data-testid="users-peek__created-at">
-                {dateTimeProvider.formatIsoToLocalDateTime(peekUser.createdAt)}
+                {dates.formatIsoToLocalDateTime(peekUser.createdAt)}
               </dd>
             </div>
           </dl>

@@ -11,7 +11,7 @@ import { CopyButton, EmptyState, ProblemDisplay } from "@/components/erpify";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
@@ -34,6 +34,7 @@ import { UserSecondFactorControl } from "./UserSecondFactorControl";
  * enforced by the API on the endpoint, and that remains the only control.
  */
 export function UserDetailView() {
+  const dates = useDateTimeProvider();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const { session } = useSession();
@@ -191,15 +192,15 @@ export function UserDetailView() {
             </div>
             <Field
               label="Created"
-              value={dateTimeProvider.formatIsoToRelative(user.createdAt)}
-              valueTitle={dateTimeProvider.formatIsoToLocalDateTime(user.createdAt)}
+              value={dates.formatIsoToRelative(user.createdAt)}
+              valueTitle={dates.formatIsoToLocalDateTime(user.createdAt)}
               icon={<Clock className="size-3.5" aria-hidden="true" />}
               testId="users-detail__field-created"
             />
             <Field
               label="Updated"
-              value={dateTimeProvider.formatIsoToRelative(user.updatedAt)}
-              valueTitle={dateTimeProvider.formatIsoToLocalDateTime(user.updatedAt)}
+              value={dates.formatIsoToRelative(user.updatedAt)}
+              valueTitle={dates.formatIsoToLocalDateTime(user.updatedAt)}
               icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
               testId="users-detail__field-updated"
             />

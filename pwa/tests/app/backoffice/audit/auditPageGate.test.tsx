@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import AuditPage from "@/app/backoffice/audit/page";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { BANK_WRITER, WithSession, sessionWith } from "../banks/_session";
@@ -34,7 +35,7 @@ describe("the audit page and the permission it asks for", () => {
   });
 
   it("denies a session without auditTrail.read and reads nothing", () => {
-    render(
+    renderWithIntl(
       <WithSession session={BANK_WRITER}>
         <AuditPage />
       </WithSession>,
@@ -46,7 +47,7 @@ describe("the audit page and the permission it asks for", () => {
   });
 
   it("mounts the investigation screen for a session that holds it", async () => {
-    render(
+    renderWithIntl(
       <WithSession session={sessionWith([Permission.AUDIT_TRAIL_READ])}>
         <AuditPage />
       </WithSession>,

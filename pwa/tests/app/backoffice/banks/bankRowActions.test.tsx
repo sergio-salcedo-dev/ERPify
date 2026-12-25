@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankRowActions } from "@/app/backoffice/banks/_components/BankRowActions";
 import { openRowDeleteItem } from "./_interactions";
 
@@ -11,7 +12,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 
 describe("BankRowActions", () => {
   it("renders copy and edit as direct controls plus an overflow trigger", () => {
-    render(
+    renderWithIntl(
       <BankRowActions
         id={ID}
         name="Acme Savings"
@@ -26,7 +27,7 @@ describe("BankRowActions", () => {
   });
 
   it("points Edit at the bank edit route", () => {
-    render(
+    renderWithIntl(
       <BankRowActions
         id={ID}
         name="Acme Savings"
@@ -42,7 +43,7 @@ describe("BankRowActions", () => {
   });
 
   it("keeps Delete behind the overflow menu until it is opened", async () => {
-    render(
+    renderWithIntl(
       <BankRowActions
         id={ID}
         name="Acme Savings"
@@ -57,7 +58,7 @@ describe("BankRowActions", () => {
   });
 
   it("opens the confirmation dialog from the Delete menu item", async () => {
-    render(
+    renderWithIntl(
       <BankRowActions
         id={ID}
         name="Acme Savings"
@@ -73,7 +74,7 @@ describe("BankRowActions", () => {
   });
 
   it("opens the in-use guard (not the destructive confirm) when the bank has accounts", async () => {
-    render(
+    renderWithIntl(
       <BankRowActions
         id={ID}
         name="Acme Savings"

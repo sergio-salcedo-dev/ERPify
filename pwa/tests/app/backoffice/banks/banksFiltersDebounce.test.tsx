@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksFilters } from "@/app/backoffice/banks/_components/BanksFilters";
 import { DEFAULT_SORT, EMPTY_FILTER } from "@/app/backoffice/banks/_lib/banksFilterSort";
 
@@ -14,7 +15,7 @@ describe("BanksFilters — debounce", () => {
   it("syncs the inputs down when the parent changes the filter (e.g. Reset)", () => {
     const onFilterChange = vi.fn();
     const seeded = { ...EMPTY_FILTER, name: "acme" };
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <BanksFilters
         filter={seeded}
         onFilterChange={onFilterChange}
@@ -53,7 +54,7 @@ describe("BanksFilters — debounce", () => {
   it("Clear all clears a pending (un-propagated) name input and cancels the debounce", () => {
     const onFilterChange = vi.fn();
     const onReset = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={{ ...EMPTY_FILTER, shortName: "x" }}
         onFilterChange={onFilterChange}
@@ -79,7 +80,7 @@ describe("BanksFilters — debounce", () => {
 
   it("removing the code chip clears shortName without re-applying a pending value", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={{ ...EMPTY_FILTER, shortName: "ACM" }}
         onFilterChange={onFilterChange}
@@ -96,7 +97,7 @@ describe("BanksFilters — debounce", () => {
 
   it("removing the name chip clears name and cancels a pending typed value", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={{ ...EMPTY_FILTER, name: "acme" }}
         onFilterChange={onFilterChange}
@@ -122,7 +123,7 @@ describe("BanksFilters — debounce", () => {
 
   it("debounces name filter changes (~300ms) and emits the latest value once", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={EMPTY_FILTER}
         onFilterChange={onFilterChange}
@@ -149,7 +150,7 @@ describe("BanksFilters — debounce", () => {
 
   it("Clear all wins over a typed name whose debounce elapsed just before the click", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={{ ...EMPTY_FILTER, shortName: "x" }}
         onFilterChange={onFilterChange}
@@ -172,7 +173,7 @@ describe("BanksFilters — debounce", () => {
 
   it("still commits the name when the code typed after it goes back to what it was", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksFilters
         filter={EMPTY_FILTER}
         onFilterChange={onFilterChange}

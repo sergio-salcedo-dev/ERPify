@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { ACME, BETA, searchPage } from "./_fixtures";
@@ -52,7 +53,7 @@ describe("BanksListPage — realtime recovery from an errored load", () => {
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(searchPage([ACME, BETA]));
 
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     await screen.findByTestId("banks-list__retry");
     expect(searchRun).toHaveBeenCalledTimes(1);
@@ -78,7 +79,7 @@ describe("BanksListPage — realtime recovery from an errored load", () => {
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(searchPage([ACME, BETA]));
 
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     await screen.findByTestId("banks-list__retry");
     expect(searchRun).toHaveBeenCalledTimes(1);
@@ -99,7 +100,7 @@ describe("BanksListPage — realtime recovery from an errored load", () => {
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(searchPage([ACME]));
 
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     await screen.findByTestId("banks-list__retry");
     expect(searchRun).toHaveBeenCalledTimes(1);
@@ -120,7 +121,7 @@ describe("BanksListPage — realtime recovery from an errored load", () => {
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(searchPage([ACME, BETA]));
 
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     await screen.findByTestId("banks-list__retry");
     expect(searchRun).toHaveBeenCalledTimes(1);

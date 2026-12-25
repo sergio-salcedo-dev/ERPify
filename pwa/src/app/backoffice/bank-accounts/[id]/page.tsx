@@ -33,7 +33,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -291,6 +291,7 @@ function BankAccountDetailReady({
   /** Runs after a successful delete — the owner suppresses the UI and redirects. */
   onDeleted: () => void;
 }>) {
+  const dates = useDateTimeProvider();
   // Only the "View bank" meta link needs the owning bank; a partial payload
   // (no bankId) simply hides that link. Edit/Delete key off the account id.
   const bankId = account.bankId;
@@ -464,8 +465,8 @@ function BankAccountDetailReady({
         {account.createdAt ? (
           <Field
             label="Created"
-            value={dateTimeProvider.formatIsoToRelative(account.createdAt)}
-            valueTitle={dateTimeProvider.formatIsoToLocalDateTime(account.createdAt)}
+            value={dates.formatIsoToRelative(account.createdAt)}
+            valueTitle={dates.formatIsoToLocalDateTime(account.createdAt)}
             icon={<Clock className="size-3.5" aria-hidden="true" />}
             testId="bank-accounts-detail__field-created"
           />
@@ -473,8 +474,8 @@ function BankAccountDetailReady({
         {account.updatedAt ? (
           <Field
             label="Updated"
-            value={dateTimeProvider.formatIsoToRelative(account.updatedAt)}
-            valueTitle={dateTimeProvider.formatIsoToLocalDateTime(account.updatedAt)}
+            value={dates.formatIsoToRelative(account.updatedAt)}
+            valueTitle={dates.formatIsoToLocalDateTime(account.updatedAt)}
             icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
             testId="bank-accounts-detail__field-updated"
           />

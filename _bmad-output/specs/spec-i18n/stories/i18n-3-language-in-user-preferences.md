@@ -5,7 +5,7 @@ created: '2026-12-25'
 status: 'in-review'
 baseline_commit: 'f500fcaf'
 route: 'dispatch'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '{project-root}/_bmad-output/specs/spec-i18n/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/locale-resolution.md'
@@ -58,6 +58,11 @@ On the final tree over `main` at f500fcaf:
 Again with `main` at be2aaa47 merged in: `make -k php.quality.dry-run`, `make php.unit` (7386 tests, 19 skipped), the five
 PWA checks and `npx vitest run` -- exit 0 each.
 
+After the review patches, with `main` at 3b9cc531 merged in: `make -k php.quality.dry-run`, `make php.unit` (7390 tests,
+19 skipped), `make php.behat` over `preferences.feature` (12 scenarios), the five PWA checks, `npx vitest run` (3640
+passed, 1 skipped) and `npm run build` -- exit 0 each; the same 25 Playwright cases passed on the real API. The build's
+route table is the one of 96ab79a7, and the hardcoded-copy ceiling stays at 1109.
+
 Mutations, each red and then restored. API: either `COALESCE` replaced by the incoming value; the refresh hint; the
 language left out of the stamp's comparison; the "at least one" rule. PWA: the unclaimed marker ignored; an answer kept
 after another tab chose; an answer kept after the person changed; a claim not recorded; an outdated failure told; a
@@ -68,4 +73,9 @@ Not run: Safari, where the seven-day cap is known behaviour and was not measured
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run yet.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on 2026-12-25 over the pull request at 96ab79a7. None found a
+GRAVE; together they found two distinct MAJOR: a choice stored in the account of the next person to sign in, when the
+first one's write failed or was still running; and a pick made on the sign-in page stored over a newer one from another
+tab. Every finding is patched in the same pull request, except these residuals, recorded in the Consequences of
+`docs/adr/user-preferences.md`: a reload during a write, a second quick choice before leaving, and a choice made on an
+expired session.
