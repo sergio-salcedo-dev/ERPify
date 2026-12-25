@@ -34,8 +34,8 @@ password_changed:
 account_locked:
     subject: 'Your ERPify account has been temporarily locked'
     fact: 'Your ERPify account has been temporarily locked after repeated failed sign-in attempts. It unlocks again on its own after a short period.'
-    guidance: 'If this was not you, and you are still signed in somewhere you trust: review your active sessions and revoke the others first, then change your password.'
-    emphasis: 'revoke the others first'
+    guidance: 'If this was not you, and you are still signed in somewhere you trust: review your active sessions and sign out other devices first, then change your password in My profile.'
+    emphasis: 'sign out other devices first'
     contact: 'Contact {contact} if you need help.'
 
 administrator_locked:

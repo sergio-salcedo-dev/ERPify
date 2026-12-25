@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { renderToString } from "react-dom/server";
 import {
   render,
   renderHook,
@@ -19,6 +20,9 @@ function intlWrapper(locale: Locale) {
   };
 }
 
+/** The English provider on its own, for a test that composes its own wrapper around it. */
+export const IntlEnglish = intlWrapper(Locale.EN);
+
 /**
  * Renders under the provider the root layout mounts, with the REAL catalogue of the locale. A copy
  * assertion therefore still reads the sentence a person is shown: rewording a catalogue entry reds the
@@ -26,6 +30,12 @@ function intlWrapper(locale: Locale) {
  */
 export function renderWithIntl(ui: ReactElement, locale: Locale = Locale.EN): RenderResult {
   return render(ui, { wrapper: intlWrapper(locale) });
+}
+
+/** The markup the server ships under the same provider, before any script runs. */
+export function renderToStringWithIntl(ui: ReactElement, locale: Locale = Locale.EN): string {
+  const Wrapper = intlWrapper(locale);
+  return renderToString(<Wrapper>{ui}</Wrapper>);
 }
 
 /** The same provider for a hook that reads copy. */

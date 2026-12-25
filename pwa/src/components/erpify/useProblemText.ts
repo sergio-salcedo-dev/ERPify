@@ -23,7 +23,7 @@ interface ProblemText {
  * A problem the API worded is shown as received, in the language its answer stated. The ones this application mints
  * never reached the API: their words are the catalogue's, except the detail of an unexpected envelope, which names
  * the endpoint for whoever investigates it, in English like every diagnostic. A failure of the page itself is one of
- * them, unless whoever minted it gave it a detail of its own.
+ * them, whatever detail it carries.
  *
  * `writtenIn` is for a surface that replaced the words with its own, which then stand whatever the type; `detailLang`
  * goes with it when the surface kept the detail it was given.
@@ -46,7 +46,7 @@ export function useProblemText(
     return { ...asReceived(writtenIn), detailLang: detailLang ?? writtenIn };
   }
 
-  if (isUnexpectedProblem(problem) && problem.detail === undefined) {
+  if (isUnexpectedProblem(problem)) {
     return {
       title: t("pageFailure.title"),
       titleLang: locale,

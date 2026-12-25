@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { renderWithIntl } from "../../_intl";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { IntlEnglish, renderWithIntl } from "../../_intl";
 import { ImageUploadField } from "@/components/erpify";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { MAX_IMAGE_BYTES } from "@/context/shared/images/domain/imageLimits";
 
 const PREFIX = "up";
@@ -103,6 +106,29 @@ describe("ImageUploadField", () => {
     expect(onUpload).not.toHaveBeenCalled();
     expect(screen.getByTestId(`${PREFIX}__refusal`)).toHaveTextContent(text);
     expect(screen.getByTestId(`${PREFIX}__pick`)).toBeEnabled();
+  });
+
+  it("words a refusal on screen again when the language changes", () => {
+    const field = (
+      <ImageUploadField
+        imageId={null}
+        onImageChange={vi.fn()}
+        onUpload={vi.fn()}
+        onRemove={vi.fn()}
+        label="Logo"
+        testIdPrefix={PREFIX}
+      />
+    );
+    const view = render(<SurfaceLanguage lang={Locale.EN}>{field}</SurfaceLanguage>, {
+      wrapper: IntlEnglish,
+    });
+    pick(new File([], "e.png", { type: "image/png" }));
+    const refusal = screen.getByTestId(`${PREFIX}__refusal`);
+    expect(refusal).toHaveTextContent(CATALOGUES.en.components.image.refusal.empty);
+
+    view.rerender(<SurfaceLanguage lang={Locale.ES}>{field}</SurfaceLanguage>);
+
+    expect(refusal).toHaveTextContent(CATALOGUES.es.components.image.refusal.empty);
   });
 
   it("clears a precheck refusal when a valid file follows", async () => {

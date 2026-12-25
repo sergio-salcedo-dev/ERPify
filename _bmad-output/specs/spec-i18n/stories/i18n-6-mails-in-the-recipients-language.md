@@ -2,7 +2,7 @@
 title: "i18n-6: Mails in the recipient's language"
 type: 'feature'
 created: '2026-12-25'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'bf8f3dae'
 route: 'dispatch'
 context:
@@ -30,7 +30,7 @@ a subject.
 
 ## Decisions
 
-Recorded in `docs/adr/i18n.md` (D11, D15) and `docs/adr/user-preferences.md` (D3), with what was discarded. All of them
+Recorded in `docs/adr/i18n.md` (D11, D17) and `docs/adr/user-preferences.md` (D3), with what was discarded. All of them
 are (decision by director under the owner's delegation); OQ-4 is still the owner's and option (a) is what was built.
 
 - One enum, `Shared\I18n\Domain\Locale`; `Iam/Preferences`' own `Language` is gone. The column, its `CHECK`, the wire
@@ -47,13 +47,18 @@ are (decision by director under the owner's delegation); OQ-4 is still the owner
 | 2 | Eight mails, both languages, a test per mail per locale | `mail+intl-icu.{en,es}.yaml`, 69 phrases each; `IdentityMailsInEachLanguageTest` (every variant of the five Identity mails), `SymfonyInvitationEmailSenderTest`, `PlainTextNotificationMailerTest`, `SendEmailOnBankChangedTest`; `MailTranslationCoverageGateTest` |
 | 3 | Resolution order; a worker run with no request | `MailLocaleTest`; `MailLanguageInTheWorkerFunctionalTest` (one tick, four owners, three stored languages and none, no request); `password_reset.feature`, with an `Accept-Language` that names the other language |
 | 4 | Nothing added to an event or a message | No event or message class changed; `php.lint.persistent-transport` green |
-| 5 | Named steps reachable per locale | `MailNamedStepsGateTest`: the sentence holds the title of the screen as `routes.json` has it in that language, and the link to it is in the page the mail sends the reader to |
+| 5 | Named steps reachable per locale | `MailNamedStepsGateTest`: the sentence holds the words of the screen or button as the client's catalogue has them in that language, the screen draws them, and the way in is in the page the mail sends the reader to |
 | 6 | One message boundary; arguments escaped | `MailAssemblyBoundaryGateTest` green, its set unchanged; `SecurityNoticeMailerTest` (markup and ICU syntax in an argument, both languages); `RedactingMailerTest` (a line break in a subject starts no header) |
 | 7 | No difference on the reset request | The lookup runs on `kernel.terminate`, after the uniform 202, in the branch that already writes a token and talks to the mail server; `RequestPasswordResetControllerTest::testTheRecipientsLanguageIsReadOnlyAfterTheUniformAnswerHasLeft` |
 
 ## Verification
 
-VERIFICATION
+On the tree merged with `main` at 87a2e828 (i18n-9):
+
+- `make -k php.quality.dry-run` -- exit 0. `make pwa.contract.dry-run` -- exit 0; the OpenAPI document did not change.
+- `make php.unit` -- exit 0, 7541 tests, 19 skipped. `make php.behat` -- exit 0, 755 scenarios.
+- Not run here: the PWA suites (no file under `pwa/` changed), the production image build, a send through a real mail
+  server, a reading of the mails in a mail client.
 
 ## Where the review layers ran
 

@@ -20,8 +20,8 @@ import { renderedLiterals } from "./_renderedLiterals";
  * something this reads.
  *
  * A green does not see copy a page takes from outside its own folder, copy a portal renders outside the
- * declared element, a declaration left behind on a page that has been translated, nor a literal the
- * hardcoded-copy gate is itself blind to.
+ * declared element, a declaration left on one translated page of a section that still holds an English one,
+ * nor a literal the hardcoded-copy gate is itself blind to.
  */
 const BACKOFFICE = path.resolve(__dirname, "../src/app/backoffice");
 
@@ -275,14 +275,28 @@ describe("the back office declares the language each part is written in", () => 
   it("reads every kind of file, so no claim below holds over nothing", () => {
     expect(PAGES.filter(writesEnglish).length).toBeGreaterThan(5);
     expect(PAGES.filter((page) => !writesEnglish(page)).length).toBeGreaterThan(30);
-    const english = SHELL.filter((file) => renderedLiterals(file, read(file)).length > 0);
-    expect(named(english)).toContain("_components/RecoveryEnrolmentGate.tsx");
+    expect(named(SHELL)).toContain("BackOfficeLayoutClient.tsx");
+    expect(named(SHELL)).toContain("_components/RecoveryEnrolmentGate.tsx");
   });
 
   it("marks every page that writes English as English", () => {
     expect(named(PAGES.filter((page) => writesEnglish(page) && !declaresEnglish(page)))).toEqual(
       [],
     );
+  });
+
+  it("declares nothing English that holds no English page, so a translated surface keeps no old one", () => {
+    const declarations = PAGES.flatMap((page) => {
+      const layout = path.join(path.dirname(page), "layout.tsx");
+      return [page, ...(existsSync(layout) ? [layout] : [])];
+    }).filter((file) => path.dirname(file) !== BACKOFFICE && declaresAtRoot(read(file)));
+    const idle = declarations.filter((file) => {
+      const covers = path.basename(file) === "page.tsx" ? [file] : pagesUnder(path.dirname(file));
+      return !covers.some(writesEnglish);
+    });
+
+    expect(declarations.length).toBeGreaterThan(5);
+    expect(named(idle)).toEqual([]);
   });
 
   it("marks every English part of the shell as English", () => {

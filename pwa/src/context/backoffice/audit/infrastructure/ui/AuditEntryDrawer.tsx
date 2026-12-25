@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Footprints, GitBranch, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton, CorrelationIdChip, RecordSheet } from "@/components/erpify";
@@ -8,12 +9,12 @@ import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrast
 import { AuditLevel, type AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import { AuditLevelBadge } from "./AuditLevelBadge";
 import { ActorChip } from "./ActorChip";
 import { ErasedResource } from "./ErasedResource";
 import { AuditChangesBody, AuditChangesFailure, UnreadableAuditChanges } from "./AuditChangesBody";
 import { MetadataBlock } from "./MetadataBlock";
+import { useAuditLabels } from "./useAuditLabels";
 
 interface AuditEntryDrawerProps {
   entry: AuditEntry | null;
@@ -51,13 +52,15 @@ export function AuditEntryDrawer({
   onFollowCorrelation,
   onFollowResource,
 }: Readonly<AuditEntryDrawerProps>) {
+  const labels = useAuditLabels();
+  const title = entry ? labels.action(entry.action) : null;
   return (
     <RecordSheet
       open={open && entry !== null}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={entry ? humanizeAuditAction(entry.action) : ""}
+      title={title ? <span lang={title.lang}>{title.text}</span> : ""}
       subtitle={entry?.action}
       testId="audit-entry-drawer"
     >
@@ -85,7 +88,9 @@ function AuditEntryDrawerBody({
   onFollowCorrelation,
   onFollowResource,
 }: Readonly<Omit<AuditEntryDrawerProps, "open" | "onClose"> & { entry: AuditEntry }>) {
+  const t = useTranslations("audit");
   const dates = useDateTimeProvider();
+  const action = useAuditLabels().action(entry.action);
   const followActor = onFollowActor && entry.actorId !== null && !entry.actorErased;
   // Symmetrical to the actor guard above, and for the same reason: once an axis is erased its id is an
   // anonymisation pseudonym, so following it filters the trail by an identity that denotes nobody while
@@ -119,10 +124,10 @@ function AuditEntryDrawerBody({
             size="sm"
             onClick={() => onFollowActor?.(entry)}
             data-testid="audit-entry-drawer__follow-actor"
-            title="Follow this actor"
+            title={t("pivot.actor")}
           >
             <Footprints className="size-3.5" aria-hidden="true" />
-            Follow this actor
+            {t("pivot.actor")}
           </Button>
         ) : null}
         <FollowCorrelation entry={entry} onFollow={onFollowCorrelation} />
@@ -133,24 +138,24 @@ function AuditEntryDrawerBody({
             size="sm"
             onClick={() => onFollowResource?.(entry)}
             data-testid="audit-entry-drawer__follow-resource"
-            title="View this resource's activity"
+            title={t("pivot.resource")}
           >
             <Package className="size-3.5" aria-hidden="true" />
-            View this resource&apos;s activity
+            {t("pivot.resource")}
           </Button>
         ) : null}
       </div>
 
-      <Section title="What">
-        <Field label="Action">
+      <Section title={t("entry.what")}>
+        <Field label={t("entry.action")}>
           <span className="flex flex-col gap-0.5">
-            <span>{humanizeAuditAction(entry.action)}</span>
+            <span lang={action.lang}>{action.text}</span>
             <span className="inline-flex items-center gap-1">
               <code className="text-text-subtle font-mono text-xs">{entry.action}</code>
             </span>
           </span>
         </Field>
-        <Field label="When">
+        <Field label={t("entry.when")}>
           <span className="flex flex-col gap-0.5">
             <span>
               {dates.formatIsoToLocalDateTime(entry.occurredOn)}
@@ -166,13 +171,13 @@ function AuditEntryDrawerBody({
                 iconOnly
                 size="sm"
                 variant="ghost"
-                label="Copy ISO instant"
-                title="Copy ISO instant"
+                label={t("entry.copyInstant")}
+                title={t("entry.copyInstant")}
               />
             </span>
           </span>
         </Field>
-        <Field label="Entry id">
+        <Field label={t("entry.id")}>
           <span className="inline-flex items-center gap-1">
             <code className="font-mono text-xs">{entry.id}</code>
             <CopyButton
@@ -180,44 +185,44 @@ function AuditEntryDrawerBody({
               iconOnly
               size="sm"
               variant="ghost"
-              label="Copy entry id"
-              title="Copy entry id"
+              label={t("entry.copyId")}
+              title={t("entry.copyId")}
               testId="audit-entry-drawer__copy-id"
             />
           </span>
         </Field>
       </Section>
 
-      <Section title="Who">
-        <Field label="Actor">
+      <Section title={t("entry.who")}>
+        <Field label={t("entry.actor")}>
           <ActorChip
             actorType={entry.actorType}
             actorId={entry.actorId}
             actorErased={entry.actorErased}
           />
         </Field>
-        <Field label="IP">
+        <Field label={t("entry.ip")}>
           <DormantDetail />
         </Field>
-        <Field label="User agent">
+        <Field label={t("entry.userAgent")}>
           <DormantDetail />
         </Field>
       </Section>
 
-      <Section title="On what">
-        <Field label="Resource">
+      <Section title={t("entry.onWhat")}>
+        <Field label={t("entry.resource")}>
           <ResourceValue entry={entry} />
         </Field>
       </Section>
 
-      <Section title="Correlation">
-        <Field label="Correlation">
+      <Section title={t("entry.correlation")}>
+        <Field label={t("entry.correlation")}>
           <CorrelationValue id={entry.correlationId} />
         </Field>
       </Section>
 
       {entry.level === AuditLevel.Change ? (
-        <Section title="Changes">
+        <Section title={t("entry.changes")}>
           {detail ? (
             <AuditChangesBody detail={detail} testId="audit-entry-drawer__diff" />
           ) : (
@@ -226,7 +231,7 @@ function AuditEntryDrawerBody({
         </Section>
       ) : null}
 
-      <Section title="Metadata">
+      <Section title={t("entry.metadata")}>
         {entry.level !== AuditLevel.Change && detail?.changesUnreadable ? (
           <UnreadableAuditChanges testId="audit-entry-drawer__diff--unreadable" />
         ) : null}
@@ -255,6 +260,7 @@ function nonDiffMetadata(detail: AuditEventDetail): Record<string, unknown> {
  * been erased, or «—» when the entry references neither.
  */
 function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
+  const t = useTranslations("audit");
   if (!entry.resourceType && !entry.resourceId) {
     return <span className="text-text-subtle">—</span>;
   }
@@ -271,8 +277,8 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
             iconOnly
             size="sm"
             variant="ghost"
-            label="Copy resource id"
-            title="Copy resource id"
+            label={t("table.copyResourceId")}
+            title={t("table.copyResourceId")}
           />
         </>
       ) : null}
@@ -285,6 +291,7 @@ function FollowCorrelation({
   entry,
   onFollow,
 }: Readonly<{ entry: AuditEntry; onFollow?: (entry: AuditEntry) => void }>) {
+  const t = useTranslations("audit");
   if (!onFollow || entry.correlationId === null) return null;
   return (
     <Button
@@ -293,10 +300,10 @@ function FollowCorrelation({
       size="sm"
       onClick={() => onFollow(entry)}
       data-testid="audit-entry-drawer__follow-correlation"
-      title="Follow this correlation"
+      title={t("pivot.correlation")}
     >
       <GitBranch className="size-3.5" aria-hidden="true" />
-      Follow this correlation
+      {t("pivot.correlation")}
     </Button>
   );
 }
@@ -312,9 +319,10 @@ function CorrelationValue({ id }: Readonly<{ id: string | null }>) {
  * those (PII) values arrive with a later auth-gated read model, not here.
  */
 function DormantDetail() {
+  const t = useTranslations("audit");
   return (
     <span className="text-text-subtle text-xs italic" data-testid="audit-entry-drawer__dormant">
-      Available in the detail view
+      {t("entry.dormant")}
     </span>
   );
 }

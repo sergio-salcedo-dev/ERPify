@@ -55,6 +55,8 @@ const DATA = [
   /^\d{1,2}.*202\d/,
   /^[\d,]+ (B|KB|MB)$/,
   /^[A-Z]{1,2}$/,
+  /^HTTP \d+$/,
+  "c",
   /^(about:blank|unhandled-exception|erasure-ledger-unavailable|bank-account-has-live-evidence)$/,
   /^(network-error|validation-failed)$/,
 ];
@@ -150,7 +152,7 @@ describe("the bank accounts list in a Spanish document", () => {
 
     fireEvent.click(screen.getByTestId("bank-accounts-list__view-toggle-cards"));
     fireEvent.click(await screen.findByTestId(`bank-accounts-cards__select-${ACME_CHECKING.id}`));
-    expect(languageOf(await screen.findByTestId("bank-accounts-list__bulk-delete"))).toBe("en");
+    expect(languageOf(await screen.findByTestId("bank-accounts-list__bulk-delete"))).toBe("es");
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
@@ -279,7 +281,7 @@ describe("a bank account in a Spanish document", () => {
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
-  it("keeps the confirming button declared while an erasure is on its way", async () => {
+  it("keeps the confirming button Spanish while an erasure is on its way", async () => {
     spies.erase.mockReturnValue(new Promise(() => {}));
     renderInSpanish(<BankAccountDetailPage />);
     fireEvent.click(await screen.findByTestId(`bank-accounts-detail__evidence-erase-${READY.id}`));
@@ -289,7 +291,7 @@ describe("a bank account in a Spanish document", () => {
     const confirm = screen.getByTestId("bank-accounts-detail__evidence-erase-confirm");
     fireEvent.click(confirm);
 
-    expect(languageOf(await screen.findByText("Working…"))).toBe("en");
+    expect(languageOf(await screen.findByText("Procesando…"))).toBe("es");
     expect(confirm).toHaveAccessibleName("Borrar definitivamente");
     expect(languageOf(confirm)).toBe("es");
     expect(misdeclaredWords(DATA)).toEqual([]);

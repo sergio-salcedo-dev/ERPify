@@ -12,7 +12,6 @@ import {
   IMAGE_UPLOADER_KEY,
   type ImageUploader,
 } from "@/context/shared/images/domain/ImageUploader";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 interface BankLogoControlProps {
   bankId: string;
@@ -56,24 +55,20 @@ export function BankLogoControl({
     <Can permission={Permission.BANK_WRITE}>
       <section className="banks-edit__logo space-y-2" data-testid="banks-edit__logo">
         <h2 className="text-foreground text-sm font-semibold">{t("form.logo")}</h2>
-        <SurfaceLanguage lang="en">
-          <ImageUploadField
-            imageId={logoImageId}
-            onImageChange={onLogoChange}
-            onUpload={(file) =>
-              staleAware(() =>
-                uploader().upload(API_ENDPOINTS.BACKOFFICE.BANKS.LOGO_SET(bankId), file),
-              )
-            }
-            onRemove={() =>
-              staleAware(() =>
-                uploader().remove(API_ENDPOINTS.BACKOFFICE.BANKS.LOGO_REMOVE(bankId)),
-              )
-            }
-            label="Bank logo"
-            testIdPrefix="banks-edit__logo-field"
-          />
-        </SurfaceLanguage>
+        <ImageUploadField
+          imageId={logoImageId}
+          onImageChange={onLogoChange}
+          onUpload={(file) =>
+            staleAware(() =>
+              uploader().upload(API_ENDPOINTS.BACKOFFICE.BANKS.LOGO_SET(bankId), file),
+            )
+          }
+          onRemove={() =>
+            staleAware(() => uploader().remove(API_ENDPOINTS.BACKOFFICE.BANKS.LOGO_REMOVE(bankId)))
+          }
+          label={t("form.logoName")}
+          testIdPrefix="banks-edit__logo-field"
+        />
       </section>
     </Can>
   );

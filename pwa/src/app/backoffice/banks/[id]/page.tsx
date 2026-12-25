@@ -36,7 +36,7 @@ import { bankRoutes } from "../_lib/bankRoutes";
 import { DeleteBankButton } from "../_components/DeleteBankButton";
 import { bankTopics, useBankRealtime } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
-import { EnglishRecordHistory } from "@/context/backoffice/audit/infrastructure/ui/EnglishRecordHistory";
+import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
 
 type State = ViewStatus;
 
@@ -403,7 +403,7 @@ function BankDetailReady({
         </div>
       </dl>
 
-      <EnglishRecordHistory
+      <RecordHistory
         resourceType={AuditResourceType.Bank}
         resourceId={bank.id}
         revision={bank.updatedAt}

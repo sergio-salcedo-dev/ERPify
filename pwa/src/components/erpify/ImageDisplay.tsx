@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ImageIcon } from "lucide-react";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { imageReadUrl } from "@/context/shared/images/infrastructure/imageReadUrl";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 
@@ -57,10 +58,11 @@ interface PlaceholderProps {
 }
 
 function Placeholder({ alt, decorative, testId, children }: Readonly<PlaceholderProps>) {
+  const t = useSurfaceTranslations("components");
   return (
     <span
       role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : `${alt} (not available)`}
+      aria-label={decorative ? undefined : t("image.unavailable", { name: alt })}
       aria-hidden={decorative ? "true" : undefined}
       data-testid={testId ? `${testId}__placeholder` : undefined}
       className="absolute inset-0 grid place-items-center"

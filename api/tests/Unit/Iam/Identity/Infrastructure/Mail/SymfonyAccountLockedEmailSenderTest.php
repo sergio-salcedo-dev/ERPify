@@ -77,7 +77,7 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         $this->assertIsString($text);
         $this->assertStringContainsString('temporarily locked', $text);
         $this->assertStringContainsString('unlocks again on its own', $text);
-        $this->assertStringContainsString('revoke the others first, then change your password', $text);
+        $this->assertStringContainsString('sign out other devices first, then change your password', $text);
         $this->assertStringContainsString('Contact ' . self::FROM, $text);
     }
 

@@ -386,8 +386,10 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   prefijo también es forjable: sólo garantiza que el valor difiere del centinela)—. No borra filas; la traza
   (`action`, `level`, `occurred_on`,
   recurso) sobrevive y queda **enlazada intra-sujeto** porque las N filas comparten el
-  nuevo id; el `correlation_id` no sobrevive (más abajo, *El borrado vacía `correlation_id`*). Al no quedar nada que invierta el reemplazo, el vínculo con la persona se rompe de verdad
-  (anonimización efectiva, Recital 26), no una pseudonimización con clave reversible (Art. 4(5)).
+  nuevo id; el `correlation_id` no sobrevive (más abajo, *El borrado vacía `correlation_id`*). No queda nada que invierta el reemplazo (ni clave ni tabla de mapeo), pero no es una
+  anonimización efectiva (Recital 26): las N filas comparten un seudónimo estable, y mientras otros registros
+  puedan emparejarse con una de ellas por hora y ruta, el rastro puede volver a llevar a la persona. Lo que
+  queda abierto está en [`PRODUCTION_SECURITY_CHECKLIST.md`](../../PRODUCTION_SECURITY_CHECKLIST.md) §7.
   `ip`/`user_agent` se **almacenan completos** y solo se redactan en la supresión (minimización en el
   **disparador GDPR**, no en origen), preservando el valor forense hasta entonces. Lo dispara un comando
   de consola (`audit:gdpr:erase <actor-id>`; operador-driven mientras no haya auth que proteja un

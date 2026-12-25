@@ -19,9 +19,4 @@ export function isDefaultSort(sort: UsersSort): boolean {
 export function hasActiveFilter(f: UsersFilter): boolean {
   return Boolean(f.email.trim()) || f.status !== "";
 }
-export const USERS_SORTABLE_COLUMNS = [
-  { id: "email", label: "Email" },
-  { id: "status", label: "Status" },
-  { id: "createdAt", label: "Created" },
-  { id: "updatedAt", label: "Updated" },
-] as const;
+export const USERS_SORTABLE_COLUMNS = ["email", "status", "createdAt", "updatedAt"] as const;

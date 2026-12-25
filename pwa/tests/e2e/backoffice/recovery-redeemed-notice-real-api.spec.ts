@@ -12,6 +12,7 @@ import { mintFreshRecoverySecret } from "../fixtures/recovery-secret-api";
 // absorbs that cold compile before the default per-assertion budget applies.
 const COLD_ROUTE_TIMEOUT_MS = 30_000;
 
+// The page's language decides the sentence; `test.use` below pins it to English.
 const REDEEMED_TOAST = "Signed in with your recovery secret. We've signed out your other sessions.";
 
 function nextStep(page: Page) {
@@ -95,6 +96,7 @@ test.use({
   viewport: VIEWPORT_DESKTOP,
   storageState: { cookies: [], origins: [] },
   trace: "off",
+  locale: "en-US",
 });
 
 /**

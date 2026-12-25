@@ -3,6 +3,8 @@
 import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { InviteUser } from "@/context/backoffice/user/application/InviteUser";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -18,7 +20,14 @@ import {
 import { ALL_ROLES, Role } from "@/context/shared/access/domain/Role";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { useCan } from "@/context/shared/access/application/useCan";
-import { FormField, MutationError, Spinner, serverFieldError } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  Spinner,
+  serverFieldError,
+  serverViolationError,
+  languageOfFieldError,
+} from "@/components/erpify";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -26,7 +35,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
-import { ROLE_LABEL } from "../_lib/userLabels";
+import { useUserLabels } from "../_lib/useUserLabels";
 import { userRoutes } from "../_lib/userRoutes";
 import {
   SECOND_FACTOR_CODE_RENEW_MESSAGE,
@@ -44,11 +53,12 @@ type InviteFieldName = (typeof INVITE_FIELD_NAMES)[number];
 
 /**
  * A lost uniqueness race carries no `violations` — the API cannot ask which value collided once the
- * failed commit closed its unit of work — so the field-level wording is the client's to write. It says
+ * failed commit closed its unit of work — so the field-level wording is the client's to write, and the
+ * catalogue holds it under this error type. It says
  * "again" rather than "already in use" because the two outcomes differ: the address was free when this
  * request was checked, and a resubmit is what tells the user which of the two it really is.
  */
-const EMAIL_TAKEN_IN_FLIGHT = "That email was just taken by another request. Try sending it again.";
+const EMAIL_TAKEN_IN_FLIGHT = "email-taken-in-flight";
 
 function isInviteFieldName(value: string): value is InviteFieldName {
   return (INVITE_FIELD_NAMES as readonly string[]).includes(value);
@@ -76,6 +86,9 @@ const emptySubscribe = () => () => {};
  * Minting an administrator is the one authority a stolen session must not be able to plant on its own.
  */
 export function InviteUserForm() {
+  const t = useTranslations("users");
+  const labels = useUserLabels();
+  const fieldError = useFieldError();
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const mayGrantAdmin = useCan(Permission.USERS_GRANT_ADMIN);
@@ -127,7 +140,7 @@ export function InviteUserForm() {
       err.problem.status === HttpStatus.CONFLICT &&
       err.problem.type === SharedProblemType.CONCURRENT_UNIQUE_WRITE
     ) {
-      setError("email", { type: "server", message: EMAIL_TAKEN_IN_FLIGHT });
+      setError("email", { type: EMAIL_TAKEN_IN_FLIGHT });
       setProblem(err.problem);
       return;
     }
@@ -142,7 +155,7 @@ export function InviteUserForm() {
     for (const violation of err.problem.violations) {
       const field = baseField(violation.field);
       if (isInviteFieldName(field)) {
-        setError(field, { type: "server", message: violation.message });
+        setError(field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -183,7 +196,7 @@ export function InviteUserForm() {
           : { email: values.email, roles: values.roles },
       );
       setProblem(null);
-      toastNotifier.success("Invitation sent", { description: values.email });
+      toastNotifier.success(t("invite.sent"), { description: values.email });
       router.push(safeHref(userRoutes.list));
       router.refresh();
     } catch (err) {
@@ -231,13 +244,19 @@ export function InviteUserForm() {
           // Fire-and-forget: the submit handler resolves every outcome internally.
           onSubmit();
         }}
-        aria-label="Try again"
-        title="Send the invitation again"
+        aria-label={t("invite.retry")}
+        title={t("invite.retryHint")}
         data-testid="invite-user-form__conflict-retry"
       >
-        Try again
+        {t("invite.retry")}
       </Button>
     ) : undefined;
+
+  const emailError =
+    errors.email?.type === EMAIL_TAKEN_IN_FLIGHT
+      ? t("invite.emailTaken")
+      : fieldError(errors.email);
+  const rolesError = fieldError(errors.roles);
 
   return (
     <form
@@ -258,10 +277,10 @@ export function InviteUserForm() {
 
       <FormField
         name="email"
-        label="Email"
+        label={t("field.email")}
         required
-        error={errors.email}
-        helper="The invited person receives an email to set their password and sign in."
+        error={emailError}
+        helper={t("invite.emailHint")}
       >
         <Input
           {...register("email")}
@@ -284,11 +303,9 @@ export function InviteUserForm() {
         aria-describedby={errors.roles ? "invite-user-form__roles-error" : undefined}
       >
         <legend className="text-foreground text-sm font-medium">
-          Roles <span className="text-destructive">*</span>
+          {t("field.roles")} <span className="text-destructive">*</span>
         </legend>
-        <p className="text-muted-foreground text-xs">
-          Choose at least one role for the new member.
-        </p>
+        <p className="text-muted-foreground text-xs">{t("invite.rolesHint")}</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {offeredRoles.map((role) => (
             <label
@@ -302,18 +319,19 @@ export function InviteUserForm() {
                 className="border-input size-4 rounded"
                 data-testid={`invite-user-form__role-${role}`}
               />
-              {ROLE_LABEL[role]}
+              {labels.role(role).text}
             </label>
           ))}
         </div>
         {errors.roles ? (
           <p
             id="invite-user-form__roles-error"
+            lang={rolesError && languageOfFieldError(rolesError)}
             role="alert"
             className="text-destructive text-sm"
             data-testid="invite-user-form__roles-error"
           >
-            {errors.roles.message}
+            {rolesError?.message}
           </p>
         ) : null}
       </fieldset>
@@ -321,10 +339,10 @@ export function InviteUserForm() {
       {grantsAdmin ? (
         <FormField
           name="currentPassword"
-          label="Your current password"
+          label={t("invite.password")}
           required
-          error={errors.currentPassword}
-          helper="Inviting an administrator asks for your password, so a borrowed session cannot create one."
+          error={fieldError(errors.currentPassword)}
+          helper={t("invite.passwordHint")}
         >
           <PasswordInput
             autoComplete="current-password"
@@ -338,8 +356,8 @@ export function InviteUserForm() {
 
       {grantsAdmin && asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code}
-          helper="The code from your own authenticator app, or one of your recovery codes."
+          error={fieldError(errors.code)}
+          helper={t("invite.codeHint")}
           testId="invite-user-form__code"
           {...register("code", { shouldUnregister: true })}
         />
@@ -349,8 +367,8 @@ export function InviteUserForm() {
         <Link
           href={safeHref(userRoutes.list)}
           aria-disabled={isSubmitting || undefined}
-          aria-label="Cancel and go back to users"
-          title="Cancel and go back to users"
+          aria-label={t("invite.cancelLabel")}
+          title={t("invite.cancelLabel")}
           tabIndex={isSubmitting ? -1 : undefined}
           onClick={(event) => {
             if (isSubmitting) event.preventDefault();
@@ -361,25 +379,25 @@ export function InviteUserForm() {
             isSubmitting && "pointer-events-none opacity-50",
           )}
         >
-          Cancel
+          {t("invite.cancel")}
         </Link>
         <Button
           type="submit"
           size="sm"
           disabled={isSubmitting || !hydrated}
           data-icon={isSubmitting ? "inline-start" : undefined}
-          aria-label="Send invitation"
-          title="Send invitation"
+          aria-label={t("invite.submit")}
+          title={t("invite.submit")}
           className="w-full sm:w-auto"
           data-testid="invite-user-form__submit"
         >
           {isSubmitting ? (
             <>
               <Spinner className="size-3.5" testId="invite-user-form__submit-spinner" />
-              Sending…
+              {t("invite.sending")}
             </>
           ) : (
-            "Send invitation"
+            t("invite.submit")
           )}
         </Button>
       </footer>

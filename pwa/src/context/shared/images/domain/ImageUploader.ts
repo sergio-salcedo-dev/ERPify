@@ -13,7 +13,7 @@ export interface UploadedImage {
  * out, `{ imageId }` back.
  *
  * Every rejection surfaces as the transport's `HttpError`; callers read the Problem Details
- * `type` (see {@link imageProblemMessage}) and never a status code.
+ * `type` (see {@link imageProblemReason}) and never a status code.
  */
 export interface ImageUploader {
   /** `PUT` the file's bytes as the owner's image. Replaces any image already held. */

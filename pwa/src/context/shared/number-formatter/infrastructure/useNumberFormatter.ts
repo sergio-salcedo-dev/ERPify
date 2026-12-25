@@ -1,7 +1,7 @@
 "use client";
 
 import { Locale } from "@/context/shared/i18n/domain/Locale";
-import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
+import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
 import type { NumberFormatter } from "../domain/NumberFormatter";
 import { IntlNumberFormatter } from "./IntlNumberFormatter";
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import {
   ResetPasswordOutcomeKind,
   type ResetPasswordOutcome,
@@ -78,7 +79,7 @@ describe("ResetPasswordForm — the second step", () => {
       { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REFUSED },
       { kind: ResetPasswordOutcomeKind.RESET },
     );
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     fireEvent.change(screen.getByTestId("reset-password-form__password"), {
       target: { value: "a-strong-password" },
     });
@@ -103,7 +104,7 @@ describe("ResetPasswordForm — the second step", () => {
 
   it("goes back to an empty password field", async () => {
     resetOutcomes.push({ kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     fireEvent.change(screen.getByTestId("reset-password-form__password"), {
       target: { value: "a-strong-password" },
     });
@@ -121,7 +122,7 @@ describe("RecoveryRedeemForm — the second step", () => {
       { kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: RedeemRecoverySecretOutcomeKind.REDEEMED },
     );
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     fireEvent.change(screen.getByTestId("recovery-redeem-form__secret"), {
       target: { value: SECRET },
     });
@@ -136,7 +137,7 @@ describe("RecoveryRedeemForm — the second step", () => {
 
   it("says a refused code was refused, not that the secret failed", async () => {
     redeemOutcomes.push({ kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED });
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     fireEvent.change(screen.getByTestId("recovery-redeem-form__secret"), {
       target: { value: SECRET },
     });
@@ -153,7 +154,7 @@ describe("RecoveryRedeemForm — the second step", () => {
       { kind: RedeemRecoverySecretOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: RedeemRecoverySecretOutcomeKind.RATE_LIMITED },
     );
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     fireEvent.change(screen.getByTestId("recovery-redeem-form__secret"), {
       target: { value: SECRET },
     });
@@ -173,7 +174,7 @@ describe("ResetPasswordForm — after the second step answers", () => {
       { kind: ResetPasswordOutcomeKind.SECOND_FACTOR_REQUIRED },
       { kind: ResetPasswordOutcomeKind.RATE_LIMITED },
     );
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     fireEvent.change(screen.getByTestId("reset-password-form__password"), {
       target: { value: "a-strong-password" },
     });
@@ -191,7 +192,7 @@ describe("ResetPasswordForm — after the second step answers", () => {
       { kind: ResetPasswordOutcomeKind.RESET },
     );
     login.mockResolvedValueOnce(null);
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     fireEvent.change(screen.getByTestId("reset-password-form__password"), {
       target: { value: "a-strong-password" },
     });

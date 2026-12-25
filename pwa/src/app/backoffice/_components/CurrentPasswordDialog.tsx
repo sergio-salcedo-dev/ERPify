@@ -40,10 +40,8 @@ import {
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
-import type { Locale } from "@/context/shared/i18n/domain/Locale";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
-
-const DEFAULT_HELPER = "This change asks for your password, so a borrowed session cannot make it.";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 
 /**
  * True for the failures this dialog owns: the password typed here did not match the caller's, or the code of the
@@ -73,8 +71,6 @@ interface CurrentPasswordDialogProps {
   description: ReactNode;
   /** Label of the confirming button, which is also its accessible name. */
   confirmLabel: string;
-  /** The language `title`, `description`, `confirmLabel` and `helper` are written in, where it is not English. */
-  ownerLang?: Locale;
   tone?: CurrentPasswordDialogTone;
   /** The help under the password field. */
   helper?: string;
@@ -119,9 +115,8 @@ export function CurrentPasswordDialog({
   title,
   description,
   confirmLabel,
-  ownerLang,
   tone = "default",
-  helper = DEFAULT_HELPER,
+  helper,
   testIdPrefix,
   testIdSeparator = "__",
   onConfirm,
@@ -140,9 +135,7 @@ export function CurrentPasswordDialog({
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
-      <SurfaceLanguage
-        as={DialogContent}
-        lang="en"
+      <DialogContent
         className="sm:max-w-md"
         finalFocus={finalFocus}
         data-testid={`${testIdPrefix}${testIdSeparator}dialog`}
@@ -151,7 +144,6 @@ export function CurrentPasswordDialog({
           title={title}
           description={description}
           confirmLabel={confirmLabel}
-          ownerLang={ownerLang}
           tone={tone}
           helper={helper}
           testId={(element) => `${testIdPrefix}${testIdSeparator}${element}`}
@@ -159,7 +151,7 @@ export function CurrentPasswordDialog({
           onConfirm={onConfirm}
           onDone={() => onOpenChange(false)}
         />
-      </SurfaceLanguage>
+      </DialogContent>
     </Dialog>
   );
 }
@@ -168,7 +160,6 @@ function PasswordProofForm({
   title,
   description,
   confirmLabel,
-  ownerLang,
   tone,
   helper,
   testId,
@@ -176,12 +167,9 @@ function PasswordProofForm({
   onConfirm,
   onDone,
 }: Readonly<
-  Pick<
-    CurrentPasswordDialogProps,
-    "title" | "description" | "confirmLabel" | "ownerLang" | "onConfirm"
-  > & {
+  Pick<CurrentPasswordDialogProps, "title" | "description" | "confirmLabel" | "onConfirm"> & {
     tone: CurrentPasswordDialogTone;
-    helper: string;
+    helper: string | undefined;
     testId: (element: string) => string;
     busyRef: { current: boolean };
     onDone: () => void;
@@ -192,6 +180,8 @@ function PasswordProofForm({
   // reject a promise nobody awaits and the button would appear to do nothing.
   const [fatal, setFatal] = useState<unknown>(null);
   const { asksForCode, demandCode } = useSecondFactorProof();
+  const t = useSurfaceTranslations("components");
+  const fieldError = useFieldError();
 
   const {
     register,
@@ -274,13 +264,10 @@ function PasswordProofForm({
               <ShieldCheck className="size-5" />
             )}
           </span>
-          <div className="flex flex-1 flex-col gap-2">
-            <DialogTitle className="text-lg" lang={ownerLang}>
-              {title}
-            </DialogTitle>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <DialogTitle className="text-lg">{title}</DialogTitle>
             <DialogDescription
-              className="text-base leading-relaxed"
-              lang={ownerLang}
+              className="text-base leading-relaxed wrap-anywhere"
               data-testid={testId("message")}
             >
               {description}
@@ -291,10 +278,10 @@ function PasswordProofForm({
 
       <FormField
         name="currentPassword"
-        label="Your current password"
+        label={t("proof.password")}
         required
-        error={errors.currentPassword}
-        helper={<span lang={ownerLang}>{helper}</span>}
+        error={fieldError(errors.currentPassword)}
+        helper={helper ?? t("proof.passwordHint")}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -307,8 +294,8 @@ function PasswordProofForm({
 
       {asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code}
-          helper="The code from your own authenticator app, or one of your recovery codes."
+          error={fieldError(errors.code)}
+          helper={t("proof.ownCodeHint")}
           testId={testId("code")}
           {...register("code")}
         />
@@ -321,11 +308,11 @@ function PasswordProofForm({
               type="button"
               variant="ghost"
               disabled={isSubmitting}
-              aria-label="Cancel"
-              title="Cancel"
+              aria-label={t("proof.cancel")}
+              title={t("proof.cancel")}
               data-testid={testId("cancel")}
             >
-              Cancel
+              {t("proof.cancel")}
             </Button>
           }
         />
@@ -334,7 +321,6 @@ function PasswordProofForm({
           variant={destructive ? "destructive" : "default"}
           disabled={isSubmitting}
           data-icon={isSubmitting ? "inline-start" : undefined}
-          lang={ownerLang}
           aria-label={confirmLabel}
           title={confirmLabel}
           data-testid={testId("confirm")}
@@ -342,7 +328,7 @@ function PasswordProofForm({
           {isSubmitting ? (
             <>
               <Spinner className="size-4" testId={testId("confirm-spinner")} />
-              <span lang="en">Working…</span>
+              {t("proof.working")}
             </>
           ) : (
             confirmLabel

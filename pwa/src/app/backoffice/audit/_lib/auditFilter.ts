@@ -36,17 +36,17 @@ export const EMPTY_AUDIT_FILTER: AuditFilter = {
   correlationId: "",
 };
 
-/** The segmented level control's options. The empty-value segment applies no level filter. */
-export const AUDIT_LEVEL_SEGMENTS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "", label: "All" },
-  { value: AuditLevel.Activity, label: "Activity" },
-  { value: AuditLevel.Security, label: "Security" },
-  { value: AuditLevel.Change, label: "Change" },
+/** The segmented level control's options, in order. The empty value applies no level filter. */
+export const AUDIT_LEVEL_VALUES: ReadonlyArray<string> = [
+  "",
+  AuditLevel.Activity,
+  AuditLevel.Security,
+  AuditLevel.Change,
 ];
 
 /** True when `value` is a level the segmented control can represent ("" = no level filter). */
 export function isAuditLevelValue(value: string): boolean {
-  return AUDIT_LEVEL_SEGMENTS.some((segment) => segment.value === value);
+  return AUDIT_LEVEL_VALUES.includes(value);
 }
 
 /**

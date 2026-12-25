@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useContext, useEffect, type ReactNode } from "react";
-import { renderHook, render, act, waitFor } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
+import { IntlEnglish, renderWithIntl } from "../../../_intl";
 
 // Hydration is driven by the `/me` probe resolved through the DI container. Mock
 // at that boundary so the provider never touches the network and each test
@@ -22,12 +23,12 @@ vi.mock("@/context/shared/observability/infrastructure", () => ({
 const nav = vi.hoisted(() => ({ pathname: "/backoffice" as string | null }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 
+import { AuthProvider } from "@/context/shared/access/infrastructure/ui/AuthProvider";
 import {
-  AuthProvider,
   AuthContext,
   AuthStatus,
   type AuthContextValue,
-} from "@/context/shared/access/infrastructure/ui/AuthProvider";
+} from "@/context/shared/access/infrastructure/ui/AuthContext";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
@@ -44,8 +45,16 @@ function useAuth(): AuthContextValue {
   return ctx;
 }
 
+function EnglishAuthProvider({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <IntlEnglish>
+      <AuthProvider>{children}</AuthProvider>
+    </IntlEnglish>
+  );
+}
+
 function renderAuth() {
-  return renderHook<AuthContextValue, void>(() => useAuth(), { wrapper: AuthProvider });
+  return renderHook<AuthContextValue, void>(() => useAuth(), { wrapper: EnglishAuthProvider });
 }
 
 const ADMIN: Identity = {
@@ -265,8 +274,8 @@ describe("AuthProvider", () => {
           <Recorder />
         </AuthProvider>
       );
-      const view = render(tree());
-      return { seen, rerender: () => view.rerender(tree()) };
+      const view = renderWithIntl(<>{tree()}</>);
+      return { seen, rerender: () => view.rerender(<>{tree()}</>) };
     }
 
     it("reads hydrating before any effect runs, then authenticates on a 200 re-probe", async () => {

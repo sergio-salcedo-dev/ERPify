@@ -2,14 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-
-const DEFAULT_SIGNAL_TITLE = "Invitation accepted. You're ready to get started.";
-const ENTER_LABEL = "Enter";
-const ENTER_TITLE = "Enter the dashboard";
 
 /**
  * Success card shown in place of a token-action form once a credential-setting
@@ -24,8 +21,9 @@ const ENTER_TITLE = "Enter the dashboard";
  */
 export function SecuritySignal({
   testId = "security-signal",
-  title = DEFAULT_SIGNAL_TITLE,
+  title,
 }: Readonly<{ testId?: string; title?: string }>) {
+  const t = useTranslations("auth");
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -42,18 +40,18 @@ export function SecuritySignal({
         tabIndex={-1}
         className="security-signal__title text-foreground text-xl font-semibold tracking-tight outline-none"
       >
-        {title}
+        {title ?? t("accept.done")}
       </h1>
 
       <div className="security-signal__actions">
         <Link
           href={safeHref(Routes.BACKOFFICE)}
-          aria-label={ENTER_LABEL}
-          title={ENTER_TITLE}
+          aria-label={t("enter.label")}
+          title={t("enter.hint")}
           className={cn(buttonVariants({ variant: "default" }), "w-full")}
           data-testid={`${testId}__enter`}
         >
-          {ENTER_LABEL}
+          {t("enter.label")}
         </Link>
       </div>
     </div>

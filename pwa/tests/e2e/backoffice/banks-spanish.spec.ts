@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../fixtures/authenticatedTest";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
 import { SAMPLE_BANK_A, mockBanksApi } from "../fixtures/banks-api";
+import { ACTIVE_ACCOUNT, SAMPLE_BANK_ID, mockBankAccountsApi } from "../fixtures/bank-accounts-api";
 import { withPreferencesOfItsOwn } from "../fixtures/preferences";
 import { ACME_CHECKING, mockBankAccountsListApi } from "../fixtures/bank-accounts-list-api";
 
@@ -72,6 +73,25 @@ for (const [device, viewport] of [
       await expect(page.getByTestId("bank-form__submit")).toHaveText("Guardar cambios");
       await page.getByTestId("bank-form__submit").click();
       await expect(page.getByText("Cambios guardados")).toBeVisible();
+    });
+
+    test("the accounts of a bank stay inside the page, each column clear of the next", async ({
+      page,
+    }) => {
+      await mockBankAccountsApi(page, { list: "happy" });
+      await page.goto(`/backoffice/banks/${SAMPLE_BANK_ID}/accounts`);
+
+      const row = page.getByTestId(`bank-accounts-table__row-${ACTIVE_ACCOUNT.id}`);
+      await expect(row).toContainText(ACTIVE_ACCOUNT.holderName);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cuentas asociadas");
+      const spilled = await row
+        .locator("td")
+        .evaluateAll((cells) => cells.map((cell) => cell.scrollWidth - cell.clientWidth));
+      expect(spilled.filter((width) => width > 0)).toEqual([]);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
     });
 
     test("a bank account is read and edited from the list", async ({ page }) => {

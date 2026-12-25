@@ -109,7 +109,7 @@ export function BankAccountRowActions({
       <DeleteResourceButton
         id={id}
         resourceLabel={holderName}
-        entityNoun="account"
+        entityNoun={t("noun.one")}
         testIdPrefix="bank-accounts-row"
         onConfirmDelete={(accountId) =>
           container.get<DeleteBankAccount>("BackOfficeDeleteBankAccount").run(accountId)

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { ImageDisplay } from "@/components/erpify";
 
 const ID = "0190e2e5-5050-7050-8050-000000000001";
@@ -10,7 +11,7 @@ describe("ImageDisplay", () => {
   });
 
   it("shows the placeholder, and no <img>, when the owner holds no image", () => {
-    render(<ImageDisplay imageId={null} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={null} alt="Bank logo" testId="d" />);
 
     expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
     expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
@@ -19,7 +20,7 @@ describe("ImageDisplay", () => {
 
   it("reads the image from the shared route keyed by the id", () => {
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
     const img = screen.getByTestId("d__image");
     expect(img).toHaveAttribute("src", `/api/v1/images/${ID}`);
@@ -27,7 +28,7 @@ describe("ImageDisplay", () => {
   });
 
   it("keeps the placeholder under the image until it has loaded, then drops it", () => {
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
     expect(screen.getByTestId("d")).toHaveAttribute("data-image-state", "loading");
     expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
 
@@ -38,7 +39,7 @@ describe("ImageDisplay", () => {
   });
 
   it("unmounts the <img> on a load failure, so no broken-image glyph can paint", () => {
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
     fireEvent.error(screen.getByTestId("d__image"));
 
@@ -48,7 +49,7 @@ describe("ImageDisplay", () => {
   });
 
   it("gives a replaced image, which carries a new id, a clean slate after a failure", () => {
-    const { rerender } = render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    const { rerender } = renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
     fireEvent.error(screen.getByTestId("d__image"));
     expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
 
@@ -67,7 +68,7 @@ describe("ImageDisplay", () => {
     const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
     try {
-      render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+      renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
       expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
       expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
@@ -81,7 +82,7 @@ describe("ImageDisplay", () => {
     const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(32);
     try {
-      render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+      renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
       expect(screen.getByTestId("d")).toHaveAttribute("data-image-state", "loaded");
       expect(screen.queryByTestId("d__placeholder")).not.toBeInTheDocument();
@@ -93,7 +94,7 @@ describe("ImageDisplay", () => {
   });
 
   it("hides the placeholder from assistive tech while the image loads, and names it only when there is none", () => {
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
     expect(screen.getByTestId("d__placeholder")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("img", { name: /not available/ })).not.toBeInTheDocument();
@@ -105,20 +106,20 @@ describe("ImageDisplay", () => {
   });
 
   it("lets the browser defer images it renders in numbers", () => {
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
     expect(screen.getByTestId("d__image")).toHaveAttribute("loading", "lazy");
   });
 
   it("falls back to the placeholder when the composed URL is not safe", () => {
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "javascript:alert(1)//");
-    render(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
+    renderWithIntl(<ImageDisplay imageId={ID} alt="Bank logo" testId="d" />);
 
     expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
   });
 
   it("names the placeholder when the image has a name, and hides it when decorative", () => {
-    const { rerender } = render(<ImageDisplay imageId={null} alt="Bank logo" testId="d" />);
+    const { rerender } = renderWithIntl(<ImageDisplay imageId={null} alt="Bank logo" testId="d" />);
     expect(screen.getByRole("img", { name: "Bank logo (not available)" })).toBeInTheDocument();
 
     rerender(<ImageDisplay imageId={null} alt="" testId="d" />);
@@ -128,25 +129,27 @@ describe("ImageDisplay", () => {
   });
 
   it("takes a custom placeholder", () => {
-    render(<ImageDisplay imageId={null} alt="" placeholder={<b data-testid="custom">AB</b>} />);
+    renderWithIntl(
+      <ImageDisplay imageId={null} alt="" placeholder={<b data-testid="custom">AB</b>} />,
+    );
 
     expect(screen.getByTestId("custom")).toHaveTextContent("AB");
   });
   describe("an explicit src", () => {
     it("is read instead of the shared route composed from the id", () => {
-      render(<ImageDisplay imageId={ID} src="/api/v1/owner/avatar" alt="" testId="d" />);
+      renderWithIntl(<ImageDisplay imageId={ID} src="/api/v1/owner/avatar" alt="" testId="d" />);
 
       expect(screen.getByTestId("d__image")).toHaveAttribute("src", "/api/v1/owner/avatar");
     });
 
     it("needs no id: the src alone shows the image", () => {
-      render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+      renderWithIntl(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
 
       expect(screen.getByTestId("d__image")).toHaveAttribute("src", "/api/v1/owner/avatar");
     });
 
     it("falls back to the id only when the src is absent: a null src is nothing to read", () => {
-      const { rerender } = render(<ImageDisplay imageId={ID} alt="" testId="d" />);
+      const { rerender } = renderWithIntl(<ImageDisplay imageId={ID} alt="" testId="d" />);
       expect(screen.getByTestId("d__image")).toHaveAttribute("src", expect.stringContaining(ID));
 
       rerender(<ImageDisplay imageId={ID} src={null} alt="" testId="d" />);
@@ -158,7 +161,7 @@ describe("ImageDisplay", () => {
     it.each(["javascript:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd", "  "])(
       "never reaches an <img> when it is %j",
       (unsafe) => {
-        render(<ImageDisplay imageId={ID} src={unsafe} alt="" testId="d" />);
+        renderWithIntl(<ImageDisplay imageId={ID} src={unsafe} alt="" testId="d" />);
 
         expect(screen.queryByTestId("d__image")).not.toBeInTheDocument();
         expect(screen.getByTestId("d__placeholder")).toBeInTheDocument();
@@ -166,7 +169,7 @@ describe("ImageDisplay", () => {
     );
 
     it("keeps the placeholder on any load failure", () => {
-      render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+      renderWithIntl(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
 
       fireEvent.error(screen.getByTestId("d__image"));
 
@@ -175,7 +178,9 @@ describe("ImageDisplay", () => {
     });
 
     it("gives a src that changes at a stable path a clean slate after a failure", () => {
-      const { rerender } = render(<ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />);
+      const { rerender } = renderWithIntl(
+        <ImageDisplay src="/api/v1/owner/avatar" alt="" testId="d" />,
+      );
       fireEvent.error(screen.getByTestId("d__image"));
 
       rerender(<ImageDisplay src="/api/v1/owner/avatar?v=1" alt="" testId="d" />);
@@ -187,7 +192,7 @@ describe("ImageDisplay", () => {
   describe("onStateChange", () => {
     it("reports loading, then loaded, then placeholder after a later failure", () => {
       const onStateChange = vi.fn();
-      const { rerender } = render(
+      const { rerender } = renderWithIntl(
         <ImageDisplay src="/a" alt="" testId="d" onStateChange={onStateChange} />,
       );
       expect(onStateChange).toHaveBeenLastCalledWith("loading");
@@ -202,7 +207,7 @@ describe("ImageDisplay", () => {
 
     it("reports placeholder at once when there is nothing to load", () => {
       const onStateChange = vi.fn();
-      render(<ImageDisplay src={null} alt="" onStateChange={onStateChange} />);
+      renderWithIntl(<ImageDisplay src={null} alt="" onStateChange={onStateChange} />);
 
       expect(onStateChange).toHaveBeenCalledTimes(1);
       expect(onStateChange).toHaveBeenCalledWith("placeholder");
@@ -210,7 +215,7 @@ describe("ImageDisplay", () => {
 
     it("does not re-report on a re-render with an inline callback", () => {
       const calls: string[] = [];
-      const { rerender } = render(
+      const { rerender } = renderWithIntl(
         <ImageDisplay src="/a" alt="" onStateChange={(state) => calls.push(state)} />,
       );
       rerender(<ImageDisplay src="/a" alt="" onStateChange={(state) => calls.push(state)} />);

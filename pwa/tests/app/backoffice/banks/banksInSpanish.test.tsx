@@ -1,7 +1,7 @@
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 import { speak } from "../../../_intlServer";
 import { languageOf, misdeclaredWords } from "../../../_spokenLanguage";
@@ -56,6 +56,8 @@ const DATA = [
   /^hace /,
   /^\d{1,2}.*202\d/,
   /^[A-Z]{1,2}$/,
+  /^HTTP \d+$/,
+  "c",
   /^(about:blank|unhandled-exception|invalid-uuid|validation-failed)$/,
 ];
 
@@ -152,7 +154,7 @@ describe("the banks surface in a Spanish document", () => {
     fireEvent.change(screen.getByTestId("banks-filters__sort-by"), { target: { value: "" } });
     fireEvent.click(screen.getByTestId("banks-list__view-toggle-cards"));
     fireEvent.click(await screen.findByTestId(`banks-cards__select-${ACME.id}`));
-    expect(languageOf(await screen.findByTestId("banks-list__bulk-delete"))).toBe("en");
+    expect(languageOf(await screen.findByTestId("banks-list__bulk-delete"))).toBe("es");
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
@@ -181,7 +183,7 @@ describe("the banks surface in a Spanish document", () => {
     spies.deleteBank.mockResolvedValue(undefined);
     renderInSpanish(<BanksListPage />);
     for (const id of ids) {
-      fireEvent.click(await screen.findByLabelText(`Select row ${id}`));
+      fireEvent.click(await screen.findByLabelText(`Seleccionar la fila ${id}`));
     }
     fireEvent.click(await screen.findByTestId("banks-list__bulk-delete"));
     fireEvent.click(await screen.findByTestId("banks-list__bulk-delete-confirm"));
@@ -205,10 +207,9 @@ describe("the banks surface in a Spanish document", () => {
     fireEvent.click(screen.getByTestId("banks-list__columns"));
 
     const pinned = await screen.findByRole("menuitemcheckbox", {
-      name: /^Nombre\s*\(always shown\)$/,
+      name: /^Nombre\s*\(siempre visible\)$/,
     });
     expect(languageOf(pinned)).toBe("es");
-    expect(languageOf(within(pinned).getByText(/always shown/))).toBe("en");
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
@@ -231,7 +232,7 @@ describe("the banks surface in a Spanish document", () => {
       });
       const view = renderWithIntl(<BanksListPage />, Locale.ES);
       for (const id of [ACME.id, BETA.id]) {
-        fireEvent.click(await screen.findByLabelText(`Select row ${id}`));
+        fireEvent.click(await screen.findByLabelText(`Seleccionar la fila ${id}`));
       }
       fireEvent.click(await screen.findByTestId("banks-list__bulk-delete"));
       fireEvent.click(await screen.findByTestId("banks-list__bulk-delete-confirm"));

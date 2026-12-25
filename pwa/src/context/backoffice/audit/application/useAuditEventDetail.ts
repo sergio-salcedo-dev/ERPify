@@ -4,10 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { AuditEventDetail } from "../domain/AuditChange";
 import type { AuditEventDetailRepository } from "../domain/AuditEventDetailRepository";
-import { problemOf } from "./problemOf";
 
 /** DI binding identifier — kept in lock-step with the audit bindings in `Container.ts`. */
 const REPOSITORY_KEY = "BackOfficeAuditEventDetailRepository";
@@ -63,10 +64,12 @@ export function useAuditEventDetail(id: string | null): AuditEventDetailState {
       setDetail(result);
     } catch (error) {
       if (!mountedRef.current || seq !== seqRef.current) return;
-      telemetry.error("failed to load audit event detail", {
-        scope: apiScope("audit-event-detail"),
-        cause: error,
-      });
+      if (error instanceof HttpError) {
+        telemetry.error("failed to load audit event detail", {
+          scope: apiScope("audit-event-detail"),
+          cause: error,
+        });
+      }
       setDetail(null);
       setProblem(problemOf(error));
     } finally {

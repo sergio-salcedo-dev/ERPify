@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +62,7 @@ export function UsersCards({
   onInvitationChanged,
   onInvitationActionFailed,
 }: Readonly<UsersCardsProps>) {
+  const t = useTranslations("users");
   const dates = useDateTimeProvider();
   return (
     <ul
@@ -87,7 +89,7 @@ export function UsersCards({
                 {onToggleSelect ? (
                   <input
                     type="checkbox"
-                    aria-label={`Select user ${user.email}`}
+                    aria-label={t("list.select", { email: user.email })}
                     checked={selected}
                     onChange={() => onToggleSelect(user.id)}
                     className="users-cards__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
@@ -121,7 +123,7 @@ export function UsersCards({
               </div>
               <CardContent className="users-cards__footer border-border mt-auto border-t pt-3">
                 <dl className="users-cards__meta grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs tabular-nums">
-                  <dt className="text-muted-foreground">Created</dt>
+                  <dt className="text-muted-foreground">{t("field.created")}</dt>
                   <dd
                     className="users-cards__created text-foreground"
                     title={dates.formatIsoToLocalDateTime(user.createdAt)}

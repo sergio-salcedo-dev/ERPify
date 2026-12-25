@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { DatePickerField } from "@/components/erpify/DatePickerField";
 
 describe("DatePickerField", () => {
   it("renders a native date picker (input[type=date]) with the given value", () => {
-    render(
+    renderWithIntl(
       <DatePickerField
         name="created-from"
         label="Created from"
@@ -19,7 +20,7 @@ describe("DatePickerField", () => {
   });
 
   it("renders the visible label without appending a format hint", () => {
-    render(
+    renderWithIntl(
       <DatePickerField
         name="created-from"
         label="Created from"
@@ -34,7 +35,7 @@ describe("DatePickerField", () => {
 
   it("forwards the picker's value to onChange", () => {
     const onChange = vi.fn();
-    render(
+    renderWithIntl(
       <DatePickerField
         name="created-from"
         label="Created from"
@@ -48,7 +49,7 @@ describe("DatePickerField", () => {
   });
 
   it("forwards `min` / `max` bounds to the native input", () => {
-    render(
+    renderWithIntl(
       <DatePickerField
         name="created-to"
         label="Created to"

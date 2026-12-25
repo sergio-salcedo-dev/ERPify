@@ -30,8 +30,8 @@ password_changed:
 account_locked:
     subject: 'Tu cuenta de ERPify se ha bloqueado temporalmente'
     fact: 'Tu cuenta de ERPify se ha bloqueado temporalmente tras varios intentos fallidos de inicio de sesión. Se desbloquea sola al cabo de poco tiempo.'
-    guidance: 'Si no has sido tú y sigues con la sesión iniciada en un dispositivo de confianza, revisa tus sesiones activas y cierra primero las demás sesiones; después, cambia tu contraseña.'
-    emphasis: 'cierra primero las demás sesiones'
+    guidance: 'Si no has sido tú y sigues con la sesión iniciada en un dispositivo de confianza, revisa tus sesiones activas y empieza por cerrar las demás sesiones; después, cambia tu contraseña en Mi perfil.'
+    emphasis: 'empieza por cerrar las demás sesiones'
     contact: 'Contacta con {contact} si necesitas ayuda.'
 
 administrator_locked:

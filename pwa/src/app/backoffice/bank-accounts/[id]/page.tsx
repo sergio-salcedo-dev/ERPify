@@ -46,7 +46,7 @@ import { useDeleteRefusal } from "./_lib/useDeleteRefusal";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
-import { EnglishRecordHistory } from "@/context/backoffice/audit/infrastructure/ui/EnglishRecordHistory";
+import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
 
 type State = ViewStatus;
 
@@ -312,7 +312,7 @@ function BankAccountDetailReady({
           <DeleteResourceButton
             id={account.id}
             resourceLabel={account.holderName}
-            entityNoun="account"
+            entityNoun={t("noun.one")}
             testIdPrefix="bank-accounts-detail"
             trigger={
               <Button
@@ -482,7 +482,7 @@ function BankAccountDetailReady({
         />
       ) : null}
 
-      <EnglishRecordHistory
+      <RecordHistory
         resourceType={AuditResourceType.BankAccount}
         resourceId={account.id}
         revision={account.updatedAt}

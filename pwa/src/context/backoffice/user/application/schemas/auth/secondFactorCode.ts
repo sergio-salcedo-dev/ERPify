@@ -17,7 +17,7 @@ export const SECOND_FACTOR_CODE_REQUIRED_MESSAGE =
 export const SECOND_FACTOR_CODE_RENEW_MESSAGE =
   "Enter a new code from your authenticator app, or another recovery code — each one works once.";
 
-const SECOND_FACTOR_CODE_TOO_LONG_MESSAGE = "The code must not exceed 32 characters.";
+export const SECOND_FACTOR_CODE_TOO_LONG_MESSAGE = "The code must not exceed 32 characters.";
 
 /**
  * A code that may be asked for: blank is allowed by the schema, because whether a form needs one is decided at run

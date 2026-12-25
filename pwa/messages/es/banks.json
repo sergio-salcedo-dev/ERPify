@@ -140,6 +140,11 @@
     "saveName": "Guardar cambios del banco",
     "saving": "Guardando…",
     "created": "Banco creado",
-    "saved": "Cambios guardados"
+    "saved": "Cambios guardados",
+    "logoName": "Logotipo del banco"
+  },
+  "noun": {
+    "one": "banco",
+    "other": "bancos"
   }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 // The provider hydrates the session from `/me` via the DI container; mock that boundary so the page
 // gates on exactly the permissions the endpoint derived (the form is imported transitively, so the
@@ -31,7 +32,7 @@ describe("InviteUserPage access gate", () => {
   });
 
   it("shows the access-denied fallback and not the form when the invite permission is absent", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <InviteUserPage />
       </AuthProvider>,

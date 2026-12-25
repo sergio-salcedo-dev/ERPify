@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useContext, type ComponentPropsWithRef, type ElementType } from "react";
-import { useLocale } from "next-intl";
+import { useMemo, type ComponentPropsWithRef, type ElementType, type ReactNode } from "react";
+import { PrimitiveCopyContext } from "@/components/ui/primitive-copy";
 import type { Locale } from "../../domain/Locale";
-
-const SurfaceLocale = createContext<Locale | null>(null);
+import { SurfaceLocale } from "./surfaceLocale";
+import { useSurfaceTranslations } from "./useSurfaceTranslations";
 
 type SurfaceLanguageProps<Element extends ElementType> = {
   /** The language the words inside are written in, whatever the reader's. */
@@ -15,11 +15,11 @@ type SurfaceLanguageProps<Element extends ElementType> = {
 
 /**
  * A part of the page written in one language whatever the reader's. It declares that language to assistive
- * technology (`lang`) and to the formatters below it in one statement, so a date can never read in a
- * language its sentence does not, and deleting the wrapper moves both at once.
+ * technology (`lang`), to the formatters below it and to the copy shared pieces own, in one statement: a date
+ * or a button can never read in a language its sentence does not, and deleting the wrapper moves them all.
  *
- * The declaration travels by React context, so a dialog or a sheet opened from inside formats alike even
- * though its portal is outside the element.
+ * The declaration travels by React context, so a dialog or a sheet opened from inside reads alike, and
+ * declares the same `lang`, even though its portal is outside the element.
  */
 export function SurfaceLanguage<Element extends ElementType = "div">({
   lang,
@@ -29,13 +29,19 @@ export function SurfaceLanguage<Element extends ElementType = "div">({
   const Root: ElementType = as ?? "div";
   return (
     <SurfaceLocale value={lang}>
-      <Root lang={lang} {...props} />
+      <PrimitiveCopy lang={lang}>
+        <Root lang={lang} {...props} />
+      </PrimitiveCopy>
     </SurfaceLocale>
   );
 }
 
-/** The language of the words around the caller: the one its surface declares, else the reader's. */
-export function useSurfaceLocale(): Locale {
-  const reader = useLocale();
-  return useContext(SurfaceLocale) ?? reader;
+/** Hands the UI primitives, which know nothing of surfaces, the words and the language of this one. */
+function PrimitiveCopy({ lang, children }: Readonly<{ lang: Locale; children: ReactNode }>) {
+  const t = useSurfaceTranslations("components");
+  const copy = useMemo(
+    () => ({ lang, close: t("primitives.close"), togglePassword: t("primitives.togglePassword") }),
+    [lang, t],
+  );
+  return <PrimitiveCopyContext value={copy}>{children}</PrimitiveCopyContext>;
 }

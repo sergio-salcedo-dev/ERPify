@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.mock("next-intl/server", () => import("../../_intlServer"));
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderToStringWithIntl, renderWithIntl } from "../../_intl";
 import {
   RedeemRecoverySecretOutcomeKind,
   type RedeemRecoverySecretOutcome,
@@ -48,6 +48,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: () => ({ redeem: (secret: string) => repoRedeem(secret) }) },
 }));
 
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { RecoveryRedeemForm } from "@/app/(auth)/_components/RecoveryRedeemForm";
 import RecoveryPage, { generateMetadata } from "@/app/(auth)/recovery/page";
 import {
@@ -97,7 +98,7 @@ const SIGNED_IN_TOAST =
  * credential that stays valid for ten years.
  */
 describe("RecoveryRedeemForm — server render, before hydration", () => {
-  const html = (): string => renderToString(<RecoveryRedeemForm />);
+  const html = (): string => renderToStringWithIntl(<RecoveryRedeemForm />);
 
   it("ships the submit disabled, so no unhydrated submit can fire the native GET", () => {
     const markup = html();
@@ -114,7 +115,7 @@ describe("RecoveryRedeemForm — server render, before hydration", () => {
     // attribute, so the pair pins that it is absent before hydration and present after.
     expect(html()).not.toContain('data-hydrated="true"');
 
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
 
     expect(screen.getByTestId("recovery-redeem-form")).toHaveAttribute("data-hydrated", "true");
   });
@@ -137,7 +138,7 @@ describe("RecoveryRedeemForm — server render, before hydration", () => {
 
 describe("RecoveryRedeemForm — presenting the secret", () => {
   it("hands the typed secret to the port and signs in on a redeem", async () => {
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/backoffice"));
@@ -146,13 +147,24 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
     expect(toastSuccess).toHaveBeenCalledWith(SIGNED_IN_TOAST);
   });
 
+  it("says so in Spanish on a Spanish page", async () => {
+    renderWithIntl(<RecoveryRedeemForm />, Locale.ES);
+    submit();
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Has iniciado sesión con tu secreto de recuperación. Hemos cerrado tus otras sesiones.",
+      ),
+    );
+  });
+
   it("marks the one-shot dashboard notice only once the session is confirmed, before leaving", async () => {
     // Observed at the moment of navigating: the dashboard reads the mark on its first mount.
     let markedWhenLeaving: boolean | undefined;
     push.mockImplementationOnce(() => {
       markedWhenLeaving = peekRecoveryRedeemed();
     });
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/backoffice"));
@@ -166,7 +178,7 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
       markedDuringLogin = isSessionRedeemed();
       return SIGNED_IN_SESSION;
     });
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/backoffice"));
@@ -175,7 +187,7 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
   });
 
   it("never puts the secret anywhere but the field it was typed into", async () => {
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     await waitFor(() => expect(push).toHaveBeenCalled());
@@ -199,7 +211,7 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
           settle = resolve;
         }),
     );
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
 
     submit();
     await waitFor(() => expect(repoRedeem).toHaveBeenCalledTimes(1));
@@ -215,7 +227,7 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
 
   it("frees the latch once a refused attempt settles, so the typo is retryable", async () => {
     outcome = { kind: RedeemRecoverySecretOutcomeKind.INVALID_SECRET };
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
 
     submit("wrong-secret");
     expect(await screen.findByTestId("recovery-redeem-form__invalid")).toBeInTheDocument();
@@ -228,7 +240,7 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
 describe("RecoveryRedeemForm — refusals", () => {
   it("restates one opaque message on a refused secret and claims nothing", async () => {
     outcome = { kind: RedeemRecoverySecretOutcomeKind.INVALID_SECRET };
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     const refusal = await screen.findByTestId("recovery-redeem-form__invalid");
@@ -251,7 +263,7 @@ describe("RecoveryRedeemForm — refusals", () => {
     [RedeemRecoverySecretOutcomeKind.DEACTIVATED, "access-wall--deactivated"],
   ])("replaces the form with the %s wall, which invites no retry", async (kind, wall) => {
     outcome = { kind } as RedeemRecoverySecretOutcome;
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     expect(await screen.findByTestId(wall)).toBeInTheDocument();
@@ -263,7 +275,7 @@ describe("RecoveryRedeemForm — refusals", () => {
 
   it("surfaces the neutral retryable error when the request throws, never blaming the secret", async () => {
     repoRedeem.mockRejectedValueOnce(new Error("network down"));
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     expect(await screen.findByTestId("recovery-redeem-form__error")).toBeInTheDocument();
@@ -277,7 +289,7 @@ describe("RecoveryRedeemForm — refusals", () => {
     // success the user believes: navigating would hand RequireAuth an unauthenticated provider
     // and bounce them back out with nothing left to present.
     login.mockResolvedValue(null);
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     expect(await screen.findByTestId("recovery-redeem-form__unconfirmed")).toBeInTheDocument();
@@ -294,7 +306,7 @@ describe("RecoveryRedeemForm — refusals", () => {
     // now answer nothing but the opaque refusal. It has to be distinguishable from the request
     // that never landed, which is the case above it.
     login.mockResolvedValue(null);
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     const notice = await screen.findByTestId("recovery-redeem-form__unconfirmed");
@@ -308,7 +320,7 @@ describe("RecoveryRedeemForm — refusals", () => {
     // Without a route out of this state the user is stranded holding a valid session cookie one
     // navigation away from being inside — which is the whole defect, not the wording.
     login.mockResolvedValue(null);
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
     submit();
 
     fireEvent.click(await screen.findByTestId("recovery-redeem-form__continue"));
@@ -320,14 +332,14 @@ describe("RecoveryRedeemForm — refusals", () => {
 describe("RecoveryRedeemForm — connectivity", () => {
   it("blocks the submit and says why while the browser reports no connection", () => {
     online = false;
-    render(<RecoveryRedeemForm />);
+    renderWithIntl(<RecoveryRedeemForm />);
 
     expect(screen.getByTestId("recovery-redeem-form__offline")).toBeInTheDocument();
     expect(screen.getByTestId("recovery-redeem-form__submit")).toBeDisabled();
   });
 
   it("keeps the typed secret across the offline band, so signal returning is enough", () => {
-    const { rerender } = render(<RecoveryRedeemForm />);
+    const { rerender } = renderWithIntl(<RecoveryRedeemForm />);
     typeSecret();
 
     online = false;
@@ -346,7 +358,7 @@ describe("The /recovery route", () => {
   it("mounts the redeem form and nothing that reads the secret from the URL", () => {
     window.history.replaceState(null, "", `/recovery?secret=${SECRET}`);
 
-    render(<RecoveryPage />);
+    renderWithIntl(<RecoveryPage />);
 
     expect(screen.getByTestId("recovery-redeem-form")).toBeInTheDocument();
     // The field starts empty whatever the URL says: this page takes no parameters, and a secret

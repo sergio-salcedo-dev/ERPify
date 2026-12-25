@@ -3,7 +3,7 @@
 import { Check, Copy, X } from "lucide-react";
 import { type ReactNode } from "react";
 import { cn } from "@/components/cn";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { useCopyToClipboard, type CopyStatus } from "./useCopyToClipboard";
 
 interface CorrelationIdChipProps {
@@ -30,8 +30,6 @@ const ICON_BY_STATUS: Record<CopyStatus, ReactNode> = {
   error: <X className="text-destructive size-3 shrink-0" aria-hidden="true" />,
 };
 
-const ANNOUNCEMENTS = { copied: "Copied", error: "Copy failed" } as const;
-
 /**
  * A copyable correlation/error identifier. The label (when supplied) reads as
  * muted prose; the id itself is a self-contained, click-to-copy code token so
@@ -43,7 +41,10 @@ export function CorrelationIdChip({
   size = "xs",
   className,
 }: Readonly<CorrelationIdChipProps>) {
-  const { status, copy } = useCopyToClipboard(id, { announcements: ANNOUNCEMENTS });
+  const t = useSurfaceTranslations("components");
+  const { status, copy } = useCopyToClipboard(id, {
+    announcements: { copied: t("copy.copied"), error: t("copy.failed") },
+  });
   const isSm = size === "sm";
 
   return (
@@ -59,13 +60,11 @@ export function CorrelationIdChip({
           {label}
         </span>
       ) : null}
-      <SurfaceLanguage
-        as="button"
+      <button
         type="button"
         onClick={copy}
-        lang="en"
-        aria-label={`Copy correlation ID ${id}`}
-        title={`Copy correlation ID ${id}`}
+        aria-label={t("copy.correlationId", { id })}
+        title={t("copy.correlationId", { id })}
         data-copy-status={status}
         className={cn(
           "correlation-id-chip__token group inline-flex max-w-full min-w-0 items-center gap-1.5 rounded font-mono transition-colors",
@@ -78,7 +77,7 @@ export function CorrelationIdChip({
           {id}
         </span>
         {ICON_BY_STATUS[status]}
-      </SurfaceLanguage>
+      </button>
     </span>
   );
 }

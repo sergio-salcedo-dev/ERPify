@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { AuditChangeDiff } from "@/context/backoffice/audit/infrastructure/ui/AuditChangeDiff";
 import {
   AuditWriteOperation,
@@ -7,7 +8,7 @@ import {
 } from "@/context/backoffice/audit/domain/AuditChange";
 
 function renderDiff(changes: AuditChanges, operation?: AuditWriteOperation) {
-  return render(<AuditChangeDiff changes={changes} operation={operation} testId="diff" />);
+  return renderWithIntl(<AuditChangeDiff changes={changes} operation={operation} testId="diff" />);
 }
 
 describe("AuditChangeDiff", () => {
@@ -239,7 +240,7 @@ describe("AuditChangeDiff", () => {
   });
 
   it("renders without a testId, emitting no data-testid attributes", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <AuditChangeDiff changes={{ name: { old: "BBVA", new: "BBVA S.A." } }} />,
     );
 

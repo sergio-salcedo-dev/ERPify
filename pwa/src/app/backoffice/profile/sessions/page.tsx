@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { useTranslations } from "next-intl";
 import { MySessions } from "@/context/shared/access/infrastructure/ui";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,6 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * layout already wraps every child in `RequireAuth`, so this page inherits the auth guard.
  */
 export default function SessionsPage() {
+  const copy = useTranslations("profile");
   return (
     <div className="account-sessions flex flex-col gap-6">
       <header
@@ -26,11 +28,10 @@ export default function SessionsPage() {
           className="text-foreground text-2xl font-semibold tracking-tight"
           data-testid="account-sessions__title"
         >
-          Sessions
+          {copy("sessions.heading")}
         </h1>
         <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-          The devices currently signed in to your account. Sign out the others if you don&apos;t
-          recognise one.
+          {copy("sessions.purpose")}
         </p>
       </header>
 

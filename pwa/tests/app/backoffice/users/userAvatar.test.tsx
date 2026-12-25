@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { User } from "@/context/backoffice/user/domain/User";
 import { Role } from "@/context/shared/access/domain/Role";
@@ -27,7 +28,7 @@ const NONE = user("0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d", "grace@erpify.test", f
 
 describe("UserAvatar", () => {
   it("reads a held avatar from the owner route, decoratively (the email is beside it)", () => {
-    render(<UserAvatar user={HOLDER} testId="a" />);
+    renderWithIntl(<UserAvatar user={HOLDER} testId="a" />);
 
     const image = screen.getByTestId("a__image");
     expect(image).toHaveAttribute(
@@ -38,14 +39,14 @@ describe("UserAvatar", () => {
   });
 
   it("shows the initials of the email's local part and requests nothing when none is held", () => {
-    render(<UserAvatar user={NONE} testId="a" />);
+    renderWithIntl(<UserAvatar user={NONE} testId="a" />);
 
     expect(screen.queryByTestId("a__image")).not.toBeInTheDocument();
     expect(screen.getByTestId("a__placeholder")).toHaveTextContent("GR");
   });
 
   it("falls back to the monogram when the held avatar cannot be read", () => {
-    render(<UserAvatar user={HOLDER} testId="a" />);
+    renderWithIntl(<UserAvatar user={HOLDER} testId="a" />);
 
     fireEvent.error(screen.getByTestId("a__image"));
 
@@ -54,7 +55,7 @@ describe("UserAvatar", () => {
   });
 
   it("loads a new URL once the user changes, so a failed or replaced avatar is tried again", () => {
-    const { rerender } = render(<UserAvatar user={HOLDER} testId="a" />);
+    const { rerender } = renderWithIntl(<UserAvatar user={HOLDER} testId="a" />);
     fireEvent.error(screen.getByTestId("a__image"));
     expect(screen.queryByTestId("a__image")).not.toBeInTheDocument();
 

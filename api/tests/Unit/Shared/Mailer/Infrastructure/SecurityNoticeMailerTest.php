@@ -57,7 +57,7 @@ final class SecurityNoticeMailerTest extends TestCase
         $this->assertStringContainsString('de poco tiempo. Tu contraseña de ERPify ha cambiado.', $paragraphs[0]);
         $this->assertIsString($html);
         $this->assertStringContainsString('<html lang="es">', $html);
-        $this->assertStringContainsString('y <strong>cierra primero las demás sesiones</strong>;', $html);
+        $this->assertStringContainsString('y <strong>empieza por cerrar las demás sesiones</strong>;', $html);
         $this->assertSame(1, \substr_count($html, '<strong>'));
     }
 

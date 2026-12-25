@@ -19,32 +19,3 @@ export interface ResourceListCopy {
   selectionCleared: () => string;
   refreshed: () => string;
 }
-
-export interface EntityNouns {
-  /** Singular entity noun (e.g. "user"). */
-  entitySingular: string;
-  /** Plural entity noun (e.g. "users"). */
-  entityPlural: string;
-}
-
-function capitalize(word: string): string {
-  return word.length === 0 ? word : word[0].toUpperCase() + word.slice(1);
-}
-
-/** The English sentences for a list whose surface has no catalogue of its own. */
-export function englishResourceListCopy({
-  entitySingular,
-  entityPlural,
-}: EntityNouns): ResourceListCopy {
-  return {
-    deleted: () => `${capitalize(entitySingular)} deleted`,
-    deletedMany: (count) => `${count} ${count === 1 ? entitySingular : entityPlural} deleted`,
-    bulkBlocked: () => `Couldn't delete ${entityPlural} — see error details`,
-    bulkPartial: () => `Some ${entityPlural} could not be deleted`,
-    bulkPartialDetail: (failed, total) =>
-      `${failed} of ${total} could not be deleted. See error details.`,
-    selected: (count) => `${count} selected`,
-    selectionCleared: () => "Selection cleared",
-    refreshed: () => "List refreshed",
-  };
-}

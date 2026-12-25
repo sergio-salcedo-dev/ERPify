@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { SLOT, SlottedMessage } from "@/components/erpify";
 import { statusDotVariants } from "@/components/erpify/StatusBadge";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -28,6 +30,7 @@ const LINK_CLASS = "text-foreground font-medium underline underline-offset-4";
  * stand there until a reload instead of showing once.
  */
 export function RecoveryRedeemedNextStep() {
+  const t = useTranslations("profile");
   const [visible] = useState(peekRecoveryRedeemed);
 
   useEffect(() => {
@@ -40,29 +43,28 @@ export function RecoveryRedeemedNextStep() {
 
   return (
     <aside
-      lang="en"
-      aria-label="Next steps after recovery"
+      aria-label={t("redeemed.label")}
       className="dashboard__recovery-next-step border-border bg-card text-foreground mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 text-sm"
       data-testid="dashboard__recovery-next-step"
     >
       <span className={statusDotVariants({ variant: "info" })} aria-hidden="true" />
       <p className="dashboard__recovery-next-step-text min-w-0 flex-1">
-        Next: set a new password — use{" "}
-        <Link
-          href={safeHref(Routes.FORGOT_PASSWORD)}
-          className={LINK_CLASS}
-          data-testid="dashboard__recovery-next-step-forgot-link"
-        >
-          Forgot password
-        </Link>{" "}
-        if you no longer know it — then create a new recovery secret. The one you used is spent.
+        <SlottedMessage message={t("redeemed.next", { link: SLOT })}>
+          <Link
+            href={safeHref(Routes.FORGOT_PASSWORD)}
+            className={LINK_CLASS}
+            data-testid="dashboard__recovery-next-step-forgot-link"
+          >
+            {t("redeemed.forgot")}
+          </Link>
+        </SlottedMessage>
       </p>
       <Link
         href={safeHref(Routes.PROFILE)}
         className={LINK_CLASS}
         data-testid="dashboard__recovery-next-step-link"
       >
-        Open your profile
+        {t("redeemed.profile")}
       </Link>
     </aside>
   );

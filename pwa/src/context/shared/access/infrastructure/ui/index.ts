@@ -1,4 +1,5 @@
-export { AuthProvider, AuthStatus } from "./AuthProvider";
+export { AuthProvider } from "./AuthProvider";
+export { AuthStatus } from "./AuthContext";
 export { Can } from "./Can";
 export { RequireAuth } from "./RequireAuth";
 export { DevSessionSwitcher } from "./DevSessionSwitcher";
