@@ -22,7 +22,7 @@ export interface ThemePreference {
 }
 
 /**
- * The one way a control changes the theme. Outside a `<ThemePreferenceProvider>` (an error
+ * The one way a control changes the theme. Outside a `<UserPreferencesProvider>` (an error
  * boundary above the root layout, an isolated render) the choice is applied on the device only.
  */
 export function useThemePreference(): ThemePreference {

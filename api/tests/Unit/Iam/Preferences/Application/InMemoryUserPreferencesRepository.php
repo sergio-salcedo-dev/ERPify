@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Preferences\Application;
 
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
+use Erpify\Iam\Preferences\Domain\Enum\Language;
+use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 use Override;
 
@@ -22,10 +24,23 @@ final class InMemoryUserPreferencesRepository implements UserPreferencesReposito
     }
 
     #[Override]
-    public function save(UserPreferences $preferences): void
+    public function save(UserPreferences $chosen): UserPreferences
     {
         ++$this->saves;
-        $this->byUserId[$preferences->userId()] = $preferences;
+        $stored = $this->byUserId[$chosen->userId()] ??= $chosen;
+
+        $theme = $chosen->theme();
+        $language = $chosen->language();
+
+        if ($theme instanceof Theme) {
+            $stored->chooseTheme($theme);
+        }
+
+        if ($language instanceof Language) {
+            $stored->chooseLanguage($language);
+        }
+
+        return $stored;
     }
 
     #[Override]

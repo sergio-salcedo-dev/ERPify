@@ -1,11 +1,13 @@
 import { expect, test as anonymous, type Page } from "@playwright/test";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
 import { test } from "../fixtures/authenticatedTest";
+import { withPreferencesOfItsOwn } from "../fixtures/preferences";
 
 const LOCALE_COOKIE = "erpify-locale";
 
 // The browser of this suite asks for English, so every page starts in it and only the choice made here
-// can turn one Spanish. The choice lives in the cookie of each test's own context.
+// can turn one Spanish. The choice lives in the cookie of each test's own context. Signed in it is also
+// stored on the account, which every worker shares, so there it goes to an account of the test's own.
 
 async function expectLanguage(page: Page, language: "en" | "es"): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", language);
@@ -142,6 +144,7 @@ anonymous.describe("Language switcher on the sign-in page", () => {
 
 test.describe("Language switcher in the back office", () => {
   test.use({ viewport: VIEWPORT_DESKTOP });
+  test.beforeEach(({ context }) => withPreferencesOfItsOwn(context));
 
   test("the shell follows the choice across a reload", async ({ page }) => {
     await page.goto("/backoffice/clients");
@@ -170,7 +173,7 @@ test.describe("Language switcher in the back office", () => {
     );
   });
 
-  test("a page reached after another tab switched can be brought back to one language", async ({
+  test("a page reached after another tab switched brings the shell with it", async ({
     page,
     context,
   }) => {
@@ -180,9 +183,10 @@ test.describe("Language switcher in the back office", () => {
     await other.getByTestId("bo-layout__topbar-language--es").click();
     await expectLanguage(other, "es");
 
-    // Reached without a page load, so the shell on screen is kept while the page arrives in Spanish.
+    // Reached without a page load, so the shell on screen is the one that was already in English.
     await page.getByTestId("bo-layout__topbar-notifications").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notificaciones");
+    await expectLanguage(page, "es");
     await page.getByTestId("bo-layout__topbar-language--en").click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notifications");
     await expect(page).toHaveTitle("Notifications");
@@ -200,6 +204,7 @@ test.describe("Language switcher in the back office", () => {
 
 test.describe("Language switcher in the mobile drawer", () => {
   test.use({ viewport: VIEWPORT_MOBILE });
+  test.beforeEach(({ context }) => withPreferencesOfItsOwn(context));
 
   test("switches without closing the drawer", async ({ page }) => {
     await page.goto("/backoffice");

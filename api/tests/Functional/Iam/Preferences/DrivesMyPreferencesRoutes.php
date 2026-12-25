@@ -78,7 +78,7 @@ trait DrivesMyPreferencesRoutes
     private function rows(): array
     {
         return $this->functionalConnection()->fetchAllAssociative(
-            'SELECT id, user_id, theme, created_at, updated_at FROM iam_user_preferences ORDER BY id',
+            'SELECT id, user_id, theme, language, created_at, updated_at FROM iam_user_preferences ORDER BY id',
         );
     }
 
