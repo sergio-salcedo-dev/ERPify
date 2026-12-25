@@ -97,7 +97,7 @@
 - id: "i18n-10"
   title: Translate the remaining production surfaces
   description: >-
-    Move the dashboard, health, settings, planned-module pages and landing page to catalogues, and
+    Move the dashboard, organization, health, settings, planned-module pages and landing page to catalogues, and
     declare lang="en" on the dev-only surfaces that stay English (CAP-1).
   done_checkpoint: true
   invoke_dev_with: >-

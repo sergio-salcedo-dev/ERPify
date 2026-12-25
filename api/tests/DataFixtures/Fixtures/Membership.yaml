@@ -46,3 +46,20 @@ Erpify\Organization\Membership\Domain\Entity\Membership:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_admin'
                 - '@the_organization'
+    membership_trent:
+        # The three tier-boundary users belong to the organization like everyone else who signs in: the
+        # organization read surface resolves the caller's organization from this row.
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_trent'
+                - '@the_organization'
+    membership_victor:
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_victor'
+                - '@the_organization'
+    membership_edith:
+        __factory:
+            'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
+                - '@user_edith'
+                - '@the_organization'

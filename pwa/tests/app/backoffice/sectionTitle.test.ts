@@ -51,7 +51,7 @@ describe("sectionTitleFor", () => {
     ["/backoffice/docs", "Technical Explorer"],
     ["/backoffice/docs/dictionary", "Data Dictionary"],
     ["/backoffice/docs/flow", "How ERPify Works"],
-    ["/backoffice/companies", "Companies"],
+    ["/backoffice/companies", "My organization"],
     ["/backoffice/companies/employees", "Employees"],
   ])("resolves the longest matching prefix: %s → %s", (pathname, title) => {
     expect(sectionTitleFor(pathname)).toBe(title);

@@ -44,11 +44,14 @@ final class PermissionResolverTest extends TestCase
      */
     public static function provideItResolvesTheHeldPermissionsCases(): iterable
     {
-        $tierRead = ['bank.read', 'bankAccount.read'];
+        // `organization.read` opens the organization's profile and nothing about a person; the member list asks
+        // `users.read`, which no tier reaches.
+        $tierRead = ['bank.read', 'bankAccount.read', 'organization.read'];
         $managerTier = [
             'bank.read', 'bank.write', 'bank.delete',
             'bankAccount.read', 'bankAccount.write', 'bankAccount.delete',
             'document.write',
+            'organization.read',
         ];
 
         // The superuser clause short-circuits every permission, opt-out resources included.

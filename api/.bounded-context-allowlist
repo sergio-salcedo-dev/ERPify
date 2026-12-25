@@ -236,3 +236,12 @@ src/Backoffice/BankAccount/Application/Evidence/AttachBankAccountEvidence.php =>
 src/Backoffice/BankAccount/Application/Evidence/AttachedEvidence.php => Erpify\Documents\Document\Application\Evidence\EvidenceDocument
 src/Backoffice/BankAccount/Application/Evidence/ListBankAccountEvidence.php => Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
 src/Backoffice/BankAccount/Application/Evidence/LiveEvidenceGuard.php => Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
+
+# Organization read surface. The profile read resolves the caller's organization through the membership
+# module's resolver (intra-`Organization/` seam, same family as GrantMembership above). The member list pages
+# Organization's own memberships and composes each page with identity display data through Iam's PUBLISHED
+# batch read port — an Application interface and the plain DTO it returns, consumed by one use case; no Iam
+# entity, repository or table is reached from Organization (docs/rules/database.md, Level 1).
+src/Organization/Organization/Application/OrganizationProfileFinder.php => Erpify\Organization\Membership\Application\ResolveCallerOrganizationId
+src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify\Iam\Identity\Application\Directory\IdentitySummaries
+src/Organization/Membership/Application/OrganizationMemberSearcher.php => Erpify\Iam\Identity\Application\Directory\IdentitySummary

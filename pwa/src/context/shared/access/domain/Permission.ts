@@ -23,6 +23,7 @@ export const Permission = {
   DOCUMENT_WRITE: "document.write",
   DOCUMENT_DOWNLOAD: "document.download",
   DOCUMENT_ERASE: "document.erase",
+  ORGANIZATION_READ: "organization.read",
   USERS_READ: "users.read",
   USERS_INVITE: "users.invite",
   USERS_CHANGE_STATUS: "users.changeStatus",

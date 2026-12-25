@@ -43,6 +43,7 @@ final class PermissionCatalogTest extends TestCase
         'document.rescan',
         'document.version',
         'document.write',
+        'organization.read',
         'users.read',
         'users.invite',
         'users.revokeInvitation',

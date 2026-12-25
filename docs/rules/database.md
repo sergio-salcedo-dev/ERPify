@@ -266,6 +266,21 @@ and the data-modeling strategy in [`../product-roadmap.md`](../product-roadmap.m
   boundary enforcer**.
 - **Read models** owned by the consumer, rebuilt from the emitter's events.
 
+**Reading another context's data for a list — the published batch port.** When a context lists its own rows
+and each row needs a few columns another context owns, it pages **its own table** and then asks the owner **once
+per page** through a port the owner publishes: an Application-level interface plus a plain read DTO, implemented
+by the owner over its own table in one `IN` statement, and consumed by a single use case (one seam in
+`api/.bounded-context-allowlist`, mirrored in deptrac). Worked example: `Organization`'s member list pages
+`membership` and calls `Iam\Identity\Application\Directory\IdentitySummaries::forIds()`. Three consequences
+to state at the consumer: the list can only be sorted and filtered on the consumer's own columns; a row the
+owner does not answer for is omitted, so a page may be shorter than its limit; and the port does no
+authorization, so the consuming route carries the owner's permission. *Discarded (director under the owner's
+delegation, 2026-12-24):* a DQL JOIN from the consumer's adapter onto the owner's entity — it is the Level 1
+"JOIN across contexts" above, and from `Organization` to `Iam` it would also have closed a dependency cycle
+(`Iam` already consumes `Organization`'s membership seams); and amending this rule to carve that JOIN out. The
+Bank ↔ BankAccount JOIN ([`../adr/bank-bankaccount-modeling.md`](../adr/bank-bankaccount-modeling.md) D3) is
+between two modules of ONE context and is not a precedent for crossing one.
+
 **One shared EntityManager — the boundary is the domain model, not the EM.**
 ERPify uses a **single `EntityManager`** (one DB, one EM): it simplifies
 transactions, Messenger + outbox, and migrations. It is a *modular monolith*, not
