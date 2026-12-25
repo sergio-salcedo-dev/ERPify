@@ -193,7 +193,7 @@ prod_published_ports() {
 prod_server_is_local() {
   local file="$1" server host
   local -a hosts=()
-  prod_env_duplicates "$file" | grep -qx SERVER_NAME && return 1
+  grep -qx SERVER_NAME <<< "$(prod_env_duplicates "$file")" && return 1
   server="$(prod_env_value SERVER_NAME "$file" 2>/dev/null || true)"
   IFS=$', \t' read -ra hosts <<< "$server"
   [[ ${#hosts[@]} -gt 0 ]] || return 1
