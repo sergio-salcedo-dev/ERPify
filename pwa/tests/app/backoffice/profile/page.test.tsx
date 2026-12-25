@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+vi.mock("next-intl/server", () => import("../../../_intlServer"));
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
@@ -38,10 +40,12 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   },
 }));
 
-import ProfilePage, { metadata } from "@/app/backoffice/profile/page";
+import ProfilePage, { generateMetadata } from "@/app/backoffice/profile/page";
+import { renderWithIntl } from "../../../_intl";
 
 describe("Backoffice profile page", () => {
-  it("declares the profile page title and keeps it out of search indexes", () => {
+  it("declares the profile page title and keeps it out of search indexes", async () => {
+    const metadata = await generateMetadata();
     expect(metadata.title).toBe("My profile");
     expect(metadata.robots).toMatchObject({ index: false });
   });
@@ -49,7 +53,7 @@ describe("Backoffice profile page", () => {
   it("renders the identity the session actually carries", () => {
     session = SESSION;
 
-    render(<ProfilePage />);
+    renderWithIntl(<ProfilePage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "My profile" })).toBeInTheDocument();
     expect(screen.getByTestId("account-profile__field-email")).toHaveTextContent("ada@erpify.test");
@@ -65,7 +69,7 @@ describe("Backoffice profile page", () => {
   it("renders no status field for the identity", () => {
     session = SESSION;
 
-    render(<ProfilePage />);
+    renderWithIntl(<ProfilePage />);
 
     expect(screen.queryByText("Status")).not.toBeInTheDocument();
     expect(screen.queryByText(UserStatus.ACTIVE)).not.toBeInTheDocument();
@@ -74,7 +78,7 @@ describe("Backoffice profile page", () => {
   it("mounts the change-password form under the security heading", () => {
     session = SESSION;
 
-    render(<ProfilePage />);
+    renderWithIntl(<ProfilePage />);
 
     expect(screen.getByRole("heading", { level: 2, name: "Security" })).toBeInTheDocument();
     expect(screen.getByTestId("change-password-form")).toBeInTheDocument();
@@ -89,7 +93,7 @@ describe("Backoffice profile page", () => {
     // arranged where it is actually read.
     session = { ...SESSION, user: { ...SESSION.user, roles: [], permissions: [] } };
 
-    render(<ProfilePage />);
+    renderWithIntl(<ProfilePage />);
 
     expect(screen.getByText("No roles assigned")).toBeInTheDocument();
     expect(screen.getByText("No permissions granted")).toBeInTheDocument();
@@ -99,9 +103,9 @@ describe("Backoffice profile page", () => {
   it("renders nothing while there is no resolved session", () => {
     session = null;
 
-    const { container: mounted } = render(<ProfilePage />);
+    const { container: mounted } = renderWithIntl(<ProfilePage />);
 
-    expect(mounted).toBeEmptyDOMElement();
+    expect(mounted.textContent).toBe("");
     session = SESSION;
   });
 
@@ -111,7 +115,7 @@ describe("Backoffice profile page", () => {
     it("offers the signed-in user their own avatar, read from their own route", () => {
       session = SESSION;
 
-      render(<ProfilePage />);
+      renderWithIntl(<ProfilePage />);
 
       expect(screen.getByRole("heading", { level: 2, name: "Avatar" })).toBeInTheDocument();
       expect(screen.getByTestId("account-profile__avatar-field__preview__image")).toHaveAttribute(
@@ -129,7 +133,7 @@ describe("Backoffice profile page", () => {
       it("requests no image and offers upload only when none is held", () => {
         session = withAvatar(false);
 
-        render(<ProfilePage />);
+        renderWithIntl(<ProfilePage />);
 
         expect(
           screen.queryByTestId("account-profile__avatar-field__preview__image"),
@@ -144,7 +148,7 @@ describe("Backoffice profile page", () => {
 
       it("keeps replace and remove when the read of a held avatar fails, instead of reading it as none", () => {
         session = withAvatar(true);
-        render(<ProfilePage />);
+        renderWithIntl(<ProfilePage />);
 
         fireEvent.error(screen.getByTestId("account-profile__avatar-field__preview__image"));
 
@@ -162,7 +166,7 @@ describe("Backoffice profile page", () => {
         override.mockClear();
         upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
         remove.mockResolvedValue(undefined);
-        render(<ProfilePage />);
+        renderWithIntl(<ProfilePage />);
 
         fireEvent.change(screen.getByTestId("account-profile__avatar-field__input"), {
           target: {
@@ -188,7 +192,7 @@ describe("Backoffice profile page", () => {
     it("falls back to the initials of the email when the read finds none, and writes to the own route", async () => {
       session = SESSION;
       upload.mockResolvedValue({ imageId: "0190e2e5-5050-7050-8050-0000000000aa" });
-      render(<ProfilePage />);
+      renderWithIntl(<ProfilePage />);
 
       fireEvent.error(screen.getByTestId("account-profile__avatar-field__preview__image"));
 

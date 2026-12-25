@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import { Sun, Moon, Monitor, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Theme } from "@/context/shared/theme/domain/Theme";
@@ -37,26 +38,29 @@ const ICON_FOR_THEME: Record<Theme, LucideIcon> = {
   [Theme.SYSTEM]: Monitor,
 };
 
-const NEXT_ACTION_LABEL: Record<Theme, string> = {
-  [Theme.LIGHT]: "Switch to dark theme",
-  [Theme.DARK]: "Switch to system theme",
-  [Theme.SYSTEM]: "Switch to light theme",
-};
-
 export function ThemeToggle({ testId, className }: Readonly<ThemeToggleProps>) {
   const { theme: current, choose } = useThemePreference();
   const mounted = useHydrated();
+  const locale = useLocale();
+  const t = useTranslations("components");
+  const nextAction: Record<Theme, string> = {
+    [Theme.LIGHT]: t("theme.toDark"),
+    [Theme.DARK]: t("theme.toSystem"),
+    [Theme.SYSTEM]: t("theme.toLight"),
+  };
 
   // Until mounted the chosen theme is unknown on the client, so render a
   // stable, theme-neutral placeholder that matches the server output.
   const Icon = mounted ? ICON_FOR_THEME[current] : Monitor;
-  const label = mounted ? NEXT_ACTION_LABEL[current] : "Toggle theme";
+  const label = mounted ? nextAction[current] : t("theme.toggle");
 
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
+      // Its copy follows the reader, and a surface around it may still declare itself English.
+      lang={locale}
       aria-label={label}
       title={label}
       data-testid={testId}

@@ -12,7 +12,6 @@ export type ThemeSaveState = (typeof ThemeSaveState)[keyof typeof ThemeSaveState
 export interface ThemePreferenceSyncPorts {
   repository: () => UserPreferencesRepository;
   onState: (state: ThemeSaveState) => void;
-  onSaveFailure: (error: unknown) => void;
   onReadFailure: (error: unknown) => void;
 }
 
@@ -54,6 +53,9 @@ export class ThemePreferenceSync {
   /** Applies a theme on this device; nothing until {@link applyWith} hands one over. */
   private applyTheme: (theme: Theme) => void = () => undefined;
 
+  /** Tells the person a choice was undone; nothing until {@link reportSaveFailureWith} hands one over. */
+  private reportSaveFailure: (error: unknown) => void = () => undefined;
+
   constructor(private readonly ports: ThemePreferenceSyncPorts) {}
 
   /**
@@ -63,6 +65,14 @@ export class ThemePreferenceSync {
    */
   applyWith(applyTheme: (theme: Theme) => void): void {
     this.applyTheme = applyTheme;
+  }
+
+  /**
+   * Hands over the way to say that a choice was undone. Separate from the constructor for the same
+   * reason: the sentence follows the language of the page, which can change while this object lives.
+   */
+  reportSaveFailureWith(report: (error: unknown) => void): void {
+    this.reportSaveFailure = report;
   }
 
   /**
@@ -144,7 +154,7 @@ export class ThemePreferenceSync {
         this.applyTheme(this.confirmed ?? this.beforeUnacknowledged ?? current);
         this.beforeUnacknowledged = null;
         this.ports.onState(ThemeSaveState.FAILED);
-        this.ports.onSaveFailure(error);
+        this.reportSaveFailure(error);
       }
     });
 

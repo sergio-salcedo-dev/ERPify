@@ -1,0 +1,99 @@
+{
+  "site": {
+    "title": "Erpify - Construction ERP/CRM",
+    "description": "Modern ERP and CRM solution specialized for the construction industry."
+  },
+  "status": "System Status",
+  "signIn": "Sign in",
+  "forgotPassword": "Reset your password",
+  "resetPassword": "Choose a new password",
+  "acceptInvitation": "Create your password",
+  "recovery": "Use your recovery secret",
+  "dashboard": "Dashboard",
+  "clients": "Clients",
+  "followUps": "Follow-ups",
+  "quotes": "Quotes",
+  "orders": "Sales Orders",
+  "deliveryNotes": "Delivery Notes",
+  "pricing": "Price Lists",
+  "commissions": "Commissions",
+  "projects": "Projects",
+  "tasks": "Tasks",
+  "pavementSystems": "Systems Catalog",
+  "configurator": "Pavement Configurator",
+  "pavementStudies": "Technical Studies",
+  "suppliers": "Suppliers",
+  "purchaseOrders": "Purchase Orders",
+  "products": "Products Catalog",
+  "catalog": "Catalog",
+  "brands": "Brands & Manufacturers",
+  "stock": "Stock Control",
+  "departments": "Departments",
+  "invoices": "Invoicing",
+  "finance": "Finance",
+  "transactions": "Transactions",
+  "cashFlow": "Cash Flow",
+  "projectCosts": "Project Costs",
+  "budgetVsActuals": "Budget vs Actuals",
+  "aiReports": "AI Reports",
+  "employees": "Employees",
+  "clientPortal": "Client Portal",
+  "providerPortal": "Provider Portal",
+  "settings": "Settings",
+  "features": "Features & Modules",
+  "technicalExplorer": "Technical Explorer",
+  "dataDictionary": "Data Dictionary",
+  "notifications": "Notifications",
+  "profile": "My profile",
+  "profileSettings": "Profile settings",
+  "sessions": "Active sessions",
+  "organization": "My organization",
+  "users": "Users",
+  "userDetail": "User detail",
+  "inviteUser": "Invite user",
+  "audit": "Audit Logs",
+  "health": "System Health",
+  "banks": "Banks",
+  "bankDetail": "Bank detail",
+  "newBank": "New bank",
+  "editBank": "Edit bank",
+  "accountsOfBank": "Accounts of the bank",
+  "newAccount": "New account",
+  "editAccount": "Edit account",
+  "bankAccounts": "Bank accounts",
+  "bankAccountDetail": "Bank account detail",
+  "editBankAccount": "Edit bank account",
+  "documentPreview": "Document preview",
+  "about": {
+    "title": "About ERPify",
+    "description": "What ERPify is and what it is for: ubiquitous language, bounded contexts, and the domain events that integrate them."
+  },
+  "flow": {
+    "title": "How ERPify Works",
+    "description": "ERPify's workflows explained in plain language, for everyone."
+  },
+  "roadmap": {
+    "title": "Product Roadmap",
+    "description": "ERPify's living product and engineering backlog, by phase and module."
+  },
+  "maintenance": {
+    "title": "Service unavailable · Erpify",
+    "description": "Erpify cannot reach one of its services right now."
+  },
+  "offline": {
+    "title": "Offline · Erpify",
+    "description": "You are currently offline. Reconnect to continue using Erpify."
+  },
+  "rateLimited": {
+    "title": "Too many requests · Erpify",
+    "description": "You have reached the request limit. Please wait and try again."
+  },
+  "unauthenticated": {
+    "title": "Sign in required · Erpify",
+    "description": "You need to sign in to access this resource."
+  },
+  "unauthorized": {
+    "title": "Unauthorized · Erpify",
+    "description": "You do not have permission to access this resource."
+  }
+}

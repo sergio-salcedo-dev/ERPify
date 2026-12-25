@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  accountMenuItem,
-  backofficeMenuGroups,
-  type NavItem,
-  type NavSubItem,
-} from "@/app/backoffice/_lib/backofficeMenu";
+import type { NavItem, NavSubItem } from "@/app/backoffice/_lib/backofficeMenu";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { Routes } from "@/context/shared/routing/domain/Routes";
+import { menuIn } from "./_menu";
+
+const { groups: backofficeMenuGroups, account: accountMenuItem } = menuIn();
 
 /**
  * Invariants of the navigation model itself, kept apart from the layout's behaviour so that a model
@@ -74,5 +73,25 @@ describe("the back-office navigation model", () => {
     const signOut = EVERY_SUB_ITEM.find((entry) => entry.action === SIGN_OUT);
 
     expect(signOut?.path).toBe(Routes.HOME);
+  });
+
+  it("differs between languages in its names alone, so a switch changes no destination and no key", () => {
+    const shape = (locale: Locale) => {
+      const { groups, account } = menuIn(locale);
+      return [...groups, { id: "account", items: [account] }].map(({ id, items }) => ({
+        id,
+        paths: items.flatMap((item) => [item.path, ...(item.subItems ?? []).map(keyOf)]),
+      }));
+    };
+
+    expect(shape(Locale.ES)).toEqual(shape(Locale.EN));
+    expect(menuIn(Locale.ES).groups.map((group) => group.label)).toContain("Ventas y CRM");
+  });
+
+  it("gives each entry of a group a path of its own, which is what the sidebar keys it on", () => {
+    for (const group of backofficeMenuGroups) {
+      const paths = group.items.map((item) => item.path);
+      expect(new Set(paths).size).toBe(paths.length);
+    }
   });
 });

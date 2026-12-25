@@ -1,0 +1,23 @@
+{
+  "soon": {
+    "pill": "Pronto",
+    "suffix": ", próximamente",
+    "title": "{name} (próximamente)"
+  },
+  "theme": {
+    "toggle": "Cambiar el tema",
+    "toDark": "Cambiar al tema oscuro",
+    "toSystem": "Cambiar al tema del sistema",
+    "toLight": "Cambiar al tema claro"
+  },
+  "language": {
+    "label": "Idioma",
+    "changed": "Idioma cambiado a español.",
+    "notStored": "No se ha podido cambiar el idioma: este navegador no ha guardado la elección. Permite las cookies de este sitio e inténtalo de nuevo.",
+    "offline": "No tienes conexión, así que el idioma no ha cambiado. Inténtalo de nuevo cuando vuelvas a tenerla."
+  },
+  "toasts": {
+    "region": "Notificaciones",
+    "close": "Cerrar la notificación"
+  }
+}

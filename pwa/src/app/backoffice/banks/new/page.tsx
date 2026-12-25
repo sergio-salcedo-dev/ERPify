@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
@@ -8,9 +9,12 @@ import { BankForm } from "../_components/BankForm";
 // Next's route announcer reads `document.title` and speaks only when it changes, so a route
 // inheriting the root title arrives silently for assistive technology. This is what announces
 // the surface before the form takes the focus.
-export const metadata: Metadata = {
-  title: "New bank",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("newBank"),
+  };
+}
 
 export default function NewBankPage() {
   return (

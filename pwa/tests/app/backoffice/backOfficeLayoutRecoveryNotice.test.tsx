@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import type { RecoveryReadiness } from "@/context/shared/access/domain/RecoveryReadiness";
 
 const { auth, shell } = vi.hoisted(() => ({
@@ -19,6 +19,11 @@ vi.mock("@/context/shared/access/infrastructure/ui/RecoveryReadinessProvider", (
   RecoveryReadinessProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+const HELD = { exists: true, live: false, mintedAt: null, expiresAt: null };
+vi.mock("@/context/shared/access/application/useRecoverySecret", () => ({
+  useRecoverySecret: () => ({ state: "ready", status: HELD, problem: null, revoking: false }),
+}));
+
 vi.mock("next/navigation", () => {
   const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() };
   return { useRouter: () => router, usePathname: () => "/backoffice" };
@@ -34,6 +39,10 @@ import {
   clearSessionRedeemed,
   markSessionRedeemed,
 } from "@/context/shared/access/infrastructure/redeemedSession";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { RecoverySecretPanel } from "@/app/backoffice/profile/_components/RecoverySecretPanel";
+import { renderWithIntl } from "../../_intl";
 
 function sessionWith(roles: Role[]): Session {
   return {
@@ -50,11 +59,12 @@ function sessionWith(roles: Role[]): Session {
   };
 }
 
-function renderShell(): void {
-  render(
+function renderShell(locale: Locale = Locale.EN): void {
+  renderWithIntl(
     <BackOfficeLayoutClient>
       <p>Section</p>
     </BackOfficeLayoutClient>,
+    locale,
   );
 }
 
@@ -105,6 +115,35 @@ describe("BackOfficeLayoutClient — recovery readiness notice", () => {
       Routes.PROFILE,
     );
   });
+
+  it.each([
+    ["none", "Crea uno en Mi perfil → Recovery secret"],
+    ["expired", "Ir a Mi perfil → Recovery secret"],
+  ] as const)("leads a Spanish reader to the same place (%s)", (reason, link) => {
+    markSessionRedeemed();
+    shell.readiness = { kind: "not-live", reason };
+    renderShell(Locale.ES);
+
+    expect(screen.getByRole("link", { name: link })).toHaveAttribute("href", Routes.PROFILE);
+  });
+
+  it.each(Object.values(Locale))(
+    "names the panel and the button by the words the profile shows (%s)",
+    (locale) => {
+      // The profile is written in one language, so the copy that points at it quotes that language.
+      renderWithIntl(<RecoverySecretPanel />, locale);
+      const panel = screen.getByTestId("recovery-secret__title").textContent ?? "";
+      const revoke = screen.getByTestId("recovery-secret__revoke").textContent ?? "";
+      cleanup();
+      const { none, expired } = CATALOGUES[locale].shell.recovery;
+
+      expect(panel).not.toBe("");
+      expect(none.link.endsWith(`→ ${panel}`)).toBe(true);
+      expect(expired.link.endsWith(`→ ${panel}`)).toBe(true);
+      expect(revoke).not.toBe("");
+      expect(expired.text).toContain(revoke);
+    },
+  );
 
   it("says nothing to an administrator whose secret is live", () => {
     shell.readiness = { kind: "live" };

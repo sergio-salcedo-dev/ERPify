@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
 import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
 
 let status: AuthStatus = AuthStatus.UNAUTHENTICATED;
@@ -9,12 +9,13 @@ vi.mock("@/context/shared/access/application/useSession", () => ({
 }));
 
 import { Navbar } from "@/app/_components/Navbar";
+import { renderWithIntl } from "../../_intl";
 
 const DESKTOP_SIGN_IN = "navbar__link-login";
 const MOBILE_SIGN_IN = "navbar__link-login--mobile";
 
 function renderNavbar(goToBackoffice: () => void = vi.fn()): void {
-  render(<Navbar goToBackoffice={goToBackoffice} />);
+  renderWithIntl(<Navbar goToBackoffice={goToBackoffice} />);
 }
 
 function openMobileMenu(): void {
@@ -156,7 +157,7 @@ describe("Navbar — resolved session status", () => {
 
   it("reserves the desktop Sign in slot while hydrating with an inert placeholder", () => {
     status = AuthStatus.HYDRATING;
-    const { container } = render(<Navbar goToBackoffice={vi.fn()} />);
+    const { container } = renderWithIntl(<Navbar goToBackoffice={vi.fn()} />);
 
     const placeholder = container.querySelector(".navbar__menu .navbar__link--login");
     expect(placeholder).not.toBeNull();
@@ -172,7 +173,7 @@ describe("Navbar — resolved session status", () => {
     "renders no placeholder once the session is %s",
     (current) => {
       status = current;
-      const { container } = render(<Navbar goToBackoffice={vi.fn()} />);
+      const { container } = renderWithIntl(<Navbar goToBackoffice={vi.fn()} />);
 
       expect(container.querySelector(".navbar__menu span.navbar__link--login")).toBeNull();
     },

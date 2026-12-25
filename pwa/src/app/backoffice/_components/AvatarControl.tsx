@@ -48,22 +48,24 @@ export function AvatarControl({
   }
 
   return (
-    <ImageUploadField
-      imageId={holds === true ? PRESENT : null}
-      src={holds === false ? null : userAvatarUrl(userId, revision)}
-      placeholder={<UserMonogram email={email} />}
-      onPreviewStateChange={settleFromPreview}
-      onImageChange={(next) => {
-        setHolds(next !== null);
-        onHoldsChange?.(next !== null);
-        if (next !== null) setRevision((current) => current + 1);
-      }}
-      onUpload={(file) =>
-        uploader().upload(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_SET(userId), file)
-      }
-      onRemove={() => uploader().remove(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_REMOVE(userId))}
-      label="Avatar"
-      testIdPrefix={testIdPrefix}
-    />
+    <div lang="en" className="contents">
+      <ImageUploadField
+        imageId={holds === true ? PRESENT : null}
+        src={holds === false ? null : userAvatarUrl(userId, revision)}
+        placeholder={<UserMonogram email={email} />}
+        onPreviewStateChange={settleFromPreview}
+        onImageChange={(next) => {
+          setHolds(next !== null);
+          onHoldsChange?.(next !== null);
+          if (next !== null) setRevision((current) => current + 1);
+        }}
+        onUpload={(file) =>
+          uploader().upload(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_SET(userId), file)
+        }
+        onRemove={() => uploader().remove(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_REMOVE(userId))}
+        label="Avatar"
+        testIdPrefix={testIdPrefix}
+      />
+    </div>
   );
 }

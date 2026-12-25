@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => {
@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => {
 
 import MaintenancePage from "@/app/(errors)/maintenance/page";
 import { RetryAfterOutageButton } from "@/app/(errors)/maintenance/_components/RetryAfterOutageButton";
+import { renderWithIntl } from "../../../_intl";
 
 function landOnMaintenance(search: string): void {
   globalThis.history.replaceState(null, "", `/maintenance${search}`);
@@ -26,7 +27,7 @@ beforeEach(() => {
 describe("RetryAfterOutageButton", () => {
   it("returns to the interrupted route carried in ?next=", () => {
     landOnMaintenance(`?next=${encodeURIComponent("/backoffice/users?page=2")}`);
-    render(<RetryAfterOutageButton />);
+    renderWithIntl(<RetryAfterOutageButton />);
 
     retry();
 
@@ -38,7 +39,7 @@ describe("RetryAfterOutageButton", () => {
     "falls back to the back-office root for a hostile ?next=%s",
     (hostile) => {
       landOnMaintenance(`?next=${encodeURIComponent(hostile)}`);
-      render(<RetryAfterOutageButton />);
+      renderWithIntl(<RetryAfterOutageButton />);
 
       retry();
 
@@ -56,7 +57,7 @@ describe("RetryAfterOutageButton", () => {
     "falls back to the back-office root when ?next=%s names this page, which would re-probe nothing",
     (self) => {
       landOnMaintenance(`?next=${encodeURIComponent(self)}`);
-      render(<RetryAfterOutageButton />);
+      renderWithIntl(<RetryAfterOutageButton />);
 
       retry();
 
@@ -68,7 +69,7 @@ describe("RetryAfterOutageButton", () => {
     // Quadratic in the run's length, 200k slashes take ~10 s — twice this test's timeout.
     const hostile = `/backoffice${"/".repeat(200_000)}x`;
     landOnMaintenance(`?next=${encodeURIComponent(hostile)}`);
-    render(<RetryAfterOutageButton />);
+    renderWithIntl(<RetryAfterOutageButton />);
 
     retry();
 
@@ -77,7 +78,7 @@ describe("RetryAfterOutageButton", () => {
 
   it("keeps a route that merely starts with the page's name", () => {
     landOnMaintenance(`?next=${encodeURIComponent("/maintenance-windows")}`);
-    render(<RetryAfterOutageButton />);
+    renderWithIntl(<RetryAfterOutageButton />);
 
     retry();
 
@@ -85,7 +86,7 @@ describe("RetryAfterOutageButton", () => {
   });
 
   it("falls back to the back-office root when no ?next= was carried", () => {
-    render(<RetryAfterOutageButton />);
+    renderWithIntl(<RetryAfterOutageButton />);
 
     retry();
 
@@ -93,10 +94,10 @@ describe("RetryAfterOutageButton", () => {
   });
 
   it("names itself for assistive tech and on hover", () => {
-    render(<RetryAfterOutageButton />);
+    renderWithIntl(<RetryAfterOutageButton />);
 
     const button = screen.getByTestId("maintenance__retry-button");
-    expect(button.getAttribute("aria-label")).toBe("Try again");
+    expect(button).toHaveAccessibleName("Try again");
     expect(button.getAttribute("title")).toBeTruthy();
     expect(button.getAttribute("type")).toBe("button");
   });
@@ -104,7 +105,7 @@ describe("RetryAfterOutageButton", () => {
 
 describe("MaintenancePage", () => {
   it("speaks of an unavailable service, not a scheduled window, and offers the retry", () => {
-    render(<MaintenancePage />);
+    renderWithIntl(<MaintenancePage />);
 
     expect(screen.getByTestId("maintenance__title").textContent).toBe("Service unavailable");
     // 502 and 504 land here as well as 503, so the status line names no single code.

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 
 const { push, logout, override, nav, auth } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -32,11 +32,7 @@ vi.mock("next/navigation", () => {
 });
 
 import BackOfficeLayoutClient from "@/app/backoffice/BackOfficeLayoutClient";
-import {
-  accountMenuItem,
-  backofficeMenuGroups,
-  type NavItem,
-} from "@/app/backoffice/_lib/backofficeMenu";
+import type { NavItem } from "@/app/backoffice/_lib/backofficeMenu";
 import { permittedAccountEntries, permittedMenuGroups } from "@/app/backoffice/_lib/menuAccess";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
@@ -45,6 +41,10 @@ import { Role } from "@/context/shared/access/domain/Role";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import { menuIn } from "./_menu";
+import { renderWithIntl } from "../../_intl";
+
+const { groups: backofficeMenuGroups, account: accountMenuItem } = menuIn();
 
 const USERS_PATH = `${Routes.BACKOFFICE}/users`;
 const GATED_ENTRY = "Users";
@@ -113,14 +113,14 @@ describe("the back-office sidebar and the permission each entry declares", () =>
 
   it("offers the gated entry to a session that holds its permission", () => {
     auth.session = ADMIN;
-    render(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
+    renderWithIntl(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
 
     expect(within(openGatedGroup()).getByTitle(GATED_ENTRY)).toBeInTheDocument();
   });
 
   it("withholds it from a session that does not", () => {
     auth.session = MANAGER;
-    render(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
+    renderWithIntl(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
 
     const group = openGatedGroup();
     expect(within(group).queryByTitle(GATED_ENTRY)).toBeNull();
@@ -132,7 +132,7 @@ describe("the back-office sidebar and the permission each entry declares", () =>
 
   it("offers the audit log to a session holding only auditTrail.read, and not the users entry", () => {
     auth.session = AUDIT_READER;
-    render(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
+    renderWithIntl(<BackOfficeLayoutClient>{null}</BackOfficeLayoutClient>);
 
     const group = openGatedGroup();
     expect(within(group).getByTitle("Audit Logs")).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe("the back-office sidebar and the permission each entry declares", () =>
     expect(leafNames(manager)).toHaveLength(leafNames(admin).length - 2);
   });
 
-  // The avatar menu renders from `accountMenuItem` and not from the groups, so it is a second surface
+  // The avatar menu renders from the account item and not from the groups, so it is a second surface
   // the permission model has to reach. `NavPermission` is declared on `NavSubItem` too, so the field is
   // offerable here; these two cases are what make it mean the same thing on both menus.
   it("withholds a gated account entry from a session that does not hold its permission", () => {
@@ -221,7 +221,7 @@ describe("the back-office sidebar and the permission each entry declares", () =>
   });
 
   // The two cases above exercise the FUNCTION, and a green on them says nothing about whether the
-  // layout calls it — measured: reverting `accountEntries` to the raw `accountMenuItem.subItems`
+  // layout calls it — measured: reverting `accountEntries` to the raw `menu.account.subItems`
   // leaves both of them passing. Nothing behavioural can see the difference either, because no
   // account entry declares a permission today, so the filtered and unfiltered lists are equal. The
   // wiring is therefore read from the source, which is the only instrument that reds on that revert.
@@ -250,13 +250,13 @@ describe("the back-office sidebar and the permission each entry declares", () =>
       "utf8",
     );
 
-    const rawEntryReads = source.match(/accountMenuItem\.subItems/g) ?? [];
+    const rawEntryReads = source.match(/menu\.account\.subItems/g) ?? [];
 
     expect(rawEntryReads).toHaveLength(1);
     expect(source).toMatch(
-      /const accountEntries = permittedAccountEntries\(\s*session,\s*accountMenuItem\.subItems/,
+      /const accountEntries = permittedAccountEntries\(\s*session,\s*menu\.account\.subItems/,
     );
-    expect(source).not.toMatch(/withEntryState\(accountMenuItem\)/);
+    expect(source).not.toMatch(/withEntryState\(menu\.account\)/);
   });
 
   it("offers nothing gated to a session that has not resolved yet", () => {

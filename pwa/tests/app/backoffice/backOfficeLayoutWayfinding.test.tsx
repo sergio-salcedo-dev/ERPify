@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 
 const { push, nav, auth } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -31,6 +31,8 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { renderWithIntl } from "../../_intl";
 
 const SESSION: Session = {
   user: {
@@ -47,11 +49,12 @@ const SESSION: Session = {
 
 const BANK_DETAIL = `${Routes.BACKOFFICE}/banks/0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d`;
 
-function renderLayout() {
-  return render(
+function renderLayout(locale: Locale = Locale.EN) {
+  return renderWithIntl(
     <BackOfficeLayoutClient>
       <p>Section content</p>
     </BackOfficeLayoutClient>,
+    locale,
   );
 }
 
@@ -84,6 +87,34 @@ describe("BackOfficeLayoutClient wayfinding", () => {
     expect(within(sidebar()).getByRole("link", { name: "Bank Accounts" })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  it("speaks Spanish to a Spanish reader, from the menu to the controls of the top bar", () => {
+    nav.pathname = `${Routes.BACKOFFICE}/banks`;
+    renderLayout(Locale.ES);
+
+    const menu = within(sidebar());
+    expect(menu.getByRole("button", { name: "Tesorería" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(menu.getByRole("link", { name: "Bancos" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Saltar al contenido principal" })).toBeVisible();
+    expect(screen.getByTestId("bo-layout__topbar-title")).toHaveTextContent("Bancos");
+    expect(screen.getByTestId("bo-layout__topbar-toggle")).toHaveAccessibleName(
+      "Contraer la barra lateral",
+    );
+    expect(screen.getByTestId("bo-layout__topbar-search")).toHaveAccessibleName("Ir a una página");
+    expect(screen.getByTestId("bo-layout__topbar-account")).toHaveAccessibleName(
+      "Menú de la cuenta",
+    );
+    expect(sidebar().textContent).not.toMatch(/Treasury|Banks|Account|Settings|coming soon/);
+  });
+
+  it("gives the whole section title to a pointer when the top bar cuts it", () => {
+    nav.pathname = `${Routes.BACKOFFICE}/banks`;
+    renderLayout(Locale.ES);
+    expect(screen.getByTestId("bo-layout__topbar-title")).toHaveAttribute("title", "Bancos");
   });
 
   it("states the collapsed state of a section it does not hold", () => {

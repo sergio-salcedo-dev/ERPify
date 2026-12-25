@@ -67,7 +67,7 @@ const LIBRARY = /^(?:next-intl|use-intl)(?:\/|$)/;
 const TRANSLATOR_FACTORIES = new Set(["useTranslations", "getTranslations"]);
 /** What `src/` may import from the library. Anything else reaches messages by a road this gate cannot see. */
 const FOLLOWED_IMPORTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["next-intl", new Set(["useTranslations", "NextIntlClientProvider"])],
+  ["next-intl", new Set(["useTranslations", "useLocale", "NextIntlClientProvider"])],
   ["next-intl/server", new Set(["getTranslations", "getLocale", "getRequestConfig"])],
 ]);
 /** Translator members that take a key the way a call does. */

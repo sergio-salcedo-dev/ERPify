@@ -33,10 +33,10 @@ function sync(): ThemePreferenceSync {
   const subject = new ThemePreferenceSync({
     repository: () => ({ read, replace }),
     onState,
-    onSaveFailure,
     onReadFailure,
   });
   subject.applyWith(applyTheme);
+  subject.reportSaveFailureWith(onSaveFailure);
   return subject;
 }
 

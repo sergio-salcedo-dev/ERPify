@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Toaster, type ToasterProps } from "sonner";
 
 /**
@@ -29,7 +30,7 @@ const MAX_VISIBLE_TOASTS = 6;
  * - `visibleToasts={MAX_VISIBLE_TOASTS}` — allow a taller pile than Sonner's
  *   default of 3 so a burst of deletions stays legible.
  * - `richColors` — Sonner's built-in tonal styling per level (success/error/info/warning).
- * - `closeButton` — Sonner renders it with an accessible name ("Close toast").
+ * - `closeButton` — Sonner renders it with an accessible name.
  * - `toastOptions.classNames.description` — clamps the description to 2 lines so a
  *   long value (e.g. a 255-char bank name) can never inflate the toast; the full
  *   value lives on the entity's detail page, a tap away. A caller's `toastOptions`
@@ -38,6 +39,7 @@ const MAX_VISIBLE_TOASTS = 6;
  *   the caller spread sits after the default on purpose.
  */
 export function SonnerToaster({ toastOptions, ...props }: Readonly<ToasterProps>) {
+  const t = useTranslations("components");
   return (
     <Toaster
       position="top-center"
@@ -45,7 +47,9 @@ export function SonnerToaster({ toastOptions, ...props }: Readonly<ToasterProps>
       visibleToasts={MAX_VISIBLE_TOASTS}
       richColors
       closeButton
+      containerAriaLabel={t("toasts.region")}
       toastOptions={{
+        closeButtonAriaLabel: t("toasts.close"),
         ...toastOptions,
         classNames: { description: "line-clamp-2 break-words", ...toastOptions?.classNames },
       }}

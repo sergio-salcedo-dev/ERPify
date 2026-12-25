@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { Lock } from "lucide-react";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 import { ErrorActions } from "./ErrorActions";
@@ -19,12 +20,13 @@ import { ErrorScreen } from "./ErrorScreen";
  * same as it renders.
  */
 export function AccessDeniedScreen() {
+  const t = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="unauthorized"
-      status="Error 403"
-      title="Access denied"
-      description="You do not have permission to view this resource. If you believe this is a mistake, contact your administrator to request the appropriate access."
+      status={t("accessDenied.status")}
+      title={t("accessDenied.title")}
+      description={t("accessDenied.description")}
       icon={Lock}
       iconTone={IconTone.WARNING}
       actions={<ErrorActions />}

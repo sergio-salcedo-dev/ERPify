@@ -81,6 +81,7 @@ function EnrolmentFrame({
 
   return (
     <section
+      lang="en"
       className="recovery-enrolment mx-auto flex max-w-xl flex-col gap-4 p-4 md:p-8"
       aria-labelledby="recovery-enrolment__title"
       data-testid="recovery-enrolment"

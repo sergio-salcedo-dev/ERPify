@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { Compass, Users, Boxes, Radio, ArrowUpRight, type LucideIcon } from "lucide-react";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -13,11 +14,13 @@ import {
   type DomainContext,
 } from "./_lib/domainModel";
 
-export const metadata: Metadata = {
-  title: "About ERPify",
-  description:
-    "What ERPify is and what it is for: ubiquitous language, bounded contexts, and the domain events that integrate them.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("about.title"),
+    description: t("about.description"),
+  };
+}
 
 const AREA_ICON: Record<ContextArea, LucideIcon> = {
   commercial: Users,

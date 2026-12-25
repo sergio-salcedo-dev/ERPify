@@ -1,0 +1,76 @@
+# Glossary — Spanish terms
+
+The Spanish of `pwa/messages/es/` for the navigation and the domain words in it. Later stories translate against this
+list. A source names the section that uses the word. **OQ-5 is open:** the owner approves or corrects it. Correcting a
+term means changing the catalogue and this file together.
+
+Voice: informal second person (**tú**), "back office" untranslated and in two words in both languages, both as
+`messages/es/auth.json` already reads.
+
+## Terms the documentation already uses
+
+| English | Spanish | Source |
+| --- | --- | --- |
+| Projects | Obras | `docs/bounded-contexts.md`, Projects / Construction ("`Project` (obra)") |
+| Clients, Customers | Clientes | `docs/bounded-contexts.md`, the note that opens the commercial contexts |
+| Follow-ups | Seguimientos | `docs/bounded-contexts.md`, Commercial |
+| Quotes | Ofertas | `docs/bounded-contexts.md`, CommercialProposal ("oferta económica y técnica al cliente") |
+| Budget | Presupuesto | `docs/bounded-contexts.md`, CommercialProposal (internal, distinct from the offer) |
+| Delivery Notes | Albaranes | `docs/bounded-contexts.md`, External Portals |
+| Purchase Orders | Pedidos (de compra) | `docs/bounded-contexts.md`, External Portals; the qualifier is proposed |
+| Commissions | Comisiones | `docs/bounded-contexts.md`, Commissions |
+| Invoicing | Facturación | `docs/bounded-contexts.md`, Finance |
+| Treasury | Tesorería | `docs/bounded-contexts.md`, Finance |
+| Transactions | Movimientos bancarios | `docs/adr/bank-bankaccount-modeling.md`, the persistence-strategy guide |
+| Bank accounts | Cuentas bancarias | `docs/product-roadmap.md`, Estado de partida |
+| Suppliers, Provider | Proveedores, Proveedor | `docs/bounded-contexts.md`, Procurement & Inventory |
+| Subcontractor | Subcontrata | `docs/bounded-contexts.md`, Workforce & Time Tracking |
+| Purchasing | Compras | `docs/bounded-contexts.md`, Procurement & Inventory |
+| Stock Control | Control de stock | `docs/bounded-contexts.md`, Procurement & Inventory |
+| Catalog | Catálogo | `docs/bounded-contexts.md`, Procurement & Inventory |
+| Pavement Configurator | Configurador de pavimentos | `docs/product-roadmap.md`, UX & transversal |
+| Studies | Estudios | `docs/bounded-contexts.md`, Budgeting & Estimation |
+| Employees | Empleados | `docs/bounded-contexts.md`, Workforce & Time Tracking |
+| Organization | Organización | `docs/bounded-contexts.md`, Organization |
+| Tasks | Tareas | `docs/bounded-contexts.md`, Projects / Construction ("tarea") |
+| Users | Usuarios | `docs/product-roadmap.md`, Estado de partida |
+| Notifications | Notificaciones | `docs/product-roadmap.md`, Buckets de complejidad |
+| Settings (of a person) | Ajustes | `docs/product-roadmap.md`, Buckets de complejidad ("perfil/ajustes") |
+| Public tender | Licitación pública | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
+| Certification | Certificación | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
+
+## Proposals, with no source in the documentation
+
+| English | Spanish proposed | What to decide |
+| --- | --- | --- |
+| Price Lists | Tarifas | `docs/bounded-contexts.md`, Workforce & Time Tracking, uses "tarifa" for a labour rate; "Listas de precios" avoids the clash |
+| Sales, Sales & CRM | Ventas, Ventas y CRM | The documentation calls the context "Commercial" |
+| Sales Orders | Pedidos de venta | |
+| Technical Office | Oficina técnica | |
+| Technical Studies | Estudios técnicos | |
+| Systems Catalog | Catálogo de sistemas | |
+| Products Catalog | Catálogo de productos | |
+| Brands & Manufacturers | Marcas y fabricantes | |
+| Departments | Departamentos | |
+| Finance | Finanzas | |
+| Banks | Bancos | The documentation keeps "Banks" |
+| Cash Flow | Flujo de caja | The documentation writes "cashflow" |
+| Project Costs | Costes de obra | |
+| Budget vs Actuals | Presupuesto frente a real | |
+| AI Reports | Informes con IA | |
+| External Portals | Portales externos | |
+| Client Portal, Provider Portal | Portal del cliente, Portal del proveedor | |
+| Insights | Análisis | |
+| Reports & Analytics | Informes y análisis | Sits under "Análisis" in the menu |
+| Audit Logs | Registros de auditoría | |
+| System Health, System Status | Estado del sistema, Estado del servicio | Two routes, so two names |
+| Configuration (menu section) | Configuración | The section; apart from the two rows below |
+| Settings (of the installation) | Configuración general | The installation's page inside that section |
+| Profile settings | Ajustes del perfil | A person's own, listed as "Ajustes" in the menu |
+| Features & Modules | Funciones y módulos | |
+| Technical Explorer | Explorador técnico | |
+| Data Dictionary | Diccionario de datos | |
+| Dashboard | Panel de control | |
+| Roadmap | Hoja de ruta | |
+| Coming soon, Soon | Próximamente, Pronto | |
+| Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the English label of the profile panel until that panel is translated |

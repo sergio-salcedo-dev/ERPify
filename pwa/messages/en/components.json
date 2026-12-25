@@ -1,0 +1,23 @@
+{
+  "soon": {
+    "pill": "Soon",
+    "suffix": ", coming soon",
+    "title": "{name} (coming soon)"
+  },
+  "theme": {
+    "toggle": "Toggle theme",
+    "toDark": "Switch to dark theme",
+    "toSystem": "Switch to system theme",
+    "toLight": "Switch to light theme"
+  },
+  "language": {
+    "label": "Language",
+    "changed": "Language changed to English.",
+    "notStored": "The language could not be changed: this browser did not save the choice. Allow cookies for this site and try again.",
+    "offline": "You are offline, so the language was not changed. Try again when you are back online."
+  },
+  "toasts": {
+    "region": "Notifications",
+    "close": "Close toast"
+  }
+}

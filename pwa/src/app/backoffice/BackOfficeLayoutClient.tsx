@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Menu, Bell, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import {
   ImageDisplay,
+  LanguageSwitcher,
   Logo,
   MonogramAvatar,
   NoticeBanner,
@@ -25,8 +27,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { sectionTitleFor } from "./_lib/sectionTitle";
 import {
-  backofficeMenuGroups,
-  accountMenuItem,
+  useBackofficeMenu,
   type NavItem,
   type NavSubItem,
   type NavAction,
@@ -81,7 +82,7 @@ function afterMs(ms: number): { elapsed: Promise<void>; cancel: () => void } {
  * ways it can end with the user still here. They stay distinct because their BEHAVIOUR differs —
  * `superseded` must not release a departure it never won, and must not raise a toast under the
  * expiry curtain — not because they are different things to SAY. What the user is told is one
- * message; see {@link SIGN_OUT_UNFINISHED}.
+ * message; see {@link useSignOutMessages}.
  */
 const SignOut = {
   IDLE: "idle",
@@ -113,15 +114,17 @@ type SignOut = (typeof SignOut)[keyof typeof SignOut];
  * state that ends the window carries a message. Falling back to "" is what made the recovery path
  * silent once: the user heard "Signing out…", then nothing, while the affordance quietly reverted.
  */
-const SIGN_OUT_UNFINISHED = "Sign-out didn't finish. Please try again.";
-
-const SIGN_OUT_MESSAGE: Record<SignOut, string> = {
-  [SignOut.IDLE]: "",
-  [SignOut.LEAVING]: "Signing out…",
-  [SignOut.REFUSED]: SIGN_OUT_UNFINISHED,
-  [SignOut.STALLED]: SIGN_OUT_UNFINISHED,
-  [SignOut.SUPERSEDED]: SIGN_OUT_UNFINISHED,
-};
+function useSignOutMessages(): Record<SignOut, string> {
+  const t = useTranslations("shell");
+  const unfinished = t("signOut.unfinished");
+  return {
+    [SignOut.IDLE]: "",
+    [SignOut.LEAVING]: t("signOut.leaving"),
+    [SignOut.REFUSED]: unfinished,
+    [SignOut.STALLED]: unfinished,
+    [SignOut.SUPERSEDED]: unfinished,
+  };
+}
 
 /**
  * How each way a navigation leaves the user here reads on this affordance. Keyed by every report
@@ -136,18 +139,6 @@ const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
   "not-committed": SignOut.STALLED,
 };
 
-/** The warning's wording per reason, and where it sends the reader to resolve it. */
-const RECOVERY_NOTICE = {
-  none: {
-    text: "Your account has no recovery secret. If you are ever locked out, it is how you get back in.",
-    link: "Create one in Profile → Recovery secret",
-  },
-  expired: {
-    text: "Your recovery secret has expired and no longer signs you in. Revoke it, then create a new one.",
-    link: "Go to Profile → Recovery secret",
-  },
-} as const;
-
 /**
  * The standing warning an administrator without a live recovery secret sees on every back-office
  * page. Without one, the email-keyed lockout an attacker can hold has no way back for the one
@@ -160,14 +151,19 @@ const RECOVERY_NOTICE = {
  * never re-announces it on every navigation.
  */
 function RecoveryReadinessNotice() {
+  const t = useTranslations("shell");
   const isAdmin = useCanRole(Role.ADMIN);
   const { readiness } = useRecoveryReadiness();
   if (!isAdmin || readiness.kind !== "not-live") return null;
-  const copy = RECOVERY_NOTICE[readiness.reason];
+  // The wording per reason, and where it sends the reader to resolve it.
+  const copy = {
+    none: { text: t("recovery.none.text"), link: t("recovery.none.link") },
+    expired: { text: t("recovery.expired.text"), link: t("recovery.expired.link") },
+  }[readiness.reason];
 
   return (
     <NoticeBanner
-      label="Account recovery"
+      label={t("recovery.label")}
       tone="warning"
       text={copy.text}
       link={{ href: Routes.PROFILE, label: copy.link }}
@@ -180,6 +176,10 @@ function RecoveryReadinessNotice() {
 export default function BackOfficeLayoutClient({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const t = useTranslations("shell");
+  const routes = useTranslations("routes");
+  const signOutMessages = useSignOutMessages();
+  const menu = useBackofficeMenu();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isGoToOpen, setIsGoToOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(() => {
@@ -189,7 +189,7 @@ export default function BackOfficeLayoutClient({
   });
   const router = useRouter();
   const pathname = usePathname();
-  const sectionTitle = sectionTitleFor(pathname);
+  const sectionTitle = sectionTitleFor(pathname, menu.sectionTitles);
   const { logout, session } = useSession();
 
   useEffect(() => {
@@ -274,7 +274,10 @@ export default function BackOfficeLayoutClient({
   // through different JSX: filtering at either render site would leave the other painting an entry
   // the role cannot open. Hiding is an affordance decision only — every route keeps its own gate,
   // since the URL can be typed.
-  const menuGroups = useMemo(() => permittedMenuGroups(session, backofficeMenuGroups), [session]);
+  const menuGroups = useMemo(
+    () => permittedMenuGroups(session, menu.groups),
+    [session, menu.groups],
+  );
 
   // Sign-out is in flight. State rather than a ref because the click closes the menu, so a
   // second attempt needs it reopened — an asynchronous gap a re-render always wins.
@@ -374,7 +377,7 @@ export default function BackOfficeLayoutClient({
               // `error`, like the other two: one message at two severities is the same incoherence
               // one event at three messages was.
               if (currentDeparture() !== DepartureReason.SESSION_EXPIRED) {
-                toastNotifier.error(SIGN_OUT_MESSAGE[SignOut.SUPERSEDED]);
+                toastNotifier.error(signOutMessages[SignOut.SUPERSEDED]);
               }
               return;
             }
@@ -383,7 +386,7 @@ export default function BackOfficeLayoutClient({
             // outcome is known (RequireAuth may already have unmounted it), so the outcome
             // itself is announced here instead — reaching the user regardless of what the
             // guarded subtree is doing.
-            toastNotifier.error(SIGN_OUT_MESSAGE[outcome]);
+            toastNotifier.error(signOutMessages[outcome]);
             // The departure this sign-out owns is released once this returns, which re-enables
             // RequireAuth's own redirect: the navigation did not commit, so the ordinary
             // unauthenticated-route guard takes back over.
@@ -409,8 +412,8 @@ export default function BackOfficeLayoutClient({
   // Filtered ONCE into an item, never per render site: the account entries are painted by three
   // surfaces (top-bar dropdown, sidebar footer, mobile drawer) through three different JSX blocks,
   // so a list filtered for one of them leaves the other two offering doors the role cannot open.
-  const accountEntries = permittedAccountEntries(session, accountMenuItem.subItems ?? []);
-  const permittedAccountItem: NavItem = { ...accountMenuItem, subItems: accountEntries };
+  const accountEntries = permittedAccountEntries(session, menu.account.subItems ?? []);
+  const permittedAccountItem: NavItem = { ...menu.account, subItems: accountEntries };
   const accountLinks = accountEntries.filter((entry) => entry.action !== "sign-out");
   const accountLogout = accountEntries.find((entry) => entry.action === "sign-out");
 
@@ -420,7 +423,8 @@ export default function BackOfficeLayoutClient({
   // the status region below is for — it survives the menu closing, and no attribute on an element
   // that no longer exists can announce anything.
   const isEntryLeaving = (entry: NavSubItem) => isLeaving && entry.action === "sign-out";
-  const entryLabel = (entry: NavSubItem) => (isEntryLeaving(entry) ? "Signing out…" : entry.name);
+  const entryLabel = (entry: NavSubItem) =>
+    isEntryLeaving(entry) ? t("signOut.leaving") : entry.name;
   // Applied to EVERY parent, not only the account one. `action` lives on NavSubItem, which
   // every group shares, and SidebarItem forwards it — so a group sub-item that ever carries
   // the intent would sign the user out while keeping its idle label and staying operable.
@@ -450,7 +454,7 @@ export default function BackOfficeLayoutClient({
     session?.user.hasAvatar === true
       ? userAvatarUrl(session.user.id, session.user.avatarRevision)
       : null;
-  const destinations = goToDestinations(menuGroups, accountEntries, "Account");
+  const destinations = goToDestinations(menuGroups, accountEntries, t("account"));
 
   return (
     <RequireAuth>
@@ -475,7 +479,7 @@ export default function BackOfficeLayoutClient({
             : "bo-layout__leaving-status sr-only"
         }
       >
-        {SIGN_OUT_MESSAGE[signOut]}
+        {signOutMessages[signOut]}
       </output>
       <RecoveryReadinessProvider>
         <TooltipProvider>
@@ -484,7 +488,7 @@ export default function BackOfficeLayoutClient({
               href="#main-content"
               className="bo-layout__skip-link bg-primary text-primary-foreground sr-only z-50 px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md"
             >
-              Skip to main content
+              {t("skipToContent")}
             </a>
 
             {/* Sidebar Desktop */}
@@ -520,7 +524,7 @@ export default function BackOfficeLayoutClient({
 
               <nav className="bo-layout__sidebar-nav flex-grow p-3 space-y-6 overflow-y-auto">
                 {menuGroups.map((group) => (
-                  <div key={group.label} className="bo-layout__nav-group space-y-1">
+                  <div key={group.id} className="bo-layout__nav-group space-y-1">
                     {!isCompact && (
                       <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
                         {group.label}
@@ -528,7 +532,7 @@ export default function BackOfficeLayoutClient({
                     )}
                     {group.items.map((item) => (
                       <SidebarItem
-                        key={item.name}
+                        key={item.path}
                         {...withEntryState(item)}
                         isActive={isItemActive(pathname, item)}
                         onClick={handleNavigation}
@@ -543,7 +547,7 @@ export default function BackOfficeLayoutClient({
               <div className="bo-layout__footer p-3 border-t border-border">
                 {!isCompact && (
                   <p className="bo-layout__nav-label text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-3 mb-2">
-                    Account
+                    {t("account")}
                   </p>
                 )}
                 <SidebarItem
@@ -570,15 +574,15 @@ export default function BackOfficeLayoutClient({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label="Go to page"
-                  title="Go to page"
+                  aria-label={t("goTo.open")}
+                  title={t("goTo.open")}
                   aria-haspopup="dialog"
                   data-testid="bo-layout__header-mobile-search"
                   className="bo-layout__header-mobile-search"
                   onClick={() => setIsGoToOpen(true)}
                 >
                   <Search className="size-5" aria-hidden />
-                  <span className="sr-only">Go to page</span>
+                  <span className="sr-only">{t("goTo.open")}</span>
                 </Button>
                 <ThemeToggle testId="bo-layout__header-mobile-theme" />
                 <Sheet open={isSidebarOpen} onOpenChange={setIsSidebarOpen}>
@@ -586,7 +590,7 @@ export default function BackOfficeLayoutClient({
                     render={
                       <button
                         type="button"
-                        aria-label="Open navigation menu"
+                        aria-label={t("navigation.open")}
                         className="bo-layout__toggle-mobile p-2 text-foreground"
                       >
                         <Menu className="w-6 h-6" aria-hidden />
@@ -595,6 +599,7 @@ export default function BackOfficeLayoutClient({
                   />
                   <SheetContent
                     side="left"
+                    closeLabel={t("navigation.close")}
                     className="bo-layout__sidebar-mobile p-0 w-72"
                     finalFocus={() => {
                       const viaNavigation = closingSheetViaNavigationRef.current;
@@ -607,7 +612,7 @@ export default function BackOfficeLayoutClient({
                     }}
                   >
                     <SheetHeader className="bo-layout__sidebar-mobile-header p-4 flex flex-row items-center justify-between border-b border-border">
-                      <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+                      <SheetTitle className="sr-only">{t("navigation.title")}</SheetTitle>
                       <Logo
                         href="/backoffice"
                         variant="badge"
@@ -619,13 +624,13 @@ export default function BackOfficeLayoutClient({
                     </SheetHeader>
                     <nav className="bo-layout__sidebar-mobile-nav p-4 space-y-6 overflow-y-auto h-[calc(100vh-64px)]">
                       {menuGroups.map((group) => (
-                        <div key={group.label} className="bo-layout__mobile-group space-y-1">
+                        <div key={group.id} className="bo-layout__mobile-group space-y-1">
                           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
                             {group.label}
                           </p>
                           {group.items.map((item) => (
                             <MobileNavEntry
-                              key={item.name}
+                              key={item.path}
                               {...withEntryState(item)}
                               isActive={isItemActive(pathname, item)}
                               onNavigate={handleNavigation}
@@ -636,7 +641,7 @@ export default function BackOfficeLayoutClient({
 
                       <div className="bo-layout__mobile-group space-y-1 pt-4 border-t border-border">
                         <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest px-4 mb-2">
-                          Account
+                          {t("account")}
                         </p>
                         <MobileNavEntry
                           {...withEntryState(permittedAccountItem)}
@@ -644,6 +649,10 @@ export default function BackOfficeLayoutClient({
                           onNavigate={handleNavigation}
                         />
                       </div>
+                      <LanguageSwitcher
+                        testId="bo-layout__sidebar-mobile-language"
+                        className="bo-layout__sidebar-mobile-language px-4"
+                      />
                     </nav>
                   </SheetContent>
                 </Sheet>
@@ -657,11 +666,9 @@ export default function BackOfficeLayoutClient({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+                  aria-label={isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
                   aria-expanded={!isCompact}
-                  title={
-                    isCompact ? "Expand sidebar (Ctrl/Cmd+B)" : "Collapse sidebar (Ctrl/Cmd+B)"
-                  }
+                  title={isCompact ? t("sidebar.expandHint") : t("sidebar.collapseHint")}
                   data-testid="bo-layout__topbar-toggle"
                   onClick={() => setIsCompact((compact) => !compact)}
                   className="bo-layout__topbar-toggle"
@@ -672,12 +679,13 @@ export default function BackOfficeLayoutClient({
                     <PanelLeftClose className="size-4" aria-hidden />
                   )}
                   <span className="sr-only">
-                    {isCompact ? "Expand sidebar" : "Collapse sidebar"}
+                    {isCompact ? t("sidebar.expand") : t("sidebar.collapse")}
                   </span>
                 </Button>
 
                 <span
                   data-testid="bo-layout__topbar-title"
+                  title={sectionTitle}
                   className="bo-layout__topbar-title text-foreground text-sm font-semibold truncate"
                 >
                   {sectionTitle}
@@ -685,33 +693,34 @@ export default function BackOfficeLayoutClient({
 
                 <div className="bo-layout__topbar-actions ml-auto flex items-center gap-1">
                   {isDevToolsAvailable() ? <DevSessionSwitcher /> : null}
+                  <LanguageSwitcher testId="bo-layout__topbar-language" />
                   <ThemeToggle testId="bo-layout__topbar-theme" />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Go to page"
-                    title="Go to page (Ctrl/Cmd+K)"
+                    aria-label={t("goTo.open")}
+                    title={t("goTo.openHint")}
                     aria-haspopup="dialog"
                     data-testid="bo-layout__topbar-search"
                     className="bo-layout__topbar-search"
                     onClick={() => setIsGoToOpen(true)}
                   >
                     <Search className="size-4" aria-hidden />
-                    <span className="sr-only">Go to page</span>
+                    <span className="sr-only">{t("goTo.open")}</span>
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Notifications"
-                    title="Notifications"
+                    aria-label={routes("notifications")}
+                    title={routes("notifications")}
                     data-testid="bo-layout__topbar-notifications"
                     className="bo-layout__topbar-notifications"
                     onClick={() => handleNavigation(PlannedModules.NOTIFICATIONS.path)}
                   >
                     <Bell className="size-4" aria-hidden />
-                    <span className="sr-only">Notifications</span>
+                    <span className="sr-only">{routes("notifications")}</span>
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -720,8 +729,8 @@ export default function BackOfficeLayoutClient({
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label="Account menu"
-                          title="Account menu"
+                          aria-label={t("accountMenu")}
+                          title={t("accountMenu")}
                           data-testid="bo-layout__topbar-account"
                           className="bo-layout__topbar-account"
                         >
@@ -743,7 +752,7 @@ export default function BackOfficeLayoutClient({
                             className="size-6 rounded-md"
                             testId="bo-layout__topbar-avatar"
                           />
-                          <span className="sr-only">Account menu</span>
+                          <span className="sr-only">{t("accountMenu")}</span>
                         </Button>
                       }
                     />

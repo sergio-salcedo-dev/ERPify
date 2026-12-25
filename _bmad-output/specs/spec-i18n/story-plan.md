@@ -128,20 +128,25 @@ no file but must not share a migration window. i18n-12 is last.
 
 1. Every route under `banks` and `bank-accounts` (lists, detail, forms, dialogs, evidence, empty states, toasts)
    renders from catalogues in both locales; the ceiling drops by the migrated count.
-2. Route titles for those routes are catalogue keys; the route-title gate is green in both locales.
+2. The route titles are already catalogue keys (i18n-2): the pages take their headings from the same words, and each
+   page translated drops its `lang="en"`.
 3. An e2e walks list → detail → edit under `es`.
 
 ### i18n-9 — Identity, audit and shared components
 
-1. `users`, `profile`, the remaining `(auth)` routes, `audit`, the `(errors)` pages and `components/erpify`
-   primitives with built-in copy render from catalogues; the ceiling drops accordingly.
+1. `users`, `profile`, the remaining `(auth)` routes, `audit` and the `components/erpify`
+   primitives with built-in copy render from catalogues; the ceiling drops accordingly. Done in i18n-2: the `(errors)`
+   pages, the profile settings page and the switcher, sidebar and shell primitives. Translating the recovery-secret
+   panel changes the label the shell's Spanish recovery notice quotes; a test ties the two.
 2. Accessible names of shared primitives are translated (`aria-label`, live-region announcements);
    `live-region-surfaces.test.ts` and `password-input-adoption.test.ts` green.
 3. Copy that names a step (recovery screens, second-factor panels) is asserted reachable per locale.
 
 ### i18n-10 — Remaining production surfaces
 
-1. Dashboard, organization, health, settings, the planned-module pages and the landing page render from catalogues.
+1. Organization, health, what the planned-module pages read from `roadmap.ts`,
+   and the landing page render from catalogues. Done in i18n-2: the dashboard, settings and the
+   planned-module pages' own copy.
 2. Dev-only surfaces declare `lang="en"` on their root; the hardcoded-copy gate asserts it.
 3. The ceiling equals the count left in long-form pages only.
 
@@ -155,6 +160,7 @@ no file but must not share a migration window. i18n-12 is last.
 
 1. The ceiling is zero and `tests/hardcoded-copy.test.ts` is an absolute rule.
 2. One e2e walks sign-in, banks and profile under `es` and under `en`.
-3. Roadmap module 0.6 submodules are marked done; `docs/product-roadmap.md`, `docs/architecture-pwa.md`,
+3. The remaining roadmap module 0.6 submodules are marked done (each story keeps the status and the notes it makes
+   false up to date); `docs/product-roadmap.md`, `docs/architecture-pwa.md`,
    `docs/architecture-api.md`, `docs/deployment-guide.md` (`APP_DEFAULT_LOCALE`) and both `CLAUDE.md` files describe
    the final state.

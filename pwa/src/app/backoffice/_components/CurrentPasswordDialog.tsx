@@ -136,6 +136,7 @@ export function CurrentPasswordDialog({
       onOpenChangeComplete={onOpenChangeComplete}
     >
       <DialogContent
+        lang="en"
         className="sm:max-w-md"
         finalFocus={finalFocus}
         data-testid={`${testIdPrefix}${testIdSeparator}dialog`}

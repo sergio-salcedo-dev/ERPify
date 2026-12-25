@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
 import { RootErrorBoundary, SegmentErrorBoundary } from "@/context/shared/error/infrastructure/ui";
 import { telemetry } from "@/context/shared/observability/infrastructure";
+import { renderWithIntl } from "../../../../../_intl";
 
 /**
  * Locks the observability contract for the Next.js error boundaries: a caught
@@ -54,7 +54,7 @@ describe.each(BOUNDARIES)(
       const errorSpy = vi.spyOn(telemetry, "error").mockImplementation(() => {});
       const caught = new Error("boom");
 
-      render(<Component error={caught} reset={() => {}} />);
+      renderWithIntl(<Component error={caught} reset={() => {}} />);
 
       expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(errorSpy).toHaveBeenCalledWith(expectedMessage, {

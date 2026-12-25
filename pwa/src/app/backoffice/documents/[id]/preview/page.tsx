@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { DocumentPreviewView } from "./_components/DocumentPreviewView";
 
-export const metadata: Metadata = {
-  title: "Document preview",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("documentPreview"),
+  };
+}
 
 export default function DocumentPreviewPage() {
   return (

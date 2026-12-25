@@ -1,12 +1,18 @@
+import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { CloudOff } from "lucide-react";
 import { ErrorActions, ErrorScreen } from "@/context/shared/error/infrastructure/ui";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 import { RetryAfterOutageButton } from "./_components/RetryAfterOutageButton";
 
-export const metadata = {
-  title: "Service unavailable · Erpify",
-  description: "Erpify cannot reach one of its services right now.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("maintenance.title"),
+    description: t("maintenance.description"),
+  };
+}
 
 /**
  * Where the auth guard sends a visitor when the server cannot tell whether they are signed in
@@ -15,12 +21,13 @@ export const metadata = {
  * route carried in `?next=`.
  */
 export default function MaintenancePage() {
+  const copy = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="maintenance"
-      status="Temporary outage"
-      title="Service unavailable"
-      description="Erpify cannot reach one of its services right now. This is usually brief — please try again in a moment."
+      status={copy("maintenance.status")}
+      title={copy("maintenance.title")}
+      description={copy("maintenance.description")}
       icon={CloudOff}
       iconTone={IconTone.WARNING}
       actions={

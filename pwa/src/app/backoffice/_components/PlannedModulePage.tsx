@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { ArrowLeft, Check, Map as MapIcon } from "lucide-react";
 import { StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
@@ -9,6 +10,14 @@ import { roadmapModule, roadmapModuleAnchor } from "@/app/backoffice/roadmap/_li
 
 const ROADMAP_PATH = `${Routes.BACKOFFICE}/roadmap`;
 
+interface PlannedModulePageProps {
+  module: PlannedModule;
+  /** What the route is called: the same message as its document title. */
+  heading: string;
+  /** One sentence on what the module is for, shown under the heading. */
+  summary?: string;
+}
+
 /**
  * The page a reserved route renders until its module is built.
  *
@@ -16,8 +25,11 @@ const ROADMAP_PATH = `${Routes.BACKOFFICE}/roadmap`;
  * module does not exist yet (so nothing is broken and nothing was lost), what it will do once it
  * does (the roadmap module's user needs, read from the roadmap), and where to go instead. The
  * status is text inside a badge, never colour alone.
+ *
+ * The roadmap is written in English only, so what is read from it declares that language.
  */
-export function PlannedModulePage({ module }: Readonly<{ module: PlannedModule }>) {
+export function PlannedModulePage({ module, heading, summary }: Readonly<PlannedModulePageProps>) {
+  const t = useTranslations("shell");
   const roadmap = module.roadmapCode === undefined ? undefined : roadmapModule(module.roadmapCode);
 
   return (
@@ -28,22 +40,19 @@ export function PlannedModulePage({ module }: Readonly<{ module: PlannedModule }
             className="planned-module__title text-foreground text-2xl font-semibold tracking-tight"
             data-testid="planned-module__title"
           >
-            {module.heading}
+            {heading}
           </h1>
           <StatusBadge
             variant="neutral"
-            label="Not available yet"
+            label={t("planned.status")}
             testId="planned-module__status"
           />
         </div>
-        {module.summary ? (
-          <p className="planned-module__summary text-foreground max-w-prose text-sm">
-            {module.summary}
-          </p>
+        {summary ? (
+          <p className="planned-module__summary text-foreground max-w-prose text-sm">{summary}</p>
         ) : null}
         <p className="planned-module__lead text-muted-foreground max-w-prose text-sm">
-          This module is planned but not built yet, so there is nothing to create or edit here
-          today. Nothing is broken and none of your data is affected.
+          {t("planned.lead")}
         </p>
       </header>
 
@@ -58,13 +67,14 @@ export function PlannedModulePage({ module }: Readonly<{ module: PlannedModule }
               id="planned-module__needs-heading"
               className="planned-module__needs-heading text-foreground text-sm font-semibold"
             >
-              What it will cover
+              {t("planned.coverage")}
             </h2>
             <p className="planned-module__roadmap-ref text-muted-foreground text-xs">
-              Roadmap module {roadmap.code} · {roadmap.name}
+              {t("planned.roadmapModule", { code: roadmap.code })} ·{" "}
+              <span lang="en">{roadmap.name}</span>
             </p>
           </div>
-          <ul className="planned-module__needs-list flex flex-col gap-1.5">
+          <ul lang="en" className="planned-module__needs-list flex flex-col gap-1.5">
             {roadmap.userNeeds.map((need) => (
               <li
                 key={need}
@@ -85,22 +95,22 @@ export function PlannedModulePage({ module }: Readonly<{ module: PlannedModule }
         <Link
           href={roadmap ? `${ROADMAP_PATH}#${roadmapModuleAnchor(roadmap.code)}` : ROADMAP_PATH}
           className={cn(buttonVariants({ variant: "outline" }))}
-          title="See where this module sits in the product roadmap"
-          aria-label="View in roadmap"
+          title={t("planned.roadmapHint")}
+          aria-label={t("planned.roadmap")}
           data-testid="planned-module__roadmap-link"
         >
           <MapIcon aria-hidden="true" />
-          View in roadmap
+          {t("planned.roadmap")}
         </Link>
         <Link
           href={Routes.BACKOFFICE}
           className={cn(buttonVariants({ variant: "ghost" }))}
-          title="Back to the dashboard"
-          aria-label="Back to dashboard"
+          title={t("planned.dashboardHint")}
+          aria-label={t("planned.dashboard")}
           data-testid="planned-module__dashboard-link"
         >
           <ArrowLeft aria-hidden="true" />
-          Back to dashboard
+          {t("planned.dashboard")}
         </Link>
       </div>
     </div>

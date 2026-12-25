@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { PlannedModulePage } from "@/app/backoffice/_components/PlannedModulePage";
 import { PlannedModules } from "@/app/backoffice/_lib/plannedModules";
 
-export const metadata: Metadata = {
-  title: "Brands & Manufacturers",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return { title: t("brands") };
+}
 
 export default function CatalogBrandsPage() {
-  return <PlannedModulePage module={PlannedModules.BRANDS} />;
+  const t = useTranslations("routes");
+  return <PlannedModulePage module={PlannedModules.BRANDS} heading={t("brands")} />;
 }
