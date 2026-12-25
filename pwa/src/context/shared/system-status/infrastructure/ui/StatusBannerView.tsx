@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Loader2, XCircle, type LucideIcon } from "lucide-react";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import type { DateTimeProvider } from "@/context/shared/date-time-provider/domain/DateTimeProvider";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { cn } from "@/components/cn";
 import { SystemStatus, systemHeadline } from "@/context/shared/system-status/domain/SystemStatus";
 
@@ -35,12 +36,16 @@ export interface StatusBannerViewProps {
   detail?: string;
 }
 
-function subline(status: SystemStatus, datetime: string | null): string | null {
+function subline(
+  status: SystemStatus,
+  datetime: string | null,
+  dates: DateTimeProvider,
+): string | null {
   if (status === SystemStatus.DISRUPTED) {
     return "We're having trouble reaching this service. Please try again shortly.";
   }
   if (datetime) {
-    return `as of ${dateTimeProvider.formatIsoToLocalDateTime(datetime)}`;
+    return `as of ${dates.formatIsoToLocalDateTime(datetime)}`;
   }
   return null;
 }
@@ -54,7 +59,7 @@ export function StatusBannerView({
 }: Readonly<StatusBannerViewProps>) {
   const Icon = ICONS[status];
   const [iconClassName, containerClassName] = theme.palette[status];
-  const note = subline(status, datetime);
+  const note = subline(status, datetime, useDateTimeProvider());
 
   return (
     <div

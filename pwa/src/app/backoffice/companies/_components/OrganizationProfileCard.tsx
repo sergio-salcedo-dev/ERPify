@@ -2,7 +2,7 @@
 
 import { AsyncBoundary, CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { OrganizationProfileState } from "@/context/backoffice/organization/application/useOrganizationProfile";
 import type { Organization } from "@/context/backoffice/organization/domain/Organization";
 
@@ -20,6 +20,7 @@ function ProfileSkeleton() {
 }
 
 function ProfileFields({ organization }: Readonly<{ organization: Organization }>) {
+  const dates = useDateTimeProvider();
   return (
     <section
       className="organization-profile bg-card border-border flex flex-col gap-4 rounded-lg border p-4"
@@ -51,7 +52,7 @@ function ProfileFields({ organization }: Readonly<{ organization: Organization }
         <div className="organization-profile__field min-w-0">
           <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
           <dd className="mt-0.5" data-testid="organization-profile__created-at">
-            {dateTimeProvider.formatIsoToLocalDateTime(organization.createdAt)}
+            {dates.formatIsoToLocalDateTime(organization.createdAt)}
           </dd>
         </div>
       </dl>

@@ -40,6 +40,7 @@ import {
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 const DEFAULT_HELPER = "This change asks for your password, so a borrowed session cannot make it.";
 
@@ -135,7 +136,8 @@ export function CurrentPasswordDialog({
       }}
       onOpenChangeComplete={onOpenChangeComplete}
     >
-      <DialogContent
+      <SurfaceLanguage
+        as={DialogContent}
         lang="en"
         className="sm:max-w-md"
         finalFocus={finalFocus}
@@ -152,7 +154,7 @@ export function CurrentPasswordDialog({
           onConfirm={onConfirm}
           onDone={() => onOpenChange(false)}
         />
-      </DialogContent>
+      </SurfaceLanguage>
     </Dialog>
   );
 }

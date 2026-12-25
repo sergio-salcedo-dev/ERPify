@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksCards } from "@/app/backoffice/banks/_components/BanksCards";
 import { BanksStackedList } from "@/app/backoffice/banks/_components/BanksStackedList";
 import { BanksTable } from "@/app/backoffice/banks/_components/BanksTable";
@@ -30,7 +31,7 @@ function expectLogoOn(surface: string): void {
 
 describe("bank logo on the list surfaces", () => {
   it("shows it in the table name cell", () => {
-    render(
+    renderWithIntl(
       <BanksTable
         banks={[WITH_LOGO, WITHOUT_LOGO]}
         visible={["status", "accounts"]}
@@ -41,12 +42,14 @@ describe("bank logo on the list surfaces", () => {
   });
 
   it("shows it on the card", () => {
-    render(<BanksCards banks={[WITH_LOGO, WITHOUT_LOGO]} onBankDeleteFailed={noop} />);
+    renderWithIntl(<BanksCards banks={[WITH_LOGO, WITHOUT_LOGO]} onBankDeleteFailed={noop} />);
     expectLogoOn("banks-cards");
   });
 
   it("shows it on the stacked row", () => {
-    render(<BanksStackedList banks={[WITH_LOGO, WITHOUT_LOGO]} onBankDeleteFailed={noop} />);
+    renderWithIntl(
+      <BanksStackedList banks={[WITH_LOGO, WITHOUT_LOGO]} onBankDeleteFailed={noop} />,
+    );
     expectLogoOn("banks-stacked");
   });
 });

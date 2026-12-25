@@ -25,30 +25,46 @@ import {
   parseISO,
   startOfDay,
 } from "date-fns";
+import { es } from "date-fns/locale/es";
+import { FORMATTING_LOCALES } from "@/context/shared/i18n/domain/formattingLocale";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import type { AddUnit, DateTimeProvider, DurationUnit } from "../domain/DateTimeProvider";
 
 /**
  * `date-fns`-backed adapter for {@link DateTimeProvider}.
  *
- * - Display formatting is `en-GB` whatever language the document declares:
- *   the `Intl` formatters are fixed to it, which keeps the day-first
- *   order and 24-hour time, rendered in the viewer's own local timezone (a UTC
- *   instant from the API is shown as Madrid time for a user in Spain, London
- *   time for a user in the UK, …).
+ * - Display formatting follows the language it is built for, day first and in 24-hour time in both,
+ *   rendered in the viewer's own local timezone (a UTC instant from the API is shown as Madrid time
+ *   for a user in Spain, London time for a user in the UK, …).
  * - Working-day policy is Mon-Fri. Calendar holidays are NOT applied here;
  *   subclass or wrap this provider if a calendar-aware policy is required.
  * - All methods that return a `Date` return a fresh instance; inputs are
  *   never mutated.
  */
 export class DateFnsDateTimeProvider implements DateTimeProvider {
-  private static readonly DISPLAY_LOCALE = "en-GB";
-
   // No `timeZone` option: `Intl.DateTimeFormat` then renders in the runtime's
   // local zone — i.e. each end user sees timestamps in their own timezone,
   // converted from the UTC instant the backend serves.
-  private static readonly DISPLAY_DATE_TIME_FORMATTER = new Intl.DateTimeFormat(
-    DateFnsDateTimeProvider.DISPLAY_LOCALE,
-    {
+  private readonly displayDateTime: Intl.DateTimeFormat;
+  private readonly displayDate: Intl.DateTimeFormat;
+  private readonly displayTimeOfDay: Intl.DateTimeFormat;
+  private readonly displayLongDate: Intl.DateTimeFormat;
+
+  /** The words of a relative distance; `date-fns` writes English when it is given none. */
+  private static readonly RELATIVE_WORDS = { [Locale.EN]: undefined, [Locale.ES]: es };
+
+  /** How a person is told to type a date: day, month and year by their initials in each language. */
+  private static readonly DATE_INPUT_HINTS: Record<Locale, string> = {
+    [Locale.EN]: "dd/mm/yyyy",
+    [Locale.ES]: "dd/mm/aaaa",
+  };
+
+  private static readonly DD_MM_YYYY_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+  private static readonly ISO_YYYY_MM_DD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+  public constructor(private readonly locale: Locale = Locale.EN) {
+    const formattingLocale = FORMATTING_LOCALES[locale];
+    this.displayDateTime = new Intl.DateTimeFormat(formattingLocale, {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -56,40 +72,25 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
       minute: "2-digit",
       second: "2-digit",
       hourCycle: "h23",
-    },
-  );
-
-  private static readonly DISPLAY_DATE_FORMATTER = new Intl.DateTimeFormat(
-    DateFnsDateTimeProvider.DISPLAY_LOCALE,
-    {
+    });
+    this.displayDate = new Intl.DateTimeFormat(formattingLocale, {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    },
-  );
-
-  private static readonly DISPLAY_TIME_OF_DAY_FORMATTER = new Intl.DateTimeFormat(
-    DateFnsDateTimeProvider.DISPLAY_LOCALE,
-    {
+    });
+    this.displayTimeOfDay = new Intl.DateTimeFormat(formattingLocale, {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
       fractionalSecondDigits: 3,
       hourCycle: "h23",
-    },
-  );
-
-  private static readonly DISPLAY_LONG_DATE_FORMATTER = new Intl.DateTimeFormat(
-    DateFnsDateTimeProvider.DISPLAY_LOCALE,
-    {
+    });
+    this.displayLongDate = new Intl.DateTimeFormat(formattingLocale, {
       year: "numeric",
       month: "long",
       day: "numeric",
-    },
-  );
-
-  private static readonly DD_MM_YYYY_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})$/;
-  private static readonly ISO_YYYY_MM_DD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+    });
+  }
 
   public now(): Date {
     return new Date();
@@ -100,22 +101,24 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
   }
 
   public formatToDisplay(date: Date): string {
-    const p = DateFnsDateTimeProvider.toParts(
-      DateFnsDateTimeProvider.DISPLAY_DATE_TIME_FORMATTER,
-      date,
-    );
+    const p = DateFnsDateTimeProvider.toParts(this.displayDateTime, date);
     return `${p.day}/${p.month}/${p.year}, ${p.hour}:${p.minute}:${p.second}`;
   }
 
   public formatToDate(date: Date): string {
-    const p = DateFnsDateTimeProvider.toParts(DateFnsDateTimeProvider.DISPLAY_DATE_FORMATTER, date);
+    const p = DateFnsDateTimeProvider.toParts(this.displayDate, date);
     return `${p.day}/${p.month}/${p.year}`;
   }
 
   public formatToRelative(date: Date, baseDate?: Date): string {
-    // No locale option: date-fns defaults to English ("about 3 hours ago"),
-    // the same language the `Intl` display formatters render in.
-    return formatDistance(date, baseDate ?? this.now(), { addSuffix: true });
+    return formatDistance(date, baseDate ?? this.now(), {
+      addSuffix: true,
+      locale: DateFnsDateTimeProvider.RELATIVE_WORDS[this.locale],
+    });
+  }
+
+  public dateInputHint(): string {
+    return DateFnsDateTimeProvider.DATE_INPUT_HINTS[this.locale];
   }
 
   /**
@@ -225,16 +228,13 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
   public formatIsoToLocalTimeOfDay(iso: string): string {
     const date = this.parseISO(iso);
     if (!date) return iso;
-    const p = DateFnsDateTimeProvider.toParts(
-      DateFnsDateTimeProvider.DISPLAY_TIME_OF_DAY_FORMATTER,
-      date,
-    );
+    const p = DateFnsDateTimeProvider.toParts(this.displayTimeOfDay, date);
     return `${p.hour}:${p.minute}:${p.second}.${p.fractionalSecond}`;
   }
 
   public formatIsoToLongDate(iso: string): string {
     const date = this.parseISO(iso);
-    return date ? DateFnsDateTimeProvider.DISPLAY_LONG_DATE_FORMATTER.format(date) : iso;
+    return date ? this.displayLongDate.format(date) : iso;
   }
 
   public parseDdMmYyyyToStartTimestamp(value: string): number | null {

@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { OrganizationView } from "./_components/OrganizationView";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("routes");
@@ -14,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function OrganizationPage() {
   return (
-    <div lang="en">
+    <SurfaceLanguage lang="en">
       <Can
         permission={Permission.ORGANIZATION_READ}
         fallback={
@@ -27,6 +28,6 @@ export default function OrganizationPage() {
       >
         <OrganizationView />
       </Can>
-    </div>
+    </SurfaceLanguage>
   );
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { BankAccountRealtimeEvent } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
@@ -70,7 +71,7 @@ describe("BankAccountDetailPage — realtime", () => {
 
   it("refetches the account when an updated delta arrives for this id", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
     await screen.findByTestId("bank-accounts-detail__holder");
     expect(run).toHaveBeenCalledTimes(1);
 
@@ -83,7 +84,7 @@ describe("BankAccountDetailPage — realtime", () => {
 
   it("redirects to the list when a deleted delta arrives for this id", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
     await screen.findByTestId("bank-accounts-detail__holder");
 
     act(() => {
@@ -98,7 +99,7 @@ describe("BankAccountDetailPage — realtime", () => {
 
   it("silently reconciles on reconnect", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
     await screen.findByTestId("bank-accounts-detail__holder");
     expect(run).toHaveBeenCalledTimes(1);
 

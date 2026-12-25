@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
-import { render } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { BankRealtimeHandlers } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { ACME, searchPage } from "./_fixtures";
@@ -52,11 +52,12 @@ describe("BanksListPage — header total", () => {
   // the total on an unavailable read (below) cannot be satisfied by omitting it on a real zero too.
   it.each([
     { total: 12, expected: "12 banks total", shape: "plural" },
+    { total: 1234, expected: "1,234 banks total", shape: "thousands grouped" },
     { total: 1, expected: "1 bank total", shape: "singular for exactly one" },
     { total: 0, expected: "0 banks total", shape: "a genuine zero, which is not unknown" },
   ])("states $expected — $shape", async ({ total, expected }) => {
     countRun.mockResolvedValue(total);
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId("banks-list__count")).toHaveTextContent(expected);
@@ -65,7 +66,7 @@ describe("BanksListPage — header total", () => {
 
   it("refreshes the total on a realtime create", async () => {
     countRun.mockResolvedValueOnce(3).mockResolvedValueOnce(4);
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await waitFor(() => {
       expect(screen.getByTestId("banks-list__count")).toHaveTextContent("3 banks total");
     });
@@ -79,7 +80,7 @@ describe("BanksListPage — header total", () => {
 
   it("makes no claim about the total when the count read fails (auxiliary read)", async () => {
     countRun.mockRejectedValue(new Error("network"));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
 
     // The list still renders — the count is auxiliary and must never block it. What it must not do
     // is fall back to a number: "0 banks total" above a populated table is a falsehood stated with

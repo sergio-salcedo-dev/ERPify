@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 
@@ -33,14 +34,14 @@ describe("Bank detail — redesign", () => {
   });
 
   it("renders Created as relative text with the absolute value in the title", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     const created = await screen.findByTestId("banks-detail__field-created");
     expect(created.textContent).toMatch(/ago$/);
     expect(created).toHaveAttribute("title", expect.stringContaining("2020"));
   });
 
   it("moves the copy control to the Identifier row and drops the header copy button", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     await screen.findByTestId("banks-detail__name");
     expect(screen.queryByTestId("banks-detail__copy-id")).toBeNull();
     expect(screen.getByTestId("banks-detail__id-copy")).toBeInTheDocument();
@@ -54,21 +55,21 @@ describe("Bank detail — redesign", () => {
         updatedAt: new Date().toISOString(),
       }),
     );
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     expect(await screen.findByTestId("banks-detail__new-badge")).toHaveTextContent("New");
   });
 
   it("shows the logo the bank holds beside the name, and the placeholder when it holds none", async () => {
     const logoImageId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01";
     run.mockResolvedValue(Bank.fromPrimitives({ ...BANK, logoImageId }));
-    const { unmount } = render(<BankDetailPage />);
+    const { unmount } = renderWithIntl(<BankDetailPage />);
     const image = await screen.findByTestId("banks-detail__logo__image");
     expect(image).toHaveAttribute("src", expect.stringContaining(logoImageId));
     expect(image).toHaveAttribute("alt", "");
     unmount();
 
     run.mockResolvedValue(BANK);
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     expect(await screen.findByTestId("banks-detail__logo__placeholder")).toBeInTheDocument();
     expect(screen.queryByTestId("banks-detail__logo__image")).toBeNull();
   });

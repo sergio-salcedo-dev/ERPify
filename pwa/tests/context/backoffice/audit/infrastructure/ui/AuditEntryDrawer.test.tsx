@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { AuditEntryDrawer } from "@/context/backoffice/audit/infrastructure/ui/AuditEntryDrawer";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 
@@ -19,14 +20,14 @@ const ENTRY: AuditEntry = {
 
 describe("AuditEntryDrawer", () => {
   it("renders the humanized action title with the raw token preserved", () => {
-    render(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
+    renderWithIntl(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
     // Appears as the drawer title and as the «Acción» field value.
     expect(screen.getAllByText("Access denied").length).toBeGreaterThan(0);
     expect(screen.getAllByText("ACCESS_DENIED").length).toBeGreaterThan(0);
   });
 
   it("keeps the PII detail sections dormant when no detail is supplied (4.2a deferred)", () => {
-    render(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
+    renderWithIntl(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
     // IP, user agent and metadata each show the dormant note.
     expect(screen.getAllByTestId("audit-entry-drawer__dormant")).toHaveLength(3);
     expect(screen.queryByText("[REDACTED]")).toBeNull();
@@ -34,7 +35,7 @@ describe("AuditEntryDrawer", () => {
 
   it("offers the correlation pivot only for an entry that carries a correlation id", () => {
     const onFollowCorrelation = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <AuditEntryDrawer
         entry={ENTRY}
         open
@@ -60,7 +61,7 @@ describe("AuditEntryDrawer", () => {
   it("shows why the detail could not be read instead of a slot that waits for ever", () => {
     const onRetryDetail = vi.fn();
     const changeEntry: AuditEntry = { ...ENTRY, level: "change", action: "BANK_UPDATED" };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -84,7 +85,7 @@ describe("AuditEntryDrawer", () => {
   });
 
   it("shows a failed detail under Metadata for an entry that has no Changes section", () => {
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={ENTRY}
         open
@@ -110,7 +111,7 @@ describe("AuditEntryDrawer", () => {
       action: "BANK_UPDATED",
       resourceType: "Bank",
     };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -133,7 +134,7 @@ describe("AuditEntryDrawer", () => {
       action: "BANK_UPDATED",
       resourceType: "Bank",
     };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -158,7 +159,7 @@ describe("AuditEntryDrawer", () => {
       action: "BANK_UPDATED",
       resourceType: "Bank",
     };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -174,7 +175,7 @@ describe("AuditEntryDrawer", () => {
   });
 
   it("still names an unreadable changes on an entry that is not a change, where no Changes section exists", () => {
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={ENTRY}
         open
@@ -198,7 +199,7 @@ describe("AuditEntryDrawer", () => {
       action: "BANK_UPDATED",
       resourceType: "Bank",
     };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -218,7 +219,7 @@ describe("AuditEntryDrawer", () => {
       action: "BANK_CREATED",
       resourceType: "Bank",
     };
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={changeEntry}
         open
@@ -243,7 +244,7 @@ describe("AuditEntryDrawer", () => {
     const onFollowActor = vi.fn();
     const onFollowCorrelation = vi.fn();
     const onFollowResource = vi.fn();
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={ENTRY}
         open
@@ -262,7 +263,7 @@ describe("AuditEntryDrawer", () => {
   });
 
   it("offers no follow-actor pivot for an anonymized actor (random UUID is not identity)", () => {
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={{ ...ENTRY, actorErased: true }}
         open
@@ -277,7 +278,7 @@ describe("AuditEntryDrawer", () => {
     // The compliance row of an identity erasure is exactly this shape: it names the erased subject as its
     // resource and the anonymiser rewrites that id to a pseudonym in the same transaction. Offering the
     // pivot would filter the trail by an identity that denotes nobody, presented as a live reference.
-    render(
+    renderWithIntl(
       <AuditEntryDrawer
         entry={{ ...ENTRY, resourceErased: true }}
         open
@@ -291,14 +292,16 @@ describe("AuditEntryDrawer", () => {
   it("renders an erased resource as its legal state, never as an id", () => {
     // Suppressing the pivot is not enough on its own: the field still rendered the pseudonym in a
     // `<code>` beside a copy button, so the id an operator pastes into a ticket denotes nobody.
-    render(<AuditEntryDrawer entry={{ ...ENTRY, resourceErased: true }} open onClose={vi.fn()} />);
+    renderWithIntl(
+      <AuditEntryDrawer entry={{ ...ENTRY, resourceErased: true }} open onClose={vi.fn()} />,
+    );
     expect(screen.getByText("anonymized (GDPR)")).toBeInTheDocument();
     expect(screen.queryByText(ENTRY.resourceId as string)).toBeNull();
     expect(screen.queryByTitle("Copy resource id")).toBeNull();
   });
 
   it("copies the entry id", () => {
-    render(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
+    renderWithIntl(<AuditEntryDrawer entry={ENTRY} open onClose={vi.fn()} />);
     expect(screen.getByTestId("audit-entry-drawer__copy-id")).toBeInTheDocument();
   });
 });

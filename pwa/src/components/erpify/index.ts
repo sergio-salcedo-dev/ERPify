@@ -4,12 +4,7 @@ export type { AsyncBoundaryState } from "./AsyncBoundary";
 export { CopyButton } from "./CopyButton";
 export type { CopyButtonProps, CopyButtonStatus } from "./CopyButton";
 export { CorrelationIdChip } from "./CorrelationIdChip";
-export {
-  DateField,
-  DD_MM_YYYY_PATTERN,
-  DD_MM_YYYY_PLACEHOLDER,
-  DD_MM_YYYY_TITLE,
-} from "./DateField";
+export { DateField, DD_MM_YYYY_PATTERN } from "./DateField";
 export type { DateFieldProps } from "./DateField";
 export { DataTable, SelectionMode } from "./DataTable";
 export type { DataTableColumn, DataTableSort, DataTableSelection } from "./DataTable";

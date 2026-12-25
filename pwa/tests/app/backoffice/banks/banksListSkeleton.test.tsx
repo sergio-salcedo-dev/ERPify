@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 
 vi.mock("next/navigation", async () => (await import("./_mocks")).routerMock());
@@ -21,7 +22,7 @@ describe("BanksListPage — loading skeleton", () => {
   it("shows the list skeleton while the search is in flight", () => {
     // Never resolves → page stays in LOADING.
     searchRun.mockReturnValue(new Promise(() => {}));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     expect(screen.getByTestId("banks-list__skeleton")).toBeInTheDocument();
   });
 });

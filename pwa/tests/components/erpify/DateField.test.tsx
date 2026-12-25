@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { DateField } from "@/components/erpify/DateField";
 
 describe("DateField", () => {
   it("renders a text input with dd/mm/yyyy placeholder, pattern, and tooltip", () => {
-    render(
+    renderWithIntl(
       <DateField
         name="filter-from"
         label="Created from"
@@ -23,14 +24,14 @@ describe("DateField", () => {
   });
 
   it("appends a `(dd/mm/yyyy)` hint to the visible label by default", () => {
-    render(
+    renderWithIntl(
       <DateField name="created-from" label="Created from" value="" onChange={() => undefined} />,
     );
     expect(screen.getByText(/^Created from \(dd\/mm\/yyyy\)$/)).toBeInTheDocument();
   });
 
   it("can suppress the format hint via `appendFormatHint={false}`", () => {
-    render(
+    renderWithIntl(
       <DateField
         name="created-from"
         label="Created from"
@@ -45,7 +46,7 @@ describe("DateField", () => {
 
   it("forwards user input to the onChange callback as a plain string", () => {
     const onChange = vi.fn();
-    render(
+    renderWithIntl(
       <DateField
         name="filter-from"
         label="Created from"

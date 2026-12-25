@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksCards } from "@/app/backoffice/banks/_components/BanksCards";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 
@@ -27,7 +28,7 @@ const OLD = Bank.fromPrimitives({
 
 describe("BanksCards — identity", () => {
   it("shows a New badge in the status region only for recently created banks", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[RECENT, OLD]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[RECENT, OLD]} />);
     expect(screen.getByTestId(`banks-cards__new-${RECENT.id}`)).toHaveTextContent("New");
     expect(screen.queryByTestId(`banks-cards__new-${OLD.id}`)).toBeNull();
     // Non-recent banks read as Active — the status region is never empty.
@@ -35,7 +36,7 @@ describe("BanksCards — identity", () => {
   });
 
   it("renders updated as relative text with the absolute value in the title; created lives in the detail", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[OLD]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[OLD]} />);
     const updated = screen.getByTestId(`banks-cards__updated-${OLD.id}`);
     expect(updated.textContent).toMatch(/ago$/);
     expect(updated).toHaveAttribute("title", expect.stringContaining("2020"));
@@ -44,7 +45,7 @@ describe("BanksCards — identity", () => {
   });
 
   it("keeps the always-visible selection checkbox out of the data rows", () => {
-    render(
+    renderWithIntl(
       <BanksCards
         onBankDeleteFailed={() => {}}
         banks={[OLD]}

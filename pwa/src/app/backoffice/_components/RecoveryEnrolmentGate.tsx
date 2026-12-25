@@ -13,6 +13,7 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { isSessionRedeemed } from "@/context/shared/access/infrastructure/redeemedSession";
 import { MintRecoverySecretForm } from "../profile/_components/MintRecoverySecretForm";
 import { MintedSecretNotice } from "../profile/_components/RecoverySecretPanel";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 /** An account holds at most one secret; a second mint is refused with this problem type. */
 const RECOVERY_SECRET_ALREADY_EXISTS = "recovery-secret-already-exists";
@@ -80,7 +81,8 @@ function EnrolmentFrame({
   }, []);
 
   return (
-    <section
+    <SurfaceLanguage
+      as="section"
       lang="en"
       className="recovery-enrolment mx-auto flex max-w-xl flex-col gap-4 p-4 md:p-8"
       aria-labelledby="recovery-enrolment__title"
@@ -96,7 +98,7 @@ function EnrolmentFrame({
         {heading}
       </h1>
       {children}
-    </section>
+    </SurfaceLanguage>
   );
 }
 

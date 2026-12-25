@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const find = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -84,7 +85,7 @@ describe("UserDetailPage error states", () => {
   it("reports a 404 as a user that may have been deleted", async () => {
     find.mockRejectedValue(new HttpError(problem(404, "user-not-found")));
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -98,7 +99,7 @@ describe("UserDetailPage error states", () => {
     // A transport blip or a 500 right after a successful mutation must not read as "this user is gone".
     find.mockRejectedValue(new HttpError(problem(500, "unhandled-exception")));
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -111,7 +112,7 @@ describe("UserDetailPage error states", () => {
   it("offers a retry when the failure carries no problem envelope", async () => {
     find.mockRejectedValue(new Error("network down"));
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -142,7 +143,7 @@ describe("UserDetailPage ready state", () => {
   it("renders the identity once the read resolves", async () => {
     find.mockResolvedValue(SUBJECT);
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -159,7 +160,7 @@ describe("UserDetailPage ready state", () => {
   it("re-reads the identity when the operator retries a failure", async () => {
     find.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(SUBJECT);
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -180,7 +181,7 @@ describe("UserDetailPage authorization gate", () => {
   it("issues no request when the authenticated session lacks the permission", async () => {
     me.mockResolvedValue(VIEWER);
 
-    render(
+    renderWithIntl(
       <AuthProvider>
         <SessionProbe />
         <UserDetailPage />
@@ -210,7 +211,7 @@ describe("UserDetailPage avatar", () => {
   }
 
   function renderDetail() {
-    return render(
+    return renderWithIntl(
       <AuthProvider>
         <UserDetailPage />
       </AuthProvider>,
@@ -271,7 +272,7 @@ describe("UserDetailPage avatar", () => {
     }
 
     function renderOwnDetail() {
-      return render(
+      return renderWithIntl(
         <AuthProvider>
           <SessionAvatarProbe />
           <UserDetailPage />

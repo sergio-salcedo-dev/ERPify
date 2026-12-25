@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksStackedList } from "@/app/backoffice/banks/_components/BanksStackedList";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 
@@ -29,7 +30,7 @@ const BANKS = [
 
 describe("BanksStackedList — mobile keyboard contract", () => {
   it("each row-card is a single roving tab stop in visual order", () => {
-    render(<BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />);
+    renderWithIntl(<BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />);
     const first = screen.getByTestId(`banks-stacked__row-${BANKS[0].id}`);
     const second = screen.getByTestId(`banks-stacked__row-${BANKS[1].id}`);
     expect(first).toHaveAttribute("tabindex", "0");
@@ -37,7 +38,7 @@ describe("BanksStackedList — mobile keyboard contract", () => {
   });
 
   it("ArrowDown moves focus to the next row; the row link opens the detail", () => {
-    render(<BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />);
+    renderWithIntl(<BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />);
     const first = screen.getByTestId(`banks-stacked__row-${BANKS[0].id}`);
     const second = screen.getByTestId(`banks-stacked__row-${BANKS[1].id}`);
 
@@ -50,7 +51,9 @@ describe("BanksStackedList — mobile keyboard contract", () => {
   });
 
   it("keeps a valid roving tab stop when an optimistic delete shrinks the list", () => {
-    const { rerender } = render(<BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />);
+    const { rerender } = renderWithIntl(
+      <BanksStackedList onBankDeleteFailed={() => {}} banks={BANKS} />,
+    );
     // Move the active row to the last card, then drop it (optimistic delete).
     const first = screen.getByTestId(`banks-stacked__row-${BANKS[0].id}`);
     fireEvent.focus(first);
@@ -67,7 +70,7 @@ describe("BanksStackedList — mobile keyboard contract", () => {
 
   it("Space toggles selection and the checkbox is always visible", () => {
     const onToggleSelect = vi.fn();
-    render(
+    renderWithIntl(
       <BanksStackedList
         onBankDeleteFailed={() => {}}
         banks={BANKS}

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -61,7 +62,7 @@ function rejectBetaReprobe(error: unknown) {
 }
 
 async function renderWithRows() {
-  render(<BanksListPage />);
+  renderWithIntl(<BanksListPage />);
   await screen.findByTestId(`banks-table__row-${ACME.id}`);
 }
 

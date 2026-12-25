@@ -21,7 +21,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useRecoverySecret } from "@/context/shared/access/application/useRecoverySecret";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
@@ -294,6 +294,7 @@ function SecretInstants({
   mintedAt,
   expiresAt,
 }: Readonly<{ mintedAt: string; expiresAt: string }>) {
+  const dates = useDateTimeProvider();
   return (
     <dl className="recovery-secret__instants grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
       <div className="recovery-secret__instant">
@@ -301,7 +302,7 @@ function SecretInstants({
           Created
         </dt>
         <dd className="text-foreground mt-1" data-testid="recovery-secret__minted-at">
-          {dateTimeProvider.formatIsoToLocalDateTime(mintedAt)}
+          {dates.formatIsoToLocalDateTime(mintedAt)}
         </dd>
       </div>
       <div className="recovery-secret__instant">
@@ -309,7 +310,7 @@ function SecretInstants({
           Expires
         </dt>
         <dd className="text-foreground mt-1" data-testid="recovery-secret__expires-at">
-          {dateTimeProvider.formatIsoToLocalDateTime(expiresAt)}
+          {dates.formatIsoToLocalDateTime(expiresAt)}
         </dd>
       </div>
     </dl>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import {
   AuditTimelineTable,
   type AuditTimelineGroup,
@@ -47,7 +48,7 @@ function renderTable(overrides: Partial<Parameters<typeof AuditTimelineTable>[0]
     onRowActivate: vi.fn(),
     ...overrides,
   };
-  render(<AuditTimelineTable {...props} />);
+  renderWithIntl(<AuditTimelineTable {...props} />);
   return props;
 }
 
@@ -66,7 +67,7 @@ describe("AuditTimelineTable", () => {
   });
 
   it("marks a security row with the lateral accent (a second channel, not danger)", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <AuditTimelineTable
         groups={groupsOf([SECURITY])}
         density="compact"

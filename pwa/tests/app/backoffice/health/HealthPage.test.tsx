@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import HealthPage from "@/app/backoffice/health/page";
 import { HealthCheck } from "@/context/backoffice/health/domain/HealthCheck";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -48,7 +49,7 @@ describe("HealthPage", () => {
       }),
     );
 
-    render(<HealthPage />);
+    renderWithIntl(<HealthPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId("backoffice-health__banner")).toHaveTextContent(
@@ -79,7 +80,7 @@ describe("HealthPage", () => {
       }),
     );
 
-    render(<HealthPage />);
+    renderWithIntl(<HealthPage />);
     await waitFor(() => expect(backofficeRun).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByTestId("backoffice-health__refresh"));
@@ -102,7 +103,7 @@ describe("HealthPage", () => {
     );
     databaseRun.mockRejectedValue(new HttpError(PROBLEM));
 
-    render(<HealthPage />);
+    renderWithIntl(<HealthPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId("backoffice-health__banner")).toHaveTextContent(

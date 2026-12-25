@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { Button } from "@/components/ui/button";
@@ -148,7 +149,7 @@ export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
   const { icon: Icon, status, title, description, actions } = COPY[variant];
 
   return (
-    <div
+    <SurfaceLanguage
       lang="en"
       className="access-wall space-y-4 text-center"
       data-testid={`access-wall--${variant}`}
@@ -207,6 +208,6 @@ export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
           );
         })}
       </div>
-    </div>
+    </SurfaceLanguage>
   );
 }

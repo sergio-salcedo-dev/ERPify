@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -62,7 +63,7 @@ describe("BankAccountDetailPage", () => {
 
   it("renders the account with a masked IBAN and the status badge", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     expect(await screen.findByTestId("bank-accounts-detail__holder")).toHaveTextContent(
       "Alice Holder",
@@ -76,7 +77,7 @@ describe("BankAccountDetailPage", () => {
 
   it("links Edit to the account's standalone edit form (bank-agnostic)", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     const edit = await screen.findByTestId("bank-accounts-detail__edit-button");
     expect(edit).toHaveAttribute(
@@ -87,7 +88,7 @@ describe("BankAccountDetailPage", () => {
 
   it("guards Delete on a non-CLOSED account and offers the standalone edit as recovery", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
 
@@ -111,7 +112,7 @@ describe("BankAccountDetailPage", () => {
         liveDocuments: 1,
       }),
     );
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
     fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
@@ -128,7 +129,7 @@ describe("BankAccountDetailPage", () => {
   it("deletes a CLOSED account, then toasts and redirects to the list", async () => {
     run.mockResolvedValue(CLOSED_ACCOUNT);
     deleteRun.mockResolvedValue(undefined);
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
     fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
@@ -153,7 +154,7 @@ describe("BankAccountDetailPage", () => {
         "correlation-id": "01H-correlation",
       }),
     );
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     expect(await screen.findByTestId("bank-accounts-detail__not-found")).toBeInTheDocument();
     expect(screen.getByText("01H-correlation")).toBeInTheDocument();

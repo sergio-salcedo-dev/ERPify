@@ -39,7 +39,9 @@ import { safeDownloadName } from "@/context/shared/documents/domain/safeDownload
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import {
@@ -87,16 +89,19 @@ const OFFERED_KIND = EvidenceKind.OWNERSHIP_CERTIFICATE;
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB"] as const;
 
-/** A size for reading, in binary multiples (the cap is stated the same way). */
-export function formatByteSize(bytes: number): string {
+/**
+ * A size for reading, in binary multiples (the cap is stated the same way). Unit and decimals are chosen
+ * from the rounded value, so a size just under a boundary reads `1.0 MB` and never `1,024 KB`.
+ */
+export function formatByteSize(bytes: number, numbers: NumberFormatter): string {
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+  while (Math.round(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  const digits = unit === 0 || value >= 10 ? 0 : 1;
-  return `${value.toFixed(digits)} ${BYTE_UNITS[unit]}`;
+  const digits = unit === 0 || Math.round(value * 10) >= 100 ? 0 : 1;
+  return `${numbers.formatNumber(value, digits)} ${BYTE_UNITS[unit]}`;
 }
 
 type ListState =
@@ -694,6 +699,7 @@ function AttachControl({
 }
 
 function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
+  const numbers = useNumberFormatter();
   if (busy === null) return null;
   if (busy.stage === EvidenceProgressStage.FINISHING) {
     return (
@@ -726,7 +732,7 @@ function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
         data-testid="bank-accounts-detail__evidence-progress"
       />
       <span className="text-muted-foreground text-sm tabular-nums">
-        {percent === null ? "Uploading…" : `${percent}%`}
+        {percent === null ? "Uploading…" : numbers.formatPercentage(percent)}
       </span>
     </div>
   );
@@ -789,6 +795,8 @@ function EvidenceRow({
   canDownload: boolean;
   onErase?: (item: BankAccountEvidence) => void;
 }>) {
+  const dates = useDateTimeProvider();
+  const numbers = useNumberFormatter();
   const name = item.documentName ?? "Unnamed document";
   const href =
     canDownload && item.documentState === "ready" ? documentReadUrl(item.documentId) : null;
@@ -820,14 +828,14 @@ function EvidenceRow({
         className="text-muted-foreground text-xs tabular-nums"
         data-testid={`bank-accounts-detail__evidence-size-${item.id}`}
       >
-        {item.documentSizeBytes === null ? "—" : formatByteSize(item.documentSizeBytes)}
+        {item.documentSizeBytes === null ? "—" : formatByteSize(item.documentSizeBytes, numbers)}
       </span>
       <span
         className="text-muted-foreground text-xs"
-        title={dateTimeProvider.formatIsoToLocalDateTime(item.attachedAt)}
+        title={dates.formatIsoToLocalDateTime(item.attachedAt)}
         data-testid={`bank-accounts-detail__evidence-attached-${item.id}`}
       >
-        {dateTimeProvider.formatIsoToRelative(item.attachedAt)}
+        {dates.formatIsoToRelative(item.attachedAt)}
       </span>
       {previewHref === null ? null : (
         // The application's own preview page, never the API route and never an embedded image here:

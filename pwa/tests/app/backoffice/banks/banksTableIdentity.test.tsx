@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksTable } from "@/app/backoffice/banks/_components/BanksTable";
 import { BANK_COLUMN_KEYS } from "@/app/backoffice/banks/_lib/bankColumns";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
@@ -28,7 +29,7 @@ const OLD = Bank.fromPrimitives({
 
 describe("BanksTable — identity cell", () => {
   it("shows a New badge for a recently created bank and not for an old one", () => {
-    render(
+    renderWithIntl(
       <BanksTable
         onBankDeleteFailed={() => {}}
         banks={[RECENT, OLD]}
@@ -40,7 +41,7 @@ describe("BanksTable — identity cell", () => {
   });
 
   it("renders the created cell as relative text with the absolute value in the title", () => {
-    render(
+    renderWithIntl(
       <BanksTable onBankDeleteFailed={() => {}} banks={[OLD]} visible={[...BANK_COLUMN_KEYS]} />,
     );
     const cell = screen.getByTestId(`banks-table__created-${OLD.id}`);
