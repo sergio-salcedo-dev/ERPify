@@ -202,12 +202,13 @@ Recreate the stack so the database picks up the new address
 
 ## Backups
 
-`database_data` (PostgreSQL) holds the **rows** of application state, and one dump is a complete recovery
-point for them. It is not every byte: the `image_storage` volume holds the canonical bytes of stored images
-(`compose.yaml`), and `backup-prod.sh` dumps Postgres only, so a restore returns rows whose bytes are missing,
-and leaves the bytes of a subject erased after the dump on disk. The volume holds the bank logos and the user
-avatars, and nothing archives it: an open gap pending the owner's decision
-(`PRODUCTION_SECURITY_CHECKLIST.md` §7). The `document_storage` volume (`DOCUMENTS_STORAGE_PATH`, `staging/` and `final/`) is the evidence
+`database_data` (PostgreSQL) holds the **rows** of application state and `image_storage` the bytes of the
+stored images; a recovery point is the **pair** of artifacts one run produces under one stamp. The archive holds
+the bank logos and the user avatars. It leaves out the page previews of documents, which share the volume in
+plaintext: an archived page would stay legible after its document's key was destroyed, and the application renders
+it again on its next view ([decision](./adr/images-vs-documents-conservation-contract.md), D10).
+`make php.lint.volume-backup` fails when a production volume has neither a backup nor a declared reason.
+The `document_storage` volume (`DOCUMENTS_STORAGE_PATH`, `staging/` and `final/`) is the evidence
 scope: nothing writes to it before the upload story, and its encrypted offsite backup and restore drill are
 owned there (`PRODUCTION_SECURITY_CHECKLIST.md` §7). `caddy_data` holds Caddy's ACME account key and issued
 certificates, and `caddy_config` its autosave. Losing them costs a certificate
@@ -218,13 +219,29 @@ recreated from `POSTGRES_USER` by Compose, which a drill confirms rather than as
 
 ### Taking a backup — `make backup.prod`
 
-`scripts/deploy/backup-prod.sh` produces one timestamped artifact in
+`scripts/deploy/backup-prod.sh` produces two artifacts under one stamp in
 `BACKUP_DIR` (default `/var/backups/erpify`):
 
 - `db-<stamp>.dump` — `pg_dump -Fc` exec'd inside the running `database`
   container (MVCC-consistent, no downtime, no published port needed), then
   proven restorable by a full `pg_restore` read-back before the run reports
   success.
+- `images-<stamp>.tar` — the bytes of every image **that dump** has a row for, read through a one-off container
+  of the `php` image. Every member is read back from the finished archive and compared with the digest its row
+  holds. Uncompressed: images already are.
+
+**The dump comes first and decides what is archived.** The two are not atomic, so each direction of drift has an
+answer. An image *uploaded* between them is in neither. One *deleted* between them is a row of the dump with no
+bytes: the run checks that the live row is gone too, counts it and goes on; restoring that stamp then needs
+`IMAGE_ARCHIVE_OVERRIDE=archive_incomplete` (below). The opposite order could archive bytes no restored row names,
+which no erasure could ever find.
+
+**A lost image fails the run.** When a *live* image has no intact bytes, the archive and the offsite copy are still
+made, so nothing else is held back, and the run then exits non-zero (`backup_images_lost=<n>` with n > 0): the
+heartbeat stops, every night, until it is settled. No identifier is printed, because an avatar's is personal data.
+To settle it, look for the bytes in an older archive (`images_of_archive` in `scripts/deploy/lib/images.sh` lists
+one); if no copy exists, delete the `image` row, and the logo or avatar reads as absent until it is uploaded again.
+A failure to archive or to read the archive back stops the run at once, before retention and the offsite copy.
 
 The run emits the dump's exact byte count twice: once as a plain `backup_bytes=<n>` line for grepping (the
 decorated status lines carry ANSI colour unconditionally, and a cron log is a file, not a terminal), and once
@@ -247,13 +264,15 @@ for the `tls internal` rehearsal;
 
 ```cron
 PATH=/usr/local/bin:/usr/bin:/bin
-15 3 * * * cd /opt/erpify && set -a && . /etc/erpify/backup.env && set +a && BACKUP_SYNC_CMD='restic backup "$(ls -1t /var/backups/erpify/db-*.dump | head -1)" --tag erpify' make backup.prod >> /var/log/erpify-backup.log 2>&1 && curl -fsS -m 10 --retry 3 "$HC_PING_URL" >/dev/null || logger -t erpify-backup "FAILED (backup, upload or ping)"
+15 3 * * * cd /opt/erpify && set -a && . /etc/erpify/backup.env && set +a && BACKUP_SYNC_CMD='restic backup "$BACKUP_DB_FILE" "$BACKUP_IMAGES_FILE" --tag erpify' make backup.prod >> /var/log/erpify-backup.log 2>&1 && curl -fsS -m 10 --retry 3 "$HC_PING_URL" >/dev/null || logger -t erpify-backup "FAILED (backup, upload or ping)"
 ```
 
 `/etc/erpify/backup.env` is `chmod 600` and holds `RESTIC_REPOSITORY`, `RESTIC_PASSWORD_FILE`, the backend's
 credentials and `HC_PING_URL`. The ping URL is a capability secret — anyone holding it can send a green
-ping — so it lives there and never in the crontab or a process listing. Only the **newest** dump is sent
-offsite: a snapshot of the whole `BACKUP_DIR` would carry up to fourteen dumps and stretch the retention
+ping — so it lives there and never in the crontab or a process listing. The script
+hands the hook the pair it has just written, as `BACKUP_DB_FILE` and `BACKUP_IMAGES_FILE`, and **the hook must copy
+both**: a dump without its images is refused by the restore, and nothing but the drill notices a hook that sends
+one. A snapshot of the whole `BACKUP_DIR` would carry up to fourteen pairs and stretch the retention
 below by that much.
 
 cron runs with a stripped `PATH` — set it explicitly (or use absolute paths) so
@@ -263,7 +282,7 @@ captures `ls -lh` output and tool errors (which may include remote names), so
 create it `umask 077` / `chmod 600 /var/log/erpify-backup.log`.
 
 **The heartbeat is the alert, `logger` is only the local trace.** The ping fires only when the whole
-pipeline exited 0 — dump, read-back, **and** the offsite hook — because `backup-prod.sh` runs under
+pipeline exited 0 — dump, images, read-back of both, **and** the offsite hook — because `backup-prod.sh` runs under
 `set -e` and a failing `BACKUP_SYNC_CMD` fails the run. Configure the check (Healthchecks.io or any
 dead-man's switch) to alert when the daily ping is **missing**, with a grace period longer than the
 backup-plus-upload time measured in gate 1 and re-checked as the database grows (there is no start ping,
@@ -311,16 +330,16 @@ flags) inside the command, so the script never learns what sits behind it.
 - **Offsite retention is independent of the 14-day local one**, and it is **provisional**. Run from the admin
   host, away from the 03:15 backup (prune takes an exclusive lock):
   `restic forget --group-by tags --keep-daily 14 --keep-weekly 4 --keep-monthly 3 --prune`.
-  `--group-by tags` is required: each snapshot holds a dump with a different path, and the default grouping
+  `--group-by tags` is required: each snapshot holds files with different paths, and the default grouping
   by host and path would put every dump in its own group, so no snapshot would ever be forgotten. The counts
   are snapshots, not calendar days, so missed nights stretch them. The ceiling is not an operational
-  question: an old snapshot holds the `dek_keystore` rows of subjects erased since, so **about three months**
-  is also how long a restore can undo an erasure (see *Disaster-recovery readiness*). Do not lengthen it
-  without the privacy decision recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+  question: an old snapshot holds the `dek_keystore` rows of subjects erased since, and their pictures, so **about
+  three months** is also how long a restore can undo an erasure (see *Disaster-recovery readiness*). Do not lengthen
+  it without the privacy decision recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 - **Run `restic check` periodically** (monthly, with a read-data subset). Pruning is a separate command from
   backing up; neither verifies the other.
-- **To pull a dump back:** `restic restore latest --tag erpify --target <dir>` with the repository password,
-  then point `BACKUP_DIR` at `<dir>` for `make restore.prod`.
+- **To pull a stamp back** (both files travel in one snapshot): `restic restore latest --tag erpify --target <dir>`
+  with the repository password, then point `BACKUP_DIR` at `<dir>` for `make restore.prod`.
 
 The backup strategy assumes local storage is the primary retention layer.
 Offsite sync failures do not block local retention management — retention prunes
@@ -328,8 +347,9 @@ before the sync hook runs, by design.
 
 ### Orphan object archives (an operator sweep, not a one-off)
 
-Retention expires `db-*.dump` and nothing else. A `BACKUP_DIR` may also hold `objects-<stamp>.tar.gz`, from a
-host that ran the paired backup or from a snapshot-based offsite (`restic`/`borg`) restoring the whole
+Retention expires `db-*.dump` and `images-*.tar`, an archive always with its dump, and nothing else. A `BACKUP_DIR`
+may also hold `objects-<stamp>.tar.gz`, from a host that ran the paired backup or from a snapshot-based offsite
+(`restic`/`borg`) restoring the whole
 directory back. **Those archives carry the same personal data as the dump**, and nothing expires them any
 more — so this is a retention obligation you now own by hand, not housekeeping.
 
@@ -368,16 +388,16 @@ Two consequences worth knowing before you run it:
   all until an explicit `restic forget --prune` / `borg prune`. Until then the archive, and the personal data
   in it, is still offsite.
 - **`restore-prod.sh` warns when the stamp you are restoring carries one of these**, and that warning is what
-  tells you a recovery point is database-only. Sweeping removes the file the warning tests for, so record the
-  stamps you swept (or leave a marker beside them) if that distinction may still matter.
+  tells you the recovery point had object data this restore does not unpack. Sweeping removes the file the warning
+  tests for, so record the stamps you swept (or leave a marker beside them) if that distinction may still matter.
 
 The sweep does not take the `.backup.lock` that `backup-prod.sh` and `restore-prod.sh` share. It does not need
-to: those two contend over `db-*.dump` and the lock file itself, which this touches neither of. Do not extend
+to: those two contend over `db-*.dump`, `images-*.tar` and the lock file itself, which this touches neither of. Do not extend
 the pattern without taking the lock.
 
 ### Restore — `make restore.prod`
 
-Restore is destructive: it runs `pg_restore` over the live database.
+Restore is destructive: it runs `pg_restore` over the live database and replaces the image store.
 `make restore.prod` wraps the procedure with up-front artifact verification
 (PGDMP header + a full `pg_restore` read-back of the whole dump, so a corrupt or
 truncated backup is caught *before* any live data is touched), a typed
@@ -387,14 +407,33 @@ database), and an automatic **writer restart on any failure** so a botched
 restore never leaves the app headless — with one deliberate exception, the
 **erasure ledger**: after `pg_restore` the script replays the ledger over the
 restored database in a one-off container (`documents:erasure:replay-ledger`) and
-restarts the writers only when that succeeds (see gate 3). Use it first for the **restore drill and
+restarts the writers only when that succeeds (see gate 3).
+
+**The images come back with the rows.** Before anything stops, the script reads the archive back against the dump
+and unpacks it beside the live store, where it verifies every file again. After `pg_restore` it drops the rows of
+page previews and puts the unpacked store in the place of the live one. The whole store is replaced, so a picture
+uploaded after the dump does not stay behind without a row, out of reach of every erasure. If this step fails,
+the writers stay stopped, as they do for the ledger; re-run the restore.
+
+A stamp that cannot bring every image back is **refused before anything stops**. `IMAGE_ARCHIVE_OVERRIDE` accepts
+exactly the case it names, and production asks for a second typed phrase
+(`override image archive <project> <stamp>`):
+
+- `archive_missing` — there is no `images-<stamp>.tar`. The live store is kept for the rows it still answers, and
+  every other object in it is deleted.
+- `archive_incomplete` — the archive lacks intact bytes for some rows. What is intact is restored.
+
+Either way the row of an image left without bytes is deleted and its logo or avatar reads as absent. Fetch the
+archive from the offsite copy first; a later run of the same stamp with its archive brings everything back.
+
+Use it first for the **restore drill and
 pre-prod verification** — exercise it on the `erpify.local` rehearsal or a scratch
 worktree stack before you ever need it for real.
 
 First find the stamp to restore (newest last):
 
 ```bash
-ls -1 /var/backups/erpify/db-*.dump   # each db-<stamp>.dump → a <stamp> you can pass
+ls -1 /var/backups/erpify/db-*.dump   # each db-<stamp>.dump → a <stamp> you can pass (with its images-<stamp>.tar)
 ```
 
 Then restore that stamp:
@@ -407,7 +446,7 @@ RESTORE_YES=1 STAMP=<stamp> make restore.prod      # drills/CI: skip the prompt 
 Knobs mirror the backup: `BACKUP_DIR`, and `COMPOSE_PROJECT_NAME`, which
 resolves from the env file exactly as it did for the backup — set it only if
 you overrode it then. If the local dump was already pruned by retention, pull
-`db-<stamp>.dump` back from the offsite copy into `BACKUP_DIR` first.
+`db-<stamp>.dump` **and** `images-<stamp>.tar` back from the offsite copy into `BACKUP_DIR` first.
 
 **Production guard.** Unless `SERVER_NAME` in the env file is explicitly local
 (`*.local`/`*.localhost`/`localhost`/`127.0.0.1`/`::1`) the run is treated as
@@ -424,7 +463,8 @@ point. The checklist it enforces:
 2. `<stamp>` is the intended recovery point (the script prints the artifact size to confirm).
 3. A maintenance window is in effect — `php`, `messenger_worker` and `scheduler_worker` (where the stack has one) are stopped (downtime).
 4. The offsite copy of `<stamp>` is intact, in case the restore goes wrong.
-5. You are on the correct host (`COMPOSE_PROJECT_NAME`).
+5. The image store is replaced too: a picture uploaded after `<stamp>` is deleted.
+6. You are on the correct host (`COMPOSE_PROJECT_NAME`).
 
 Under the hood (the raw commands, e.g. for a host without this checkout —
 substitute the project name the backup ran under for `erpify`, and on the
@@ -443,19 +483,28 @@ docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.p
   exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' \
   < /var/backups/erpify/db-<stamp>.dump
 
-# 2) replay the erasure ledger over it — a one-off container, the writers are down. Non-zero means the ledger
+# 2) images — drop the page previews (no archive holds them), then replace the store with the archive's
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "DELETE FROM image WHERE origin_id IS NOT NULL"'
+docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+  run --rm --no-deps -T --entrypoint sh php -euc \
+  'cd "$STORAGE_LOCAL_PATH"; rm -rf .images-restoring; mkdir .images-restoring; tar -C .images-restoring -xf - --no-same-owner; rm -rf images; mv .images-restoring images' \
+  < /var/backups/erpify/images-<stamp>.tar
+
+# 3) replay the erasure ledger over it — a one-off container, the writers are down. Non-zero means the ledger
 #    was not readable in full, or a scope it names is still not erased: DO NOT start the writers
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger
 
-# 3) only then bring the writers back up
+# 4) only then bring the writers back up
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   start php messenger_worker scheduler_worker
 ```
 
 Unlike `make restore.prod`, this raw sequence has no safety net: if step 1
-fails, the writers stay stopped — rerun step 3 yourself to bring them back; and
-if step 2 fails they must stay stopped (recovery mode, below).
+fails, the writers stay stopped — rerun step 4 yourself to bring them back; if
+step 2 or 3 fails they must stay stopped (recovery mode, below); and nothing compares
+the images with the digests of their rows.
 
 ### Restore drill (quarterly)
 
@@ -463,9 +512,9 @@ A backup is only proven by a restore. Once a quarter, restore the latest dump
 into the `erpify.local` rehearsal — never the live host once customers exist (the one pre-customer
 exception is gate 1 below). On the workstation that
 runs it (`make deploy.local`, see `erpify-local-test-deployment.md`), copy the
-dump into a local `BACKUP_DIR`, run
-`BACKUP_DIR=<dir> STAMP=<stamp> make restore.prod` and confirm a record seeded
-before the backup comes back. The target is the rehearsal env file's project,
+dump and its image archive into a local `BACKUP_DIR`, run
+`BACKUP_DIR=<dir> STAMP=<stamp> make restore.prod` and confirm a record and a picture seeded
+before the backup come back. The target is the rehearsal env file's project,
 `erpify-prodlocal`, so neither the live host nor a dev stack is it.
 
 #### End-to-end smoke checklist
@@ -475,10 +524,12 @@ Run the whole loop on the `erpify.local` rehearsal (project `erpify-prodlocal`)
 
 - [ ] **Stand up the prod profile** — `make deploy.local` (preflight → up → migrate → smoke). Confirm the stack is healthy.
 - [ ] **Seed a record** — `POST /api/v1/backoffice/banks` with a JSON body; note the returned `{id}`. `GET /api/v1/backoffice/banks/{id}` → 200.
-- [ ] **Back up** — `make backup.prod`. Confirm `db-<stamp>.dump` exists (`ls -1 /var/backups/erpify/`).
-- [ ] **Mutate after the backup** — delete that bank (and ideally add a different one), so a successful restore is *observable* (the deleted bank reappears, the post-backup one is gone).
-- [ ] **Restore** — `RESTORE_YES=1 STAMP=<stamp> make restore.prod`. Watch the up-front verification pass (PGDMP + full `pg_restore` read-back).
+- [ ] **Seed a picture** — `PUT /api/v1/backoffice/banks/{id}/logo` with a PNG body; it answers `{"imageId"}`. Keep the digest of what the application serves: `GET /api/v1/images/{imageId}` piped to `sha256sum`.
+- [ ] **Back up** — `make backup.prod`. Confirm `db-<stamp>.dump` and `images-<stamp>.tar` exist (`ls -1 /var/backups/erpify/`) and the run printed `backup_images_lost=0`.
+- [ ] **Mutate after the backup** — delete that bank (and ideally add a different one), so a successful restore is *observable* (the deleted bank reappears, the post-backup one is gone). Its logo's bytes leave the volume with it, once the worker has run.
+- [ ] **Restore** — `RESTORE_YES=1 STAMP=<stamp> make restore.prod`. Watch the up-front verification pass (PGDMP + full `pg_restore` read-back, then the image archive against the digests of the dump).
 - [ ] **Verify the recovery point** — `GET /api/v1/backoffice/banks/{id}` for the seeded bank → 200; the post-backup mutation is gone.
+- [ ] **Verify the picture's bytes** — sign in again, `GET /api/v1/images/{imageId}` piped to `sha256sum` gives the digest kept before the backup.
 - [ ] **Confirm writers are up** — `docker compose … ps` shows `php`/`messenger_worker` running again.
 - [ ] **(prod dry-run)** Optionally rehearse the production path: with a real `SERVER_NAME`, confirm the run refuses without `ALLOW_PROD_RESTORE=1` and demands the typed `restore <project> <stamp>` phrase.
 
@@ -544,8 +595,10 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      them is unchanged: keep an operator log of confirmed erasures **off the VPS** (an opaque subject
      reference and a date, never a name), and after a restore re-run
      `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
-     `bank-account:gdpr:erase-subject` / `audit:gdpr:erase` where they apply) for every subject in it. The restore
-     script starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
+     `bank-account:gdpr:erase-subject` / `audit:gdpr:erase` where they apply) for every subject in it. The person's
+     **avatar** comes back with them, row and bytes; the identity erasure deletes both again, which it can because the
+     restore leaves no picture without a row. The restore script prints this reminder on every run. It
+     starts the writers as soon as the Documents ledger replay succeeds, so stop them again first if that
      window must stay closed.
 
 Declared objectives, to be accepted rather than assumed: **RPO 24 hours** on the nights the heartbeat
@@ -566,8 +619,8 @@ oldest dump it opens. Keeping the KEK beside an old dump makes any resurrected D
 retention above is the only bound on that. Store the exact env string: `make prod.env.check` on the clean
 host refuses a wrong-length value.
 
-The Documents module widens this: its encrypted blobs are not in the database dump (nor is `image_storage`,
-above), while the keys that open them are. Its backup scope is the blobs and the keystore, restored together, and
+The Documents module widens this: its encrypted blobs are not in the database dump, nor in the image archive
+above, while the keys that open them are. Its backup scope is the blobs and the keystore, restored together, and
 the erasure ledger (gate 3) is what keeps a destroyed key destroyed across that restore. The ledger is a **single
 copy** off this host: losing it fails closed, and the operator's way past is the override above, exercised in the
 restore drill. A drill that has not proved the ledger readable from the independent copy of its credentials alone,

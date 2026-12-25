@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# restore-prod.sh — restore of all application state (Postgres)
+# restore-prod.sh — restore of the application state (Postgres + stored images)
 # =============================================================================
 #
-# The inverse of backup-prod.sh: restores the db-<stamp>.dump produced by
-# `make backup.prod`.
+# The inverse of backup-prod.sh: restores the db-<stamp>.dump and the
+# images-<stamp>.tar produced by `make backup.prod`.
 #
-# DESTRUCTIVE: runs pg_restore (in a single transaction) over the live database.
+# DESTRUCTIVE: runs pg_restore (in a single transaction) over the live database,
+# and replaces the whole image store with the archive's.
 # It is meant first for the **restore drill and pre-prod verification** — prove a
 # backup restores on the erpify.local rehearsal (project erpify-prodlocal)
 # before you ever need it for real. The dump is fully verified up front, so a
@@ -15,7 +16,15 @@
 # exit, so a failed restore never leaves the app headless — EXCEPT when the
 # erasure ledger could not be replayed over the restored database: then the stack
 # stays in recovery mode (writers and the scheduler stopped) until the ledger is
-# readable or the documented override is set.
+# readable or the documented override is set. The same holds while the image store
+# has not been put beside the database it belongs to.
+#
+# Images: the archive is read back against the dump, unpacked beside the live
+# store and verified there BEFORE anything is stopped, and takes the store's place
+# after pg_restore. A stamp whose archive is missing, or lacks an image its dump
+# has a row for, is refused unless IMAGE_ARCHIVE_OVERRIDE names that very case.
+# Page previews of documents are in no archive: their rows are dropped, and the
+# preview route renders them again.
 #
 # Environment guard: when SERVER_NAME (from the env file) is anything other than
 # an explicitly local host the run is treated as PRODUCTION and requires a second
@@ -33,6 +42,9 @@
 #   ERASURE_LEDGER_OVERRIDE  ledger_unreachable | ledger_corrupt | ledger_lost — proceed although the erasure ledger
 #                          could not be replayed, accepting that keys destroyed since the backup may be live again.
 #                          Production asks for a typed phrase. Reads answer 410 until a readable ledger is replayed.
+#   IMAGE_ARCHIVE_OVERRIDE   archive_missing | archive_incomplete — proceed although this stamp cannot bring every
+#                          stored image back; the row of an image left without bytes is deleted. archive_missing keeps the bytes the live store still holds for the
+#                          restored rows and deletes every other object. Production asks for a typed phrase.
 #
 # Usage: scripts/deploy/restore-prod.sh <stamp>   (or `STAMP=<stamp> make restore.prod`)
 set -euo pipefail
@@ -48,6 +60,8 @@ export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-$(prod_project_name "$ENV_F
 STAMP="${1:-${STAMP:-}}"
 
 source "$REPO_ROOT/scripts/deploy/lib/common.sh"
+# shellcheck source=scripts/deploy/lib/images.sh
+source "$REPO_ROOT/scripts/deploy/lib/images.sh"
 
 list_stamps() {
   find "$BACKUP_DIR" -maxdepth 1 -name 'db-*.dump' -printf '%f\n' 2>/dev/null \
@@ -57,6 +71,7 @@ list_stamps() {
 # —— Preflight ————————————————————————————————————————————————————————————
 require_running_stack
 command -v flock >/dev/null || { log_error "flock not found (util-linux)."; exit 1; }
+images_require_tar
 [[ -d "$BACKUP_DIR" ]] || { log_error "BACKUP_DIR '$BACKUP_DIR' does not exist."; exit 1; }
 
 # Normalise to an absolute path so the lock file, the dump and every logged path
@@ -88,12 +103,13 @@ if [[ -z "$STAMP" ]]; then
 fi
 
 db_file="$BACKUP_DIR/db-$STAMP.dump"
+images_file="$BACKUP_DIR/images-$STAMP.tar"
 
 [[ -f "$db_file" ]] || { log_error "missing dump: $db_file"; exit 1; }
 
 if [[ -f "$BACKUP_DIR/objects-$STAMP.tar.gz" ]]; then
   log_warn "$STAMP carries objects-$STAMP.tar.gz, an object archive this restore does not unpack."
-  log_warn "The recovery point is database-only. Abort now if the object data in that archive matters."
+  log_warn "Abort now if the object data in that archive matters."
 fi
 
 # —— Verify the artifact BEFORE touching live data ————————————————————————
@@ -103,6 +119,64 @@ log_info "Verifying backup $STAMP …"
 verify_dump "$db_file" || exit 1
 log_success "Dump verified (size below)."
 ls -lh "$db_file"
+
+# —— What every exit owes ————————————————————————————————————————————————
+# One handler from here on: the lists name people's pictures, so their directory
+# goes; images unpacked and not installed go; writers this run stopped come back,
+# unless the run holds them (the reasons are given where it stops them).
+umask 077
+images_sweep_work "$BACKUP_DIR"
+work_dir="$(mktemp -d "$BACKUP_DIR/.restore-work.XXXXXX")"
+images_staged=0
+writers=()
+writers_stopped=0
+hold_reason=""
+restart_writers() {
+  [[ "$writers_stopped" == "1" ]] || return 0
+  if [[ -n "$hold_reason" ]]; then
+    log_warn "RECOVERY MODE: ${writers[*]} stay stopped — $hold_reason."
+    log_warn "Clear the cause and re-run the restore (it is repeatable); the ledger's override is in docs/runbooks/documents-erasure-ledger.md."
+    return 0
+  fi
+  log_info "Restarting writers (${writers[*]}) …"
+  compose start "${writers[@]}" \
+    || log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
+}
+on_exit() {
+  rm -rf "$work_dir"
+  if [[ "$images_staged" == "1" ]]; then
+    images_discard_staged || log_error "could not delete the images unpacked beside the store (.images-restoring on the image volume)."
+  fi
+  restart_writers
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM
+
+images_of_dump "$db_file" > "$work_dir/expected" \
+  || { log_error "the dump holds no readable list of images — was it taken under this schema?"; exit 1; }
+images_case=""
+if [[ ! -f "$images_file" ]]; then
+  images_case=archive_missing
+  log_error "missing image archive: $images_file"
+  log_error "the dump has a row for $(images_count "$work_dir/expected") image(s) (bank logos, user avatars)."
+else
+  # Compared with the dump, not trusted: what counts is the bytes each restored row will find.
+  images_of_archive "$images_file" > "$work_dir/archived" || log_warn "the image archive cannot be read to its end."
+  LC_ALL=C comm -12 "$work_dir/expected" "$work_dir/archived" > "$work_dir/verified"
+  images_absent=$(( $(images_count "$work_dir/expected") - $(images_count "$work_dir/verified") ))
+  if (( images_absent > 0 )); then
+    images_case=archive_incomplete
+    log_error "$images_absent of the dump's $(images_count "$work_dir/expected") image(s) have no intact bytes in $images_file."
+  else
+    log_success "Image archive verified: $(images_count "$work_dir/verified") image(s) match the digests of the dump."
+  fi
+fi
+
+if [[ -n "$images_case" && "${IMAGE_ARCHIVE_OVERRIDE:-}" != "$images_case" ]]; then
+  log_error "Fetch the archive of this stamp from the offsite copy, or accept rows without a picture with"
+  log_error "IMAGE_ARCHIVE_OVERRIDE=$images_case (docs/vps-deployment.md § Backups). Nothing was changed."
+  exit 1
+fi
 
 # —— Confirm (destructive) ————————————————————————————————————————————————
 confirm_tty() { # $1 = expected phrase, $2 = prompt
@@ -129,7 +203,8 @@ if [[ "$IS_PROD" == "1" ]]; then
   log_warn "  2. '$STAMP' is the intended recovery point (check the sizes/date above)."
   log_warn "  3. A maintenance window is in effect — php, messenger_worker and the scheduler WILL be stopped (downtime)."
   log_warn "  4. The offsite copy of '$STAMP' is intact, in case this restore goes wrong."
-  log_warn "  5. You are on the correct host (project '$COMPOSE_PROJECT_NAME')."
+  log_warn "  5. The image store is replaced too: a picture uploaded after '$STAMP' is deleted."
+  log_warn "  6. You are on the correct host (project '$COMPOSE_PROJECT_NAME')."
   if [[ "${ALLOW_PROD_RESTORE:-}" != "1" ]]; then
     log_error "production restore is gated: re-run with ALLOW_PROD_RESTORE=1 once the checklist is satisfied."
     exit 1
@@ -138,14 +213,29 @@ if [[ "$IS_PROD" == "1" ]]; then
   # or the wrong recovery point. RESTORE_YES never bypasses this in production.
   confirm_tty "restore $COMPOSE_PROJECT_NAME $STAMP" \
     "Type 'restore $COMPOSE_PROJECT_NAME $STAMP' to proceed: "
+  if [[ -n "$images_case" ]]; then
+    confirm_tty "override image archive $COMPOSE_PROJECT_NAME $STAMP" \
+      "Type 'override image archive $COMPOSE_PROJECT_NAME $STAMP' to restore rows without a picture: "
+  fi
 elif [[ "${RESTORE_YES:-}" != "1" ]]; then
   log_warn "This DESTROYS current data in project '$COMPOSE_PROJECT_NAME':"
   log_warn "  • pg_restore --clean over the current database (db-$STAMP.dump)"
+  log_warn "  • the image store is replaced (images-$STAMP.tar)${images_case:+ — override: $images_case}"
   confirm_tty "$COMPOSE_PROJECT_NAME" \
     "Type the project name ($COMPOSE_PROJECT_NAME) to proceed: "
 fi
 
-# —— Restore (stop writers → DB → replay the erasure ledger → start writers) ——
+# —— Unpack the images beside the live store ——————————————————————————————
+# Before anything stops: the slow part and the one that can run out of disk costs
+# no downtime, and a failure here leaves the live system as it was.
+if [[ "$images_case" != archive_missing ]]; then
+  log_info "Unpacking $(images_count "$work_dir/verified") image(s) beside the live store …"
+  images_staged=1
+  images_stage "$work_dir/verified" "$images_file" \
+    || { log_error "the images could not be unpacked intact on the image volume. Nothing was changed."; exit 1; }
+fi
+
+# —— Restore (stop writers → DB → images → replay the erasure ledger → start writers) ——
 # Once the writers are down, every exit path MUST bring them back: a failure
 # mid-restore (pg_restore error, Ctrl-C) otherwise leaves the
 # app headless. The trap restarts them on any exit; `compose start` is
@@ -157,7 +247,9 @@ fi
 # Until the replay succeeds (or an operator sets the documented override) the
 # stack stays in RECOVERY MODE: writers and the scheduler — whose sweeps delete
 # objects and complete erasures — stay stopped, so nothing is served, scanned or
-# swept over that database. `hold_stack` is set only once pg_restore returned 0 and
+# swept over that database. The image store is put in place inside the same window,
+# since a database beside another stamp's pictures is not a recovery point either.
+# `hold_reason` is set only once pg_restore returned 0 and
 # cleared only by the replay or the override: a pg_restore that failed rolled the
 # database back to what it was, so its writers are restarted like any other failure.
 writers=(php messenger_worker)
@@ -169,21 +261,6 @@ services="$(compose config --services)"
 if grep -qx scheduler_worker <<< "$services"; then
   writers+=(scheduler_worker)
 fi
-writers_stopped=0
-hold_stack=0
-restart_writers() {
-  [[ "$writers_stopped" == "1" ]] || return 0
-  if [[ "$hold_stack" == "1" ]]; then
-    log_warn "RECOVERY MODE: ${writers[*]} stay stopped — the erasure ledger was not replayed over this database."
-    log_warn "Re-run the restore once the ledger is readable, or set the documented override (docs/runbooks/documents-erasure-ledger.md)."
-    return 0
-  fi
-  log_info "Restarting writers (${writers[*]}) …"
-  compose start "${writers[@]}" \
-    || log_error "could not restart writers — start them manually: 'compose start ${writers[*]}'."
-}
-trap restart_writers EXIT
-trap 'exit 130' INT TERM
 
 log_info "Stopping writers (${writers[*]}) …"
 writers_stopped=1
@@ -199,7 +276,27 @@ log_info "Restoring database from $db_file …"
 # shellcheck disable=SC2016
 compose exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' < "$db_file"
 # Reached only when pg_restore returned 0 (set -e): from here the database is the dump's, whatever the ledger says.
-hold_stack=1
+hold_reason="the image store was not put beside the restored database"
+
+# —— Images —————————————————————————————————————————————————————————————————
+# A preview's row promises bytes no archive holds, and it is a copy the original can always produce again.
+log_info "Dropping the page previews of the restored database (rendered again on their next view) …"
+# shellcheck disable=SC2016
+compose exec -T database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -q -c "DELETE FROM image WHERE origin_id IS NOT NULL"' < /dev/null
+if [[ "$images_case" == archive_missing ]]; then
+  log_warn "No archive: keeping what the live store holds for the restored rows and deleting the rest …"
+  images_keep_only "$work_dir/expected" > "$work_dir/lost"
+else
+  LC_ALL=C comm -23 "$work_dir/expected" "$work_dir/verified" > "$work_dir/lost"
+  images_install_staged
+  images_staged=0
+  log_success "Image store replaced: $(images_count "$work_dir/verified") image(s)."
+fi
+if [[ -s "$work_dir/lost" ]]; then
+  images_forget_rows "$work_dir/lost"
+  log_warn "$(images_count "$work_dir/lost") image(s) could not be brought back: their logo or avatar shows as absent until it is uploaded again."
+fi
+hold_reason="the erasure ledger was not replayed over this database"
 
 # —— Erasure ledger (recovery mode until it is replayed) ——————————————————————
 # The ledger lives off this host and outside Postgres's restore domain, so a
@@ -210,7 +307,7 @@ hold_stack=1
 # a scope it names is still not erased afterwards.
 log_info "Replaying the erasure ledger over the restored database (writers and sweeps stay stopped) …"
 if compose run --rm --no-deps -T php php bin/console documents:erasure:replay-ledger; then
-  hold_stack=0
+  hold_reason=""
   log_success "Erasure ledger replayed."
 elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
   # The documented override: the ledger is a single copy off this host, and losing it fails closed. This lets the
@@ -235,7 +332,7 @@ elif [[ -n "${ERASURE_LEDGER_OVERRIDE:-}" ]]; then
   fi
   compose run --rm --no-deps -T php php bin/console documents:erasure:set-override "$ERASURE_LEDGER_OVERRIDE" \
     || { log_error "the override could not be recorded — the stack stays in recovery mode."; exit 1; }
-  hold_stack=0
+  hold_reason=""
   log_warn "Override recorded. Write the reference above, your identity and today's date in the off-host operator log."
 else
   log_error "RECOVERY MODE: the erasure ledger could not be replayed over the restored database."
@@ -249,4 +346,7 @@ compose start "${writers[@]}"
 writers_stopped=0
 
 log_success "Restore of $STAMP complete."
+# Said on every run because nothing in the database can say it: only Documents erasures have a ledger.
+log_warn "Identity, bank-account and audit erasures confirmed after $STAMP are undone — the person's avatar included."
+log_warn "Re-run each one from the off-host operator log now (docs/vps-deployment.md § Disaster-recovery readiness, gate 3)."
 log_info "Smoke test: confirm the app answers and the recovery point's data is back (runbook: docs/vps-deployment.md § Backups)."

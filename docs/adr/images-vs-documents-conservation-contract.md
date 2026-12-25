@@ -133,6 +133,16 @@ D5's origin is two nullable columns on `image`, `origin_type` (an opaque `<Conte
 - **Same gate as the original, its own audit action.** `document.download`, `documents.read_enabled`, the ledger override and the `Ready` gate; one `DOCUMENT_PREVIEW_READ` row per view with the page as metadata; no custody row; `no-store`.
 - **D4 re-checked: the name stays `Images`** — the first real derivative is a canonical raster image; the next trigger is unchanged.
 
+### D10 — What a backup keeps of the image volume (2026-12-25)
+
+The volume holds both kinds of image, and a backup treats them differently because their owners promise different things. The rows of the dump decide, never the content of the volume.
+
+- **A fungible image is archived; a dependent one is not.** The archive holds the bytes of the rows with no origin. A preview is plaintext of a document whose erasure destroys a key: an archived copy would stay legible for the whole retention of the backups, out of reach of that erasure and of the ledger replay. It is also the one kind that needs no backup, since the original renders it again. *Discarded: archive everything, bound it by retention and delete after the replay* — it cleans the restored system and leaves the page legible in every snapshot.
+- **A restore deletes the rows of derivatives.** Without their bytes they would each cost one failed view (D9 releases them and asks the caller to come back) and an `error` line about a loss that is not one.
+- **A restore replaces the store, it does not merge into it.** What the archive lacks has no row in the restored database, and nothing keyed on an identifier or an origin could ever delete it.
+- **The dump comes first.** An image deleted between the two is a row without bytes, which every reader and `DeleteImage` already treat as an absence; the opposite order could archive bytes no row names. *Discarded: stopping the writers for the length of a backup* (nightly downtime for a divergence that is harmless) and *a hard-linked snapshot of the volume taken before the dump* (a run cut short would leave a second copy of erased bytes).
+- **An avatar is archived, and that is a person's picture.** Its exposure after an erasure is the one of the identity's rows in the same dump, and is recorded open for the owner in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+
 ## Invariants for downstream work
 
 Every story derived from this ADR preserves these explicitly; a story that violates one is misframed, not merely incomplete.

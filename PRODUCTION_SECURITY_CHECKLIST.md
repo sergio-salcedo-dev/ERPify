@@ -1878,9 +1878,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       restart followed by no traffic at all keeps the files it found until a request arrives — and nothing in
       `FulfilIdentityErasure` can reach it, so an id that lands there outlives the erasure the application
       confirmed to the subject by up to that window. The volume is in no backup (`scripts/deploy/backup-prod.sh`
-      dumps Postgres only), so a restore cannot bring back a line the retention already deleted. The
-      application log's `request_uri` lands in the container json-file sink instead, which still has no TTL
-      (the entry above). Closing it is not a wider `replace` but a different mechanism —
+      archives the database and the stored images), so a restore cannot bring back a line the retention already
+      deleted. The application log's `request_uri` lands in the container json-file sink instead, which still has no
+      TTL (the entry above). Closing it is not a wider `replace` but a different mechanism —
       a log-level rewrite of `uri`, a retention the erasure path can act on, or no
       access log for `/api/*` at all. **Accepted for now:** there is no production deployment, and the
       query-side leak that _was_ closed is the one with volume — it fired on every keystroke of a filter,
@@ -2508,11 +2508,23 @@ mitigated state. Accepting one means recording who accepted it and against which
       counting only, and exact counting needs `symfony/lock`, declined in #261. (g) A write bumps the user's `updatedAt`, which every `users.read`
       holder sees and the register sorts by, so when someone last changed their picture is a small activity signal.
 
-- [ ] **The `image_storage` volume is in no backup.** `scripts/deploy/backup-prod.sh` dumps Postgres only and
-      `restore-prod.sh` restores only that dump, so a restore onto a host that lost the volume brings back `image`
-      rows, bank logo ids and avatar ids whose bytes are gone. Where the volume is remounted empty every such read
-      answers 404 and nothing reports the divergence; where the root is absent every image operation fails
-      loudly instead (item One of the Shared/Images residuals above). Open, pending the owner's decision on archiving the volume (`docs/vps-deployment.md` § Backups).
+- [ ] **Backups now hold people's pictures, and a restore brings an erased person's back.** `backup-prod.sh`
+      archives the bytes of the bank logos and user avatars beside each dump, and `restore-prod.sh` puts them back,
+      verified against the digests of their rows (`docs/vps-deployment.md` § Backups; gate
+      `make php.lint.volume-backup`). What stays open: **(a)** an avatar erased after a backup lives on in that
+      backup for as long as it is kept (14 days locally, about three months offsite with the provisional tiers),
+      in clear inside the local `BACKUP_DIR` as the rows of the dump are; **(b)** restoring such a stamp returns the
+      identity row and the picture together, the application serves both as soon as the writers start, and the
+      erasure ledger does not cover it, because it records Documents erasures only. Re-running
+      `identity:gdpr:erase-subject` deletes both again (exercised in a rehearsal), but it depends on the off-host
+      operator log and on a person, as the keystore item below says for the row. The options are: accept both with
+      the same retention decision as the dumps; leave avatars out of the archive, which `images_of_dump` can do by
+      row at the cost of every avatar in a disaster; or a ledger for identity erasures, which closes (b) for the
+      row and the picture alike. **Open — owner: the product owner; decide before the first customer, together with
+      the item "A restore from an older backup resurrects keys destroyed since".** Two smaller limits: the offsite hook
+      is the operator's command, so nothing checks that it copies `BACKUP_IMAGES_FILE` until a drill restores from offsite
+      (gate 2, §8); and the pair is not atomic, so an image deleted while a backup runs makes that stamp ask for
+      `IMAGE_ARCHIVE_OVERRIDE=archive_incomplete`.
 
 - [ ] **A row naming the subject, committed by a request already in flight, is rewritten by the erasure re-sweep
       on its next tick — unless it commits after the subject's window closed.** The erasure's passes reach
@@ -2870,8 +2882,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       `DbalSubjectErasureReconciler` — an anti-join of destroyed keys against `GDPR_SUBJECT_ERASED` evidence,
       both restored together — has nothing to report. The erasure the application confirmed to the subject is
       undone with every gate green. It is not only the key: the same restore brings back the subject's identity
-      and bank-account rows. The bound is the offsite retention window — **about three months** with the
-      provisional tiers (daily 14, weekly 4, monthly 3; one dump per snapshot, counted in snapshots rather
+      and bank-account rows, and the subject's avatar with its bytes (the image backup item above). The bound is the
+      offsite retention window — **about three months** with the provisional tiers (daily 14, weekly 4, monthly 3;
+      one dump per snapshot, counted in snapshots rather
       than calendar days) — which is why those tiers are **not lengthened without a privacy decision**.
       **Open — owner: Sergio; accept it in writing (who, when, against which customer) or close it before the
       first customer.** The only mitigation today is the operator procedure in `docs/vps-deployment.md`
@@ -3126,10 +3139,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       delete to the transport; what still strands them is a crash between the store and that re-read, a row that cannot
       be read (`images.derivative.discard_undecided`) and a queue that refuses the request
       (`images.derivative.discard_failed`) — both lines carry the image id, the one handle an operator has, which names
-      a rendering of a document and no person. **Two — image storage restored on its own.** `backup-prod.sh` dumps the
-      database and not `image_storage`, so restoring an older storage snapshot brings back derivative bytes whose rows
-      are gone, and nothing keyed on an origin can find them; the same holds for any image. (A restored DATABASE is
-      covered: the replay reopens the derivative markers, and the orphan sweep finds rows whose release was confirmed.) **Three — the classification
+      a rendering of a document and no person. **Two — a copy of the image volume made outside
+      `backup.prod`.** The backup leaves derivatives out by row, and `restore.prod` drops their rows and replaces the
+      whole store, so neither brings one back. A snapshot of the volume or of the host's disk (a provider's VPS
+      snapshot, for one) does hold them, legible, and restoring it on its own returns bytes whose rows are gone and
+      that nothing keyed on an origin can find; the same holds for any image. **Three — the classification
       of `image.origin_id`.** It is `non-person` because the only origin type names a document; a future origin type
       denoting a natural person makes it a person column, and only review would notice. **Four — what a deletion that
       keeps failing costs.** One request per image every four hours for as long as the row lives, each appended to
@@ -3146,9 +3160,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       in the `renderer` sidecar, and keeps it as a dependent image (ADR `images-vs-documents-conservation-contract.md`
       D9). **One — the kept page is plaintext, and crypto-shredding does not reach it.** It sits unsealed on
       `image_storage`; destroying the document's key leaves it legible until the release after erasure has deleted it
-      (a 5-minute tick, then the async deletion, alarmed at eight hours — the item above), and `image_storage`
-      restored on its own brings it back with nothing to find it. The route answers 410 for an `Erased` document from
-      the moment the erasure commits — the row is read again after any wait or render — so what survives is bytes on
+      (a 5-minute tick, then the async deletion, alarmed at eight hours — the item above), and a copy
+      of the volume made outside `backup.prod`, which leaves previews out, brings it back with nothing to find it.
+      The route answers 410 for an `Erased` document from the moment the erasure commits — the row is read again
+      after any wait or render — so what survives is bytes on
       the volume, not a served page. **Accepted — the owner, 2026-12-02 (no sealed derivatives now).** **Two — the
       plaintext hop.** The original travels unencrypted from `php` to `renderer`, on a network of its own
       (`renderer`, internal) that only those two join, and the port takes no credential: what can ask for a render
@@ -3667,16 +3682,18 @@ mitigated state. Accepting one means recording who accepted it and against which
       VPS. It is a destructive restore over the live database, so afterwards the drill moves to a scratch
       host. Evidence to record: backup, upload, download-and-decrypt, restore and application-recovery
       durations (the RTO), the production refusal (`ALLOW_PROD_RESTORE` + typed phrase), and one
-      authenticated login afterwards. Procedure: `docs/vps-deployment.md` § Disaster-recovery readiness.
-      Gate 3 of that section is the §7 item above, not a box here.
+      authenticated login afterwards, and one picture whose digest is the one served before the backup. Procedure:
+      `docs/vps-deployment.md` § Disaster-recovery readiness. Gate 3 of that section is the §7 item above, not a box
+      here.
 - [ ] **Disaster-recovery gate 2: a restore from the offsite repository alone succeeded** on a host that
       never held the VPS's disk, using only the independently custodied restic password and the secrets
       backup, with the git ref the dump was taken under. The same run proves the credential: with the VPS's
       exact credential and backend, two consecutive `restic backup` runs succeed, `restic check` passes and
-      `restic forget` is refused. If the backup fails on lock removal, switch to `rest-server --append-only`
-      or keep the delete-capable credential off the VPS. The drill host mails nobody and is wiped afterwards.
+      `restic forget` is refused. The snapshot must hold both files of the stamp, dump and image archive. If the
+      backup fails on lock removal, switch to `rest-server --append-only` or keep the delete-capable credential off
+      the VPS. The drill host mails nobody and is wiped afterwards.
 - [ ] **Backup failure is noticed from outside the VPS.** The cron line pings a dead-man's switch only
-      after dump, read-back and offsite upload all exited 0, the check alerts on a missing ping, a first
+      after dump, image archive, read-back and offsite upload all exited 0, the check alerts on a missing ping, a first
       manual ping turned it *up*, and its grace period exceeds the duration measured in gate 1. Sentry's free
       plan has no alerting, so nothing else would say a night was skipped.
 - [ ] **`AUDIT_KEK` and `.env.prod.local` are backed up** to a secrets store reached by a credential
