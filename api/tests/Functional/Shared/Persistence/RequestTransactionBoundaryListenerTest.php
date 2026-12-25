@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Persistence;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Shared\Correlation\Infrastructure\Http\RequestCorrelationScopeListener;
+use Erpify\Shared\Correlation\Infrastructure\ScopedCorrelationContext;
 use Erpify\Shared\Persistence\Infrastructure\DoctrineConnectionResetListener;
 use Erpify\Shared\Persistence\Infrastructure\LeakedTransactionContainment;
 use Erpify\Shared\Persistence\Infrastructure\RequestTransactionBoundaryListener;
+use Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ProbesATransactionScopedLock;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\RecordingLogger;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionParameter;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +34,8 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
  * each check see what it claims to. Every leak case reads a lock from a second connection.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(RequestTransactionBoundaryListener::class)]
 final class RequestTransactionBoundaryListenerTest extends KernelTestCase
@@ -157,7 +165,9 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
 
                 if ($owner instanceof RequestTransactionBoundaryListener) {
                     $ours[$eventName][] = $priority;
-                } elseif (!$owner instanceof DoctrineConnectionResetListener) {
+                } elseif ($owner instanceof DoctrineConnectionResetListener) {
+                    continue;
+                } elseif (!\is_object($owner) || !$this->onlyClosesTheCorrelationScope($owner::class)) {
                     $others[$eventName][] = $priority;
                 }
             }
@@ -172,6 +182,39 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
         $this->assertNotSame([], $others['kernel.terminate'], 'no other terminate listener: vacuous ordering');
         $this->assertGreaterThan(\max($others['kernel.terminate']), \max($ours['kernel.terminate']));
         $this->assertLessThan(\min($others['kernel.terminate']), \min($ours['kernel.terminate']));
+    }
+
+    #[Test]
+    public function theOneListenerAllowedBelowTheTerminateCheckCannotReachTheConnection(): void
+    {
+        $constructor = (new ReflectionClass(RequestCorrelationScopeListener::class))->getConstructor();
+        $this->assertInstanceOf(ReflectionMethod::class, $constructor);
+
+        $this->assertSame(
+            [ScopedCorrelationContext::class],
+            \array_map(
+                static fn (ReflectionParameter $parameter): string => (string) $parameter->getType(),
+                $constructor->getParameters(),
+            ),
+            'the listener exempted from running above the terminate-phase check now holds a collaborator that '
+            . 'could open a transaction after the check has run',
+        );
+    }
+
+    /**
+     * Exactly two listeners may run BELOW the terminate-phase check: the one that closes the request's
+     * correlation scope, and the test probe that reads it. The check reports a leak at `critical`, and that
+     * record carries the request's correlation id only while the scope is still open. What entitles the
+     * production listener to the place is that it holds nothing but the correlation context, which the case
+     * above pins; the probe exists in the test container alone.
+     */
+    private function onlyClosesTheCorrelationScope(string $ownerClass): bool
+    {
+        return \in_array(
+            $ownerClass,
+            [RequestCorrelationScopeListener::class, RequestPhaseCorrelationProbe::class],
+            true,
+        );
     }
 
     private function listener(string $environment): RequestTransactionBoundaryListener

@@ -34,7 +34,8 @@ export interface RecordHistoryState {
   truncated: boolean;
   /** The record was written after the entries shown were read. Nothing is re-read until asked. */
   stale: boolean;
-  loadMore: () => void;
+  /** Starts reading the next page; false when there is none or a read is already in flight. */
+  loadMore: () => boolean;
   reload: () => void;
 }
 
@@ -108,38 +109,46 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
 
   const { nextLink } = continuation;
 
-  const loadMore = useCallback(async () => {
-    if (busyRef.current || nextLink === null) return;
-    const seq = ++seqRef.current;
-    busyRef.current = true;
-    setLoadingMore(true);
-    setMoreProblem(null);
-    try {
-      const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(nextLink);
-      if (seq !== seqRef.current) return;
-      setEntries((shown) => [...shown, ...page.entries]);
-      setContinuation(continuationOf(page));
-    } catch (error) {
-      if (seq !== seqRef.current) return;
-      if (isDeadCursor(error)) {
-        // The link is dead for good and the history is still there: read it again from its first page,
-        // which carries no cursor and so cannot be refused the same way.
-        loadFirstPage();
-        return;
+  const followNext = useCallback(
+    async (link: string) => {
+      const seq = ++seqRef.current;
+      busyRef.current = true;
+      setLoadingMore(true);
+      setMoreProblem(null);
+      try {
+        const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(link);
+        if (seq !== seqRef.current) return;
+        setEntries((shown) => [...shown, ...page.entries]);
+        setContinuation(continuationOf(page));
+      } catch (error) {
+        if (seq !== seqRef.current) return;
+        if (isDeadCursor(error)) {
+          // The link is dead for good and the history is still there: read it again from its first page,
+          // which carries no cursor and so cannot be refused the same way.
+          loadFirstPage();
+          return;
+        }
+        if (error instanceof HttpError) {
+          setMoreProblem(error.problem);
+        } else {
+          // The link itself was refused before any request: asking again would refuse it again.
+          setContinuation({ nextLink: null, truncated: true });
+        }
+      } finally {
+        if (seq === seqRef.current) {
+          busyRef.current = false;
+          setLoadingMore(false);
+        }
       }
-      if (error instanceof HttpError) {
-        setMoreProblem(error.problem);
-      } else {
-        // The link itself was refused before any request: asking again would refuse it again.
-        setContinuation({ nextLink: null, truncated: true });
-      }
-    } finally {
-      if (seq === seqRef.current) {
-        busyRef.current = false;
-        setLoadingMore(false);
-      }
-    }
-  }, [nextLink, loadFirstPage]);
+    },
+    [loadFirstPage],
+  );
+
+  const loadMore = useCallback((): boolean => {
+    if (busyRef.current || nextLink === null) return false;
+    followNext(nextLink);
+    return true;
+  }, [nextLink, followNext]);
 
   const reload = useCallback(() => {
     if (busyRef.current) return;

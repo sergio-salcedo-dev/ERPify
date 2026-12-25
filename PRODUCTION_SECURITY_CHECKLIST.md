@@ -3613,6 +3613,34 @@ mitigated state. Accepting one means recording who accepted it and against which
       2026-12-24 (no deployment yet); reopen if** this aggregate comes to hold anything more sensitive than a
       theme.
 
+- [ ] **The correlation id joins an erased person's pseudonymised audit rows to records that are not erased —
+      recorded 2026-12-24.** **Open — owner: the project owner; to be resolved before the first deployment.**
+      A request's correlation id used to live in `audit_log` (pruned by retention) and in two log lines. It
+      now also rests in: a `CorrelationIdStamp` on every envelope in `messenger_messages` (`async` has no TTL;
+      `failed` is swept after 30 days); `metadata.correlation_id` on every `event_store` row (permanent);
+      `extra.correlation_id` on every log record (rotated by volume, no TTL); the `correlation_id` tag of
+      every Sentry error event and transaction (a third party, with retention of its own); and the Caddy
+      access log, which it already reached. That last one is measured, not read off the configuration: a
+      request to `/api/v1/backoffice/users/<uuid>` through the running Caddy wrote one line holding that path
+      in `request.uri` and the id in `resp_headers["X-Correlation-Id"]` — the `format filter` strips the
+      query and deletes the `Referer` request header and touches no response header. The value itself is a
+      server-minted UUIDv7, not derived from an identity or a session; an inbound `X-Correlation-Id` is
+      ignored and a carried stamp is held to the canonical shape (`CorrelationIdOwnershipGateTest`).
+      **What it links.** A person's erasure rewrites `actor_id`, `resource_id`, `ip` and `user_agent` on
+      their `audit_log` rows and keeps `correlation_id`. Log records, Sentry events and access-log lines are
+      not erased, and some name a person: the per-error line carries the request path and the exception's
+      message, a throwable's own text travels on every channel, and an access-log line holds a path such as
+      the one above. So the id joins the pseudonymised rows of an act to un-erased records of the same act,
+      and can re-link a pseudonym to the person for as long as those sinks keep the line (about 15 days for
+      the access log, unbounded by time for the container log and for Sentry). One access-log line now also
+      keys every queued consequence of its request, where before it keyed the request alone.
+      **Options.** Accept it. Or have a person's erasure also clear `correlation_id` on that person's
+      anonymised `audit_log` rows — a change to the sanctioned mutation set
+      ([`audit-activity-log.md`](docs/adr/audit-activity-log.md) D4), and it costs the trail its pivot on
+      those rows. Or drop the header from the access log, which costs the operational grep from a client's
+      reported id to its access-log line. **What reopens it if accepted:** a log, Sentry or access-log
+      record sharing an id with an erased subject's rows is found naming that subject.
+
 ## 8. Deploy & verify
 
 - [ ] `make deploy.local` (or `scripts/deploy/deploy-local.sh`) reaches a 200 on

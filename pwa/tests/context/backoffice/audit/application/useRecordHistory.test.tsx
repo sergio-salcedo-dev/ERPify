@@ -192,10 +192,12 @@ describe("useRecordHistory", () => {
     const { result } = renderHook(() => useRecordHistory(BANK));
     await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
 
+    let started: boolean[] = [];
     act(() => {
-      result.current.loadMore();
-      result.current.loadMore();
+      started = [result.current.loadMore(), result.current.loadMore()];
     });
+    // The caller hands focus on only for a load that started, so the answer has to tell them apart.
+    expect(started).toEqual([true, false]);
     expect(navigator.follow).toHaveBeenCalledTimes(1);
 
     await act(async () => release(pageOf(["e2"], null)));

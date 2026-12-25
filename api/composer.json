@@ -78,6 +78,7 @@
         "symfony/security-core": "^8.2.2",
         "symfony/security-http": "^8.2.2",
         "symfony/serializer": "^8.2.2",
+        "symfony/service-contracts": "^3.8.1",
         "symfony/uid": "^8.2.1",
         "symfony/validator": "^8.2.2",
         "symfony/yaml": "^8.2.2"

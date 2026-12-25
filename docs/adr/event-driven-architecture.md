@@ -225,6 +225,72 @@ roto, peor observabilidad que `failed`). Descartado: `allow_no_handlers: true` g
 > Mecánica y estado actual — enrutado `async` → outbox → worker → `failed`, y la tabla N:M con los ejemplos
 > vivos de `Bank`: [`../architecture-api.md`](../architecture-api.md), sección *Async & messaging*.
 
+### D8 — One correlation id per chain, carried by a stamp and scoped by the worker's events
+
+A request's correlation id (server-minted UUIDv7; an inbound header stays ignored) used to end at the
+response: a queued message carried nothing, and off-request every audit row minted an id of its own, so two
+rows written by one handler shared nothing with each other or with their cause.
+
+- **One reader.** `CorrelationContext` (`Shared/Correlation/Application`) answers the id of the unit of work in
+  flight; the audit seal, the `event_store` envelope, the log processor, the Sentry tag, the problem body, the
+  search lines and the stamping middleware all read it, so no two of them can name different ids for one
+  request. Its adapter resolves delivery → main request → process. *Discarded:* one stateful holder written by
+  `CorrelationIdListener` — the attribute is still the request's source of truth, read off the stack while the
+  request is on it, and `CorrelationIdOwnershipGateTest` pins who may name it.
+- **The request scope outlives the stack by one phase.** `HttpKernel` pops the request before
+  `kernel.terminate`, where work is still done on its behalf (a deferred mail, the report of a leaked
+  transaction, a tracing transaction being closed). The context remembers the main request's id from just
+  after it is minted until a listener at the bottom of `kernel.terminate` forgets it. *Discarded:* leaving
+  those records on the process id, which is a different value from the request's, so nothing joined them to
+  the audit rows and the response of the request they belong to.
+- **A stamp, added once.** `StampCorrelationIdMiddleware` stamps an envelope that has no `CorrelationIdStamp`
+  and never replaces one, which is the whole rule: redeliveries, retries and dead letters keep their id, and a
+  message a handler publishes inherits the id of the delivery handling it. *Discarded:* a field on
+  `DomainEvent` — it would put transport lineage into the domain payload and miss every non-event message.
+- **The delivery scope follows the worker's events, not a receiving middleware.** Opened on
+  `WorkerMessageReceivedEvent`, closed on `WorkerRunningEvent` below every application listener of that event
+  and above Messenger's service reset. The retry decision, the hand-over to `failed`, the Sentry capture and
+  the containment of a transaction the handler leaked all run after the bus has returned; a middleware's
+  `finally` would have closed the scope before any of them wrote its record. In-process handling (unrouted,
+  `sync`) needs no scope: it runs inside its publisher's.
+- **A delivery leaves receipt carrying the id it runs under.** When the envelope arrived unstamped, or with a
+  stamp that is not a canonical id, the listener stamps it with the id it just opened. Otherwise a delivery
+  that fails ahead of the stamping middleware would retry unstamped, mint a new id on every attempt and
+  dead-letter with none, while its failure records sat under ids nothing else carries.
+- **No originating request → an id of its own.** A scheduler tick or an unstamped message is its own unit of
+  work, and a console command keeps one id for the process. Sharing the worker's id across ticks would group
+  unrelated runs under one value in a trail that is pivoted on it.
+- **No causation id.** Every member of a chain shares the correlation id, and nothing reads a parent pointer;
+  the `event_store` envelope keeps the key reserved (`event-store-and-projections.md` D9).
+
+Consequences worth knowing before relying on it:
+
+- **The stamp's class name is frozen, and a rollback needs a drained queue.** The transports use
+  `PhpSerializer`, so every envelope in `async` and in `failed` (kept 30 days) names
+  `CorrelationIdStamp`. A build without that class cannot decode them: each is diverted to `failed`, the
+  dead-letter alarm fires and the queue stalls. No bytes are lost and they decode again after rolling
+  forward. So: drain both queues before rolling back past this release, and in a rolling deploy start the
+  worker with, or before, the web container — a new web process must never publish to an old worker.
+- A message queued by a release that did not stamp, and an `event_store` row written by one, carry no id, so
+  a reader of `metadata.correlation_id` tolerates its absence. A delivery whose envelope cannot be decoded at
+  all is rejected by the transport before any listener runs: nothing is correlated and its dead letter shows
+  no id.
+- The scope assumes one delivery at a time. A batch handler or a non-sync execution strategy — neither
+  exists here — would flush work after its scope closed.
+- Records written outside any scope carry the process's id: what the scheduler transport logs before a tick
+  is received, a worker's lines between messages, and a `kernel.request` listener that runs ahead of
+  `CorrelationIdListener` (priority above `1024`). A main request that never reached that listener answers
+  the process's id in its problem body while its response header is minted separately. In a long-lived HTTP
+  worker that id is not shared between clients: `Kernel::boot()` resets the services before every main
+  request after the first, so it is minted afresh per request. The exception is a worker's first request,
+  which shares it with whatever the process wrote while starting.
+- At `kernel.terminate` only the correlation id is restored. The actor and the client address still come from
+  the request, which is why the listeners that write audit rows there go on pushing it back.
+- The Behat consumer context drives its worker on a private dispatcher that subscribes none of the
+  application's delivery listeners, so the delivery scope is proven by `CorrelationPropagationFunctionalTest`
+  and `CorrelationDeliveryBoundaryFunctionalTest` — a rig bus with the real middleware under a real worker —
+  not by a scenario.
+
 ## Verificación
 
 - Behat de `Bank` (POST/PUT/DELETE) 100% verde, contrato RFC 9457 intacto; el delete con FK TOCTOU

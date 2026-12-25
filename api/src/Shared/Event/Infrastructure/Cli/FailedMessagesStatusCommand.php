@@ -139,11 +139,12 @@ final class FailedMessagesStatusCommand extends Command
 
         $io->section('Messages');
         $io->table(
-            ['Event ID', 'Message type', 'Failed at', 'Error'],
+            ['Event ID', 'Message type', 'Failed at', 'Correlation ID', 'Error'],
             \array_map(fn (DeadLetterEntry $entry): array => [
                 $entry->eventId ?? '—',
                 $entry->messageType,
                 $entry->failedAt?->format(DateTimeImmutable::ATOM) ?? '—',
+                $entry->correlationId ?? '—',
                 $this->errorPreview($entry),
             ], $entries),
         );
@@ -168,6 +169,7 @@ final class FailedMessagesStatusCommand extends Command
                 'failedAt' => $entry->failedAt?->format(DateTimeImmutable::ATOM),
                 'errorClass' => $entry->errorClass,
                 'errorMessage' => $entry->errorMessage,
+                'correlationId' => $entry->correlationId,
             ], $entries),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }

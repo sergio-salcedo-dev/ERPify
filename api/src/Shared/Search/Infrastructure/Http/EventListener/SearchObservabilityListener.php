@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Search\Infrastructure\Http\EventListener;
 
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
+use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Serialization\Infrastructure\JsonDecoder;
@@ -45,8 +45,6 @@ final readonly class SearchObservabilityListener
 {
     private const string SEARCH_ROUTE_SUFFIX = '_search';
 
-    private const string CORRELATION_ATTRIBUTE = CorrelationIdListener::ATTRIBUTE_KEY;
-
     /**
      * The `observability`-channel logger (Monolog auto-creates `monolog.logger.observability` for
      * the channel registered in `monolog.yaml`) — bound explicitly so the metrics land on the
@@ -55,6 +53,7 @@ final readonly class SearchObservabilityListener
     public function __construct(
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
+        private CorrelationContext $correlation,
     ) {
     }
 
@@ -89,7 +88,7 @@ final readonly class SearchObservabilityListener
             'count_mode' => 'detailed' === $paginationMode ? 'DETAILED' : 'LIGHT',
             'has_next' => (bool) ($pagination['hasNext'] ?? false),
             'has_prev' => (bool) ($pagination['hasPrev'] ?? false),
-            'correlation_id' => $this->correlationId($request),
+            'correlation_id' => $this->correlation->current(),
         ]);
     }
 
@@ -114,7 +113,7 @@ final readonly class SearchObservabilityListener
             'event' => 'invalid_cursor',
             'cursor_cause' => $invalidCursor->cause->value,
             'route' => $this->routeOf($request),
-            'correlation_id' => $this->correlationId($request),
+            'correlation_id' => $this->correlation->current(),
         ]);
     }
 
@@ -193,12 +192,5 @@ final readonly class SearchObservabilityListener
         $pagination = $payload['pagination'] ?? null;
 
         return \is_array($pagination) ? $pagination : null;
-    }
-
-    private function correlationId(Request $request): ?string
-    {
-        $stored = $request->attributes->get(self::CORRELATION_ATTRIBUTE);
-
-        return \is_string($stored) ? $stored : null;
     }
 }
