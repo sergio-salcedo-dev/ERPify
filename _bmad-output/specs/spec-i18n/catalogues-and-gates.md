@@ -40,8 +40,9 @@ moves to `require` and the translator is on in every environment; `config/packag
 
 **`tests/hardcoded-copy.test.ts`** — counts rendered literals (JSX text, copy attributes) in `pwa/src` against a
 ceiling that only moves down, compared by equality. It is one net number: one literal in and one out stays green, and
-two PRs lowering it to the same value merge cleanly and red `main`. i18n-12 sets it to zero and turns it into an absolute rule. Until then it
-counts dev-only surfaces too; i18n-12 takes them out by the `lang="en"` root they must declare.
+two PRs lowering it to the same value merge cleanly and red `main`. i18n-12 sets it to zero and turns it into an absolute rule. Only the
+long-form pages may hold what is left. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
+hides them, and the gate requires their `lang="en"`; so are the data it lists by literal.
 
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a
 catalogue key, and the gate resolves it in every locale and asserts distinctness per locale.

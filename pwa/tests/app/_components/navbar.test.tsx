@@ -8,8 +8,17 @@ vi.mock("@/context/shared/access/application/useSession", () => ({
   useSession: () => ({ status, refresh }),
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 import { Navbar } from "@/app/_components/Navbar";
+import { Footer } from "@/app/_components/Footer";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { Routes } from "@/context/shared/routing/domain/Routes";
 import { renderWithIntl } from "../../_intl";
+import { misdeclaredWords } from "../../_spokenLanguage";
+
+/** The brand, and a language named in itself. */
+const PROPER_NAMES = ["Erpify", "Español"];
 
 const DESKTOP_SIGN_IN = "navbar__link-login";
 const MOBILE_SIGN_IN = "navbar__link-login--mobile";
@@ -87,7 +96,7 @@ describe("Navbar — session unavailable notice", () => {
       expect(notice.getAttribute("role")).toBeNull();
       expect(notice.textContent).toContain("Sign-in temporarily unavailable");
       const retry = screen.getByTestId(retryId);
-      expect(retry.getAttribute("aria-label")).toBe("Try again");
+      expect(retry).toHaveAccessibleName("Try again");
       expect(retry.getAttribute("type")).toBe("button");
     },
   );
@@ -178,4 +187,40 @@ describe("Navbar — resolved session status", () => {
       expect(container.querySelector(".navbar__menu span.navbar__link--login")).toBeNull();
     },
   );
+});
+
+describe("the public navigation in Spanish", () => {
+  it.each(Object.values(AuthStatus))("speaks it when the session is %s", (current) => {
+    status = current;
+    renderWithIntl(
+      <div lang={Locale.ES}>
+        <Navbar goToBackoffice={vi.fn()} />
+        <Footer />
+      </div>,
+      Locale.ES,
+    );
+    const toggle = screen.getByRole("button", { name: "Abrir el menú de navegación" });
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAccessibleName("Cerrar el menú de navegación");
+    expect(misdeclaredWords(PROPER_NAMES)).toEqual([]);
+  });
+
+  it.each([Locale.EN, Locale.ES])("offers the same places in %s", (locale) => {
+    renderWithIntl(<Navbar goToBackoffice={vi.fn()} />, locale);
+    openMobileMenu();
+
+    for (const suffix of ["", "--mobile"]) {
+      expect(screen.getByTestId(`navbar__link-status${suffix}`)).toHaveAttribute(
+        "href",
+        Routes.STATUS,
+      );
+      expect(screen.getByTestId(`navbar__link-login${suffix}`)).toHaveAttribute(
+        "href",
+        Routes.LOGIN,
+      );
+      expect(screen.getByTestId(`navbar__language${suffix}--es`)).toBeInTheDocument();
+      expect(screen.getByTestId(`navbar__language${suffix}--en`)).toBeInTheDocument();
+    }
+  });
 });

@@ -3,21 +3,18 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
 import { ProblemDisplay, isProductionEnv } from "./ProblemDisplay";
-import { useProblemText } from "./useProblemText";
+import { useProblemText, type SurfaceWords } from "./useProblemText";
 
 interface MutationErrorProps {
   /** RFC 9457 envelope from the failed mutation. */
   problem: ProblemDetails;
-  /** The language of a title the surface wrote itself. Absent, the problem speaks for itself. */
-  writtenIn?: Locale;
-  /** The language of `detail` where the owner rewrote the title alone. */
-  detailLang?: Locale;
+  /** The owner's own words for it. Absent, the problem speaks for itself. */
+  words?: SurfaceWords;
   onDismiss: () => void;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
@@ -45,8 +42,7 @@ interface MutationErrorProps {
  */
 export function MutationError({
   problem,
-  writtenIn,
-  detailLang,
+  words,
   onDismiss,
   action,
   focusOnMount = true,
@@ -72,13 +68,12 @@ export function MutationError({
     >
       <ProblemDisplay
         problem={problem}
-        writtenIn={writtenIn}
-        detailLang={detailLang}
+        words={words}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={
           <div className="mutation-error__actions flex flex-wrap items-center gap-1.5">
-            <CopyToolbar problem={problem} writtenIn={writtenIn} testId={testId} />
+            <CopyToolbar problem={problem} words={words} testId={testId} />
             {action ? <span className="mutation-error__recovery">{action}</span> : null}
           </div>
         }
@@ -102,11 +97,11 @@ export function MutationError({
 
 function CopyToolbar({
   problem,
-  writtenIn,
+  words,
   testId,
-}: Readonly<{ problem: ProblemDetails; writtenIn?: Locale; testId: string }>) {
+}: Readonly<{ problem: ProblemDetails; words?: SurfaceWords; testId: string }>) {
   const t = useSurfaceTranslations("components");
-  const text = useProblemText(problem, writtenIn);
+  const text = useProblemText(problem, words);
   const message = [text.title, text.detail].filter(Boolean).join("\n");
   const code = `${problem.type} · ${problem.status}`;
 
@@ -141,8 +136,8 @@ function CopyToolbar({
 }
 
 /**
- * The copied payload is the problem the surface was given, in its own words: for one this client mints, or a title
- * a surface wrote, that is the English it was built with, and the screen may show the catalogue's sentence instead.
+ * The copied payload is the problem as the API sent it or as this client minted it, whatever words the screen shows
+ * for it: a diagnostic, for whoever investigates.
  * In production builds the `debug` extension is left out, as `<ProblemDisplay>` leaves it out of the screen.
  */
 function copyableProblem(problem: ProblemDetails): Record<string, unknown> {

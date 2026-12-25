@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SystemStatus,
   aggregateSystemStatus,
-  componentStatusLabel,
   deriveSystemStatus,
-  systemHeadline,
 } from "@/context/shared/system-status/domain/SystemStatus";
 
 const okResult = { status: "ok", datetime: "2026-06-02T10:00:00+02:00" };
@@ -102,23 +100,5 @@ describe("aggregateSystemStatus", () => {
         { status: SystemStatus.OPERATIONAL, datetime: "2026-06-02T10:00:00+00:00" },
       ]).datetime,
     ).toBe("2026-06-02T10:00:00+00:00");
-  });
-});
-
-describe("systemHeadline", () => {
-  it("maps each status to its banner headline", () => {
-    expect(systemHeadline(SystemStatus.OPERATIONAL)).toBe("All Systems Operational");
-    expect(systemHeadline(SystemStatus.DEGRADED)).toBe("Partial Service Disruption");
-    expect(systemHeadline(SystemStatus.DISRUPTED)).toBe("Service Disruption");
-    expect(systemHeadline(SystemStatus.CHECKING)).toBe("Checking system status…");
-  });
-});
-
-describe("componentStatusLabel", () => {
-  it("maps each status to its pill label", () => {
-    expect(componentStatusLabel(SystemStatus.OPERATIONAL)).toBe("Operational");
-    expect(componentStatusLabel(SystemStatus.DEGRADED)).toBe("Degraded");
-    expect(componentStatusLabel(SystemStatus.DISRUPTED)).toBe("Disrupted");
-    expect(componentStatusLabel(SystemStatus.CHECKING)).toBe("Checking…");
   });
 });

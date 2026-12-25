@@ -1,12 +1,14 @@
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Logo } from "@/components/erpify";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 
 export function Footer() {
+  const t = useTranslations("landing");
   const footerLinks = [
-    { name: "Privacy Policy", href: "#" },
-    { name: "Terms of Service", href: "#" },
-    { name: "Contact", href: "#" },
+    { name: t("footer.privacy"), href: "#" },
+    { name: t("footer.terms"), href: "#" },
+    { name: t("footer.contact"), href: "#" },
   ];
 
   return (
@@ -21,7 +23,7 @@ export function Footer() {
             iconClassName="footer__logo-icon"
             textClassName="footer__logo-text"
           />
-          <div className="footer__links flex space-x-6 text-muted-foreground font-medium">
+          <div className="footer__links flex flex-wrap justify-center gap-x-6 gap-y-2 text-muted-foreground font-medium">
             {footerLinks.map((link) => (
               <a key={link.name} href={link.href} className="footer__link hover:text-primary">
                 {link.name}
@@ -32,12 +34,10 @@ export function Footer() {
               className="footer__link hover:text-primary"
               data-testid="footer__link-status"
             >
-              Status
+              {t("footer.status")}
             </Link>
           </div>
-          <p className="footer__copyright text-muted-foreground text-sm">
-            © 2026 Erpify SaaS. All rights reserved.
-          </p>
+          <p className="footer__copyright text-muted-foreground text-sm">{t("footer.copyright")}</p>
         </div>
       </div>
     </footer>

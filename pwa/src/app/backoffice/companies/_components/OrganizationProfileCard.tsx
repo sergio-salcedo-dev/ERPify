@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { AsyncBoundary, CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
@@ -20,6 +21,7 @@ function ProfileSkeleton() {
 }
 
 function ProfileFields({ organization }: Readonly<{ organization: Organization }>) {
+  const t = useTranslations("organization");
   const dates = useDateTimeProvider();
   return (
     <section
@@ -36,21 +38,23 @@ function ProfileFields({ organization }: Readonly<{ organization: Organization }
       </h2>
       <dl className="organization-profile__fields grid gap-4 text-sm sm:grid-cols-2">
         <div className="organization-profile__field min-w-0">
-          <dt className="text-muted-foreground text-xs font-medium uppercase">Id</dt>
+          <dt className="text-muted-foreground text-xs font-medium uppercase">{t("profile.id")}</dt>
           <dd className="mt-0.5 flex min-w-0 items-center gap-2">
             <span className="font-mono text-xs break-all" data-testid="organization-profile__id">
               {organization.id}
             </span>
             <CopyButton
               value={organization.id}
-              label="Copy organization id"
+              label={t("profile.copyId")}
               iconOnly
               testId="organization-profile__copy-id"
             />
           </dd>
         </div>
         <div className="organization-profile__field min-w-0">
-          <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
+          <dt className="text-muted-foreground text-xs font-medium uppercase">
+            {t("profile.created")}
+          </dt>
           <dd className="mt-0.5" data-testid="organization-profile__created-at">
             {dates.formatIsoToLocalDateTime(organization.createdAt)}
           </dd>
@@ -67,6 +71,7 @@ function ProfileFields({ organization }: Readonly<{ organization: Organization }
 export function OrganizationProfileCard({
   profile,
 }: Readonly<{ profile: OrganizationProfileState }>) {
+  const t = useTranslations("organization");
   const { state, organization, problem, reload } = profile;
 
   return (
@@ -81,11 +86,11 @@ export function OrganizationProfileCard({
           variant="outline"
           size="sm"
           onClick={reload}
-          title="Retry loading the organization"
-          aria-label="Retry loading the organization"
+          title={t("profile.retryHint")}
+          aria-label={t("profile.retryHint")}
           data-testid="organization-profile__retry"
         >
-          Retry
+          {t("retry")}
         </Button>
       }
     >

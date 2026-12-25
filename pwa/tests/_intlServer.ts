@@ -13,8 +13,18 @@ export function speak(next: Locale): void {
   locale = next;
 }
 
-export async function getTranslations<Namespace extends keyof Messages>(namespace: Namespace) {
-  return createTranslator({ locale, messages: CATALOGUES[locale], namespace, timeZone: "UTC" });
+/** Like the library's: a namespace in the request's language, or an object naming another one. */
+export async function getTranslations<Namespace extends keyof Messages>(
+  request: Namespace | { locale: Locale; namespace: Namespace },
+) {
+  const { locale: asked, namespace } =
+    typeof request === "string" ? { locale, namespace: request } : request;
+  return createTranslator({
+    locale: asked,
+    messages: CATALOGUES[asked],
+    namespace,
+    timeZone: "UTC",
+  });
 }
 
 export async function getLocale(): Promise<Locale> {

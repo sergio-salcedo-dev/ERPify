@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { ConnectivityButton } from "@/context/shared/connectivity/infrastructure/ui/ConnectivityButton";
 
 describe("ConnectivityButton", () => {
   it("renders its children and is enabled when idle", () => {
-    render(
+    renderWithIntl(
       <ConnectivityButton loading={false} testId="cta">
         Activar cuenta
       </ConnectivityButton>,
@@ -15,7 +16,7 @@ describe("ConnectivityButton", () => {
   });
 
   it("shows «Sending…», marks aria-busy, and disables while in flight (blocks double submit)", () => {
-    render(
+    renderWithIntl(
       <ConnectivityButton loading testId="cta">
         Activar cuenta
       </ConnectivityButton>,
@@ -26,7 +27,7 @@ describe("ConnectivityButton", () => {
   });
 
   it("is disabled when the caller gates it (offline) even while idle", () => {
-    render(
+    renderWithIntl(
       <ConnectivityButton loading={false} disabled testId="cta">
         Activar cuenta
       </ConnectivityButton>,

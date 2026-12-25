@@ -2,9 +2,7 @@
 
 import { WifiOff } from "lucide-react";
 import { cn } from "@/components/cn";
-
-/** Warning copy shown when the browser reports no connection. */
-const OFFLINE_MESSAGE = "No connection. Try again when you're back online.";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 /**
  * In-form band, mounted above the submit button while the browser is offline.
@@ -14,6 +12,8 @@ const OFFLINE_MESSAGE = "No connection. Try again when you're back online.";
  * is untouched, so the user can retry the moment signal returns.
  */
 export function OfflineNotice({ testId }: Readonly<{ testId?: string }>) {
+  const t = useSurfaceTranslations("components");
+
   return (
     <div
       role="status"
@@ -25,7 +25,7 @@ export function OfflineNotice({ testId }: Readonly<{ testId?: string }>) {
       data-testid={testId}
     >
       <WifiOff className="connectivity-notice__icon size-4 shrink-0" aria-hidden="true" />
-      <span>{OFFLINE_MESSAGE}</span>
+      <span>{t("connectivity.offline")}</span>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToString } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import {
   render,
   renderHook,
@@ -36,6 +37,20 @@ export function renderWithIntl(ui: ReactElement, locale: Locale = Locale.EN): Re
 export function renderToStringWithIntl(ui: ReactElement, locale: Locale = Locale.EN): string {
   const Wrapper = intlWrapper(locale);
   return renderToString(<Wrapper>{ui}</Wrapper>);
+}
+
+/**
+ * Puts on the page the finished markup of a Server Component, which may await what it renders: the client
+ * renderer takes no async component. Only `next-intl/server` has to be mounted from `_intlServer`, speaking
+ * the same locale.
+ */
+export async function renderServerWithIntl(
+  ui: ReactElement,
+  locale: Locale = Locale.EN,
+): Promise<void> {
+  const Wrapper = intlWrapper(locale);
+  const { prelude } = await prerender(<Wrapper>{ui}</Wrapper>);
+  document.body.innerHTML = await new Response(prelude).text();
 }
 
 /** The same provider for a hook that reads copy. */

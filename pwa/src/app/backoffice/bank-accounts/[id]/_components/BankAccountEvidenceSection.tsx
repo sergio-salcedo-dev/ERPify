@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -35,7 +35,6 @@ import { documentReadUrl } from "@/context/shared/documents/infrastructure/docum
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
@@ -48,6 +47,7 @@ import {
   StatusBadge,
   TruncatedText,
   type StatusBadgeVariant,
+  type SurfaceWords,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -202,7 +202,6 @@ export function BankAccountEvidenceSection({
   canDownload: boolean;
 }>) {
   const t = useTranslations("bankAccounts");
-  const locale = useLocale();
   const copy = useEvidenceCopy();
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [eraseTarget, setEraseTarget] = useState<BankAccountEvidence | null>(null);
@@ -220,17 +219,13 @@ export function BankAccountEvidenceSection({
     | null
   >(null);
 
-  const failureProblem =
+  const failureWords =
     failure === null
-      ? null
+      ? undefined
       : {
-          ...failure.problem,
           title: copy.attachFailed(failure.problem, failure.stage),
           detail: copy.afterFailure({ ...failure, fileName: failure.file.name }),
         };
-  // The server's refusal under this surface's own headline; the problem itself is kept for copying.
-  const shownEraseProblem =
-    eraseProblem === null ? null : { ...eraseProblem, title: copy.eraseFailed(eraseProblem) };
 
   // Every load takes the next number, and only the latest may write: a refresh, a retry and the
   // reload after an attach can overlap, and an older answer arriving last would otherwise show a
@@ -382,11 +377,10 @@ export function BankAccountEvidenceSection({
         <p className="text-muted-foreground text-sm">{t("evidence.description")}</p>
       </div>
 
-      {eraseProblem === null || shownEraseProblem === null ? null : (
+      {eraseProblem === null ? null : (
         <MutationError
-          problem={shownEraseProblem}
-          writtenIn={locale}
-          detailLang={problemLanguage(eraseProblem)}
+          problem={eraseProblem}
+          words={copy.eraseFailed(eraseProblem)}
           onDismiss={() => setEraseProblem(null)}
           testId="bank-accounts-detail__evidence-erase-error"
         />
@@ -416,7 +410,7 @@ export function BankAccountEvidenceSection({
           busy={busy}
           refusal={refusal}
           failure={failure}
-          failureProblem={failureProblem}
+          failureWords={failureWords}
           onPick={handlePick}
           onDismiss={() => setFailure(null)}
           onRetryAttach={(file, documentId) => void retryAttach(file, documentId)}
@@ -549,7 +543,7 @@ function AttachControl({
   busy,
   refusal,
   failure,
-  failureProblem,
+  failureWords,
   onPick,
   onDismiss,
   onRetryAttach,
@@ -558,14 +552,13 @@ function AttachControl({
   busy: Busy | null;
   refusal: DocumentFileRefusal | null;
   failure: Failure | null;
-  failureProblem: ProblemDetails | null;
+  failureWords: SurfaceWords | undefined;
   onPick: (file: File) => void;
   onDismiss: () => void;
   onRetryAttach: (file: File, documentId: string) => void;
   onRetryUpload: (file: File) => void;
 }>) {
   const t = useTranslations("bankAccounts");
-  const locale = useLocale();
   const copy = useEvidenceCopy();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -625,10 +618,10 @@ function AttachControl({
           {copy.refused(refusal)}
         </p>
       )}
-      {failure === null || failureProblem === null ? null : (
+      {failure === null ? null : (
         <MutationError
-          problem={failureProblem}
-          writtenIn={locale}
+          problem={failure.problem}
+          words={failureWords}
           onDismiss={onDismiss}
           action={
             recoveryFor(failure) === null ? undefined : (

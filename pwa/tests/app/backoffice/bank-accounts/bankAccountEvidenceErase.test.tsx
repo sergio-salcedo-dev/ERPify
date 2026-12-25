@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 import { BankAccountEvidenceSection } from "@/app/backoffice/bank-accounts/[id]/_components/BankAccountEvidenceSection";
 import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 
 const ACCOUNT_ID = "0192aaaa-aaaa-7aaa-8aaa-000000000001";
@@ -55,7 +56,7 @@ function httpError(type: string, status: number, detail?: string): HttpError {
   });
 }
 
-function renderSection(canErase = true, canAttach = false) {
+function renderSection(canErase = true, canAttach = false, locale: Locale = Locale.EN) {
   return renderWithIntl(
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
@@ -63,6 +64,7 @@ function renderSection(canErase = true, canAttach = false) {
       canErase={canErase}
       canDownload={false}
     />,
+    locale,
   );
 }
 
@@ -244,6 +246,55 @@ describe("BankAccountEvidenceSection — erase a document filed by mistake", () 
       expect(toast.success).not.toHaveBeenCalled();
     },
   );
+
+  it.each(
+    ["network-error", "request-timeout"].flatMap((type) => [
+      [
+        type,
+        Locale.EN,
+        "It is not known whether the document was erased. The list has been reloaded; check the document before trying again.",
+      ] as const,
+      [
+        type,
+        Locale.ES,
+        "No se sabe si el documento se ha borrado. La lista se ha recargado; comprueba el documento antes de volver a intentarlo.",
+      ] as const,
+    ]),
+  )(
+    "after a %s says in %s to check the document first, with no detail telling to try again",
+    async (type, locale, title) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+      listRun.mockResolvedValue([EVIDENCE]);
+      erase.mockRejectedValue(httpError(type, 0, "Check your connection and try again."));
+      renderSection(true, false, locale);
+
+      await openAndSubmit();
+
+      const surface = await screen.findByTestId("bank-accounts-detail__evidence-erase-error");
+      expect(within(surface).getByTestId("problem-display__title")).toHaveTextContent(title);
+      expect(within(surface).getByTestId("problem-display__title")).toHaveAttribute("lang", locale);
+      expect(within(surface).queryByTestId("problem-display__detail")).not.toBeInTheDocument();
+      fireEvent.click(
+        within(surface).getByTestId("bank-accounts-detail__evidence-erase-error__copy-message"),
+      );
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(title));
+      vi.unstubAllGlobals();
+    },
+  );
+
+  it("keeps the API's detail under the section's title when the outcome is known", async () => {
+    listRun.mockResolvedValue([EVIDENCE]);
+    erase.mockRejectedValue(httpError("document-not-found", 404, "Said by the API."));
+    renderSection(true, false, Locale.ES);
+
+    await openAndSubmit();
+
+    const surface = await screen.findByTestId("bank-accounts-detail__evidence-erase-error");
+    const detail = within(surface).getByTestId("problem-display__detail");
+    expect(detail).toHaveTextContent("Said by the API.");
+    expect(detail).toHaveAttribute("lang", "en");
+  });
 
   it("clears an erase failure once a new filing replaces the list it described", async () => {
     listRun.mockResolvedValue([EVIDENCE]);

@@ -1,8 +1,6 @@
 import { StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
-import {
-  SystemStatus,
-  componentStatusLabel,
-} from "@/context/shared/system-status/domain/SystemStatus";
+import { SystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
+import { useSystemStatusWords } from "@/context/shared/system-status/infrastructure/ui/useSystemStatusWords";
 
 const BADGE_VARIANT: Record<SystemStatus, StatusBadgeVariant> = {
   [SystemStatus.CHECKING]: "neutral",
@@ -18,13 +16,14 @@ interface HealthComponentRowProps {
 }
 
 export function HealthComponentRow({ name, status, testId }: Readonly<HealthComponentRowProps>) {
+  const words = useSystemStatusWords();
   return (
     <div
       data-testid={testId}
       className="health-component-row border-border flex items-center justify-between border-b py-4 last:border-b-0"
     >
       <span className="health-component-row__name text-foreground font-medium">{name}</span>
-      <StatusBadge variant={BADGE_VARIANT[status]} label={componentStatusLabel(status)} />
+      <StatusBadge variant={BADGE_VARIANT[status]} label={words.label(status)} />
     </div>
   );
 }
