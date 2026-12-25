@@ -81,6 +81,11 @@ function notice(): HTMLElement | null {
  * redeeming a secret, which cannot be asked for a password it may not know. Those `none` cases therefore run
  * as a redeemed session; the wall itself is pinned in `recoveryEnrolmentGate.test.tsx`.
  */
+/** Lower-cased, without accents. */
+function plain(text: string): string {
+  return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+}
+
 describe("BackOfficeLayoutClient — recovery readiness notice", () => {
   beforeEach(() => {
     globalThis.localStorage.clear();
@@ -139,8 +144,10 @@ describe("BackOfficeLayoutClient — recovery readiness notice", () => {
       expect(panel).not.toBe("");
       expect(none.link.endsWith(`→ ${panel}`)).toBe(true);
       expect(expired.link.endsWith(`→ ${panel}`)).toBe(true);
-      expect(revoke).not.toBe("");
-      expect(expired.text).toContain(revoke);
+      // The Spanish notice conjugates the button's verb ("Revocar" → "Revócalo"), so the stem is compared.
+      const stem = plain(revoke).slice(0, 5);
+      expect(stem).toHaveLength(5);
+      expect(plain(expired.text)).toContain(stem);
     },
   );
 

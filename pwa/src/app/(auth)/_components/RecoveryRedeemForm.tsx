@@ -143,9 +143,7 @@ export function RecoveryRedeemForm() {
         setSessionUnconfirmed(true);
         return;
       }
-      toastNotifier.success(
-        "Signed in with your recovery secret. We've signed out your other sessions.",
-      );
+      toastNotifier.success(t("redeem.done"));
       // Only here, with the session confirmed: the dashboard reads it once to state the half the
       // redemption does not do — the password is unchanged and the secret is spent.
       markRecoveryRedeemed();

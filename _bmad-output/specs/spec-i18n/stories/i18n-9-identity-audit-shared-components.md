@@ -35,7 +35,7 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 | 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 541; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
 | 1 | The shell's Spanish notice quotes the panel's label | the tie test reads the panel's own title and button in each locale |
 | 2 | Accessible names of the shared primitives | `sharedPieces.test.tsx`: the same component in an English surface and a Spanish one, popups included; `live-region-surfaces` and `password-input-adoption` green |
-| 3 | Copy that names a step is reachable, per locale | `namedStepsReachable.test.tsx`: the link found by its translated name, its `href` read; `identity-in-spanish.spec.ts` follows them in a browser |
+| 3 | Copy that names a step is reachable, per locale | `namedStepsReachable.test.tsx`: the link found by its translated name, its `href` read; `namedControlsReachable.test.tsx`: each state of the second-factor and recovery panels, and the button its sentence names; `identity-in-spanish.spec.ts` follows them in a browser |
 
 ## Changed beyond the words
 
@@ -44,24 +44,37 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 - `AppShell` is deleted: nothing mounted it.
 - `AuthContext.ts` is split from `AuthProvider.tsx`: the hooks in `application/` import the context, and through the
   provider they reached the translation library the expiry curtain now uses.
-- Two layout defects the phone screenshots showed. The audit table's columns overlapped below about 900 px, in
-  English too: it now keeps its width and scrolls inside its frame. A long dialog title ran under the close button.
+- The profile names the roles as the users pages do; permission ids stay raw.
+- Layout, in both languages: a long address without a hyphen pushed the erase, proof, invitation and delete dialogs
+  past a phone's edge; the audit table's columns ran into each other at every width, so it has a minimum width and
+  scrolls inside its frame; the users table scrolled the page sideways on a tablet; a long dialog title ran under
+  the close button.
+
+## Left to the merge with i18n-8
+
+- `useResourceList` still announces "List refreshed" in English on the users list: it takes the sentence as `copy`
+  in #1433, so the list passes it when both are in.
+- The banks and bank-accounts tables have the same `overflow-x-auto` wrapper without `relative`; they are #1433's.
 
 ## Verification
 
 Node 24, on the branch with main at cf30bf92:
 
-- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each.
-- `npx vitest run` -- exit 0, 386 files, 3704 passed | 1 skipped (3705).
-- `npm run build` -- exit 0.
-- `identity-in-spanish.spec.ts` against the production build with a mocked API -- the audit case failed once on
-  sideways scroll, was fixed, and all six pass. The mocked specs of the shell, theme, language, banks and accounts ran
-  there too; what failed needs a real API, a signed-out visitor or a development-only page.
-- Screens looked at in Spanish at 1280 and 390 px: users, detail, invitation, erasure, profile, two-step setup,
-  sessions, audit with its detail, filters and menu, and the five credential screens.
-- Not run here: the end-to-end suite against the real API (CI); the PHP suites (no PHP file changed); a screen
-  reader; Firefox and Safari.
+- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
+- `npx vitest run` -- exit 0, 387 files, 3720 passed | 1 skipped (3721).
+- `bin/phpunit tests/Unit`, in a throwaway container -- exit 0, 5769 tests, 1 skipped. No PHP file changed, but the gates under
+  `tests/Unit/Gate` read `pwa/` and `docs/`: the first push was red on `AuditRedactionSentinelParityTest`.
+- `identity-in-spanish.spec.ts` against the production build with a mocked API -- 9 passed. With the previous
+  layout the users, audit and both dialog cases fail.
+- Not run here: the end-to-end suite against the real API and `php.quality.dry-run` (CI); a screen reader; Firefox
+  and Safari.
 
 ## Where the review layers ran
 
-Not run yet.
+All three on #1434 at c1eb0647. No GRAVE, five MAJOR, every patch applied on the branch.
+
+- Blind Hunter: roles raw on the profile, unknown roles undeclared, an end-to-end count of zero over a skeleton.
+- Edge Case Hunter: a long address in the dialogs, the audit columns, the users table on a tablet, a refusal kept in
+  the language it was raised in, a tooltip without its text's language.
+- Acceptance Auditor: an English toast after a redemption, "anonimiza" for an act that leaves one shared pseudonym,
+  panel copy that named controls no test looked for.

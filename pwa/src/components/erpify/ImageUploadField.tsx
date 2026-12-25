@@ -9,7 +9,10 @@ import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/dom
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
-import { checkImageFile } from "@/context/shared/images/domain/checkImageFile";
+import {
+  checkImageFile,
+  type ImageFileRefusal,
+} from "@/context/shared/images/domain/checkImageFile";
 import { ImageAction } from "@/context/shared/images/domain/imageProblemReason";
 import {
   IMAGE_ACCEPT_ATTRIBUTE,
@@ -132,7 +135,7 @@ export function ImageUploadField({
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<ImageFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   const failureProblem = useFailureProblem(failure);
@@ -172,7 +175,7 @@ export function ImageUploadField({
     const check = checkImageFile(file);
     if (!check.ok) {
       setFailure(null);
-      setRefusal(copy.refusal(check.reason));
+      setRefusal(check.reason);
       return;
     }
     void run({ kind: "upload", file });
@@ -248,7 +251,7 @@ export function ImageUploadField({
           className="text-destructive text-sm"
           data-testid={`${testIdPrefix}__refusal`}
         >
-          {refusal}
+          {copy.refusal(refusal)}
         </p>
       )}
       {failure === null || failureProblem === null ? null : (

@@ -119,7 +119,7 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
 
   const typeToConfirm = (
     <SlottedMessage message={t("erase.type", { email: SLOT })}>
-      <span className="text-foreground font-medium break-words">{user.email}</span>
+      <span className="text-foreground font-medium wrap-anywhere">{user.email}</span>
     </SlottedMessage>
   );
 
@@ -167,11 +167,11 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                 >
                   <TriangleAlert className="size-5" />
                 </span>
-                <div className="flex flex-1 flex-col gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <DialogTitle className="text-lg">{t("erase.question")}</DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
                     <SlottedMessage message={t("erase.consequence", { email: SLOT })}>
-                      <span className="text-foreground font-semibold break-words">
+                      <span className="text-foreground font-semibold wrap-anywhere">
                         {user.email}
                       </span>
                     </SlottedMessage>

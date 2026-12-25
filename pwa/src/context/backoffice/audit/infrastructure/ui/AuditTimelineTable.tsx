@@ -139,16 +139,16 @@ export function AuditTimelineTable({
       data-testid={testId}
     >
       <table
-        className="w-full min-w-[56rem] table-fixed border-collapse text-sm"
+        className="w-full min-w-[72rem] table-fixed border-collapse text-sm"
         data-density={density}
       >
         <caption className="sr-only">{t("table.caption")}</caption>
         <colgroup>
           <col className="w-28" />
-          <col className="w-24" />
-          <col className="w-[22%]" />
-          <col className="w-[20%]" />
-          <col className="w-[18%]" />
+          <col className="w-28" />
+          <col />
+          <col className="w-[17rem]" />
+          <col className="w-[17rem]" />
           <col className="w-36" />
           <col className="w-12" />
         </colgroup>
@@ -237,7 +237,9 @@ export function AuditTimelineTable({
                     <td className="px-3">
                       <span className="flex flex-col leading-tight">
                         <ActionName label={labels.action(entry.action)} />
-                        <code className="text-text-subtle font-mono text-2xs">{entry.action}</code>
+                        <code className="text-text-subtle block font-mono text-2xs break-all">
+                          {entry.action}
+                        </code>
                       </span>
                     </td>
                     <td className="px-3">
@@ -282,8 +284,8 @@ export function AuditTimelineTable({
 
 function ActionName({ label }: Readonly<{ label: AuditLabel }>) {
   return (
-    <span lang={label.lang} className="min-w-0">
-      <TruncatedText value={label.text} />
+    <span className="min-w-0">
+      <TruncatedText value={label.text} lang={label.lang} />
     </span>
   );
 }
@@ -308,10 +310,10 @@ function ResourceCell({
   if (!type && !id) return <span className="text-text-subtle">—</span>;
   if (erased) return <ErasedResource resourceType={type} />;
   return (
-    <span className="inline-flex items-center gap-1">
-      {type ? <span>{type}</span> : null}
+    <span className="flex min-w-0 items-center gap-1">
+      {type ? <span className="min-w-0 wrap-anywhere">{type}</span> : null}
       {id ? (
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex flex-none items-center gap-1">
           {type ? <span className="text-text-subtle">·</span> : null}
           <code className="font-mono" title={id}>
             {id.length > 13 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id}

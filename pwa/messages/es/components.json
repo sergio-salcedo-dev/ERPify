@@ -145,7 +145,7 @@
   },
   "proof": {
     "password": "Tu contraseña actual",
-    "passwordHint": "Este cambio pide tu contraseña, para que una sesión prestada no pueda hacerlo.",
+    "passwordHint": "Este cambio pide tu contraseña, para que nadie pueda hacerlo solo con tener tu sesión abierta.",
     "code": "Código de autenticación",
     "codeHint": "El código de 6 dígitos de tu aplicación de autenticación o uno de tus códigos de recuperación. Un código de recuperación funciona una sola vez.",
     "ownCodeHint": "El código de tu propia aplicación de autenticación o uno de tus códigos de recuperación.",

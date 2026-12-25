@@ -67,6 +67,23 @@ describe("TruncatedText", () => {
     expect(screen.getAllByText(LONG)).toHaveLength(1);
   });
 
+  it("repeats the text's own language on the tooltip, which mounts outside the text", () => {
+    forceTruncation();
+    renderWithIntl(
+      <TooltipProvider>
+        <div data-testid="row" tabIndex={-1}>
+          <TruncatedText value={LONG} lang="es" focusScopeSelector="div" />
+        </div>
+      </TooltipProvider>,
+    );
+    const row = screen.getByTestId("row");
+    fireEvent.focusIn(row, { target: row });
+
+    const spoken = screen.getAllByText(LONG);
+    expect(spoken.length).toBeGreaterThan(1);
+    for (const element of spoken) expect(element.closest("[lang]")).toHaveAttribute("lang", "es");
+  });
+
   it("never adds a tab stop to the truncated span (the row is the only stop)", () => {
     forceTruncation();
     renderWithIntl(

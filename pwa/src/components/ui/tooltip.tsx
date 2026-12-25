@@ -27,10 +27,11 @@ function TooltipContent({
   side = "top",
   sideOffset = 6,
   align = "center",
+  lang,
   ...props
 }: TooltipPrimitive.Popup.Props &
   Pick<TooltipPrimitive.Positioner.Props, "side" | "sideOffset" | "align">) {
-  const { lang } = usePrimitiveCopy();
+  const surface = usePrimitiveCopy();
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Positioner
@@ -41,7 +42,7 @@ function TooltipContent({
       >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
-          lang={lang}
+          lang={lang ?? surface.lang}
           className={cn(
             "bg-popover text-popover-foreground ring-foreground/10 rounded-md px-2.5 py-1.5 text-xs shadow-md ring-1 outline-none",
             className,

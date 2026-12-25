@@ -169,7 +169,7 @@ export function UsersTable({
 
   return (
     <div
-      className="users-table overflow-x-auto sm:mx-0 lg:overflow-x-visible"
+      className="users-table relative overflow-x-auto sm:mx-0 lg:overflow-x-visible"
       data-testid="users-table"
     >
       <DataTable

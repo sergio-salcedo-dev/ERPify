@@ -13,6 +13,8 @@ const CLAMP_CLASS: Record<TruncatedTextLines, string> = { 1: "truncate", 2: "lin
 
 export interface TruncatedTextProps {
   value: string;
+  /** The language of `value` where it is not the page's; the tooltip mounts outside it and repeats it. */
+  lang?: string;
   /** Visual budget: 1 line (table cells) or 2 lines (card titles). */
   lines?: TruncatedTextLines;
   className?: string;
@@ -46,6 +48,7 @@ export interface TruncatedTextProps {
  */
 export function TruncatedText({
   value,
+  lang,
   lines = 1,
   className,
   focusScopeSelector = "tr",
@@ -107,7 +110,12 @@ export function TruncatedText({
   }, [ref, truncated, focusScopeSelector, openOnRowFocus]);
 
   const text = (
-    <span ref={ref} className={cn("block", CLAMP_CLASS[lines], className)} data-testid={testId}>
+    <span
+      ref={ref}
+      lang={lang}
+      className={cn("block", CLAMP_CLASS[lines], className)}
+      data-testid={testId}
+    >
       {value}
     </span>
   );
@@ -124,7 +132,10 @@ export function TruncatedText({
       }}
     >
       <TooltipTrigger id={triggerId} render={text} />
-      <TooltipContent className="max-h-28 max-w-[360px] overflow-y-auto break-words whitespace-pre-wrap">
+      <TooltipContent
+        lang={lang}
+        className="max-h-28 max-w-[360px] overflow-y-auto break-words whitespace-pre-wrap"
+      >
         {value}
       </TooltipContent>
     </Tooltip>

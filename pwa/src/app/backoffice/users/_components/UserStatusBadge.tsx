@@ -25,5 +25,6 @@ export function UserStatusBadge({
   // The status arrives from the API as a string the type only promises: a state this build does not know is
   // shown as its raw token, neutral, rather than as an empty badge.
   const variant = (VARIANT as Record<string, StatusBadgeVariant | undefined>)[status] ?? "neutral";
-  return <StatusBadge variant={variant} label={labels.status(status)} testId={testId} />;
+  const { text, lang } = labels.status(status);
+  return <StatusBadge variant={variant} label={text} lang={lang} testId={testId} />;
 }

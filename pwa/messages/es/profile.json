@@ -37,7 +37,7 @@
     "heading": "Sesiones",
     "purpose": "Los dispositivos con la sesión iniciada en tu cuenta. Cierra la sesión de los demás si no reconoces alguno.",
     "active": "Sesiones activas",
-    "revoke": "Cerrar sesión en los demás",
+    "revoke": "Cerrar las demás sesiones",
     "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
     "empty": "No hay sesiones activas",
     "emptyHint": "No hay sesiones activas que mostrar.",
@@ -51,7 +51,7 @@
     "exists": "Ya tienes un secreto de recuperación. Para sustituirlo, revócalo primero.",
     "retry": "Reintentar",
     "retryHint": "Reintentar la carga del secreto de recuperación",
-    "passwordHint": "Crear un secreto de recuperación requiere tu contraseña, para que una sesión prestada no pueda crear uno.",
+    "passwordHint": "Crear un secreto de recuperación requiere tu contraseña, para que nadie pueda crear uno solo con tener tu sesión abierta.",
     "create": "Crear secreto de recuperación",
     "creating": "Creando…",
     "minted": {
@@ -59,7 +59,7 @@
       "copy": "Copiar secreto",
       "copied": "Secreto copiado",
       "copyHint": "Copiar el secreto de recuperación al portapapeles",
-      "keep": "Guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. No queda guardado en ningún sitio donde puedas volver a leerlo, y nadie puede recuperarlo por ti.",
+      "keep": "Guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo tú tengas acceso. No queda guardado en ningún sitio donde puedas volver a leerlo, y nadie puede recuperarlo por ti.",
       "saved": "Lo he guardado",
       "savedLabel": "Lo he guardado (secreto de recuperación)",
       "savedHint": "Ocultar el secreto de recuperación"
@@ -76,7 +76,7 @@
       "action": "Revocar",
       "name": "Revocar el secreto de recuperación",
       "consequence": "El secreto que guardaste deja de funcionar de inmediato, y esta cuenta no conserva ninguna otra forma de volver a entrar hasta que crees uno nuevo. Esta acción no se puede deshacer.",
-      "passwordHint": "Revocar pide tu contraseña, para que una sesión prestada no pueda destruir la forma de volver a entrar en esta cuenta.",
+      "passwordHint": "Revocar pide tu contraseña, para que nadie pueda destruir la forma de volver a entrar en esta cuenta solo con tener tu sesión abierta.",
       "cancel": "Cancelar",
       "cancelLabel": "Cancelar y conservar el secreto de recuperación",
       "confirm": "Revocarlo"
@@ -85,8 +85,8 @@
   "enrolment": {
     "title": "Crea tu secreto de recuperación para continuar",
     "ready": "Tu secreto de recuperación está listo",
-    "why": "Tu cuenta no tiene un secreto de recuperación. Como administrador, puede que seas la única persona que puede abrir este back office, así que si alguna vez te quedas sin acceso (una contraseña olvidada, una cuenta bloqueada), nada más te permitirá volver a entrar y nadie podrá recuperar la cuenta por ti.",
-    "how": "Crea el secreto ahora, mientras todavía puedes iniciar sesión. Se muestra una sola vez: guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. Para crearlo se pide tu contraseña actual.",
+    "why": "Tu cuenta no tiene un secreto de recuperación. Como administrador, puede que seas la única persona que puede abrir este back office, así que si alguna vez te quedas sin acceso (una contraseña olvidada, una cuenta bloqueada), no tendrás ninguna otra forma de volver a entrar y nadie podrá recuperar la cuenta por ti.",
+    "how": "Crea el secreto ahora, mientras todavía puedes iniciar sesión. Se muestra una sola vez: guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo tú tengas acceso. Para crearlo se pide tu contraseña actual.",
     "forgotten": "¿No recuerdas tu contraseña? Cierra la sesión, restablece tu contraseña desde la página de inicio de sesión, vuelve a iniciar sesión y crea tu secreto.",
     "signOut": "Cerrar sesión",
     "signingOut": "Cerrando sesión…"
@@ -99,7 +99,7 @@
   },
   "factor": {
     "title": "Verificación en dos pasos",
-    "purpose": "Un código de una aplicación de autenticación de tu teléfono, que se pide después de tu contraseña cada vez que inicias sesión y siempre que cambias una credencial o la autoridad de un administrador.",
+    "purpose": "Un código de una aplicación de autenticación de tu teléfono, que se pide después de tu contraseña cada vez que inicias sesión y siempre que cambias una credencial o los permisos de un administrador.",
     "on": "Activada",
     "off": "Desactivada",
     "invite": "Al iniciar sesión solo se pide tu contraseña. Activa la verificación en dos pasos para que una contraseña robada no baste para entrar en esta cuenta.",
@@ -110,7 +110,7 @@
       "title": "Configurar la verificación en dos pasos",
       "body": "Introduce tu contraseña para empezar. Después añadirás esta cuenta a una aplicación de autenticación y la confirmarás con un código.",
       "confirm": "Continuar",
-      "passwordHint": "Configurar un segundo factor pide tu contraseña, para que una sesión prestada no pueda añadir uno.",
+      "passwordHint": "Configurar un segundo factor pide tu contraseña, para que nadie pueda añadir uno solo con tener tu sesión abierta.",
       "done": "La verificación en dos pasos está activada"
     },
     "renew": {
@@ -118,14 +118,14 @@
       "title": "Generar códigos de recuperación nuevos",
       "body": "Tus códigos de recuperación actuales dejan de funcionar en cuanto se generan los nuevos. Guarda los nuevos en un lugar seguro.",
       "confirm": "Generar códigos",
-      "passwordHint": "Generar códigos de recuperación pide tu contraseña y un código, para que una sesión prestada no pueda leerlos.",
+      "passwordHint": "Generar códigos de recuperación pide tu contraseña y un código, para que nadie pueda leerlos solo con tener tu sesión abierta.",
       "done": "Códigos de recuperación nuevos generados"
     },
     "disable": {
       "action": "Desactivar",
       "title": "Desactivar la verificación en dos pasos",
       "body": "Tu contraseña volverá a bastar por sí sola para iniciar sesión, y tus códigos de recuperación dejan de funcionar. Puedes volver a activarla en cualquier momento.",
-      "passwordHint": "Desactivarla pide tu contraseña y un código, para que una sesión prestada no pueda quitarla.",
+      "passwordHint": "Desactivarla pide tu contraseña y un código, para que nadie pueda quitarla solo con tener tu sesión abierta.",
       "done": "Verificación en dos pasos desactivada"
     },
     "setup": {
@@ -157,7 +157,7 @@
       "saved": "Los he guardado",
       "savedLabel": "Los he guardado (códigos de recuperación)",
       "savedHint": "Ocultar los códigos de recuperación",
-      "keep": "Guárdalos en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. Solo se almacenan sus huellas, así que nadie puede volver a mostrártelos."
+      "keep": "Guárdalos en un gestor de contraseñas, o en papel en un lugar al que solo tú tengas acceso. Solo se almacenan sus huellas, así que nadie puede volver a mostrártelos."
     }
   }
 }

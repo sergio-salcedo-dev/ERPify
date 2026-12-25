@@ -39,7 +39,7 @@
       "link": "Crea uno en Mi perfil → Secreto de recuperación"
     },
     "expired": {
-      "text": "Tu secreto de recuperación ha caducado y ya no te permite iniciar sesión. Pulsa «Revocar» y después crea uno nuevo.",
+      "text": "Tu secreto de recuperación ha caducado y ya no te permite iniciar sesión. Revócalo y después crea uno nuevo.",
       "link": "Ir a Mi perfil → Secreto de recuperación"
     }
   },

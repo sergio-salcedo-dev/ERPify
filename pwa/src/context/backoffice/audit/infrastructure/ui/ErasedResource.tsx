@@ -27,7 +27,7 @@ export function ErasedResource({ resourceType, className }: Readonly<ErasedResou
       data-anonymized="true"
     >
       <EyeOff className="text-text-subtle size-3.5 flex-none" aria-hidden="true" />
-      {resourceType ? <span>{resourceType}</span> : null}
+      {resourceType ? <span className="min-w-0 wrap-anywhere">{resourceType}</span> : null}
       {resourceType ? <span className="text-text-subtle">·</span> : null}
       <span>{t("actor.anonymized")}</span>
     </span>

@@ -26,9 +26,10 @@ export function RolesBadges({ roles, testId }: Readonly<{ roles: Role[]; testId?
   const extra = ordered.length - shown.length;
   return (
     <div className="flex flex-wrap items-center gap-1" data-testid={testId}>
-      {shown.map((r) => (
-        <StatusBadge key={r} variant="neutral" label={labels.role(r)} />
-      ))}
+      {shown.map((role) => {
+        const { text, lang } = labels.role(role);
+        return <StatusBadge key={role} variant="neutral" label={text} lang={lang} />;
+      })}
       {extra > 0 ? <StatusBadge variant="info" label={`+${extra}`} /> : null}
     </div>
   );

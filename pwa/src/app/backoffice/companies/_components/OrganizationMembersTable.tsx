@@ -73,7 +73,10 @@ const COLUMNS: DataTableColumn<OrganizationMember>[] = [
 
 export function OrganizationMembersTable({ members }: Readonly<{ members: OrganizationMember[] }>) {
   return (
-    <div className="organization-members overflow-x-auto" data-testid="organization-members">
+    <div
+      className="organization-members relative overflow-x-auto"
+      data-testid="organization-members"
+    >
       <DataTable
         columns={COLUMNS}
         data={members}

@@ -7,6 +7,7 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { CopyButton, StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
+import { useUserLabels, type UserLabel } from "@/app/backoffice/users/_lib/useUserLabels";
 import { useOwnAvatarSessionSync } from "@/app/backoffice/_lib/useOwnAvatarSessionSync";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
@@ -23,6 +24,7 @@ import { SecondFactorPanel } from "./SecondFactorPanel";
  */
 export function ProfileView() {
   const t = useTranslations("profile");
+  const labels = useUserLabels();
   const { session } = useSession();
   const syncOwnAvatar = useOwnAvatarSessionSync();
 
@@ -81,7 +83,7 @@ export function ProfileView() {
 
         <Field label={t("roles.label")} testId="account-profile__field-roles">
           <BadgeList
-            values={roles}
+            badges={roles.map((role) => ({ value: role, ...labels.role(role) }))}
             variant="info"
             testIdPrefix="account-profile__role"
             emptyLabel={t("roles.empty")}
@@ -94,7 +96,7 @@ export function ProfileView() {
           testId="account-profile__field-permissions"
         >
           <BadgeList
-            values={permissions}
+            badges={permissions.map((permission) => ({ value: permission, text: permission }))}
             variant="neutral"
             testIdPrefix="account-profile__permission"
             emptyLabel={t("permissions.empty")}
@@ -176,26 +178,27 @@ function Field({
 }
 
 function BadgeList({
-  values,
+  badges,
   variant,
   testIdPrefix,
   emptyLabel,
 }: Readonly<{
-  values: readonly string[];
+  badges: readonly (UserLabel & { value: string })[];
   variant: "info" | "neutral";
   testIdPrefix: string;
   emptyLabel: string;
 }>) {
-  if (values.length === 0) {
+  if (badges.length === 0) {
     return <span className="text-muted-foreground text-sm">{emptyLabel}</span>;
   }
   return (
     <span className="flex flex-wrap gap-1.5">
-      {values.map((value) => (
+      {badges.map(({ value, text, lang }) => (
         <StatusBadge
           key={value}
           variant={variant}
-          label={value}
+          label={text}
+          lang={lang}
           testId={`${testIdPrefix}-${value}`}
         />
       ))}

@@ -98,11 +98,11 @@ export function RevokeInvitationButton({
             >
               <TriangleAlert className="size-5" />
             </span>
-            <div className="flex flex-1 flex-col gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <DialogTitle className="text-lg">{t("revoke.action")}</DialogTitle>
               <DialogDescription className="text-base leading-relaxed">
                 <SlottedMessage message={t("revoke.body", { email: SLOT })}>
-                  <span className="text-foreground font-semibold break-words">{email}</span>
+                  <span className="text-foreground font-semibold wrap-anywhere">{email}</span>
                 </SlottedMessage>
               </DialogDescription>
             </div>

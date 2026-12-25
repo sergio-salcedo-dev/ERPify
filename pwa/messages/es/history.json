@@ -11,7 +11,7 @@
     "gdprErasureExecuted": "Supresión RGPD ejecutada",
     "bankAccountEvidenceCreated": "Documento justificativo de cuenta bancaria creado",
     "bankAccountEvidenceUpdated": "Documento justificativo de cuenta bancaria modificado",
-    "bankAccountEvidenceDeleted": "Documento justificativo de cuenta bancaria eliminado",
+    "bankAccountEvidenceDeleted": "Documento justificativo de cuenta bancaria borrado",
     "bankAccountsSearched": "Búsqueda de cuentas bancarias",
     "bankAccountLookedUpByIban": "Cuenta bancaria localizada por IBAN",
     "bankAccountIbanLookupMissed": "Búsqueda por IBAN sin resultado",
@@ -25,12 +25,12 @@
     "invitationResent": "Invitación reenviada",
     "invitationRevoked": "Invitación revocada",
     "passwordRecoveryThrottled": "Recuperación de contraseña limitada",
-    "recoverySecretMinted": "Secreto de recuperación generado",
+    "recoverySecretMinted": "Secreto de recuperación creado",
     "recoverySecretRedeemed": "Secreto de recuperación canjeado",
     "recoverySecretRevoked": "Secreto de recuperación revocado",
     "recoverySecretRedemptionCompensated": "Canje de secreto de recuperación compensado",
     "recoverySecretRedemptionInterrupted": "Canje de secreto de recuperación interrumpido",
-    "secondFactorEnrolmentStarted": "Activación del segundo factor iniciada",
+    "secondFactorEnrolmentStarted": "Configuración del segundo factor iniciada",
     "secondFactorEnabled": "Segundo factor activado",
     "secondFactorDisabled": "Segundo factor desactivado",
     "secondFactorReset": "Segundo factor restablecido",
@@ -70,9 +70,9 @@
     "anonymous": "anónimo"
   },
   "actor": {
-    "anonymized": "anonimizado (RGPD)",
+    "anonymized": "suprimido (RGPD)",
     "notIdentifiable": "no identificable",
-    "copyId": "Copiar el id del actor"
+    "copyId": "Copiar el ID del actor"
   },
   "diff": {
     "added": "Añadido",
@@ -106,7 +106,7 @@
   "record": {
     "heading": "Historial",
     "openAudit": "Abrir en el registro de auditoría",
-    "openAuditHint": "Abrir el registro de auditoría filtrado por este registro",
+    "openAuditHint": "Abrir el registro de auditoría con solo las entradas de esta ficha",
     "show": "Mostrar historial",
     "hide": "Ocultar historial",
     "showHint": "Mostrar el historial de cambios de este registro",
@@ -122,7 +122,7 @@
     "loadingMore": "Cargando…",
     "summary": {
       "loading": "Cargando el historial…",
-      "empty": "No hay cambios registrados para este registro.",
+      "empty": "Este registro no tiene cambios guardados.",
       "loadingMore": "Cargando cambios anteriores…",
       "recent": "{count, plural, one {Se muestra el cambio más reciente.} other {Se muestran los # cambios más recientes.}}",
       "recentWithMore": "{count, plural, one {Se muestra el cambio más reciente. Hay cambios anteriores.} other {Se muestran los # cambios más recientes. Hay cambios anteriores.}}",

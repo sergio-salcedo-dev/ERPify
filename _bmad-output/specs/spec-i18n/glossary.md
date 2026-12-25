@@ -78,7 +78,7 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 ### Identity, security and audit (added by i18n-9)
 
 The documentation names these concepts in English or in ADR prose. `docs/adr/audit-activity-log.md`, written in Spanish,
-uses "auditoría", "actor", "recurso" and "anonimizar", which are taken from there; the rest is proposed.
+uses "auditoría", "actor" and "recurso", which are taken from there; the rest is proposed.
 
 | English | Spanish proposed | What to decide |
 | --- | --- | --- |
@@ -86,13 +86,13 @@ uses "auditoría", "actor", "recurso" and "anonimizar", which are taken from the
 | Actor, Resource, Correlation | Actor, Recurso, Correlación | |
 | Anonymous, System, API key (actor types) | Anónimo, Sistema, Clave de API | |
 | Erase, erasure (GDPR) | Suprimir, supresión (RGPD) | The RGPD's own word, kept apart from "eliminar", which is any other deletion |
-| De-identify | Anonimizar | The ADR's word; an erased actor cannot be re-identified |
+| De-identify | Desvincular de su identidad | Not "anonimizar", which promises more than the system does: the person's audit entries keep one shared pseudonym |
 | Two-step verification | Verificación en dos pasos | |
 | Second factor | Segundo factor | |
 | Authenticator app, Authentication code | Aplicación de autenticación, Código de autenticación | |
 | Recovery codes | Códigos de recuperación | Not the recovery secret, which is one credential |
 | Setup key, Setup link | Clave de configuración, Enlace de configuración | |
-| Borrowed session | Sesión prestada | The English is itself an image |
+| A borrowed session (cannot…) | Para que nadie pueda… solo con tener tu sesión abierta | The English is an image; the Spanish says who and how |
 | Revoke (a secret, an invitation) | Revocar | |
 | Sign out of other devices | Cerrar la sesión en los demás dispositivos | |
 | Viewer, Editor, Manager, Admin, Audit Reader | Lector, Editor, Gestor, Administrador, Lector de auditoría | Role names |

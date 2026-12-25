@@ -48,6 +48,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: () => ({ redeem: (secret: string) => repoRedeem(secret) }) },
 }));
 
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { RecoveryRedeemForm } from "@/app/(auth)/_components/RecoveryRedeemForm";
 import RecoveryPage, { generateMetadata } from "@/app/(auth)/recovery/page";
 import {
@@ -144,6 +145,17 @@ describe("RecoveryRedeemForm — presenting the secret", () => {
     expect(repoRedeem).toHaveBeenCalledWith(SECRET);
     expect(login).toHaveBeenCalledTimes(1);
     expect(toastSuccess).toHaveBeenCalledWith(SIGNED_IN_TOAST);
+  });
+
+  it("says so in Spanish on a Spanish page", async () => {
+    renderWithIntl(<RecoveryRedeemForm />, Locale.ES);
+    submit();
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Has iniciado sesión con tu secreto de recuperación. Hemos cerrado tus otras sesiones.",
+      ),
+    );
   });
 
   it("marks the one-shot dashboard notice only once the session is confirmed, before leaving", async () => {

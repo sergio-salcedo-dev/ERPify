@@ -33,7 +33,7 @@
   },
   "list": {
     "caption": "Usuarios del back office",
-    "select": "Seleccionar el usuario {email}",
+    "select": "Seleccionar al usuario {email}",
     "retry": "Reintentar",
     "retryHint": "Reintentar la carga de usuarios",
     "empty": "Aún no hay usuarios",
@@ -86,7 +86,7 @@
     "loading": "Cargando el usuario…",
     "retryHint": "Reintentar la carga de este usuario",
     "missing": "Usuario no encontrado",
-    "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya eliminado.",
+    "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya suprimido.",
     "failed": "No hemos podido cargar este usuario",
     "failedHint": "La solicitud no se ha completado. El usuario no ha cambiado.",
     "avatar": "Avatar"
@@ -97,10 +97,10 @@
     "actionHint": "Invitar a un usuario nuevo",
     "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona define su propia contraseña desde el enlace que recibe por correo.",
     "emailHint": "La persona invitada recibe un correo para definir su contraseña e iniciar sesión.",
-    "emailTaken": "Otra solicitud acaba de ocupar ese correo electrónico. Prueba a enviarla de nuevo.",
+    "emailTaken": "Otra solicitud acaba de ocupar ese correo electrónico. Prueba a enviar la invitación de nuevo.",
     "rolesHint": "Elige al menos un rol para el nuevo miembro.",
     "password": "Tu contraseña actual",
-    "passwordHint": "Invitar a un administrador pide tu contraseña, para que una sesión prestada no pueda crear uno.",
+    "passwordHint": "Invitar a un administrador pide tu contraseña, para que nadie pueda crear uno solo con tener tu sesión abierta.",
     "codeHint": "El código de tu propia aplicación de autenticación o uno de tus códigos de recuperación.",
     "retry": "Reintentar",
     "retryHint": "Enviar la invitación de nuevo",
@@ -122,7 +122,7 @@
   },
   "revoke": {
     "action": "Revocar invitación",
-    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} queda retirado como Revocado: nunca podrá iniciar sesión con él. Esta acción no se puede deshacer y la dirección sigue ocupada: no se podrá volver a invitar hasta que el usuario revocado se suprima.",
+    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} queda retirado como Revocado: nunca podrá iniciar sesión con él. Esta acción no se puede deshacer y la dirección sigue ocupada: no se podrá volver a invitar hasta que se suprima al usuario revocado.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar la revocación",
     "confirmLabel": "Revocar invitación",
@@ -134,11 +134,11 @@
   "erase": {
     "title": "Suprimir (RGPD)",
     "self": "No puedes suprimir tu propia identidad. La supresión tiene que hacerla otro administrador.",
-    "purpose": "Suprime esta identidad de forma permanente para atender una solicitud del derecho de supresión. Elimina la cuenta por completo y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.",
-    "action": "Suprimir (RGPD) este usuario",
+    "purpose": "Suprime esta identidad de forma permanente para atender una solicitud del derecho de supresión. Elimina la cuenta por completo y desvincula de su identidad todos los registros de auditoría de sus acciones. Esta acción no se puede deshacer.",
+    "action": "Suprimir (RGPD) a este usuario",
     "actionHint": "Suprimir a {email}",
     "question": "Suprimir esta identidad",
-    "consequence": "Esto suprime a {email} de forma permanente y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.",
+    "consequence": "Esto suprime a {email} de forma permanente y desvincula de su identidad todos los registros de auditoría de sus acciones. Esta acción no se puede deshacer.",
     "type": "Escribe {email} para confirmar.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar la supresión",
@@ -149,7 +149,7 @@
     "proofBody": "Introduce tu contraseña para suprimir a {email} de forma permanente. Esta acción no se puede deshacer.",
     "confirm": "Suprimir de forma permanente",
     "done": "Usuario suprimido",
-    "failed": "No se ha podido suprimir el usuario: consulta los detalles del error"
+    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error"
   },
   "roles": {
     "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",
@@ -192,7 +192,7 @@
     "resetHint": "Restablecer el segundo factor de {email}",
     "proofTitle": "Restablecer el segundo factor de este miembro",
     "proofBody": "Introduce tu contraseña para restablecer el segundo factor de {email}. Sus códigos de recuperación dejan de funcionar y se cierran todas las sesiones que tenga abiertas.",
-    "passwordHint": "Restablecer el segundo factor de otro miembro pide tu contraseña, para que una sesión prestada no pueda hacerlo.",
+    "passwordHint": "Restablecer el segundo factor de otro miembro pide tu contraseña, para que nadie pueda hacerlo solo con tener tu sesión abierta.",
     "done": "Segundo factor restablecido",
     "failed": "No se ha podido restablecer el segundo factor: consulta los detalles del error"
   }

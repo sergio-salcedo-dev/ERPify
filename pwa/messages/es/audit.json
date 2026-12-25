@@ -32,13 +32,13 @@
     "panel": "Filtros avanzados de auditoría",
     "actorType": "Tipo de actor",
     "anyActor": "Cualquiera",
-    "actorId": "Id del actor",
+    "actorId": "ID del actor",
     "actorIdExample": "UUID del actor",
     "action": "Acción",
     "actionExample": "p. ej. ACCESS_DENIED",
     "resourceType": "Tipo de recurso",
     "resourceTypeExample": "p. ej. BankAccount",
-    "resourceId": "Id del recurso",
+    "resourceId": "ID del recurso",
     "resourceIdExample": "UUID del recurso"
   },
   "pivot": {
@@ -57,7 +57,7 @@
     "resource": "Recurso",
     "correlation": "Correlación",
     "actions": "Acciones",
-    "copyResourceId": "Copiar el id del recurso"
+    "copyResourceId": "Copiar el ID del recurso"
   },
   "pagination": {
     "nav": "Paginación de la auditoría",
@@ -72,8 +72,8 @@
     "when": "Cuándo",
     "action": "Acción",
     "copyInstant": "Copiar el instante ISO",
-    "id": "Id de la entrada",
-    "copyId": "Copiar el id de la entrada",
+    "id": "ID de la entrada",
+    "copyId": "Copiar el ID de la entrada",
     "who": "Quién",
     "actor": "Actor",
     "ip": "IP",

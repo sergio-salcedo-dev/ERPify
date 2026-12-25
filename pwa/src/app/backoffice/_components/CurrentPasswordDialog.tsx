@@ -272,10 +272,10 @@ function PasswordProofForm({
               <ShieldCheck className="size-5" />
             )}
           </span>
-          <div className="flex flex-1 flex-col gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
             <DialogTitle className="text-lg">{title}</DialogTitle>
             <DialogDescription
-              className="text-base leading-relaxed"
+              className="text-base leading-relaxed wrap-anywhere"
               data-testid={testId("message")}
             >
               {description}

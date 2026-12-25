@@ -2,9 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("next-intl/server", () => import("../../../_intlServer"));
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import type { Role } from "@/context/shared/access/domain/Role";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { Permission } from "@/context/shared/access/domain/Permission";
 
 const SESSION: Session = {
@@ -62,6 +64,22 @@ describe("Backoffice profile page", () => {
     expect(screen.getByTestId("account-profile__role-ADMIN")).toBeInTheDocument();
     expect(screen.getByTestId("account-profile__role-AUDIT_READER")).toBeInTheDocument();
     expect(screen.getByTestId("account-profile__permission-users.read")).toBeInTheDocument();
+  });
+
+  it("names the roles in the reader's language, and declares a token it cannot name", () => {
+    session = { ...SESSION, user: { ...SESSION.user, roles: ["ADMIN", "FUTURE_ROLE" as Role] } };
+
+    renderWithIntl(<ProfilePage />, Locale.ES);
+
+    const admin = screen.getByTestId("account-profile__role-ADMIN");
+    expect(admin).toHaveTextContent("Administrador");
+    expect(admin).not.toHaveAttribute("lang");
+    const unknown = screen.getByTestId("account-profile__role-FUTURE_ROLE");
+    expect(unknown).toHaveTextContent("FUTURE_ROLE");
+    expect(unknown).toHaveAttribute("lang", "en");
+    expect(screen.getByTestId("account-profile__permission-users.read")).toHaveTextContent(
+      "users.read",
+    );
   });
 
   // `Identity.status` is synthesised client-side from the 200 — /me never sends it — so

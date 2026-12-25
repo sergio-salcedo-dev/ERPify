@@ -194,7 +194,7 @@ export function UsersFilters({
                   <option value="">{t("filters.allStatuses")}</option>
                   {Object.values(UserStatus).map((status) => (
                     <option key={status} value={status}>
-                      {labels.status(status)}
+                      {labels.status(status).text}
                     </option>
                   ))}
                 </select>

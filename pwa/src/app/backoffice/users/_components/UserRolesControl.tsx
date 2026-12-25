@@ -114,7 +114,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
       const updated = await useCase.run(user.id, [...pendingRoles, ...unrenderableRoles], proof);
       setProblem(null);
       toastNotifier.success(t("roles.done"), {
-        description: updated.roles.map(labels.role).join(", "),
+        description: updated.roles.map((role) => labels.role(role).text).join(", "),
       });
       onChanged(updated);
     } catch (err) {
@@ -183,7 +183,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
                   className="border-input size-4 rounded"
                   data-testid={`user-roles__role-${role}`}
                 />
-                {labels.role(role)}
+                {labels.role(role).text}
               </label>
             ))}
           </div>

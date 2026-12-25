@@ -320,7 +320,7 @@ export function InviteUserForm() {
                 className="border-input size-4 rounded"
                 data-testid={`invite-user-form__role-${role}`}
               />
-              {labels.role(role)}
+              {labels.role(role).text}
             </label>
           ))}
         </div>

@@ -38,18 +38,27 @@ export const statusDotVariants = cva("size-1.5 flex-none rounded-full", {
 interface StatusBadgeProps extends VariantProps<typeof statusDotVariants> {
   variant: StatusBadgeVariant;
   label: string;
+  /** The language of `label` where it is not the page's, e.g. a raw token from the API. */
+  lang?: string;
   className?: string;
   /** Optional test id passthrough (never hardcode in shared components). */
   testId?: string;
 }
 
-export function StatusBadge({ variant, label, className, testId }: Readonly<StatusBadgeProps>) {
+export function StatusBadge({
+  variant,
+  label,
+  lang,
+  className,
+  testId,
+}: Readonly<StatusBadgeProps>) {
   return (
     <span
       className={cn(
         "status-badge bg-muted text-muted-foreground inline-flex h-5 items-center gap-1.5 rounded-full px-2 text-2xs font-medium",
         className,
       )}
+      lang={lang}
       data-testid={testId}
     >
       <span className={statusDotVariants({ variant })} aria-hidden="true" />

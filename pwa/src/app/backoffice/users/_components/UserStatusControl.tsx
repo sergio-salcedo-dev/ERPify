@@ -81,7 +81,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
       const updated = await useCase.run(user.id, selected, proof);
       setProblem(null);
       toastNotifier.success(t("transition.done"), {
-        description: labels.status(updated.status),
+        description: labels.status(updated.status).text,
       });
       onChanged(updated);
     } catch (err) {

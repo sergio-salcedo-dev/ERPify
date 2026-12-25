@@ -64,11 +64,11 @@ describe("the administrative acts over a user, in Spanish", () => {
 
   it("states what an erasure destroys, and asks for the address before the password", async () => {
     renderInSpanish(<UserEraseControl user={MEMBER} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Suprimir (RGPD) este usuario" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Suprimir (RGPD) a este usuario" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Suprimir esta identidad" });
     expect(dialog).toHaveAccessibleDescription(
-      `Esto suprime a ${EMAIL} de forma permanente y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.`,
+      `Esto suprime a ${EMAIL} de forma permanente y desvincula de su identidad todos los registros de auditoría de sus acciones. Esta acción no se puede deshacer.`,
     );
     const confirm = within(dialog).getByRole("button", { name: "Continuar con la supresión" });
     expect(confirm).toBeDisabled();
