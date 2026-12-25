@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { Role } from "@/context/shared/access/domain/Role";
-import { USER_EMAIL_MAX_LENGTH } from "./UserCreateSchema";
+import {
+  EMAIL_INVALID_MESSAGE,
+  EMAIL_TOO_LONG_MESSAGE,
+  ROLES_REQUIRED_MESSAGE,
+  USER_EMAIL_MAX_LENGTH,
+} from "./UserCreateSchema";
 import { existingPasswordSchema } from "./auth/passwordPolicy";
 import { optionalSecondFactorCodeSchema } from "./auth/secondFactorCode";
+
+export const EMAIL_WANTED_MESSAGE = "An email is required.";
 
 /**
  * Invitation alta form: an email plus at least one role. No password for the invitee (they set it on accept)
@@ -19,12 +26,12 @@ import { optionalSecondFactorCodeSchema } from "./auth/secondFactorCode";
 export const InviteUserSchema = z
   .object({
     email: z
-      .string({ error: "An email is required." })
+      .string({ error: EMAIL_WANTED_MESSAGE })
       .trim()
-      .min(1, "An email is required.")
-      .max(USER_EMAIL_MAX_LENGTH, "The email must not exceed 255 characters.")
-      .email("Enter a valid email address."),
-    roles: z.array(z.enum(Role)).min(1, "Select at least one role."),
+      .min(1, EMAIL_WANTED_MESSAGE)
+      .max(USER_EMAIL_MAX_LENGTH, EMAIL_TOO_LONG_MESSAGE)
+      .email(EMAIL_INVALID_MESSAGE),
+    roles: z.array(z.enum(Role)).min(1, ROLES_REQUIRED_MESSAGE),
     currentPassword: z.string().optional(),
     code: optionalSecondFactorCodeSchema.optional(),
   })

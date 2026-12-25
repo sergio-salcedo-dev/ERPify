@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 
 const { repo } = vi.hoisted(() => ({
   repo: { me: vi.fn(), revokeCurrent: vi.fn(), read: vi.fn(), mint: vi.fn() },
@@ -55,7 +56,7 @@ function Routes() {
 }
 
 function renderBackOffice() {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <RecoveryReadinessProvider>
         <Routes />

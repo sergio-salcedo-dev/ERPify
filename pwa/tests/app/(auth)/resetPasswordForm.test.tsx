@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import {
   ResetPasswordOutcomeKind,
   type ResetPasswordOutcome,
@@ -54,14 +55,14 @@ beforeEach(() => {
 describe("ResetPasswordForm — token gate", () => {
   it("shows the neutral invalid-link wall and no form when no token is present", () => {
     window.history.replaceState(null, "", "/reset-password");
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
 
     expect(screen.getByTestId("access-wall--invalid-reset-link")).toBeInTheDocument();
     expect(screen.queryByTestId("reset-password-form")).not.toBeInTheDocument();
   });
 
   it("renders the form for a present token without ever rendering the token itself", () => {
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
 
     expect(screen.getByTestId("reset-password-form")).toBeInTheDocument();
     expect(screen.queryByDisplayValue(TOKEN)).not.toBeInTheDocument();
@@ -69,7 +70,7 @@ describe("ResetPasswordForm — token gate", () => {
   });
 
   it("strips the token from the URL on mount while the submit keeps sending it", async () => {
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
 
     expect(window.location.search).toBe("");
     expect(window.location.pathname).toBe("/reset-password");
@@ -83,7 +84,7 @@ describe("ResetPasswordForm — token gate", () => {
 
   it("keeps the captured token across re-renders after the URL strip", async () => {
     repoReset.mockRejectedValueOnce(new Error("network down"));
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     expect(window.location.search).toBe("");
 
     submitWithPassword("a-strong-password");
@@ -97,7 +98,7 @@ describe("ResetPasswordForm — token gate", () => {
 
 describe("ResetPasswordForm — reset outcomes", () => {
   it("logs in and shows the security signal on a 204 reset", async () => {
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("reset-password__success")).toBeInTheDocument();
@@ -111,7 +112,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
 
   it("replaces the form with the opaque invalid-link wall on a dead token", async () => {
     outcome = { kind: ResetPasswordOutcomeKind.INVALID_LINK };
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("access-wall--invalid-reset-link")).toBeInTheDocument();
@@ -132,7 +133,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
 
   it("shows the suspended wall on a 403 suspended account", async () => {
     outcome = { kind: ResetPasswordOutcomeKind.SUSPENDED };
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("access-wall--suspended")).toBeInTheDocument();
@@ -141,7 +142,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
 
   it("shows the deactivated wall on a deactivated account", async () => {
     outcome = { kind: ResetPasswordOutcomeKind.DEACTIVATED };
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("access-wall--deactivated")).toBeInTheDocument();
@@ -156,7 +157,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
           resolveReset = resolve;
         }),
     );
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
 
     submitWithPassword("a-strong-password");
     await waitFor(() => expect(repoReset).toHaveBeenCalledTimes(1));
@@ -178,7 +179,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
       { field: "password", message: "La contraseña es demasiado débil.", code: "weak" },
     ];
     outcome = { kind: ResetPasswordOutcomeKind.VALIDATION_ERROR, violations };
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByText("La contraseña es demasiado débil.")).toBeInTheDocument();
@@ -188,7 +189,7 @@ describe("ResetPasswordForm — reset outcomes", () => {
 
   it("surfaces a neutral retryable error when the request throws (transport failure)", async () => {
     repoReset.mockRejectedValueOnce(new Error("network down"));
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("reset-password-form__error")).toBeInTheDocument();
@@ -201,7 +202,7 @@ describe("ResetPasswordForm — the session probe decides whether the sign-in ha
     // The success surface offers a CTA into the ERP. Showing it on an unconfirmed probe hands
     // the user a door that bounces them; offering the form again would re-post a spent link.
     login.mockResolvedValue(null);
-    render(<ResetPasswordForm />);
+    renderWithIntl(<ResetPasswordForm />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("reset-password-form__unconfirmed")).toBeInTheDocument();

@@ -13,7 +13,8 @@ import {
   type AuditFieldChange,
   type AuditFieldValue,
 } from "@/context/backoffice/audit/domain/AuditChange";
-import { humanizeAuditField } from "@/context/backoffice/audit/application/humanizeAuditField";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
+import { useAuditLabels } from "./useAuditLabels";
 
 /** Past this many fields the diff collapses to the first {@link COLLAPSE_VISIBLE} with a reveal toggle. */
 const COLLAPSE_THRESHOLD = 8;
@@ -34,13 +35,6 @@ interface FieldRow {
   kind: ChangeKind;
 }
 
-const KIND_MARKER: Readonly<Record<ChangeKind, string>> = {
-  [ChangeKind.Added]: "Added",
-  [ChangeKind.Removed]: "Removed",
-  [ChangeKind.Changed]: "Changed",
-  [ChangeKind.Empty]: "Not set",
-};
-
 const KIND_TEXT_TONE: Readonly<Record<ChangeKind, string>> = {
   [ChangeKind.Added]: "text-success-strong",
   [ChangeKind.Removed]: "text-danger-strong",
@@ -55,22 +49,18 @@ const KIND_ICON: Readonly<Record<ChangeKind, LucideIcon>> = {
   [ChangeKind.Empty]: CircleDashed,
 };
 
-const VALUE_TYPE_LABEL: Readonly<Record<string, string>> = {
-  string: "text",
-  number: "number",
-  boolean: "boolean",
-};
-
 /**
  * The snapshot header for a CREATE or DELETE write, sourced from the entry's own `operation` rather
  * than inferred from the rows — an update that only fills previously-empty fields must never read as
  * a CREATE. No entry for `Updated`: an in-place write is not a snapshot of either end of the record's
  * life, so it carries no header at all.
  */
-const SNAPSHOT_HEADER: Readonly<Partial<Record<AuditWriteOperation, string>>> = {
-  [AuditWriteOperation.Created]: "Initial state",
-  [AuditWriteOperation.Deleted]: "Final state before deletion",
-};
+function useSnapshotHeader(operation: AuditWriteOperation | undefined): string | null {
+  const t = useSurfaceTranslations("history");
+  if (operation === AuditWriteOperation.Created) return t("diff.initialState");
+  if (operation === AuditWriteOperation.Deleted) return t("diff.finalState");
+  return null;
+}
 
 /**
  * Field-by-field write diff for a `change` audit row, fed the decoded `metadata.changes`. Four states
@@ -95,15 +85,16 @@ export function AuditChangeDiff({
   className,
   testId,
 }: Readonly<AuditChangeDiffProps>) {
+  const t = useSurfaceTranslations("history");
   const rows: FieldRow[] = orderedRows(changes);
   const [expanded, setExpanded] = useState(false);
-  const snapshotHeader = operation ? (SNAPSHOT_HEADER[operation] ?? null) : null;
+  const snapshotHeader = useSnapshotHeader(operation);
 
   if (rows.length === 0) {
     return (
       <div className={cn("flex flex-col gap-2", className)} data-testid={testId}>
         <SnapshotHeader header={snapshotHeader} testId={testId} />
-        <p className="text-muted-foreground text-xs">No changes recorded</p>
+        <p className="text-muted-foreground text-xs">{t("diff.none")}</p>
       </div>
     );
   }
@@ -111,6 +102,7 @@ export function AuditChangeDiff({
   const collapsible = rows.length > COLLAPSE_THRESHOLD;
   const visibleRows = collapsible && !expanded ? rows.slice(0, COLLAPSE_VISIBLE) : rows;
   const hiddenCount = rows.length - visibleRows.length;
+  const showMore = t("diff.showMore", { count: hiddenCount });
 
   return (
     <div className={cn("audit-change-diff flex flex-col gap-2", className)} data-testid={testId}>
@@ -128,9 +120,9 @@ export function AuditChangeDiff({
           onClick={() => setExpanded((prev) => !prev)}
           className="text-foreground hover:text-accent-hover self-start text-xs font-medium underline-offset-2 hover:underline"
           data-testid={idOf(testId, "toggle")}
-          title={expanded ? "Hide fields" : `Show ${hiddenCount} more fields`}
+          title={expanded ? t("diff.hideFields") : showMore}
         >
-          {expanded ? "Show less" : `Show ${hiddenCount} more fields`}
+          {expanded ? t("diff.showLess") : showMore}
         </button>
       ) : null}
     </div>
@@ -148,7 +140,8 @@ function SnapshotHeader({ header, testId }: Readonly<{ header: string | null; te
 
 function DiffField({ row, testId }: Readonly<{ row: FieldRow; testId?: string }>) {
   const { field, change, kind } = row;
-  const typeHint = typeHintFor(change);
+  const typeHint = useTypeHint(change);
+  const label = useAuditLabels().field(field);
   return (
     <div
       className="grid grid-cols-[10rem_1fr] items-start gap-2"
@@ -156,8 +149,8 @@ function DiffField({ row, testId }: Readonly<{ row: FieldRow; testId?: string }>
       data-kind={kind}
     >
       <dt className="flex flex-col gap-0.5">
-        <span className="text-foreground text-sm font-medium break-words">
-          {humanizeAuditField(field)}
+        <span className="text-foreground text-sm font-medium break-words" lang={label.lang}>
+          {label.text}
         </span>
         <span className="text-muted-foreground inline-flex flex-wrap items-center gap-1 text-2xs">
           <code className="font-mono break-all">{field}</code>
@@ -177,14 +170,29 @@ function DiffField({ row, testId }: Readonly<{ row: FieldRow; testId?: string }>
   );
 }
 
+function useKindMarker(kind: ChangeKind): string {
+  const t = useSurfaceTranslations("history");
+  switch (kind) {
+    case ChangeKind.Added:
+      return t("diff.added");
+    case ChangeKind.Removed:
+      return t("diff.removed");
+    case ChangeKind.Changed:
+      return t("diff.changed");
+    case ChangeKind.Empty:
+      return t("diff.notSet");
+  }
+}
+
 function KindMarker({ kind }: Readonly<{ kind: ChangeKind }>) {
+  const marker = useKindMarker(kind);
   const Icon = KIND_ICON[kind];
   return (
     <span
       className={cn("inline-flex items-center gap-1 text-2xs font-medium", KIND_TEXT_TONE[kind])}
     >
       <Icon className="size-3" aria-hidden="true" />
-      {KIND_MARKER[kind]}
+      {marker}
     </span>
   );
 }
@@ -219,19 +227,20 @@ function ChangeValue({ change, kind }: Readonly<{ change: AuditFieldChange; kind
  * `TruncatedText` (full string stays in the DOM) and offers a copy affordance.
  */
 function ScalarValue({ value }: Readonly<{ value: AuditFieldValue }>) {
+  const t = useSurfaceTranslations("history");
   if (isAuditSealedValue(value)) {
     return (
       <span className="text-muted-foreground inline-flex items-center gap-1 italic">
         <Lock className="size-3" aria-hidden="true" />
-        encrypted (not available)
+        {t("diff.sealed")}
       </span>
     );
   }
   if (value === null) {
-    return <span className="text-muted-foreground italic">— (empty)</span>;
+    return <span className="text-muted-foreground italic">{t("diff.empty")}</span>;
   }
   if (value === "") {
-    return <span className="text-muted-foreground italic">(empty string)</span>;
+    return <span className="text-muted-foreground italic">{t("diff.emptyString")}</span>;
   }
   const text = String(value);
   if (text.length > LONG_VALUE_LENGTH) {
@@ -248,8 +257,8 @@ function ScalarValue({ value }: Readonly<{ value: AuditFieldValue }>) {
           iconOnly
           size="sm"
           variant="ghost"
-          label="Copy value"
-          title="Copy value"
+          label={t("diff.copyValue")}
+          title={t("diff.copyValue")}
         />
       </span>
     );
@@ -278,11 +287,21 @@ function orderedRows(changes: AuditChanges): FieldRow[] {
  * that never held one has no derivable type — the diff carries no schema — so it reports `null` and
  * the caller omits the segment rather than printing a placeholder that asserts nothing.
  */
-function typeHintFor(change: AuditFieldChange): string | null {
+function useTypeHint(change: AuditFieldChange): string | null {
+  const t = useSurfaceTranslations("history");
   const present = change.new ?? change.old;
   if (present === null) return null;
-  if (isAuditSealedValue(present)) return "encrypted";
-  return VALUE_TYPE_LABEL[typeof present] ?? typeof present;
+  if (isAuditSealedValue(present)) return t("diff.type.encrypted");
+  switch (typeof present) {
+    case "string":
+      return t("diff.type.text");
+    case "number":
+      return t("diff.type.number");
+    case "boolean":
+      return t("diff.type.boolean");
+    default:
+      return typeof present;
+  }
 }
 
 function idOf(testId: string | undefined, suffix: string): string | undefined {

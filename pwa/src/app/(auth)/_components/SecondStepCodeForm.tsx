@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useId, useRef } from "react";
+import { useTranslations } from "next-intl";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   SecondStepCodeSchema,
@@ -9,17 +11,6 @@ import {
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
 import { Button } from "@/components/ui/button";
 
-/** Shown when the code was refused. The API answers a refused code exactly as a wrong password, so nothing finer is
- * known: the copy names what a person can act on (the code moves on every 30 seconds, each works once). */
-const REFUSED_MESSAGE =
-  "That code was not accepted. Enter the code your authenticator app shows now — each one works once — or use one of your recovery codes.";
-
-const RATE_LIMITED_MESSAGE =
-  "Too many attempts. Wait a few minutes, then enter a new code from your authenticator app or a recovery code.";
-
-const REQUEST_FAILED_MESSAGE =
-  "Something went wrong. Enter a new code and try again — each one works once.";
-
 interface SecondStepCodeFormProps {
   /** The owner's testid surface; every testid here is `<prefix>__<element>`. */
   testIdPrefix: string;
@@ -27,7 +18,10 @@ interface SecondStepCodeFormProps {
   description: ReactNode;
   /** The submit's visible text and accessible name. */
   submitLabel: string;
-  /** The last code was refused: shown until the next submit. */
+  /**
+   * The last code was refused: shown until the next submit. The API answers a refused code exactly as a wrong
+   * password, so nothing finer is known and the copy names what a person can act on.
+   */
   refused: boolean;
   /** The last attempt was refused by a budget: the code was not looked at, and waiting is the remedy. */
   rateLimited: boolean;
@@ -64,6 +58,8 @@ export function SecondStepCodeForm({
   onCancel,
   cancelLabel,
 }: Readonly<SecondStepCodeFormProps>) {
+  const t = useTranslations("auth");
+  const fieldError = useFieldError();
   const descriptionId = useId();
   // In-flight latch: pressing Enter twice before the button greys out would present the same code twice, and the
   // second presentation is a replay the API refuses — spending a unit of the code budget and a refusal on the factor.
@@ -103,47 +99,38 @@ export function SecondStepCodeForm({
       aria-describedby={descriptionId}
       data-testid={testId("second-step")}
     >
-      <h1 lang="en" className="text-foreground text-xl font-semibold">
-        Two-step verification
-      </h1>
+      <h1 className="text-foreground text-xl font-semibold">{t("secondStep.title")}</h1>
       <p id={descriptionId} className="text-muted-foreground text-sm">
         {description}
       </p>
       {refused ? (
-        <p
-          role="alert"
-          lang="en"
-          className="text-danger-strong text-sm"
-          data-testid={testId("code-refused")}
-        >
-          {REFUSED_MESSAGE}
+        <p role="alert" className="text-danger-strong text-sm" data-testid={testId("code-refused")}>
+          {t("secondStep.refused")}
         </p>
       ) : null}
       {rateLimited ? (
         <p
           role="alert"
-          lang="en"
           className="text-warning-strong text-sm"
           data-testid={testId("code-rate-limited")}
         >
-          {RATE_LIMITED_MESSAGE}
+          {t("secondStep.rateLimited")}
         </p>
       ) : null}
       {requestFailed ? (
         <p
           role="alert"
-          lang="en"
           className="text-danger-strong text-sm"
           data-testid={testId("second-step-error")}
         >
-          {REQUEST_FAILED_MESSAGE}
+          {t("secondStep.requestFailed")}
         </p>
       ) : null}
       <SecondFactorCodeField
         // The step exists to collect this one value and replaces the form the user just submitted, so it takes the focus.
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
-        error={errors.code?.message}
+        error={fieldError(errors.code)}
         testId={testId("code")}
         {...register("code")}
       />

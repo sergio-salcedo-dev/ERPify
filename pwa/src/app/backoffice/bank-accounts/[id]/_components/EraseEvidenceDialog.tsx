@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import { CurrentPasswordDialog } from "@/app/backoffice/_components/CurrentPasswordDialog";
 import { SLOT, SlottedMessage } from "@/components/erpify";
@@ -39,7 +39,6 @@ export function EraseEvidenceDialog({
   onConfirm: (target: BankAccountEvidence, proof: PasswordProof) => Promise<void>;
 }>) {
   const t = useTranslations("bankAccounts");
-  const locale = useLocale();
   const [shown, setShown] = useState<BankAccountEvidence | null>(target);
   if (target !== null && target !== shown) setShown(target);
   const name = shown?.documentName ?? t("evidence.unnamed");
@@ -63,7 +62,6 @@ export function EraseEvidenceDialog({
       confirmLabel={t("erase.confirm")}
       tone="destructive"
       helper={t("erase.helper")}
-      ownerLang={locale}
       testIdPrefix="bank-accounts-detail__evidence-erase"
       testIdSeparator="-"
       onConfirm={async (proof) => {

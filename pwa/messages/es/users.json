@@ -1,0 +1,207 @@
+{
+  "title": "Usuarios",
+  "purpose": "Gestiona los usuarios y su acceso al back office.",
+  "back": "Volver a usuarios",
+  "denied": {
+    "title": "Acceso denegado",
+    "view": "No tienes permiso para ver los usuarios.",
+    "invite": "No tienes permiso para invitar a usuarios."
+  },
+  "role": {
+    "viewer": "Lector",
+    "editor": "Editor",
+    "manager": "Gestor",
+    "admin": "Administrador",
+    "auditReader": "Lector de auditoría"
+  },
+  "status": {
+    "invited": "Invitado",
+    "active": "Activo",
+    "suspended": "Suspendido",
+    "deactivated": "Desactivado",
+    "revoked": "Revocado"
+  },
+  "field": {
+    "id": "ID",
+    "identifier": "Identificador",
+    "email": "Correo electrónico",
+    "roles": "Roles",
+    "status": "Estado",
+    "created": "Creado",
+    "updated": "Actualizado",
+    "actions": "Acciones"
+  },
+  "list": {
+    "caption": "Usuarios del back office",
+    "select": "Seleccionar al usuario {email}",
+    "retry": "Reintentar",
+    "retryHint": "Reintentar la carga de usuarios",
+    "empty": "Aún no hay usuarios",
+    "emptyHint": "Los usuarios aparecen aquí en cuanto se les invita.",
+    "noMatch": "Ningún usuario coincide con tus filtros",
+    "noMatchHint": "Ajusta los filtros o límpialos para ver la lista completa.",
+    "view": "Vista de usuarios",
+    "openDetail": "Abrir el detalle",
+    "openHint": "Abrir {email}",
+    "deleted": "Usuario eliminado",
+    "deletedMany": "{count, plural, one {# usuario eliminado} other {# usuarios eliminados}}",
+    "bulkBlocked": "No se han podido eliminar los usuarios: consulta los detalles del error",
+    "bulkPartial": "Algunos usuarios no se han podido eliminar",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
+    "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
+    "selectionCleared": "Selección anulada",
+    "refreshed": "Lista actualizada"
+  },
+  "pages": {
+    "label": "Paginación de usuarios",
+    "size": "Elementos por página",
+    "prev": "Anterior",
+    "prevHint": "Página anterior",
+    "next": "Siguiente",
+    "nextHint": "Página siguiente"
+  },
+  "filters": {
+    "label": "Filtros y orden de usuarios",
+    "fields": "Campos de filtro de usuarios",
+    "toggle": "Filtros",
+    "toggleActive": "Filtros, {total, number} en este panel",
+    "search": "Buscar por correo…",
+    "searchName": "Buscar usuarios por correo electrónico",
+    "searchHint": "Buscar usuarios por correo electrónico (pulsa / para ir al campo)",
+    "byStatus": "Filtrar por estado",
+    "allStatuses": "Todos los estados",
+    "sortBy": "Ordenar por",
+    "none": "Ninguno",
+    "direction": "Dirección",
+    "sortDirection": "Dirección del orden",
+    "ascending": "Ascendente",
+    "descending": "Descendente",
+    "clear": "Limpiar todo",
+    "clearHint": "Limpiar todo: filtros y orden"
+  },
+  "copyId": {
+    "label": "Copiar ID",
+    "copied": "ID copiado",
+    "failed": "No se ha podido copiar",
+    "rowHint": "Copiar el ID del usuario {email}",
+    "hint": "Copiar el ID de usuario {id}"
+  },
+  "more": {
+    "label": "Más acciones",
+    "hint": "Más acciones para el usuario {email}"
+  },
+  "detail": {
+    "loading": "Cargando el usuario…",
+    "retryHint": "Reintentar la carga de este usuario",
+    "missing": "Usuario no encontrado",
+    "missingHint": "No hemos encontrado ningún usuario con ese ID. Puede que se haya suprimido.",
+    "failed": "No hemos podido cargar este usuario",
+    "failedHint": "La solicitud no se ha completado. El usuario no ha cambiado.",
+    "avatar": "Avatar"
+  },
+  "invite": {
+    "title": "Invitar a un usuario",
+    "action": "Invitar usuario",
+    "actionHint": "Invitar a un usuario nuevo",
+    "purpose": "Invita a un miembro nuevo por correo electrónico y asígnale sus roles. El alta es por invitación: cada persona define su propia contraseña desde el enlace que recibe por correo.",
+    "emailHint": "La persona invitada recibe un correo para definir su contraseña e iniciar sesión.",
+    "emailTaken": "Otra solicitud acaba de ocupar ese correo electrónico. Prueba a enviar la invitación de nuevo.",
+    "rolesHint": "Elige al menos un rol para el nuevo miembro.",
+    "password": "Tu contraseña actual",
+    "passwordHint": "Invitar a un administrador pide tu contraseña, para que nadie pueda crear uno solo con tener tu sesión abierta.",
+    "codeHint": "El código de tu propia aplicación de autenticación o uno de tus códigos de recuperación.",
+    "retry": "Reintentar",
+    "retryHint": "Enviar la invitación de nuevo",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar y volver a usuarios",
+    "submit": "Enviar invitación",
+    "sending": "Enviando…",
+    "sent": "Invitación enviada"
+  },
+  "resend": {
+    "action": "Reenviar invitación",
+    "body": "Se envía por correo un enlace de invitación nuevo a {email}. El enlace que ya recibió deja de funcionar de inmediato.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar el reenvío",
+    "confirmHint": "Confirmar el reenvío de la invitación de {email}",
+    "sending": "Reenviando…",
+    "done": "Invitación reenviada",
+    "failed": "No se ha podido reenviar la invitación: consulta los detalles del error"
+  },
+  "revoke": {
+    "action": "Revocar invitación",
+    "body": "El enlace enviado por correo deja de funcionar de inmediato y {email} queda retirado como Revocado: nunca podrá iniciar sesión con él. Esta acción no se puede deshacer y la dirección sigue ocupada: no se podrá volver a invitar hasta que se suprima al usuario revocado.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar la revocación",
+    "confirmLabel": "Revocar invitación",
+    "confirmHint": "Confirmar la revocación de la invitación de {email}",
+    "revoking": "Revocando…",
+    "done": "Invitación revocada",
+    "failed": "No se ha podido revocar la invitación: consulta los detalles del error"
+  },
+  "erase": {
+    "title": "Suprimir (RGPD)",
+    "self": "No puedes suprimir tu propia identidad. La supresión tiene que hacerla otro administrador.",
+    "purpose": "Suprime esta identidad de forma permanente para atender una solicitud del derecho de supresión. Elimina la cuenta por completo y desvincula de su identidad todos los registros de auditoría de sus acciones. Esta acción no se puede deshacer.",
+    "action": "Suprimir (RGPD) a este usuario",
+    "actionHint": "Suprimir a {email}",
+    "question": "Suprimir esta identidad",
+    "consequence": "Esto suprime a {email} de forma permanente y desvincula de su identidad todos los registros de auditoría de sus acciones. Esta acción no se puede deshacer.",
+    "type": "Escribe {email} para confirmar.",
+    "cancel": "Cancelar",
+    "cancelLabel": "Cancelar la supresión",
+    "continue": "Continuar",
+    "continueLabel": "Continuar con la supresión",
+    "continueHint": "Continuar con la supresión de {email}",
+    "proofTitle": "Confirma con tu contraseña",
+    "proofBody": "Introduce tu contraseña para suprimir a {email} de forma permanente. Esta acción no se puede deshacer.",
+    "confirm": "Suprimir de forma permanente",
+    "done": "Usuario suprimido",
+    "failed": "No se ha podido suprimir al usuario: consulta los detalles del error"
+  },
+  "roles": {
+    "self": "No puedes cambiar tus propios roles. Este cambio tiene que hacerlo otro administrador.",
+    "purpose": "Concede lo que este miembro puede hacer. Al guardar se sustituye todo su conjunto de roles y se cierra su sesión en todos los dispositivos, para que vuelva a iniciar sesión con los roles nuevos.",
+    "save": "Cambiar roles",
+    "saveHint": "Cambiar los roles de {email}",
+    "saving": "Guardando…",
+    "proofTitle": "Confirma el cambio de roles",
+    "proofBody": "Al guardar se sustituye todo el conjunto de roles de {email} y se cierra su sesión en todos los dispositivos. Introduce tu contraseña para confirmar.",
+    "done": "Roles actualizados"
+  },
+  "transition": {
+    "self": "No puedes suspender ni desactivar tu propia cuenta. Este cambio tiene que hacerlo otro administrador.",
+    "purpose": "Bloquea el acceso de este miembro y conserva su historial. Suspender es una medida reversible; desactivar retira la cuenta. Ninguna de las dos se puede deshacer desde aquí.",
+    "label": "Cambio de estado",
+    "save": "Cambiar estado",
+    "saveHint": "Cambiar el estado de {email}",
+    "done": "Estado actualizado",
+    "suspend": {
+      "name": "Suspender",
+      "title": "Suspender a este miembro",
+      "body": "Introduce tu contraseña para suspender a {email}. Esta acción no se puede deshacer desde aquí."
+    },
+    "deactivate": {
+      "name": "Desactivar",
+      "title": "Desactivar a este miembro",
+      "body": "Introduce tu contraseña para desactivar a {email}. Esta acción no se puede deshacer desde aquí."
+    }
+  },
+  "factor": {
+    "title": "Verificación en dos pasos",
+    "self": "Aquí no puedes restablecer tu propio segundo factor. Desactívalo desde tu perfil, con un código de tu aplicación de autenticación o uno de tus códigos de recuperación.",
+    "purpose": "Este miembro tiene activada la verificación en dos pasos. Si ha perdido tanto su aplicación de autenticación como sus códigos de recuperación, restablécela: iniciará sesión solo con su contraseña y podrá volver a configurarla. Se cierran todas las sesiones que tenga abiertas y se le avisa por correo.",
+    "locked": "Su segundo paso está bloqueado tras diez códigos incorrectos.",
+    "lockedWhy": "Quien introdujo esos códigos conocía la contraseña, así que es muy probable que alguien más la sepa. Al restablecer, la cuenta queda protegida solo por esa contraseña hasta que la cambie; se le pide que la cambie ya.",
+    "acknowledge": "Lo entiendo, y he confirmado con este miembro que ha perdido el acceso a su autenticador.",
+    "reload": "Recargar usuario",
+    "reloadLabel": "Recargar usuario",
+    "reset": "Restablecer segundo factor",
+    "resetHint": "Restablecer el segundo factor de {email}",
+    "proofTitle": "Restablecer el segundo factor de este miembro",
+    "proofBody": "Introduce tu contraseña para restablecer el segundo factor de {email}. Sus códigos de recuperación dejan de funcionar y se cierran todas las sesiones que tenga abiertas.",
+    "passwordHint": "Restablecer el segundo factor de otro miembro pide tu contraseña, para que nadie pueda hacerlo solo con tener tu sesión abierta.",
+    "done": "Segundo factor restablecido",
+    "failed": "No se ha podido restablecer el segundo factor: consulta los detalles del error"
+  }
+}

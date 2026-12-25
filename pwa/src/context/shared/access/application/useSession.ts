@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext } from "react";
-import { AuthContext, type AuthContextValue } from "../infrastructure/ui/AuthProvider";
+import { AuthContext, type AuthContextValue } from "../infrastructure/ui/AuthContext";
 
 /** Access the current session. Throws if used outside <AuthProvider>. */
 export function useSession(): AuthContextValue {

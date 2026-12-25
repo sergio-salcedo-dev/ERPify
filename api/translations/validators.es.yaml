@@ -27,7 +27,7 @@
 'The BIC does not match the IBAN country.': 'El BIC no corresponde al país del IBAN.'
 'The documentId field is required.': 'El documento es obligatorio.'
 'The documentId must be a valid UUID.': 'El identificador del documento debe ser un UUID válido.'
-'The kind field is required.': 'El tipo de justificante es obligatorio.'
+'The kind field is required.': 'El tipo de documento justificativo es obligatorio.'
 
 # Users, invitations and credentials
 'An email is required.': 'El correo electrónico es obligatorio.'

@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
 import type { PasswordProof } from "../domain/PasswordProof";
@@ -13,22 +12,6 @@ import {
   type RecoverySecretRepository,
 } from "../domain/RecoverySecretRepository";
 import { useRecoveryReadinessPublisher } from "./useRecoveryReadiness";
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
-function toProblem(error: unknown): ProblemDetails {
-  if (error instanceof HttpError) return error.problem;
-  return genericProblem(error instanceof Error ? error.message : "Unknown error");
-}
 
 export interface RecoverySecretState {
   state: ViewStatus;
@@ -113,7 +96,7 @@ export function useRecoverySecret(): RecoverySecretState {
       setState(ViewStatus.READY);
     } catch (error) {
       if (!mountedRef.current || token !== requestRef.current) return;
-      setProblem(toProblem(error));
+      setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     }
     // repository() reads a container singleton; it is stable across renders.
@@ -141,7 +124,7 @@ export function useRecoverySecret(): RecoverySecretState {
       if (mountedRef.current) setStatus(gone);
       return null;
     } catch (error) {
-      const refusal = toProblem(error);
+      const refusal = problemOf(error);
       if (mountedRef.current) setRevokeProblem(refusal);
       return refusal;
     } finally {

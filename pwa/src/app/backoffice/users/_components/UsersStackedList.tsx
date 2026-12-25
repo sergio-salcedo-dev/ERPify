@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { TruncatedText } from "@/components/erpify";
 import { useRowKeyboardNavigation } from "@/context/shared/resource/application/useRowKeyboardNavigation";
@@ -43,6 +44,7 @@ export function UsersStackedList({
   onInvitationActionFailed,
   className,
 }: Readonly<UsersStackedListProps>) {
+  const t = useTranslations("users");
   const { focusedRow, setFocusedRow, rowRefs, handleKeyDown } = useRowKeyboardNavigation<User>({
     items: users,
     selectedIds,
@@ -58,7 +60,7 @@ export function UsersStackedList({
 
   return (
     <ul
-      aria-label="Users"
+      aria-label={t("title")}
       className={cn("users-stacked flex list-none flex-col gap-2 p-0", className)}
       data-testid="users-stacked"
     >
@@ -76,7 +78,7 @@ export function UsersStackedList({
             {onToggleSelect ? (
               <input
                 type="checkbox"
-                aria-label={`Select user ${user.email}`}
+                aria-label={t("list.select", { email: user.email })}
                 checked={selected}
                 onChange={() => onToggleSelect(user.id)}
                 className="users-stacked__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"

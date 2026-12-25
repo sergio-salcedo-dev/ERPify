@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -13,6 +14,7 @@ interface UsersEmptyFilteredProps {
  * filtered-to-zero state rather than a data card or the first-run empty state.
  */
 export function UsersEmptyFiltered({ onReset }: Readonly<UsersEmptyFilteredProps>) {
+  const t = useTranslations("users");
   return (
     <section
       className="users-list__empty-filtered border-border bg-muted/30 flex flex-col items-center gap-3 rounded-md border border-dashed p-8 text-center"
@@ -24,13 +26,13 @@ export function UsersEmptyFiltered({ onReset }: Readonly<UsersEmptyFilteredProps
           className="text-foreground text-base font-medium"
           data-testid="users-list__empty-filtered-heading"
         >
-          No users match your filters
+          {t("list.noMatch")}
         </h2>
         <p
           className="text-muted-foreground mt-1 text-sm"
           data-testid="users-list__empty-filtered-description"
         >
-          Adjust the filters or clear them to see the full list.
+          {t("list.noMatchHint")}
         </p>
       </div>
       <Button
@@ -39,11 +41,11 @@ export function UsersEmptyFiltered({ onReset }: Readonly<UsersEmptyFilteredProps
         size="sm"
         className="mt-1"
         onClick={onReset}
-        title="Clear all filters and sort"
-        aria-label="Clear all filters and sort"
+        title={t("filters.clearHint")}
+        aria-label={t("filters.clearHint")}
         data-testid="users-list__reset-filters"
       >
-        Clear all
+        {t("filters.clear")}
       </Button>
     </section>
   );

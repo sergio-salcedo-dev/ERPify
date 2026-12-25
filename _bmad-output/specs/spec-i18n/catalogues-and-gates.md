@@ -26,6 +26,8 @@ moves to `require` and the translator is on in every environment; `config/packag
 - no `date` or `time` argument (a date is formatted through `useDateTimeProvider()` and passed as a string) and no tag;
 - no empty value, and no key spelled with a dot;
 - every key is referenced from `pwa/src` (an unused key fails);
+- `useSurfaceTranslations` is followed like the library's two factories, and its file is the only one that may import
+  `createTranslator`;
 - every referenced key exists (`tsc` through typed messages; an AST walk for namespaces);
 - every call passes exactly the arguments its message takes, as one object literal;
 - one usage shape is followed and everything else fails closed: **no dynamic key of any kind**, no spread or computed

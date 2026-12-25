@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { SecuritySignal } from "@/context/shared/access/infrastructure/ui/SecuritySignal";
 
 describe("SecuritySignal", () => {
   it("confirms the accepted invitation and moves focus to the single h1", () => {
-    render(<SecuritySignal />);
+    renderWithIntl(<SecuritySignal />);
 
     const headings = screen.getAllByRole("heading", { level: 1 });
     expect(headings).toHaveLength(1);
@@ -13,7 +14,7 @@ describe("SecuritySignal", () => {
   });
 
   it("offers a single in-app primary action into the ERP", () => {
-    render(<SecuritySignal testId="sig" />);
+    renderWithIntl(<SecuritySignal testId="sig" />);
 
     const enter = screen.getByRole("link", { name: "Enter" });
     expect(enter).toHaveAttribute("href", "/backoffice");

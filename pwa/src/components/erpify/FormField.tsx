@@ -15,6 +15,7 @@ import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDeta
 import { violationLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { languageOfFieldError, type FieldErrorText } from "./serverFieldError";
 
 interface FormFieldContextValue {
@@ -46,7 +47,7 @@ interface FormFieldProps {
   /** A single input element (or composite). FormField clones it and injects id + aria props. */
   children: ReactNode;
   required?: boolean;
-  helper?: ReactNode;
+  helper?: string;
   /**
    * The error to show: a sentence in the language of the form, or the form state's own error
    * (`errors.x`), which carries the language too when {@link serverFieldError} made it.
@@ -70,6 +71,7 @@ export function FormField({
   layout = "stacked",
   className,
 }: Readonly<FormFieldProps>) {
+  const t = useSurfaceTranslations("components");
   const baseId = useId();
   const id = `field-${name}-${baseId}`;
   const helperId = helper ? `${id}-helper` : undefined;
@@ -126,11 +128,7 @@ export function FormField({
               *
             </span>
           ) : null}
-          {required ? (
-            <span className="sr-only" lang="en">
-              {" (required)"}
-            </span>
-          ) : null}
+          {required ? <span className="sr-only"> {t("requiredMark")}</span> : null}
         </Label>
         <div className={layout === "inline" ? "flex-1" : undefined}>
           {child}

@@ -2,14 +2,7 @@
 
 import { ResourceColumnPicker } from "@/components/erpify";
 import { TOGGLEABLE_COLUMNS, PINNED_COLUMNS, type UserColumnKey } from "../_lib/userColumns";
-
-const USER_COLUMN_LABELS: Record<UserColumnKey, string> = {
-  email: "Email",
-  roles: "Roles",
-  status: "Status",
-  createdAt: "Created",
-  updatedAt: "Updated",
-};
+import { useUserColumnLabels } from "../_lib/useUserLabels";
 
 /** Users list column visibility picker — wires the shared picker to the user column catalog. */
 export function UsersColumnPicker({
@@ -21,11 +14,12 @@ export function UsersColumnPicker({
   onChange: (n: UserColumnKey[]) => void;
   testId?: string;
 }>) {
+  const labels = useUserColumnLabels();
   return (
     <ResourceColumnPicker
       visible={visible}
       onChange={onChange}
-      labels={USER_COLUMN_LABELS}
+      labels={labels}
       pinned={PINNED_COLUMNS}
       toggleable={TOGGLEABLE_COLUMNS}
       itemTestIdPrefix="users-columns"

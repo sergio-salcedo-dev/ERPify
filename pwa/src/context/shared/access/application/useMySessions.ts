@@ -2,30 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 
 const SESSIONS_REPOSITORY_KEY = "SessionsRepository";
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
-function toProblem(error: unknown): ProblemDetails {
-  if (error instanceof HttpError) return error.problem;
-  return genericProblem(error instanceof Error ? error.message : "Unknown error");
-}
 
 export interface MySessionsState {
   state: ViewStatus;
@@ -74,7 +57,7 @@ export function useMySessions(): MySessionsState {
       setState(result.length === 0 ? ViewStatus.EMPTY : ViewStatus.READY);
     } catch (error) {
       if (!mountedRef.current) return;
-      setProblem(toProblem(error));
+      setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     }
     // repository() reads a container singleton; it is stable across renders.
@@ -94,7 +77,7 @@ export function useMySessions(): MySessionsState {
       await load();
     } catch (error) {
       if (!mountedRef.current) return;
-      setRevokeProblem(toProblem(error));
+      setRevokeProblem(problemOf(error));
     } finally {
       if (mountedRef.current) setRevoking(false);
     }

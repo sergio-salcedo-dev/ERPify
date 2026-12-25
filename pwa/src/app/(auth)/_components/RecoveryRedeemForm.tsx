@@ -2,6 +2,7 @@
 
 import { type FormEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   RedeemRecoverySecretSchema,
@@ -13,6 +14,7 @@ import {
   RedeemRecoverySecretOutcomeKind,
   type RedeemRecoverySecretOutcome,
 } from "@/context/backoffice/user/domain/RedeemRecoverySecretOutcome";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { FormField } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
@@ -29,13 +31,6 @@ import { SecondStepCodeForm } from "./SecondStepCodeForm";
 
 const REDEEM_REPOSITORY_KEY = "BackOfficeRedeemRecoverySecretRepository";
 const SECRET_FIELD = "secret";
-
-// The one message for every way a presentation can die. The API answers a single opaque 400
-// across malformed, unknown, expired, already spent and budget exhausted, so anything more
-// specific here would be the client inventing a distinction the wire refuses to make — and
-// each of those distinctions is a bit of information handed to whoever is guessing.
-const INVALID_SECRET_MESSAGE =
-  "That recovery secret did not work. Check you copied all of it, then try again.";
 
 // Stable no-op subscribe: the "has the client hydrated" flag never changes after the hydration
 // commit, so `useSyncExternalStore` needs only its server (`false`) vs client (`true`) snapshots.
@@ -57,6 +52,8 @@ const emptySubscribe = () => () => {};
  */
 export function RecoveryRedeemForm() {
   const router = useRouter();
+  const t = useTranslations("auth");
+  const fieldError = useFieldError();
   const { login } = useSession();
   const online = useOnlineStatus();
   const purposeId = useId();
@@ -146,9 +143,7 @@ export function RecoveryRedeemForm() {
         setSessionUnconfirmed(true);
         return;
       }
-      toastNotifier.success(
-        "Signed in with your recovery secret. We've signed out your other sessions.",
-      );
+      toastNotifier.success(t("redeem.done"));
       // Only here, with the session confirmed: the dashboard reads it once to state the half the
       // redemption does not do — the password is unchanged and the secret is spent.
       markRecoveryRedeemed();
@@ -210,14 +205,14 @@ export function RecoveryRedeemForm() {
     return (
       <SecondStepCodeForm
         testIdPrefix="recovery-redeem-form"
-        description="Your account uses two-step verification, so the recovery secret alone cannot sign you in. Enter the code from your authenticator app, or one of your recovery codes."
-        submitLabel="Verify and sign in"
+        description={t("redeem.secondStep.description")}
+        submitLabel={t("redeem.secondStep.submit")}
         refused={codeRefused}
         rateLimited={rateLimited}
         requestFailed={requestFailed}
         onSubmit={submitCode}
         onCancel={leaveSecondStep}
-        cancelLabel="Back"
+        cancelLabel={t("common.back")}
       />
     );
   }
@@ -231,17 +226,21 @@ export function RecoveryRedeemForm() {
       data-testid="recovery-redeem-form"
       data-hydrated={hydrated ? "true" : undefined}
     >
-      <h1 className="text-foreground text-xl font-semibold">Use your recovery secret</h1>
+      <h1 className="text-foreground text-xl font-semibold">{t("redeem.title")}</h1>
       <p id={purposeId} className="text-muted-foreground text-sm">
-        Paste the recovery secret you saved when you set it up. It signs you back in on this device.
+        {t("redeem.purpose")}
       </p>
+      {/* The one message for every way a presentation can die. The API answers a single opaque 400
+          across malformed, unknown, expired, already spent and budget exhausted, so anything more
+          specific here would be the client inventing a distinction the wire refuses to make — and
+          each of those distinctions is a bit of information handed to whoever is guessing. */}
       {invalidSecret ? (
         <p
           role="alert"
           className="text-danger-strong text-sm"
           data-testid="recovery-redeem-form__invalid"
         >
-          {INVALID_SECRET_MESSAGE}
+          {t("redeem.invalid")}
         </p>
       ) : null}
       {rateLimited ? (
@@ -250,7 +249,7 @@ export function RecoveryRedeemForm() {
           className="text-warning-strong text-sm"
           data-testid="recovery-redeem-form__rate-limited"
         >
-          Too many attempts. Wait a few minutes, then try again.
+          {t("common.rateLimited")}
         </p>
       ) : null}
       {requestFailed ? (
@@ -259,7 +258,7 @@ export function RecoveryRedeemForm() {
           className="text-danger-strong text-sm"
           data-testid="recovery-redeem-form__error"
         >
-          Something went wrong. Please try again.
+          {t("common.requestFailed")}
         </p>
       ) : null}
       {sessionUnconfirmed ? (
@@ -268,25 +267,24 @@ export function RecoveryRedeemForm() {
           className="text-warning-strong text-sm"
           data-testid="recovery-redeem-form__unconfirmed"
         >
-          Your recovery secret was accepted and has now been used, but we could not confirm the
-          session. Do not re-enter it — it only works once. Open the back office to continue.{" "}
+          {t("redeem.unconfirmed.body")}{" "}
           <button
             type="button"
             className="underline underline-offset-2"
             onClick={() => router.push(safeHref(Routes.BACKOFFICE))}
-            aria-label="Open the back office"
-            title="Open the back office"
+            aria-label={t("redeem.unconfirmed.open")}
+            title={t("redeem.unconfirmed.open")}
             data-testid="recovery-redeem-form__continue"
           >
-            Open the back office
+            {t("redeem.unconfirmed.open")}
           </button>
         </p>
       ) : null}
       <FormField
         name={SECRET_FIELD}
-        label="Recovery secret"
+        label={t("redeem.secret")}
         required
-        error={errors.secret?.message}
+        error={fieldError(errors.secret)}
       >
         <PasswordInput
           autoComplete="off"
@@ -305,7 +303,7 @@ export function RecoveryRedeemForm() {
         disabled={!online || !hydrated}
         testId="recovery-redeem-form__submit"
       >
-        Sign in
+        {t("redeem.submit")}
       </ConnectivityButton>
     </form>
   );

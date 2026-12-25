@@ -218,7 +218,7 @@ export function BanksTable({
 
   return (
     <div
-      className="banks-table overflow-x-auto sm:mx-0 lg:overflow-x-visible"
+      className="banks-table relative overflow-x-auto sm:mx-0 lg:overflow-x-visible"
       data-testid="banks-table"
     >
       <DataTable

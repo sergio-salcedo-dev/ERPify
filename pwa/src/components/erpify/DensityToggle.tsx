@@ -3,7 +3,7 @@
 import { Rows2, Rows4 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 export type ListDensity = "compact" | "comfortable";
 
@@ -27,28 +27,26 @@ interface DensityOption {
   Icon: typeof Rows4;
 }
 
-const OPTIONS: readonly DensityOption[] = [
-  { value: "compact", label: "Compact density", Icon: Rows4 },
-  { value: "comfortable", label: "Comfortable density", Icon: Rows2 },
-];
-
 /**
  * Density switch for entity lists (table and cards): padding changes, the
  * type size never does. The chosen mode persists per user via
  * `useStoredPreference(LIST_DENSITY_STORAGE_KEY, …)`.
  */
 export function DensityToggle({ density, onDensityChange, testId }: Readonly<DensityToggleProps>) {
+  const t = useSurfaceTranslations("components");
+  const options: readonly DensityOption[] = [
+    { value: "compact", label: t("density.compact"), Icon: Rows4 },
+    { value: "comfortable", label: t("density.comfortable"), Icon: Rows2 },
+  ];
   return (
     // <fieldset> groups the option buttons natively (implicit group role) —
     // no ARIA role needed.
-    <SurfaceLanguage
-      as="fieldset"
-      lang="en"
-      aria-label="List density"
+    <fieldset
+      aria-label={t("density.label")}
       className="density-toggle border-border bg-card inline-flex items-center gap-1 rounded-md border p-0.5"
       data-testid={testId}
     >
-      {OPTIONS.map(({ value, label, Icon }) => {
+      {options.map(({ value, label, Icon }) => {
         const active = density === value;
         return (
           <Button
@@ -71,6 +69,6 @@ export function DensityToggle({ density, onDensityChange, testId }: Readonly<Den
           </Button>
         );
       })}
-    </SurfaceLanguage>
+    </fieldset>
   );
 }

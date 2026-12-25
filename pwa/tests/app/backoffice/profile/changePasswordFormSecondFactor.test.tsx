@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 
 const changePassword = vi.hoisted(() => vi.fn());
@@ -47,7 +48,7 @@ function fill(): void {
 
 function renderForm(identity: Identity): void {
   me.mockResolvedValue(identity);
-  render(
+  renderWithIntl(
     <AuthProvider>
       <ChangePasswordForm />
     </AuthProvider>,

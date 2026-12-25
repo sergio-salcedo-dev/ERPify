@@ -276,5 +276,9 @@
     "throttledFor": "{seconds, plural, one {Too many password attempts. The limit is shared with every other check of your password. Wait # second before trying again.} other {Too many password attempts. The limit is shared with every other check of your password. Wait # seconds before trying again.}}",
     "refused": "The document could not be erased.",
     "unknown": "It is not known whether the document was erased. The list has been reloaded; check the document before trying again."
+  },
+  "noun": {
+    "one": "account",
+    "other": "accounts"
   }
 }

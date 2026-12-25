@@ -1,3 +1,5 @@
+"use client";
+
 import { createElement, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -14,9 +16,9 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { violationLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
-import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import type { Locale } from "@/context/shared/i18n/domain/Locale";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
+import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
 import { useProblemText } from "./useProblemText";
@@ -122,10 +124,6 @@ function isProblemDebug(value: unknown): value is ProblemDebug {
   );
 }
 
-/** The pill for a client-minted problem, which carries no status of its own to print. */
-const NO_RESPONSE_LABEL = "No response";
-const TIMED_OUT_LABEL = "Timed out";
-
 /**
  * The status pill. A non-zero status prints itself; status 0 is the sentinel the transport mints
  * when no response ever arrived, and there the pill has to read `type` to stay true.
@@ -139,9 +137,10 @@ const TIMED_OUT_LABEL = "Timed out";
  * component has never seen still renders correctly — which is what keeps the status-keyed design
  * above intact rather than quietly turning this into a type switch.
  */
-function labelForProblem(problem: ProblemDetails): string {
+function useLabelForProblem(problem: ProblemDetails): string {
+  const t = useSurfaceTranslations("components");
   if (problem.status > 0) return `HTTP ${problem.status}`;
-  return problem.type === REQUEST_TIMEOUT ? TIMED_OUT_LABEL : NO_RESPONSE_LABEL;
+  return problem.type === REQUEST_TIMEOUT ? t("problem.timedOut") : t("problem.noResponse");
 }
 
 export const isProductionEnv = (): boolean => process.env.NODE_ENV === NodeEnv.PRODUCTION;
@@ -154,7 +153,8 @@ interface DebugSectionProps {
 }
 
 function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
-  const heading = depth === 0 ? "Debug details" : `Caused by (chain depth ${depth})`;
+  const t = useSurfaceTranslations("components");
+  const heading = depth === 0 ? t("problem.debug") : t("problem.causedBy", { depth });
   const previous = debug.previous_chain ?? [];
 
   const content = (
@@ -212,7 +212,6 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
   return (
     <details
       className={cn("problem-display__debug border-t pt-3", rule)}
-      lang="en"
       data-testid="problem-display__debug"
     >
       <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium tracking-wider uppercase select-none">
@@ -226,11 +225,12 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 export function ProblemDisplay({
   problem,
   writtenIn,
-  variant = "inline",
   detailLang,
+  variant = "inline",
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
+  const t = useSurfaceTranslations("components");
   const text = useProblemText(problem, writtenIn, detailLang);
   const violations = problem.violations ?? [];
   const tone = TONE_CLASSES[toneForStatus(problem.status)];
@@ -238,7 +238,7 @@ export function ProblemDisplay({
   const isUrgent = problem.status === 0 || problem.status >= HttpStatus.INTERNAL_SERVER_ERROR;
   const debugCandidate = (problem as { debug?: unknown }).debug;
   const debug = !isProductionEnv() && isProblemDebug(debugCandidate) ? debugCandidate : undefined;
-  const statusLabel = labelForProblem(problem);
+  const statusLabel = useLabelForProblem(problem);
 
   return (
     <section
@@ -272,7 +272,6 @@ export function ProblemDisplay({
                 "problem-display__status rounded px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider sm:text-xs",
                 tone.badge,
               )}
-              lang="en"
               data-testid="problem-display__status"
             >
               {statusLabel}
@@ -323,9 +322,11 @@ export function ProblemDisplay({
       {debug ? <DebugSection debug={debug} rule={tone.rule} /> : null}
 
       <footer className="problem-display__footer flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center">
-        <SurfaceLanguage lang="en" className="min-w-0">
-          <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
-        </SurfaceLanguage>
+        <CorrelationIdChip
+          id={problem["correlation-id"]}
+          label={t("problem.errorId")}
+          className="min-w-0"
+        />
         {action ? <div className="problem-display__action shrink-0">{action}</div> : null}
       </footer>
     </section>

@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { Locale } from "@/context/shared/i18n/domain/Locale";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
@@ -16,9 +16,9 @@ interface MutationErrorProps {
   problem: ProblemDetails;
   /** The language of a title the surface wrote itself. Absent, the problem speaks for itself. */
   writtenIn?: Locale;
-  onDismiss: () => void;
   /** The language of `detail` where the owner rewrote the title alone. */
   detailLang?: Locale;
+  onDismiss: () => void;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
   /**
@@ -46,13 +46,14 @@ interface MutationErrorProps {
 export function MutationError({
   problem,
   writtenIn,
-  onDismiss,
   detailLang,
+  onDismiss,
   action,
   focusOnMount = true,
   testId,
   className,
 }: Readonly<MutationErrorProps>) {
+  const t = useSurfaceTranslations("components");
   const containerRef = useRef<HTMLDivElement>(null);
 
   // The failure itself, not the object: the same one in other words must not take the focus again.
@@ -77,9 +78,7 @@ export function MutationError({
         className="mutation-error__problem pr-12"
         action={
           <div className="mutation-error__actions flex flex-wrap items-center gap-1.5">
-            <SurfaceLanguage lang="en" className="contents">
-              <CopyToolbar problem={problem} writtenIn={writtenIn} testId={testId} />
-            </SurfaceLanguage>
+            <CopyToolbar problem={problem} writtenIn={writtenIn} testId={testId} />
             {action ? <span className="mutation-error__recovery">{action}</span> : null}
           </div>
         }
@@ -90,13 +89,12 @@ export function MutationError({
         size="icon-sm"
         onClick={onDismiss}
         className="mutation-error__dismiss absolute top-2 right-2"
-        lang="en"
-        aria-label="Dismiss"
-        title="Dismiss error"
+        aria-label={t("problem.dismiss")}
+        title={t("problem.dismissHint")}
         data-testid={`${testId}__dismiss`}
       >
         <X className="size-3.5" aria-hidden="true" />
-        <span className="sr-only">Dismiss</span>
+        <span className="sr-only">{t("problem.dismiss")}</span>
       </Button>
     </div>
   );
@@ -107,6 +105,7 @@ function CopyToolbar({
   writtenIn,
   testId,
 }: Readonly<{ problem: ProblemDetails; writtenIn?: Locale; testId: string }>) {
+  const t = useSurfaceTranslations("components");
   const text = useProblemText(problem, writtenIn);
   const message = [text.title, text.detail].filter(Boolean).join("\n");
   const code = `${problem.type} · ${problem.status}`;
@@ -116,25 +115,25 @@ function CopyToolbar({
       <CopyButton
         value={message}
         variant="ghost"
-        label="Copy message"
-        copiedLabel="Message copied"
-        title="Copy the error message"
+        label={t("problem.copyMessage")}
+        copiedLabel={t("problem.messageCopied")}
+        title={t("problem.copyMessageHint")}
         testId={`${testId}__copy-message`}
       />
       <CopyButton
         value={code}
         variant="ghost"
-        label="Copy code"
-        copiedLabel="Code copied"
-        title={`Copy the error code (${code})`}
+        label={t("problem.copyCode")}
+        copiedLabel={t("problem.codeCopied")}
+        title={t("problem.copyCodeHint", { code })}
         testId={`${testId}__copy-code`}
       />
       <CopyButton
         value={JSON.stringify(copyableProblem(problem), null, 2)}
         variant="ghost"
-        label="Copy JSON"
-        copiedLabel="JSON copied"
-        title="Copy the full error payload as JSON"
+        label={t("problem.copyJson")}
+        copiedLabel={t("problem.jsonCopied")}
+        title={t("problem.copyJsonHint")}
         testId={`${testId}__copy-json`}
       />
     </>

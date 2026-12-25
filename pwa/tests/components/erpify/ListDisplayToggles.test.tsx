@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { ListDisplayToggles } from "@/components/erpify/ListDisplayToggles";
 import type { ResourceView } from "@/components/erpify";
 
@@ -16,7 +17,7 @@ const VIEW_TOGGLE = <div data-testid="stub__view-toggle">view</div>;
 const COLUMN_PICKER = <div data-testid="stub__columns">columns</div>;
 
 function renderToggles(view: ResourceView, onDensityChange = vi.fn()) {
-  return render(
+  return renderWithIntl(
     <ListDisplayToggles
       view={view}
       viewToggle={VIEW_TOGGLE}

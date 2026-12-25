@@ -1,3 +1,4 @@
+import { englishResourceListCopy } from "./_resourceListCopy";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -85,8 +86,7 @@ function Harness({ rowFocusTestIds }: Readonly<{ rowFocusTestIds?: (id: string) 
     toCriteria: (_filter, sort, limit) => ({ filters: [], sort, limit }),
     hasActiveFilter: () => false,
     getLabel: (row) => row.name,
-    entitySingular: "row",
-    entityPlural: "rows",
+    copy: englishResourceListCopy({ entitySingular: "row", entityPlural: "rows" }),
     rowFocusTestIds,
     bulkDeleteTestId: BULK_DELETE,
   });

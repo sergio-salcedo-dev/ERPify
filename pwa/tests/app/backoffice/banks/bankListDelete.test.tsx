@@ -149,9 +149,7 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
     expect(screen.getByTestId("banks-list__delete-error__copy-json")).toBeInTheDocument();
     expect(screen.getByTestId(`banks-table__row-${ACME.id}`)).toBeInTheDocument();
     // The toast is only a transient pointer to the persistent surface.
-    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete bank — see error details", {
-      lang: "en",
-    });
+    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete bank — see error details");
     // The surface owns focus so the closing dialog never strands it on <body>.
     expect(surface).toHaveFocus();
   });

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
@@ -20,14 +21,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function InviteUserPage() {
+  const copy = useTranslations("users");
   return (
     <Can
       permission={Permission.USERS_INVITE}
       fallback={
         <EmptyState
           variant="permission-denied"
-          heading="Access denied"
-          description="You don't have permission to invite users."
+          heading={copy("denied.title")}
+          description={copy("denied.invite")}
         />
       }
     >
@@ -39,22 +41,21 @@ export default function InviteUserPage() {
           <Link
             href={safeHref(userRoutes.list)}
             className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-            aria-label="Back to users"
-            title="Back to users"
+            aria-label={copy("back")}
+            title={copy("back")}
             data-testid="users-invite__back-link"
           >
             <ChevronLeft className="size-3" aria-hidden="true" />
-            Back to users
+            {copy("back")}
           </Link>
           <h1
             className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
             data-testid="users-invite__title"
           >
-            Invite user
+            {copy("invite.title")}
           </h1>
           <p className="text-muted-foreground text-sm" data-testid="users-invite__subtitle">
-            Invite a new member by email and assign their roles. Sign-up is by invitation — they set
-            their own password from the emailed link.
+            {copy("invite.purpose")}
           </p>
         </header>
 

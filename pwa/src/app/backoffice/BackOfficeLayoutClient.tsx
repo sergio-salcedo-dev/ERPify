@@ -599,7 +599,6 @@ export default function BackOfficeLayoutClient({
                   />
                   <SheetContent
                     side="left"
-                    closeLabel={t("navigation.close")}
                     className="bo-layout__sidebar-mobile p-0 w-72"
                     finalFocus={() => {
                       const viaNavigation = closingSheetViaNavigationRef.current;

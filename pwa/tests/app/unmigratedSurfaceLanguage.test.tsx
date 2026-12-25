@@ -50,7 +50,7 @@ import LoginPage from "@/app/(auth)/login/page";
 import RecoveryPage from "@/app/(auth)/recovery/page";
 import ResetPasswordPage from "@/app/(auth)/reset-password/page";
 import BackOfficeLayout from "@/app/backoffice/layout";
-import UsersLayout from "@/app/backoffice/users/layout";
+import RoadmapLayout from "@/app/backoffice/roadmap/layout";
 import NotFound from "@/app/not-found";
 import LandingPage from "@/app/page";
 import StatusPage from "@/app/status/page";
@@ -81,32 +81,12 @@ describe("a surface no catalogue holds, in a Spanish document", () => {
   it.each([
     ["the landing page", <LandingPage key="page" />],
     ["the status page", <StatusPage key="page" />],
-    ["the forgotten-password page", <ForgotPasswordPage key="page" />],
-    ["the password-reset page", <ResetPasswordPage key="page" />],
-    ["the recovery page", <RecoveryPage key="page" />],
-    ["the invitation page", <AcceptInvitationPage key="page" />],
   ])("declares %s English", (_case, page) => {
     renderInSpanish(page);
 
     for (const heading of screen.getAllByRole("heading", { level: 1 })) {
       expect(languageOf(heading)).toBe("en");
     }
-  });
-
-  it("declares the session-expiry curtain English, whatever it replaced", () => {
-    renderInSpanish(
-      <SessionExpiryCurtain>
-        <p>Contenido</p>
-      </SessionExpiryCurtain>,
-    );
-    expect(languageOf(screen.getByText("Contenido"))).toBe("es");
-
-    act(() => {
-      claimDeparture(DepartureReason.SESSION_EXPIRED);
-    });
-
-    expect(languageOf(screen.getByTestId("session-expiry__heading"))).toBe("en");
-    expect(languageOf(screen.getByTestId("session-expiry__sign-in"))).toBe("en");
   });
 });
 
@@ -119,12 +99,43 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
     expect(screen.getByText("Volver al inicio")).toBeInTheDocument();
   });
 
+  it.each([
+    ["the forgotten-password page", <ForgotPasswordPage key="page" />, "Restablece tu contraseña"],
+    ["the password-reset page", <ResetPasswordPage key="page" />, "Este enlace ya no es válido"],
+    ["the recovery page", <RecoveryPage key="page" />, "Usa tu secreto de recuperación"],
+    ["the invitation page", <AcceptInvitationPage key="page" />, "Este enlace ya no es válido"],
+  ])("lets %s speak Spanish", (_case, page, heading) => {
+    renderInSpanish(page);
+
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title).toHaveTextContent(heading);
+    expect(languageOf(title)).toBe("es");
+    expect(document.querySelector('[lang="en"]')).toBeNull();
+  });
+
+  it("lets the session-expiry curtain do so, whatever it replaced", () => {
+    renderInSpanish(
+      <SessionExpiryCurtain>
+        <p>Contenido</p>
+      </SessionExpiryCurtain>,
+    );
+    expect(languageOf(screen.getByText("Contenido"))).toBe("es");
+
+    act(() => {
+      claimDeparture(DepartureReason.SESSION_EXPIRED);
+    });
+
+    expect(languageOf(screen.getByTestId("session-expiry__heading"))).toBe("es");
+    const signIn = screen.getByRole("link", { name: "Ir a la pantalla de inicio de sesión" });
+    expect(signIn).toHaveAttribute("href", expect.stringMatching(/^\/login/));
+  });
+
   it("lets the back-office shell do so, and leaves each English page inside it to declare itself", () => {
     renderInSpanish(
       <BackOfficeLayout>
-        <UsersLayout>
-          <h2>Users</h2>
-        </UsersLayout>
+        <RoadmapLayout>
+          <h2>Roadmap</h2>
+        </RoadmapLayout>
       </BackOfficeLayout>,
     );
 
@@ -134,28 +145,31 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
 });
 
 describe("the sign-in screen in a Spanish document", () => {
-  it("speaks Spanish, and declares the shared English pieces inside it English", async () => {
+  it("speaks Spanish down to the shared pieces inside it", async () => {
     renderInSpanish(<LoginPage />);
 
     expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("es");
     expect(languageOf(screen.getByTestId("login-form__submit"))).toBe("es");
     expect(languageOf(screen.getByText("Contraseña"))).toBe("es");
-    expect(languageOf(screen.getByTestId("login-form__password-toggle"))).toBe("en");
-    for (const suffix of screen.getAllByText("(required)")) expect(languageOf(suffix)).toBe("en");
+    expect(languageOf(screen.getByTestId("login-form__password-toggle"))).toBe("es");
+    expect(screen.queryByText("(required)")).not.toBeInTheDocument();
+    for (const suffix of screen.getAllByText("(obligatorio)")) {
+      expect(languageOf(suffix)).toBe("es");
+    }
 
     signIn();
     expect(languageOf(await screen.findByTestId("login-form__error"))).toBe("es");
   });
 
-  it("keeps the second step's own words apart from the ones the form hands it", async () => {
+  it("asks for the second step in Spanish, refusals included", async () => {
     outcome = { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
     renderInSpanish(<LoginPage />);
     signIn();
 
     const code = await screen.findByTestId("login-form__code");
-    expect(languageOf(code)).toBe("en");
-    expect(languageOf(screen.getByText("Authentication code"))).toBe("en");
-    expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("en");
+    expect(languageOf(code)).toBe("es");
+    expect(code).toHaveAccessibleName(/^Código de autenticación/);
+    expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("es");
     expect(languageOf(screen.getByText(/^Tu cuenta usa/))).toBe("es");
     expect(languageOf(screen.getByTestId("login-form__code-submit"))).toBe("es");
     expect(languageOf(screen.getByTestId("login-form__code-cancel"))).toBe("es");
@@ -163,13 +177,13 @@ describe("the sign-in screen in a Spanish document", () => {
     fireEvent.change(code, { target: { value: "123456" } });
     outcome = { kind: LoginOutcomeKind.INVALID_CREDENTIALS };
     fireEvent.click(screen.getByTestId("login-form__code-submit"));
-    expect(languageOf(await screen.findByTestId("login-form__code-refused"))).toBe("en");
+    expect(languageOf(await screen.findByTestId("login-form__code-refused"))).toBe("es");
   });
 
   it.each([
     ["login-form__code-rate-limited", LoginOutcomeKind.RATE_LIMITED],
     ["login-form__second-step-error", LoginOutcomeKind.REQUEST_FAILED],
-  ] as const)("declares the second step's %s notice English", async (testId, kind) => {
+  ] as const)("shows the second step's %s notice in Spanish", async (testId, kind) => {
     outcome = { kind: LoginOutcomeKind.SECOND_FACTOR_REQUIRED };
     renderInSpanish(<LoginPage />);
     signIn();
@@ -180,15 +194,15 @@ describe("the sign-in screen in a Spanish document", () => {
     outcome = { kind };
     fireEvent.click(screen.getByTestId("login-form__code-submit"));
 
-    expect(languageOf(await screen.findByTestId(testId))).toBe("en");
+    expect(languageOf(await screen.findByTestId(testId))).toBe("es");
   });
 
-  it("declares the access wall English, and its way back returns to the Spanish form", async () => {
+  it("shows the access wall in Spanish, and its way back returns to the form", async () => {
     outcome = { kind: LoginOutcomeKind.SUSPENDED };
     renderInSpanish(<LoginPage />);
     signIn();
 
-    expect(languageOf(await screen.findByTestId("access-wall--suspended"))).toBe("en");
+    expect(languageOf(await screen.findByTestId("access-wall--suspended"))).toBe("es");
     fireEvent.click(screen.getByTestId("access-wall__sign-in--suspended"));
     expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("es");
   });

@@ -1,0 +1,26 @@
+{
+  "email": {
+    "missing": "The email field is required.",
+    "wanted": "An email is required.",
+    "tooLong": "The email must not exceed {max, number} characters.",
+    "invalid": "Enter a valid email address."
+  },
+  "roles": {
+    "missing": "Select at least one role."
+  },
+  "password": {
+    "missing": "Enter your current password.",
+    "tooShort": "The password must be at least {min, number} characters.",
+    "tooLong": "The password must not exceed {max, number} characters.",
+    "blank": "The password must contain at least one non-whitespace character."
+  },
+  "code": {
+    "missing": "Enter the code from your authenticator app, or one of your recovery codes.",
+    "renew": "Enter a new code from your authenticator app, or another recovery code — each one works once.",
+    "tooLong": "The code must not exceed {max, number} characters."
+  },
+  "secret": {
+    "missing": "Enter your recovery secret.",
+    "tooLong": "The recovery secret must not exceed {max, number} characters."
+  }
+}

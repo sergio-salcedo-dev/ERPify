@@ -14,11 +14,7 @@ import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { CrudRepository, ResourceSearchCriteria } from "../domain/CrudRepository";
 import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator";
 import type { QueryState } from "./createQueryState";
-import {
-  englishResourceListCopy,
-  type EntityNouns,
-  type ResourceListCopy,
-} from "./ResourceListCopy";
+import type { ResourceListCopy } from "./ResourceListCopy";
 
 /**
  * Persistent delete-error state for the list (one error per mutation origin): a
@@ -32,7 +28,7 @@ export interface DeleteErrorState {
   scope: "single" | "bulk";
 }
 
-interface ResourceListSetup<T extends { id: string }, F> {
+export interface UseResourceListConfig<T extends { id: string }, F> {
   repositoryKey: string;
   navigatorKey: string;
   query: QueryState<F>;
@@ -44,11 +40,9 @@ interface ResourceListSetup<T extends { id: string }, F> {
   rowFocusTestIds?: (id: string) => string[];
   /** Testid of the bulk-bar delete control, focused after a bulk-error refresh. */
   bulkDeleteTestId?: string;
+  /** What the list says about its own actions, written by the page. */
+  copy: ResourceListCopy;
 }
-
-/** A list states its sentences, or the nouns the English ones are built from. */
-export type UseResourceListConfig<T extends { id: string }, F> = ResourceListSetup<T, F> &
-  ({ copy: ResourceListCopy } | (EntityNouns & { copy?: undefined }));
 
 function isNotFoundError(reason: unknown): boolean {
   return reason instanceof HttpError && reason.problem.status === HttpStatus.NOT_FOUND;
@@ -70,7 +64,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   const { query } = config;
   // Read when a sentence is said, never stored: a toast or an announcement is in the language the page has
   // at that moment.
-  const copy = config.copy ?? englishResourceListCopy(config);
+  const { copy } = config;
   const repository = (): CrudRepository<T, TInput> =>
     container.get<CrudRepository<T, TInput>>(config.repositoryKey);
   const navigator = (): ResourceSearchNavigator<T> =>

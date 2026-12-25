@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui/AccessWall";
 
 describe("AccessWall", () => {
@@ -31,7 +32,7 @@ describe("AccessWall", () => {
   ])(
     "renders the $variant wall as accessible card content",
     ({ variant, status, testId, signInName }) => {
-      render(<AccessWall variant={variant} />);
+      renderWithIntl(<AccessWall variant={variant} />);
 
       // Exactly one h1, which receives focus on mount.
       const headings = screen.getAllByRole("heading", { level: 1 });
@@ -51,7 +52,7 @@ describe("AccessWall", () => {
 
   it("runs the caller's way back instead of linking to the route it may already be on", () => {
     const onSignIn = vi.fn();
-    render(<AccessWall variant={AccessWallVariant.SUSPENDED} onSignIn={onSignIn} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.SUSPENDED} onSignIn={onSignIn} />);
 
     expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     const signIn = screen.getByRole("button", { name: "Sign in" });
@@ -62,7 +63,7 @@ describe("AccessWall", () => {
   });
 
   it("renders the invalid-link wall with a two-action stack", () => {
-    render(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "This link is no longer valid",
@@ -82,11 +83,11 @@ describe("AccessWall", () => {
   });
 
   it("renders the invalid-reset-link wall with the same opaque title but a self-service exit", () => {
-    const { unmount } = render(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
+    const { unmount } = renderWithIntl(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
     const invitationTitle = screen.getByRole("heading", { level: 1 }).textContent;
     unmount();
 
-    render(<AccessWall variant={AccessWallVariant.INVALID_RESET_LINK} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.INVALID_RESET_LINK} />);
 
     // The opacity contract protects WHY the link died, not WHICH flow it belongs
     // to (the URL already names the flow) — so the title stays byte-identical
@@ -115,7 +116,7 @@ describe("AccessWall", () => {
     // credential and nothing that says so: the retry meets a spent token and every other signal
     // reads as failure. The exit was already on this wall — what was missing is the reason to take
     // it, so the copy is the whole fix.
-    render(<AccessWall variant={AccessWallVariant.INVALID_RESET_LINK} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.INVALID_RESET_LINK} />);
 
     const body = screen.getByTestId("access-wall--invalid-reset-link").textContent ?? "";
     // The condition is on what the VISITOR did, never on what happened to the link: `ResetPasswordForm`
@@ -132,7 +133,7 @@ describe("AccessWall", () => {
     // The two walls are deliberately identical above the description, which is exactly why this
     // needs pinning: the hint is true of a spent RESET link only. An invitation link sets no
     // password, so telling its visitor one is active would send them to sign in with nothing.
-    render(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.INVALID_LINK} />);
 
     expect(screen.getByTestId("access-wall--invalid-link").textContent ?? "").not.toContain(
       "If you already set a new password with this link",
@@ -140,12 +141,12 @@ describe("AccessWall", () => {
   });
 
   it("uses distinct copy per variant", () => {
-    const { unmount } = render(<AccessWall variant={AccessWallVariant.SUSPENDED} />);
+    const { unmount } = renderWithIntl(<AccessWall variant={AccessWallVariant.SUSPENDED} />);
     const suspendedTitle = screen.getByRole("heading", { level: 1 }).textContent;
     const suspendedBody = screen.getByTestId("access-wall--suspended").textContent;
     unmount();
 
-    render(<AccessWall variant={AccessWallVariant.DEACTIVATED} />);
+    renderWithIntl(<AccessWall variant={AccessWallVariant.DEACTIVATED} />);
     const deactivatedTitle = screen.getByRole("heading", { level: 1 }).textContent;
     const deactivatedBody = screen.getByTestId("access-wall--deactivated").textContent;
 

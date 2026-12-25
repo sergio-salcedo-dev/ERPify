@@ -65,7 +65,7 @@ export function DeleteBankButton({
     <DeleteResourceButton
       id={id}
       resourceLabel={name}
-      entityNoun="bank"
+      entityNoun={t("noun.one")}
       testIdPrefix="banks-detail"
       onConfirmDelete={(bankId) => container.get<DeleteBank>("BackOfficeDeleteBank").run(bankId)}
       onDeleted={onDeleted}

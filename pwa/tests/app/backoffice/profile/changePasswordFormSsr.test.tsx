@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { screen } from "@testing-library/react";
+import { renderToStringWithIntl, renderWithIntl } from "../../../_intl";
 
 // Resolved only inside the submit handler, which this suite never reaches — the mock exists so the
 // module graph loads without a live container on the server render path.
@@ -21,7 +21,7 @@ import { ChangePasswordForm } from "@/app/backoffice/profile/_components/ChangeP
  * `false` until hydration), and these assertions are what stop it being removed as redundant.
  */
 describe("ChangePasswordForm — server render, before hydration", () => {
-  const html = (): string => renderToString(<ChangePasswordForm />);
+  const html = (): string => renderToStringWithIntl(<ChangePasswordForm />);
 
   it("ships the submit disabled, so no unhydrated submit can fire the native GET", () => {
     const markup = html();
@@ -39,7 +39,7 @@ describe("ChangePasswordForm — server render, before hydration", () => {
     // the e2e specs wait on it. So the pair pins that it is absent before hydration and present after.
     expect(html()).not.toContain('data-hydrated="true"');
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
 
     expect(screen.getByTestId("change-password-form")).toHaveAttribute("data-hydrated", "true");
   });

@@ -1,11 +1,13 @@
 "use client";
 
 import { type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { KeyRound, Mail } from "lucide-react";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { CopyButton, StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
+import { useUserLabels, type UserLabel } from "@/app/backoffice/users/_lib/useUserLabels";
 import { useOwnAvatarSessionSync } from "@/app/backoffice/_lib/useOwnAvatarSessionSync";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { RecoverySecretPanel } from "./RecoverySecretPanel";
@@ -21,6 +23,8 @@ import { SecondFactorPanel } from "./SecondFactorPanel";
  * scopes both endpoints to the session's own identity.
  */
 export function ProfileView() {
+  const t = useTranslations("profile");
+  const labels = useUserLabels();
   const { session } = useSession();
   const syncOwnAvatar = useOwnAvatarSessionSync();
 
@@ -38,12 +42,9 @@ export function ProfileView() {
           className="text-foreground text-2xl font-semibold tracking-tight"
           data-testid="account-profile__title"
         >
-          My profile
+          {t("title")}
         </h1>
-        <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-          Your account as the server sees it, and where you keep the credentials that get you into
-          it.
-        </p>
+        <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">{t("purpose")}</p>
       </header>
 
       <section
@@ -56,7 +57,7 @@ export function ProfileView() {
           className="text-foreground text-sm font-semibold"
           data-testid="account-profile__avatar-title"
         >
-          Avatar
+          {t("avatar")}
         </h2>
         <AvatarControl
           key={id}
@@ -73,36 +74,36 @@ export function ProfileView() {
         data-testid="account-profile__meta"
       >
         <Field
-          label="Email"
+          label={t("email")}
           icon={<Mail className="size-3.5" aria-hidden="true" />}
           testId="account-profile__field-email"
         >
           {email}
         </Field>
 
-        <Field label="Roles" testId="account-profile__field-roles">
+        <Field label={t("roles.label")} testId="account-profile__field-roles">
           <BadgeList
-            values={roles}
+            badges={roles.map((role) => ({ value: role, ...labels.role(role) }))}
             variant="info"
             testIdPrefix="account-profile__role"
-            emptyLabel="No roles assigned"
+            emptyLabel={t("roles.empty")}
           />
         </Field>
 
         <Field
-          label="Permissions"
+          label={t("permissions.label")}
           className="sm:col-span-2"
           testId="account-profile__field-permissions"
         >
           <BadgeList
-            values={permissions}
+            badges={permissions.map((permission) => ({ value: permission, text: permission }))}
             variant="neutral"
             testIdPrefix="account-profile__permission"
-            emptyLabel="No permissions granted"
+            emptyLabel={t("permissions.empty")}
           />
         </Field>
 
-        <Field label="Identifier" className="sm:col-span-2" testId="account-profile__field-id">
+        <Field label={t("id.label")} className="sm:col-span-2" testId="account-profile__field-id">
           <span className="flex items-center gap-2">
             <span
               className="account-profile__id text-foreground min-w-0 truncate font-mono text-xs"
@@ -114,10 +115,10 @@ export function ProfileView() {
               value={id}
               iconOnly
               size="icon-sm"
-              label="Copy ID"
-              copiedLabel="ID copied"
-              errorLabel="Copy failed"
-              title={`Copy account ID ${id}`}
+              label={t("id.copy")}
+              copiedLabel={t("id.copied")}
+              errorLabel={t("id.failed")}
+              title={t("id.hint", { id })}
               testId="account-profile__id-copy"
             />
           </span>
@@ -135,10 +136,10 @@ export function ProfileView() {
           data-testid="account-profile__security-title"
         >
           <KeyRound className="size-4" aria-hidden="true" />
-          Security
+          {t("security.title")}
         </h2>
         <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-          Changing your password signs out every other device. This one stays signed in.
+          {t("security.purpose")}
         </p>
         <ChangePasswordForm />
       </section>
@@ -177,26 +178,27 @@ function Field({
 }
 
 function BadgeList({
-  values,
+  badges,
   variant,
   testIdPrefix,
   emptyLabel,
 }: Readonly<{
-  values: readonly string[];
+  badges: readonly (UserLabel & { value: string })[];
   variant: "info" | "neutral";
   testIdPrefix: string;
   emptyLabel: string;
 }>) {
-  if (values.length === 0) {
+  if (badges.length === 0) {
     return <span className="text-muted-foreground text-sm">{emptyLabel}</span>;
   }
   return (
     <span className="flex flex-wrap gap-1.5">
-      {values.map((value) => (
+      {badges.map(({ value, text, lang }) => (
         <StatusBadge
           key={value}
           variant={variant}
-          label={value}
+          label={text}
+          lang={lang}
           testId={`${testIdPrefix}-${value}`}
         />
       ))}

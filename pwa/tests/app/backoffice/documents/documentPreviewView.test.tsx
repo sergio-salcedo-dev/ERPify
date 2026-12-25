@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentPreviewView } from "@/app/backoffice/documents/[id]/preview/_components/DocumentPreviewView";
 
@@ -22,7 +23,7 @@ describe("DocumentPreviewView", () => {
   });
 
   it("reads the first page from the audited preview route, with a name that says what it shows", () => {
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
 
     expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1`);
     expect(image()).toHaveAttribute("alt", "Page 1 of the document");
@@ -34,7 +35,7 @@ describe("DocumentPreviewView", () => {
 
   it("offers the next page only once this one has loaded, and the previous one past the first", () => {
     search = "page=2";
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
 
     expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/2`);
     expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
@@ -53,14 +54,14 @@ describe("DocumentPreviewView", () => {
 
   it("offers no page past the last previewed one", () => {
     search = "page=10";
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
     fireEvent.load(image());
 
     expect(screen.queryByTestId("document-preview__next")).not.toBeInTheDocument();
   });
 
   it("explains a page that cannot be shown, without a raw error, and asks again on demand", () => {
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
     fireEvent.error(image());
 
     const notice = screen.getByTestId("document-preview__unavailable");
@@ -76,14 +77,14 @@ describe("DocumentPreviewView", () => {
 
   it("falls back to the first page for a page the API has no preview for", () => {
     search = "page=11";
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
 
     expect(image()).toHaveAttribute("src", `/api/v1/documents/${DOCUMENT_ID}/preview/1`);
   });
 
   it("encodes the id from the route, so it cannot address another API path", () => {
     routeId = "../../me";
-    render(<DocumentPreviewView />);
+    renderWithIntl(<DocumentPreviewView />);
 
     expect(image()).toHaveAttribute("src", "/api/v1/documents/..%2F..%2Fme/preview/1");
   });

@@ -10,13 +10,13 @@ import { cn } from "@/components/cn";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import type { AuditedRecord } from "@/context/backoffice/audit/domain/AuditedRecord";
-import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import {
   auditTrailHrefFor,
   auditedRecord,
@@ -28,6 +28,7 @@ import {
 } from "@/context/backoffice/audit/application/useRecordHistory";
 import { ActorChip } from "./ActorChip";
 import { AuditChangesBody, AuditChangesFailure } from "./AuditChangesBody";
+import { useAuditLabels } from "./useAuditLabels";
 
 interface RecordHistoryProps extends AuditedRecord {
   /**
@@ -91,6 +92,7 @@ function RecordHistorySection({
   testIdPrefix: string;
   className?: string;
 }>) {
+  const t = useSurfaceTranslations("history");
   const headingId = useId();
   const bodyId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -113,7 +115,7 @@ function RecordHistorySection({
           className="text-foreground flex items-center gap-1.5 text-sm font-semibold"
         >
           <History className="text-text-subtle size-4" aria-hidden="true" />
-          History
+          {t("record.heading")}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -123,11 +125,11 @@ function RecordHistorySection({
             prefetch={false}
             className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
             data-icon="inline-end"
-            aria-label="Open in audit log"
-            title="Open the audit log filtered to this record"
+            aria-label={t("record.openAudit")}
+            title={t("record.openAuditHint")}
             data-testid={`${testIdPrefix}__audit-link`}
           >
-            Open in audit log
+            {t("record.openAudit")}
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </Link>
           <Button
@@ -141,12 +143,12 @@ function RecordHistorySection({
             }}
             aria-expanded={open}
             aria-controls={bodyId}
-            aria-label={open ? "Hide history" : "Show history"}
-            title={open ? "Hide this record's change history" : "Show this record's change history"}
+            aria-label={open ? t("record.hide") : t("record.show")}
+            title={open ? t("record.hideHint") : t("record.showHint")}
             data-testid={`${testIdPrefix}__toggle`}
           >
             <Chevron className="size-3.5" aria-hidden="true" />
-            {open ? "Hide history" : "Show history"}
+            {open ? t("record.hide") : t("record.show")}
           </Button>
         </div>
       </header>
@@ -177,7 +179,9 @@ function RecordHistoryList({
   testIdPrefix: string;
   sectionToggleRef: RefObject<HTMLButtonElement | null>;
 }>) {
+  const t = useSurfaceTranslations("history");
   const history = useRecordHistory(record, revision);
+  const summary = useSummary(history);
   const entryToggleIdBase = useId();
   const loadMoreRef = useRef<HTMLButtonElement>(null);
   const shownBeforeMoreRef = useRef<number | null>(null);
@@ -217,7 +221,7 @@ function RecordHistoryList({
         className="record-history__summary text-muted-foreground block text-xs"
         data-testid={`${testIdPrefix}__summary`}
       >
-        {summaryOf(history)}
+        {summary}
       </output>
 
       {history.stale ? (
@@ -225,19 +229,17 @@ function RecordHistoryList({
           className="record-history__stale border-border bg-bg-subtle flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2"
           data-testid={`${testIdPrefix}__stale`}
         >
-          <p className="text-foreground text-xs">
-            This record changed since the history was loaded.
-          </p>
+          <p className="text-foreground text-xs">{t("record.stale")}</p>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={rereadFromTheTop}
-            aria-label="Reload history"
-            title="Read this record's change history again"
+            aria-label={t("record.reload")}
+            title={t("record.reloadHint")}
             data-testid={`${testIdPrefix}__reload`}
           >
-            Reload history
+            {t("record.reload")}
           </Button>
         </div>
       ) : null}
@@ -253,11 +255,11 @@ function RecordHistoryList({
                 variant="outline"
                 size="sm"
                 onClick={rereadFromTheTop}
-                aria-label="Retry"
-                title="Load the history again"
+                aria-label={t("record.retry")}
+                title={t("record.retryHint")}
                 data-testid={`${testIdPrefix}__retry`}
               >
-                Retry
+                {t("record.retry")}
               </Button>
             )
           }
@@ -284,7 +286,7 @@ function RecordHistoryList({
 
       {history.truncated ? (
         <p className="text-muted-foreground text-xs" data-testid={`${testIdPrefix}__truncated`}>
-          Earlier changes exist but could not be loaded here. Open the audit log to see them.
+          {t("record.truncated")}
         </p>
       ) : null}
 
@@ -300,12 +302,12 @@ function RecordHistoryList({
               if (history.loadMore()) shownBeforeMoreRef.current = entries.length;
             }}
             disabled={loadingMore}
-            aria-label="Load more"
-            title="Load earlier changes"
+            aria-label={t("record.loadMore")}
+            title={t("record.loadMoreHint")}
             data-testid={`${testIdPrefix}__load-more`}
           >
             {loadingMore ? <Spinner /> : null}
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? t("record.loadingMore") : t("record.loadMore")}
           </Button>
         </div>
       ) : null}
@@ -314,19 +316,19 @@ function RecordHistoryList({
 }
 
 /** The state of the list in words — what the section's live region announces as it changes. */
-function summaryOf(history: RecordHistoryState): string {
-  if (history.status === ViewStatus.LOADING) return "Loading history…";
+function useSummary(history: RecordHistoryState): string {
+  const t = useSurfaceTranslations("history");
+  if (history.status === ViewStatus.LOADING) return t("record.summary.loading");
   // The problem surface is an alert of its own; a second sentence here would be read twice.
   if (history.status === ViewStatus.ERROR) return "";
-  if (history.status === ViewStatus.EMPTY) return "No changes have been recorded for this record.";
-  if (history.loadingMore) return "Loading earlier changes…";
+  if (history.status === ViewStatus.EMPTY) return t("record.summary.empty");
+  if (history.loadingMore) return t("record.summary.loadingMore");
 
-  const shown = history.entries.length;
-  const noun = shown === 1 ? "change" : "changes";
-  if (history.truncated) return `Showing the ${shown} most recent ${noun}.`;
+  const count = history.entries.length;
+  if (history.truncated) return t("record.summary.recent", { count });
   return history.hasMore
-    ? `Showing the ${shown} most recent ${noun}. Earlier ones are available.`
-    : `Showing all ${shown} ${noun}.`;
+    ? t("record.summary.recentWithMore", { count })
+    : t("record.summary.all", { count });
 }
 
 function RecordHistoryEntry({
@@ -334,7 +336,9 @@ function RecordHistoryEntry({
   toggleId,
   testIdPrefix,
 }: Readonly<{ entry: AuditEntry; toggleId: string; testIdPrefix: string }>) {
+  const t = useSurfaceTranslations("history");
   const dates = useDateTimeProvider();
+  const action = useAuditLabels().action(entry.action);
   const [expanded, setExpanded] = useState(false);
   const [everExpanded, setEverExpanded] = useState(false);
   const panelId = useId();
@@ -347,8 +351,8 @@ function RecordHistoryEntry({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-foreground text-sm font-medium">
-            {humanizeAuditAction(entry.action)}
+          <span className="text-foreground text-sm font-medium" lang={action.lang}>
+            {action.text}
           </span>
           <code className="text-text-subtle font-mono text-xs break-all">{entry.action}</code>
         </div>
@@ -375,12 +379,12 @@ function RecordHistoryEntry({
           }}
           aria-expanded={expanded}
           aria-controls={panelId}
-          aria-label={expanded ? "Hide changes" : "Show changes"}
-          title={expanded ? "Hide what this entry changed" : "Show what this entry changed"}
+          aria-label={expanded ? t("record.hideChanges") : t("record.showChanges")}
+          title={expanded ? t("record.hideChangesHint") : t("record.showChangesHint")}
           data-testid={`${testIdPrefix}__toggle-${entry.id}`}
         >
           <Chevron className="size-3.5" aria-hidden="true" />
-          {expanded ? "Hide changes" : "Show changes"}
+          {expanded ? t("record.hideChanges") : t("record.showChanges")}
         </Button>
       </div>
       {/* Read on the first opening and kept while hidden, so hiding and showing reads nothing. */}
@@ -402,6 +406,7 @@ function RecordHistoryChanges({
   entryId,
   testIdPrefix,
 }: Readonly<{ entryId: string; testIdPrefix: string }>) {
+  const t = useSurfaceTranslations("history");
   const { detail, problem, retry } = useAuditEventDetail(entryId);
 
   if (problem) {
@@ -420,7 +425,7 @@ function RecordHistoryChanges({
         data-testid={`${testIdPrefix}__changes-loading-${entryId}`}
       >
         <Spinner />
-        {"Loading changes…"}
+        {t("record.loadingChanges")}
       </p>
     );
   }

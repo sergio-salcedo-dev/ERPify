@@ -122,9 +122,7 @@ describe("BankDetailPage — failed delete lands in the persistent error surface
     // The detail stays put: no redirect, no success toast.
     expect(push).not.toHaveBeenCalled();
     expect(toastNotifier.success).not.toHaveBeenCalled();
-    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete bank — see error details", {
-      lang: "en",
-    });
+    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete bank — see error details");
   });
 
   it("404 stale: Refresh re-fetches and lands on the not-found empty state", async () => {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
@@ -13,14 +14,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function UserDetailPage() {
+  const copy = useTranslations("users");
   return (
     <Can
       permission={Permission.USERS_READ}
       fallback={
         <EmptyState
           variant="permission-denied"
-          heading="Access denied"
-          description="You don't have permission to view users."
+          heading={copy("denied.title")}
+          description={copy("denied.view")}
         />
       }
     >

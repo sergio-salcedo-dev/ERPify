@@ -1,0 +1,26 @@
+{
+  "email": {
+    "missing": "El correo electrónico es obligatorio.",
+    "wanted": "Se necesita un correo electrónico.",
+    "tooLong": "El correo electrónico no puede superar los {max, number} caracteres.",
+    "invalid": "Introduce una dirección de correo electrónico válida."
+  },
+  "roles": {
+    "missing": "Selecciona al menos un rol."
+  },
+  "password": {
+    "missing": "Introduce tu contraseña actual.",
+    "tooShort": "La contraseña debe tener al menos {min, number} caracteres.",
+    "tooLong": "La contraseña no puede superar los {max, number} caracteres.",
+    "blank": "La contraseña debe contener al menos un carácter que no sea un espacio en blanco."
+  },
+  "code": {
+    "missing": "Introduce el código de tu aplicación de autenticación o uno de tus códigos de recuperación.",
+    "renew": "Introduce un código nuevo de tu aplicación de autenticación u otro código de recuperación: cada uno funciona una sola vez.",
+    "tooLong": "El código no puede superar los {max, number} caracteres."
+  },
+  "secret": {
+    "missing": "Introduce tu secreto de recuperación.",
+    "tooLong": "El secreto de recuperación no puede superar los {max, number} caracteres."
+  }
+}

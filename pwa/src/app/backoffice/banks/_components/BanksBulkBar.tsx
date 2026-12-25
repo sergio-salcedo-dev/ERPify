@@ -1,7 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ResourceBulkBar } from "@/components/erpify";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 interface BanksBulkBarProps {
   count: number;
@@ -20,18 +20,17 @@ export function BanksBulkBar({
   onClear,
   onConfirmDelete,
 }: Readonly<BanksBulkBarProps>) {
+  const t = useTranslations("banks");
   return (
-    <SurfaceLanguage lang="en" className="contents">
-      <ResourceBulkBar
-        count={count}
-        names={names}
-        onClear={onClear}
-        onConfirmDelete={onConfirmDelete}
-        entitySingular="bank"
-        entityPlural="banks"
-        testIdPrefix="banks-list"
-        deleteTestId={BULK_DELETE_TESTID}
-      />
-    </SurfaceLanguage>
+    <ResourceBulkBar
+      count={count}
+      names={names}
+      onClear={onClear}
+      onConfirmDelete={onConfirmDelete}
+      entitySingular={t("noun.one")}
+      entityPlural={t("noun.other")}
+      testIdPrefix="banks-list"
+      deleteTestId={BULK_DELETE_TESTID}
+    />
   );
 }
