@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Mail;
 
 use Erpify\Iam\Identity\Application\PasswordResetEmailSender;
+use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Shared\Mailer\Application\MailLocale;
+use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Infrastructure\SecurityLinkEmailContent;
 use Erpify\Shared\Mailer\Infrastructure\SecurityLinkMailer;
 use Override;
@@ -20,36 +23,36 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(PasswordResetEmailSender::class)]
 final readonly class SymfonyPasswordResetEmailSender implements PasswordResetEmailSender
 {
-    public function __construct(private SecurityLinkMailer $mailer)
+    public function __construct(private SecurityLinkMailer $mailer, private MailLocale $locale)
     {
     }
 
     #[Override]
-    public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $resetToken): void
-    {
-        $this->mailer->send($this->content(), $recipientEmail, $resetToken);
+    public function send(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        #[SensitiveParameter]
+        string $resetToken,
+    ): void {
+        $this->mailer->send(
+            $this->content(),
+            $recipient->email,
+            $resetToken,
+            $this->locale->forPerson($recipient->userId),
+        );
     }
 
     private function content(): SecurityLinkEmailContent
     {
         return new SecurityLinkEmailContent(
             path: '/reset-password',
-            subject: 'Reset your ERPify password',
-            textLead: [
-                'You requested to reset your ERPify password.',
-                '',
-                'Open this link to set a new password (it expires in one hour):',
-            ],
-            textTrailer: [
-                'When you reset it, we will sign out all your open sessions for security.',
-                'If you did not request this change, you can ignore this message: your password will not change.',
-            ],
-            htmlLead: 'You requested to reset your <strong>ERPify</strong> password.',
-            htmlDetail: 'Set a new password. The link expires in one hour and we will sign out all '
-                . 'your open sessions for security.',
-            ctaLabel: 'Reset password',
-            htmlFootnote: 'If you did not request this change, you can ignore this message: '
-                . 'your password will not change.',
+            subject: new MailPhrase('password_reset.subject'),
+            lead: new MailPhrase('password_reset.lead'),
+            instruction: new MailPhrase('password_reset.instruction'),
+            detail: new MailPhrase('password_reset.detail'),
+            action: new MailPhrase('password_reset.action'),
+            ignore: new MailPhrase('password_reset.ignore'),
+            consequence: new MailPhrase('password_reset.consequence'),
         );
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -23,10 +24,10 @@ final readonly class SendPasswordResetEmailBestEffort
     ) {
     }
 
-    public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $resetToken): void
+    public function send(#[SensitiveParameter] MailRecipient $recipient, #[SensitiveParameter] string $resetToken): void
     {
         try {
-            $this->sender->send($recipientEmail, $resetToken);
+            $this->sender->send($recipient, $resetToken);
         } catch (Throwable $throwable) {
             $this->logger->warning(
                 'Password-reset requested; reset email delivery skipped (send failed).',

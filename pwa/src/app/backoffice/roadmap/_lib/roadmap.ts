@@ -137,7 +137,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher. What is missing is their translation and that of the mails and the validation messages, tenant scoping of business data, offline support, metrics and a documents screen.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher, and every mail. What is missing is the translation of those three pages and of the validation messages, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -372,7 +372,11 @@ export const roadmapPhases: RoadmapPhase[] = [
             status: "done",
             note: "The choice is stored in the account and follows the person across devices; signed out it stays in the browser",
           },
-          { name: "Backend translations (Symfony Translation: validation, emails)" },
+          {
+            name: "Backend translations (Symfony Translation: validation, emails)",
+            status: "in-progress",
+            note: "Every email is written in the language its recipient stored, else the installation's; validation messages are English only",
+          },
           {
             name: "Localised RFC 9457 error messages",
             status: "in-progress",
@@ -386,7 +390,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "Translation coverage in CI (missing keys fail)",
             status: "in-progress",
-            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. Validation messages and emails have no catalogue yet",
+            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. An email phrase missing in either language fails as well. Validation messages have no catalogue yet",
           },
         ],
       },

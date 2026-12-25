@@ -142,9 +142,10 @@ php.lint.orm-sort-direction: ## ORM sort-direction gate (no string passed to ord
 	@$(PHP_TEST) bin/phpunit --filter=OrmSortDirectionGateTest
 
 # Every Problem Details `type` the API mints has one Spanish title in translations/, and no title is an orphan.
-# At runtime a missing title degrades to English with a warning, so nothing else reds. Whether a sentence is a
-# good translation, or true of every failure sharing the type, is review's.
-php.lint.translation-coverage: ## Translation coverage gate (every problem type has a title in every language)
+# Every phrase a mail names is in the mail catalogue of both languages with the arguments the code passes, and no
+# phrase is an orphan. At runtime either gap degrades to English with a warning, so nothing else reds. Whether a
+# sentence is a good translation, or true of every failure sharing the type, is review's.
+php.lint.translation-coverage: ## Translation coverage gate (every problem type and every mail phrase is worded in both languages)
 	@$(PHP_TEST) bin/phpunit --filter=TranslationCoverageGateTest
 
 ## —— Person-resource erasure gate ——————————————————————————————————————————

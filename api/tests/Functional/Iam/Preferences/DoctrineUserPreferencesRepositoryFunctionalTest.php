@@ -9,10 +9,10 @@ use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
 use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DoctrineUserPreferencesRepository;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
@@ -120,7 +120,7 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
         $theme = UserPreferences::undecided(Uuid::generate(), $subject);
         $theme->chooseTheme(Theme::DARK);
         $language = UserPreferences::undecided(Uuid::generate(), $subject);
-        $language->chooseLanguage(Language::SPANISH);
+        $language->chooseLanguage(Locale::ES);
 
         $repository = $this->service(UserPreferencesRepository::class);
         $repository->save($themeFirst ? $theme : $language);
@@ -130,7 +130,7 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
         $this->assertSame('dark', $row['theme']);
         $this->assertSame('es', $row['language']);
         $this->assertSame(Theme::DARK, $answered->theme(), 'the answer is what the row holds, not what was sent');
-        $this->assertSame(Language::SPANISH, $answered->language());
+        $this->assertSame(Locale::ES, $answered->language());
     }
 
     /**
@@ -156,7 +156,7 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
         $answered = $this->service(UpdateUserPreferences::class)->update($subject, Theme::LIGHT, null);
 
         $this->assertSame(Theme::LIGHT, $answered->theme());
-        $this->assertSame(Language::ENGLISH, $answered->language());
+        $this->assertSame(Locale::EN, $answered->language());
     }
 
     /**
@@ -198,7 +198,7 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
     public static function provideTheTableRefusesAValueOutsideTheSetAndAdmitsEveryOneOfTheDomainCases(): iterable
     {
         yield 'theme' => ['theme', Theme::values(), 'sepia'];
-        yield 'language' => ['language', Language::values(), 'fr'];
+        yield 'language' => ['language', Locale::values(), 'fr'];
     }
 
     /**

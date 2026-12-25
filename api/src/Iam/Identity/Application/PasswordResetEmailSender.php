@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use SensitiveParameter;
 
 /**
@@ -14,5 +15,10 @@ use SensitiveParameter;
  */
 interface PasswordResetEmailSender
 {
-    public function send(#[SensitiveParameter] string $recipientEmail, #[SensitiveParameter] string $resetToken): void;
+    public function send(
+        #[SensitiveParameter]
+        MailRecipient $recipient,
+        #[SensitiveParameter]
+        string $resetToken,
+    ): void;
 }

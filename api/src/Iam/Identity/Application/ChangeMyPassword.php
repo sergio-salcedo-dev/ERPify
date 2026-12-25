@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidSecondFactorCode;
 use Erpify\Iam\Identity\Domain\Exception\NewPasswordMustDiffer;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -153,7 +154,7 @@ final readonly class ChangeMyPassword
         );
 
         $this->revokeSessions->revoke($userId);
-        $this->notifyPasswordChanged->send($grant->email);
+        $this->notifyPasswordChanged->send(new MailRecipient($userId, $grant->email));
 
         return $grant;
     }

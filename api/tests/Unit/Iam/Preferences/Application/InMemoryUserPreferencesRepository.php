@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Preferences\Application;
 
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Domain\Repository\UserPreferencesRepository;
+use Erpify\Shared\I18n\Domain\Locale;
 use Override;
 
 final class InMemoryUserPreferencesRepository implements UserPreferencesRepository
@@ -36,7 +36,7 @@ final class InMemoryUserPreferencesRepository implements UserPreferencesReposito
             $stored->chooseTheme($theme);
         }
 
-        if ($language instanceof Language) {
+        if ($language instanceof Locale) {
             $stored->chooseLanguage($language);
         }
 

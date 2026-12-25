@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
@@ -19,6 +20,9 @@ use SensitiveParameter;
  */
 final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmailSender
 {
+    /** @var list<MailRecipient> everyone a send succeeded for, in order */
+    public array $recipients = [];
+
     /** @var list<string> */
     public array $sent = [];
 
@@ -45,79 +49,79 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
     }
 
     #[Override]
-    public function sendLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendLockNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('lock', $recipientEmail);
+        $this->record('lock', $recipient);
     }
 
     #[Override]
-    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendLiftedLockNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('lifted-lock', $recipientEmail);
+        $this->record('lifted-lock', $recipient);
     }
 
     #[Override]
-    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('alert', $recipientEmail);
+        $this->record('alert', $recipient);
     }
 
     #[Override]
-    public function sendClearedFailuresNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendClearedFailuresNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('cleared', $recipientEmail);
+        $this->record('cleared', $recipient);
     }
 
     #[Override]
-    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): void
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] MailRecipient $recipient, int $uses): void
     {
-        $this->record('recovery', $recipientEmail);
+        $this->record('recovery', $recipient);
         $this->recoveryCodeUses[] = $uses;
     }
 
     #[Override]
-    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('replaced', $recipientEmail);
+        $this->record('replaced', $recipient);
     }
 
     #[Override]
     public function sendFactorDisabledNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): void {
-        $this->record('disabled', $recipientEmail);
+        $this->record('disabled', $recipient);
         $this->untold[] = $untold;
     }
 
     #[Override]
     public function sendFactorResetNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): void {
-        $this->record('reset', $recipientEmail);
+        $this->record('reset', $recipient);
         $this->untold[] = $untold;
     }
 
     #[Override]
-    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->record('reset-alert', $recipientEmail);
+        $this->record('reset-alert', $recipient);
     }
 
-    private function record(string $kind, #[SensitiveParameter] string $recipientEmail): void
+    private function record(string $kind, #[SensitiveParameter] MailRecipient $recipient): void
     {
         if ($this->onAttempt instanceof Closure) {
-            ($this->onAttempt)($recipientEmail);
+            ($this->onAttempt)($recipient->email);
         }
 
         if ($this->failure instanceof RuntimeException) {
             throw $this->failure;
         }
 
-        if (\in_array($recipientEmail, $this->failFor, true)) {
+        if (\in_array($recipient->email, $this->failFor, true)) {
             throw new RuntimeException('smtp refused the message');
         }
 
@@ -125,6 +129,7 @@ final class RecordingSecondStepNoticeEmailSender implements SecondStepNoticeEmai
             ($this->onSend)();
         }
 
-        $this->sent[] = $kind . ' ' . $recipientEmail;
+        $this->recipients[] = $recipient;
+        $this->sent[] = $kind . ' ' . $recipient->email;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Override;
 use RuntimeException;
@@ -17,7 +18,7 @@ use RuntimeException;
 final readonly class PoisonedAdministratorAddressBook implements AdministratorAddressBook
 {
     /**
-     * @param list<string> $administrators the addresses every other identity's alert goes to
+     * @param list<MailRecipient> $administrators who every other identity's alert goes to
      */
     public function __construct(
         private string $poisonedId,

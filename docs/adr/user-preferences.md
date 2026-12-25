@@ -32,7 +32,10 @@ preferences exist" becomes a query instead of a class); staying client-only (the
 **D3 — A theme and a language.** Each is one nullable field, one enum (`light`, `dark`, `system`; `en`,
 `es`) and one behaviour (`chooseTheme()`, `chooseLanguage()`). The theme is nullable for the language's
 sake: a row created by choosing a language must not hold a theme nobody chose (D9). No notification
-field, because the concept does not exist.
+field, because the concept does not exist. The language's enum is `Shared/I18n`'s `Locale`, the set the whole
+API speaks (decision by director under the owner's delegation, 2026-12-25). *Discarded:* an enum of this module's own with the same two values: the
+adapter that answers `RecipientLocale` would translate one into the other, and a language added to one would be missing from
+the other. The cost: adding a language to the application widens this column's `CHECK` (D6) in the same change.
 
 **D4 — No domain event.** Nothing consumes one, and an event whose `aggregate_id` leads to a person
 may not reach a persisted transport (`api/.persistent-transport-policy`). *Discarded:* recording one

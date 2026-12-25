@@ -120,6 +120,7 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
 
         $this->assertSame(['cleared ' . UserMother::DEFAULT_EMAIL], $emails->sent);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($emails->recipients, 'userId'));
         $this->assertSame(0, $factor->clearedFailuresPendingNotice());
     }
 

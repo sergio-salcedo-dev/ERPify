@@ -7,22 +7,22 @@ namespace Erpify\Shared\Mailer\Application;
 use SensitiveParameter;
 
 /**
- * Outbound port: send operational / transactional notifications.
+ * Outbound port: send an operational notification to a mailbox that belongs to no account, in the installation's
+ * language.
  *
- * Infrastructure provides adapters (plain text, Twig HTML, logging decorator, null for tests).
- * Handlers should depend on this interface, not a concrete formatter.
+ * Handlers depend on this interface, not on a concrete formatter.
  */
 interface NotificationMailer
 {
     /**
-     * @param array<string, mixed> $fields           key/value lines (typically from `DomainEvent::toPrimitives()`)
-     * @param string|null          $correlationLabel When set (e.g. event name), implementations may show an
-     *                                               "Event: …" line.
+     * @param list<NotificationField> $fields
+     * @param string|null             $correlationLabel When set (e.g. event name), implementations may show it on a
+     *                                                  line of its own.
      */
     public function send(
         #[SensitiveParameter]
         string $to,
-        string $subject,
+        MailPhrase $subject,
         array $fields,
         ?string $correlationLabel = null,
     ): void;

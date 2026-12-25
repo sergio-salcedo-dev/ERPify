@@ -6,9 +6,9 @@ namespace Erpify\Iam\Preferences\Domain\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Erpify\Shared\Privacy\Domain\PersonSubjectReference;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -35,8 +35,8 @@ final class UserPreferences extends AggregateRoot
     #[ORM\Column(length: 16, nullable: true, enumType: Theme::class)]
     private ?Theme $theme = null;
 
-    #[ORM\Column(length: 2, nullable: true, enumType: Language::class)]
-    private ?Language $language = null;
+    #[ORM\Column(length: 2, nullable: true, enumType: Locale::class)]
+    private ?Locale $language = null;
 
     private function __construct(string $id, string $userId)
     {
@@ -73,7 +73,7 @@ final class UserPreferences extends AggregateRoot
     /**
      * Choosing the language already held changes nothing, as for {@see self::chooseTheme()}.
      */
-    public function chooseLanguage(Language $language): void
+    public function chooseLanguage(Locale $language): void
     {
         if ($this->language === $language) {
             return;
@@ -88,7 +88,7 @@ final class UserPreferences extends AggregateRoot
      */
     public function isUndecided(): bool
     {
-        return !$this->theme instanceof Theme && !$this->language instanceof Language;
+        return !$this->theme instanceof Theme && !$this->language instanceof Locale;
     }
 
     public function theme(): ?Theme
@@ -96,7 +96,7 @@ final class UserPreferences extends AggregateRoot
         return $this->theme;
     }
 
-    public function language(): ?Language
+    public function language(): ?Locale
     {
         return $this->language;
     }

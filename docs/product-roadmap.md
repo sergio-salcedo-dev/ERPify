@@ -78,8 +78,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
   el servidor, selector de idioma y catálogos `en`/`es`, que usan
   todas las páginas menos la hoja de ruta, la documentación y «Acerca de», formatos de
-  fecha y número en el idioma de cada página, y títulos de error de la API en el idioma
-  pedido; esas tres páginas, los mensajes de validación y los correos siguen en inglés), preferencias
+  fecha y número en el idioma de cada página, títulos de error de la API en el idioma
+  pedido y correos en el idioma de quien los recibe; esas tres páginas y los mensajes de
+  validación siguen en inglés), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo

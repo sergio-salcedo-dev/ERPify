@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordChangedEmailSender;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
-use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
-use Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress;
 use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\CapturingMailer;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\MailBench;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Address;
@@ -21,9 +19,11 @@ use Symfony\Component\Mime\Email;
 #[CoversClass(SymfonyPasswordChangedEmailSender::class)]
 final class SymfonyPasswordChangedEmailSenderTest extends TestCase
 {
-    private const string FROM = 'seguridad@erpify.test';
+    private const string FROM = MailBench::FROM;
 
     private const string RECIPIENT = 'user@erpify.test';
+
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
 
     public function testSetsTheSecurityEnvelope(): void
     {
@@ -126,13 +126,12 @@ final class SymfonyPasswordChangedEmailSenderTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $sender = new SymfonyPasswordChangedEmailSender(
-            new RedactingMailer($mailer),
-            new SecuritySenderAddress(self::FROM, 'dev'),
-            new BulletproofEmailChrome(),
-            new DeliverableSecurityTransport('smtp://localhost', 'dev'),
+            MailBench::notices($mailer),
+            MailBench::sender(),
+            MailBench::locale(),
         );
 
-        $sender->send(self::RECIPIENT);
+        $sender->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);
