@@ -122,10 +122,11 @@ dump and restore, in this order:
    `pg_restore --clean --if-exists --single-transaction` against the `database` service of the Compose
    project it selects, so pointing it at the old project overwrites the old database. Bring the new
    image up on a **new** volume with an empty database, check which project and volume the script will
-   address, and keep the image and document storage volumes: their files are outside the dump. The
+   address, and keep the document storage volume: its files are in neither artifact of the backup. The
+   image store is replaced from `images-<stamp>.tar`. The
    script ends with `compose start`, so `php`, `messenger_worker` and `scheduler_worker` must already be
    created and stopped in the target. A second project on the same host also has to resolve the fixed
-   production subnet and be given those two storage volumes, which Compose names per project.
+   production subnet and be given the document storage volume, which Compose names per project.
 3. Restore. The script verifies the archive, replays the erasure ledger and restarts the writers itself;
    validate the application before reopening traffic, because that restart is not a validation.
 4. **Run `ANALYZE` and re-check the plans.** A dump carries no optimizer statistics, and the
