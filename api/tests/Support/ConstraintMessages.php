@@ -229,7 +229,8 @@ final class ConstraintMessages
         }
 
         $name = $tokens->textAt($index + 1);
-        $class = 'Symfony\Component\Validator\Constraints\\' . \substr('\\' . $name, (int) \strrpos('\\' . $name, '\\') + 1);
+        $shortName = \substr('\\' . $name, (int) \strrpos('\\' . $name, '\\') + 1);
+        $class = 'Symfony\Component\Validator\Constraints\\' . $shortName;
 
         return \is_subclass_of($class, Constraint::class)
             ? \array_values(self::messageOptionsOf((new ReflectionClass($class))->getDefaultProperties()))

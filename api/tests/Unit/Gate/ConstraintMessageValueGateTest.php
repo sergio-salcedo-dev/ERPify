@@ -119,7 +119,9 @@ final class ConstraintMessageValueGateTest extends TestCase
         $this->assertSame([], ConstraintTranslations::placeholdersIn('The BIC does not match the IBAN country.'));
         $this->assertSame(
             ['{{ limit }}'],
-            ConstraintTranslations::placeholdersIn('This value is too long. It should have {{ limit }} characters or less.'),
+            ConstraintTranslations::placeholdersIn(
+                'This value is too long. It should have {{ limit }} characters or less.',
+            ),
         );
     }
 
@@ -165,7 +167,7 @@ final class ConstraintMessageValueGateTest extends TestCase
     {
         $offenders = $this->offendersIn([
             'This is not a valid IBAN.' => 'El IBAN {{ value }} no es válido.',
-            'The name must not exceed {{ limit }} characters.' => 'El nombre no puede superar los {{ limit }} caracteres.',
+            'The name must not exceed {{ limit }}.' => 'El nombre no puede superar {{ limit }}.',
         ]);
 
         $this->assertCount(1, $offenders);

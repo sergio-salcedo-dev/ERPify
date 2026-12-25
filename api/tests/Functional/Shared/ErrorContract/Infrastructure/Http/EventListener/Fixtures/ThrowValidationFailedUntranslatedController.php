@@ -18,7 +18,9 @@ final class ThrowValidationFailedUntranslatedController
     {
         $constraintViolationList = new ConstraintViolationList();
 
-        foreach (['name' => 'This value should not be blank.', 'kind' => 'Nobody translated this.'] as $field => $message) {
+        $messages = ['name' => 'This value should not be blank.', 'kind' => 'Nobody translated this.'];
+
+        foreach ($messages as $field => $message) {
             $constraintViolationList->add(new ConstraintViolation(
                 message: $message,
                 messageTemplate: $message,

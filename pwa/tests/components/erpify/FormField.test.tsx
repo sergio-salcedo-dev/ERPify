@@ -70,7 +70,7 @@ describe("FormField", () => {
       { type: "t", title: "T", status: 422, instance: "i", "correlation-id": "c", violations },
       Locale.ES,
     );
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" violations={violations}>
         <input type="email" />
       </FormField>,

@@ -119,10 +119,12 @@ final class ViolationProjectionTest extends TestCase
      */
     public function testTheFrameworkStillWritesTheSentencesThisReads(): void
     {
-        foreach ([
+        $producers = [
             'UNINFORMATIVE_TEMPLATE' => RequestPayloadValueResolver::class,
             'ENUM_HINT_OPENING' => BackedEnumNormalizer::class,
-        ] as $constant => $producer) {
+        ];
+
+        foreach ($producers as $constant => $producer) {
             $literal = (new ReflectionClassConstant(ViolationProjection::class, $constant))->getValue();
             $this->assertIsString($literal);
             $this->assertStringContainsString(

@@ -26,9 +26,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The language of an answer reaches its title, its violation messages and two headers, and nothing a machine or an operator reads: the
- * same failure asked for in English and in Spanish leaves the same per-error record and the same tracker event. The
- * warning about a sentence with no translation is a record of its own, which these failures do not cause.
+ * The language of an answer reaches its title, its violation messages and two headers, and nothing a machine or an
+ * operator reads: the same failure asked for in English and in Spanish leaves the same per-error record and the same
+ * tracker event. The warning about a sentence with no translation is a record of its own, which these failures do not
+ * cause.
  *
  * The tracker's bundle is not registered in this environment, so its own listener is handed the exception event the
  * request raised, once the answer is written.
