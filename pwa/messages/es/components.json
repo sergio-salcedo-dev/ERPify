@@ -1,0 +1,21 @@
+{
+  "soon": {
+    "pill": "Pronto",
+    "suffix": ", próximamente",
+    "title": "{name} (próximamente)"
+  },
+  "theme": {
+    "toggle": "Cambiar el tema",
+    "toDark": "Cambiar al tema oscuro",
+    "toSystem": "Cambiar al tema del sistema",
+    "toLight": "Cambiar al tema claro"
+  },
+  "language": {
+    "label": "Idioma",
+    "changed": "Idioma cambiado a español."
+  },
+  "toasts": {
+    "region": "Notificaciones",
+    "close": "Cerrar la notificación"
+  }
+}

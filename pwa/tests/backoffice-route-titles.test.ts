@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { flatCatalogueOf, localesOnDisk } from "./_catalogues";
 
 /**
  * Every route in a title-gated tree must resolve a document title of its own.
@@ -24,8 +25,15 @@ import { describe, expect, it } from "vitest";
  * is not done here because the back office churns and a set there would be a merge conflict per
  * route.
  *
- * A title is resolved from the page's own `metadata` or from the nearest layout above it, which
- * is how a Client Component page declares one (`metadata` is server-only). Each tree's own
+ * A title is a catalogue message: `generateMetadata` awaits `getTranslations("<namespace>")` and
+ * returns `title: t("<key>")`. The gate reads that shape and looks the key up on disk, so every
+ * claim below holds in each locale rather than in one — two routes named apart in English and
+ * alike in Spanish are silent for the Spanish reader. Any other way of building a title reads as
+ * no title here, which fails closed. A literal title is one language for everybody, so it is left
+ * to the routes production does not serve.
+ *
+ * It is resolved from the page itself or from the nearest layout above it, which is how a Client
+ * Component page declares one (both forms are server-only). Each tree's own
  * segment root layout is asserted NOT to carry a title: one there would satisfy every route in
  * that tree by inheritance and reinstate exactly the silence this gate exists to refuse.
  *
@@ -46,14 +54,14 @@ import { describe, expect, it } from "vitest";
  * need resolving an identifier's declaration elsewhere in the file, a bigger lift than this walk
  * takes on. Neither form is in use today.
  *
- * A green proves each route resolves a distinct title within its own tree, and that no two
- * trees hand the same title to routes a real transition can connect (a successful login lands
+ * A green proves each route resolves a distinct title within its own tree, in every locale, and
+ * that no two trees hand the same title to routes a real transition can connect (a successful login lands
  * on a deep link into `app/backoffice`, so `app/(auth)` and `app/backoffice` share a boundary a
  * screen reader can actually cross). It proves nothing about a title being meaningful or
- * matching what the page shows.
+ * matching what the page shows, nor about the title a request really gets — the runtime tests of
+ * `generateMetadata` and the browser suite own that.
  */
 const PWA_ROOT = path.resolve(__dirname, "..");
-const DYNAMIC_METADATA_RE = /export\s+async\s+function\s+generateMetadata/;
 const CLIENT_DIRECTIVE_RE = /^\s*["']use client["']/m;
 const PRIVATE_SEGMENT_RE = /^_/;
 
@@ -86,11 +94,73 @@ const ROUTE_GROUPS: readonly RouteGroup[] = [
   },
 ];
 
-/** The `metadata` object literal's `title` property, read from the AST — not the source text. */
-function titleOf(file: string): string | null {
-  if (!existsSync(file)) return null;
-  const metadataObject = metadataObjectLiteral(file, readFileSync(file, "utf8"));
-  return metadataObject ? titlePropertyValue(metadataObject) : null;
+const LOCALES = localesOnDisk();
+const CATALOGUE = new Map(LOCALES.map((locale) => [locale, flatCatalogueOf(locale).messages]));
+
+/** What a file calls its route: a catalogue key, or a sentence written in the source. */
+type DeclaredTitle = { readonly key: string } | { readonly literal: string };
+
+/** The title a file declares, read from the AST — not the source text. */
+function titleOf(file: string): DeclaredTitle | null {
+  return existsSync(file) ? titleIn(file, readFileSync(file, "utf8")) : null;
+}
+
+function titleIn(file: string, source: string): DeclaredTitle | null {
+  const metadataObject = metadataObjectLiteral(file, source);
+  if (metadataObject !== null) {
+    const literal = titlePropertyValue(metadataObject);
+    return literal === null ? null : { literal };
+  }
+  const key = generatedTitleKey(file, source);
+  return key === null ? null : { key };
+}
+
+/** The title in one language, or `null` when that language's catalogue does not hold it. */
+function titleText(title: DeclaredTitle, locale: string): string | null {
+  return "literal" in title ? title.literal : (CATALOGUE.get(locale)?.get(title.key) ?? null);
+}
+
+/** `namespace.key` of the title an exported `generateMetadata` returns, when it has the one shape read here. */
+function generatedTitleKey(file: string, source: string): string | null {
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const generator = parsed.statements.find(
+    (statement): statement is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(statement) &&
+      statement.name?.text === "generateMetadata" &&
+      (statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false),
+  );
+  const statements = generator?.body?.statements ?? [];
+
+  const namespaces = new Map<string, string>();
+  for (const statement of statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(name) || !initializer || !ts.isAwaitExpression(initializer)) continue;
+      const namespace = literalArgumentOf(initializer.expression, "getTranslations");
+      if (namespace !== null) namespaces.set(name.text, namespace);
+    }
+  }
+
+  // Two returns are two titles, and which one a request gets is not something the source tells.
+  const returned = [...statements].filter(ts.isReturnStatement);
+  if (returned.length !== 1 || !returned[0].expression) return null;
+  const metadata = unwrapExpression(returned[0].expression);
+  if (!ts.isObjectLiteralExpression(metadata)) return null;
+  for (const property of metadata.properties) {
+    if (!ts.isPropertyAssignment(property) || property.name.getText() !== "title") continue;
+    for (const [translator, namespace] of namespaces) {
+      const key = literalArgumentOf(property.initializer, translator);
+      if (key !== null) return `${namespace}.${key}`;
+    }
+  }
+  return null;
+}
+
+/** `x` of `callee("x")`, and `null` for any other expression. */
+function literalArgumentOf(node: ts.Expression, callee: string): string | null {
+  if (!ts.isCallExpression(node) || node.expression.getText() !== callee) return null;
+  const [argument] = node.arguments;
+  return argument !== undefined && ts.isStringLiteralLike(argument) ? argument.text : null;
 }
 
 /** Strips `satisfies X` / `as X` / redundant parentheses down to the wrapped expression. */
@@ -157,17 +227,22 @@ function declaresTitle(file: string): boolean {
   return titleOf(file) !== null;
 }
 
-/** The title a route actually resolves: its own, else the nearest layout's above it. */
-function resolvedTitle(page: string, group: RouteGroup): string | null {
+/** The title a route actually resolves in a language: its own, else the nearest layout's above it. */
+function resolvedTitle(page: string, group: RouteGroup, locale: string): string | null {
   for (const source of titleSources(page, group)) {
     const title = titleOf(source);
-    if (title !== null) return title;
+    if (title !== null) return titleText(title, locale);
   }
   return null;
 }
 
 function isClientComponent(file: string): boolean {
   return CLIENT_DIRECTIVE_RE.test(readFileSync(file, "utf8"));
+}
+
+/** A page that answers 404 unless the development tools are on. */
+function isDevelopmentOnly(page: string): boolean {
+  return /\bif \(!isDevToolsAvailable\(/.test(readFileSync(page, "utf8"));
 }
 
 /** Every `page.tsx` under `dir`, skipping Next's private (`_`-prefixed) segments. */
@@ -205,8 +280,9 @@ function routeOf(page: string, group: RouteGroup): string {
 
 describe("title extraction reads the AST, not the source text", () => {
   const titleFromSource = (source: string): string | null => {
-    const metadataObject = metadataObjectLiteral("fixture.tsx", source);
-    return metadataObject ? titlePropertyValue(metadataObject) : null;
+    const title = titleIn("fixture.tsx", source);
+    if (title === null) return null;
+    return "literal" in title ? title.literal : title.key;
   };
 
   it("ignores a title: nested inside a sub-object of metadata, unlike a text-scanning regex", () => {
@@ -265,6 +341,43 @@ describe("title extraction reads the AST, not the source text", () => {
   });
 });
 
+describe("a title built by generateMetadata is read as its catalogue key", () => {
+  const generator = (body: string): string =>
+    `export async function generateMetadata(): Promise<Metadata> {\n${body}\n}`;
+  const T = 'const t = await getTranslations("routes");';
+
+  it("reads the namespace and the key, whatever else the metadata declares", () => {
+    const source = generator(
+      `${T}\nreturn { openGraph: { title: t("nested") }, title: t("banks"), description: t("d") };`,
+    );
+    expect(titleIn("fixture.tsx", source)).toEqual({ key: "routes.banks" });
+  });
+
+  it.each([
+    ["a computed key", generator(`${T}\nreturn { title: t(key) };`)],
+    ["a sentence", generator(`${T}\nreturn { title: "Banks" };`)],
+    ["another function's answer", generator(`${T}\nreturn { title: name("banks") };`)],
+    ["a translator bound to nothing", generator('return { title: t("banks") };')],
+    ["a nested title alone", generator(`${T}\nreturn { openGraph: { title: t("banks") } };`)],
+    [
+      "one of two returns",
+      generator(`${T}\nreturn { title: t("banks") };\nreturn { title: t("users") };`),
+    ],
+    [
+      "a generator that is not exported",
+      generator(`${T}\nreturn { title: t("banks") };`).replace("export ", ""),
+    ],
+  ])("reads %s as no title, so the route fails closed", (_case, source) => {
+    expect(titleIn("fixture.tsx", source)).toBeNull();
+  });
+
+  it("answers in the language asked for, and with nothing for a key a catalogue does not hold", () => {
+    expect(titleText({ key: "routes.banks" }, "en")).toBe("Banks");
+    expect(titleText({ key: "routes.banks" }, "es")).toBe("Bancos");
+    expect(titleText({ key: "routes.nowhere" }, "es")).toBeNull();
+  });
+});
+
 describe.each(ROUTE_GROUPS)("$label route titles", (group) => {
   const pages = [...routes(group.root)].sort();
 
@@ -273,15 +386,18 @@ describe.each(ROUTE_GROUPS)("$label route titles", (group) => {
     expect(pages.length).toBeGreaterThanOrEqual(group.minRoutes);
   });
 
-  it("resolves a title for every route, from the page or a layout above it", () => {
-    const unnamed = pages
-      .filter((page) => !titleSources(page, group).some(declaresTitle))
-      .map((page) => routeOf(page, group));
-    expect(unnamed).toEqual([]);
-  });
+  it.each(LOCALES)(
+    "resolves a title in %s for every route, from the page or a layout",
+    (locale) => {
+      const unnamed = pages
+        .filter((page) => resolvedTitle(page, group, locale) === null)
+        .map((page) => routeOf(page, group));
+      expect(unnamed).toEqual([]);
+    },
+  );
 
   it("never puts the title on a Client Component page, where it is not applied", () => {
-    // `metadata` is server-only. Next fails the build on this, so the cost is a broken build
+    // Both forms are server-only. Next fails the build on this, so the cost is a broken build
     // rather than a silent miss — but the gate above would be green on the way there, and the
     // repair is the layout seam, which is what this names.
     const misplaced = pages
@@ -294,30 +410,34 @@ describe.each(ROUTE_GROUPS)("$label route titles", (group) => {
     expect(declaresTitle(path.join(group.root, "layout.tsx"))).toBe(false);
   });
 
-  it("gives no two routes the same title — an unchanged title is an unannounced navigation", () => {
-    const byTitle = new Map<string, string[]>();
-    for (const page of pages) {
-      const title = resolvedTitle(page, group);
-      if (title === null) continue;
-      byTitle.set(title, [...(byTitle.get(title) ?? []), routeOf(page, group)]);
-    }
-    const shared = [...byTitle].filter(([, routes]) => routes.length > 1);
-    expect(shared).toEqual([]);
-  });
+  it.each(LOCALES)(
+    "gives no two routes the same title in %s — it would go unannounced",
+    (locale) => {
+      const byTitle = new Map<string, string[]>();
+      for (const page of pages) {
+        const title = resolvedTitle(page, group, locale);
+        if (title === null) continue;
+        byTitle.set(title, [...(byTitle.get(title) ?? []), routeOf(page, group)]);
+      }
+      const shared = [...byTitle].filter(([, routes]) => routes.length > 1);
+      expect(shared).toEqual([]);
+    },
+  );
 
-  it("reads every title it is asked about — no route hides one behind generateMetadata", () => {
-    // The extractor above reads a static `metadata` literal. A dynamic title is not a defect,
-    // but it is invisible to it, and a route carrying one would resolve `null` and red the
-    // distinctness check for the wrong reason. This names the day that has to be taught.
-    const dynamic = pages
-      .filter((page) => DYNAMIC_METADATA_RE.test(readFileSync(page, "utf8")))
+  it("writes no title in the source, except on a route production does not serve", () => {
+    const literal = pages
+      .filter((page) => {
+        const declaring = titleSources(page, group).find(declaresTitle);
+        const title = declaring === undefined ? null : titleOf(declaring);
+        return title !== null && "literal" in title && !isDevelopmentOnly(page);
+      })
       .map((page) => routeOf(page, group));
-    expect(dynamic).toEqual([]);
+    expect(literal).toEqual([]);
   });
 });
 
 describe("title distinctness across every gated tree", () => {
-  it("gives no two routes in different trees the same title — a real transition crosses them", () => {
+  it.each(LOCALES)("gives no two routes in different trees the same title in %s", (locale) => {
     // A successful login (`LoginForm.tsx`) does `router.push` into `app/backoffice` (its own
     // root, or wherever `?next=` deep-links) — a genuine client-side transition between two of
     // these trees, so the per-tree distinctness above is not the whole guarantee an announcer
@@ -325,7 +445,7 @@ describe("title distinctness across every gated tree", () => {
     const byTitle = new Map<string, string[]>();
     for (const group of ROUTE_GROUPS) {
       for (const page of routes(group.root)) {
-        const title = resolvedTitle(page, group);
+        const title = resolvedTitle(page, group, locale);
         if (title === null) continue;
         byTitle.set(title, [...(byTitle.get(title) ?? []), routeOf(page, group)]);
       }

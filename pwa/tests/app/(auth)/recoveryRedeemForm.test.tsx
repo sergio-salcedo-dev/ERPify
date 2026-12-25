@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.mock("next-intl/server", () => import("../../_intlServer"));
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import {
@@ -47,7 +49,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 }));
 
 import { RecoveryRedeemForm } from "@/app/(auth)/_components/RecoveryRedeemForm";
-import RecoveryPage, { metadata } from "@/app/(auth)/recovery/page";
+import RecoveryPage, { generateMetadata } from "@/app/(auth)/recovery/page";
 import {
   clearRecoveryRedeemed,
   peekRecoveryRedeemed,
@@ -336,7 +338,8 @@ describe("RecoveryRedeemForm — connectivity", () => {
 });
 
 describe("The /recovery route", () => {
-  it("names itself, so the navigation is announced", () => {
+  it("names itself, so the navigation is announced", async () => {
+    const metadata = await generateMetadata();
     expect(metadata.title).toBe("Use your recovery secret");
   });
 

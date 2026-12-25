@@ -201,8 +201,10 @@ spec.
    guard will catch collisions).
 3. Drop a route under `app/(errors)/<slug>/page.tsx` (or a Next
    boundary file at the right layer) and render
-   `<ErrorScreen testIdPrefix="…" status="…" title="…" description="…"
-icon={…} iconTone={IconTone.…} actions={<ErrorActions />} />`.
+   `<ErrorScreen testIdPrefix="…" status={…} title={…} description={…}
+icon={…} iconTone={IconTone.…} actions={<ErrorActions />} />`, its copy read
+   from the `errors` catalogue and its title and description from `routes`
+   (`generateMetadata`), in every locale.
 4. Add a row to `STATIC_PAGES` in
    [`pwa/tests/e2e/error-pages.spec.ts`](../tests/e2e/error-pages.spec.ts)
    so coverage tracks the new surface automatically.

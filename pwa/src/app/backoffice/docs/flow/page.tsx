@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/components/cn";
 import { flows, type Flow, type FlowDiagramNode, type FlowTone } from "./_lib/flows";
 
-export const metadata: Metadata = {
-  title: "How ERPify Works",
-  description: "ERPify's workflows explained in plain language, for everyone.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("flow.title"),
+    description: t("flow.description"),
+  };
+}
 
 const TONE_ICON: Record<FlowTone, string> = {
   brand: "bg-brand/10 text-brand",

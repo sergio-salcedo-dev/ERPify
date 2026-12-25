@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 
 const { push, nav, auth } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -31,6 +31,7 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import { renderWithIntl } from "../../_intl";
 
 const SESSION: Session = {
   user: {
@@ -48,7 +49,7 @@ const SESSION: Session = {
 const BANK_DETAIL = `${Routes.BACKOFFICE}/banks/0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d`;
 
 function renderLayout() {
-  return render(
+  return renderWithIntl(
     <BackOfficeLayoutClient>
       <p>Section content</p>
     </BackOfficeLayoutClient>,

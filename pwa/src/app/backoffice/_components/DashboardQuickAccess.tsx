@@ -2,9 +2,10 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { ArrowRight } from "lucide-react";
 import { useSession } from "@/context/shared/access/application/useSession";
-import { backofficeMenuGroups } from "@/app/backoffice/_lib/backofficeMenu";
+import { useBackofficeMenu } from "@/app/backoffice/_lib/backofficeMenu";
 import { permittedMenuGroups } from "@/app/backoffice/_lib/menuAccess";
 import { goToDestinations, type GoToDestination } from "@/app/backoffice/_lib/goToDestinations";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -34,10 +35,12 @@ function liveSections(destinations: readonly GoToDestination[]): Section[] {
  * counted, not listed — the sidebar and the roadmap already show them.
  */
 export function DashboardQuickAccess() {
+  const t = useTranslations("shell");
   const { session } = useSession();
+  const { groups } = useBackofficeMenu();
   const destinations = useMemo(
-    () => goToDestinations(permittedMenuGroups(session, backofficeMenuGroups), [], ""),
-    [session],
+    () => goToDestinations(permittedMenuGroups(session, groups), [], ""),
+    [session, groups],
   );
   const sections = liveSections(destinations);
   const plannedCount = destinations.filter((destination) => destination.isPlanned).length;
@@ -52,7 +55,7 @@ export function DashboardQuickAccess() {
         id="dashboard__quick-access-heading"
         className="dashboard__quick-access-heading text-foreground text-sm font-semibold"
       >
-        Available now
+        {t("dashboard.available")}
       </h2>
       <div className="dashboard__quick-access-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sections.map((section) => (
@@ -69,7 +72,7 @@ export function DashboardQuickAccess() {
                 <li key={destination.path}>
                   <Link
                     href={destination.path}
-                    title={`Open ${destination.name}`}
+                    title={t("dashboard.open", { name: destination.name })}
                     className="dashboard__quick-access-link text-foreground hover:bg-accent focus-visible:ring-ring flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm font-medium outline-none focus-visible:ring-2"
                     data-testid={`dashboard__quick-access-link-${destination.path}`}
                   >
@@ -87,16 +90,14 @@ export function DashboardQuickAccess() {
       </div>
       {plannedCount > 0 ? (
         <p className="dashboard__quick-access-planned text-muted-foreground text-xs">
-          {plannedCount === 1
-            ? "1 more module is planned and marked “Soon” in the menu."
-            : `${plannedCount} more modules are planned and marked “Soon” in the menu.`}{" "}
+          {t("dashboard.planned", { count: plannedCount })}{" "}
           <Link
             href={ROADMAP_PATH}
             className="text-foreground font-medium underline underline-offset-4"
-            title="Open the product roadmap"
+            title={t("dashboard.roadmapHint")}
             data-testid="dashboard__quick-access-roadmap-link"
           >
-            See the roadmap
+            {t("dashboard.roadmap")}
           </Link>
         </p>
       ) : null}

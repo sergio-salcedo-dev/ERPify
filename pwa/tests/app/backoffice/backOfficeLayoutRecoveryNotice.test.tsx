@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import type { RecoveryReadiness } from "@/context/shared/access/domain/RecoveryReadiness";
 
 const { auth, shell } = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ import {
   clearSessionRedeemed,
   markSessionRedeemed,
 } from "@/context/shared/access/infrastructure/redeemedSession";
+import { renderWithIntl } from "../../_intl";
 
 function sessionWith(roles: Role[]): Session {
   return {
@@ -51,7 +52,7 @@ function sessionWith(roles: Role[]): Session {
 }
 
 function renderShell(): void {
-  render(
+  renderWithIntl(
     <BackOfficeLayoutClient>
       <p>Section</p>
     </BackOfficeLayoutClient>,

@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { LogIn } from "lucide-react";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 import { ErrorActions } from "./ErrorActions";
@@ -19,12 +20,13 @@ import { ErrorScreen } from "./ErrorScreen";
  * the same as it renders.
  */
 export function SignInRequiredScreen() {
+  const t = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="unauthenticated"
-      status="Error 401"
-      title="Sign in required"
-      description="Your session has expired or you are not signed in. Please sign in again to continue where you left off."
+      status={t("signInRequired.status")}
+      title={t("signInRequired.title")}
+      description={t("signInRequired.description")}
       icon={LogIn}
       iconTone={IconTone.PRIMARY}
       actions={<ErrorActions />}

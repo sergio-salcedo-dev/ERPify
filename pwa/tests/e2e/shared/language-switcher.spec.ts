@@ -1,0 +1,145 @@
+import { expect, test as anonymous, type Page } from "@playwright/test";
+import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
+import { test as authenticated } from "../fixtures/authenticatedTest";
+
+const LOCALE_COOKIE = "erpify-locale";
+
+// The browser of this suite asks for English, so every page starts in it and only the choice made here
+// can turn one Spanish. The choice lives in the cookie of each test's own context.
+
+async function expectLanguage(page: Page, language: "en" | "es"): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("lang", language);
+}
+
+/**
+ * Collects what a screen reader is told, from both places a page speaks: the shared polite region and the
+ * route announcer of the framework, which lives in a shadow root.
+ */
+async function recordAnnouncements(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const spoken: string[] = [];
+    Object.assign(globalThis, { __spoken: spoken });
+    const listen = (region: Element | null | undefined): void => {
+      if (!region) return;
+      new MutationObserver(() => {
+        const text = region.textContent?.trim();
+        if (text) spoken.push(text);
+      }).observe(region, { childList: true, characterData: true, subtree: true });
+    };
+    listen(document.querySelector("[data-live-announcer]"));
+    listen(
+      document
+        .querySelector("next-route-announcer")
+        ?.shadowRoot?.querySelector("#__next-route-announcer__"),
+    );
+  });
+  return () => page.evaluate(() => (globalThis as unknown as { __spoken: string[] }).__spoken);
+}
+
+anonymous.describe("Language switcher on the sign-in page", () => {
+  anonymous.use({ storageState: { cookies: [], origins: [] } });
+
+  anonymous("the choice survives a reload and reaches a new tab", async ({ page, context }) => {
+    await page.goto("/login");
+    await expectLanguage(page, "en");
+
+    await page.getByTestId("auth-layout__language--es").click();
+    await expectLanguage(page, "es");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Iniciar sesión");
+    await expect(page).toHaveTitle("Iniciar sesión");
+
+    await page.reload();
+    await expectLanguage(page, "es");
+    await expect(page.getByTestId("auth-layout__language--es")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    const tab = await context.newPage();
+    await tab.goto("/login");
+    await expectLanguage(tab, "es");
+    await expect(tab.getByRole("heading", { level: 1 })).toHaveText("Iniciar sesión");
+
+    const cookie = (await context.cookies()).find(({ name }) => name === LOCALE_COOKIE);
+    expect(cookie).toMatchObject({ value: "es", path: "/", sameSite: "Lax", secure: true });
+    expect(cookie?.httpOnly).toBe(false);
+  });
+
+  anonymous(
+    "a switch from the keyboard keeps the page, the form and the focus, and is announced once",
+    async ({ page }) => {
+      await page.goto("/login?next=%2Fbackoffice%2Fbanks");
+      await page.getByTestId("login-form__email").fill("ada@erpify.test");
+      const announcements = await recordAnnouncements(page);
+
+      const spanish = page.getByTestId("auth-layout__language--es");
+      await spanish.focus();
+      await page.keyboard.press("Enter");
+      await expectLanguage(page, "es");
+
+      await expect(page).toHaveURL(/\/login\?next=%2Fbackoffice%2Fbanks$/);
+      await expect(page.getByTestId("login-form__email")).toHaveValue("ada@erpify.test");
+      await expect(spanish).toBeFocused();
+      // The framework may also name the page, since its title changed with the language. That names the
+      // page, not the change, so the change itself is what has to be said, and said once.
+      await expect.poll(announcements).toContain("Idioma cambiado a español.");
+      const others = (await announcements()).filter(
+        (said) => said !== "Idioma cambiado a español.",
+      );
+      expect(await announcements()).toHaveLength(others.length + 1);
+      expect(others.every((said) => said === "Iniciar sesión")).toBe(true);
+    },
+  );
+});
+
+authenticated.describe("Language switcher in the back office", () => {
+  authenticated.use({ viewport: VIEWPORT_DESKTOP });
+
+  authenticated("the shell follows the choice across a reload", async ({ page }) => {
+    await page.goto("/backoffice/clients");
+    await page.getByTestId("bo-layout__topbar-language--es").click();
+
+    await expectLanguage(page, "es");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Clientes");
+    await expect(page).toHaveTitle("Clientes");
+    await expect(page.getByTestId("planned-module__status")).toHaveText("Aún no disponible");
+
+    await page.reload();
+    await expectLanguage(page, "es");
+    await expect(page.getByRole("button", { name: "Ir a una página" })).toBeVisible();
+  });
+
+  authenticated("a page still in English says so inside the Spanish shell", async ({ page }) => {
+    await page.goto("/backoffice/banks");
+    await page.getByTestId("bo-layout__topbar-language--es").click();
+    await expectLanguage(page, "es");
+    await expect(page).toHaveTitle("Bancos");
+
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect(heading).toBeVisible();
+    expect(await heading.evaluate((node) => node.closest("[lang]")?.getAttribute("lang"))).toBe(
+      "en",
+    );
+  });
+
+  authenticated("the profile settings offer it too", async ({ page }) => {
+    await page.goto("/backoffice/profile/settings");
+    await page.getByTestId("profile-settings__language-switcher--es").click();
+
+    await expectLanguage(page, "es");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajustes del perfil");
+  });
+});
+
+authenticated.describe("Language switcher in the mobile drawer", () => {
+  authenticated.use({ viewport: VIEWPORT_MOBILE });
+
+  authenticated("switches without closing the drawer", async ({ page }) => {
+    await page.goto("/backoffice");
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await page.getByTestId("bo-layout__sidebar-mobile-language--es").click();
+
+    await expectLanguage(page, "es");
+    await expect(page.getByRole("dialog", { name: "Menú de navegación" })).toBeVisible();
+  });
+});

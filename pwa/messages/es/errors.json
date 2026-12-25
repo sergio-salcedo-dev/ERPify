@@ -1,0 +1,59 @@
+{
+  "actions": {
+    "backOffice": "Volver al back office",
+    "backOfficeLabel": "Back office",
+    "home": "Volver al inicio",
+    "homeHint": "Volver a la página de inicio",
+    "homeLabel": "Inicio",
+    "back": "Volver atrás",
+    "backHint": "Volver a la página anterior",
+    "retry": "Reintentar"
+  },
+  "errorId": "ID del error",
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "copyFailed": "No se ha podido copiar",
+  "notFound": {
+    "status": "Error 404",
+    "title": "Página no encontrada",
+    "description": "La página que buscas no existe o se ha movido. Revisa la dirección o vuelve a un lugar conocido."
+  },
+  "accessDenied": {
+    "status": "Error 403",
+    "title": "Acceso denegado",
+    "description": "No tienes permiso para ver este recurso. Si crees que es un error, contacta con tu administrador para solicitar el acceso adecuado."
+  },
+  "signInRequired": {
+    "status": "Error 401",
+    "title": "Inicio de sesión necesario",
+    "description": "Tu sesión ha caducado o no has iniciado sesión. Vuelve a iniciar sesión para continuar donde lo dejaste."
+  },
+  "unexpected": {
+    "status": "Error 500",
+    "title": "Algo ha salido mal",
+    "description": "Ha ocurrido un problema inesperado al procesar tu solicitud. Hemos avisado al equipo. Inténtalo de nuevo y, si el problema continúa, contacta con soporte.",
+    "retryHint": "Reintentar la operación que ha fallado"
+  },
+  "critical": {
+    "status": "Error crítico",
+    "title": "La aplicación no ha podido iniciarse",
+    "description": "Ha ocurrido un fallo crítico al cargar Erpify. Hemos avisado al equipo. Inténtalo de nuevo y, si el problema continúa, contacta con soporte e indica la referencia que aparece abajo.",
+    "retryHint": "Reintentar la carga de la aplicación"
+  },
+  "maintenance": {
+    "status": "Interrupción temporal",
+    "title": "Servicio no disponible",
+    "description": "Erpify no puede acceder a uno de sus servicios en este momento. Suele durar poco: inténtalo de nuevo en un momento.",
+    "retryHint": "Reintentar: volver a la página en la que estabas"
+  },
+  "offline": {
+    "status": "Sin conexión",
+    "title": "No tienes conexión",
+    "description": "Erpify no ha podido acceder a la red. Revisa tu conexión e inténtalo de nuevo: el trabajo en curso se ha guardado en este dispositivo y se sincronizará cuando vuelvas a tener conexión."
+  },
+  "rateLimited": {
+    "status": "Error 429",
+    "title": "Demasiadas solicitudes",
+    "description": "Has alcanzado nuestro límite de solicitudes. Espera un momento antes de volver a intentarlo o contacta con soporte para pedir un límite mayor."
+  }
+}

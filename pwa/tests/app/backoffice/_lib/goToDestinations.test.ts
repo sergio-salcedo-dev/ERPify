@@ -4,10 +4,16 @@ import {
   goToDestinations,
   type GoToDestination,
 } from "@/app/backoffice/_lib/goToDestinations";
-import { accountMenuItem, backofficeMenuGroups } from "@/app/backoffice/_lib/backofficeMenu";
 import { Routes } from "@/context/shared/routing/domain/Routes";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { menuIn } from "../_menu";
 
-const ALL = goToDestinations(backofficeMenuGroups, accountMenuItem.subItems ?? [], "Account");
+function destinationsIn(locale: Locale, accountSection: string): GoToDestination[] {
+  const { groups, account } = menuIn(locale);
+  return goToDestinations(groups, account.subItems ?? [], accountSection);
+}
+
+const ALL = destinationsIn(Locale.EN, "Account");
 
 function names(destinations: readonly GoToDestination[]): string[] {
   return destinations.map((destination) => destination.name);
@@ -42,6 +48,12 @@ describe("filterDestinations", () => {
 
   it("ignores case and surrounding whitespace", () => {
     expect(names(filterDestinations("  BANKS ", ALL))).toEqual(["Banks"]);
+  });
+
+  it("finds an accented name typed without its accents, and the other way round", () => {
+    const spanish = destinationsIn(Locale.ES, "Cuenta");
+    expect(names(filterDestinations("facturacion", spanish))).toEqual(["Facturación"]);
+    expect(names(filterDestinations("tareás", spanish))).toEqual(["Tareas"]);
   });
 
   it("ranks live pages before planned ones, and name prefixes before mere containment", () => {

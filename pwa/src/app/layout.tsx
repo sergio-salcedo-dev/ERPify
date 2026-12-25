@@ -14,7 +14,7 @@ import { isAutomatedTestRequest } from "@/context/shared/dev-tools/infrastructur
 import { SymfonyDebugToolbar } from "@/context/shared/dev-tools/infrastructure/ui/SymfonyDebugToolbar";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import Script from "next/script";
 
 const geistSans = Geist({
@@ -29,13 +29,16 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-export const metadata: Metadata = {
-  title: "Erpify - Construction ERP/CRM",
-  description: "Modern ERP and CRM solution specialized for the construction industry.",
-  icons: {
-    icon: "/favicon.ico",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("site.title"),
+    description: t("site.description"),
+    icons: {
+      icon: "/favicon.ico",
+    },
+  };
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
@@ -85,8 +88,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <AuthProvider>
               <ThemePreferenceProvider>{children}</ThemePreferenceProvider>
             </AuthProvider>
+            <SonnerToaster />
           </NextIntlClientProvider>
-          <SonnerToaster />
           {showDebugToolbar ? <SymfonyDebugToolbar /> : null}
         </ThemeProvider>
       </body>

@@ -1,23 +1,18 @@
 import { Routes } from "@/context/shared/routing/domain/Routes";
-import { sectionTitleRules } from "@/app/backoffice/_lib/backofficeMenu";
+import type { SectionTitles } from "@/app/backoffice/_lib/backofficeMenu";
 
 /**
- * `[path, title]` rules sorted longest-match-first so nested routes
- * (e.g. `/profile/settings`, `/companies/employees`) resolve before their
- * parent prefix. The `localeCompare` tie-break makes the order total (and
- * deterministic across JS engines) for the many equal-length paths, so the
- * rule set never depends on unspecified sort behaviour. The rules themselves
- * are derived from the navigation model in `backofficeMenu`, so titles and
- * menu can never drift.
+ * The title of the section `pathname` belongs to: the longest rule that matches, so a nested route
+ * (e.g. `/profile/settings`, `/companies/employees`) resolves before its parent prefix. The rules
+ * are derived from the navigation model, so titles and menu can never drift.
  */
-const SECTION_RULES: ReadonlyArray<readonly [string, string]> = [...sectionTitleRules].sort(
-  (a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]),
-);
-
-export function sectionTitleFor(pathname: string): string {
-  if (pathname === Routes.BACKOFFICE) return "Dashboard";
-  const match = SECTION_RULES.find(
-    ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-  return match ? match[1] : "Backoffice";
+export function sectionTitleFor(pathname: string, titles: SectionTitles): string {
+  if (pathname === Routes.BACKOFFICE) return titles.root;
+  let longest: readonly [string, string] | undefined;
+  for (const rule of titles.rules) {
+    const [prefix] = rule;
+    const matches = pathname === prefix || pathname.startsWith(`${prefix}/`);
+    if (matches && (longest === undefined || prefix.length > longest[0].length)) longest = rule;
+  }
+  return longest?.[1] ?? titles.fallback;
 }

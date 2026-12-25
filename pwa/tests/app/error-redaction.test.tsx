@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import GlobalError from "@/app/global-error";
 import ErrorBoundary from "@/app/error";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
+import { renderWithIntl } from "../_intl";
 
 /**
  * Locks the production redaction rule for the Next.js error boundaries:
@@ -51,6 +52,14 @@ const BOUNDARIES: ReadonlyArray<Boundary> = [
 
 const SENSITIVE_MESSAGE = String.raw`Symfony\Component\HttpKernel\Exception\NotFoundHttpException at /app/src/Backoffice/Bank/Infrastructure/Controller/BankSearchController.php:41 — secret token=sk_live_42`;
 
+// The root boundary has no provider above it: it answers in the language the crashed document declared.
+beforeEach(() => {
+  document.documentElement.lang = "en";
+});
+afterEach(() => {
+  document.documentElement.removeAttribute("lang");
+});
+
 describe.each(BOUNDARIES)(
   "$name — production redaction (only generic messages allowed)",
   ({ Component, testIdPrefix, expectedTitle, expectedStatus }) => {
@@ -63,7 +72,7 @@ describe.each(BOUNDARIES)(
     });
 
     it("never renders the original error.message", () => {
-      const { queryByTestId, container } = render(
+      const { queryByTestId, container } = renderWithIntl(
         <Component
           error={Object.assign(new Error(SENSITIVE_MESSAGE), { digest: "1465261818" })}
           reset={() => {}}
@@ -75,7 +84,7 @@ describe.each(BOUNDARIES)(
     });
 
     it("never leaks framework class names, file paths, line numbers or secrets", () => {
-      const { container } = render(
+      const { container } = renderWithIntl(
         <Component
           error={Object.assign(new Error(SENSITIVE_MESSAGE), { digest: "1465261818" })}
           reset={() => {}}
@@ -93,7 +102,7 @@ describe.each(BOUNDARIES)(
     });
 
     it("renders only generic copy", () => {
-      const { getByTestId } = render(
+      const { getByTestId } = renderWithIntl(
         <Component
           error={Object.assign(new Error(SENSITIVE_MESSAGE), { digest: "1465261818" })}
           reset={() => {}}
@@ -106,7 +115,7 @@ describe.each(BOUNDARIES)(
 
     it("still surfaces the opaque digest so users can quote it to support", () => {
       const digest = "1465261818";
-      const { getByTestId } = render(
+      const { getByTestId } = renderWithIntl(
         <Component
           error={Object.assign(new Error(SENSITIVE_MESSAGE), { digest })}
           reset={() => {}}
@@ -135,7 +144,7 @@ describe.each(BOUNDARIES)(
 
     it("renders error.message inside the details block", () => {
       const message = "thrown in dev";
-      const { getByTestId } = render(
+      const { getByTestId } = renderWithIntl(
         <Component error={Object.assign(new Error(message), { digest: "d1" })} reset={() => {}} />,
       );
 
@@ -143,3 +152,20 @@ describe.each(BOUNDARIES)(
     });
   },
 );
+
+describe("the root boundary, which outlives the provider of the root layout", () => {
+  it.each([
+    ["Spanish", "es", "La aplicación no ha podido iniciarse"],
+    ["English", "en", "The application could not start"],
+    [
+      "the product's default when the document declares nothing it speaks",
+      "xx",
+      "La aplicación no ha podido iniciarse",
+    ],
+  ])("speaks %s", (_case, lang, title) => {
+    document.documentElement.lang = lang;
+    const { getByTestId } = render(<GlobalError error={new Error("boom")} reset={() => {}} />);
+
+    expect(getByTestId("global-error__title").textContent).toBe(title);
+  });
+});

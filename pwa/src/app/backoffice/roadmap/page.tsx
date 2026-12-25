@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { Check } from "lucide-react";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
 import { cn } from "@/components/cn";
@@ -15,10 +16,13 @@ import {
   type RoadmapStatus,
 } from "./_lib/roadmap";
 
-export const metadata: Metadata = {
-  title: "Product Roadmap",
-  description: "ERPify's living product and engineering backlog, by phase and module.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("roadmap.title"),
+    description: t("roadmap.description"),
+  };
+}
 
 const STATUS_LABEL: Record<RoadmapStatus, string> = {
   done: "Done",

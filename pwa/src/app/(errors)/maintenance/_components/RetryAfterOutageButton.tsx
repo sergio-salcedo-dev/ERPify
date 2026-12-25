@@ -2,6 +2,7 @@
 
 import { RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
 import { ERROR_ACTION_BTN_CLASSES } from "@/context/shared/error/infrastructure/ui";
@@ -49,6 +50,7 @@ function retryTarget(next: string | null): string {
  */
 export function RetryAfterOutageButton() {
   const router = useRouter();
+  const t = useTranslations("errors");
 
   function handleRetry(): void {
     const next = new URLSearchParams(globalThis.location.search).get(RETRY_TARGET_PARAM);
@@ -60,13 +62,13 @@ export function RetryAfterOutageButton() {
       type="button"
       size="lg"
       onClick={handleRetry}
-      title="Try again: return to the page you were on"
-      aria-label="Try again"
+      title={t("maintenance.retryHint")}
+      aria-label={t("actions.retry")}
       data-testid="maintenance__retry-button"
       className={cn(ERROR_ACTION_BTN_CLASSES, "maintenance__retry-button")}
     >
       <RefreshCw className="size-4" aria-hidden="true" />
-      Try again
+      {t("actions.retry")}
     </Button>
   );
 }

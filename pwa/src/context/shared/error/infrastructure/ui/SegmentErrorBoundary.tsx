@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ interface SegmentErrorBoundaryProps {
  * `tests/app/error-redaction.test.tsx`.
  */
 export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoundaryProps>) {
+  const t = useTranslations("errors");
   useEffect(() => {
     // Route the caught render error through the Telemetry port (diagnostics,
     // never user-facing). The console adapter owns env-gating — it emits in
@@ -54,9 +56,9 @@ export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoun
   return (
     <ErrorScreen
       testIdPrefix="error-page"
-      status="Error 500"
-      title="Something went wrong"
-      description="We hit an unexpected problem while processing your request. The team has been notified. Please try again, and if the issue persists contact support."
+      status={t("unexpected.status")}
+      title={t("unexpected.title")}
+      description={t("unexpected.description")}
       icon={AlertTriangle}
       iconTone={IconTone.DESTRUCTIVE}
       mainRole="alert"
@@ -77,7 +79,7 @@ export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoun
               data-testid="error-page__digest"
             >
               <span className="error-page__digest-label text-muted-foreground text-[11px] font-medium tracking-wider uppercase sm:text-xs">
-                Error ID
+                {t("errorId")}
               </span>
               <code
                 className="error-page__digest-value text-foreground max-w-full font-mono text-[11px] break-all select-all sm:text-xs"
@@ -87,8 +89,9 @@ export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoun
               </code>
               <CopyButton
                 value={error.digest}
-                label="Copy"
-                copiedLabel="Copied"
+                label={t("copy")}
+                copiedLabel={t("copied")}
+                errorLabel={t("copyFailed")}
                 size="xs"
                 variant="ghost"
                 iconOnly
@@ -105,13 +108,13 @@ export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoun
             type="button"
             size="lg"
             onClick={() => reset()}
-            title="Retry the failing operation"
-            aria-label="Try again"
+            title={t("unexpected.retryHint")}
+            aria-label={t("actions.retry")}
             data-testid="error-page__retry"
             className={cn(ERROR_ACTION_BTN_CLASSES, "error-page__retry")}
           >
             <RefreshCw className="size-4" aria-hidden="true" />
-            Try again
+            {t("actions.retry")}
           </Button>
           <ErrorActions primaryVariant="outline" />
         </>

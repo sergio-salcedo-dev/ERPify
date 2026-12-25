@@ -5,8 +5,9 @@ import {
   isItemPlanned,
   matchesPath,
 } from "@/app/backoffice/_lib/menuState";
-import { backofficeMenuGroups, type NavItem } from "@/app/backoffice/_lib/backofficeMenu";
+import type { NavItem } from "@/app/backoffice/_lib/backofficeMenu";
 import { Routes } from "@/context/shared/routing/domain/Routes";
+import { menuIn } from "../_menu";
 
 const BANKS = `${Routes.BACKOFFICE}/banks`;
 const BANK_ACCOUNTS = `${Routes.BACKOFFICE}/bank-accounts`;
@@ -14,7 +15,9 @@ const COMPANIES = `${Routes.BACKOFFICE}/companies`;
 const EMPLOYEES = `${Routes.BACKOFFICE}/companies/employees`;
 
 function itemNamed(name: string): NavItem {
-  const item = backofficeMenuGroups.flatMap((group) => group.items).find((i) => i.name === name);
+  const item = menuIn()
+    .groups.flatMap((group) => group.items)
+    .find((i) => i.name === name);
   if (item === undefined) throw new Error(`The navigation model no longer declares "${name}".`);
   return item;
 }

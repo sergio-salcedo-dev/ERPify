@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Spinner } from "@/components/erpify";
 import { ResetPasswordForm } from "../_components/ResetPasswordForm";
 
-export const metadata: Metadata = {
-  title: "Choose a new password",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("resetPassword"),
+  };
+}
 
 export default function ResetPasswordPage() {
   // ResetPasswordForm reads the reset token via useSearchParams, which Next 16

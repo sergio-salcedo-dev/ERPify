@@ -1,20 +1,41 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { NextIntlClientProvider, useTranslations } from "next-intl";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorTelemetryScope } from "@/context/shared/error/domain/ErrorTelemetryScope";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
+import { Locale, parseLocale } from "@/context/shared/i18n/domain/Locale";
+import { installationDefaultLocale } from "@/context/shared/i18n/domain/resolveLocale";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { cn } from "@/components/cn";
 import { ERROR_ACTION_BTN_CLASSES, ErrorActions } from "./ErrorActions";
 import { ErrorScreen } from "./ErrorScreen";
+import errorsEn from "../../../../../../messages/en/errors.json";
+import errorsEs from "../../../../../../messages/es/errors.json";
 
 interface RootErrorBoundaryProps {
   error: Error & { digest?: string };
   /** Next.js boundary `reset()` — re-renders the failing subtree without a navigation. */
   reset: () => void;
+}
+
+/** Only the namespace this screen speaks from: the boundary is loaded with every page. */
+const ERRORS: Record<Locale, typeof errorsEn> = {
+  [Locale.EN]: errorsEn,
+  [Locale.ES]: errorsEs,
+};
+
+/**
+ * The language of the document that crashed, read before this boundary replaces it. The provider of the
+ * root layout went down with the layout, so the boundary has to answer for itself; with no document to
+ * read, it speaks the product's default.
+ */
+function crashedDocumentLocale(): Locale {
+  const declared = typeof document === "undefined" ? null : document.documentElement.lang;
+  return parseLocale(declared) ?? installationDefaultLocale(undefined);
 }
 
 /**
@@ -43,68 +64,83 @@ export function RootErrorBoundary({ error, reset }: Readonly<RootErrorBoundaryPr
     telemetry.error("root layout crashed", { scope: ErrorTelemetryScope.ROOT, cause: error });
   }, [error]);
 
+  const [locale] = useState(crashedDocumentLocale);
+
+  return (
+    <html lang={locale}>
+      <body className="bg-background min-h-screen">
+        <NextIntlClientProvider
+          locale={locale}
+          messages={{ errors: ERRORS[locale] }}
+          timeZone="UTC"
+        >
+          <CriticalErrorScreen error={error} reset={reset} />
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}
+
+function CriticalErrorScreen({ error, reset }: Readonly<RootErrorBoundaryProps>) {
+  const t = useTranslations("errors");
   const isDev = process.env.NODE_ENV === NodeEnv.DEVELOPMENT;
 
   return (
-    <html lang="en">
-      <body className="bg-background min-h-screen">
-        <ErrorScreen
-          testIdPrefix="global-error"
-          status="Critical error"
-          title="The application could not start"
-          description="A critical failure occurred while loading Erpify. The team has been notified. Try again, and if the issue persists contact support with the reference below."
-          icon={AlertTriangle}
-          iconTone={IconTone.DESTRUCTIVE}
-          mainRole="alert"
-          withHeader={false}
-          extras={
-            <>
-              {isDev && error?.message ? (
-                <pre
-                  className="global-error__details bg-muted text-foreground border-border mb-4 max-h-40 overflow-auto rounded-md border p-3 text-left font-mono text-xs whitespace-pre-wrap sm:max-h-48 sm:p-4"
-                  data-testid="global-error__details"
-                >
-                  {error.message}
-                </pre>
-              ) : null}
+    <ErrorScreen
+      testIdPrefix="global-error"
+      status={t("critical.status")}
+      title={t("critical.title")}
+      description={t("critical.description")}
+      icon={AlertTriangle}
+      iconTone={IconTone.DESTRUCTIVE}
+      mainRole="alert"
+      withHeader={false}
+      extras={
+        <>
+          {isDev && error?.message ? (
+            <pre
+              className="global-error__details bg-muted text-foreground border-border mb-4 max-h-40 overflow-auto rounded-md border p-3 text-left font-mono text-xs whitespace-pre-wrap sm:max-h-48 sm:p-4"
+              data-testid="global-error__details"
+            >
+              {error.message}
+            </pre>
+          ) : null}
 
-              {error?.digest ? (
-                <div
-                  className="global-error__digest border-border bg-muted/40 flex flex-col items-center justify-center gap-2 rounded-md border p-3 sm:flex-row"
-                  data-testid="global-error__digest"
-                >
-                  <span className="global-error__digest-label text-muted-foreground text-[11px] font-medium tracking-wider uppercase sm:text-xs">
-                    Error ID
-                  </span>
-                  <code
-                    className="global-error__digest-value text-foreground max-w-full font-mono text-[11px] break-all select-all sm:text-xs"
-                    data-testid="global-error__digest-value"
-                  >
-                    {error.digest}
-                  </code>
-                </div>
-              ) : null}
-            </>
-          }
-          actions={
-            <>
-              <Button
-                type="button"
-                size="lg"
-                onClick={() => reset()}
-                title="Retry loading the application"
-                aria-label="Try again"
-                data-testid="global-error__retry"
-                className={cn(ERROR_ACTION_BTN_CLASSES, "global-error__retry")}
+          {error?.digest ? (
+            <div
+              className="global-error__digest border-border bg-muted/40 flex flex-col items-center justify-center gap-2 rounded-md border p-3 sm:flex-row"
+              data-testid="global-error__digest"
+            >
+              <span className="global-error__digest-label text-muted-foreground text-[11px] font-medium tracking-wider uppercase sm:text-xs">
+                {t("errorId")}
+              </span>
+              <code
+                className="global-error__digest-value text-foreground max-w-full font-mono text-[11px] break-all select-all sm:text-xs"
+                data-testid="global-error__digest-value"
               >
-                <RefreshCw className="size-4" aria-hidden="true" />
-                Try again
-              </Button>
-              <ErrorActions primaryVariant="outline" />
-            </>
-          }
-        />
-      </body>
-    </html>
+                {error.digest}
+              </code>
+            </div>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          <Button
+            type="button"
+            size="lg"
+            onClick={() => reset()}
+            title={t("critical.retryHint")}
+            aria-label={t("actions.retry")}
+            data-testid="global-error__retry"
+            className={cn(ERROR_ACTION_BTN_CLASSES, "global-error__retry")}
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+            {t("actions.retry")}
+          </Button>
+          <ErrorActions primaryVariant="outline" />
+        </>
+      }
+    />
   );
 }

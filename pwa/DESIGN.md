@@ -365,7 +365,7 @@ Three variants only: `first-run` (invitation), `filtered-to-zero` (clear-filter 
 
 ### `<AppShell>`
 
-Persistent chrome: sidebar (`--color-bg-muted`, collapsible, persisted in localStorage) · top bar (`--color-bg`) · content slot · global toast region. Skip-to-content link. `Cmd/Ctrl+B` toggles sidebar. Mobile `< 768 px` converts sidebar to sheet. Bottom border on top bar: `1px solid --color-border-subtle`.
+Persistent chrome: sidebar (`--color-bg-muted`, collapsible, persisted in localStorage) · top bar (`--color-bg`) · content slot · global toast region. Skip-to-content link. The top bar carries the language and theme controls; the mobile drawer carries the language one. `Cmd/Ctrl+B` toggles sidebar. Mobile `< 768 px` converts sidebar to sheet. Bottom border on top bar: `1px solid --color-border-subtle`.
 
 ### Button variants
 
@@ -389,8 +389,9 @@ Exported from the same `@/components/erpify` barrel. Not part of the "mandatory 
 - **`<DateField testId>`** — the canonical `dd/mm/yyyy` text input: correct `pattern` / `inputMode` / `placeholder` / tooltip and the `(dd/mm/yyyy)` label hint, exported alongside the `DD_MM_YYYY_*` constants. Pairs with the `dateTimeProvider.parseDdMmYyyyToStartTimestamp` / `parseDdMmYyyyToEndTimestamp` methods (from `@/context/shared/date-time-provider/infrastructure`) for inclusive filter bounds.
 - **`<DatePickerField>`** — wraps the **native** `<input type="date">` (`yyyy-mm-dd`) inside `<FormField>`, with `min` / `max` bounds and `violations[]` wiring. Zero added dependency — distinct from the deferred third-party date-picker _library_ (see "Out of scope"); use it where a native picker is acceptable and `<DateField>`'s free-text `dd/mm/yyyy` is not.
 - **`<ThemeToggle testId>`** — the canonical light → dark → system switch. Cycles the active mode via `next-themes` (`useTheme`), shows the current theme's `Sun` / `Moon` / `Monitor` icon, and names the next action in `title` / `aria-label` (with an `sr-only` fallback). It only flips the mode — see "Theming & mode activation" below for the wiring it relies on.
+- **`<LanguageSwitcher testId className>`** — the canonical language control: one `sm` button per language in a named group, each labelled in its own language, the current one `outline` with `aria-pressed`, the rest `ghost`. No menu and no flags. Switching refreshes the page in place, keeps the focus and is announced once.
 
-All four take a `testId` prop rather than hardcoding a `data-testid` (per the PWA test-id uniqueness contract).
+All of them take a `testId` prop rather than hardcoding a `data-testid` (per the PWA test-id uniqueness contract).
 
 ---
 

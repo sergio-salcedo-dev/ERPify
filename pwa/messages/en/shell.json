@@ -1,0 +1,95 @@
+{
+  "backOffice": "Backoffice",
+  "skipToContent": "Skip to main content",
+  "account": "Account",
+  "accountMenu": "Account menu",
+  "menu": {
+    "home": "Home",
+    "salesAndCrm": "Sales & CRM",
+    "customers": "Customers",
+    "sales": "Sales",
+    "projects": "Projects",
+    "technicalOffice": "Technical Office",
+    "purchasingAndInventory": "Purchasing & Inventory",
+    "finance": "Finance",
+    "treasury": "Treasury",
+    "bankAccounts": "Bank Accounts",
+    "organizationAndPeople": "Organization & People",
+    "organization": "Organization",
+    "externalPortals": "External Portals",
+    "insights": "Insights",
+    "reportsAndAnalytics": "Reports & Analytics",
+    "system": "System",
+    "configuration": "Configuration",
+    "helpAndGuides": "Help & Guides",
+    "development": "Development",
+    "devTools": "Dev Tools",
+    "userProfile": "User Profile",
+    "settings": "Settings",
+    "logout": "Logout"
+  },
+  "signOut": {
+    "leaving": "Signing out…",
+    "unfinished": "Sign-out didn't finish. Please try again."
+  },
+  "recovery": {
+    "label": "Account recovery",
+    "none": {
+      "text": "Your account has no recovery secret. If you are ever locked out, it is how you get back in.",
+      "link": "Create one in Profile → Recovery secret"
+    },
+    "expired": {
+      "text": "Your recovery secret has expired and no longer signs you in. Revoke it, then create a new one.",
+      "link": "Go to Profile → Recovery secret"
+    }
+  },
+  "navigation": {
+    "open": "Open navigation menu",
+    "title": "Navigation menu",
+    "close": "Close"
+  },
+  "sidebar": {
+    "expand": "Expand sidebar",
+    "collapse": "Collapse sidebar",
+    "expandHint": "Expand sidebar (Ctrl/Cmd+B)",
+    "collapseHint": "Collapse sidebar (Ctrl/Cmd+B)"
+  },
+  "goTo": {
+    "open": "Go to page",
+    "openHint": "Go to page (Ctrl/Cmd+K)",
+    "title": "Go to",
+    "instructions": "Type to filter the pages, use the arrow keys to choose one and press Enter to open it.",
+    "placeholder": "Go to a page…",
+    "escape": "Esc",
+    "pages": "Pages",
+    "found": "{count, plural, one {# page found.} other {# pages found.}}",
+    "none": "No page matches “{query}”.",
+    "hint": "↑ ↓ to move · Enter to open · Esc to close"
+  },
+  "planned": {
+    "status": "Not available yet",
+    "lead": "This module is planned but not built yet, so there is nothing to create or edit here today. Nothing is broken and none of your data is affected.",
+    "coverage": "What it will cover",
+    "roadmapModule": "Roadmap module {code}",
+    "roadmapHint": "See where this module sits in the product roadmap",
+    "roadmap": "View in roadmap",
+    "dashboardHint": "Back to the dashboard",
+    "dashboard": "Back to dashboard",
+    "summary": {
+      "clients": "Manage customer profiles, contact persons, and client relationships across sales operations.",
+      "quotes": "Prepare commercial proposals, price estimates, and sales quotations for prospective clients.",
+      "projects": "Oversee construction works, track project milestones, site assignments, and execution timelines.",
+      "suppliers": "Manage material vendors, subcontractor accounts, and purchasing contacts.",
+      "invoices": "Issue customer billing documents, manage payment statuses, and track revenue collection."
+    }
+  },
+  "dashboard": {
+    "emptyTitle": "No metrics to show yet",
+    "emptyDetail": "Operational figures — costs, profit, active projects — will appear here as you add data to the system.",
+    "available": "Available now",
+    "open": "Open {name}",
+    "planned": "{count, plural, one {# more module is planned and marked “Soon” in the menu.} other {# more modules are planned and marked “Soon” in the menu.}}",
+    "roadmapHint": "Open the product roadmap",
+    "roadmap": "See the roadmap"
+  }
+}
