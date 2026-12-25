@@ -46,8 +46,8 @@ On the tree merged with `main` at 56b4e71b (i18n-6):
 - `make -k php.quality.dry-run` -- exit 0, OpenAPI, the config reference and the prod-container gate included.
 - `make php.unit` -- exit 0, 7625 tests, 19 skipped. `make php.behat` -- exit 0, 765 scenarios.
 - `npm run typecheck`, `lint`, `lint:graph`, `format`, `contract:check`, `build` -- exit 0 each; `npx vitest run` -- exit 0, 402 files, 3986 passed, 1 skipped.
-- Playwright, before the merges of i18n-10 and i18n-6: `banks-spanish.spec.ts` 8 passed, the other bank specs of the back office 72 passed,
-  against a Next dev server and this branch's API. The refused form was looked at in Chromium at 390 px.
+- Playwright, before the merges of i18n-10 and i18n-6: `banks-spanish.spec.ts` 8 passed; `banks`, `banks-form-errors`, `banks-real-api` and
+  `banks-real-api-flows` 72 passed, against a Next dev server and this branch's API. The refused form was looked at in Chromium at 390 px.
 - Not run here: the rest of Playwright (CI runs it) and the production image build.
 
 ## Where the review layers ran

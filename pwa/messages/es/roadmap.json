@@ -287,7 +287,7 @@
         },
         "coverage": {
           "name": "Cobertura de traducción en CI (una clave que falta hace fallar)",
-          "note": "La paridad de los catálogos hace fallar CI y un contador vigila el texto sin traducir; un tipo de problema de la API sin título en español también falla. Un mensaje de validación sin español, o una frase de un correo que falte en cualquiera de los dos idiomas, también lo hace fallar"
+          "note": "Una diferencia entre los catálogos, o un texto escrito en un componente, hace fallar CI; un tipo de problema de la API sin título en español también falla. Un mensaje de validación sin español, o una frase de un correo que falte en cualquiera de los dos idiomas, también lo hace fallar"
         }
       }
     },

@@ -1,11 +1,6 @@
-import { createHash, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import {
-  test,
-  expect,
-  type APIRequestContext,
-  type APIResponse,
-} from "../fixtures/authenticatedTest";
+import { test, expect, type APIRequestContext } from "../fixtures/authenticatedTest";
 import { E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
 import {
   createApiContext,
@@ -13,8 +8,14 @@ import {
   deleteBank,
   uniqueRunPrefix,
 } from "../fixtures/banks-real-api";
+import {
+  cleanUp,
+  closeBankAccount,
+  createBankAccount,
+  deleteBankAccount,
+  type CleanupStep,
+} from "../fixtures/bank-accounts-real-api";
 
-const BANK_ACCOUNTS_PATH = "/api/v1/backoffice/bank-accounts";
 const DOCUMENTS_PATH = "/api/v1/documents";
 const CONTENT_ROUTE = /\/api\/v1\/documents\/uploads\/[^/?]+\/content\?/;
 
@@ -46,16 +47,6 @@ const ID = {
  */
 test.describe.configure({ mode: "serial" });
 
-/** A valid German IBAN for a random account number, so parallel runs never collide on it. */
-function randomIban(): string {
-  const bban = `37040044${String(randomInt(0, 10_000_000_000)).padStart(10, "0")}`;
-  // Move the country code and "00" to the end, letters as numbers (D=13, E=14), then mod 97.
-  const numeric = `${bban}131400`;
-  let remainder = 0;
-  for (const digit of numeric) remainder = (remainder * 10 + Number(digit)) % 97;
-  return `DE${String(98 - remainder).padStart(2, "0")}${bban}`;
-}
-
 /**
  * Non-ASCII, spaces and parentheses, so the query encoding is exercised, yet inside the download
  * allowlist (`safeDownloadName`), so the saved file is named from it and the name can be asserted.
@@ -64,15 +55,6 @@ const FILENAME = "Certificado de titularidad (copia é) 2026.txt";
 
 /** Several MiB, so the body is genuinely streamed rather than fitting in one write. */
 const BYTES = Buffer.alloc(5 * 1024 * 1024, "evidence ");
-
-function isApiResponse(value: unknown): value is APIResponse {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { ok?: unknown }).ok === "function" &&
-    typeof (value as { status?: unknown }).status === "function"
-  );
-}
 
 test.describe("BackOffice - Bank account evidence (real API)", () => {
   test.use({ viewport: VIEWPORT_DESKTOP });
@@ -87,65 +69,29 @@ test.describe("BackOffice - Bank account evidence (real API)", () => {
     api = await createApiContext(workerStorageState);
     const bank = await createBank(api, `${runPrefix} Bank`, runPrefix.slice(-40));
     bankId = bank.id;
-    const response = await api.post(BANK_ACCOUNTS_PATH, {
-      data: {
-        bankId,
-        holderName: `${runPrefix} Holder`,
-        iban: randomIban(),
-        bic: null,
-        alias: null,
-        currency: "EUR",
-      },
-      headers: { "Content-Type": "application/json" },
-    });
-    if (!response.ok()) {
-      throw new Error(
-        `POST ${BANK_ACCOUNTS_PATH} failed (${response.status()}): ${await response.text()}`,
-      );
-    }
-    accountId = ((await response.json()) as { data: { id: string } }).data.id;
+    accountId = await createBankAccount(api, bankId, `${runPrefix} Holder`);
   });
 
   test.afterAll(async () => {
-    // Best effort, each step independent: a failed erase must not skip the account's removal.
-    const steps: [string, () => Promise<unknown>][] = [];
-    if (documentId !== undefined) {
-      const id = documentId;
-      steps.push([
-        `erase document ${id}`,
-        () =>
-          api.post(`${DOCUMENTS_PATH}/${id}/erase`, {
-            data: { reason: "uploaded_in_error", currentPassword: E2E_USER_PASSWORD },
-            headers: { "Content-Type": "application/json" },
-          }),
-      ]);
-    }
-    steps.push(
-      [
-        `close account ${accountId}`,
-        () =>
-          api.patch(`${BANK_ACCOUNTS_PATH}/${accountId}/status`, {
-            data: { status: "CLOSED" },
-            headers: { "Content-Type": "application/json" },
-          }),
-      ],
-      [`delete account ${accountId}`, () => api.delete(`${BANK_ACCOUNTS_PATH}/${accountId}`)],
+    const erase: CleanupStep[] =
+      documentId === undefined
+        ? []
+        : [
+            [
+              `erase document ${documentId}`,
+              () =>
+                api.post(`${DOCUMENTS_PATH}/${documentId}/erase`, {
+                  data: { reason: "uploaded_in_error", currentPassword: E2E_USER_PASSWORD },
+                  headers: { "Content-Type": "application/json" },
+                }),
+            ],
+          ];
+    await cleanUp("bank-account-evidence-real-api", api, [
+      ...erase,
+      [`close account ${accountId}`, () => closeBankAccount(api, accountId)],
+      [`delete account ${accountId}`, () => deleteBankAccount(api, accountId)],
       [`delete bank ${bankId}`, () => deleteBank(api, bankId)],
-    );
-    for (const [label, step] of steps) {
-      try {
-        const outcome = await step();
-        // A refused request resolves rather than throwing, so its status is read here.
-        if (isApiResponse(outcome) && !outcome.ok()) {
-          console.warn(
-            `[bank-account-evidence-real-api] ${label} answered ${outcome.status()}: ${await outcome.text()}`,
-          );
-        }
-      } catch (error: unknown) {
-        console.warn(`[bank-account-evidence-real-api] ${label} failed:`, error);
-      }
-    }
-    await api.dispose();
+    ]);
   });
 
   test("files, attaches and reads back an original through the real stack", async ({ page }) => {

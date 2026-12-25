@@ -1,7 +1,5 @@
 import ts from "typescript";
-import { renderedLiterals } from "./_renderedLiterals";
-
-type Component = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+import { renderedLiterals, returnedBy, type FunctionWithBody } from "./_renderedLiterals";
 
 function parse(source: string): ts.SourceFile {
   return ts.createSourceFile("f.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -38,24 +36,11 @@ function outcomes(expression: ts.Expression): ts.Expression[] {
   return [expression];
 }
 
-/** What a component returns, on every path, leaving out the functions declared inside it. */
-function returnedBy(component: Component): ts.Expression[] {
-  const { body } = component;
-  if (body === undefined) return [];
-  if (!ts.isBlock(body)) return outcomes(body);
-  const found: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && node.expression) found.push(...outcomes(node.expression));
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(body, visit);
-  return found;
-}
-
 /** Whether everything a component draws hangs from an element that declares English. */
-function rootIsEnglish(component: Component): boolean {
-  const drawn = returnedBy(component).filter((value) => value.kind !== ts.SyntaxKind.NullKeyword);
+function rootIsEnglish(component: FunctionWithBody): boolean {
+  const drawn = returnedBy(component)
+    .flatMap(outcomes)
+    .filter((value) => value.kind !== ts.SyntaxKind.NullKeyword);
   return (
     drawn.length > 0 &&
     drawn.every((value) => {
@@ -66,8 +51,8 @@ function rootIsEnglish(component: Component): boolean {
 }
 
 /** The components a file declares at its top level, by the name its own JSX uses them under. */
-function componentsOf(tree: ts.SourceFile): Map<string, Component> {
-  const found = new Map<string, Component>();
+function componentsOf(tree: ts.SourceFile): Map<string, FunctionWithBody> {
+  const found = new Map<string, FunctionWithBody>();
   for (const statement of tree.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name) {
       found.set(statement.name.text, statement);
@@ -128,7 +113,7 @@ export function undeclaredLiterals(source: string): string[] {
     .map(({ text }) => text);
 }
 
-function defaultExport(source: string): Component | null {
+function defaultExport(source: string): FunctionWithBody | null {
   const tree = parse(source);
   for (const statement of tree.statements) {
     if (

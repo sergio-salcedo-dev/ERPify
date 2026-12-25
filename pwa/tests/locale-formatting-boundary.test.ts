@@ -26,6 +26,8 @@ import { describe, expect, it } from "vitest";
  * - a date assembled by hand from `getDate()` and `getMonth()`;
  * - a component held in a variable or a constant (`{row}`), destructured from the props in the body, or
  *   passed to a primitive through an attribute (`render={slot}`), inside a bare declaration;
+ * - what a parameter declared a `string` holds, which can be a date somebody already formatted or a sentence
+ *   already translated, both in the language of the page;
  * - a language passed as a computed value, or an element made with `createElement`;
  * - a machine value that should not have been formatted at all.
  *

@@ -9,7 +9,7 @@ review_loop_iteration: 0
 context:
   - '{project-root}/_bmad-output/specs/spec-i18n/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/catalogues-and-gates.md'
-  - '{project-root}/_bmad-output/specs/spec-i18n/glossary.md'
+  - '{project-root}/docs/rules/spanish-glossary.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/story-plan.md'
 ---
 

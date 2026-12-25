@@ -27,17 +27,20 @@ export function activeEntryPath(pathname: string, paths: readonly string[]): str
     );
 }
 
-/** Whether a top-level entry, or any of its leaves, holds the current route. */
-export function isItemActive(pathname: string, item: NavItem): boolean {
-  if (item.subItems && item.subItems.length > 0) {
-    return (
-      activeEntryPath(
-        pathname,
-        item.subItems.map((sub) => sub.path),
-      ) !== undefined
-    );
-  }
-  return matchesPath(pathname, item.path);
+/** The routes an entry stands for: its leaves when it has some, else its own. */
+function pathsOf(item: NavItem): readonly string[] {
+  return item.subItems && item.subItems.length > 0
+    ? item.subItems.map((sub) => sub.path)
+    : [item.path];
+}
+
+/**
+ * The one top-level entry that holds the current route. Every entry on screen is compared at once,
+ * because one entry's path can extend another's: `/docs/flow` is an entry of its own beside `/docs`.
+ */
+export function activeItem(pathname: string, items: readonly NavItem[]): NavItem | undefined {
+  const active = activeEntryPath(pathname, items.flatMap(pathsOf));
+  return active === undefined ? undefined : items.find((item) => pathsOf(item).includes(active));
 }
 
 /**

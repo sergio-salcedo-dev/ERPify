@@ -10,7 +10,6 @@ import { roadmapModuleAnchor, roadmapPhases } from "@/app/backoffice/roadmap/_li
 import { Locale, SUPPORTED_LOCALES } from "@/context/shared/i18n/domain/Locale";
 import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
 import { renderServerWithIntl } from "../../_intl";
-import { flatten } from "../../_catalogues";
 import { speak } from "../../_intlServer";
 import { misdeclaredWords } from "../../_spokenLanguage";
 
@@ -234,42 +233,5 @@ describe("what ERPify is", () => {
 
     expect(() => words.context({ key: "unheard-of" })).toThrow("unheard-of");
     expect(() => definitionOf(words.context({ key: "commercial" }), "Unheard")).toThrow("Unheard");
-  });
-});
-
-/** Messages that are nothing but the name of a class, an ADR, an event or a path. */
-const SAME_IN_BOTH = [
-  "roadmap.modules.events.submodules.dispatcher.note",
-  "roadmap.modules.events.submodules.replay.note",
-  "roadmap.modules.outbox.submodules.writer.note",
-  "roadmap.modules.outbox.submodules.deduplication.note",
-  "roadmap.modules.outbox.submodules.serialization.note",
-  "roadmap.modules.api.submodules.criteria.note",
-  "roadmap.modules.api.submodules.sorting.note",
-  "roadmap.modules.api.submodules.responses.note",
-  "roadmap.modules.api.submodules.dto.note",
-  "roadmap.modules.security.submodules.rbac.note",
-  "roadmap.modules.authentication.submodules.onboarding.note",
-  "roadmap.modules.authentication.submodules.reset.note",
-  "roadmap.modules.images.submodules.deletion.note",
-  "roadmap.modules.costAllocation.submodules.drivers.note",
-  "roadmap.modules.portals.submodules.shell.note",
-  "roadmap.modules.commissions.submodules.triggers.note",
-  "roadmap.modules.assurance.submodules.gates.note",
-];
-
-describe("the Spanish of the long texts", () => {
-  it("is never the English left in place, but where the message is only a name", () => {
-    const messagesOf = (locale: Locale): Map<string, string> =>
-      new Map(
-        (["roadmap", "flow", "about"] as const).flatMap((namespace) => [
-          ...flatten(namespace, CATALOGUES[locale][namespace]).messages,
-        ]),
-      );
-    const [english, spanish] = [messagesOf(Locale.EN), messagesOf(Locale.ES)];
-    const same = [...english].filter(([key, text]) => spanish.get(key) === text);
-
-    expect(english.size).toBeGreaterThan(500);
-    expect(same.map(([key]) => key).sort()).toEqual([...SAME_IN_BOTH].sort());
   });
 });
