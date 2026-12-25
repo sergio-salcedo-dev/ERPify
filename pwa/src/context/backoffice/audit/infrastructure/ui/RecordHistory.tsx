@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, ExternalLink, History } from "lucide-react";
 import { ProblemDisplay, Spinner } from "@/components/erpify";
@@ -186,7 +186,13 @@ function RecordHistoryList({
   // "Load more" is disabled while it works and gone when nothing remains, so the focus it held is
   // handed on once the page arrives: to the first entry it brought, else back to the control, else
   // to the section's own.
-  useEffect(() => {
+  //
+  // A LAYOUT effect, because the hand-off is read from a ref the press writes. A passive effect
+  // belongs to its render but runs later: the one of the render before the press can still be
+  // pending when the press happens, and it would then find the ref set, see that render's
+  // `loadingMore` (false), and spend the hand-off before the load had started. A layout effect
+  // has always run by the time its commit can be pressed on.
+  useLayoutEffect(() => {
     const shownBefore = shownBeforeMoreRef.current;
     if (loadingMore || shownBefore === null) return;
     shownBeforeMoreRef.current = null;
@@ -290,8 +296,8 @@ function RecordHistoryList({
             variant="outline"
             size="sm"
             onClick={() => {
-              shownBeforeMoreRef.current = entries.length;
-              history.loadMore();
+              // Only a load that started owes a hand-off; one refused as already busy changes nothing.
+              if (history.loadMore()) shownBeforeMoreRef.current = entries.length;
             }}
             disabled={loadingMore}
             aria-label="Load more"

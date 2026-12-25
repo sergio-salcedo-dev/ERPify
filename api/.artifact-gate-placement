@@ -84,7 +84,8 @@
 #   - A gate that must boot a kernel is out of the category, because the category is kernel-free. Such
 #     gates exist (`tests/Functional/Gate/SchedulerCheckpointDurabilityGateTest.php`,
 #     `tests/Functional/Shared/Monitoring/ApiClientErrorBufferCouplingGateTest.php`,
-#     `tests/Functional/Shared/Persistence/KeysetBaseQueryRequestInvarianceGateTest.php`) and this file
+#     `tests/Functional/Shared/Persistence/KeysetBaseQueryRequestInvarianceGateTest.php`,
+#     `tests/Functional/Shared/Persistence/KeysetCursorConfidentialityGateTest.php`) and this file
 #     says nothing about where functional tests are filed.
 #   - The sweep does not descend into a SYMLINKED directory under `tests/`, so a gate placed behind one is
 #     invisible in both directions. Following links would open a loop hazard; nothing in the tree uses one.
@@ -114,6 +115,7 @@
 
 tests/Unit/Gate/AcceptedAsyncTransportClassesGateTest.php :: home
 tests/Unit/Gate/AcceptedRiskTagGateTest.php :: home
+tests/Unit/Gate/ApplicationSecretGuardGateTest.php :: home
 tests/Unit/Gate/AsyncTransportBootAssertionGateTest.php :: home
 tests/Unit/Gate/ConfigReferenceGateReadsHeadGateTest.php :: home
 tests/Unit/Gate/ProdEnvCheckGateTest.php :: home

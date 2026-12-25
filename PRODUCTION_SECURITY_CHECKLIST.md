@@ -21,7 +21,9 @@ you change anything here.
 - [ ] `make prod.env.check` passes (no missing file, no empty/`CHANGE_ME`
       required key). The deploy script runs this before touching Docker.
 - [ ] `APP_SECRET`, `POSTGRES_PASSWORD`, `CADDY_MERCURE_JWT_SECRET` and `DOCUMENTS_IDEMPOTENCY_SECRET` were freshly
-      generated (`openssl rand …`), not reused from dev. Rotating `APP_SECRET` later no longer touches the stored evidence idempotency keys: they are keyed by
+      generated (`openssl rand …`), not reused from dev. `APP_SECRET` is at least 32 characters
+      (`openssl rand -hex 16`, 128 bits): `make prod.env.check` and the container entrypoint both refuse a
+      shorter one, and the entrypoint also refuses a value committed to the repository. Rotating `APP_SECRET` later no longer touches the stored evidence idempotency keys: they are keyed by
       `DOCUMENTS_IDEMPOTENCY_SECRET`, a secret of their own (§7).
 - [ ] `AUDIT_KEK` (audit crypto-shredding key-encryption key) is used as **raw 32-byte**
       key material — `make prod.env.check` refuses any value that is not exactly 32 bytes,
@@ -982,6 +984,57 @@ Every item here is a **known** gap, not a suspicion. They are listed together be
 described in its own topic above or in an ADR, where a reader looking for _this_ question will not
 find them. Closing one means striking it here **and** correcting whatever above describes the
 mitigated state. Accepting one means recording who accepted it and against which customer.
+
+- [x] **A keyset cursor carried the boundary row's sort value and id readable, closed 2026-12-24.** The cursor
+      was `base64url(json{v, dir, values, fp})` plus a truncated HMAC: authentic, and readable by anyone. On a
+      list sorted by a personal column the `after`/`before` parameter of every server-issued `next`/`prev` link
+      therefore carried that column's value for the page's boundary row — a user's email on the users
+      register, a holder name on both bank-account lists — and the row's id on every list. Whenever such a
+      request errored it sat in the per-error line's `request_uri`, the router's `Matched route` line and both
+      deployables' Sentry request data, since no redaction rule matched those two keys; none of those sinks has
+      an erasure owner. (The PWA follows links by fetch, so no list put one in the address bar; a direct API
+      consumer's history, HAR or proxy held it too.) The body is now sealed (XChaCha20-Poly1305 under an
+      HKDF-derived key, padded to 64-byte blocks, `v: 2`), the two keys are redacted on both sides as a second
+      layer, and one cap of 2560 characters is held by the request mapping and by the codec: the old cap
+      applied on decode only, so a boundary value past about 215 characters produced a `next` link answering
+      422. Gate: `KeysetCursorConfidentialityGateTest`; decision: `docs/adr/keyset-pagination.md` → Cursor
+      confidentiality. **Residuals, none gated — each accepted by the director under the owner's delegation,
+      2026-12-24:**
+      - **The cursor is a bearer token for a position.** It is bound to the query (fingerprint) and to nothing
+        else — not to a session, a user or a time — so a copied link is replayable for as long as `APP_SECRET`
+        stands. It grants nothing the route's own authorization does not: the follow-up request is
+        authenticated and authorized like any other. **Reopen if** a list ever authorizes by possession of a
+        link, or a cursor comes to select rows rather than a starting point.
+      - **Its confidentiality is `APP_SECRET`'s entropy.** A token is an offline oracle for the secret: whoever
+        holds one can test guesses without the server. `api/.env.dev` commits a public secret, by design, for
+        development. Production refuses to start under a secret that is unset, shorter than 32 characters or
+        committed (next item). **Reopen if** that guard is removed or a deployment is found running a
+        human-chosen secret.
+      - **A token's length names a 64-byte bucket** of the position's size, so a reader of two links can tell
+        a very long sort value from a short one, never read it. **Reopen if** a sortable column's length is
+        itself sensitive.
+      - **Links minted before this change keep what they carried** wherever they already sit. No operator
+        action is owed, because no deployment exists yet. With one, it would be: rotate the container logs
+        and purge the error tracker's events for the list routes.
+      - **The gate holds the codec and the lists that reach it.** A class that built a token of its own, or a
+        personal value placed in a query string by anything other than a cursor (a filter value the client
+        itself sends is redacted, not sealed), is outside it. **Reopen if** a second minter appears.
+      - **Rotating `APP_SECRET` invalidates every live cursor**: a 422, and every PWA list restarts from its
+        first page. No cursor needs to outlive a rotation.
+
+- [x] **Production ran under whatever `APP_SECRET` it was given, closed 2026-12-24.** An empty secret was a
+      lazy 500 on every list (the cursor codec refuses one) and silently an empty HMAC key in four throttles
+      (`DeclareUploadThrottle`, `CanonicalLoginRateLimiter`, `InvitationResendThrottle`,
+      `ImageRequestThrottle`); a short one was accepted everywhere. `compose.prod.yaml` required the variable
+      to be set and `make prod.env.check` refused an empty or `CHANGE_ME` value, and nothing looked at its
+      strength. The container entrypoint now refuses, in `prod`, an `APP_SECRET` that is unset, shorter than
+      32 characters or equal to a value committed beside the application, and `make prod.env.check` holds the
+      same floor. Gate: `ApplicationSecretGuardGateTest`. **Residuals (director under the owner's delegation,
+      2026-12-24):** the floor is a length, not an entropy estimate — 32 repeated characters pass; a container
+      started with another `--entrypoint`, or an image built from another script, is not covered; and the
+      guard could not be exercised in a built production image here (the image cannot be built in the
+      session that wrote it), only by running the script's guard region under `sh`. **Reopen if** a deployment
+      path appears that does not go through this entrypoint.
 
 - [x] **Post-auth open redirect through `?next=`, closed 2026-08-21.** `safeInternalPath` accepted a
       destination whose second character was a TAB, LF or CR and returned it unchanged, because

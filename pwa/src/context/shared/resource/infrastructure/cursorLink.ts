@@ -11,6 +11,9 @@ import type { ResourceSearchCriteria } from "../domain/CrudRepository";
  * plus the page offset. The navigator is therefore stateless — `follow(link)`
  * needs nothing but the link, exactly as a real cursor URL encodes its own query
  * server-side. No `remember()`, no mutable navigator state.
+ *
+ * Mock only: no container binding and no route selects the in-memory repository or navigator, so this link
+ * is never sent to the API and its readable payload reaches no log.
  */
 const PATH = "/__mock__/resource";
 

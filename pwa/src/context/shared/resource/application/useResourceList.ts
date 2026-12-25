@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
@@ -163,7 +164,14 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         });
         setState(ViewStatus.READY);
       } catch (err) {
-        if (!mountedRef.current || options?.silent || seq !== seqRef.current) return;
+        if (!mountedRef.current || seq !== seqRef.current) return;
+        // A dead cursor is not an error of the list: drop it and let the load effect read the first page
+        // of the same query. Only a followed link restarts, so a request that carried no cursor cannot loop.
+        if (activeLink !== null && isDeadCursor(err)) {
+          setActiveLink(null);
+          return;
+        }
+        if (options?.silent) return;
         const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
         const nextProblem = err instanceof HttpError ? err.problem : genericProblem(fallbackDetail);
         setProblem(nextProblem);
