@@ -61,7 +61,7 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
     {
         $subject = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK);
+        $update->update($subject, Theme::DARK, null);
         $first = $this->onlyRow($this->rowsOf($subject));
 
         // What a second writer that read "no row" before the first one committed does next: it saves an
@@ -81,8 +81,8 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
     {
         $subject = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK);
-        $update->update($subject, Theme::LIGHT);
+        $update->update($subject, Theme::DARK, null);
+        $update->update($subject, Theme::LIGHT, null);
 
         $unitOfWork = $this->service(EntityManagerInterface::class)->getUnitOfWork();
         $unitOfWork->computeChangeSets();
@@ -95,14 +95,14 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
     {
         $subject = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK);
+        $update->update($subject, Theme::DARK, null);
         $this->travel('PT1H');
-        $update->update($subject, Theme::LIGHT);
+        $update->update($subject, Theme::LIGHT, null);
         $stamped = $this->onlyRow($this->rowsOf($subject))['updated_at'];
 
         // A writer whose clock is behind (another node, or a request that started earlier).
         $this->returnToTheSuiteInstant();
-        $update->update($subject, Theme::SYSTEM);
+        $update->update($subject, Theme::SYSTEM, null);
 
         $row = $this->onlyRow($this->rowsOf($subject));
         $this->assertSame('system', $row['theme']);
@@ -146,14 +146,14 @@ final class DoctrineUserPreferencesRepositoryFunctionalTest extends KernelTestCa
     {
         $subject = Uuid::generate();
         $repository = $this->service(UserPreferencesRepository::class);
-        $this->service(UpdateUserPreferences::class)->update($subject, Theme::DARK);
+        $this->service(UpdateUserPreferences::class)->update($subject, Theme::DARK, null);
         $this->assertInstanceOf(UserPreferences::class, $repository->findByUserId($subject));
         $this->connection->executeStatement(
             "UPDATE iam_user_preferences SET language = 'en' WHERE user_id = CAST(:id AS UUID)",
             ['id' => $subject],
         );
 
-        $answered = $this->service(UpdateUserPreferences::class)->update($subject, Theme::LIGHT);
+        $answered = $this->service(UpdateUserPreferences::class)->update($subject, Theme::LIGHT, null);
 
         $this->assertSame(Theme::LIGHT, $answered->theme());
         $this->assertSame(Language::ENGLISH, $answered->language());

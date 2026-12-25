@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import "reflect-metadata";
 import type { Metadata } from "next";
 import "./globals.css";
@@ -86,7 +87,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               which clears any stale toast itself (`dismissAll()`) the instant it engages,
               rather than relying on an incidental unmount to hide one. */}
           <NextIntlClientProvider>
-            <LocaleTabSync />
+            <Suspense>
+              <LocaleTabSync />
+            </Suspense>
             <AuthProvider>
               <UserPreferencesProvider>{children}</UserPreferencesProvider>
             </AuthProvider>

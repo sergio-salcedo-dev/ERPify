@@ -26,7 +26,7 @@ account does not have it (`docs/adr/user-preferences.md` D15).
 | Stored language | Cookie | Result |
 |---|---|---|
 | `es` or `en` | anything | stored wins: cookie rewritten, route refreshed if it is in the other language |
-| anything | picked on this page just before signing in | the pick is stored and wins |
+| anything | picked on this page just before signing in, and still held | the pick is stored and wins |
 | `null` | set through the switcher, signed out | cookie's language stored once |
 | `null` | left by another account | nothing stored |
 | `null` | absent or only negotiated | nothing stored |

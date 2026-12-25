@@ -19,6 +19,7 @@ import {
   type UserPreferencesRepository,
 } from "../../domain/UserPreferencesRepository";
 import { BrowserDeviceLanguage } from "../BrowserDeviceLanguage";
+import { BrowserUnclaimedChoice } from "../BrowserUnclaimedChoice";
 import { LanguagePreferenceContext } from "./LanguagePreferenceContext";
 import { ThemePreferenceContext, type ThemeChoice } from "./ThemePreferenceContext";
 
@@ -51,6 +52,7 @@ export function UserPreferencesProvider({ children }: Readonly<{ children: React
     () =>
       new ThemePreferenceSync({
         repository,
+        device: new BrowserUnclaimedChoice("theme"),
         onState: setState,
         onAdoptionFailure: (cause) => {
           telemetry.warn("Could not store the theme of this device for the person who signed in", {

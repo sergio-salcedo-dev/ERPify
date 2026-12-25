@@ -97,6 +97,32 @@ describe("LanguagePreferenceSync", () => {
       expect(browser.unclaimed).toBe(false);
     });
 
+    it("lets a language chosen later in another tab win over the one picked on this page", async () => {
+      const browser = new Browser(null);
+      const subject = page(browser);
+      await press(subject, browser, Locale.EN);
+      // The other tab: signed out too, so it leaves the browser unclaimed.
+      browser.held = Locale.ES;
+
+      await subject.start(stored(null));
+
+      expect(save).toHaveBeenCalledExactlyOnceWith({ language: Locale.ES });
+      expect(browser.held).toBe(Locale.ES);
+    });
+
+    it("does not store a pick that another person already took in another tab", async () => {
+      const browser = new Browser(null);
+      const subject = page(browser);
+      await press(subject, browser, Locale.EN);
+      await page(browser).start(stored(null));
+      save.mockClear();
+
+      await subject.start(stored(Locale.ES));
+
+      expect(save).not.toHaveBeenCalled();
+      expect(show).toHaveBeenCalledExactlyOnceWith(Locale.ES);
+    });
+
     it("does not let a slow read undo a choice made while it was in flight", async () => {
       const browser = new Browser(Locale.EN);
       const subject = page(browser);
@@ -145,7 +171,7 @@ describe("LanguagePreferenceSync", () => {
 
       expect(show).not.toHaveBeenCalled();
       expect(save).not.toHaveBeenCalled();
-      expect(browser.unclaimed).toBe(true);
+      expect(browser.held).toBe(Locale.EN);
     });
   });
 
@@ -179,7 +205,7 @@ describe("LanguagePreferenceSync", () => {
       expect(save).not.toHaveBeenCalled();
     });
 
-    it("stays quiet when the language cannot be stored, and tries again at the next sign-in", async () => {
+    it("stays quiet when the language cannot be stored, and never tries again", async () => {
       const failure = new Error("unreachable");
       save.mockRejectedValueOnce(failure);
       const browser = new Browser(Locale.EN, true);
@@ -189,8 +215,55 @@ describe("LanguagePreferenceSync", () => {
       expect(onSaveFailure).not.toHaveBeenCalled();
 
       await page(browser).start(stored(null));
-      expect(save).toHaveBeenCalledTimes(2);
-      expect(browser.unclaimed).toBe(false);
+      expect(save).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("never stores the choice of one person in the account of the next", () => {
+    const refused = new Error("refused");
+
+    it.each<[string, (subject: LanguagePreferenceSync, browser: Browser) => Promise<void>]>([
+      [
+        "picked on the page, refused at sign-in",
+        async (subject, browser) => {
+          await press(subject, browser, Locale.EN);
+          save.mockRejectedValueOnce(refused);
+          await subject.start(stored(null));
+        },
+      ],
+      [
+        "adopted from an earlier visit, still being stored at sign-out",
+        async (subject, browser) => {
+          browser.held = Locale.EN;
+          browser.unclaimed = true;
+          save.mockReturnValueOnce(new Promise(() => undefined));
+          void subject.start(stored(null));
+          await Promise.resolve();
+          await Promise.resolve();
+        },
+      ],
+      [
+        "left by an earlier visit, unread account, choice refused",
+        async (subject, browser) => {
+          browser.held = Locale.ES;
+          browser.unclaimed = true;
+          await subject.start(Promise.reject(new Error("unreachable")));
+          save.mockRejectedValueOnce(refused);
+          await press(subject, browser, Locale.EN);
+        },
+      ],
+    ])("%s", async (_case, firstPerson) => {
+      const browser = new Browser(null);
+      const subject = page(browser);
+      await firstPerson(subject, browser);
+      subject.stop();
+      save.mockClear();
+
+      // The next person, after a page load: nothing carried in memory, only what the browser holds.
+      await page(browser).start(stored(null));
+
+      expect(save).not.toHaveBeenCalled();
+      expect(show).not.toHaveBeenCalled();
     });
   });
 

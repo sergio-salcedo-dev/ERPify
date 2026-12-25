@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserDeviceLanguage } from "@/context/shared/preferences/infrastructure/BrowserDeviceLanguage";
+import { BrowserUnclaimedChoice } from "@/context/shared/preferences/infrastructure/BrowserUnclaimedChoice";
 import { installCookieJar, removeCookieJar } from "../../../_cookieJar";
 
 beforeEach(() => localStorage.clear());
@@ -27,7 +28,13 @@ describe("the language a browser holds", () => {
     expect(new BrowserDeviceLanguage().isUnclaimed()).toBe(false);
   });
 
-  it("is never offered to an account when the browser refuses storage", () => {
+  it("is not claimed by an account that took the theme", () => {
+    new BrowserDeviceLanguage().markUnclaimed();
+    new BrowserUnclaimedChoice("theme").claim();
+    expect(new BrowserDeviceLanguage().isUnclaimed()).toBe(true);
+  });
+
+  it("is offered only from the page it was picked on when the browser refuses storage", () => {
     const refuse = () => {
       throw new DOMException("denied", "SecurityError");
     };
@@ -36,8 +43,11 @@ describe("the language a browser holds", () => {
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(refuse);
     const device = new BrowserDeviceLanguage();
 
-    expect(() => device.markUnclaimed()).not.toThrow();
-    expect(() => device.claim()).not.toThrow();
+    expect(device.isUnclaimed()).toBe(false);
+    device.markUnclaimed();
+    expect(device.isUnclaimed()).toBe(true);
+    expect(new BrowserDeviceLanguage().isUnclaimed()).toBe(false);
+    device.claim();
     expect(device.isUnclaimed()).toBe(false);
   });
 });

@@ -61,6 +61,26 @@ final readonly class PayloadConstraints
         ));
     }
 
+    /**
+     * The floor of a payload none of whose members is required by name: one member when the API refuses `{}`, a
+     * rule of the class itself, asked of the validator over the instance the denormalizer builds from `{}`. A class it
+     * cannot build or validate that way counts as admitting it, the looser reading.
+     *
+     * @param class-string $class
+     *
+     * @return array{minProperties?: 1}
+     */
+    public static function floorOf(string $class): array
+    {
+        try {
+            $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+
+            return 0 < \count($validator->validate(new $class())) ? ['minProperties' => 1] : [];
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
     public function forbidNull(): bool
     {
         return $this->refuses(null);

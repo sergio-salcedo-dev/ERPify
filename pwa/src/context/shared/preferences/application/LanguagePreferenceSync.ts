@@ -14,11 +14,13 @@ export interface LanguagePreferenceSyncPorts {
  * Keeps the language of this browser and the one the server holds for the signed-in person in step.
  *
  * - A language the server holds wins over the one this browser was left in, whoever left it.
- * - A language picked on this page just before signing in is the person's latest word: it is stored,
- *   and wins over what the server held.
+ * - A language picked on this page just before signing in is the person's latest word, as long as the
+ *   browser still holds it: it is stored, and wins over what the server held.
  * - A person the server holds nothing for keeps the language of the browser. It is stored for them
  *   only if it was chosen here with nobody signed in; one that another account left behind, or that
  *   the browser merely asks for, says nothing about them.
+ * - A language chosen signed out is taken by one person only. A write that fails is not tried again,
+ *   because by then somebody else may be signed in.
  * - A choice made while signed in is already on screen when it gets here. If it cannot be stored the
  *   page stays as it is and the person is told that their account does not have it.
  */
@@ -64,15 +66,17 @@ export class LanguagePreferenceSync {
     const person = ++this.person;
     this.signedIn = true;
 
+    const choice = this.choice;
+    const held = this.ports.device.chosen();
+
     const pending = this.pending;
     this.pending = null;
-    if (pending !== null) {
+    // Another tab may have changed the language since, or signed somebody else in with it.
+    if (pending !== null && pending === held && this.ports.device.isUnclaimed()) {
       await this.store(pending, this.reportFailure);
       return;
     }
 
-    const choice = this.choice;
-    const held = this.ports.device.chosen();
     let language: Locale | null;
     try {
       ({ language } = await stored);
@@ -110,7 +114,9 @@ export class LanguagePreferenceSync {
 
   private readonly reportFailure = (error: unknown): void => this.reportSaveFailure(error);
 
+  /** The person takes the choice at once: were it left unclaimed until the write ends, the next one could. */
   private store(language: Locale, onFailure: (error: unknown) => void): Promise<void> {
+    this.ports.device.claim();
     const person = this.person;
     const choice = this.choice;
     const superseded = (): boolean => person !== this.person || choice !== this.choice;
@@ -119,7 +125,6 @@ export class LanguagePreferenceSync {
       if (superseded()) return;
       try {
         await this.ports.repository().save({ language });
-        if (person === this.person) this.ports.device.claim();
       } catch (error) {
         // A later choice is on its way and its own outcome is the one to tell.
         if (!superseded()) onFailure(error);

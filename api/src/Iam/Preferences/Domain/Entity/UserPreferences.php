@@ -83,6 +83,14 @@ final class UserPreferences extends AggregateRoot
         $this->updatedAt = SystemClock::now();
     }
 
+    /**
+     * Whether no preference was chosen: such a set says nothing about the person, so it is never stored.
+     */
+    public function isUndecided(): bool
+    {
+        return !$this->theme instanceof Theme && !$this->language instanceof Language;
+    }
+
     public function theme(): ?Theme
     {
         return $this->theme;

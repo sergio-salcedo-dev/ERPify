@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Iam\Preferences\Infrastructure\Http\UpdateMyPreferencesRequest;
 use Erpify\Shared\Search\Application\Http\FilterQuery;
 use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Tests\Fixtures\OpenApi\AccessorResource;
 use Erpify\Tests\Fixtures\OpenApi\CreateWidgetCommand;
 use Erpify\Tests\Fixtures\OpenApi\LooseResource;
 use Erpify\Tests\Fixtures\OpenApi\NestedWidgetCommand;
+use Erpify\Tests\Fixtures\OpenApi\OptionalWidgetCommand;
 use Erpify\Tests\Fixtures\OpenApi\Reserved\Pagination;
 use Erpify\Tests\Fixtures\OpenApi\UnvalidatedNestedWidgetCommand;
 use Erpify\Tests\Fixtures\OpenApi\WidgetQuery;
@@ -160,6 +162,21 @@ final class OpenApiSchemaFactoryTest extends TestCase
         // default is not blank, so it may be left out.
         $this->assertSame(['name', 'colour', 'code'], Dig::value($schema, 'required'));
         $this->assertFalse(Dig::value($schema, 'additionalProperties'));
+    }
+
+    #[Test]
+    public function aPayloadWhoseMembersAreAllOptionalButRefusesNoneSaysSo(): void
+    {
+        $schemaFactory = new SchemaFactory();
+        $schemaFactory->payload(UpdateMyPreferencesRequest::class);
+        $schemaFactory->payload(OptionalWidgetCommand::class);
+
+        $this->assertSame(1, Dig::value($schemaFactory->components(), 'UpdateMyPreferencesRequest', 'minProperties'));
+        $this->assertArrayNotHasKey(
+            'minProperties',
+            Dig::array($schemaFactory->components(), 'OptionalWidgetCommand'),
+            'a payload the API accepts empty',
+        );
     }
 
     #[Test]

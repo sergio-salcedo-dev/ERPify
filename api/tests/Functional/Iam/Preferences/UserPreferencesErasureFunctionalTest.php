@@ -60,7 +60,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $bystander = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
         $update->update($subject, Theme::DARK, Language::SPANISH);
-        $update->update($bystander, Theme::LIGHT);
+        $update->update($bystander, Theme::LIGHT, null);
 
         $erasure = $this->service(PersonReferenceErasure::class);
         $this->assertInstanceOf(ChainedPersonReferenceErasure::class, $erasure);
@@ -77,7 +77,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
     public function testARowHoldingALanguageAloneIsErasedToo(): void
     {
         $subject = Uuid::generate();
-        $this->service(UpdateUserPreferences::class)->update($subject, language: Language::SPANISH);
+        $this->service(UpdateUserPreferences::class)->update($subject, null, Language::SPANISH);
         $this->assertSame([$subject], $this->storedUserIds([$subject]));
 
         $erased = $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject);
@@ -89,7 +89,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
     public function testTheDetectiveSourceListsAPersonUntilTheirRowIsErased(): void
     {
         $subject = Uuid::generate();
-        $this->service(UpdateUserPreferences::class)->update($subject, Theme::DARK);
+        $this->service(UpdateUserPreferences::class)->update($subject, Theme::DARK, null);
         $source = new DbalUserPreferencesPersonReferences($this->connection);
 
         $this->assertContains($subject, $source->retainedPersonIds());

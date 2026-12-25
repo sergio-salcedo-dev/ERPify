@@ -36,6 +36,7 @@ final class UserPreferencesTest extends TestCase
 
         $this->assertNull($preferences->theme());
         $this->assertNull($preferences->language());
+        $this->assertTrue($preferences->isUndecided());
         $this->assertSame($userId, $preferences->userId());
     }
 
@@ -72,6 +73,7 @@ final class UserPreferencesTest extends TestCase
 
         $this->assertSame(Theme::DARK, $preferences->theme());
         $this->assertNull($preferences->language(), 'choosing a theme says nothing about the language');
+        $this->assertFalse($preferences->isUndecided());
         $this->assertSame($later, $preferences->getUpdatedAt());
     }
 
@@ -98,6 +100,7 @@ final class UserPreferencesTest extends TestCase
 
         $this->assertSame(Language::SPANISH, $preferences->language());
         $this->assertNull($preferences->theme(), 'choosing a language says nothing about the theme');
+        $this->assertFalse($preferences->isUndecided());
         $this->assertSame($later, $preferences->getUpdatedAt());
     }
 

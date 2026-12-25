@@ -7,7 +7,12 @@ import { renderWithIntl } from "../../../_intl";
 
 const router = { refresh: vi.fn() };
 let pathname = "/backoffice";
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => pathname }));
+let query = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(query),
+}));
 
 function visibility(state: DocumentVisibilityState): void {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
@@ -17,6 +22,7 @@ function visibility(state: DocumentVisibilityState): void {
 beforeEach(() => {
   router.refresh.mockClear();
   pathname = "/backoffice";
+  query = "";
 });
 afterEach(() => {
   removeCookieJar();
@@ -58,14 +64,17 @@ describe("a tab follows the language chosen in another one", () => {
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
-  it("when a page arrives whose refresh was dropped, once and not on every render", () => {
+  it.each([
+    ["a page", () => (pathname = "/backoffice/banks")],
+    ["only a new query", () => (query = "page=2")],
+  ])("when %s arrives whose refresh was dropped, once and not on every render", (_case, arrive) => {
     const { hold } = installCookieJar({ held: "erpify-locale=en" });
     const { rerender } = renderWithIntl(<LocaleTabSync />, Locale.EN);
     hold("erpify-locale=es");
     rerender(<LocaleTabSync />);
     expect(router.refresh).not.toHaveBeenCalled();
 
-    pathname = "/backoffice/banks";
+    arrive();
     rerender(<LocaleTabSync />);
     rerender(<LocaleTabSync />);
     expect(router.refresh).toHaveBeenCalledOnce();

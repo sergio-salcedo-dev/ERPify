@@ -7,6 +7,7 @@ import type {
   PreferenceChoice,
   UserPreferences,
 } from "@/context/shared/preferences/domain/UserPreferences";
+import type { UnclaimedChoice } from "@/context/shared/preferences/domain/UnclaimedChoice";
 import { Theme } from "@/context/shared/theme/domain/Theme";
 
 interface Deferred<T> {
@@ -37,9 +38,22 @@ const onState = vi.fn<(state: ThemeSaveState) => void>();
 const onSaveFailure = vi.fn<(error: unknown) => void>();
 const onAdoptionFailure = vi.fn<(error: unknown) => void>();
 
-function sync(): ThemePreferenceSync {
+/** Whether this browser shows a theme somebody chose with nobody signed in. */
+class Browser implements UnclaimedChoice {
+  constructor(public unclaimed = false) {}
+  isUnclaimed = () => this.unclaimed;
+  markUnclaimed = () => {
+    this.unclaimed = true;
+  };
+  claim = () => {
+    this.unclaimed = false;
+  };
+}
+
+function sync(device: UnclaimedChoice = new Browser()): ThemePreferenceSync {
   const subject = new ThemePreferenceSync({
     repository: () => ({ read, save }),
+    device,
     onState,
     onAdoptionFailure,
   });
@@ -135,7 +149,7 @@ describe("ThemePreferenceSync", () => {
       read.mockResolvedValue(stored(null));
       save.mockResolvedValue(undefined);
 
-      await sync().start(Theme.DARK, read());
+      await sync(new Browser(true)).start(Theme.DARK, read());
 
       expect(save).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK });
       // Nothing is applied by the sign-in: the device already shows its own theme.
@@ -143,11 +157,53 @@ describe("ThemePreferenceSync", () => {
       expect(onSaveFailure).not.toHaveBeenCalled();
     });
 
+    it("does not inherit the theme another account left on the browser", async () => {
+      read.mockResolvedValueOnce(stored(Theme.DARK)).mockResolvedValueOnce(stored(null));
+      const browser = new Browser(true);
+      const first = sync(browser);
+      await first.start(Theme.LIGHT, read());
+      first.stop();
+
+      await sync(browser).start(Theme.DARK, read());
+
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, (subject: ThemePreferenceSync) => Promise<void>]>([
+      [
+        "picked on the page, refused at sign-in",
+        async (subject) => {
+          await subject.choose(Theme.DARK, Theme.SYSTEM);
+          save.mockRejectedValueOnce(new Error("refused"));
+          await subject.start(Theme.DARK, Promise.resolve(stored(null)));
+        },
+      ],
+      [
+        "chosen signed in, still being stored at sign-out",
+        async (subject) => {
+          await subject.start(Theme.SYSTEM, Promise.reject(new Error("unreachable")));
+          save.mockReturnValueOnce(new Promise(() => undefined));
+          void subject.choose(Theme.DARK, Theme.SYSTEM);
+          await Promise.resolve();
+        },
+      ],
+    ])("never stores the theme of one person for the next: %s", async (_case, firstPerson) => {
+      const browser = new Browser(true);
+      const subject = sync(browser);
+      await firstPerson(subject);
+      subject.stop();
+      save.mockClear();
+
+      await sync(browser).start(Theme.DARK, Promise.resolve(stored(null)));
+
+      expect(save).not.toHaveBeenCalled();
+    });
+
     it("stores an explicit light choice of the device as well", async () => {
       read.mockResolvedValue(stored(null));
       save.mockResolvedValue(undefined);
 
-      await sync().start(Theme.LIGHT, read());
+      await sync(new Browser(true)).start(Theme.LIGHT, read());
 
       expect(save).toHaveBeenCalledExactlyOnceWith({ theme: Theme.LIGHT });
       expect(applyTheme).not.toHaveBeenCalled();
@@ -156,7 +212,7 @@ describe("ThemePreferenceSync", () => {
     it("stores nothing for a device that follows the system, which is what nothing stored means", async () => {
       read.mockResolvedValue(stored(null));
 
-      await sync().start(Theme.SYSTEM, read());
+      await sync(new Browser(true)).start(Theme.SYSTEM, read());
 
       expect(save).not.toHaveBeenCalled();
       expect(applyTheme).not.toHaveBeenCalled();
@@ -165,7 +221,7 @@ describe("ThemePreferenceSync", () => {
     it("treats the adopted theme as the one to restore when a later choice is refused", async () => {
       read.mockResolvedValue(stored(null));
       save.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("refused"));
-      const subject = sync();
+      const subject = sync(new Browser(true));
       await subject.start(Theme.DARK, read());
 
       await subject.choose(Theme.LIGHT, Theme.DARK);
@@ -178,7 +234,7 @@ describe("ThemePreferenceSync", () => {
       read.mockResolvedValue(stored(null));
       save.mockRejectedValue(failure);
 
-      await sync().start(Theme.DARK, read());
+      await sync(new Browser(true)).start(Theme.DARK, read());
 
       expect(applyTheme).not.toHaveBeenCalled();
       expect(onSaveFailure).not.toHaveBeenCalled();
@@ -190,7 +246,7 @@ describe("ThemePreferenceSync", () => {
       const slowRead = deferred<UserPreferences>();
       read.mockReturnValue(slowRead.promise);
       save.mockResolvedValue(undefined);
-      const subject = sync();
+      const subject = sync(new Browser(true));
 
       const started = subject.start(Theme.DARK, read());
       const chosen = subject.choose(Theme.LIGHT, Theme.DARK);
@@ -213,6 +269,18 @@ describe("ThemePreferenceSync", () => {
 
       expect(save).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK });
       expect(applyTheme).not.toHaveBeenCalledWith(Theme.LIGHT);
+    });
+
+    it("lets a theme chosen later in another tab win over the one picked on this page", async () => {
+      read.mockResolvedValue(stored(Theme.LIGHT));
+      const subject = sync();
+      await subject.choose(Theme.DARK, Theme.SYSTEM);
+
+      // The library follows the other tab, so this one shows light by now.
+      await subject.start(Theme.LIGHT, read());
+
+      expect(save).not.toHaveBeenCalled();
+      expect(applyTheme).toHaveBeenLastCalledWith(Theme.LIGHT);
     });
 
     it("stores only the last of the choices made before the session arrived", async () => {

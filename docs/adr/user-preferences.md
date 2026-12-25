@@ -6,7 +6,8 @@
 >
 > **Authority.** D1, D2, D3 and D9 to D12 were taken by the director under the owner's delegation
 > (2026-12-24) and the owner may override them. D4 to D8 are the implementer's. That the language is a
-> field here is the owner's (2026-12-24); D13 to D15 are the implementer's, under the same delegation.
+> field here is the owner's (2026-12-24). D13 to D15, and the amendments of D3, D9 and D11 for the language:
+> 2026-12-25 (decision by director under the owner's delegation).
 
 ## Context
 
@@ -68,14 +69,15 @@ closes the entity manager mid-request). **Not sealed, not `#[AuditedEntity]`:** 
 sensitive, and a theme or language change in a regulatory trail is noise; *discarded:* auditing it for
 symmetry with other aggregates.
 
-**D9 — "Never chose" is not "chose system".** A read answers `null` for each preference the person
-never chose, and creates no row; `null` is an answer only, and a `PUT` carrying it is `422`. On a stored
-value the server wins and the client applies it. On `null` the client keeps the theme the device
-shows and, if that is an explicit `light` or `dark`, stores it once so the account adopts it; a
-device following the system stores nothing, since that is what nothing stored already means. A
-choice made on the page before the session arrives is stored the same way. *Discarded:* answering
-`system` for no row — every existing person's device theme, and any choice made signed out, would
-be overwritten at the first sign-in.
+**D9 — "Never chose" is not "chose system".** A read answers `null` for each preference the person never
+chose, and creates no row; `null` is an answer only, and a `PUT` carrying it is `422`. On a stored value
+the server wins and the client applies it. On `null` the client keeps the theme the device shows and, if
+that is an explicit `light` or `dark` picked there with nobody signed in, stores it once so the account
+adopts it. A theme another account left in the browser is shown and not adopted: the marker of D14, one
+per preference, tells them apart. A device following the system stores nothing, since that is what
+nothing stored already means. A choice made on the page before the session arrives is stored the same
+way. *Discarded:* answering `system` for no row — any choice made signed out would be overwritten at the
+first sign-in.
 
 **D10 — Erasure through the `Shared/Privacy` seam, counted per holder.** `PurgeUserPreferences`
 implements `PersonReferenceErasure` and deletes the row. The seam became a tagged collection
@@ -88,11 +90,13 @@ vocabulary owned by `Shared/Audit`, which would have to know every holder. *Disc
 summed `int` (the Documents part could no longer be verified on its own); injecting
 `PurgeUserPreferences` into the identity erasure beside the session and invitation purges.
 
-**D11 — The erase/write race is accepted.** A `PUT` admitted before an erasure commits can insert a
-row afterwards. The re-sweep (every five minutes for one hour) deletes it and the reconciler lists
-it meanwhile. *Discarded:* locking the `identity_user` row on every theme write — a port lifted
-into `Shared/Privacy` or SQL naming another module's table, for a colour theme and a language. Recorded in
-`PRODUCTION_SECURITY_CHECKLIST.md` §7; reopen if this aggregate holds anything more sensitive.
+**D11 — The erase/write race is accepted.** A `PUT` admitted before an erasure commits can insert a row
+afterwards. The re-sweep (every five minutes for one hour) deletes it and the reconciler lists it
+meanwhile. *Discarded:* locking the `identity_user` row on every theme write — a port lifted into
+`Shared/Privacy` or SQL naming another module's table, for a colour theme. Recorded in
+`PRODUCTION_SECURITY_CHECKLIST.md` §7; reopen if this aggregate holds anything more sensitive than a
+theme. Extended to the language, 2026-12-25 (decision by director under the owner's delegation): the same
+`user_id` for the same five minutes, in a row that still holds only display choices.
 
 **D12 — In the PWA the write outlives the page.** `UserPreferencesProvider` reads the stored set
 once per sign-in, for both preferences; a theme from any control goes through `useThemePreference()`, is applied at
@@ -106,27 +110,31 @@ default first); a write without `keepalive` (a toggle followed by a quick reload
 **D13 — A write names what was chosen and leaves the rest alone.** Two controls on two devices each know
 one choice, so a member the body leaves out keeps its stored value, in the same single statement
 (`COALESCE` per column): a theme write cannot erase a language, nor the reverse, whatever their order. At
-least one member is required, and an explicit `null` is `422` like any unknown value, so there is no way
-back to "never chosen". *Discarded:* requiring the whole set — a tab opened an hour ago would send back
-the other preference as it was then; `PATCH` or one route per preference — it renames or multiplies a
-published route for the same statement.
+least one member is required (a set nobody chose anything in is never stored), and an explicit `null` is
+`422` like any unknown value, so there is no way back to "never chosen". *Discarded:* requiring the whole
+set — a tab opened an hour ago would send back the other preference as it was then; `PATCH` or one route
+per preference — it renames or multiplies a published route for the same statement.
 
 **D14 — At sign-in a stored language wins, and an adopted one must be the person's.** The stored language
-rewrites the cookie, and the page refreshes once if it is in the other one. With nothing stored, the
-cookie's language is stored only if it was picked on this browser with nobody signed in. A marker in
-`localStorage` (`erpify:language-unclaimed`, naming nobody) says so and goes when an account takes the
-choice: without it, a person who never chose would inherit into their account the language the previous
-one left in the browser. A language picked on the sign-in page just before signing in is newer than the
-stored one: it is stored and wins, as the theme does. An answer that arrives after a newer choice, here or
-in another tab, or after the person changed, is dropped. *Discarded:* clearing the cookie at sign-out (the
-next page would change language under the reader); keeping the owner's id beside the cookie (a person's id
-in a store no erasure reaches).
+rewrites the cookie and, if the page is in the other one, asks for one refresh; `LocaleTabSync` asks
+again only if a navigation dropped it. With nothing stored, the cookie's language is stored only if it
+was picked on this browser with nobody signed in. A marker in `localStorage`
+(`erpify:language-unclaimed`, naming nobody) says so, and goes the moment a signed-in person takes the
+choice, before the write that stores it: a write that fails or is still running never leaves the choice
+for whoever signs in next, and it is not tried again. Without the marker, a person who never chose would
+inherit into their account the language the previous one left in the browser. A language picked on the
+sign-in page just before signing in is newer than the stored one: it is stored and wins, as the theme
+does, while the browser still holds it; one chosen later in another tab replaces it. An answer that
+arrives after a newer choice, here or in another tab, or after the person changed, is dropped.
+*Discarded:* clearing the cookie at sign-out (the next page would change language under the reader);
+keeping the owner's id beside the cookie (a person's id in a store no erasure reaches).
 
 **D15 — A language that could not be stored stays on the page, and the person is told.** The page is
 already in it and the cookie holds it. A toast says that the account does not have it and that it may
-change back. *Discarded:* restoring the previous language, as the theme does — it would refresh the page
-a second time, under somebody reading it, to undo what they asked for; and storing it again later without
-being asked, which could undo a newer choice made on another device.
+change back. An expired session is the one refusal that is not told (Consequences). *Discarded:*
+restoring the previous language, as the theme does — it would refresh the page a second time, under
+somebody reading it, to undo what they asked for; and storing it again later without being asked, which
+could undo a newer choice made on another device.
 
 ## Consequences
 
@@ -142,6 +150,13 @@ being asked, which could undo a newer choice made on another device.
   loses it, and the next load restores the stored theme.
 - A theme or language chosen signed out and followed by a sign-in on the same page replaces the stored one.
 - A language write that failed is not retried: the stored one is back at the next page load.
+- A page reloaded while a write is still running can show the stored language again until the next load: the
+  read may answer before the write does.
+- A language or theme chosen on a session that has already expired is not stored, and nobody is told: the
+  401 closes the session and the page moves to the sign-in form. Accepted. *Declined:* a note in
+  `sessionStorage` to store it after the next sign-in, because that one may be somebody else's.
+- Two quick choices followed by leaving the page may store only the first: the second waits for the first
+  write to end, and only a write already sent outlives the page.
 - The eternal erasure evidence holds the sum of the per-holder counts, not the breakdown.
 - A stored value the client does not know makes the whole answer malformed and neither preference is
   applied, so a value added to the API needs the migration (D6) and the client's enum first.

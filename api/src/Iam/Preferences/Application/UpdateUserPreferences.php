@@ -12,9 +12,9 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
  * Stores what a person chose, creating their row on the first write. A preference that is not named keeps the
- * value it has.
+ * value it has, and a call that names none stores nothing.
  *
- * Nothing is read first: the choices go to the store alone, which merges them into the row. A read here would
+ * No row is read before a write: the choices go to the store alone, which merges them into the row. A read here would
  * hand back the other preference as it was, and writing it again would undo a choice made meanwhile on another
  * device.
  */
@@ -25,7 +25,7 @@ final readonly class UpdateUserPreferences
     ) {
     }
 
-    public function update(string $userId, ?Theme $theme = null, ?Language $language = null): UserPreferences
+    public function update(string $userId, ?Theme $theme, ?Language $language): UserPreferences
     {
         $chosen = UserPreferences::undecided(Uuid::generate(), $userId);
 
@@ -35,6 +35,10 @@ final readonly class UpdateUserPreferences
 
         if ($language instanceof Language) {
             $chosen->chooseLanguage($language);
+        }
+
+        if ($chosen->isUndecided()) {
+            return $this->preferences->findByUserId($userId) ?? $chosen;
         }
 
         return $this->preferences->save($chosen);

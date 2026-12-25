@@ -18,14 +18,14 @@ context:
 next inherits it.
 
 **Approach:** A nullable `language` beside the theme on `UserPreferences`; a write that names only what was chosen; and a
-reconciliation at sign-in that puts the browser in the person's language with one refresh at most.
+reconciliation at sign-in that puts the browser in the person's language with one refresh.
 
 ## Boundaries & Constraints
 
 **Always:** `null` is "never chosen" and no default is written into the row; one statement per write; the cookie decides
 the first paint; the reader's page is never turned back.
 
-**Never:** a locale in the URL (OQ-2); a domain event; a person's id in browser storage; formatting helpers (i18n-7).
+**Never:** a locale in the URL (OQ-2 open); a domain event; a person's id in browser storage; formatting helpers (i18n-7).
 
 ## Acceptance → evidence
 
@@ -38,13 +38,11 @@ the first paint; the reader's page is never turned back.
 | 5 | The language is erased with its row | `UserPreferencesErasureFunctionalTest` (a row holding only a language), the erasure scenario of `preferences.feature` |
 | 6 | Reconciliation, one test per row of the table | `LanguagePreferenceSync.test.ts` |
 | 7 | Another device, both directions, and a sign-out that keeps the cookie | `tests/e2e/shared/language-real-api.spec.ts` against the real API through Caddy |
-| 8 | Two people on one browser each get their own language | `LanguagePreferenceSync.test.ts` |
-| 9 | One read and one refresh per sign-in, nothing typed is lost; no refresh with cookies refused or offline | `UserPreferencesProvider.test.tsx` |
+| 8 | Two people on one browser each get their own language and theme, also when the first one's write failed or was still running | `LanguagePreferenceSync.test.ts`, `ThemePreferenceSync.test.ts` |
+| 9 | One read per sign-in; the reconciliation asks for one refresh, and `LocaleTabSync` asks again only if a navigation dropped it; nothing typed is lost; no refresh with cookies refused or offline | `UserPreferencesProvider.test.tsx` |
 | 10 | A browser that lost its cookie gets it back without a refresh | `UserPreferencesProvider.test.tsx` |
 | 11 | A failed write is told and does not turn the page back | `LanguagePreferenceSync.test.ts`; `UserPreferencesProvider.test.tsx`, one run per locale |
-| 12 | A page reached while a refresh was dropped does not keep the old shell | `LocaleTabSync.test.tsx`; the two-tab case of `language-switcher.spec.ts` |
-
-The refused-write restore of `story-plan.md` (item 5) is replaced by row 11: `docs/adr/user-preferences.md` D15.
+| 12 | A page, or only a new query, reached while a refresh was dropped does not keep the old shell | `LocaleTabSync.test.tsx`; the two-tab case of `language-switcher.spec.ts` |
 
 ## Verification
 

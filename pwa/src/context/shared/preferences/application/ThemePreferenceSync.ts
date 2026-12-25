@@ -1,4 +1,5 @@
 import { Theme } from "@/context/shared/theme/domain/Theme";
+import type { UnclaimedChoice } from "../domain/UnclaimedChoice";
 import type { UserPreferences } from "../domain/UserPreferences";
 import type { UserPreferencesRepository } from "../domain/UserPreferencesRepository";
 
@@ -12,6 +13,7 @@ export type ThemeSaveState = (typeof ThemeSaveState)[keyof typeof ThemeSaveState
 
 export interface ThemePreferenceSyncPorts {
   repository: () => UserPreferencesRepository;
+  device: UnclaimedChoice;
   onState: (state: ThemeSaveState) => void;
   /** The device's theme could not be stored for a person who had none. Nothing changed for them. */
   onAdoptionFailure: (error: unknown) => void;
@@ -22,14 +24,16 @@ export interface ThemePreferenceSyncPorts {
  * step.
  *
  * - A theme the server holds wins: it is applied when the person signs in.
- * - A person the server holds nothing for keeps the theme of the device, and an explicit one
- *   (light or dark) is stored so the account adopts it. A device that follows the system stores
- *   nothing, because that is what "nothing stored" already means.
+ * - A person the server holds nothing for keeps the theme of the device. An explicit one (light or
+ *   dark) chosen here with nobody signed in is stored, so the account adopts it; one that another
+ *   account left behind says nothing about them. A device that follows the system stores nothing,
+ *   because that is what "nothing stored" already means.
+ * - A theme chosen signed out is taken by one person only, whatever comes of storing it.
  * - A choice made here is applied at once, then stored; one the server refuses is undone.
  * - The latest choice always wins over an answer that was asked for earlier.
  *
  * Nobody signed in means nothing is requested; a choice made then stays on the device and is stored
- * if a person signs in while the page is still open.
+ * if a person signs in while the page is still open and still shows it.
  */
 export class ThemePreferenceSync {
   /** The theme the server last acknowledged for the signed-in person; `null` until it does. */
@@ -80,13 +84,14 @@ export class ThemePreferenceSync {
   /**
    * A person signed in.
    *
-   * @param device the theme this device shows at that moment
+   * @param shown the theme this device shows at that moment
    * @param stored their preferences, asked for by the caller, who also reports a failed read
    */
-  async start(device: Theme, stored: Promise<UserPreferences>): Promise<void> {
+  async start(shown: Theme, stored: Promise<UserPreferences>): Promise<void> {
     const person = ++this.person;
     const choice = this.choice;
-    const pending = this.pending;
+    // Another tab may have changed the theme since, or signed somebody else in with it.
+    const pending = this.pending === shown && this.ports.device.isUnclaimed() ? this.pending : null;
     this.signedIn = true;
     this.confirmed = null;
     this.beforeUnacknowledged = null;
@@ -104,10 +109,11 @@ export class ThemePreferenceSync {
       if (person !== this.person || choice !== this.choice) return;
 
       if (theme === null) {
-        if (device !== Theme.SYSTEM) this.adopt(device, person);
+        if (shown !== Theme.SYSTEM && this.ports.device.isUnclaimed()) this.adopt(shown, person);
         return;
       }
 
+      this.ports.device.claim();
       this.confirmed = theme;
       this.applyTheme(theme);
     } catch {
@@ -135,9 +141,11 @@ export class ThemePreferenceSync {
 
     if (!this.signedIn) {
       this.pending = next;
+      this.ports.device.markUnclaimed();
       return Promise.resolve();
     }
 
+    this.ports.device.claim();
     const person = this.person;
     this.beforeUnacknowledged ??= current;
     this.ports.onState(ThemeSaveState.SAVING);
@@ -170,6 +178,7 @@ export class ThemePreferenceSync {
    */
   private adopt(theme: Theme, person: number): void {
     const choice = this.choice;
+    this.ports.device.claim();
 
     this.writes = this.writes.then(async () => {
       if (person !== this.person || choice !== this.choice) return;

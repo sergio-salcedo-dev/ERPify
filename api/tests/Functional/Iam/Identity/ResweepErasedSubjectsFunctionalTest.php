@@ -357,7 +357,7 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
      */
     private function insertLatePreferences(): void
     {
-        $this->service(UpdateUserPreferences::class)->update($this->subjectId, Theme::DARK);
+        $this->service(UpdateUserPreferences::class)->update($this->subjectId, Theme::DARK, null);
         $this->assertSame(1, $this->rowsNamingTheSubject('iam_user_preferences', 'user_id'));
     }
 

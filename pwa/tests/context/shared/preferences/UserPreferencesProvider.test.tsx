@@ -40,6 +40,7 @@ import { Theme, THEME_STORAGE_KEY } from "@/context/shared/theme/domain/Theme";
 import { useLanguagePreference } from "@/context/shared/preferences/application/useLanguagePreference";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { BrowserUnclaimedChoice } from "@/context/shared/preferences/infrastructure/BrowserUnclaimedChoice";
 import { installCookieJar, removeCookieJar } from "../../../_cookieJar";
 import { renderWithIntl } from "../../../_intl";
 
@@ -132,6 +133,7 @@ describe("<UserPreferencesProvider>", () => {
 
   it("keeps the device theme of a person who never chose and stores it for them", async () => {
     localStorage.setItem(THEME_STORAGE_KEY, Theme.DARK);
+    new BrowserUnclaimedChoice("theme").markUnclaimed();
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockResolvedValue({ theme: null, language: null });
     save.mockResolvedValue(undefined);
