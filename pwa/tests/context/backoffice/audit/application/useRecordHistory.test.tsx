@@ -42,6 +42,14 @@ function bind(repository: unknown, navigator: unknown): void {
   );
 }
 
+const DEAD_CURSOR = {
+  type: "invalid-cursor",
+  title: "The pagination cursor is invalid.",
+  status: 422,
+  instance: "i",
+  "correlation-id": "c",
+};
+
 const PROBLEM = {
   type: "access-denied",
   title: "Forbidden",
@@ -105,6 +113,42 @@ describe("useRecordHistory", () => {
     expect(result.current.entries.map((entry) => entry.id)).toEqual(["e1", "e2", "e3"]);
     expect(result.current.hasMore).toBe(false);
     expect(result.current.status).toBe(ViewStatus.READY);
+  });
+
+  it("reads the history again from its first page, once, when the continuation's cursor is dead", async () => {
+    const repository = {
+      search: vi
+        .fn()
+        .mockResolvedValueOnce(pageOf(["e1"], "/next"))
+        .mockResolvedValueOnce(pageOf(["e1", "e2"], null)),
+    };
+    const navigator = { follow: vi.fn().mockRejectedValue(new HttpError(DEAD_CURSOR)) };
+    bind(repository, navigator);
+
+    const { result } = renderHook(() => useRecordHistory(BANK));
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.READY));
+
+    act(() => {
+      result.current.loadMore();
+    });
+
+    await waitFor(() => expect(result.current.entries).toHaveLength(2));
+    expect(result.current.status).toBe(ViewStatus.READY);
+    expect(result.current.moreProblem).toBeNull();
+    expect(result.current.problem).toBeNull();
+    expect(navigator.follow).toHaveBeenCalledTimes(1);
+    expect(repository.search).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the problem when the first page itself is answered invalid-cursor", async () => {
+    const repository = { search: vi.fn().mockRejectedValue(new HttpError(DEAD_CURSOR)) };
+    bind(repository, { follow: vi.fn() });
+
+    const { result } = renderHook(() => useRecordHistory(BANK));
+
+    await waitFor(() => expect(result.current.status).toBe(ViewStatus.ERROR));
+    expect(result.current.problem).toEqual(DEAD_CURSOR);
+    expect(repository.search).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the entries on screen and stays resumable when a continuation fails", async () => {

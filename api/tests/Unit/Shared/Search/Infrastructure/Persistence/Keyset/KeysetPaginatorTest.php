@@ -12,6 +12,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Keyset\Fixtures\InMemoryKeysetSource;
+use LengthException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,13 +69,13 @@ final class KeysetPaginatorTest extends TestCase
     }
 
     #[Test]
-    public function itSignsBothBoundaryRowsInTheCodecWireFormat(): void
+    public function itSealsBothBoundaryRowsThroughTheCodec(): void
     {
         $page = $this->paginator->paginate($this->source(limit: 2), null, NavigationDirection::After);
 
-        // Byte-identical to a cursor minted straight through the codec: the wire format is the codec's alone.
-        $this->assertSame($this->token(Cursor::DIRECTION_AFTER, ['rank' => '2', 'id' => 'b']), $page->nextCursor);
-        $this->assertSame($this->token(Cursor::DIRECTION_BEFORE, ['rank' => '1', 'id' => 'a']), $page->prevCursor);
+        // Each opens under the codec, in its own direction, to the boundary row it was read off.
+        $this->assertSame(['rank' => '2', 'id' => 'b'], $this->position(Cursor::DIRECTION_AFTER, $page->nextCursor));
+        $this->assertSame(['rank' => '1', 'id' => 'a'], $this->position(Cursor::DIRECTION_BEFORE, $page->prevCursor));
     }
 
     #[Test]
@@ -107,8 +108,14 @@ final class KeysetPaginatorTest extends TestCase
             [$this->fetchOf(['rank' => '3', 'id' => 'c'], NavigationDirection::Before)],
             $source->fetches,
         );
-        $this->assertSame($first->nextCursor, $back->nextCursor);
-        $this->assertSame($first->prevCursor, $back->prevCursor);
+        $this->assertSame(
+            $this->position(Cursor::DIRECTION_AFTER, $first->nextCursor),
+            $this->position(Cursor::DIRECTION_AFTER, $back->nextCursor),
+        );
+        $this->assertSame(
+            $this->position(Cursor::DIRECTION_BEFORE, $first->prevCursor),
+            $this->position(Cursor::DIRECTION_BEFORE, $back->prevCursor),
+        );
     }
 
     #[Test]
@@ -139,7 +146,7 @@ final class KeysetPaginatorTest extends TestCase
         $this->assertTrue($page->hasPrev);
         $this->assertSame(5, $page->count);
         $this->assertNull($page->nextCursor);
-        $this->assertSame($this->token(Cursor::DIRECTION_BEFORE, $values), $page->prevCursor);
+        $this->assertSame($values, $this->position(Cursor::DIRECTION_BEFORE, $page->prevCursor));
     }
 
     #[Test]
@@ -156,7 +163,7 @@ final class KeysetPaginatorTest extends TestCase
         $this->assertSame([], $page->items);
         $this->assertTrue($page->hasNext);
         $this->assertFalse($page->hasPrev);
-        $this->assertSame($this->token(Cursor::DIRECTION_AFTER, $values), $page->nextCursor);
+        $this->assertSame($values, $this->position(Cursor::DIRECTION_AFTER, $page->nextCursor));
         $this->assertNull($page->prevCursor);
     }
 
@@ -256,6 +263,32 @@ final class KeysetPaginatorTest extends TestCase
         return $this->codec->encode(
             new Cursor(CursorCodec::CURRENT_VERSION, $direction, $values, InMemoryKeysetSource::FINGERPRINT),
         );
+    }
+
+    /**
+     * A position too wide to carry is a defect of the mapping, not of the request: it is not turned into
+     * an invalid cursor, and it surfaces where the cursor would have been minted.
+     */
+    #[Test]
+    public function aPositionTooWideToCarryIsNotReportedAsAnInvalidCursor(): void
+    {
+        $source = new InMemoryKeysetSource([['rank' => \str_repeat('9', 4000), 'id' => 'a']], limit: 1);
+
+        $this->expectException(LengthException::class);
+
+        $this->paginator->paginate($source, null, NavigationDirection::After);
+    }
+
+    /**
+     * The boundary a minted cursor carries, opened in the direction it was minted for.
+     *
+     * @return array<string, mixed>
+     */
+    private function position(string $direction, ?string $token): array
+    {
+        $this->assertNotNull($token);
+
+        return $this->codec->decode($token, InMemoryKeysetSource::FINGERPRINT, $direction)->values;
     }
 
     /**

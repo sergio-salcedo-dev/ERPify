@@ -1,6 +1,27 @@
 #!/bin/sh
 set -e
 
+# >>> app-secret-guard
+# In production nothing starts under a weak application secret. `kernel.secret` keys the keyset cursor's seal
+# and the HMACs of the request throttles, and none of them notices an empty or public one: they keep working,
+# under a key anybody holds. Refused here because every PHP service of the deployment enters through this
+# script and no build or lint tooling does, so a prod kernel compiled without the secret still compiles.
+# The floor is the 32 characters `openssl rand -hex 16` yields, and `scripts/deploy/lib/prod-env.sh` holds the
+# same one before the deploy touches Docker.
+if [ "${APP_ENV:-}" = 'prod' ]; then
+	APP_SECRET_FLOOR=32
+	if [ "${#APP_SECRET}" -lt "$APP_SECRET_FLOOR" ]; then
+		echo "! APP_SECRET is unset or shorter than $APP_SECRET_FLOOR characters — refusing to start."
+		exit 1
+	fi
+	# A value committed beside the application (`.env`, `.env.dev`, …) is public whatever its length.
+	if grep -qsxF -e "APP_SECRET=${APP_SECRET}" -e "APP_SECRET=\"${APP_SECRET}\"" -e "APP_SECRET='${APP_SECRET}'" .env .env.*; then
+		echo "! APP_SECRET is a value committed to the repository — refusing to start."
+		exit 1
+	fi
+fi
+# <<< app-secret-guard
+
 if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 
 	# Reinstall when vendor/ is empty (fresh checkout) or when composer.lock has

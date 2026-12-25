@@ -26,9 +26,10 @@ use PHPUnit\Framework\TestCase;
  * perform, so `?actorId%00=` reached the access log in clear while both other sinks redacted it.
  * `CaddyfileAccessLogRedactionGateTest` and `AccessLogQueryContainmentGateTest` hold that sink now.
  *
- * What a green proves, and only this: the two name the same identity axes. It does NOT prove they redact the
- * same way, and it does not compare the two search-value patterns, the two denylists, or the decode and
- * nesting bounds, all of which are mirrored by hand.
+ * What a green proves, and only this: the two name the same identity axes, query keys and cursor keys. It
+ * does NOT prove they redact the same way, and it does not compare the two search-value patterns, the two
+ * array-suffix patterns, the two denylists, or the decode and nesting bounds, all of which are mirrored by
+ * hand.
  *
  * @internal
  */
@@ -38,41 +39,54 @@ final class RedactionVocabularyParityTest extends TestCase
     #[Test]
     public function theIdentityAxesAreTheSameOnBothDeployables(): void
     {
-        $declaration = $this->read(
-            $this->repoRoot() . '/pwa/src/context/shared/observability/domain/redaction.ts',
+        $this->assertSame(
+            RequestUriRedaction::IDENTITY_KEYS,
+            $this->pwaList('IDENTITY_AXES'),
+            'The PWA identity axes and the API IDENTITY_KEYS have drifted apart. An axis only one '
+            . 'side recognises is a person id kept out of one sink and let into the other.',
         );
-
-        $matched = \preg_match('/IDENTITY_AXES = \[([^\]]*)\]/', $declaration, $matches);
-
-        $this->assertSame(1, $matched, 'IDENTITY_AXES is no longer declared as an array literal.');
-
-        \preg_match_all('/"([^"]+)"/', $matches[1], $axes);
-
-        $drifted = 'The PWA identity axes and the API IDENTITY_KEYS have drifted apart. An axis only one '
-            . 'side recognises is a person id kept out of one sink and let into the other.';
-
-        $this->assertSame(RequestUriRedaction::IDENTITY_KEYS, $axes[1], $drifted);
     }
 
     #[Test]
     public function theQueryKeysAreTheSameOnBothDeployables(): void
     {
+        $this->assertSame(
+            RequestUriRedaction::QUERY_KEYS,
+            $this->pwaList('QUERY_KEYS'),
+            'The PWA query keys and the API QUERY_KEYS have drifted apart. A key only one side recognises is an '
+            . 'original filename kept out of one sink and let into the other.',
+        );
+    }
+
+    #[Test]
+    public function theCursorKeysAreTheSameOnBothDeployables(): void
+    {
+        $this->assertSame(
+            RequestUriRedaction::CURSOR_KEYS,
+            $this->pwaList('CURSOR_KEYS'),
+            'The PWA cursor keys and the API CURSOR_KEYS have drifted apart. A key only one side recognises is a '
+            . 'keyset cursor kept out of one sink and let into the other.',
+        );
+    }
+
+    /**
+     * The string members of an array literal the PWA vocabulary declares under `$name`.
+     *
+     * @return list<string>
+     */
+    private function pwaList(string $name): array
+    {
         $declaration = $this->read(
             $this->repoRoot() . '/pwa/src/context/shared/observability/domain/redaction.ts',
         );
 
-        $matched = \preg_match('/QUERY_KEYS = \[([^\]]*)\]/', $declaration, $matches);
+        $matched = \preg_match(\sprintf('/\b%s = \[([^\]]*)\]/', $name), $declaration, $matches);
 
-        $this->assertSame(1, $matched, 'QUERY_KEYS is no longer declared as an array literal.');
+        $this->assertSame(1, $matched, \sprintf('%s is no longer declared as an array literal.', $name));
 
-        \preg_match_all('/"([^"]+)"/', $matches[1], $keys);
+        \preg_match_all('/"([^"]+)"/', $matches[1] ?? '', $members);
 
-        $this->assertSame(
-            RequestUriRedaction::QUERY_KEYS,
-            $keys[1],
-            'The PWA query keys and the API QUERY_KEYS have drifted apart. A key only one side recognises is an '
-            . 'original filename kept out of one sink and let into the other.',
-        );
+        return $members[1];
     }
 
     /**

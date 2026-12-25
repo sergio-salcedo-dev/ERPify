@@ -1,5 +1,6 @@
 "use client";
 
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -129,6 +130,12 @@ export default function BankAccountsPage() {
         setState(ViewStatus.READY);
       } catch (err) {
         if (!mountedRef.current || seq !== seqRef.current) return;
+        // A dead cursor is not an error of the list: drop it and let the load effect read the first page.
+        // Only a followed link restarts, so a request that carried no cursor cannot loop.
+        if (activeLink !== null && isDeadCursor(err)) {
+          setActiveLink(null);
+          return;
+        }
         if (options?.silent) return;
         const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
         setProblem(err instanceof HttpError ? err.problem : genericProblem(fallbackDetail));

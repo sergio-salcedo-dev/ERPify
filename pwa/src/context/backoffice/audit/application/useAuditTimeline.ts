@@ -1,5 +1,6 @@
 "use client";
 
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -98,6 +99,12 @@ export function useAuditTimeline({
       setState(ViewStatus.READY);
     } catch (err) {
       if (!mountedRef.current || seq !== seqRef.current) return;
+      // A dead cursor is not an error of the timeline: drop it and let the load effect read the first page
+      // of the same criteria. Only a followed link restarts, so a request with no cursor cannot loop.
+      if (activeLink !== null && isDeadCursor(err)) {
+        setActiveLink(null);
+        return;
+      }
       setProblem(problemOf(err));
       setState(ViewStatus.ERROR);
     } finally {

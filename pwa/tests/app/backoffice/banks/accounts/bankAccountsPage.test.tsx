@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import BankAccountsPage from "@/app/backoffice/banks/[id]/accounts/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { BankAccountSearchPage } from "@/context/backoffice/bankaccount/domain/BankAccountRepository";
@@ -124,5 +125,29 @@ describe("BankAccountsPage", () => {
     fireEvent.click(nextBtn);
 
     await waitFor(() => expect(followRun).toHaveBeenCalledWith(next));
+  });
+
+  it("restarts from the first page, once, when the followed cursor is dead", async () => {
+    const next = "/api/v1/backoffice/banks/" + VALID_ID + "/accounts?limit=25&after=opaque";
+    searchRun
+      .mockResolvedValueOnce(page([ACCOUNT], { hasNext: true, links: { next, prev: null } }))
+      .mockResolvedValueOnce(page([ACCOUNT]));
+    followRun.mockRejectedValueOnce(
+      new HttpError({
+        type: "invalid-cursor",
+        title: "The pagination cursor is invalid.",
+        status: 422,
+        instance: "i",
+        "correlation-id": "c",
+      }),
+    );
+
+    render(<BankAccountsPage />);
+    fireEvent.click(await screen.findByTestId("bank-accounts-pagination__next"));
+
+    await waitFor(() => expect(searchRun).toHaveBeenCalledTimes(2));
+    expect(followRun).toHaveBeenCalledTimes(1);
+    expect(searchRun).toHaveBeenLastCalledWith(VALID_ID, { filters: [], sort: null, limit: 25 });
+    expect(screen.queryByTestId("bank-accounts__retry")).not.toBeInTheDocument();
   });
 });

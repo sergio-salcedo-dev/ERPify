@@ -23,7 +23,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * {@see \Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder}.
  *
  * Cursor-only navigation (PR3): `after`/`before` carry the OPAQUE keyset cursor
- * (base64url + HMAC); they are mutually exclusive (the callback below is layer 1
+ * (one sealed base64url token); they are mutually exclusive (the callback below is layer 1
  * of the validation DAG, AR1/K2) and the present one fixes the
  * {@see NavigationDirection}. There is no `page` number. An omitted `limit` stays
  * `null` through to the criteria, where the engine resolves it from the active
@@ -41,7 +41,12 @@ final readonly class SearchQuery
 
     public const int MAX_SORT_LENGTH = 64;
 
-    public const int MAX_CURSOR_LENGTH = 8192;
+    /**
+     * The longest keyset cursor accepted — and the longest the codec mints, which reads this constant: a
+     * cursor the server issues always passes this mapping. A longer one is a 422 `validation-failed` here,
+     * before anything opens it.
+     */
+    public const int MAX_CURSOR_LENGTH = 2560;
 
     /**
      * @param array<int, FilterQuery> $filters pre-validation the wire can deliver sparse

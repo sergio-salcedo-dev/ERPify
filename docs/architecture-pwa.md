@@ -205,7 +205,12 @@ Two list-behaviour rules are load-bearing:
 
 - **Discard the cursor when the query changes (W8).** Any change to a filter, the sort, or the page size resets
   to the first page via `search(criteria)` (no cursor) — so a stale cursor is dropped by construction. Only
-  sequential prev/next navigation follows the last response's `links`. A `null` link renders as a **disabled
+  sequential prev/next navigation follows the last response's `links`. **A dead cursor restarts the list**:
+  a followed link answered 422 `invalid-cursor` (a rotated secret, a release that changed the cursor format)
+  is dropped and the first page of the same query is read, once — `isDeadCursor`
+  (`context/shared/search/application/`), applied by `useResourceList`, the bank-accounts page,
+  `useAuditTimeline` and `useRecordHistory`. The same answer to a request that carried no cursor is shown as
+  the problem, so the restart cannot loop. A `null` link renders as a **disabled
   (not hidden)** prev/next control (D-A11y, AR15 — see `pwa/CLAUDE.md`; `BanksPagination.tsx`).
 - **Reconcile realtime by refetching.** Under server-driven search the client cannot decide whether a Mercure
   `created`/`updated`/`deleted` belongs on the current page, so every event triggers a coalesced silent
