@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { UsersCards } from "@/app/backoffice/users/_components/UsersCards";
 import { UsersStackedList } from "@/app/backoffice/users/_components/UsersStackedList";
 import { UsersTable } from "@/app/backoffice/users/_components/UsersTable";
@@ -36,7 +37,7 @@ const NONE = user("0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d", "grace@erpify.test", f
 const noop = () => undefined;
 
 function inSession(ui: React.ReactNode) {
-  return render(<WithSession session={sessionWith([])}>{ui}</WithSession>);
+  return renderWithIntl(<WithSession session={sessionWith([])}>{ui}</WithSession>);
 }
 
 function expectAvatarOn(surface: string): void {

@@ -2,6 +2,7 @@
 
 import type { ComponentProps } from "react";
 import { FormField, OneTimeCodeInput } from "@/components/erpify";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 const DEFAULT_LABEL = "Authentication code";
 const DEFAULT_HELPER =
@@ -31,10 +32,10 @@ export function SecondFactorCodeField({
   ...inputProps
 }: Readonly<SecondFactorCodeFieldProps>) {
   return (
-    <div lang="en">
+    <SurfaceLanguage lang="en">
       <FormField name="code" label={label} required error={error} helper={helper}>
         <OneTimeCodeInput {...inputProps} data-testid={testId} />
       </FormField>
-    </div>
+    </SurfaceLanguage>
   );
 }

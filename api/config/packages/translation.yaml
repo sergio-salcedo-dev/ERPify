@@ -5,6 +5,9 @@
 # `set_locale_from_accept_language` stays off. A caller that renders for a person names the locale on the call
 # (`Erpify\Shared\I18n`), which is what keeps violation messages, log records and tracker events in one language
 # whoever asked. `translations/` holds Spanish only: the English of a message is the literal in the code.
+#
+# `enabled_locales` limits what is compiled to these two, out of the languages the vendor catalogues ship. It also
+# puts a `_locale` requirement on every route, which only a path with that placeholder would read.
 framework:
     default_locale: en
     enabled_locales: [en, es]

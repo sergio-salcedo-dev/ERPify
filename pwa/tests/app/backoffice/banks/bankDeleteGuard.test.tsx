@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { DeleteBankButton } from "@/app/backoffice/banks/_components/DeleteBankButton";
 
 vi.mock("next/navigation", () => ({
@@ -34,7 +35,9 @@ describe("DeleteBankButton — optimistic delete-guard (accountCount > 0)", () =
   });
 
   it("intercepts the delete and never emits DELETE when the bank has accounts", async () => {
-    render(<DeleteBankButton id={ID} name="Acme Savings" accountCount={3} onError={vi.fn()} />);
+    renderWithIntl(
+      <DeleteBankButton id={ID} name="Acme Savings" accountCount={3} onError={vi.fn()} />,
+    );
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
 
@@ -46,7 +49,9 @@ describe("DeleteBankButton — optimistic delete-guard (accountCount > 0)", () =
   });
 
   it("offers a View accounts recovery pointing at the accounts surface", async () => {
-    render(<DeleteBankButton id={ID} name="Acme Savings" accountCount={3} onError={vi.fn()} />);
+    renderWithIntl(
+      <DeleteBankButton id={ID} name="Acme Savings" accountCount={3} onError={vi.fn()} />,
+    );
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
 
@@ -55,7 +60,9 @@ describe("DeleteBankButton — optimistic delete-guard (accountCount > 0)", () =
   });
 
   it("uses singular noun agreement for a single account", async () => {
-    render(<DeleteBankButton id={ID} name="Acme Savings" accountCount={1} onError={vi.fn()} />);
+    renderWithIntl(
+      <DeleteBankButton id={ID} name="Acme Savings" accountCount={1} onError={vi.fn()} />,
+    );
 
     fireEvent.click(screen.getByTestId("banks-detail__delete-button"));
 
@@ -67,7 +74,7 @@ describe("DeleteBankButton — optimistic delete-guard (accountCount > 0)", () =
   it("keeps the destructive confirmation flow when the bank has no accounts", async () => {
     deleteRun.mockResolvedValue(undefined);
     const onDeleted = vi.fn();
-    render(
+    renderWithIntl(
       <DeleteBankButton
         id={ID}
         name="Acme Savings"

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 // The hook resolves its repository from the DI container; mock that boundary so
 // the component drives a controllable fake SessionsRepository (no network).
@@ -39,7 +40,7 @@ describe("<MySessions>", () => {
   it("lists active sessions and labels the current one 'This device' textually", async () => {
     list.mockResolvedValue([CURRENT, OTHER]);
 
-    render(<MySessions />);
+    renderWithIntl(<MySessions />);
 
     expect(await screen.findByTestId("my-sessions__row-s-1")).toBeInTheDocument();
     expect(screen.getByTestId("my-sessions__row-s-2")).toBeInTheDocument();
@@ -55,7 +56,7 @@ describe("<MySessions>", () => {
     list.mockResolvedValueOnce([CURRENT, OTHER]).mockResolvedValueOnce([CURRENT]);
     revokeOthers.mockResolvedValue(undefined);
 
-    render(<MySessions />);
+    renderWithIntl(<MySessions />);
 
     await screen.findByTestId("my-sessions__row-s-2");
     fireEvent.click(screen.getByTestId("my-sessions__revoke-others"));
@@ -70,7 +71,7 @@ describe("<MySessions>", () => {
   it("disables the revoke action when the current session is the only one", async () => {
     list.mockResolvedValue([CURRENT]);
 
-    render(<MySessions />);
+    renderWithIntl(<MySessions />);
 
     await screen.findByTestId("my-sessions__row-s-1");
     expect(screen.getByTestId("my-sessions__revoke-others")).toBeDisabled();

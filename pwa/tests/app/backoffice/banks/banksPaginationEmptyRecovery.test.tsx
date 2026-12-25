@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { ACME, BETA, searchPage } from "./_fixtures";
@@ -70,7 +71,7 @@ describe("BanksListPage — emptied page recovers to the previous page", () => {
     searchRun.mockResolvedValue(
       searchPage([ACME], { hasPrev: true, links: { prev: PREV_LINK, next: null } }),
     );
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     await confirmDeleteOf(ACME.id);
@@ -92,7 +93,7 @@ describe("BanksListPage — emptied page recovers to the previous page", () => {
     searchRun.mockResolvedValue(
       searchPage([ACME, BETA], { hasPrev: true, links: { prev: PREV_LINK, next: null } }),
     );
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     fireEvent.click(screen.getByLabelText(`Select row ${ACME.id}`));

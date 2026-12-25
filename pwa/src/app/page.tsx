@@ -5,6 +5,7 @@ import { Navbar } from "@/app/_components/Navbar";
 import { Footer } from "@/app/_components/Footer";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { Routes } from "@/context/shared/routing/domain/Routes";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -16,7 +17,10 @@ export default function LandingPage() {
   };
 
   return (
-    <div lang="en" className="landing-page min-h-screen flex flex-col bg-background font-sans">
+    <SurfaceLanguage
+      lang="en"
+      className="landing-page min-h-screen flex flex-col bg-background font-sans"
+    >
       <Navbar goToBackoffice={goToBackOffice} />
 
       {/* Main Section */}
@@ -31,6 +35,6 @@ export default function LandingPage() {
       </main>
 
       <Footer />
-    </div>
+    </SurfaceLanguage>
   );
 }

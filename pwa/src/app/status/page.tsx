@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBanner } from "./_components/StatusBanner";
 import { ComponentStatusRow } from "./_components/ComponentStatusRow";
 import { deriveSystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 const MONITORED_COMPONENTS = [{ key: "frontoffice", name: "FrontOffice API" }] as const;
 
@@ -56,7 +57,10 @@ export default function StatusPage() {
   const view = deriveSystemStatus({ checking, failed, result });
 
   return (
-    <div lang="en" className="status-page flex min-h-screen flex-col bg-background font-sans">
+    <SurfaceLanguage
+      lang="en"
+      className="status-page flex min-h-screen flex-col bg-background font-sans"
+    >
       <Navbar goToBackoffice={() => router.push(safeHref(Routes.BACKOFFICE))} />
 
       <main className="status-page__main flex-grow">
@@ -114,6 +118,6 @@ export default function StatusPage() {
       </main>
 
       <Footer />
-    </div>
+    </SurfaceLanguage>
   );
 }

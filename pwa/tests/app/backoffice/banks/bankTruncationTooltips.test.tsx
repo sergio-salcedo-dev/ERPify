@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksTable } from "@/app/backoffice/banks/_components/BanksTable";
 import { BanksCards } from "@/app/backoffice/banks/_components/BanksCards";
 import { BANK_COLUMN_KEYS } from "@/app/backoffice/banks/_lib/bankColumns";
@@ -27,7 +28,7 @@ const LONG = Bank.fromPrimitives({
  */
 describe("Bank short-name truncation", () => {
   it("table code cell keeps the full value in the DOM, truncating via CSS only", () => {
-    render(
+    renderWithIntl(
       <BanksTable onBankDeleteFailed={() => {}} banks={[LONG]} visible={[...BANK_COLUMN_KEYS]} />,
     );
     const el = screen.getByText("VERYLONGSHORTNAMEVALUE");
@@ -36,7 +37,7 @@ describe("Bank short-name truncation", () => {
   });
 
   it("card short-name keeps the full value in the DOM, truncating via CSS only", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[LONG]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[LONG]} />);
     const el = screen.getByTestId(`banks-cards__shortname-${LONG.id}`);
     expect(el).toHaveTextContent("VERYLONGSHORTNAMEVALUE");
     expect(el).not.toHaveAttribute("title");
@@ -44,7 +45,7 @@ describe("Bank short-name truncation", () => {
   });
 
   it("card short-name sits above the card-wide navigation overlay so hover can open its tooltip", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[LONG]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[LONG]} />);
     const el = screen.getByTestId(`banks-cards__shortname-${LONG.id}`);
     expect(el).toHaveClass("relative", "z-10");
     // The overlay owner must not gain a competing z-index, or it would
@@ -63,7 +64,7 @@ describe("Bank short-name truncation", () => {
       updatedAt: "2026-01-01T10:00:00Z",
       accountCount: 0,
     });
-    render(
+    renderWithIntl(
       <BanksTable
         onBankDeleteFailed={() => {}}
         banks={[longest]}

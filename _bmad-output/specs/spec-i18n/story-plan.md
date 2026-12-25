@@ -121,8 +121,12 @@ no file but must not share a migration window. i18n-12 is last.
 1. `DateTimeProvider` formats by the active locale through the fixed map; `en` output is byte-identical to today's —
    existing tests unchanged, new `es` cases.
 2. A `NumberFormatter` port (number, money, percentage) with `en-GB` and `es-ES` cases.
-3. `DateField` / `DatePickerField` follow the locale (labels, first day of week).
+3. `DateField` follows the language of its surface (label hint, placeholder, tooltip). `DatePickerField` keeps the
+   native control: the browser draws it in its own language (the order measured in Chromium, which ignores `lang`) and
+   offers no way to set the first day of the week, so only its label follows.
 4. A gate refuses `Intl.*` and `toLocale*` outside the two adapters; a planted call reds it.
+5. An unmigrated surface formats in English for a Spanish reader: `<SurfaceLanguage>` declares the language to
+   assistive technology and to the formatters at once. A later story deletes that wrapper, not a bare attribute.
 
 ### i18n-8 — Banks and bank accounts
 

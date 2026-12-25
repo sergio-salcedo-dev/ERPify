@@ -7,7 +7,8 @@ import { ImageDisplay, StatusBadge, TruncatedText, useIsTruncated } from "@/comp
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { bankRoutes } from "../_lib/bankRoutes";
 import { isRecentlyCreated } from "../_lib/bankRecency";
@@ -60,6 +61,8 @@ export function BanksCards({
   onToggleSelect,
   density = "compact",
 }: Readonly<BanksCardsProps>) {
+  const dates = useDateTimeProvider();
+  const numbers = useNumberFormatter();
   return (
     <ul
       className="banks-cards grid list-none auto-rows-fr grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
@@ -68,7 +71,7 @@ export function BanksCards({
       {banks.map((bank) => {
         const detailHref = safeHref(bankRoutes.detail(bank.id));
         const selected = selectedIds?.has(bank.id) ?? false;
-        const recent = isRecentlyCreated(bank.createdAt, dateTimeProvider);
+        const recent = isRecentlyCreated(bank.createdAt, dates);
         return (
           <li
             key={bank.id}
@@ -156,15 +159,15 @@ export function BanksCards({
                     className="banks-cards__accounts text-foreground"
                     data-testid={`banks-cards__accounts-${bank.id}`}
                   >
-                    {bank.accountCount}
+                    {numbers.formatNumber(bank.accountCount)}
                   </dd>
                   <dt className="text-muted-foreground">Updated</dt>
                   <dd
                     className="banks-cards__updated text-foreground"
-                    title={dateTimeProvider.formatIsoToLocalDateTime(bank.updatedAt)}
+                    title={dates.formatIsoToLocalDateTime(bank.updatedAt)}
                     data-testid={`banks-cards__updated-${bank.id}`}
                   >
-                    {dateTimeProvider.formatIsoToRelative(bank.updatedAt)}
+                    {dates.formatIsoToRelative(bank.updatedAt)}
                   </dd>
                 </dl>
               </CardContent>

@@ -23,7 +23,7 @@ moves to `require` and the translator is on in every environment; `config/packag
 - identical key sets;
 - identical ICU arguments per key: names, kinds, number style and `select` branches. Plural categories belong to the
   language, so only the argument and `other` are required;
-- no `date` or `time` argument (a date is formatted by `dateTimeProvider` and passed as a string) and no tag;
+- no `date` or `time` argument (a date is formatted through `useDateTimeProvider()` and passed as a string) and no tag;
 - no empty value, and no key spelled with a dot;
 - every key is referenced from `pwa/src` (an unused key fails);
 - every referenced key exists (`tsc` through typed messages; an AST walk for namespaces);
@@ -44,7 +44,11 @@ counts dev-only surfaces too; i18n-12 takes them out by the `lang="en"` root the
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a
 catalogue key, and the gate resolves it in every locale and asserts distinctness per locale.
 
-**Formatting** — no `Intl.*` or `toLocale*` outside the date-time provider and the number formatter.
+**`tests/locale-formatting-boundary.test.ts`** — no `Intl`, `toLocale*`, `localeCompare`, `toFixed`, `date-fns` or
+written-out region outside the date-time provider, the number formatter and the region map; the language-blind
+`dateTimeProvider` instance never writes a date a person reads; a bare `lang` literal never wraps a component of the
+project, nor anything it cannot see to be words (`<SurfaceLanguage>` does, and the formatters read it), and the file that declares a language asks for no
+formatter.
 
 **Layering** — a dependency-cruiser rule: nothing under `context/**/domain` or `application` reaches `next-intl`.
 
