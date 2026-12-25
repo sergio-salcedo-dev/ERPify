@@ -29,7 +29,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
-use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Throwable;
 
@@ -232,35 +231,6 @@ final readonly class ProblemDetailsFactory
      */
     private const string TRUNCATED_MARKER_KEY = 'truncated';
 
-    /**
-     * Empty-property-path fallback. Symfony emits an empty `propertyPath` when the validator
-     * runs against a scalar root (e.g. a route id passed through `Validator::ensure`) and the
-     * caller did not supply a `propertyPath:` argument to rebind it. The wire contract
-     * promises a non-empty `field` for every violation so the PWA can route per-field, so any
-     * still-empty path collapses onto this neutral literal here as a last-resort safeguard.
-     *
-     * Callers SHOULD pass `propertyPath:` to `Validator::ensure` for scalar-root validations
-     * — that produces a meaningful field name (e.g. `'id'`) instead of this generic fallback.
-     */
-    private const string VIOLATION_FIELD_FALLBACK = 'value';
-
-    /**
-     * Violation parameter Symfony's argument resolver fills with the denormalizer's own
-     * sentence whenever it marks one as usable.
-     */
-    private const string VIOLATION_HINT_PARAMETER = 'hint';
-
-    /**
-     * Template the argument resolver falls back to when a denormalization error carries no expected
-     * types to interpolate. Its rendering says nothing at all, which is the only case where the hint
-     * is worth preferring — see {@see ProblemDetailsFactory::buildViolations()}.
-     *
-     * Duplicates the literal `RequestPayloadValueResolver::mapRequestPayload()` (symfony/http-kernel)
-     * interpolates: if upstream rephrases it, the preference stops matching — loudly, because the
-     * hint scenarios in `validation_violations.feature` and `search.feature` pin both branches.
-     */
-    private const string VIOLATION_UNINFORMATIVE_TEMPLATE = 'This value was of an unexpected type.';
-
     public function __construct(
         #[Autowire(param: 'kernel.environment')]
         private string $environment,
@@ -299,7 +269,7 @@ final readonly class ProblemDetailsFactory
                         detail: null,
                         instance: $instance,
                         correlationId: $correlationId,
-                        extensions: ['violations' => $this->buildViolations($validationException->getViolations())],
+                        extensions: ['violations' => ViolationProjection::of($validationException->getViolations())],
                     ),
                     $debug,
                 ),
@@ -404,49 +374,6 @@ final readonly class ProblemDetailsFactory
         }
 
         return 'domain-error';
-    }
-
-    /**
-     * Denormalization failures reach the validator through Symfony's argument resolver, which cannot
-     * always express the problem in the violation message: when a value has the right type but is not
-     * an admissible one — a query parameter naming a backed-enum case that does not exist — there are
-     * no expected types to interpolate, so the message degrades to saying nothing while the sentence a
-     * client can act on ("must be one of the following values: …") is handed over separately in the
-     * `hint` parameter.
-     *
-     * The hint is preferred only when the message is that uninformative fallback, never as a general
-     * override, because `hint` is not a wire-safe channel: the same denormalizer marks as
-     * user-presentable a sibling message that names the target class, and emitting it would put an
-     * internal FQCN in a public error body. Where the resolver had expected types it also had
-     * something to say, so the rendered message already wins on both counts. Even then the hint is
-     * an open set — any denormalizer, vendor or ours, can throw with no expected types and a
-     * user-presentable message — so one that carries a backslash (the FQCN marker no authored
-     * refusal sentence has) is dropped in favour of the template.
-     *
-     * @param iterable<ConstraintViolationInterface> $violations
-     *
-     * @return list<array{field: string, message: string, code: string}>
-     */
-    private function buildViolations(iterable $violations): array
-    {
-        $out = [];
-
-        foreach ($violations as $violation) {
-            $field = $violation->getPropertyPath();
-            $hint = $violation->getParameters()[self::VIOLATION_HINT_PARAMETER] ?? null;
-            $usesHint = self::VIOLATION_UNINFORMATIVE_TEMPLATE === $violation->getMessageTemplate()
-                && \is_string($hint)
-                && '' !== $hint
-                && !\str_contains($hint, '\\');
-
-            $out[] = [
-                'field' => '' !== $field ? $field : self::VIOLATION_FIELD_FALLBACK,
-                'message' => $usesHint ? $hint : (string) $violation->getMessage(),
-                'code' => $violation->getCode() ?? '',
-            ];
-        }
-
-        return $out;
     }
 
     private function buildBridgeResponse(

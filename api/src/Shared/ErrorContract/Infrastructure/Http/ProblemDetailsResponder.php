@@ -17,8 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - status: `$problemDetails->status`
  * - `Content-Type: application/problem+json` (no charset suffix — the media type is mandated UTF-8)
  * - `Cache-Control: no-store`
- * - `Content-Language`: the language the title is written in, and `Vary: Accept-Language`, what chose it. Both are
- *   sent whatever the language, so a client learns that the answer varies from the English one too.
+ * - `Content-Language`: the language the title and the violations are written in, and `Vary: Accept-Language`, what
+ *   chose it. Both are sent whatever the language, so a client learns that the answer varies from the English one too.
  *
  * Parallel to {@see Responder\JsonResponder}; intentionally does NOT implement
  * {@see Responder\ResponderInterface} because that interface's input is the success-path

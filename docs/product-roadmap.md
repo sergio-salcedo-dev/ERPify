@@ -78,9 +78,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
   el servidor, selector de idioma y catálogos `en`/`es`, que usan
   todas las páginas del producto, formatos de
-  fecha y número en el idioma de cada página, títulos de error de la API en el idioma
-  pedido y correos en el idioma de quien los recibe; los mensajes de validación siguen en
-  inglés), preferencias
+  fecha y número en el idioma de cada página, títulos de error y mensajes de validación
+  de la API en el idioma pedido y correos en el idioma de quien los recibe), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -103,7 +102,7 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de los mensajes de validación, tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan tenant en datos de negocio, offline y métricas) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |
@@ -354,8 +353,8 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
   obra.
 - **i18n (es/en) desde el inicio** — términos del dominio traducidos
   (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy
-  todas las páginas del producto y todos los correos están en los dos idiomas y faltan los mensajes
-  de validación (módulo 0.6).
+  todas las páginas del producto, los mensajes de error de la API y todos los correos
+  están en los dos idiomas (módulo 0.6).
 - **Accesibilidad WCAG 2.1 AA** — `aria-label`/`role`/contraste; hoy parcial vía
   jsx-a11y + Sonar; elevar a objetivo explícito y verificar con axe/Lighthouse.
 - **Regresión visual** — Storybook + Chromatic sobre componentes clave
@@ -394,8 +393,9 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Actualización del 2026-12-25:** 58 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
+- **Actualización del 2026-12-25:** 60 `done` y 5 `in-progress`. Las marcas nuevas se contrastaron con el
   código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
   (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos, consumidores de
-  imágenes, selección de idioma y catálogos de la PWA. No es el muestreo de arriba, que sigue pendiente.
+  imágenes, selección de idioma, catálogos de la PWA y textos de la API en el idioma pedido. No es el
+  muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.

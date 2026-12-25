@@ -299,3 +299,5 @@ tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
 tests/Unit/Gate/TranslationCoverageGateTest.php :: home
 tests/Unit/Gate/MailTranslationCoverageGateTest.php :: home
 tests/Unit/Gate/MailNamedStepsGateTest.php :: home
+tests/Unit/Gate/ValidationMessageCoverageGateTest.php :: home
+tests/Unit/Gate/ValidationMessageSourceGateTest.php :: home

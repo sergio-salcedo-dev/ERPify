@@ -249,8 +249,8 @@ you change anything here.
       violation list, and `ExceptionResponder` wrote it into `exception_message` — measured
       end to end, a real IBAN in `var/log` on a live request. `RedactionDenylist` cannot see
       it: it strips by KEY, and the key is `exception_message`. Two controls now hold the
-      invariant: `ConstraintMessageValueGateTest` refuses any constraint message under `src`
-      that interpolates a non-configuration placeholder, and `ExceptionResponder` rebuilds
+      invariant: `ConstraintMessageValueGateTest` refuses any constraint message under `src`,
+      and any translation of one, that interpolates a non-configuration placeholder, and `ExceptionResponder` rebuilds
       `exception_message` from the validated type, the declared property paths and the
       constraint codes whenever a validation failure appears **anywhere in the throwable
       chain** (the HTTP edge wraps it in an `HttpException`, so a top-level check misses every

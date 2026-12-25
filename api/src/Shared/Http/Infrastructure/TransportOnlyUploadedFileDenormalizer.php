@@ -55,7 +55,7 @@ final readonly class TransportOnlyUploadedFileDenormalizer implements Denormaliz
         // "This value should be of type file.", which describes the member rather than the refusal, and
         // would bury MESSAGE where nothing can reach it. Left empty, the resolver renders its
         // uninformative fallback and carries MESSAGE in the violation's `hint`, which is where
-        // ProblemDetailsFactory picks the wire message up from.
+        // ViolationProjection picks the wire message up from.
         throw NotNormalizableValueException::createForUnexpectedDataType(
             self::MESSAGE,
             $data,

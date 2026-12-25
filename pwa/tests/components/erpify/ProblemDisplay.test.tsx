@@ -202,6 +202,27 @@ describe("ProblemDisplay", () => {
     expect(list).toHaveTextContent("invalid format");
   });
 
+  it("prints a violation that names no field as its message alone", () => {
+    const violations = [
+      { message: "must not be blank" },
+    ] as unknown as ProblemDetails["violations"];
+    renderWithIntl(<ProblemDisplay problem={{ ...baseProblem, status: 422, violations }} />);
+    expect(screen.getByTestId("problem-display__violations").textContent).toBe("must not be blank");
+  });
+
+  it("declares each violation in the language of the answer, even under a title the surface wrote", () => {
+    const received = receivedIn(
+      { ...baseProblem, status: 422, violations: [{ field: "name", message: "Es obligatorio." }] },
+      Locale.ES,
+    );
+    renderWithIntl(
+      <ProblemDisplay problem={received} words={{ title: "No se ha guardado." }} />,
+      Locale.ES,
+    );
+    expect(screen.getByText(/Es obligatorio\./)).toHaveAttribute("lang", "es");
+    expect(screen.getByText("name")).toHaveAttribute("lang", "en");
+  });
+
   it("uses aria-live='assertive' for 5xx errors", () => {
     const { container } = renderWithIntl(
       <ProblemDisplay problem={{ ...baseProblem, status: 500, title: "Internal server error" }} />,

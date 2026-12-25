@@ -1,7 +1,7 @@
 {
   "email": {
     "missing": "El correo electrónico es obligatorio.",
-    "wanted": "Se necesita un correo electrónico.",
+    "wanted": "El correo electrónico es obligatorio.",
     "tooLong": "El correo electrónico no puede superar los {max, number} caracteres.",
     "invalid": "Introduce una dirección de correo electrónico válida."
   },
