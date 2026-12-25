@@ -69,7 +69,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   logo de banco y el avatar de usuario como consumidores; backend de Documents
   (ingesta, antivirus, custodia, lectura auditada, borrado, versionado y vista
   previa de páginas); Banks y cuentas bancarias, con documentos
-  justificativos; usuarios; Sentry y logs estructurados; CI con CodeQL, Semgrep y SonarQube; copias de seguridad con simulacro de restauración.
+  justificativos; usuarios; Sentry y logs estructurados; CI con CodeQL, Semgrep y
+  SonarQube; copias de seguridad con simulacro de restauración.
 - **A medias:** multi-tenant (existen `Organization` y `Membership`, pero
   ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
