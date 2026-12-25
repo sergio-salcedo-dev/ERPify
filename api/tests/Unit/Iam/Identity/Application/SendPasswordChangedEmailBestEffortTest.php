@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;
@@ -23,13 +24,15 @@ final class SendPasswordChangedEmailBestEffortTest extends TestCase
 {
     private const string RECIPIENT = 'alice@erpify.test';
 
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
+
     public function testSendsThroughToTheUnderlyingSender(): void
     {
         $sender = new RecordingPasswordChangedEmailSender();
         $logger = new RecordingLogger();
 
         $bestEffort = new SendPasswordChangedEmailBestEffort($sender, $logger);
-        $bestEffort->send(self::RECIPIENT);
+        $bestEffort->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
 
         $this->assertSame([self::RECIPIENT], $sender->sentTo);
         $this->assertSame([], $logger->records, 'A successful send must not log.');
@@ -44,7 +47,7 @@ final class SendPasswordChangedEmailBestEffortTest extends TestCase
             new RecordingPasswordChangedEmailSender($failure),
             $logger,
         );
-        $bestEffort->send(self::RECIPIENT);
+        $bestEffort->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
 
         $this->assertCount(
             1,
@@ -66,7 +69,7 @@ final class SendPasswordChangedEmailBestEffortTest extends TestCase
             new RecordingPasswordChangedEmailSender(new RuntimeException('smtp is down')),
             $logger,
         );
-        $bestEffort->send(self::RECIPIENT);
+        $bestEffort->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
 
         $this->assertCount(1, $logger->records);
         $record = $logger->records[0];

@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Application\AccountLockedEmailSender;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Override;
 use RuntimeException;
 
@@ -31,6 +32,9 @@ use RuntimeException;
  */
 final class RecordingAccountLockedEmailSender implements AccountLockedEmailSender
 {
+    /** @var list<MailRecipient> everyone a send succeeded for, in order */
+    public array $recipients = [];
+
     /** @var list<string> recipients of sends that were not made to fail, in order */
     public array $sentTo = [];
 
@@ -54,19 +58,20 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
     }
 
     #[Override]
-    public function send(string $recipientEmail): void
+    public function send(MailRecipient $recipient): void
     {
-        $this->attempted[] = $recipientEmail;
+        $this->attempted[] = $recipient->email;
 
         if ($this->sample instanceof Closure) {
-            $this->samples[] = ($this->sample)($recipientEmail);
+            $this->samples[] = ($this->sample)($recipient->email);
         }
 
-        if (\in_array($recipientEmail, $this->failingRecipients, true)) {
+        if (\in_array($recipient->email, $this->failingRecipients, true)) {
             throw new RuntimeException('smtp refused the message');
         }
 
-        $this->sentTo[] = $recipientEmail;
+        $this->recipients[] = $recipient;
+        $this->sentTo[] = $recipient->email;
     }
 
     /**
@@ -74,16 +79,17 @@ final class RecordingAccountLockedEmailSender implements AccountLockedEmailSende
      * alerts' sweep reads exactly what it sent; fails for the same chosen recipients and samples at the same instant.
      */
     #[Override]
-    public function sendAdministratorAlert(string $recipientEmail): void
+    public function sendAdministratorAlert(MailRecipient $recipient): void
     {
         if ($this->sample instanceof Closure) {
-            $this->samples[] = ($this->sample)($recipientEmail);
+            $this->samples[] = ($this->sample)($recipient->email);
         }
 
-        if (\in_array($recipientEmail, $this->failingRecipients, true)) {
+        if (\in_array($recipient->email, $this->failingRecipients, true)) {
             throw new RuntimeException('smtp refused the message');
         }
 
-        $this->alertedTo[] = $recipientEmail;
+        $this->recipients[] = $recipient;
+        $this->alertedTo[] = $recipient->email;
     }
 }

@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -98,7 +99,10 @@ final readonly class RequestPasswordReset
         // it can't turn the ACTIVE path's uniform 202 into a 500 — so only an ACTIVE identity reaches here and
         // the uniform response never reveals to an anonymous requester whether an email was actually sent.
         if ($issued) {
-            $this->emailSender->send($user->email(), $tokenId . '.' . $generated->plaintext());
+            $this->emailSender->send(
+                new MailRecipient($userId, $user->email()),
+                $tokenId . '.' . $generated->plaintext(),
+            );
         }
     }
 }

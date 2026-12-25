@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
 use Closure;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
 use Erpify\Shared\Mailer\Infrastructure\SecurityMailerMisconfigured;
-use Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress;
 use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\CapturingMailer;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\MailBench;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Address;
@@ -31,9 +30,11 @@ use Symfony\Component\Mime\Email;
 #[CoversClass(SymfonyAccountLockedEmailSender::class)]
 final class SymfonyAccountLockedEmailSenderTest extends TestCase
 {
-    private const string FROM = 'seguridad@erpify.test';
+    private const string FROM = MailBench::FROM;
 
     private const string RECIPIENT = 'locked@erpify.test';
+
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
 
     public function testSetsTheSecurityEnvelope(): void
     {
@@ -103,7 +104,7 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
     public function testTheAdministratorAlertNamesNoAccountAndCarriesNothingExercisable(): void
     {
         $email = $this->send(static function (SymfonyAccountLockedEmailSender $sender): void {
-            $sender->sendAdministratorAlert(self::RECIPIENT);
+            $sender->sendAdministratorAlert(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
         });
         $text = $email->getTextBody();
         $html = $email->getHtmlBody();
@@ -127,14 +128,13 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $sender = new SymfonyAccountLockedEmailSender(
-            new RedactingMailer($mailer),
-            new SecuritySenderAddress(self::FROM, 'dev'),
-            new BulletproofEmailChrome(),
-            new DeliverableSecurityTransport('null://null', 'prod'),
+            MailBench::notices($mailer, new DeliverableSecurityTransport('null://null', 'prod')),
+            MailBench::sender(),
+            MailBench::locale(),
         );
 
         try {
-            $sender->send(self::RECIPIENT);
+            $sender->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
             $this->fail('A discarding transport must refuse rather than report a send that did not happen.');
         } catch (SecurityMailerMisconfigured) {
             $this->assertNotInstanceOf(Email::class, $mailer->lastEmail);
@@ -148,14 +148,13 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $sender = new SymfonyAccountLockedEmailSender(
-            new RedactingMailer($mailer),
-            new SecuritySenderAddress(self::FROM, 'dev'),
-            new BulletproofEmailChrome(),
-            new DeliverableSecurityTransport('smtp://localhost', 'dev'),
+            MailBench::notices($mailer),
+            MailBench::sender(),
+            MailBench::locale(),
         );
 
         $act ??= static function (SymfonyAccountLockedEmailSender $sender): void {
-            $sender->send(self::RECIPIENT);
+            $sender->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT));
         };
         $act($sender);
 

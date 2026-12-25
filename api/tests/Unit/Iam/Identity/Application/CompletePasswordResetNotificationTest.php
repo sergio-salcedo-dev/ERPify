@@ -66,6 +66,7 @@ final class CompletePasswordResetNotificationTest extends TestCase
             'The password-changed notification was sent inside the transaction.',
         );
         $this->assertSame([UserMother::DEFAULT_EMAIL], $emails->sentTo);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($emails->recipients, 'userId'));
     }
 
     public function testTheNotificationIsSentOnlyOnceEverySessionIsRevoked(): void

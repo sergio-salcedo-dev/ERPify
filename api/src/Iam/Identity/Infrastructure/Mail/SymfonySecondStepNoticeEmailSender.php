@@ -6,16 +6,18 @@ namespace Erpify\Iam\Identity\Infrastructure\Mail;
 
 use Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender;
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
-use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
+use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Shared\Mailer\Application\MailLocale;
+use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Infrastructure\SecurityNotice;
+use Erpify\Shared\Mailer\Infrastructure\SecurityNoticeMailer;
 use Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress;
 use Override;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@see SecondStepNoticeEmailSender} rendered through the shared {@see BulletproofEmailChrome}, the shape of
+ * {@see SecondStepNoticeEmailSender} rendered by the shared {@see SecurityNoticeMailer}, the shape of
  * {@see SymfonySecondFactorEnabledEmailSender}: no link, no CTA, no token, and nothing that could act on the account
  * from the mail itself.
  *
@@ -27,211 +29,150 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(SecondStepNoticeEmailSender::class)]
 final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNoticeEmailSender
 {
-    private const string LOCK_SUBJECT = 'Two-step verification is locked on your ERPify account';
-
-    private const string LIFTED_LOCK_SUBJECT = 'Two-step verification locked on your ERPify account';
-
-    private const string ALERT_SUBJECT = 'Two-step verification locked on an ERPify administrator account';
-
-    private const string CLEARED_SUBJECT = 'Wrong verification codes were entered on your ERPify account';
-
-    private const string RECOVERY_SUBJECT = 'A recovery code was used on your ERPify account';
-
-    private const string RECOVERIES_SUBJECT = 'Recovery codes were used on your ERPify account';
-
-    private const string REPLACED_SUBJECT = 'Your ERPify recovery codes were replaced';
-
-    private const string DISABLED_SUBJECT = 'Two-step verification was turned off on your ERPify account';
-
-    private const string RESET_SUBJECT = 'Two-step verification was reset on your ERPify account';
-
-    private const string RESET_ALERT_SUBJECT = 'Two-step verification reset on an ERPify administrator account';
-
-    private const string THEFT_REMEDY = 'If that was not you, someone holds your password and a code of your second'
-        . ' factor. Change your password, and contact %s.';
-
     public function __construct(
-        private RedactingMailer $mailer,
+        private SecurityNoticeMailer $mailer,
         private SecuritySenderAddress $securityFrom,
-        private BulletproofEmailChrome $chrome,
-        private DeliverableSecurityTransport $transport,
+        private MailLocale $locale,
     ) {
     }
 
     #[Override]
-    public function sendLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendLockNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::LOCK_SUBJECT,
-            'Two-step verification on your ERPify account is locked after repeated wrong verification codes.',
-            // Not "change it" first: every password change re-proves the code too, which a locked step refuses.
-            'Whoever entered them knew your password. Contact %s to unlock the second step, then change your password.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.locked.subject'),
+            facts: [new MailPhrase('second_step.locked.fact')],
+            contact: new MailPhrase('second_step.locked.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendLiftedLockNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::LIFTED_LOCK_SUBJECT,
-            'Two-step verification on your ERPify account locked after repeated wrong verification codes, and a'
-            . ' recovery code has since lifted the lock.',
-            'Whoever entered the wrong codes knew your password. If you did not use that recovery code, someone also'
-            . ' holds your recovery codes. Change your password, and contact %s.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.lifted.subject'),
+            facts: [new MailPhrase('second_step.lifted.fact')],
+            contact: new MailPhrase('second_step.lifted.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::ALERT_SUBJECT,
-            'Two-step verification on an ERPify administrator account locked after repeated wrong codes.',
-            "Whoever entered them knew that administrator's password. Review the audit trail, or contact %s.",
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.administrator_locked.subject'),
+            facts: [new MailPhrase('second_step.administrator_locked.fact')],
+            contact: new MailPhrase('second_step.administrator_locked.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendClearedFailuresNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendClearedFailuresNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::CLEARED_SUBJECT,
-            'Several wrong verification codes were entered on your ERPify account before a correct one.',
-            'If those were not your own attempts, someone knows your password. Change it, and contact %s.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.cleared.subject'),
+            facts: [new MailPhrase('second_step.cleared.fact')],
+            contact: new MailPhrase('second_step.cleared.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): void
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] MailRecipient $recipient, int $uses): void
     {
-        $this->deliver(
-            $recipientEmail,
-            1 === $uses ? self::RECOVERY_SUBJECT : self::RECOVERIES_SUBJECT,
-            $this->recoveryCodesUsed($uses) . ' No used code works again.',
-            'If that was not you, someone holds your password and your recovery codes. Contact %s.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: 1 === $uses
+                ? new MailPhrase('second_step.recovery_code_used.subject')
+                : new MailPhrase('second_step.recovery_code_used.subject_several'),
+            facts: [new MailPhrase('second_step.recovery_code_used.fact', ['uses' => $uses])],
+            contact: new MailPhrase('second_step.recovery_code_used.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): void
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::REPLACED_SUBJECT,
-            'New recovery codes were issued for your ERPify two-step verification; every earlier code stopped working.',
-            self::THEFT_REMEDY,
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.recovery_codes_replaced.subject'),
+            facts: [new MailPhrase('second_step.recovery_codes_replaced.fact')],
+            contact: $this->theftRemedy(),
+        ));
     }
 
     #[Override]
     public function sendFactorDisabledNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): void {
-        $this->deliver(
-            $recipientEmail,
-            self::DISABLED_SUBJECT,
-            $this->withOwedFacts(
-                'Two-step verification on your ERPify account was turned off, and its recovery codes with it.',
-                $untold,
-            ),
-            self::THEFT_REMEDY,
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.disabled.subject'),
+            facts: [new MailPhrase('second_step.disabled.fact'), ...$this->owedFacts($untold)],
+            contact: $this->theftRemedy(),
+        ));
     }
 
     #[Override]
     public function sendFactorResetNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): void {
-        $this->deliver(
-            $recipientEmail,
-            self::RESET_SUBJECT,
-            $this->withOwedFacts(
-                'Two-step verification on your ERPify account was reset, its recovery codes with it, and every session'
-                . ' signed in to the account was ended. Turn two-step verification on again from your profile.',
-                $untold,
-            ),
-            $untold->lockedWhenDeleted
-                ? 'Change your password now, and contact %s.'
-                : 'If you did not ask for this, change your password, and contact %s.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.reset.subject'),
+            facts: [new MailPhrase('second_step.reset.fact'), ...$this->owedFacts($untold)],
+            contact: $untold->lockedWhenDeleted
+                ? new MailPhrase('second_step.reset.contact_locked', ['contact' => $this->contact()])
+                : new MailPhrase('second_step.reset.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     #[Override]
-    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): void
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void
     {
-        $this->deliver(
-            $recipientEmail,
-            self::RESET_ALERT_SUBJECT,
-            'Two-step verification on an ERPify administrator account was reset, and every session signed in to that'
-            . ' account was ended.',
-            'If no administrator meant to do this, review the audit trail, or contact %s.',
-        );
+        $this->deliver($recipient, new SecurityNotice(
+            subject: new MailPhrase('second_step.administrator_reset.subject'),
+            facts: [new MailPhrase('second_step.administrator_reset.fact')],
+            contact: new MailPhrase('second_step.administrator_reset.contact', ['contact' => $this->contact()]),
+        ));
     }
 
     /**
-     * The fact a deleted factor's notice states, followed by what its row still owed the owner when it went: the
-     * recovery codes used, and either a lock nobody had been told about or the wrong codes a correct one cleared.
+     * What a deleted factor's row still owed the owner when it went: the recovery codes used, and either a lock nobody
+     * had been told about or the wrong codes a correct one cleared.
+     *
+     * @return list<MailPhrase>
      */
-    private function withOwedFacts(string $fact, UntoldSecondStepFacts $untold): string
+    private function owedFacts(UntoldSecondStepFacts $untold): array
     {
-        $facts = [$fact];
+        $facts = [];
 
         if (0 < $untold->recoveryCodesUsed) {
-            $facts[] = 'Before that: ' . \lcfirst($this->recoveryCodesUsed($untold->recoveryCodesUsed));
+            $facts[] = new MailPhrase('second_step.owed.recovery_codes', ['uses' => $untold->recoveryCodesUsed]);
         }
 
         $guessing = match (true) {
-            $untold->lockedWhenDeleted => 'Its second step was locked after repeated wrong verification codes, so'
-                . ' someone else very likely knows your password.',
-            $untold->lockUntold => 'Before that, its second step had locked after repeated wrong verification codes.',
-            0 < $untold->clearedFailures => 'Before that, several wrong verification codes had been entered on it.',
+            $untold->lockedWhenDeleted => new MailPhrase('second_step.owed.locked_when_deleted'),
+            $untold->lockUntold => new MailPhrase('second_step.owed.lock'),
+            0 < $untold->clearedFailures => new MailPhrase('second_step.owed.cleared'),
             default => null,
         };
 
-        if (null !== $guessing) {
-            $facts[] = $guessing;
-        }
-
-        return \implode(' ', $facts);
+        return $guessing instanceof MailPhrase ? [...$facts, $guessing] : $facts;
     }
 
-    private function recoveryCodesUsed(int $uses): string
+    /** The end of both notices of a credential act its owner may not have made. */
+    private function theftRemedy(): MailPhrase
     {
-        return 1 === $uses
-            ? 'One recovery code of your ERPify two-step verification was used.'
-            : \sprintf('%d recovery codes of your ERPify two-step verification were used.', $uses);
+        return new MailPhrase('second_step.theft', ['contact' => $this->contact()]);
     }
 
-    private function deliver(
-        #[SensitiveParameter]
-        string $recipientEmail,
-        string $subject,
-        string $fact,
-        string $remedy,
-    ): void {
-        $this->transport->ensureDeliverable();
+    private function contact(): string
+    {
+        return $this->securityFrom->toString();
+    }
 
-        $from = $this->securityFrom->toString();
-
-        $this->mailer->send(
-            from: $from,
-            recipientEmail: $recipientEmail,
-            subject: $subject,
-            text: \implode("\n", [$fact, '', \sprintf($remedy, $from)]),
-            html: $this->chrome->render(\sprintf(
-                '<p style="font-size:16px;line-height:1.5;margin:0 0 16px;">%s</p>'
-                . '<p style="font-size:13px;line-height:1.5;color:#6b7280;margin:0;">%s</p>',
-                $this->chrome->escape($fact),
-                $this->chrome->escape(\sprintf($remedy, $from)),
-            )),
-        );
+    private function deliver(#[SensitiveParameter] MailRecipient $recipient, SecurityNotice $notice): void
+    {
+        $this->mailer->send($notice, $recipient->email, $this->locale->forPerson($recipient->userId));
     }
 }

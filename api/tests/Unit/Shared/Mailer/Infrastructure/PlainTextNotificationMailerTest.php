@@ -4,67 +4,107 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
+use DateTimeImmutable;
+use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Application\NotificationField;
+use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Mime\Email;
 
 /**
  * @internal
  */
 #[CoversClass(PlainTextNotificationMailer::class)]
+#[CoversClass(NotificationField::class)]
 final class PlainTextNotificationMailerTest extends TestCase
 {
-    public function testRendersScalarBooleanAndNullFieldsWithoutDroppingThem(): void
+    #[DataProvider('provideTheMailIsWrittenInTheInstallationsLanguageCases')]
+    public function testTheMailIsWrittenInTheInstallationsLanguage(Locale $locale, string $subject, string $body): void
     {
-        $mailer = new CapturingMailer();
-        (new PlainTextNotificationMailer(new RedactingMailer($mailer), 'noreply@erpify.test'))->send(
-            'ops@erpify.test',
-            'Subject',
-            ['name' => 'Acme', 'count' => 0, 'active' => false, 'archived' => true, 'parent' => null],
-        );
+        $email = $this->send($locale, 'Acme', 'erpify.backoffice.bank.created');
+        $html = $email->getHtmlBody();
 
-        $body = $this->capturedBody($mailer);
-
-        // A scalar `false`/`0`/`null` must render visibly, never collapse to an empty `%s`.
-        $this->assertStringContainsString('name: Acme', $body);
-        $this->assertStringContainsString('count: 0', $body);
-        $this->assertStringContainsString('active: false', $body);
-        $this->assertStringContainsString('archived: true', $body);
-        $this->assertStringContainsString('parent: null', $body);
+        $this->assertSame($subject, $email->getSubject());
+        // ICU sets a no-break space before the hour in some releases of its data.
+        $this->assertSame($body, \preg_replace('/[\x{00a0}\x{202f}]/u', ' ', (string) $email->getTextBody()));
+        $this->assertIsString($html);
+        $this->assertStringContainsString('<html lang="' . $locale->value . '">', $html);
     }
 
-    public function testMarksAnUnserializableFieldInsteadOfDroppingIt(): void
+    /**
+     * @return iterable<string, array{Locale, string, string}>
+     */
+    public static function provideTheMailIsWrittenInTheInstallationsLanguageCases(): iterable
     {
-        $mailer = new CapturingMailer();
-        // Invalid UTF-8 inside a non-scalar value makes json_encode() return false.
-        (new PlainTextNotificationMailer(new RedactingMailer($mailer), 'noreply@erpify.test'))->send(
-            'ops@erpify.test',
-            'Subject',
-            ['payload' => ['bad' => "\xB1\x31"]],
-        );
-
-        $this->assertStringContainsString('payload: [unserializable]', $this->capturedBody($mailer));
+        yield 'en' => [
+            Locale::EN,
+            '[ERPify] Bank created',
+            "Event: erpify.backoffice.bank.created\n\nName: Acme\nCreated: March 8, 2017 at 2:22:37 PM GMT",
+        ];
+        yield 'es' => [
+            Locale::ES,
+            '[ERPify] Banco creado',
+            "Evento: erpify.backoffice.bank.created\n\nNombre: Acme\nCreado: 8 de marzo de 2017, 14:22:37 GMT",
+        ];
     }
 
-    public function testEncodesArrayFieldsAsJson(): void
+    #[DataProvider('provideAValueIsPlainInTheTextAndEscapedInTheHtmlCases')]
+    public function testAValueIsPlainInTheTextAndEscapedInTheHtml(Locale $locale): void
     {
-        $mailer = new CapturingMailer();
-        (new PlainTextNotificationMailer(new RedactingMailer($mailer), 'noreply@erpify.test'))->send(
-            'ops@erpify.test',
-            'Subject',
-            ['meta' => ['k' => 'v']],
-        );
+        $email = $this->send($locale, '<img src=x onerror=alert(1)> & Co');
+        $html = $email->getHtmlBody();
 
-        $this->assertStringContainsString('meta: {"k":"v"}', $this->capturedBody($mailer));
+        $this->assertStringContainsString('<img src=x onerror=alert(1)> & Co', (string) $email->getTextBody());
+        $this->assertIsString($html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt; &amp; Co', $html);
+        $this->assertStringNotContainsString('<img', $html);
     }
 
-    private function capturedBody(CapturingMailer $mailer): string
+    /**
+     * @return iterable<string, array{Locale}>
+     */
+    public static function provideAValueIsPlainInTheTextAndEscapedInTheHtmlCases(): iterable
     {
-        $this->assertInstanceOf(\Symfony\Component\Mime\Email::class, $mailer->lastEmail);
-        $body = $mailer->lastEmail->getTextBody();
-        $this->assertIsString($body);
+        foreach (Locale::cases() as $locale) {
+            yield $locale->value => [$locale];
+        }
+    }
 
-        return $body;
+    public function testWithNoLabelTheFieldsAreTheWholeBody(): void
+    {
+        $this->assertStringStartsWith('Name: Acme', (string) $this->send(Locale::EN, 'Acme')->getTextBody());
+    }
+
+    private function send(Locale $installation, string $name, ?string $correlationLabel = null): Email
+    {
+        $mailer = new CapturingMailer();
+        (new PlainTextNotificationMailer(
+            new RedactingMailer($mailer),
+            'noreply@erpify.test',
+            new BulletproofEmailChrome(),
+            MailBench::wording(),
+            MailBench::locale(installation: $installation),
+        ))->send(
+            'ops@erpify.test',
+            new MailPhrase('bank.created.subject'),
+            [
+                new NotificationField(new MailPhrase('bank.field.name'), $name),
+                new NotificationField(
+                    new MailPhrase('bank.field.created_at'),
+                    new DateTimeImmutable('2017-03-08T14:22:37+00:00'),
+                ),
+            ],
+            $correlationLabel,
+        );
+
+        $email = $mailer->lastEmail;
+        $this->assertInstanceOf(Email::class, $email);
+
+        return $email;
     }
 }

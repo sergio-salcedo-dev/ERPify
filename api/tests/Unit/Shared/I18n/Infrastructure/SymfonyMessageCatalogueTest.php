@@ -36,6 +36,18 @@ final class SymfonyMessageCatalogueTest extends TestCase
         $this->assertSame('en', $this->translator->getLocale());
     }
 
+    public function testTheArgumentsFillTheMessageAsTheyAre(): void
+    {
+        $message = '{n, plural, one {Un día} other {# días}} de {who}';
+        $this->translator->addResource('array', ['due' => $message], 'es', 'mail+intl-icu');
+
+        $this->assertSame(
+            '3 días de <b>{n}</b>',
+            (new SymfonyMessageCatalogue($this->translator))
+                ->find('mail', 'due', Locale::ES, ['n' => 3, 'who' => '<b>{n}</b>']),
+        );
+    }
+
     public function testAnEntryOnlyTheFallbackHoldsIsAbsent(): void
     {
         $this->assertNull((new SymfonyMessageCatalogue($this->translator))->find('problems', 'lost', Locale::ES));

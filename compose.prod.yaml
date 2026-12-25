@@ -352,6 +352,8 @@ services:
       # the tick that mails a person every five minutes on one replica, so a slow socket here costs the
       # clock rather than a request. Per socket operation, not per send — see api/.env for the arithmetic.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
+      # The language of a mail whose recipient chose none; set here as nothing is inherited from the base file.
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
       # Sentry captures prune failures too (same required gating as php/messenger_worker).
       SENTRY_DSN: ${SENTRY_DSN:?SENTRY_DSN is required in prod}
       SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:?SENTRY_TRACES_SAMPLE_RATE is required in prod}

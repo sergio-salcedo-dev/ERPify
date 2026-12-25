@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
-use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
-use Erpify\Shared\Mailer\Infrastructure\SecurityLinkMailer;
-use Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress;
 use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\CapturingMailer;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\MailBench;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Email;
@@ -22,6 +19,8 @@ use Symfony\Component\Mime\Email;
 final class SymfonyPasswordResetEmailSenderTest extends TestCase
 {
     private const string RECIPIENT = 'user@erpify.test';
+
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
 
     private const string TOKEN = 'tokenid.secret';
 
@@ -41,7 +40,7 @@ final class SymfonyPasswordResetEmailSenderTest extends TestCase
         $this->assertStringContainsString('You requested to reset your ERPify password.', $text);
         $this->assertStringContainsString(self::EXPECTED_LINK, $text);
         $this->assertStringContainsString('your password will not change.', $text);
-        $this->assertStringContainsString('You requested to reset your <strong>ERPify</strong> password.', $html);
+        $this->assertStringContainsString('You requested to reset your ERPify password.', $html);
         $this->assertStringContainsString('Reset password', $html);
         $this->assertStringContainsString('href="' . self::EXPECTED_LINK . '"', $html);
     }
@@ -50,17 +49,11 @@ final class SymfonyPasswordResetEmailSenderTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $sender = new SymfonyPasswordResetEmailSender(
-            new SecurityLinkMailer(
-                new RedactingMailer($mailer),
-                new SecuritySenderAddress('security@erpify.test', 'dev'),
-                'https://app.erpify.test',
-                new BulletproofEmailChrome(),
-                'dev',
-                new DeliverableSecurityTransport('smtp://localhost', 'dev'),
-            ),
+            MailBench::links($mailer),
+            MailBench::locale(),
         );
 
-        $sender->send(self::RECIPIENT, self::TOKEN);
+        $sender->send(new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT), self::TOKEN);
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);

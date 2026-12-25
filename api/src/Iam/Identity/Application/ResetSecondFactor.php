@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Domain\Exception\LockedFactorResetUnconfirmed;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\SelfSecondFactorResetForbidden;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -120,12 +121,12 @@ final readonly class ResetSecondFactor
                 );
             }
 
-            return [$user->email(), $untold];
+            return [new MailRecipient($userId, $user->email()), $untold];
         });
 
-        [$ownerEmail, $untold] = $outcome;
+        [$owner, $untold] = $outcome;
 
-        $this->notices->sendFactorResetNotice($ownerEmail, $untold);
+        $this->notices->sendFactorResetNotice($owner, $untold);
     }
 
     private function refuseSelfReset(string $userId): void

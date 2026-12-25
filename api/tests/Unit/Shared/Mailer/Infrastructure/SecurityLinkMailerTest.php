@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
+use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
@@ -18,6 +20,8 @@ use Symfony\Component\Mime\Email;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the mailer and the parts it is built from
  */
 #[CoversClass(SecurityLinkMailer::class)]
 #[CoversClass(SecurityLinkEmailContent::class)]
@@ -38,7 +42,7 @@ final class SecurityLinkMailerTest extends TestCase
     {
         $email = $this->send();
 
-        $this->assertSame('Reset subject', $email->getSubject());
+        $this->assertSame('Reset your ERPify password', $email->getSubject());
         $this->assertSame([self::FROM], $this->addresses($email->getFrom()));
         $this->assertSame([self::RECIPIENT], $this->addresses($email->getTo()));
     }
@@ -46,26 +50,26 @@ final class SecurityLinkMailerTest extends TestCase
     public function testBuildsTheTextBodyWithTheLinkBetweenLeadAndTrailer(): void
     {
         $expected = \implode("\n", [
-            'Lead line.',
+            'You requested to reset your ERPify password.',
             '',
-            'Open this link:',
+            'Open this link to set a new password (it expires in one hour):',
             self::EXPECTED_LINK,
             '',
-            'Trailer one.',
-            'Trailer two.',
+            'When you reset it, we will sign out all your open sessions for security.',
+            'If you did not request this change, you can ignore this message: your password will not change.',
         ]);
 
         $this->assertSame($expected, $this->send()->getTextBody());
     }
 
-    public function testHtmlBodyEmitsTrustedCopyAndTheEscapedLink(): void
+    public function testHtmlBodyPutsTheSameLinkInTheButtonAndInTheClear(): void
     {
         $html = $this->send()->getHtmlBody();
 
         $this->assertIsString($html);
         $this->assertStringContainsString('<!doctype html>', $html);
-        $this->assertStringContainsString('Lead with <strong>ERPify</strong>.', $html);
-        $this->assertStringContainsString('Reset now', $html);
+        $this->assertStringContainsString('Reset password', $html);
+        $this->assertStringContainsString('>' . self::EXPECTED_LINK . '</p>', $html);
         $this->assertStringContainsString('class="erpify-btn" href="' . self::EXPECTED_LINK . '"', $html);
     }
 
@@ -79,7 +83,7 @@ final class SecurityLinkMailerTest extends TestCase
         $this->expectException(SecurityMailerMisconfigured::class);
 
         try {
-            $sut->send($this->content(), self::RECIPIENT, self::TOKEN);
+            $sut->send($this->content(), self::RECIPIENT, self::TOKEN, Locale::EN);
         } finally {
             $this->assertNotInstanceOf(Email::class, $mailer->lastEmail);
         }
@@ -89,7 +93,7 @@ final class SecurityLinkMailerTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $this->mailer($mailer, from: 'seguridad@erpify.com', environment: 'prod')
-            ->send($this->content(), self::RECIPIENT, self::TOKEN)
+            ->send($this->content(), self::RECIPIENT, self::TOKEN, Locale::EN)
         ;
 
         $this->assertInstanceOf(Email::class, $mailer->lastEmail);
@@ -98,7 +102,9 @@ final class SecurityLinkMailerTest extends TestCase
     public function testTheLocalHttpBaseUrlStillSendsInDev(): void
     {
         $mailer = new CapturingMailer();
-        $this->mailer($mailer, baseUrl: 'http://localhost')->send($this->content(), self::RECIPIENT, self::TOKEN);
+        $this->mailer($mailer, baseUrl: 'http://localhost')
+            ->send($this->content(), self::RECIPIENT, self::TOKEN, Locale::EN)
+        ;
 
         $this->assertInstanceOf(Email::class, $mailer->lastEmail);
     }
@@ -106,7 +112,7 @@ final class SecurityLinkMailerTest extends TestCase
     private function send(): Email
     {
         $mailer = new CapturingMailer();
-        $this->mailer($mailer)->send($this->content(), self::RECIPIENT, self::TOKEN);
+        $this->mailer($mailer)->send($this->content(), self::RECIPIENT, self::TOKEN, Locale::EN);
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);
@@ -127,6 +133,7 @@ final class SecurityLinkMailerTest extends TestCase
             new BulletproofEmailChrome(),
             $environment,
             new DeliverableSecurityTransport('smtp://localhost', $environment),
+            MailBench::wording(),
         );
     }
 
@@ -146,13 +153,13 @@ final class SecurityLinkMailerTest extends TestCase
     {
         return new SecurityLinkEmailContent(
             path: '/reset-password',
-            subject: 'Reset subject',
-            textLead: ['Lead line.', '', 'Open this link:'],
-            textTrailer: ['Trailer one.', 'Trailer two.'],
-            htmlLead: 'Lead with <strong>ERPify</strong>.',
-            htmlDetail: 'Some detail.',
-            ctaLabel: 'Reset now',
-            htmlFootnote: 'Footnote.',
+            subject: new MailPhrase('password_reset.subject'),
+            lead: new MailPhrase('password_reset.lead'),
+            instruction: new MailPhrase('password_reset.instruction'),
+            detail: new MailPhrase('password_reset.detail'),
+            action: new MailPhrase('password_reset.action'),
+            ignore: new MailPhrase('password_reset.ignore'),
+            consequence: new MailPhrase('password_reset.consequence'),
         );
     }
 }

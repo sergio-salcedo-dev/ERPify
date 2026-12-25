@@ -61,6 +61,30 @@ final class RedactingMailerTest extends TestCase
     }
 
     /**
+     * A line break in a subject would start a header of the sender's choosing. The message encodes it instead, so
+     * what a subject holds stays inside the subject.
+     */
+    #[Test]
+    public function aLineBreakInASubjectStartsNoHeader(): void
+    {
+        $mailer = new CapturingMailer();
+
+        (new RedactingMailer($mailer))->send(
+            from: self::FROM,
+            recipientEmail: self::RECIPIENT,
+            subject: "Hola\r\nBcc: thief@evil.test\r\n\r\nbody",
+            text: 'text body',
+            html: null,
+        );
+
+        $email = $mailer->lastEmail;
+        $this->assertInstanceOf(Email::class, $email);
+        $this->assertSame([], $email->getBcc());
+        $this->assertDoesNotMatchRegularExpression('/^Bcc:/mi', $email->toString());
+        $this->assertSame(1, \preg_match_all('/^Subject:/mi', $email->toString()));
+    }
+
+    /**
      * The defect this class exists for. `Mime\Address` embeds the value it refuses in its message, and every
      * caller of a sender wraps the send best-effort and logs the throwable, so before the translation the
      * rejected address was written verbatim to a sink no erasure path reaches.

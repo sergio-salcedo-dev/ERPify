@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Preferences\Infrastructure\Http;
 
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
+use Erpify\Shared\I18n\Domain\Locale;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -45,9 +45,9 @@ final readonly class UpdateMyPreferencesRequest
         return self::ABSENT === $this->theme ? null : Theme::from($this->theme);
     }
 
-    public function language(): ?Language
+    public function language(): ?Locale
     {
-        return self::ABSENT === $this->language ? null : Language::from($this->language);
+        return self::ABSENT === $this->language ? null : Locale::from($this->language);
     }
 
     /**
@@ -63,6 +63,6 @@ final readonly class UpdateMyPreferencesRequest
      */
     public static function languages(): array
     {
-        return [...Language::values(), self::ABSENT];
+        return [...Locale::values(), self::ABSENT];
     }
 }

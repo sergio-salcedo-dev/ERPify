@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -29,10 +30,10 @@ final readonly class SendAccountLockedEmailBestEffort
     ) {
     }
 
-    public function send(#[SensitiveParameter] string $recipientEmail): bool
+    public function send(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         try {
-            $this->sender->send($recipientEmail);
+            $this->sender->send($recipient);
 
             return true;
         } catch (Throwable $throwable) {
@@ -45,10 +46,10 @@ final readonly class SendAccountLockedEmailBestEffort
         }
     }
 
-    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         try {
-            $this->sender->sendAdministratorAlert($recipientEmail);
+            $this->sender->sendAdministratorAlert($recipient);
 
             return true;
         } catch (Throwable $throwable) {

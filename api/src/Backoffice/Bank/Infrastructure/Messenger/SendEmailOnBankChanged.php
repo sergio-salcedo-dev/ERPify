@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\Bank\Infrastructure\Messenger;
 
+use DateTimeImmutable;
+use DateTimeInterface;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Shared\Event\Application\DomainEventHandlerDeduplicator;
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -15,7 +18,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
 
 /**
- * Bank-specific routing: recipient and subjects. Formatting is delegated to {@see NotificationMailer}.
+ * Bank-specific routing: recipient, subjects and the labels of the fields. Formatting is delegated to
+ * {@see NotificationMailer}.
  */
 final readonly class SendEmailOnBankChanged
 {
@@ -32,17 +36,19 @@ final readonly class SendEmailOnBankChanged
     #[AsMessageHandler]
     public function onBankCreated(BankCreatedDomainEvent $bankCreatedDomainEvent): void
     {
-        $this->sendOnce($bankCreatedDomainEvent, '[ERPify] Bank created');
+        $this->sendOnce($bankCreatedDomainEvent, new MailPhrase('bank.created.subject'));
     }
 
     #[AsMessageHandler]
     public function onBankUpdated(BankUpdatedDomainEvent $bankUpdatedDomainEvent): void
     {
-        $this->sendOnce($bankUpdatedDomainEvent, '[ERPify] Bank updated');
+        $this->sendOnce($bankUpdatedDomainEvent, new MailPhrase('bank.updated.subject'));
     }
 
-    private function sendOnce(DomainEvent $domainEvent, string $subject): void
-    {
+    private function sendOnce(
+        BankCreatedDomainEvent|BankUpdatedDomainEvent $domainEvent,
+        MailPhrase $subject,
+    ): void {
         // why: Messenger delivery is at-least-once, and an email is not idempotent — a
         // redelivery after a successful send would mail the recipient twice. Claim the
         // (eventId, handler) pair first; a failed send releases the claim so the
@@ -57,7 +63,7 @@ final readonly class SendEmailOnBankChanged
             $this->notificationMailer->send(
                 $this->notifyTo,
                 $subject,
-                $domainEvent->toPrimitives(),
+                $this->fieldsOf($domainEvent),
                 $domainEvent::eventName(),
             );
         } catch (Throwable $throwable) {
@@ -65,6 +71,29 @@ final readonly class SendEmailOnBankChanged
 
             throw $throwable;
         }
+    }
+
+    /**
+     * @return list<NotificationField>
+     */
+    private function fieldsOf(BankCreatedDomainEvent|BankUpdatedDomainEvent $domainEvent): array
+    {
+        $bank = $domainEvent->toPrimitives();
+
+        return [
+            new NotificationField(new MailPhrase('bank.field.name'), $bank['name'] ?? ''),
+            new NotificationField(new MailPhrase('bank.field.code'), $bank['shortName'] ?? ''),
+            new NotificationField(new MailPhrase('bank.field.created_at'), $this->instant($bank['createdAt'] ?? '')),
+            new NotificationField(new MailPhrase('bank.field.updated_at'), $this->instant($bank['updatedAt'] ?? '')),
+        ];
+    }
+
+    /** An instant the event does not spell as one is shown as it came: it is no reason to lose the mail. */
+    private function instant(string $value): DateTimeImmutable|string
+    {
+        $instant = DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $value);
+
+        return $instant instanceof DateTimeImmutable ? $instant : $value;
     }
 
     private function releaseClaim(string $eventId): void

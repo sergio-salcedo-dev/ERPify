@@ -7,6 +7,7 @@ namespace Erpify\Iam\Identity\Application;
 use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\LockedIdentityDirectory;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -121,7 +122,7 @@ final readonly class NotifyLockedIdentities
             return;
         }
 
-        if (!$budget->allowsAnotherSend() || !$this->sender->send($user->email())) {
+        if (!$budget->allowsAnotherSend() || !$this->sender->send(new MailRecipient($userId, $user->email()))) {
             return;
         }
 

@@ -23,13 +23,13 @@ final readonly class SymfonyMessageCatalogue implements MessageCatalogue
     ) {
     }
 
-    public function find(string $domain, string $key, Locale $locale): ?string
+    public function find(string $domain, string $key, Locale $locale, array $arguments = []): ?string
     {
         // `defines()` and not `has()`: the second also answers for the fallback catalogues.
         if (!$this->translator->getCatalogue($locale->value)->defines($key, $domain)) {
             return null;
         }
 
-        return $this->translator->trans($key, [], $domain, $locale->value);
+        return $this->translator->trans($key, $arguments, $domain, $locale->value);
     }
 }

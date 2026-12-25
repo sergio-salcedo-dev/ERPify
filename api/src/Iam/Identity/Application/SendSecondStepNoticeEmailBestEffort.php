@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Closure;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -24,61 +25,61 @@ final readonly class SendSecondStepNoticeEmailBestEffort
     ) {
     }
 
-    public function sendLockNotice(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendLockNotice(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendLockNotice($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendLockNotice($recipient);
             },
             'Second step locked; lock notification skipped (send failed).',
         );
     }
 
-    public function sendLiftedLockNotice(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendLiftedLockNotice(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendLiftedLockNotice($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendLiftedLockNotice($recipient);
             },
             'Second step locked and lifted; lock notification skipped (send failed).',
         );
     }
 
-    public function sendAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendAdministratorAlert($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendAdministratorAlert($recipient);
             },
             'Administrator second step locked; administrator alert skipped (send failed).',
         );
     }
 
-    public function sendClearedFailuresNotice(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendClearedFailuresNotice(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendClearedFailuresNotice($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendClearedFailuresNotice($recipient);
             },
             'Wrong codes cleared by an accepted one; notification skipped (send failed).',
         );
     }
 
-    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] string $recipientEmail, int $uses): bool
+    public function sendRecoveryCodeUsedNotice(#[SensitiveParameter] MailRecipient $recipient, int $uses): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail, $uses): void {
-                $this->sender->sendRecoveryCodeUsedNotice($recipientEmail, $uses);
+            function () use ($recipient, $uses): void {
+                $this->sender->sendRecoveryCodeUsedNotice($recipient, $uses);
             },
             'Recovery code used; notification skipped (send failed).',
         );
     }
 
-    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendRecoveryCodesReplacedNotice(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendRecoveryCodesReplacedNotice($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendRecoveryCodesReplacedNotice($recipient);
             },
             'Recovery codes replaced; notification skipped (send failed).',
         );
@@ -86,12 +87,12 @@ final readonly class SendSecondStepNoticeEmailBestEffort
 
     public function sendFactorDisabledNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): bool {
         return $this->attempt(
-            function () use ($recipientEmail, $untold): void {
-                $this->sender->sendFactorDisabledNotice($recipientEmail, $untold);
+            function () use ($recipient, $untold): void {
+                $this->sender->sendFactorDisabledNotice($recipient, $untold);
             },
             'Second factor disabled; notification skipped (send failed).',
         );
@@ -99,22 +100,22 @@ final readonly class SendSecondStepNoticeEmailBestEffort
 
     public function sendFactorResetNotice(
         #[SensitiveParameter]
-        string $recipientEmail,
+        MailRecipient $recipient,
         UntoldSecondStepFacts $untold,
     ): bool {
         return $this->attempt(
-            function () use ($recipientEmail, $untold): void {
-                $this->sender->sendFactorResetNotice($recipientEmail, $untold);
+            function () use ($recipient, $untold): void {
+                $this->sender->sendFactorResetNotice($recipient, $untold);
             },
             'Second factor reset; notification skipped (send failed).',
         );
     }
 
-    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] string $recipientEmail): bool
+    public function sendFactorResetAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): bool
     {
         return $this->attempt(
-            function () use ($recipientEmail): void {
-                $this->sender->sendFactorResetAdministratorAlert($recipientEmail);
+            function () use ($recipient): void {
+                $this->sender->sendFactorResetAdministratorAlert($recipient);
             },
             'Administrator second factor reset; administrator alert skipped (send failed).',
         );

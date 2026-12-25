@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Mail;
 
 use Erpify\Iam\Identity\Application\UntoldSecondStepFacts;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
-use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
-use Erpify\Shared\Mailer\Infrastructure\SecuritySenderAddress;
 use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\CapturingMailer;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\MailBench;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Email;
@@ -25,14 +23,16 @@ use Symfony\Component\Mime\Email;
 #[CoversClass(SymfonySecondStepNoticeEmailSender::class)]
 final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
 {
-    private const string FROM = 'seguridad@erpify.test';
+    private const string FROM = MailBench::FROM;
 
     private const string RECIPIENT = 'user@erpify.test';
+
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
 
     public function testTheLockNoticeSendsItsOwnerToTheAdministratorBeforeThePassword(): void
     {
         $text = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendLockNotice(self::RECIPIENT);
+            $sender->sendLockNotice(self::recipient());
         });
 
         $this->assertStringContainsString('Contact ' . self::FROM . ' to unlock the second step', $text);
@@ -47,7 +47,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheLiftedLockNoticeTellsTheLockInThePastAndSendsItsOwnerToChangeThePassword(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendLiftedLockNotice(self::RECIPIENT);
+            $sender->sendLiftedLockNotice(self::recipient());
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -61,7 +61,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheClearedRefusalsNoticeSendsItsOwnerToChangeThePassword(): void
     {
         $text = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendClearedFailuresNotice(self::RECIPIENT);
+            $sender->sendClearedFailuresNotice(self::recipient());
         });
 
         $this->assertStringContainsString('Change it, and contact ' . self::FROM, $text);
@@ -74,10 +74,10 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheRecoveryCodeNoticeCountsTheUsesAndCarriesNothingExercisable(): void
     {
         $one = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT, 1);
+            $sender->sendRecoveryCodeUsedNotice(self::recipient(), 1);
         });
         $three = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendRecoveryCodeUsedNotice(self::RECIPIENT, 3);
+            $sender->sendRecoveryCodeUsedNotice(self::recipient(), 3);
         });
         $bodies = $one->getTextBody() . $one->getHtmlBody();
 
@@ -93,7 +93,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheReplacedCodesNoticeSaysTheEarlierCodesStoppedWorking(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendRecoveryCodesReplacedNotice(self::RECIPIENT);
+            $sender->sendRecoveryCodesReplacedNotice(self::recipient());
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -109,13 +109,13 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheDisableNoticeCarriesWhatTheRowStillOwed(): void
     {
         $quiet = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 0, false));
+            $sender->sendFactorDisabledNotice(self::recipient(), new UntoldSecondStepFacts(0, 0, false));
         });
         $owed = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(1, 10, true));
+            $sender->sendFactorDisabledNotice(self::recipient(), new UntoldSecondStepFacts(1, 10, true));
         });
         $cleared = $this->textOf(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorDisabledNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 4, false));
+            $sender->sendFactorDisabledNotice(self::recipient(), new UntoldSecondStepFacts(0, 4, false));
         });
 
         $this->assertStringContainsString('was turned off', $quiet);
@@ -129,7 +129,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheAdministratorAlertNamesNobody(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendAdministratorAlert(self::RECIPIENT);
+            $sender->sendAdministratorAlert(self::recipient());
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -146,7 +146,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheResetNoticeSaysTheSessionsEndedAndCarriesWhatTheRowStillOwed(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorResetNotice(self::RECIPIENT, new UntoldSecondStepFacts(1, 10, true));
+            $sender->sendFactorResetNotice(self::recipient(), new UntoldSecondStepFacts(1, 10, true));
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -169,7 +169,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheResetOfALockedFactorTellsTheOwnerToChangeThePasswordNow(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorResetNotice(self::RECIPIENT, new UntoldSecondStepFacts(0, 0, true, true));
+            $sender->sendFactorResetNotice(self::recipient(), new UntoldSecondStepFacts(0, 0, true, true));
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -182,7 +182,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     public function testTheResetAlertNamesNobody(): void
     {
         $email = $this->send(static function (SymfonySecondStepNoticeEmailSender $sender): void {
-            $sender->sendFactorResetAdministratorAlert(self::RECIPIENT);
+            $sender->sendFactorResetAdministratorAlert(self::recipient());
         });
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
@@ -207,15 +207,19 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
     {
         $mailer = new CapturingMailer();
         $notice(new SymfonySecondStepNoticeEmailSender(
-            new RedactingMailer($mailer),
-            new SecuritySenderAddress(self::FROM, 'dev'),
-            new BulletproofEmailChrome(),
-            new DeliverableSecurityTransport('smtp://localhost', 'dev'),
+            MailBench::notices($mailer),
+            MailBench::sender(),
+            MailBench::locale(),
         ));
 
         $email = $mailer->lastEmail;
         $this->assertInstanceOf(Email::class, $email);
 
         return $email;
+    }
+
+    private static function recipient(): MailRecipient
+    {
+        return new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT);
     }
 }

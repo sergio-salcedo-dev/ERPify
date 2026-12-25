@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Domain\Repository;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
+
 /**
  * Where the other administrators are told about a privileged account's security event: the addresses of every
  * `ACTIVE` identity holding `ADMIN` but the one the event concerns.
@@ -15,7 +17,7 @@ namespace Erpify\Iam\Identity\Domain\Repository;
 interface AdministratorAddressBook
 {
     /**
-     * @return list<string> canonical addresses, in identity id order
+     * @return list<MailRecipient> in identity id order
      */
     public function activeAdministratorsOtherThan(string $userId): array;
 }

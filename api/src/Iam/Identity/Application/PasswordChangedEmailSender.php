@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use SensitiveParameter;
 
 /**
@@ -15,5 +16,5 @@ use SensitiveParameter;
  */
 interface PasswordChangedEmailSender
 {
-    public function send(#[SensitiveParameter] string $recipientEmail): void;
+    public function send(#[SensitiveParameter] MailRecipient $recipient): void;
 }

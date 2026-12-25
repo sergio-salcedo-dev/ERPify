@@ -6,8 +6,8 @@ namespace Erpify\Tests\Unit\Iam\Preferences\Application;
 
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -49,20 +49,20 @@ final class UpdateUserPreferencesTest extends TestCase
         $useCase = $this->useCase($repository);
 
         $useCase->update($userId, Theme::DARK, null);
-        $useCase->update($userId, null, Language::SPANISH);
+        $useCase->update($userId, null, Locale::ES);
         $stored = $useCase->update($userId, Theme::LIGHT, null);
 
         $this->assertSame(Theme::LIGHT, $stored->theme());
-        $this->assertSame(Language::SPANISH, $stored->language());
+        $this->assertSame(Locale::ES, $stored->language());
     }
 
     public function testALanguageAloneLeavesTheThemeUnchosen(): void
     {
         $repository = new InMemoryUserPreferencesRepository();
 
-        $stored = $this->useCase($repository)->update(Uuid::generate(), null, Language::ENGLISH);
+        $stored = $this->useCase($repository)->update(Uuid::generate(), null, Locale::EN);
 
-        $this->assertSame(Language::ENGLISH, $stored->language());
+        $this->assertSame(Locale::EN, $stored->language());
         $this->assertNull($stored->theme());
     }
 

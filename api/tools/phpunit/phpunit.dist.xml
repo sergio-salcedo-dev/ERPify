@@ -32,6 +32,7 @@
              recipient .env.test declares would be the maintainer's real address from compose.yaml. -->
         <server name="MAILER_DSN" value="null://null" force="true" />
         <server name="DEFAULT_NOTIFICATION_EMAIL" value="notifications@erpify.test" force="true" />
+        <server name="APP_DEFAULT_LOCALE" value="en" force="true" />
     </php>
 
     <testsuites>

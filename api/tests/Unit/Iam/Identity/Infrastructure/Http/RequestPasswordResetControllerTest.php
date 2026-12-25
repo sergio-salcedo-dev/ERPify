@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Http;
 
+use Erpify\Iam\Identity\Application\PasswordResetEmailSender;
 use Erpify\Iam\Identity\Application\RecordRecoveryThrottleAuditBestEffort;
 use Erpify\Iam\Identity\Application\RequestPasswordReset;
 use Erpify\Iam\Identity\Application\SendPasswordResetEmailBestEffort;
@@ -11,10 +12,14 @@ use Erpify\Iam\Identity\Infrastructure\Http\ForgotPasswordRequest;
 use Erpify\Iam\Identity\Infrastructure\Http\PasswordResetRequestListener;
 use Erpify\Iam\Identity\Infrastructure\Http\RecoveryThrottleAuditListener;
 use Erpify\Iam\Identity\Infrastructure\Http\RequestPasswordResetController;
+use Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordRecoveryThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\RateLimiterRecoveryThrottleAuditBudget;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Shared\Mailer\Application\MailLocale;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\I18n\FixedRecipientLocale;
 use Erpify\Tests\Unit\Iam\Identity\Application\CountingPreIdentityTimingFloor;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
@@ -24,6 +29,8 @@ use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingPasswordResetEmailSender;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\CapturingMailer;
+use Erpify\Tests\Unit\Shared\Mailer\Infrastructure\MailBench;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -173,6 +180,45 @@ final class RequestPasswordResetControllerTest extends TestCase
         $this->assertSame(3, $floor->invocations, 'Every branch pays the floor in-band, once.');
     }
 
+    /**
+     * The language of the mail is one more read that only a known address causes, so it may not sit where a caller can
+     * time it: it is asked for after the answer has left, by the send itself, and the answers stay identical.
+     */
+    public function testTheRecipientsLanguageIsReadOnlyAfterTheUniformAnswerHasLeft(): void
+    {
+        $languages = new FixedRecipientLocale(Locale::ES);
+        $mailer = new CapturingMailer();
+        $floor = new CountingPreIdentityTimingFloor();
+        [$controller, $listener, $resetListener] = $this->endpoint(
+            new InMemoryPasswordResetTokenRepository(),
+            5,
+            $floor,
+            new RecordingAuditLogger(),
+            new SymfonyPasswordResetEmailSender(
+                MailBench::links($mailer),
+                new MailLocale($languages, new NullLogger(), Locale::EN->value),
+            ),
+        );
+        $request = Request::create('/api/v1/backoffice/forgot-password', Request::METHOD_POST);
+
+        $known = $controller($request, new ForgotPasswordRequest(UserMother::DEFAULT_EMAIL));
+
+        $this->assertSame([], $languages->askedAbout, 'nothing is read while the caller still waits');
+
+        $unknown = $this->drive($controller, $listener, $resetListener, 'nobody@erpify.test');
+
+        $this->assertSame([], $languages->askedAbout, 'an unknown address has no language to read');
+        $this->assertSame($known->getStatusCode(), $unknown->getStatusCode());
+        $this->assertSame($known->getContent(), $unknown->getContent());
+        $this->assertSame($known->headers->all(), $unknown->headers->all());
+        $this->assertSame(2, $floor->invocations);
+
+        $this->drive($controller, $listener, $resetListener, UserMother::DEFAULT_EMAIL);
+
+        $this->assertSame([UserMother::DEFAULT_ID], $languages->askedAbout);
+        $this->assertSame('Restablece tu contraseña de ERPify', $mailer->lastEmail?->getSubject());
+    }
+
     public function testEveryBranchSetsExactlyOneAttributeAndTheReasonItDoesIsTheBudget(): void
     {
         [$controller] = $this->endpoint(
@@ -273,6 +319,7 @@ final class RequestPasswordResetControllerTest extends TestCase
         int $perEmailLimit,
         CountingPreIdentityTimingFloor $floor,
         RecordingAuditLogger $auditLogger,
+        PasswordResetEmailSender $emails = new RecordingPasswordResetEmailSender(),
     ): array {
         $users = new InMemoryUserRepository(UserMother::create());
 
@@ -282,7 +329,7 @@ final class RequestPasswordResetControllerTest extends TestCase
             new RecordingEventBus(),
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
-            new SendPasswordResetEmailBestEffort(new RecordingPasswordResetEmailSender(), new NullLogger()),
+            new SendPasswordResetEmailBestEffort($emails, new NullLogger()),
         );
 
         $limiter = static fn (string $id, int $limit): RateLimiterFactory => new RateLimiterFactory(

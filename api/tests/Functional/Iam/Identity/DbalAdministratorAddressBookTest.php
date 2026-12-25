@@ -65,11 +65,13 @@ final class DbalAdministratorAddressBookTest extends KernelTestCase
             });
             $viewer = $this->seed(Role::VIEWER);
 
-            $addresses = (new DbalAdministratorAddressBook($this->connection))
+            $recipients = (new DbalAdministratorAddressBook($this->connection))
                 ->activeAdministratorsOtherThan($subject[0])
             ;
+            // By id, so an address paired with another administrator's id is a failure.
+            $addresses = \array_column($recipients, 'email', 'userId');
 
-            $this->assertContains($other[1], $addresses);
+            $this->assertSame($other[1], $addresses[$other[0]] ?? null);
             $this->assertContains($passwordLocked[1], $addresses, 'a password lockout never silences the alert');
             $this->assertNotContains($subject[1], $addresses, 'the locked identity is told as the owner, not here');
             $this->assertNotContains($suspended[1], $addresses);

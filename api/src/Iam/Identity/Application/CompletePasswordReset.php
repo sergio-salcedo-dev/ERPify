@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Domain\Exception\InvalidResetToken;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorRequired;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -138,7 +139,7 @@ final readonly class CompletePasswordReset
         });
 
         $this->revokeSessions->revoke($resetToken->userId());
-        $this->notifyPasswordChanged->send($email);
+        $this->notifyPasswordChanged->send(new MailRecipient($resetToken->userId(), $email));
 
         return new SignInGrant($email, $secondStep);
     }

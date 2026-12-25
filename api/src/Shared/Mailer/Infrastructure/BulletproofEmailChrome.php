@@ -4,20 +4,22 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Mailer\Infrastructure;
 
+use Erpify\Shared\I18n\Domain\Locale;
+
 /**
  * The shared HTML chrome of every security email: doctype, dark-mode-aware styles, the centred wrapper and the
  * system font stack, plus the one escaping helper untrusted values must pass through. It exists in exactly one
  * place because it carries a security control (the escape) and a UX contract (banking-grade, dark-mode,
- * `lang="en"`): duplicating the scaffold per sender is the regression vector that consolidating it killed.
+ * the body's own language on the root), and a scaffold copied per sender would lose one of them unseen.
  * Senders render only their inner paragraphs and delegate the envelope here.
  */
 final readonly class BulletproofEmailChrome
 {
-    public function render(string $innerHtml): string
+    public function render(string $innerHtml, Locale $locale): string
     {
         return <<<HTML
             <!doctype html>
-            <html lang="en">
+            <html lang="{$locale->value}">
             <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,8 +41,8 @@ final readonly class BulletproofEmailChrome
     }
 
     /**
-     * The single escaping point for any untrusted value a sender interpolates into its inner HTML (today the
-     * tokenised link; the rest of every body is template-author-controlled copy emitted verbatim).
+     * The single escaping point of every value a sender interpolates into its inner HTML: the tokenised link, and
+     * each worded phrase whole, so an argument inside one is escaped in every language.
      */
     public function escape(string $value): string
     {

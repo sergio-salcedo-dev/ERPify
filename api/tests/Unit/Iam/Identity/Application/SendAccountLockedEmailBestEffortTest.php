@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LogLevel;
@@ -25,12 +26,14 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
 {
     private const string RECIPIENT = 'locked@erpify.test';
 
+    private const string RECIPIENT_ID = '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8d';
+
     public function testReportsSuccessAndLogsNothingWhenTheSendGoesThrough(): void
     {
         $sender = new RecordingAccountLockedEmailSender();
         $logger = new RecordingLogger();
 
-        $sent = (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::RECIPIENT);
+        $sent = (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::recipient());
 
         $this->assertTrue($sent);
         $this->assertSame([self::RECIPIENT], $sender->sentTo);
@@ -42,7 +45,7 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
         $logger = new RecordingLogger();
         $sender = new RecordingAccountLockedEmailSender([self::RECIPIENT]);
 
-        $sent = (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::RECIPIENT);
+        $sent = (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::recipient());
 
         $this->assertFalse($sent, 'A false here is what stops the caller consuming the suppression window.');
         $this->assertCount(
@@ -63,7 +66,7 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
         $logger = new RecordingLogger();
         $sender = new RecordingAccountLockedEmailSender([self::RECIPIENT]);
 
-        (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::RECIPIENT);
+        (new SendAccountLockedEmailBestEffort($sender, $logger))->send(self::recipient());
 
         $this->assertCount(1, $logger->records);
         $record = $logger->records[0];
@@ -80,12 +83,19 @@ final class SendAccountLockedEmailBestEffortTest extends TestCase
         $sender = new RecordingAccountLockedEmailSender(['down@erpify.test']);
         $wrapper = new SendAccountLockedEmailBestEffort($sender, $logger);
 
-        $this->assertTrue($wrapper->sendAdministratorAlert(self::RECIPIENT));
-        $this->assertFalse($wrapper->sendAdministratorAlert('down@erpify.test'));
+        $this->assertTrue($wrapper->sendAdministratorAlert(self::recipient()));
+        $this->assertFalse($wrapper->sendAdministratorAlert(
+            new MailRecipient(self::RECIPIENT_ID, 'down@erpify.test'),
+        ));
 
         $this->assertSame([self::RECIPIENT], $sender->alertedTo);
         $this->assertCount(1, $logger->records);
         $this->assertSame(LogLevel::WARNING, $logger->records[0]['level']);
         $this->assertStringNotContainsString('down@erpify.test', \json_encode($logger->records, JSON_THROW_ON_ERROR));
+    }
+
+    private static function recipient(): MailRecipient
+    {
+        return new MailRecipient(self::RECIPIENT_ID, self::RECIPIENT);
     }
 }

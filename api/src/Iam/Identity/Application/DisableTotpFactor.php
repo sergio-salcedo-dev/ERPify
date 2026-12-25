@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Audit\Application\AuditLogger;
@@ -95,7 +96,7 @@ final readonly class DisableTotpFactor
             throw new SecondFactorNotEnrolled();
         }
 
-        [$ownerEmail, $untold] = $this->transactionManager->transactional(function () use (
+        [$owner, $untold] = $this->transactionManager->transactional(function () use (
             $userId,
         ): array {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
@@ -115,10 +116,10 @@ final readonly class DisableTotpFactor
             $this->keystore->destroy(TotpSecretVault::scopeOf($factor->scopeId()), DestroyReason::CredentialRetired);
             $this->auditDisabled($userId);
 
-            return [$user->email(), $untold];
+            return [new MailRecipient($userId, $user->email()), $untold];
         });
 
-        $this->notices->sendFactorDisabledNotice($ownerEmail, $untold);
+        $this->notices->sendFactorDisabledNotice($owner, $untold);
     }
 
     private function auditDisabled(string $userId): void

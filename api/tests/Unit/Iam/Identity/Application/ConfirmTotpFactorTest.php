@@ -146,6 +146,7 @@ final class ConfirmTotpFactorTest extends TestCase
         // change does.
         $this->assertSame([UserMother::DEFAULT_ID], $this->sessions->revokeAllCalls);
         $this->assertSame([UserMother::DEFAULT_EMAIL], $this->emails->sentTo);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($this->emails->recipients, 'userId'));
         $this->assertSame([true], $this->emails->samples, 'the mail must leave after the activation committed');
     }
 

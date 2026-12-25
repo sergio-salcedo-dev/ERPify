@@ -62,6 +62,7 @@ final class NotifyLockedIdentitiesTest extends TestCase
         $this->sweep($repository, $sender, new FixedClock($now), self::FIRST_ID, self::SECOND_ID);
 
         $this->assertSame($this->emailsOf(self::FIRST_ID, self::SECOND_ID), $sender->sentTo);
+        $this->assertSame([self::FIRST_ID, self::SECOND_ID], \array_column($sender->recipients, 'userId'));
         $this->assertCount(2, $repository->saved);
     }
 

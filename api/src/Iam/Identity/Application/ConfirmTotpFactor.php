@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorAlreadyEnabled;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -133,7 +134,7 @@ final readonly class ConfirmTotpFactor
         }
 
         $this->revokeSessions->revoke($userId);
-        $this->notifySecondFactorEnabled->send($ownerEmail);
+        $this->notifySecondFactorEnabled->send(new MailRecipient($userId, $ownerEmail));
 
         // The confirming code was accepted, and became the factor's last accepted step, in the transaction that
         // enabled the factor: it is the second step of the device's re-login.

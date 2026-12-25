@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\SecondStepNoticeDirectory;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -15,6 +16,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use LogicException;
 use Random\Randomizer;
+use SensitiveParameter;
 
 /**
  * Sends the notices an enabled second factor's row owes its owner, from the identity maintenance tick and never from
@@ -86,10 +88,12 @@ final readonly class NotifySecondStepNotices
             return;
         }
 
-        $email = $owed->owner->email();
+        $owner = new MailRecipient($userId, $owed->owner->email());
         $mail = $this->sender;
         $uses = $owed->recoveryCodesUsed;
-        $ownerTold = $owed->owesLockNotice() && $budget->allowsAnotherSend() && $this->tellOwnerOfTheLock($owed);
+        $ownerTold = $owed->owesLockNotice()
+            && $budget->allowsAnotherSend()
+            && $this->tellOwnerOfTheLock($owed, $owner);
         // The lifted lock's mail already told its owner the wrong codes the lifting code cleared.
         $clearedTold = $ownerTold ? $owed->clearedFailures : 0;
 
@@ -97,7 +101,7 @@ final readonly class NotifySecondStepNotices
             $clearedTold = $this->toldCount(
                 $owed->clearedFailures,
                 $budget,
-                static fn (): bool => $mail->sendClearedFailuresNotice($email),
+                static fn (): bool => $mail->sendClearedFailuresNotice($owner),
             );
         }
 
@@ -106,7 +110,7 @@ final readonly class NotifySecondStepNotices
             $owed->factorId,
             $ownerTold ? $owed->noticedLock : null,
             $clearedTold,
-            $this->toldCount($uses, $budget, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($email, $uses)),
+            $this->toldCount($uses, $budget, static fn (): bool => $mail->sendRecoveryCodeUsedNotice($owner, $uses)),
         );
 
         if ($told->owesAnyNotice()) {
@@ -189,10 +193,10 @@ final readonly class NotifySecondStepNotices
      * that one mail also tells the wrong codes the lifting code cleared — they are the lock's own refusals — so the
      * owner gets one mail for the event rather than a lock notice and a cleared-refusals notice about the same codes.
      */
-    private function tellOwnerOfTheLock(OwedSecondStepNotice $owed): bool
+    private function tellOwnerOfTheLock(OwedSecondStepNotice $owed, #[SensitiveParameter] MailRecipient $owner): bool
     {
         return $owed->owedLockWasLifted()
-            ? $this->sender->sendLiftedLockNotice($owed->owner->email())
-            : $this->sender->sendLockNotice($owed->owner->email());
+            ? $this->sender->sendLiftedLockNotice($owner)
+            : $this->sender->sendLockNotice($owner);
     }
 }

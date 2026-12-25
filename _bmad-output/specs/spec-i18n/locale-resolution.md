@@ -54,7 +54,8 @@ Resolved at send time from the recipient through a `Shared` port (`RecipientLoca
 2. Installation default — also for a recipient with no account (invitation) and for an operational address
    (bank-changed notification).
 
-Never taken from the triggering request, never carried in an event or a message payload.
+Never taken from the triggering request, never carried in an event or a message payload. A lookup that fails uses the
+installation default; the mail is sent. One phrase missing in the recipient's language sends the whole mail in English.
 
 ## Where translation happens
 

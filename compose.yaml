@@ -73,6 +73,9 @@ services:
       # Forwarded rather than left to api/.env so setting it in the environment is not a silent no-op.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
       DEFAULT_NOTIFICATION_EMAIL: ${DEFAULT_NOTIFICATION_EMAIL:-sergio.salcedo.dev@gmail.com}
+      # The installation's language (es | en): what a mail is written in when its recipient chose none or has no
+      # account. The same setting the pwa service reads; every service that sends mail needs it.
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -188,6 +191,8 @@ services:
       # Forwarded rather than left to api/.env so setting it in the environment is not a silent no-op.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
       DEFAULT_NOTIFICATION_EMAIL: ${DEFAULT_NOTIFICATION_EMAIL:-sergio.salcedo.dev@gmail.com}
+      # As on php: this worker sends mail too.
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
       # The worker is a separate service that PUBLISHES Mercure updates (async handlers); it needs the
       # hub URL + signing key just like php, or HubInterface::publish() throws 'Failed to send an update'.
       MERCURE_URL: ${CADDY_MERCURE_URL:-http://php/.well-known/mercure}

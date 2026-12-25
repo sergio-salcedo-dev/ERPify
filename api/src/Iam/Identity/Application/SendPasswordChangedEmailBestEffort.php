@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -23,10 +24,10 @@ final readonly class SendPasswordChangedEmailBestEffort
     ) {
     }
 
-    public function send(#[SensitiveParameter] string $recipientEmail): void
+    public function send(#[SensitiveParameter] MailRecipient $recipient): void
     {
         try {
-            $this->sender->send($recipientEmail);
+            $this->sender->send($recipient);
         } catch (Throwable $throwable) {
             $this->logger->warning(
                 'Credential change committed; password-changed notification skipped (send failed).',

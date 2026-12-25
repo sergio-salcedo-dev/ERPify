@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
 use Erpify\Iam\Identity\Application\PasswordChangedEmailSender;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Override;
 use Throwable;
 
@@ -27,6 +28,9 @@ use Throwable;
  */
 final class RecordingPasswordChangedEmailSender implements PasswordChangedEmailSender
 {
+    /** @var list<MailRecipient> everyone a send succeeded for, in order */
+    public array $recipients = [];
+
     /** @var list<string> */
     public array $sentTo = [];
 
@@ -43,7 +47,7 @@ final class RecordingPasswordChangedEmailSender implements PasswordChangedEmailS
     }
 
     #[Override]
-    public function send(string $recipientEmail): void
+    public function send(MailRecipient $recipient): void
     {
         if ($this->sample instanceof Closure) {
             $this->samples[] = ($this->sample)();
@@ -53,6 +57,7 @@ final class RecordingPasswordChangedEmailSender implements PasswordChangedEmailS
             throw $this->sendFailure;
         }
 
-        $this->sentTo[] = $recipientEmail;
+        $this->recipients[] = $recipient;
+        $this->sentTo[] = $recipient->email;
     }
 }

@@ -250,6 +250,16 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
+    # A mail that could not be worded in its reader's language still goes out, so the line about it is the only trace.
+    Erpify\Shared\Mailer\Application\MailLocale:
+        arguments:
+            $logger: '@monolog.logger.observability'
+            $installationDefault: '%env(APP_DEFAULT_LOCALE)%'
+
+    Erpify\Shared\Mailer\Application\MailWording:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     Erpify\Iam\Identity\Application\RevokeCurrentSessionBestEffort:
         arguments:
             $logger: '@monolog.logger.observability'

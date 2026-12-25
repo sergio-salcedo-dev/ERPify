@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Shared\Access\Domain\Role;
 use JsonException;
@@ -26,14 +27,14 @@ final readonly class DbalAdministratorAddressBook implements AdministratorAddres
     /**
      * @throws JsonException never in practice: the operand is a constant list of one enum value
      *
-     * @return list<string>
+     * @return list<MailRecipient>
      */
     #[Override]
     public function activeAdministratorsOtherThan(string $userId): array
     {
-        $addresses = $this->connection->fetchFirstColumn(
+        $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT email
+                SELECT id, email
                 FROM identity_user
                 WHERE status = :active
                   AND roles::jsonb @> CAST(:adminRole AS jsonb)
@@ -47,6 +48,16 @@ final readonly class DbalAdministratorAddressBook implements AdministratorAddres
             ],
         );
 
-        return \array_values(\array_filter($addresses, \is_string(...)));
+        $recipients = [];
+
+        foreach ($rows as $row) {
+            ['id' => $id, 'email' => $email] = $row + ['id' => null, 'email' => null];
+
+            if (\is_string($id) && \is_string($email)) {
+                $recipients[] = new MailRecipient($id, $email);
+            }
+        }
+
+        return $recipients;
     }
 }

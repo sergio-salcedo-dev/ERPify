@@ -8,9 +8,9 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Preferences\Application\PurgeUserPreferences;
 use Erpify\Iam\Preferences\Application\UpdateUserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Iam\Preferences\Infrastructure\Persistence\Doctrine\DbalUserPreferencesPersonReferences;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Privacy\Application\ChainedPersonReferenceErasure;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -59,7 +59,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
         $subject = Uuid::generate();
         $bystander = Uuid::generate();
         $update = $this->service(UpdateUserPreferences::class);
-        $update->update($subject, Theme::DARK, Language::SPANISH);
+        $update->update($subject, Theme::DARK, Locale::ES);
         $update->update($bystander, Theme::LIGHT, null);
 
         $erasure = $this->service(PersonReferenceErasure::class);
@@ -77,7 +77,7 @@ final class UserPreferencesErasureFunctionalTest extends KernelTestCase
     public function testARowHoldingALanguageAloneIsErasedToo(): void
     {
         $subject = Uuid::generate();
-        $this->service(UpdateUserPreferences::class)->update($subject, null, Language::SPANISH);
+        $this->service(UpdateUserPreferences::class)->update($subject, null, Locale::ES);
         $this->assertSame([$subject], $this->storedUserIds([$subject]));
 
         $erased = $this->service(PersonReferenceErasure::class)->eraseReferencesTo($subject);
