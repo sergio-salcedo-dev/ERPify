@@ -22,8 +22,8 @@ final class PurgeUserPreferencesTest extends TestCase
         $repository = new InMemoryUserPreferencesRepository();
         $subject = Uuid::generate();
         $other = Uuid::generate();
-        $repository->save(UserPreferences::defaultsFor(Uuid::generate(), $subject));
-        $repository->save(UserPreferences::defaultsFor(Uuid::generate(), $other));
+        $repository->save(UserPreferences::undecided(Uuid::generate(), $subject));
+        $repository->save(UserPreferences::undecided(Uuid::generate(), $other));
 
         $erased = (new PurgeUserPreferences($repository))->eraseReferencesTo($subject);
 
@@ -36,7 +36,7 @@ final class PurgeUserPreferencesTest extends TestCase
     {
         $repository = new InMemoryUserPreferencesRepository();
         $subject = Uuid::generate();
-        $repository->save(UserPreferences::defaultsFor(Uuid::generate(), $subject));
+        $repository->save(UserPreferences::undecided(Uuid::generate(), $subject));
         $purge = new PurgeUserPreferences($repository);
         $purge->eraseReferencesTo($subject);
 

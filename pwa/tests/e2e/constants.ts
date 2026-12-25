@@ -39,5 +39,14 @@ export const E2E_AVATAR_USER_PASSWORD = "e2eAvatarPassword123";
 export const E2E_TOTP_USER_EMAIL = "e2e-totp@erpify.test";
 export const E2E_TOTP_USER_PASSWORD = "e2eTotpPassword123";
 
+/**
+ * The identity `language-real-api.spec.ts` chooses a language for. Never the shared administrator above: a stored
+ * language decides the language of every page that identity opens on any device, so every sibling spec would be
+ * running in whatever this one stored last. Seeded as another installation administrator by the `E2E_LANGUAGE_*`
+ * line of `make/pwa.mk` — keep the values in sync.
+ */
+export const E2E_LANGUAGE_USER_EMAIL = "e2e-language@erpify.test";
+export const E2E_LANGUAGE_USER_PASSWORD = "e2eLanguagePassword123";
+
 export const VIEWPORT_DESKTOP = { width: 1280, height: 720 } as const;
 export const VIEWPORT_MOBILE = { width: 390, height: 844 } as const;

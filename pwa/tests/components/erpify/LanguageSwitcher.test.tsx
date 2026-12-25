@@ -5,6 +5,7 @@ import { LanguageSwitcher } from "@/components/erpify";
 import { resetAnnouncer } from "@/components/erpify/liveAnnouncer";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { LanguagePreferenceContext } from "@/context/shared/preferences/infrastructure/ui/LanguagePreferenceContext";
 import { installCookieJar, removeCookieJar } from "../../_cookieJar";
 
 const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
@@ -65,6 +66,38 @@ describe("LanguageSwitcher", () => {
     expect(router.refresh).toHaveBeenCalledOnce();
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it.each([Locale.EN, Locale.ES])(
+    "hands every choice this browser holds to the person's preferences (%s)",
+    (chosen) => {
+      const remember = vi.fn();
+      render(
+        <LanguagePreferenceContext.Provider value={remember}>
+          {page(Locale.ES)}
+        </LanguagePreferenceContext.Provider>,
+      );
+      fireEvent.click(screen.getByTestId(`first--${chosen}`));
+
+      expect(remember).toHaveBeenCalledExactlyOnceWith(chosen);
+      expect(router.refresh).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    ["the browser refuses the cookie", () => installCookieJar({ blocked: true })],
+    ["the browser is offline", () => vi.spyOn(navigator, "onLine", "get").mockReturnValue(false)],
+  ])("hands over nothing when %s, since nothing changed", (_case, arrange) => {
+    arrange();
+    const remember = vi.fn();
+    render(
+      <LanguagePreferenceContext.Provider value={remember}>
+        {page(Locale.ES)}
+      </LanguagePreferenceContext.Provider>,
+    );
+    fireEvent.click(screen.getByTestId("first--en"));
+
+    expect(remember).not.toHaveBeenCalled();
   });
 
   it("confirms the language already spoken: it is stored and the page is brought up to date", () => {

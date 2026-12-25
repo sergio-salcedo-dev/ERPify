@@ -74,7 +74,8 @@ no file but must not share a migration window. i18n-12 is last.
 3. `make sf.routes.manifest` unchanged; the generated PWA contract regenerated; `api-endpoint-contract.test.ts` green.
 4. Erasure still deletes the row: the existing purge test covers a row holding a language; `php.lint.person-reference`
    green.
-5. PWA reconciliation follows the table in `locale-resolution.md`: a test per row, plus the refused-write restore.
+5. PWA reconciliation follows the table in `locale-resolution.md`: a test per row, plus the refused write: the page
+   stays and the person is told (`docs/adr/user-preferences.md` D15).
 6. `docs/adr/user-preferences.md` gains the decision; `docs/architecture-api.md` updated.
 
 ### i18n-4 — API translator and localised problems (AP)

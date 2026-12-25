@@ -28,7 +28,8 @@ final readonly class PayloadSample
     }
 
     /**
-     * The smallest payload the schema admits: only the members it requires, at every depth.
+     * The smallest payload the schema admits: only the members it requires, at every depth, or the first ones
+     * when it requires a number of them and none by name.
      *
      * @param array<array-key, mixed> $schema
      */
@@ -82,13 +83,17 @@ final readonly class PayloadSample
         $properties = \is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         $required = \is_array($schema['required'] ?? null) ? $schema['required'] : [];
 
-        return $requiredOnly
-            ? \array_filter(
+        if (!$requiredOnly) {
+            return $properties;
+        }
+
+        return [] === $required && \is_int($schema['minProperties'] ?? null)
+            ? \array_slice($properties, 0, $schema['minProperties'], true)
+            : \array_filter(
                 $properties,
                 static fn (int|string $name): bool => \in_array($name, $required, true),
                 ARRAY_FILTER_USE_KEY,
-            )
-            : $properties;
+            );
     }
 
     /**

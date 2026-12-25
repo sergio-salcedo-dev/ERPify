@@ -37,7 +37,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->send(Request::METHOD_GET);
 
         $this->assertStatus(Response::HTTP_OK);
-        $this->assertSame(['data' => ['theme' => null]], $this->json());
+        $this->assertSame(['data' => ['theme' => null, 'language' => null]], $this->json());
         $this->assertSame(0, $this->rowCount());
     }
 
@@ -48,7 +48,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_GET);
 
-        $this->assertSame(['data' => ['theme' => 'system']], $this->json());
+        $this->assertSame(['data' => ['theme' => 'system', 'language' => null]], $this->json());
         $this->assertSame(1, $this->rowCount());
     }
 
@@ -58,7 +58,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
         $this->assertStatus(Response::HTTP_OK);
-        $this->assertSame(['data' => ['theme' => 'dark']], $this->json());
+        $this->assertSame(['data' => ['theme' => 'dark', 'language' => null]], $this->json());
         $first = $this->rows();
 
         // Later, so "changes nothing" covers the stamp too: an identical write at another instant must not
@@ -69,10 +69,10 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->assertSame($first, $this->rows(), 'an identical write leaves the one row byte for byte');
 
         $this->send(Request::METHOD_GET);
-        $this->assertSame(['data' => ['theme' => 'dark']], $this->json());
+        $this->assertSame(['data' => ['theme' => 'dark', 'language' => null]], $this->json());
     }
 
-    public function testAChangedWriteStampsTheRowAtTheInstantItWasMade(): void
+    public function testAChangedWriteReplacesTheChoiceAndStampsTheRowAtTheInstantItWasMade(): void
     {
         $this->authenticateClient($this->client);
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
@@ -84,6 +84,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $changed = $this->onlyRow($this->rows());
         $this->assertSame($created['id'], $changed['id']);
         $this->assertSame($created['created_at'], $changed['created_at']);
+        $this->assertSame('light', $changed['theme'] ?? null);
         $this->assertSame(
             SystemClock::now()->format('Y-m-d H:i:s'),
             $changed['updated_at'],
@@ -91,16 +92,51 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         );
     }
 
-    public function testALaterWriteReplacesTheChoiceInTheSameRow(): void
+    public function testALanguageAloneIsStoredAndTheThemeStaysUnchosen(): void
+    {
+        $this->authenticateClient($this->client);
+
+        $this->send(Request::METHOD_PUT, ['language' => 'es']);
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertSame(['data' => ['theme' => null, 'language' => 'es']], $this->json());
+
+        $this->send(Request::METHOD_GET);
+        $this->assertSame(
+            ['data' => ['theme' => null, 'language' => 'es']],
+            $this->json(),
+            'a theme nobody chose is not turned into a stored one by choosing a language',
+        );
+    }
+
+    public function testEachPreferenceIsWrittenWithoutTouchingTheOther(): void
     {
         $this->authenticateClient($this->client);
 
         $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
-        $this->send(Request::METHOD_PUT, ['theme' => 'light']);
+        $this->send(Request::METHOD_PUT, ['language' => 'es']);
+        $this->assertSame(['data' => ['theme' => 'dark', 'language' => 'es']], $this->json());
 
-        $rows = $this->rows();
-        $this->assertCount(1, $rows);
-        $this->assertSame('light', $rows[0]['theme'] ?? null);
+        $this->send(Request::METHOD_PUT, ['theme' => 'light']);
+        $this->assertSame(['data' => ['theme' => 'light', 'language' => 'es']], $this->json());
+
+        $this->send(Request::METHOD_PUT, ['theme' => 'system', 'language' => 'en']);
+        $this->assertSame(['data' => ['theme' => 'system', 'language' => 'en']], $this->json());
+        $this->assertSame(1, $this->rowCount());
+    }
+
+    public function testChangingTheLanguageStampsTheRowAndRepeatingItDoesNot(): void
+    {
+        $this->authenticateClient($this->client);
+        $this->send(Request::METHOD_PUT, ['theme' => 'dark']);
+
+        $this->travel('PT1H');
+        $this->send(Request::METHOD_PUT, ['language' => 'es']);
+        $changed = $this->onlyRow($this->rows());
+        $this->assertSame(SystemClock::now()->format('Y-m-d H:i:s'), $changed['updated_at']);
+
+        $this->travel('PT1H');
+        $this->send(Request::METHOD_PUT, ['language' => 'es']);
+        $this->assertSame($changed, $this->onlyRow($this->rows()));
     }
 
     public function testOnePersonsChoiceIsNotAnothers(): void
@@ -111,7 +147,7 @@ final class MyPreferencesFunctionalTest extends WebTestCase
         $this->authenticateAdminClient($this->client);
         $this->send(Request::METHOD_GET);
 
-        $this->assertSame(['data' => ['theme' => null]], $this->json());
+        $this->assertSame(['data' => ['theme' => null, 'language' => null]], $this->json());
     }
 
     #[DataProvider('provideThePerPersonAnswerIsNeverSharedByACacheCases')]

@@ -3631,6 +3631,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       module's table), declined for a colour theme. **Accepted — director under the owner's delegation,
       2026-12-24 (no deployment yet); reopen if** this aggregate comes to hold anything more sensitive than a
       theme.
+      Extended to the language, 2026-12-25 (decision by director under the owner's delegation): the same route now
+      stores one, the exposed datum is the same `user_id` for the same five minutes, and the row still holds
+      only display choices. The owner is told in the pull request that adds it.
 
 - [ ] **The correlation id of an erased person's acts outlives the erasure outside the rows it anonymises —
       recorded 2026-12-24.** **Closed on the rows the erasure anonymises: the owner decided on 2026-12-24 that it

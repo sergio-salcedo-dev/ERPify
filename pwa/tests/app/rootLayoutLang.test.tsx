@@ -50,8 +50,8 @@ vi.mock("@/context/shared/dev-tools/domain/isDevToolsAvailable", () => ({
 vi.mock("@/context/shared/theme/infrastructure/ThemeProvider", () => ({
   ThemeProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock("@/context/shared/preferences/infrastructure/ui/ThemePreferenceProvider", () => ({
-  ThemePreferenceProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+vi.mock("@/context/shared/preferences/infrastructure/ui/UserPreferencesProvider", () => ({
+  UserPreferencesProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock("@/context/shared/access/infrastructure/ui", () => ({
   AuthProvider: ({ children }: { children: ReactNode }) => <>{children}</>,

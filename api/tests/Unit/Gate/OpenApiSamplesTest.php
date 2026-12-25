@@ -78,6 +78,18 @@ final class OpenApiSamplesTest extends TestCase
     }
 
     #[Test]
+    public function aRequiredOnlySampleStillCarriesTheFewestMembersTheSchemaAdmits(): void
+    {
+        $schema = [
+            'type' => 'object',
+            'properties' => ['one' => ['type' => 'string'], 'two' => ['type' => 'string']],
+            'minProperties' => 1,
+        ];
+
+        $this->assertSame(['one' => 'x'], (new PayloadSample($this->document()))->ofRequiredOnly($schema));
+    }
+
+    #[Test]
     public function theDocumentReaderReportsWhatAValueBreaksAndNothingWhenItConforms(): void
     {
         $document = $this->document();

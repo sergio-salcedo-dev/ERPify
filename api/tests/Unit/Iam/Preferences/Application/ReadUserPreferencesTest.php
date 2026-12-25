@@ -35,7 +35,7 @@ final class ReadUserPreferencesTest extends TestCase
     {
         $repository = new InMemoryUserPreferencesRepository();
         $userId = Uuid::generate();
-        $stored = UserPreferences::defaultsFor(Uuid::generate(), $userId);
+        $stored = UserPreferences::undecided(Uuid::generate(), $userId);
         $stored->chooseTheme(Theme::DARK);
         $repository->save($stored);
 

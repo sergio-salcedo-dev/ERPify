@@ -393,7 +393,8 @@ export interface ApiSchemas {
     shortName: string;
   };
   UpdateMyPreferencesRequest: {
-    theme: string;
+    theme?: string;
+    language?: string;
   };
   UploadResource: {
     id: string | null;
@@ -423,6 +424,7 @@ export interface ApiSchemas {
   };
   UserPreferencesResource: {
     theme: string | null;
+    language: string | null;
   };
 }
 
