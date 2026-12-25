@@ -13,9 +13,11 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Event\InvitationRevoked;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationNotFound;
 use Erpify\Iam\Invitation\Domain\Exception\RevocableInvitationNotFound;
+use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -229,6 +231,7 @@ final class RevokeInvitationTest extends TestCase
         return new RevokeInvitation(
             $invitations,
             $users,
+            new PurgeUserMembership(new InMemoryMembershipRepository()),
             $eventBus,
             $transactions,
             // Its own inline boundary, so the counters above describe the use case's and nothing nested in it.

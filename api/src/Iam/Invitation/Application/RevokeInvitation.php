@@ -11,22 +11,25 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitationNotFound;
 use Erpify\Iam\Invitation\Domain\Exception\RevocableInvitationNotFound;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
+use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Revokes a live invitation (`SENT → REVOKED`) and withdraws the identity it provisioned (`INVITED →
- * REVOKED`): the previously delivered token stops working immediately (its next presentation collapses to the
- * opaque wall), and the register stops showing a person as pending who can never activate. One transaction,
- * save-then-publish on the outbox, both aggregates together — the shape {@see AcceptInvitation} already uses
- * for the other terminal transition of the same pair.
+ * Revokes a live invitation (`SENT → REVOKED`), withdraws the identity it provisioned (`INVITED → REVOKED`) and
+ * removes the membership it granted: the previously delivered token stops working immediately (its next
+ * presentation collapses to the opaque wall), the register stops showing a person as pending who can never
+ * activate, and the organization stops counting as a member somebody who never joined. One transaction,
+ * save-then-publish on the outbox — the shape {@see AcceptInvitation} already uses for the other terminal
+ * transition of the same pair, and the counterpart of the one {@see SendInvitation} onboards in.
  *
  * Withdrawing the identity is not bookkeeping. Without it the invitation dies alone and `identity_user` keeps
  * a row at `INVITED` carrying the roles that were being granted — including `ADMIN`, which is the invitation a
  * revocation is most likely to be pulling — for as long as the installation lives. Deleting the row instead
- * was rejected: the invitation already put this id in the reproducible log and in the membership that admitted
- * it, so a hard delete would strand references whose erasure has a declared owner.
+ * was rejected: the invitation already put this id in the reproducible log, so a hard delete would strand
+ * references whose erasure has a declared owner. The membership has no such reason to stay: it is a pure link,
+ * and it states a belonging that never came to be.
  *
  * Two entry points for the same act, because two callers name their target differently. The CLI holds the
  * invitation id it just listed; the console holds a row of the users register, which knows the person and not
@@ -41,6 +44,7 @@ final readonly class RevokeInvitation
     public function __construct(
         private InvitationRepository $invitations,
         private UserRepository $users,
+        private PurgeUserMembership $purgeMembership,
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private RecordInvitationAudit $audit,
@@ -121,15 +125,16 @@ final readonly class RevokeInvitation
     }
 
     /**
-     * Withdraws the identity once per call, never once per invitation: the transition is guarded `INVITED →
-     * REVOKED`, so a second application would raise an invalid transition and abort a revocation that had
-     * already succeeded.
+     * Withdraws the identity, and with it the membership the invitation granted, once per call and never once per
+     * invitation: the transition is guarded `INVITED → REVOKED`, so a second application would raise an invalid
+     * transition and abort a revocation that had already succeeded.
      *
      * An identity that is not `INVITED` is left alone rather than refused, and that is the whole point: the loop
      * above exists so a responder is never left holding a live token, and throwing here would hand back exactly
      * that outcome. A `SENT` invitation whose identity has already moved on — withdrawn by an earlier
      * revocation, or activated by an accept that beat this call — would otherwise be unrevocable **by any
-     * route**, because every attempt would abort the whole transaction on the identity's guard.
+     * route**, because every attempt would abort the whole transaction on the identity's guard. The same check
+     * is what keeps an active person's membership: it goes only with an identity this call withdraws.
      *
      * The invitation lock is taken first and this one second, matching {@see AcceptInvitation}. What fixes
      * that order for the pair is the accept, not this: it arrives holding a token and learns which identity
@@ -151,6 +156,7 @@ final readonly class RevokeInvitation
         $user->revokeInvitation();
 
         $this->users->save($user);
+        $this->purgeMembership->purge($userId);
         $this->eventBus->publish(...$user->pullDomainEvents());
     }
 }

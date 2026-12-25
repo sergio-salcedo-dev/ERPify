@@ -17,8 +17,8 @@ use Throwable;
 
 /**
  * Revokes a live invitation by id: its delivered token stops working at once AND the identity it provisioned is
- * withdrawn to `REVOKED`, in the same transaction. That second write is terminal — a withdrawn identity can
- * never activate — so this is not a reversible cleanup of a delivery record.
+ * withdrawn to `REVOKED` and loses its membership, in the same transaction. The withdrawal is terminal — a
+ * withdrawn identity can never activate — so this is not a reversible cleanup of a delivery record.
  *
  * The withdrawn row keeps the address, and `identity_user.email` is unique, so re-inviting it is refused while
  * that row stands. Recovering the address is possible but is not an undo: it takes erasing the identity, which

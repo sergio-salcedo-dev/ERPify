@@ -38,8 +38,8 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
     ];
 
     /**
-     * Every membership whose identity exists is listed, whatever state that identity is in — the register
-     * shows an invited, suspended, deactivated or revoked identity too — and no member of the other
+     * Every membership whose identity exists is listed, whatever state that identity is in — an invited,
+     * suspended or deactivated member included, as the register shows them — and no member of the other
      * organization appears.
      *
      * @throws JsonException
@@ -58,7 +58,7 @@ final class OrganizationMemberSearchFunctionalTest extends WebTestCase
                 self::FUNCTIONAL_ADMIN_EMAIL => 'ACTIVE',
                 'orgread-own-1@erpify.test' => 'SUSPENDED',
                 'orgread-own-2@erpify.test' => 'DEACTIVATED',
-                'orgread-own-3@erpify.test' => 'REVOKED',
+                'orgread-own-3@erpify.test' => 'ACTIVE',
                 'orgread-own-early@erpify.test' => 'INVITED',
             ],
             $statuses,

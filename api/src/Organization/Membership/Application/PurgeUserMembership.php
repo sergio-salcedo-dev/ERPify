@@ -8,16 +8,16 @@ use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
 /**
- * Hard-deletes the user's membership — the published seam a GDPR identity erasure consumes so the link that
- * brought the person into the organization does not outlive them. `membership.user_id` is an id with no constraint
- * behind it — the reference crosses a bounded context, so integrity is by id — and nothing in the schema
- * references `identity_user`, so deleting that row cascades nowhere and leaves this one pointing at an id that no
- * longer resolves.
+ * Hard-deletes the user's membership — the published seam for the two acts that end a belonging: a GDPR identity
+ * erasure, so the link that brought the person into the organization does not outlive them, and the revocation of
+ * an invitation nobody accepted, so a person who never joined is not a member. `membership.user_id` is an id with
+ * no constraint behind it — the reference crosses a bounded context, so integrity is by id — and nothing in the
+ * schema references `identity_user`, so deleting that row cascades nowhere and leaves this one pointing at an id
+ * that no longer resolves.
  *
- * It runs directed through the repository, so when the caller wraps it in a transaction — the erasure does —
- * the DELETE joins that unit of work and rolls back with it. It emits no event: an erased subject needs no
- * "membership revoked" signal, and a membership is a pure link with nothing left to observe once the person
- * is gone.
+ * It runs directed through the repository, so when the caller wraps it in a transaction — both do — the DELETE
+ * joins that unit of work and rolls back with it. It emits no event: a membership is a pure link, and what ended it
+ * is already recorded by the caller, as the erasure's evidence or as the withdrawal of the identity.
  */
 final readonly class PurgeUserMembership
 {

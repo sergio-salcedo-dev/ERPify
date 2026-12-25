@@ -13,8 +13,10 @@ use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
+use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -142,6 +144,7 @@ final class RevokeInvitationIdentityWithdrawalTest extends TestCase
         return new RevokeInvitation(
             $invitations,
             $users,
+            new PurgeUserMembership(new InMemoryMembershipRepository()),
             $eventBus,
             new CountingTransactionManager(),
             // A store of its own: the locks counted here are the withdrawal's, not the audit seam's.

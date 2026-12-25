@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
@@ -118,6 +119,39 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $invitation = $this->service(InvitationRepository::class)->findById($invitationId);
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
+        $this->assertNotInstanceOf(
+            Membership::class,
+            $this->service(MembershipRepository::class)->findByUserId($invitation->invitedUserId()),
+            'a person who never accepted belongs to no organization',
+        );
+    }
+
+    /**
+     * The withdrawn identity keeps the address, so the way back is the erasure and then a fresh invitation. The
+     * erasure meets a person with no membership left to purge, and the second invitation has to grant exactly one.
+     */
+    public function testTheAddressCanBeInvitedAgainOnceTheRevokedPersonIsErased(): void
+    {
+        $email = 'invited-twice@erpify.test';
+        $firstId = $this->tokenSelector($this->printedToken($this->create($email)));
+        $firstUserId = $this->service(InvitationRepository::class)->findById($firstId)?->invitedUserId();
+        $this->assertNotNull($firstUserId);
+        (new CommandTester($this->application->find('iam:invitation:revoke')))->execute(['invitationId' => $firstId]);
+
+        $this->assertSame(Command::FAILURE, $this->create($email)->getStatusCode(), 'the address is still taken');
+
+        $erasure = $this->service(FulfilIdentityErasure::class)->execute($firstUserId);
+        $this->assertTrue($erasure->identityErased);
+        $this->assertSame(0, $erasure->membershipsDeleted);
+
+        $secondId = $this->tokenSelector($this->printedToken($this->create($email)));
+        $second = $this->service(InvitationRepository::class)->findById($secondId);
+        $this->assertInstanceOf(Invitation::class, $second);
+        $this->assertNotSame($firstUserId, $second->invitedUserId());
+        $this->assertSame(
+            [$second->invitedUserId()],
+            $this->connection->fetchFirstColumn('SELECT user_id FROM membership'),
+        );
     }
 
     public function testResendReissuesAFreshToken(): void

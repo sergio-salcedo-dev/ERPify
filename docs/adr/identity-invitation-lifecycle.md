@@ -26,7 +26,7 @@ The domain is born knowing tenancy: every aggregate carries an `organizationId` 
 
 ### D3 — Two parallel state machines force `User` to be born `INVITED`
 
-The identity machine (`INVITED → ACTIVE`, then `ACTIVE → SUSPENDED` or `ACTIVE → DEACTIVATED`, plus the terminal `INVITED → REVOKED`; no `PENDING` — `SUSPENDED` is the reversible wall by intent, but no transition back to `ACTIVE` is implemented yet) and the invitation machine (`CREATED → SENT → …`) are **live simultaneously** (the accept surface projects `Invitation=SENT ∧ Identity=INVITED`). For both to hold state at once — and for roles to be assigned before acceptance (a user is never active without already belonging to the org) — the `User` and its `Membership` must exist in `INVITED` before the token is accepted. Consequences: `User.status` is an enum with those cases — `REVOKED` was added later, when invitation revocation gained a console surface: withdrawing the delivery record has to withdraw the identity it provisioned, or the register keeps a person at `INVITED`, carrying the roles that were being granted, for as long as the installation lives. It is deliberately distinct from `DEACTIVATED` (a withdrawn invitation is not a retired member) and deliberately a state rather than a deletion (the invitation already put that person's id in the reproducible log and in the membership that admitted them, so removing the row would strand references whose erasure has a declared owner); `HashedPassword` is **nullable until `ACTIVE`** (`INVITED` = identity + membership provisioned, credential not yet set); assigned roles live on `Membership`, leaving `Invitation` a pure token/delivery aggregate.
+The identity machine (`INVITED → ACTIVE`, then `ACTIVE → SUSPENDED` or `ACTIVE → DEACTIVATED`, plus the terminal `INVITED → REVOKED`; no `PENDING` — `SUSPENDED` is the reversible wall by intent, but no transition back to `ACTIVE` is implemented yet) and the invitation machine (`CREATED → SENT → …`) are **live simultaneously** (the accept surface projects `Invitation=SENT ∧ Identity=INVITED`). For both to hold state at once — and for roles to be assigned before acceptance (a user is never active without already belonging to the org) — the `User` and its `Membership` must exist in `INVITED` before the token is accepted. Consequences: `User.status` is an enum with those cases — `REVOKED` was added later, when invitation revocation gained a console surface: withdrawing the delivery record has to withdraw the identity it provisioned, or the register keeps a person at `INVITED`, carrying the roles that were being granted, for as long as the installation lives. It is deliberately distinct from `DEACTIVATED` (a withdrawn invitation is not a retired member) and deliberately a state rather than a deletion (the invitation already put that person's id in the reproducible log, so removing the row would strand references whose erasure has a declared owner); `HashedPassword` is **nullable until `ACTIVE`** (`INVITED` = identity + membership provisioned, credential not yet set); assigned roles live on `Membership`, leaving `Invitation` a pure token/delivery aggregate.
 
 *Discarded:* creating the `User` only on acceptance (always-complete User) — cannot hold the pre-assigned membership/roles the model requires, nor the two machines in parallel.
 
@@ -46,7 +46,7 @@ One refusal still lands after verification, by construction: a suspension or dea
 
 ### D5 — `Invitation` aggregate; acceptance mints identity + first session under CSRF + session regeneration
 
-`Iam/Invitation` owns `Invitation` (`organizationId`, `invitedUserId`, `tokenHash`, `expiresAt`, `status: CREATED→SENT→ACCEPTED|REVOKED|EXPIRED`). The raw token never persists — only its hash (D6). Acceptance is a **net-new POST outside the login firewall** that validates the token, flips `User INVITED→ACTIVE`, sets the password, marks `Invitation ACCEPTED`, **regenerates the session id** (anti-fixation on the privilege jump), and mints the first `Session`. As an unauthenticated state-changing POST that mints a session, it carries a same-origin `Origin` check (the `LoginOriginListener` pattern) **and** a CSRF token — it is the first consumer that wires the stateless double-submit token the sibling ADR left `wire-on-consumer`. Resend invalidates the prior token and issues a new one (in place, on the same row); revoke → `REVOKED`, in one transaction with the identity's own `INVITED → REVOKED`, so a pulled invitation cannot leave a live-looking member behind; TTL lapse → `EXPIRED`.
+`Iam/Invitation` owns `Invitation` (`organizationId`, `invitedUserId`, `tokenHash`, `expiresAt`, `status: CREATED→SENT→ACCEPTED|REVOKED|EXPIRED`). The raw token never persists — only its hash (D6). Acceptance is a **net-new POST outside the login firewall** that validates the token, flips `User INVITED→ACTIVE`, sets the password, marks `Invitation ACCEPTED`, **regenerates the session id** (anti-fixation on the privilege jump), and mints the first `Session`. As an unauthenticated state-changing POST that mints a session, it carries a same-origin `Origin` check (the `LoginOriginListener` pattern) **and** a CSRF token — it is the first consumer that wires the stateless double-submit token the sibling ADR left `wire-on-consumer`. Resend invalidates the prior token and issues a new one (in place, on the same row); revoke → `REVOKED`, in one transaction with the identity's own `INVITED → REVOKED` and the removal of its membership (D15), so a pulled invitation cannot leave a live-looking member behind; TTL lapse → `EXPIRED`.
 
 *Discarded:* carrying roles on the `Invitation` — roles belong to `Membership` (D3); the invitation is delivery only.
 
@@ -195,6 +195,30 @@ the vulnerable installation does not have. *Discarded:* closing the unlocked-rea
 make "exactly one row" true — it makes the denial cheaper without adding a recovery lever. *Discarded:* a
 cache-backed suppression bucket — a 24-hour guarantee that dies on redeploy, does not hold between workers, and
 has no seedable clock to test against.
+
+### D15 — Revoking an invitation removes the membership it granted
+
+The membership exists before acceptance (D3) because the invitation grants it, not because the person joined. When
+the invitation is withdrawn unaccepted, that person belongs to no organization, so `RevokeInvitation` removes the row
+through `PurgeUserMembership`, the use case `Organization` publishes, in the transaction that withdraws the identity:
+the mirror of `SendInvitation` calling `GrantMembership`. No event and no audit row of its own: the revocation already
+records who withdrew whom.
+
+It goes only with an identity this call moves `INVITED → REVOKED`. An invitation left `SENT` beside a person already
+in service is retired without touching their membership. The status read under the row locks of D13 settles a race
+with the acceptance: whichever commits first wins, and the other finds the invitation spent. The outcomes are a
+member with an accepted invitation, or a `REVOKED` identity with no membership, and nothing between. The membership is
+locked last, as the erasure does.
+
+A `REVOKED` identity still holds its address, so inviting it again is refused until the person is erased; the new
+invitation then grants one new membership. Rows left by revocations made before this decision are removed by a data
+migration whose `down()` rebuilds them from the invitation, with a new id and the identity's creation date.
+
+*Discarded:* hiding `REVOKED` members in the list — the row would go on stating a belonging to every other reader of
+the table. *Discarded:* a reaction to `InvitationRevoked` in `Organization` — it imports an `Iam` event to do later,
+and in a second place, what the revocation can do in its own transaction. *Discarded:* bringing a `REVOKED` identity
+back to `INVITED` on a new invitation — it reopens the terminal state of D3. *Discarded:* a console sweep for the
+existing rows — a step somebody has to remember, for a set no new revocation adds to.
 
 ## Load-bearing implementation challenges
 
