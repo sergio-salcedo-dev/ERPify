@@ -89,6 +89,17 @@ describe("BackOfficeLayoutClient wayfinding", () => {
     );
   });
 
+  it("marks one entry current when a page's path extends another entry's", () => {
+    nav.pathname = `${Routes.BACKOFFICE}/docs/flow`;
+    renderLayout();
+
+    const current = within(sidebar())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent);
+    expect(current).toEqual(["How ERPify Works"]);
+  });
+
   it("speaks Spanish to a Spanish reader, from the menu to the controls of the top bar", () => {
     nav.pathname = `${Routes.BACKOFFICE}/banks`;
     renderLayout(Locale.ES);

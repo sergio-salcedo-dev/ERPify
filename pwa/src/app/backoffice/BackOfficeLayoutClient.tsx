@@ -33,7 +33,7 @@ import {
   type NavAction,
 } from "./_lib/backofficeMenu";
 import { permittedAccountEntries, permittedMenuGroups } from "./_lib/menuAccess";
-import { activeEntryPath, isItemActive, isItemPlanned } from "./_lib/menuState";
+import { activeEntryPath, activeItem, isItemPlanned } from "./_lib/menuState";
 import { PlannedModules, isPlannedPath } from "./_lib/plannedModules";
 import { goToDestinations } from "./_lib/goToDestinations";
 import { userAvatarUrl } from "./_lib/userAvatarUrl";
@@ -435,6 +435,10 @@ export default function BackOfficeLayoutClient({
       pathname,
       (item.subItems ?? []).map((entry) => entry.path),
     );
+  const currentItem = activeItem(pathname, [
+    ...menuGroups.flatMap((group) => group.items),
+    permittedAccountItem,
+  ]);
   const withEntryState = (item: NavItem) => {
     const activeLeaf = activeLeafOf(item);
     return {
@@ -499,7 +503,7 @@ export default function BackOfficeLayoutClient({
                 isCompact ? "w-20" : "w-64"
               }`}
             >
-              <div className="bo-layout__sidebar-header flex items-center border-b border-border h-16 px-4">
+              <div className="bo-layout__sidebar-header flex shrink-0 items-center border-b border-border h-16 px-4">
                 {!isCompact && (
                   <Logo
                     href="/backoffice"
@@ -522,7 +526,7 @@ export default function BackOfficeLayoutClient({
                 )}
               </div>
 
-              <nav className="bo-layout__sidebar-nav flex-grow p-3 space-y-6 overflow-y-auto">
+              <nav className="bo-layout__sidebar-nav relative flex-grow p-3 space-y-6 overflow-y-auto">
                 {menuGroups.map((group) => (
                   <div key={group.id} className="bo-layout__nav-group space-y-1">
                     {!isCompact && (
@@ -534,7 +538,7 @@ export default function BackOfficeLayoutClient({
                       <SidebarItem
                         key={item.path}
                         {...withEntryState(item)}
-                        isActive={isItemActive(pathname, item)}
+                        isActive={item === currentItem}
                         onClick={handleNavigation}
                         isCompact={isCompact}
                       />
@@ -552,7 +556,7 @@ export default function BackOfficeLayoutClient({
                 )}
                 <SidebarItem
                   {...withEntryState(permittedAccountItem)}
-                  isActive={isItemActive(pathname, permittedAccountItem)}
+                  isActive={permittedAccountItem === currentItem}
                   onClick={handleNavigation}
                   isCompact={isCompact}
                 />
@@ -631,7 +635,7 @@ export default function BackOfficeLayoutClient({
                             <MobileNavEntry
                               key={item.path}
                               {...withEntryState(item)}
-                              isActive={isItemActive(pathname, item)}
+                              isActive={item === currentItem}
                               onNavigate={handleNavigation}
                             />
                           ))}
@@ -644,7 +648,7 @@ export default function BackOfficeLayoutClient({
                         </p>
                         <MobileNavEntry
                           {...withEntryState(permittedAccountItem)}
-                          isActive={isItemActive(pathname, permittedAccountItem)}
+                          isActive={permittedAccountItem === currentItem}
                           onNavigate={handleNavigation}
                         />
                       </div>

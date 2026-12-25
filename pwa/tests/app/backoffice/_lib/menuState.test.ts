@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeEntryPath,
-  isItemActive,
+  activeItem,
   isItemPlanned,
   matchesPath,
 } from "@/app/backoffice/_lib/menuState";
@@ -50,16 +50,32 @@ describe("activeEntryPath", () => {
   });
 });
 
-describe("isItemActive", () => {
+describe("activeItem", () => {
+  const items = menuIn().groups.flatMap((group) => group.items);
+  const litOn = (pathname: string) => activeItem(pathname, items)?.name;
+
   it("keeps Treasury lit on a bank's detail page", () => {
-    expect(
-      isItemActive(`${BANKS}/0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d`, itemNamed("Treasury")),
-    ).toBe(true);
+    expect(litOn(`${BANKS}/0190aaaa-bbbb-7ccc-8ddd-0e1f2a3b4c5d`)).toBe("Treasury");
   });
 
   it("does not light the Dashboard from a nested route", () => {
-    expect(isItemActive(BANKS, itemNamed("Dashboard"))).toBe(false);
-    expect(isItemActive(Routes.BACKOFFICE, itemNamed("Dashboard"))).toBe(true);
+    expect(litOn(BANKS)).not.toBe("Dashboard");
+    expect(litOn(Routes.BACKOFFICE)).toBe("Dashboard");
+  });
+
+  it("lights an entry of its own rather than the one whose path it extends", () => {
+    expect(litOn(`${Routes.BACKOFFICE}/docs`)).toBe("Technical Explorer");
+    expect(litOn(`${Routes.BACKOFFICE}/docs/flow`)).toBe("How ERPify Works");
+    expect(litOn(`${Routes.BACKOFFICE}/docs/dictionary`)).toBe("Data Dictionary");
+  });
+
+  it("lights nothing on a route no entry holds", () => {
+    expect(litOn(`${Routes.BACKOFFICE}/nowhere`)).toBeUndefined();
+  });
+
+  it("has one entry to light for every path, since no two declare the same one", () => {
+    const paths = items.flatMap((item) => item.subItems?.map((sub) => sub.path) ?? [item.path]);
+    expect(paths).toHaveLength(new Set(paths).size);
   });
 });
 
