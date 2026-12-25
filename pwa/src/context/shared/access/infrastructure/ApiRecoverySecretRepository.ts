@@ -1,21 +1,21 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
 import type { RecoverySecretRepository } from "../domain/RecoverySecretRepository";
 import type { PasswordProof } from "../domain/PasswordProof";
-import {
-  passwordProofBody,
-  type PasswordProofBody,
-} from "@/context/shared/access/infrastructure/passwordProofBody";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 
+// The contract states the four members independently; the guard also proves how they go together.
 interface RecoverySecretStatusEnvelope {
-  data: RecoverySecretStatus;
+  data: ApiResponseBody<"iam_me_get_recovery_secret", 200>["data"] & RecoverySecretStatus;
 }
 
-interface MintedRecoverySecretEnvelope {
-  data: MintedRecoverySecret;
-}
+type MintedRecoverySecretEnvelope = ApiResponseBody<"iam_me_mint_recovery_secret", 201>;
 
 function envelopeData(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null) return null;
@@ -88,18 +88,17 @@ export class ApiRecoverySecretRepository implements RecoverySecretRepository {
   }
 
   async mint(proof: PasswordProof): Promise<MintedRecoverySecret> {
-    const { data } = await this.httpClient.post<PasswordProofBody, MintedRecoverySecretEnvelope>(
+    const body: ApiRequestBody<"iam_me_mint_recovery_secret"> = passwordProofBody(proof);
+    const { data } = await this.httpClient.post(
       API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_MINT,
-      passwordProofBody(proof),
+      body,
       isMintedEnvelope,
     );
     return data;
   }
 
   async revoke(proof: PasswordProof): Promise<void> {
-    await this.httpClient.post<PasswordProofBody, void>(
-      API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_REVOKE,
-      passwordProofBody(proof),
-    );
+    const body: ApiRequestBody<"iam_me_revoke_recovery_secret"> = passwordProofBody(proof);
+    await this.httpClient.post(API_ENDPOINTS.IDENTITY.RECOVERY_SECRET_REVOKE, body);
   }
 }

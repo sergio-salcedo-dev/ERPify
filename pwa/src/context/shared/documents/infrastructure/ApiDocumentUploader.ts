@@ -2,6 +2,10 @@ import { inject, injectable } from "inversify";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type {
   DocumentUploader,
   DocumentUploadObserver,
   FiledDocument,
@@ -9,13 +13,14 @@ import type {
 import type { RetentionTerms } from "../domain/RetentionTerms";
 import { uploadBudgetMs } from "../domain/documentLimits";
 
+// The id is the one member of the declaration this adapter reads. The contract types it nullable; the
+// guard below narrows it.
+type UploadDeclaration = ApiResponseBody<"documents_upload_declare", 200 | 201>["data"];
 interface DeclaredUpload {
-  data: { id: string };
+  data: Pick<UploadDeclaration, "id"> & { id: string };
 }
 
-interface FiledDocumentResponse {
-  data: FiledDocument;
-}
+type FiledDocumentResponse = ApiResponseBody<"documents_upload_content", 200 | 201>;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -56,14 +61,15 @@ export class ApiDocumentUploader implements DocumentUploader {
     terms: RetentionTerms,
     observer: DocumentUploadObserver = {},
   ): Promise<FiledDocument> {
+    const declaration: ApiRequestBody<"documents_upload_declare"> = {
+      size: file.size,
+      retentionReason: terms.retentionReason,
+      legalBasis: terms.legalBasis,
+      reviewAt: terms.reviewAt,
+    };
     const declared = await this.httpClient.post(
       API_ENDPOINTS.DOCUMENTS.UPLOAD_DECLARE,
-      {
-        size: file.size,
-        retentionReason: terms.retentionReason,
-        legalBasis: terms.legalBasis,
-        reviewAt: terms.reviewAt,
-      },
+      declaration,
       isDeclaredUpload,
     );
 

@@ -14,6 +14,9 @@ enum ResponseKind
     /** `{ "data": <resource> }` */
     case Single;
 
+    /** `<resource>`: the DTO is the whole body */
+    case Bare;
+
     /** `{ "data": [<resource>, …] }` */
     case Collection;
 

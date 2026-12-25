@@ -1,12 +1,15 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
-import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
-import { User } from "../domain/User";
+import type { User } from "../domain/User";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
-import type { ChangeUserStatusRepository } from "../domain/ChangeUserStatusRepository";
-import { isUserSingleResponse } from "./ApiUserRepository";
+import type {
+  ChangeUserStatusRepository,
+  UserStatusTransition,
+} from "../domain/ChangeUserStatusRepository";
+import { isUserSingleResponse, toUser } from "./ApiUserRepository";
 
 /**
  * Live adapter for the status transition: PATCHes `{status, currentPassword}` to the identity's status endpoint
@@ -20,12 +23,20 @@ import { isUserSingleResponse } from "./ApiUserRepository";
 export class ApiChangeUserStatusRepository implements ChangeUserStatusRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
-  async changeStatus(id: string, status: UserStatus, proof: PasswordProof): Promise<User> {
+  async changeStatus(
+    id: string,
+    status: UserStatusTransition,
+    proof: PasswordProof,
+  ): Promise<User> {
+    const body: ApiRequestBody<"backoffice_user_change_status"> = {
+      status,
+      ...passwordProofBody(proof),
+    };
     const response = await this.httpClient.patch(
       API_ENDPOINTS.BACKOFFICE.USERS.CHANGE_STATUS(id),
-      { status, ...passwordProofBody(proof) },
+      body,
       isUserSingleResponse,
     );
-    return User.fromPrimitives(response.data);
+    return toUser(response.data);
   }
 }

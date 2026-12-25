@@ -4,6 +4,7 @@ import type {
   ApiRequestBody,
   ApiResponseBody,
 } from "../../../shared/http-client/infrastructure/apiContract.generated";
+import type { Tolerant } from "../../../shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "../../../shared/http-client/domain/HttpClient";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
 import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
@@ -21,14 +22,8 @@ type BankSearchResponse = ApiResponseBody<"backoffice_bank_search", 200>;
 type BankSingleResponse = ApiResponseBody<"backoffice_bank_get", 200>;
 type BankWriteResponse =
   ApiResponseBody<"backoffice_bank_create", 201> | ApiResponseBody<"backoffice_bank_update", 200>;
-type BankRow = BankSearchResponse["data"][number];
-
-/**
- * What the guards admit. The API always sends `logoImageId` on a read view; a body without it is
- * still read, as "no logo", so one missing member does not fail a whole page.
- */
-type Tolerant<Row extends { logoImageId: unknown }> = Omit<Row, "logoImageId"> &
-  Partial<Pick<Row, "logoImageId">>;
+// A read row without `logoImageId` is read as "no logo".
+type BankRow = Tolerant<BankSearchResponse["data"][number], "logoImageId">;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -46,7 +41,7 @@ function isOptionalLogoImageId(value: unknown): boolean {
   return value === undefined || value === null || typeof value === "string";
 }
 
-function isBankRow(value: unknown): value is Tolerant<BankRow> {
+function isBankRow(value: unknown): value is BankRow {
   return (
     isObjectRecord(value) &&
     typeof value.id === "string" &&
@@ -76,7 +71,7 @@ function isStringOrNull(value: unknown): value is string | null {
  */
 export function isBankSearchResponse(
   value: unknown,
-): value is Omit<BankSearchResponse, "data"> & { data: Tolerant<BankRow>[] } {
+): value is Omit<BankSearchResponse, "data"> & { data: BankRow[] } {
   if (!isObjectRecord(value) || !Array.isArray(value.data)) {
     return false;
   }
@@ -97,20 +92,17 @@ export function isBankSearchResponse(
 
 export function isBankSingleResponse(
   value: unknown,
-): value is { data: Tolerant<BankSingleResponse["data"]> } {
+): value is { data: Tolerant<BankSingleResponse["data"], "logoImageId"> } {
   return isObjectRecord(value) && isBankRow(value.data);
 }
 
 // Write-path responses (POST/PUT) carry no accountCount: each view has its own Resource
 // DTO on the server, and the create/update ones are deliberately the narrowest bank view —
-// the count belongs to the read views, which compose it from the account projection. A body
-// that carries one anyway is still read, and the count is held to the same rule as a read view's.
+// the count belongs to the read views, which compose it from the account projection.
 // The same holds for `logoImageId`, which no write view carries: the `Bank` a create/update
 // returns reads 0 accounts and no logo whatever the bank holds, so it is never a read model to
 // replace a screen's state with — reload through `find()` for that.
-function isBankWriteSingleResponse(
-  value: unknown,
-): value is { data: BankWriteResponse["data"] & { accountCount?: number } } {
+function isBankWriteSingleResponse(value: unknown): value is BankWriteResponse {
   if (!isObjectRecord(value) || !isObjectRecord(value.data)) {
     return false;
   }
@@ -120,8 +112,7 @@ function isBankWriteSingleResponse(
     typeof d.name === "string" &&
     typeof d.shortName === "string" &&
     typeof d.createdAt === "string" &&
-    typeof d.updatedAt === "string" &&
-    (d.accountCount === undefined || isNonNegativeInteger(d.accountCount))
+    typeof d.updatedAt === "string"
   );
 }
 
@@ -131,7 +122,7 @@ function isBankWriteSingleResponse(
  * Shared so the query and navigation adapters map identically.
  */
 export function toBankSearchPage(
-  response: Omit<BankSearchResponse, "data"> & { data: Tolerant<BankRow>[] },
+  response: Omit<BankSearchResponse, "data"> & { data: BankRow[] },
 ): BankSearchPage {
   return {
     banks: response.data.map(Bank.fromPrimitives),
@@ -190,7 +181,7 @@ export class ApiBankRepository implements BankRepository {
       body,
       isBankWriteSingleResponse,
     );
-    return Bank.fromPrimitives({ ...response.data, accountCount: response.data.accountCount ?? 0 });
+    return Bank.fromPrimitives({ ...response.data, accountCount: 0 });
   }
 
   async update(id: string, input: BankInput): Promise<Bank> {
@@ -204,7 +195,7 @@ export class ApiBankRepository implements BankRepository {
       body,
       isBankWriteSingleResponse,
     );
-    return Bank.fromPrimitives({ ...response.data, accountCount: response.data.accountCount ?? 0 });
+    return Bank.fromPrimitives({ ...response.data, accountCount: 0 });
   }
 
   async delete(id: string): Promise<void> {

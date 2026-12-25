@@ -1,5 +1,9 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
   type HttpClient,
@@ -7,10 +11,7 @@ import {
 } from "@/context/shared/http-client/domain/HttpClient";
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import type { PasswordProof } from "../domain/PasswordProof";
-import {
-  passwordProofBody,
-  type PasswordProofBody,
-} from "@/context/shared/access/infrastructure/passwordProofBody";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import {
   SecondFactorActivationUnreadable,
   type EnabledSecondFactor,
@@ -29,9 +30,9 @@ function isUnreadableSuccess(error: unknown): boolean {
   );
 }
 
-interface Envelope<T> {
-  data: T;
-}
+type EnrolmentResponse = ApiResponseBody<"iam_me_enrol_totp", 201>;
+type ConfirmationResponse = ApiResponseBody<"iam_me_confirm_totp", 200>;
+type RecoveryCodesResponse = ApiResponseBody<"iam_me_generate_recovery_codes", 201>;
 
 function envelopeData(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null) return null;
@@ -51,9 +52,7 @@ function isStringList(value: unknown): value is string[] {
  * or carrying a URI that is not an `otpauth://` one, fails the guard and becomes a `malformed-response-envelope`
  * rather than an enrolment the user cannot complete.
  */
-const isEnrolmentEnvelope: ResponseGuard<Envelope<TotpEnrolment>> = (
-  body,
-): body is Envelope<TotpEnrolment> => {
+const isEnrolmentEnvelope: ResponseGuard<EnrolmentResponse> = (body): body is EnrolmentResponse => {
   const data = envelopeData(body);
   return (
     data !== null &&
@@ -65,16 +64,16 @@ const isEnrolmentEnvelope: ResponseGuard<Envelope<TotpEnrolment>> = (
 };
 
 /** A confirmation without codes would leave the user enabled with no way back but an administrator. */
-const isEnabledEnvelope: ResponseGuard<Envelope<EnabledSecondFactor>> = (
+const isEnabledEnvelope: ResponseGuard<ConfirmationResponse> = (
   body,
-): body is Envelope<EnabledSecondFactor> => {
+): body is ConfirmationResponse => {
   const data = envelopeData(body);
   return data !== null && typeof data.enabledAt === "string" && isStringList(data.recoveryCodes);
 };
 
-const isRecoveryCodesEnvelope: ResponseGuard<Envelope<{ recoveryCodes: string[] }>> = (
+const isRecoveryCodesEnvelope: ResponseGuard<RecoveryCodesResponse> = (
   body,
-): body is Envelope<{ recoveryCodes: string[] }> => {
+): body is RecoveryCodesResponse => {
   const data = envelopeData(body);
   return data !== null && isStringList(data.recoveryCodes);
 };
@@ -100,19 +99,21 @@ export class ApiSecondFactorRepository implements SecondFactorRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async enrol(proof: PasswordProof): Promise<TotpEnrolment> {
-    const { data } = await this.httpClient.post<PasswordProofBody, Envelope<TotpEnrolment>>(
+    const body: ApiRequestBody<"iam_me_enrol_totp"> = passwordProofBody(proof);
+    const { data } = await this.httpClient.post(
       API_ENDPOINTS.IDENTITY.SECOND_FACTOR_ENROL,
-      passwordProofBody(proof),
+      body,
       isEnrolmentEnvelope,
     );
     return data;
   }
 
   async confirm(code: string): Promise<EnabledSecondFactor> {
+    const body: ApiRequestBody<"iam_me_confirm_totp"> = { code: code.trim() };
     try {
-      const { data } = await this.httpClient.post<{ code: string }, Envelope<EnabledSecondFactor>>(
+      const { data } = await this.httpClient.post(
         API_ENDPOINTS.IDENTITY.SECOND_FACTOR_CONFIRM,
-        { code: code.trim() },
+        body,
         isEnabledEnvelope,
       );
       markCredentialReplaced();
@@ -128,21 +129,17 @@ export class ApiSecondFactorRepository implements SecondFactorRepository {
   }
 
   async regenerateRecoveryCodes(proof: PasswordProof): Promise<readonly string[]> {
-    const { data } = await this.httpClient.post<
-      PasswordProofBody,
-      Envelope<{ recoveryCodes: string[] }>
-    >(
+    const body: ApiRequestBody<"iam_me_generate_recovery_codes"> = passwordProofBody(proof);
+    const { data } = await this.httpClient.post(
       API_ENDPOINTS.IDENTITY.SECOND_FACTOR_RECOVERY_CODES,
-      passwordProofBody(proof),
+      body,
       isRecoveryCodesEnvelope,
     );
     return data.recoveryCodes;
   }
 
   async disable(proof: PasswordProof): Promise<void> {
-    await this.httpClient.post<PasswordProofBody, void>(
-      API_ENDPOINTS.IDENTITY.SECOND_FACTOR_DISABLE,
-      passwordProofBody(proof),
-    );
+    const body: ApiRequestBody<"iam_me_disable_totp"> = passwordProofBody(proof);
+    await this.httpClient.post(API_ENDPOINTS.IDENTITY.SECOND_FACTOR_DISABLE, body);
   }
 }

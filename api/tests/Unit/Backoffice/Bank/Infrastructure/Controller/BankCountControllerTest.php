@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Controller;
 
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
 use Erpify\Backoffice\Bank\Infrastructure\Controller\BankCountController;
+use Erpify\Tests\Support\ResourceResponderBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -23,9 +24,9 @@ final class BankCountControllerTest extends TestCase
         $readModel = $this->createStub(BankCountReadModel::class);
         $readModel->method('total')->willReturn(7);
 
-        $response = (new BankCountController($readModel))();
+        $response = (new BankCountController($readModel, ResourceResponderBuilder::bare()))();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-        $this->assertJsonStringEqualsJsonString('{"total":7}', (string) $response->getContent());
+        $this->assertSame('{"total":7}', $response->getContent());
     }
 }

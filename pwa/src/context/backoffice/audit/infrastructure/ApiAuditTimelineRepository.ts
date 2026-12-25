@@ -1,8 +1,10 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
-import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
+import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
 import type { AuditEntry } from "../domain/AuditEntry";
 import type {
   AuditTimelineCriteria,
@@ -10,16 +12,15 @@ import type {
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
 
-/**
- * A row as it arrives on the wire. Identical to {@link AuditEntry} except that `resourceErased` may
- * be absent — see {@link isAuditEntry} for why that one field is tolerated and nothing else is.
- */
-type AuditEntryWire = Omit<AuditEntry, "resourceErased"> & { resourceErased?: boolean };
+type AuditTimelineBody = ApiResponseBody<"backoffice_audit_timeline_search", 200>;
 
-interface AuditTimelineResponse {
-  data: AuditEntryWire[];
-  pagination: PageEnvelope;
-}
+/**
+ * A row as the guard admits it: `resourceErased` may be absent — see {@link isAuditEntry} for why that one
+ * field is tolerated and nothing else is.
+ */
+type AuditEntryWire = Tolerant<AuditTimelineBody["data"][number], "resourceErased">;
+
+type AuditTimelineResponse = Omit<AuditTimelineBody, "data"> & { data: AuditEntryWire[] };
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

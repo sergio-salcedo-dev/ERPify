@@ -68,8 +68,12 @@ body is consumed by the firewall before any action runs, so "the action reads no
 
 No DTO carries the `data` envelope the responders wrap a resource in, the `pagination` member a search adds,
 or the RFC 9457 problem (with the `violations` of a 422). They are the only hand-written schemas.
+Three operations answer their DTO with no envelope — the bank total and the two image writes — and say so by
+returning through `BareResourceResponder`, which is what the generator reads. Discarded: wrapping them in
+`data` for uniformity, a wire change with no reader asking for it; and a flag on `ResourceResponder`, which
+would put the exception one argument away from every endpoint.
 `DocumentedOperationConformanceTest` pushes a resource, a collection and a page — empty ones included —
-through the real responders and validates the result against a documented operation, then drives a
+and the bare answers, through the real responders and validates the result against a documented operation, then drives a
 handful of operations end to end through the kernel; the problem document stays open
 (`additionalProperties: true`) because the error contract lets a type add members of its own. Error
 statuses are not enumerated per operation: one `default` problem covers every refusal.
@@ -109,9 +113,18 @@ The generated module lives in the `http-client` capability's `infrastructure/`, 
 `infrastructure/` directory may import it. An adapter types its wire shapes from it and maps to its domain
 type. The runtime guards stay: a type is a claim about the API, a guard is the check at the boundary.
 
-Migrated: **the four typed bank operations** — search, get, create, update — in `ApiBankRepository`, pinned
-by type-level assertions in `bankApiContract.test.ts`. `ApiBankCountReader` and the logo write stay
-hand-typed: the API registers both operations as untyped. Every other context is unmigrated.
+Every adapter under `pwa/src/context` takes its request and response types from it. `wire-type-ownership.test.ts`
+holds that through the type checker rather than through a list: each call on the `HttpClient` port is resolved
+to its operation, every member its types name must exist in the contract there, a member holding a value must be
+*declared* by the generated module — `Pick`, `Omit`, `Partial` and an intersection keep that declaration, a
+restated interface has none — and the body must be assignable to the operation's, which nothing else checks
+because the port accepts any `TBody`. Discarded: **a dependency-cruiser rule** requiring an adapter to import the
+generated module — an adapter that imports it for one operation and restates the next passes; and **typing the
+port itself** by operation, which would put a generated infrastructure type in `domain/HttpClient`.
+
+A guard may admit less or more than the contract, and the adapter says which: `Tolerant<Row, "member">` for a
+member whose absence is read as a default, an intersection with the domain's vocabulary for a string the guard
+narrows. The sign-in body stays hand-typed: the firewall consumes it, so the API does not type it.
 
 ## Gates
 
@@ -123,7 +136,8 @@ hand-typed: the API registers both operations as untyped. Every other context is
 | `DocumentedSchemaConformanceTest` | each schema describes what the serializer writes and the DTO accepts, on one instance | the `null` arm of a member, every enum case |
 | `DocumentedOperationConformanceTest` | the envelopes, and the operations it names end to end | the operations it does not name; any header |
 | `make pwa.contract.dry-run` (in `pwa.quality[.dry-run]`) | the committed PWA types are what the document yields | that an adapter uses them |
-| `tsc` over a migrated adapter and its type assertions | a renamed, retyped or removed member no longer compiles | anything about an unmigrated adapter |
+| `wire-type-ownership.test.ts` (in `pwa.test.unit`) | every JSON body an adapter sends or reads is typed by the operation it calls | that a guard proves its type; which operation a URL held in a variable names; the query string |
+| `tsc` over a migrated adapter and its type assertions | a renamed, retyped or removed member no longer compiles | a renamed **optional** request member, except the proof `code` (`passwordProofContract.test.ts`) |
 
 What stays outside every gate: an answer produced by a helper the controller inherits or takes from a trait
 is refused, not read, and one returned through a collaborator's method is refused too — but a response a
@@ -146,5 +160,5 @@ is refused, not read, and one returned through a collaborator's method is refuse
   `TypeSchemas`, `ResourceTyper` and `ResourceSample`; a `nikic/php-parser` major that renames node classes
   breaks `MethodScope`, `ResponseReader` and `ResourceTyper`. Both fail loudly — the generator stops or its
   tests red — and neither ships, but a Symfony major now includes this work.
-- The untyped operations are where the next contract work is: a resource DTO for the health probes and the
-  bare answers removes their lines.
+- What is left untyped has no JSON body to state — image and document bytes, writes that read no body — or, for
+  the sign-in, is read by the firewall rather than by an action.

@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
@@ -10,12 +11,6 @@ import {
   AcceptInvitationProblemType,
   type AcceptInvitationOutcome,
 } from "../domain/AcceptInvitationOutcome";
-
-/** The wire body the accept endpoint expects. */
-interface AcceptInvitationRequest {
-  token: string;
-  password: string;
-}
 
 /**
  * Maps the accept-invitation HTTP contract to an {@link AcceptInvitationOutcome}:
@@ -40,17 +35,14 @@ export class ApiAcceptInvitationRepository implements AcceptInvitationRepository
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async accept(command: AcceptInvitationCommand): Promise<AcceptInvitationOutcome> {
-    const request: AcceptInvitationRequest = {
+    const request: ApiRequestBody<"iam_invitation_accept"> = {
       token: command.token,
       password: command.password,
     };
     try {
-      await this.httpClient.post<AcceptInvitationRequest, void>(
-        API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT,
-        request,
-        undefined,
-        { headers: { "X-CSRF-Token": uuidV7() } },
-      );
+      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT, request, undefined, {
+        headers: { "X-CSRF-Token": uuidV7() },
+      });
       return { kind: AcceptInvitationOutcomeKind.ACCEPTED };
     } catch (error) {
       if (error instanceof HttpError) {

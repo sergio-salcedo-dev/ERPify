@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
+use Erpify\Backoffice\Bank\Application\Resource\BankCountResource;
 use Erpify\Backoffice\Bank\Application\Resource\BankDetailResource;
 use Erpify\Backoffice\Bank\Application\Resource\BankListResource;
 use Erpify\Iam\Session\Application\Resource\SessionResource;
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
+use Erpify\Shared\Images\Application\Resource\HeldImageResource;
 use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
@@ -30,11 +33,12 @@ use Symfony\Component\HttpFoundation\Response;
  * {@see DocumentedSchemaConformanceTest} checks one component at a time, and no component is the `data`
  * envelope: the generator writes that by hand around each resource. So the real responders are handed a
  * resource, a collection (an empty one too) and a page (an empty one, with null cursors, too), and what they
- * write is validated against the response schema of an operation that states that envelope.
+ * write is validated against the response schema of an operation that states that envelope. The answers that
+ * carry no envelope go through their own responder and are held the same way.
  *
  * A handful of operations are then driven end to end through the kernel — a create, a read, two searches,
- * who-am-I, a refusal carrying violations, a delete — and each live body is validated against what
- * `paths.*.responses` states for that status. That is the one place the chain route → action → responder →
+ * who-am-I, the bank total, the health probes, a refusal carrying violations, a delete — and each live body is
+ * validated against what `paths.*.responses` states for that status. That is the one place the chain route → action → responder →
  * document is exercised as a whole.
  *
  * It samples: the operations named here are proved, the rest are held by the per-component test and the
@@ -52,6 +56,13 @@ final class DocumentedOperationConformanceTest extends WebTestCase
     private const string API_ROOT = __DIR__ . '/../../..';
 
     private const string BANKS = '/api/v1/backoffice/banks';
+
+    /** @var array<string, string> operation to path */
+    private const array HEALTH_PROBES = [
+        'backoffice_health' => '/api/v1/backoffice/health',
+        'backoffice_health_database' => '/api/v1/backoffice/health/database',
+        'frontoffice_health' => '/api/v1/health',
+    ];
 
     private KernelBrowser $client;
 
@@ -99,6 +110,18 @@ final class DocumentedOperationConformanceTest extends WebTestCase
     }
 
     #[Test]
+    public function theBareResponderWritesTheResourceItself(): void
+    {
+        $responder = self::getContainer()->get(BareResourceResponder::class);
+        $this->assertInstanceOf(BareResourceResponder::class, $responder);
+        $image = new HeldImageResource('018f0000-0000-7000-8000-000000000001');
+
+        $this->assertDocumented('backoffice_bank_count', $responder->respond(new BankCountResource(0)));
+        $this->assertDocumented('backoffice_bank_logo_set', $responder->respond($image));
+        $this->assertDocumented('backoffice_user_avatar_set', $responder->respond($image));
+    }
+
+    #[Test]
     public function liveOperationsAnswerWhatTheDocumentStatesForThem(): void
     {
         $this->authenticateAdminClient($this->client);
@@ -121,6 +144,12 @@ final class DocumentedOperationConformanceTest extends WebTestCase
                 $this->call(Request::METHOD_GET, '/api/v1/backoffice/users'),
             );
             $this->assertDocumented('iam_me', $this->call(Request::METHOD_GET, '/api/v1/me'));
+            $this->assertDocumented('backoffice_bank_count', $this->call(Request::METHOD_GET, self::BANKS . '/count'));
+
+            foreach (self::HEALTH_PROBES as $operationId => $path) {
+                $this->assertDocumented($operationId, $this->call(Request::METHOD_GET, $path));
+            }
+
             $this->assertARefusalCarryingViolations($this->call(Request::METHOD_POST, self::BANKS, ['name' => '']));
         } finally {
             $deleted = $this->call(Request::METHOD_DELETE, self::BANKS . '/' . $id);

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserStatus } from "@/context/backoffice/user/application/ChangeUserStatus";
+import type { UserStatusTransition } from "@/context/backoffice/user/domain/ChangeUserStatusRepository";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Permission } from "@/context/shared/access/domain/Permission";
@@ -22,9 +23,7 @@ import {
 } from "@/app/backoffice/_components/CurrentPasswordDialog";
 
 /** The two legal transitions out of ACTIVE — the identity lifecycle is unidirectional, so there is no reinstate. */
-type TransitionTarget = typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;
-
-const TRANSITIONS: readonly TransitionTarget[] = [UserStatus.SUSPENDED, UserStatus.DEACTIVATED];
+const TRANSITIONS: readonly UserStatusTransition[] = [UserStatus.SUSPENDED, UserStatus.DEACTIVATED];
 
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none sm:w-56";
@@ -51,7 +50,7 @@ interface UserStatusControlProps {
 export function UserStatusControl({ user, onChanged }: Readonly<UserStatusControlProps>) {
   const t = useTranslations("users");
   const labels = useUserLabels();
-  const [selected, setSelected] = useState<TransitionTarget>(UserStatus.SUSPENDED);
+  const [selected, setSelected] = useState<UserStatusTransition>(UserStatus.SUSPENDED);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [confirming, setConfirming] = useState(false);
   const { session } = useSession();
@@ -92,7 +91,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
   };
 
   /** Exhaustive over the targets, so no selectable transition is left without its words. */
-  const words: Record<TransitionTarget, { name: string; title: string; body: string }> = {
+  const words: Record<UserStatusTransition, { name: string; title: string; body: string }> = {
     [UserStatus.SUSPENDED]: {
       name: t("transition.suspend.name"),
       title: t("transition.suspend.title"),
@@ -132,7 +131,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
             id="user-status__select"
             className={SELECT_CLASS}
             value={selected}
-            onChange={(event) => setSelected(event.target.value as TransitionTarget)}
+            onChange={(event) => setSelected(event.target.value as UserStatusTransition)}
             data-testid="user-status__select"
           >
             {TRANSITIONS.map((transition) => (

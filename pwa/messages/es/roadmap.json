@@ -1251,7 +1251,7 @@
         },
         "contract": {
           "name": "Pruebas de contrato (API)",
-          "note": "Documento OpenAPI y tipos de la PWA generados del código; una divergencia hace fallar CI (ADR api-contract-openapi); algunas operaciones siguen sin tipar y la mayoría de los adaptadores de la PWA aún no usan los tipos"
+          "note": "Documento OpenAPI y tipos de la PWA generados del código; una divergencia hace fallar CI (ADR api-contract-openapi); todos los adaptadores de la PWA usan los tipos y solo quedan sin tipar las respuestas binarias, las escrituras sin cuerpo JSON y la petición de inicio de sesión"
         },
         "integration": {
           "name": "Entorno de pruebas de integración"

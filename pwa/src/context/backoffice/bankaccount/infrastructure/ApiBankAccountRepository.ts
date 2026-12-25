@@ -1,8 +1,12 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "../../../shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "../../../shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "../../../shared/http-client/domain/HttpClient";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
-import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
+import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
 import {
   BankAccount,
   BANK_ACCOUNT_CURRENCIES,
@@ -23,22 +27,37 @@ import type {
   BankAccountCollectionRow,
 } from "../domain/BankAccountCollectionRow";
 
-interface BankAccountSearchResponse {
-  data: BankAccountPrimitives[];
-  pagination: PageEnvelope;
-}
+/** The contract types both vocabularies as strings; the guards admit only the tokens the domain declares. */
+type Narrowed<Row extends { currency: string; status: string }> = Row &
+  Pick<BankAccountPrimitives, "currency" | "status">;
 
-interface BankAccountCollectionResponse {
-  data: BankAccountCollectionRow[];
-  pagination: PageEnvelope;
-}
+type BankAccountSearchBody = ApiResponseBody<"backoffice_bank_account_search", 200>;
+type BankAccountCollectionBody = ApiResponseBody<"backoffice_bank_account_collection_search", 200>;
+type BankAccountListRow = Narrowed<BankAccountSearchBody["data"][number]>;
+type BankAccountCollectionWireRow = Narrowed<BankAccountCollectionBody["data"][number]>;
+type BankAccountDetail = Narrowed<
+  (
+    | ApiResponseBody<"backoffice_bank_account_get", 200>
+    | ApiResponseBody<"backoffice_bank_account_create", 201>
+    | ApiResponseBody<"backoffice_bank_account_update", 200>
+    | ApiResponseBody<"backoffice_bank_account_change_status", 200>
+  )["data"]
+>;
+
+type BankAccountSearchResponse = Omit<BankAccountSearchBody, "data"> & {
+  data: BankAccountListRow[];
+};
+
+type BankAccountCollectionResponse = Omit<BankAccountCollectionBody, "data"> & {
+  data: BankAccountCollectionWireRow[];
+};
 
 interface BankAccountSingleResponse {
-  data: BankAccountPrimitives;
+  data: BankAccountDetail;
 }
 
 interface BankAccountCollectionRowResponse {
-  data: BankAccountCollectionRow;
+  data: Narrowed<ApiResponseBody<"backoffice_bank_account_iban_lookup", 200>["data"]>;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -57,7 +76,7 @@ function isNumberOrNull(value: unknown): value is number | null {
 const CURRENCIES: ReadonlySet<BankAccountCurrency> = new Set(BANK_ACCOUNT_CURRENCIES);
 const STATUSES: ReadonlySet<BankAccountStatus> = new Set(BANK_ACCOUNT_STATUSES);
 
-function isBankAccountPrimitives(value: unknown): value is BankAccountPrimitives {
+function isBankAccountListRow(value: unknown): value is BankAccountListRow {
   return (
     isObjectRecord(value) &&
     typeof value.id === "string" &&
@@ -84,7 +103,7 @@ export function isBankAccountSearchResponse(value: unknown): value is BankAccoun
     return false;
   }
   const { data, pagination } = value;
-  if (!data.every(isBankAccountPrimitives) || !isObjectRecord(pagination)) {
+  if (!data.every(isBankAccountListRow) || !isObjectRecord(pagination)) {
     return false;
   }
   const { hasNext, hasPrev, count, links } = pagination;
@@ -103,18 +122,18 @@ export function isBankAccountSearchResponse(value: unknown): value is BankAccoun
  * Unlike the list item it carries `bankId` and the ISO-8601 timestamps, so the
  * single-resource view is fully populated; the nested list projection omits them.
  */
-function isBankAccountDetailPrimitives(value: unknown): value is BankAccountPrimitives {
+function isBankAccountDetail(value: unknown): value is BankAccountDetail {
   return (
     isObjectRecord(value) &&
     typeof value.bankId === "string" &&
     typeof value.createdAt === "string" &&
     typeof value.updatedAt === "string" &&
-    isBankAccountPrimitives(value)
+    isBankAccountListRow(value)
   );
 }
 
 export function isBankAccountSingleResponse(value: unknown): value is BankAccountSingleResponse {
-  return isObjectRecord(value) && isBankAccountDetailPrimitives(value.data);
+  return isObjectRecord(value) && isBankAccountDetail(value.data);
 }
 
 /**
@@ -139,7 +158,7 @@ export function toBankAccountSearchPage(
  * nested list item it carries the owning bank's identity (`bankId`/`bankName`/
  * `bankShortName`, composed by the server JOIN) and drops the audit timestamps.
  */
-function isBankAccountCollectionRow(value: unknown): value is BankAccountCollectionRow {
+function isBankAccountCollectionRow(value: unknown): value is BankAccountCollectionWireRow {
   return (
     isObjectRecord(value) &&
     typeof value.id === "string" &&
@@ -291,9 +310,10 @@ export class ApiBankAccountRepository implements BankAccountRepository {
   async findByIban(iban: string): Promise<BankAccountCollectionRow> {
     // POST body, never a query-string parameter — the value is financial PII and must
     // never reach an access log or an intermediary cache keyed on the URL.
+    const body: ApiRequestBody<"backoffice_bank_account_iban_lookup"> = { iban };
     const response = await this.httpClient.post(
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.IBAN_LOOKUP,
-      { iban },
+      body,
       isBankAccountCollectionRowResponse,
     );
     return response.data;
@@ -302,16 +322,17 @@ export class ApiBankAccountRepository implements BankAccountRepository {
   async create(input: CreateBankAccountInput): Promise<BankAccount> {
     // POST carries `bankId` in the body; status is omitted (the server defaults
     // it to ACTIVE — the create command never accepts a status).
+    const body: ApiRequestBody<"backoffice_bank_account_create"> = {
+      bankId: input.bankId,
+      holderName: input.holderName,
+      iban: input.iban,
+      bic: input.bic,
+      alias: input.alias,
+      currency: input.currency,
+    };
     const response = await this.httpClient.post(
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.CREATE,
-      {
-        bankId: input.bankId,
-        holderName: input.holderName,
-        iban: input.iban,
-        bic: input.bic,
-        alias: input.alias,
-        currency: input.currency,
-      },
+      body,
       isBankAccountSingleResponse,
     );
     return BankAccount.fromPrimitives(response.data);
@@ -320,24 +341,26 @@ export class ApiBankAccountRepository implements BankAccountRepository {
   async update(id: string, input: UpdateBankAccountInput): Promise<BankAccount> {
     // PUT keys off the account id; `bankId` is immutable and the lifecycle `status` is never sent —
     // it transitions through PATCH /status.
+    const body: ApiRequestBody<"backoffice_bank_account_update"> = {
+      holderName: input.holderName,
+      iban: input.iban,
+      bic: input.bic,
+      alias: input.alias,
+      currency: input.currency,
+    };
     const response = await this.httpClient.put(
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.UPDATE(id),
-      {
-        holderName: input.holderName,
-        iban: input.iban,
-        bic: input.bic,
-        alias: input.alias,
-        currency: input.currency,
-      },
+      body,
       isBankAccountSingleResponse,
     );
     return BankAccount.fromPrimitives(response.data);
   }
 
   async changeStatus(id: string, status: BankAccountStatus): Promise<BankAccount> {
+    const body: ApiRequestBody<"backoffice_bank_account_change_status"> = { status };
     const response = await this.httpClient.patch(
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.CHANGE_STATUS(id),
-      { status },
+      body,
       isBankAccountSingleResponse,
     );
     return BankAccount.fromPrimitives(response.data);

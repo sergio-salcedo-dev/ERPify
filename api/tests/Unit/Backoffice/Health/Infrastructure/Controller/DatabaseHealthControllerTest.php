@@ -8,8 +8,8 @@ use Erpify\Backoffice\Health\Application\CheckDatabaseHealth;
 use Erpify\Backoffice\Health\Domain\DatabaseHealthChecker;
 use Erpify\Backoffice\Health\Infrastructure\Controller\DatabaseHealthController;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Http\Infrastructure\Responder\JsonResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Support\ResourceResponderBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,7 +38,7 @@ final class DatabaseHealthControllerTest extends TestCase
         $checker->method('isHealthy')->willReturn($reachable);
 
         $controller = new DatabaseHealthController(
-            new JsonResponder(),
+            ResourceResponderBuilder::wired(),
             new CheckDatabaseHealth($checker),
             FixedClock::at(self::FROZEN_INSTANT),
         );

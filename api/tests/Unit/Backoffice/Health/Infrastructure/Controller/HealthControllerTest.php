@@ -6,8 +6,8 @@ namespace Erpify\Tests\Unit\Backoffice\Health\Infrastructure\Controller;
 
 use Erpify\Backoffice\Health\Infrastructure\Controller\HealthController;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Http\Infrastructure\Responder\JsonResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Support\ResourceResponderBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -31,7 +31,7 @@ final class HealthControllerTest extends TestCase
     public function itReportsTheClockInstantAsTheHealthDatetime(): void
     {
         $controller = new HealthController(
-            new JsonResponder(),
+            ResourceResponderBuilder::wired(),
             FixedClock::at(self::FROZEN_INSTANT),
         );
 

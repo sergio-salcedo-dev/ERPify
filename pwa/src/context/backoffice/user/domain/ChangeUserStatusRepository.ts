@@ -3,6 +3,12 @@ import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { User } from "./User";
 
 /**
+ * The statuses an administrator may move an identity to. Every other one is reached by the invitation
+ * lifecycle, and the identity lifecycle has no way back to ACTIVE.
+ */
+export type UserStatusTransition = typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;
+
+/**
  * Identity-shaped write port for the lifecycle transition, the sibling of {@link InviteUserRepository}: the
  * console suspends/deactivates through a dedicated use case, never the generic `CrudRepository.update()` (which
  * stays a typed no-op — identity administration is not CRUD). `changeStatus` resolves to the transitioned
@@ -12,5 +18,5 @@ import type { User } from "./User";
  * code (a missing or refused one rejects with `invalid-second-factor-code`).
  */
 export interface ChangeUserStatusRepository {
-  changeStatus(id: string, status: UserStatus, proof: PasswordProof): Promise<User>;
+  changeStatus(id: string, status: UserStatusTransition, proof: PasswordProof): Promise<User>;
 }

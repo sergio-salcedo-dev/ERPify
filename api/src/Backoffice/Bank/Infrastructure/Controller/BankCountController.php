@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\Bank\Infrastructure\Controller;
 
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
+use Erpify\Backoffice\Bank\Application\Resource\BankCountResource;
 use Erpify\Backoffice\Bank\Infrastructure\Security\BankPermission;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -21,12 +23,14 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted(BankPermission::READ)]
 final readonly class BankCountController
 {
-    public function __construct(private BankCountReadModel $bankCountReadModel)
-    {
+    public function __construct(
+        private BankCountReadModel $bankCountReadModel,
+        private BareResourceResponder $bareResourceResponder,
+    ) {
     }
 
-    public function __invoke(): JsonResponse
+    public function __invoke(): Response
     {
-        return new JsonResponse(['total' => $this->bankCountReadModel->total()]);
+        return $this->bareResourceResponder->respond(new BankCountResource($this->bankCountReadModel->total()));
     }
 }

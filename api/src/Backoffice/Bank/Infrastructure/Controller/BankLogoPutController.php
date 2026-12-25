@@ -7,11 +7,13 @@ namespace Erpify\Backoffice\Bank\Infrastructure\Controller;
 use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Backoffice\Bank\Application\BankLogoSetter;
 use Erpify\Backoffice\Bank\Infrastructure\Security\BankPermission;
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Upload\RawBodyRoute;
+use Erpify\Shared\Images\Application\Resource\HeldImageResource;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestBodyReader;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestThrottle;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -35,10 +37,11 @@ final readonly class BankLogoPutController
         private ImageRequestThrottle $imageRequestThrottle,
         private ImageRequestBodyReader $imageRequestBodyReader,
         private BankLogoSetter $bankLogoSetter,
+        private BareResourceResponder $bareResourceResponder,
     ) {
     }
 
-    public function __invoke(string $id, Request $request): JsonResponse
+    public function __invoke(string $id, Request $request): Response
     {
         $bank = $this->bankFinder->find($id);
         $this->imageRequestThrottle->ensureWithinWriteBudget();
@@ -46,8 +49,6 @@ final readonly class BankLogoPutController
 
         $imageId = $this->bankLogoSetter->set((string) $bank->getId(), $body->bytes, $body->declaredMediaType);
 
-        // Bare `{ "imageId" }`, the wire contract of every image write route: the id the bank now holds, never an
-        // envelope and never a URL.
-        return new JsonResponse(['imageId' => $imageId->toString()]);
+        return $this->bareResourceResponder->respond(new HeldImageResource($imageId->toString()));
     }
 }

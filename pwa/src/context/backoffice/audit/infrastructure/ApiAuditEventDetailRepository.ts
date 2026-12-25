@@ -1,5 +1,7 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import {
   AuditWriteOperation,
@@ -99,13 +101,13 @@ function isAuditEventMetadata(value: unknown): value is AuditEventMetadataWire {
 }
 
 /**
- * The row as it arrives on the wire. Identical to {@link AuditEventDetail} except that
- * `resourceErased` may be absent — see {@link isAuditEventDetailRow}.
+ * The row as the guard admits it: `resourceErased` may be absent — see {@link isAuditEventDetailRow} — and
+ * `metadata`, an open object in the contract, holds a readable `changes`.
  */
-type AuditEventDetailWire = Omit<AuditEventDetail, "resourceErased" | "metadata"> & {
-  resourceErased?: boolean;
-  metadata: AuditEventMetadataWire;
-};
+type AuditEventDetailWire = Tolerant<
+  ApiResponseBody<"backoffice_audit_event_detail", 200>["data"],
+  "resourceErased"
+> & { metadata: AuditEventMetadataWire };
 
 /**
  * Validates the un-enveloped row: the slim fields as the timeline guard checks them

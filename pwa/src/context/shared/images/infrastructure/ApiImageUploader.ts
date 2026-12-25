@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { ImageUploader, UploadedImage } from "../domain/ImageUploader";
 
 /**
@@ -8,7 +9,14 @@ import type { ImageUploader, UploadedImage } from "../domain/ImageUploader";
  */
 const UPLOAD_TIMEOUT_MS = 120_000;
 
-const isUploadedImage: ResponseGuard<UploadedImage> = (body): body is UploadedImage => {
+/** Whichever consumer owns the route: every image write answers the same resource, bare. */
+type ImageWriteResponse =
+  | ApiResponseBody<"backoffice_bank_logo_set", 200>
+  | ApiResponseBody<"backoffice_user_avatar_set", 200>;
+
+const isImageWriteResponse: ResponseGuard<ImageWriteResponse> = (
+  body,
+): body is ImageWriteResponse => {
   if (typeof body !== "object" || body === null) return false;
   const { imageId } = body as { imageId?: unknown };
   return typeof imageId === "string" && imageId.trim() !== "";
@@ -25,7 +33,9 @@ export class ApiImageUploader implements ImageUploader {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   upload(url: string, file: Blob): Promise<UploadedImage> {
-    return this.httpClient.putRaw(url, file, isUploadedImage, { timeoutMs: UPLOAD_TIMEOUT_MS });
+    return this.httpClient.putRaw(url, file, isImageWriteResponse, {
+      timeoutMs: UPLOAD_TIMEOUT_MS,
+    });
   }
 
   async remove(url: string): Promise<void> {
