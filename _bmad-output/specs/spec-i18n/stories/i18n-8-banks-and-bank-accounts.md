@@ -59,8 +59,8 @@ Node 24, on the branch:
 
 ## Known and left
 
-- The table of a bank's accounts is 437 px wide on a 390 px phone, in English as in Spanish, so that page scrolls
-  sideways. It predates this story and is a layout change, not copy.
+- The table of a bank's accounts was 437 px wide on a 390 px phone, in English as in Spanish. It predates this story
+  and is a layout change, not copy; i18n-9 fixed it.
 - Until i18n-9, a Spanish reader sees the shared controls in English (Delete, Columns, History, the password field of
   the erase dialog), declared as such. What is not declared is what the shared controls announce: `announce()` writes to
   a region on `<body>`, which takes the page's language ("Bank logo saved.", "Message copied"). i18n-9 has them.

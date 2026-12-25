@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type ButtonVariantProps } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { useCopyToClipboard, type CopyStatus } from "./useCopyToClipboard";
 
 export type CopyButtonStatus = CopyStatus;
@@ -12,11 +13,11 @@ export type CopyButtonStatus = CopyStatus;
 export interface CopyButtonProps {
   /** Text written to the clipboard. */
   value: string;
-  /** Visible label for the idle state, and the button's accessible name in every state. Defaults to `Copy`. */
+  /** Visible label for the idle state, and the button's accessible name in every state. Defaults to "Copy". */
   label?: ReactNode;
-  /** Visible label after a successful copy, and what the shared announcer speaks when it is a string. Defaults to `Copied`. */
+  /** Visible label after a successful copy, and what the shared announcer speaks when it is a string. Defaults to "Copied". */
   copiedLabel?: ReactNode;
-  /** Visible label after a failed copy, and what the shared announcer speaks when it is a string. Defaults to `Copy failed`. */
+  /** Visible label after a failed copy, and what the shared announcer speaks when it is a string. Defaults to "Copy failed". */
   errorLabel?: ReactNode;
   /** Tooltip for the idle state. Defaults to a string version of `label`. */
   title?: string;
@@ -35,9 +36,9 @@ export interface CopyButtonProps {
 
 export function CopyButton({
   value,
-  label = "Copy",
-  copiedLabel = "Copied",
-  errorLabel = "Copy failed",
+  label,
+  copiedLabel,
+  errorLabel,
   title,
   feedbackTimeoutMs,
   iconOnly = false,
@@ -47,15 +48,16 @@ export function CopyButton({
   testId,
   onCopyResult,
 }: Readonly<CopyButtonProps>) {
-  const labelByStatus: Record<CopyButtonStatus, ReactNode> = {
-    copied: copiedLabel,
-    error: errorLabel,
-    idle: label,
-  };
+  const t = useSurfaceTranslations("components");
   const fallbackTextByStatus: Record<CopyButtonStatus, string> = {
-    copied: "Copied",
-    error: "Copy failed",
-    idle: "Copy",
+    copied: t("copy.copied"),
+    error: t("copy.failed"),
+    idle: t("copy.idle"),
+  };
+  const labelByStatus: Record<CopyButtonStatus, ReactNode> = {
+    copied: copiedLabel ?? fallbackTextByStatus.copied,
+    error: errorLabel ?? fallbackTextByStatus.error,
+    idle: label ?? fallbackTextByStatus.idle,
   };
   const textFor = (of: CopyButtonStatus): string => {
     const labelled = labelByStatus[of];
@@ -72,7 +74,7 @@ export function CopyButton({
   // the feedback window the visible text says the outcome while the name says the action — which
   // is still the word a voice-control user says to press it again.
   const ariaLabel = textFor("idle");
-  const tooltip = title ?? (typeof label === "string" ? label : "Copy");
+  const tooltip = title ?? ariaLabel;
   const Icon = status === "copied" ? Check : Copy;
 
   return (

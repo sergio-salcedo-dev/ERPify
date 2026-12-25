@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 
 vi.mock("@/context/shared/connectivity/infrastructure/useOnlineStatus", () => ({
   useOnlineStatus: () => true,
@@ -31,14 +32,14 @@ beforeEach(() => {
 
 describe("ForgotPasswordForm", () => {
   it("renders the email form initially", () => {
-    render(<ForgotPasswordForm />);
+    renderWithIntl(<ForgotPasswordForm />);
 
     expect(screen.getByTestId("forgot-password-form")).toBeInTheDocument();
     expect(screen.queryByTestId("forgot-password__confirmation")).not.toBeInTheDocument();
   });
 
   it("shows the uniform confirmation for a known-looking address", async () => {
-    render(<ForgotPasswordForm />);
+    renderWithIntl(<ForgotPasswordForm />);
     submitWithEmail("known@example.com");
 
     expect(await screen.findByTestId("forgot-password__confirmation")).toBeInTheDocument();
@@ -48,7 +49,7 @@ describe("ForgotPasswordForm", () => {
   });
 
   it("shows the identical confirmation for an unknown address (no enumeration)", async () => {
-    render(<ForgotPasswordForm />);
+    renderWithIntl(<ForgotPasswordForm />);
     submitWithEmail("nobody@example.com");
 
     expect(await screen.findByTestId("forgot-password__confirmation")).toBeInTheDocument();
@@ -58,7 +59,7 @@ describe("ForgotPasswordForm", () => {
 
   it("surfaces a neutral retryable error when the request throws (transport failure)", async () => {
     repoRequest.mockRejectedValueOnce(new Error("network down"));
-    render(<ForgotPasswordForm />);
+    renderWithIntl(<ForgotPasswordForm />);
     submitWithEmail("known@example.com");
 
     expect(await screen.findByTestId("forgot-password-form__error")).toBeInTheDocument();
@@ -67,7 +68,7 @@ describe("ForgotPasswordForm", () => {
   });
 
   it("does not call the port when the email is invalid (client validation gate)", async () => {
-    render(<ForgotPasswordForm />);
+    renderWithIntl(<ForgotPasswordForm />);
     submitWithEmail("not-an-email");
 
     expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();

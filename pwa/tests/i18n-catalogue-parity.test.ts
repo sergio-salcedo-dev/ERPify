@@ -43,12 +43,15 @@ import {
  * for exists, with exactly the arguments its message takes ({@link argumentProblems}): one left out makes the
  * library render the key's path, and one misspelled is that plus a value nobody reads. The walk reads the
  * TypeScript AST and follows exactly one shape — a translator bound to a name by `useTranslations(…)` /
- * `getTranslations(…)` and called with a literal key and, where the message takes any, an object literal
+ * `getTranslations(…)` / `useSurfaceTranslations(…)` and called with a literal key and, where the message
+ * takes any, an object literal
  * naming each argument. Everything it cannot follow fails closed rather than being skipped: a computed key
  * or namespace; arguments held in a variable, spread or computed; a translator handed to another function; a
  * second namespace under one name; `t.rich` / `t.markup` / `t.raw`; a factory mentioned anywhere but as the
- * thing being called; and any road into the library outside {@link FOLLOWED_IMPORTS} — another name, a
- * re-export, a dynamic `import()`, a `require`.
+ * thing being called; and any road into the library, or into the module of `useSurfaceTranslations`, outside
+ * {@link FOLLOWED_IMPORTS} — another name, a re-export, a dynamic `import()`, a `require`. The library's
+ * `createTranslator` answers without a provider and in any language, so exactly one file may import it:
+ * {@link SURFACE_FACTORY_FILE}, which hands its translators out only through that hook.
  *
  * **What a green does not prove.** That a translation is correct, natural or consistent; that a key is
  * asked for on a path anyone reaches; that an argument is given a value of the right kind, or the right
@@ -64,12 +67,28 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx"]);
 const SOURCE_FILE_FLOOR = 500;
 
 const LIBRARY = /^(?:next-intl|use-intl)(?:\/|$)/;
-const TRANSLATOR_FACTORIES = new Set(["useTranslations", "getTranslations"]);
+/** The one module of our own that hands out translators, however it is spelled in an import. */
+const SURFACE_FACTORY = "useSurfaceTranslations";
+const SURFACE_FACTORY_MODULE = /(?:^|\/)useSurfaceTranslations(?:\.ts)?$/;
+const SURFACE_FACTORY_FILE = "src/context/shared/i18n/infrastructure/ui/useSurfaceTranslations.ts";
+const TRANSLATOR_FACTORIES = new Set(["useTranslations", "getTranslations", SURFACE_FACTORY]);
 /** What `src/` may import from the library. Anything else reaches messages by a road this gate cannot see. */
 const FOLLOWED_IMPORTS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["next-intl", new Set(["useTranslations", "useLocale", "NextIntlClientProvider"])],
   ["next-intl/server", new Set(["getTranslations", "getLocale", "getRequestConfig"])],
 ]);
+/** Whether a specifier names a module translators come from: the library, or the surface's own factory. */
+const givesTranslators = (specifier: string): boolean =>
+  LIBRARY.test(specifier) || SURFACE_FACTORY_MODULE.test(specifier);
+
+/** What one file may import from such a module; `undefined` for an entry of the library nobody uses. */
+function followedFrom(specifier: string, file: string): ReadonlySet<string> | undefined {
+  if (SURFACE_FACTORY_MODULE.test(specifier)) return new Set([SURFACE_FACTORY]);
+  const followed = FOLLOWED_IMPORTS.get(specifier);
+  return specifier === "next-intl" && file === SURFACE_FACTORY_FILE
+    ? new Set([...(followed ?? []), "createTranslator"])
+    : followed;
+}
 /** Translator members that take a key the way a call does. */
 const KEY_METHODS = new Set(["has"]);
 
@@ -155,7 +174,7 @@ function otherRoadIntoLibrary(node: ts.Node): string | null {
     specifier = node.arguments[0];
   }
   const text = literalText(specifier);
-  return text !== null && LIBRARY.test(text) ? text : null;
+  return text !== null && givesTranslators(text) ? text : null;
 }
 
 /**
@@ -177,8 +196,8 @@ export function translationUsage(file: string, text: string): Usage {
     }
     const specifier = statement.moduleSpecifier.text;
     const clause = statement.importClause;
-    if (!LIBRARY.test(specifier) || clause === undefined || clause.isTypeOnly) continue;
-    const followed = FOLLOWED_IMPORTS.get(specifier);
+    if (!givesTranslators(specifier) || clause === undefined || clause.isTypeOnly) continue;
+    const followed = followedFrom(specifier, file);
     const named = clause.namedBindings;
     if (
       followed === undefined ||
@@ -568,6 +587,53 @@ describe("the usage walk", () => {
     );
 
     expect(usage).toMatchObject({ keys: ["auth.login.title", "auth.login.submit"], findings: [] });
+  });
+
+  it("reads the translator of a surface, by either spelling of its module", () => {
+    for (const specifier of [
+      "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations",
+      "./useSurfaceTranslations",
+    ]) {
+      const usage = translationUsage(
+        "planted.tsx",
+        `import { useSurfaceTranslations } from "${specifier}";
+         export function Planted() {
+           const t = useSurfaceTranslations("components");
+           return t("copy.idle");
+         }`,
+      );
+
+      expect(usage).toMatchObject({ keys: ["components.copy.idle"], findings: [] });
+    }
+  });
+
+  it.each([
+    ["a computed key", `const t = useSurfaceTranslations("components"); return t(key);`],
+    ["a computed namespace", `const t = useSurfaceTranslations(area); return t("copy.idle");`],
+    ["handing it on", `const t = useSurfaceTranslations("components"); return label(t);`],
+    ["an alias of the factory", `const make = useSurfaceTranslations; return make("components");`],
+  ])("refuses %s of a surface's translator", (_case, body) => {
+    const usage = translationUsage(
+      "planted.tsx",
+      `import { useSurfaceTranslations } from "./useSurfaceTranslations";
+       export function Planted() { ${body} }`,
+    );
+
+    expect(usage.findings).not.toEqual([]);
+  });
+
+  it("lets the surface's factory alone build a translator outside React", () => {
+    const statement = `import { createTranslator } from "next-intl";`;
+
+    expect(translationUsage(SURFACE_FACTORY_FILE, statement).findings).toEqual([]);
+    expect(files.map(relativeToPwa)).toContain(SURFACE_FACTORY_FILE);
+    expect(translationUsage("src/app/other.ts", statement).findings).not.toEqual([]);
+  });
+
+  it("refuses the surface's factory re-exported", () => {
+    const statement = `export { useSurfaceTranslations } from "./useSurfaceTranslations";`;
+
+    expect(translationUsage("planted.ts", statement).findings).not.toEqual([]);
   });
 
   it("lets a hook's dependency list name the translator", () => {

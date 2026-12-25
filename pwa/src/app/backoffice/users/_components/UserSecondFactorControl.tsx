@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -48,6 +49,7 @@ export function UserSecondFactorControl({
   user,
   onChanged,
 }: Readonly<UserSecondFactorControlProps>) {
+  const t = useTranslations("users");
   const { session } = useSession();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -64,10 +66,9 @@ export function UserSecondFactorControl({
     return (
       <Can permission={Permission.USERS_RESET_SECOND_FACTOR}>
         <section className="user-second-factor border-border space-y-1 rounded-md border p-4">
-          <h2 className="text-foreground text-base font-semibold">Two-step verification</h2>
+          <h2 className="text-foreground text-base font-semibold">{t("factor.title")}</h2>
           <p className="text-muted-foreground text-sm" data-testid="user-second-factor__self">
-            You cannot reset your own second factor here. Turn it off from your profile, with a code
-            from your authenticator app or one of your recovery codes.
+            {t("factor.self")}
           </p>
         </section>
       </Can>
@@ -85,7 +86,7 @@ export function UserSecondFactorControl({
         .run(user.id, { proof, confirmLockedFactor: locked && lockAcknowledged });
       setProblem(null);
       setLockAcknowledged(false);
-      toastNotifier.success("Second factor reset", { description: user.email });
+      toastNotifier.success(t("factor.done"), { description: user.email });
       onChanged();
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -95,7 +96,7 @@ export function UserSecondFactorControl({
         setLockAcknowledged(false);
       }
       setProblem(err.problem);
-      toastNotifier.error("Couldn't reset the second factor — see error details");
+      toastNotifier.error(t("factor.failed"));
     }
   };
 
@@ -106,12 +107,8 @@ export function UserSecondFactorControl({
         data-testid="user-second-factor"
       >
         <div className="space-y-1">
-          <h2 className="text-foreground text-base font-semibold">Two-step verification</h2>
-          <p className="text-muted-foreground text-sm">
-            This member has two-step verification on. If they lost both their authenticator app and
-            their recovery codes, reset it: they will sign in with their password alone and can set
-            it up again. Every session they have open is ended, and they are told by email.
-          </p>
+          <h2 className="text-foreground text-base font-semibold">{t("factor.title")}</h2>
+          <p className="text-muted-foreground text-sm">{t("factor.purpose")}</p>
         </div>
 
         {locked ? (
@@ -119,14 +116,8 @@ export function UserSecondFactorControl({
             className="user-second-factor__locked border-warning/40 bg-warning/10 space-y-2 rounded-md border p-3"
             data-testid="user-second-factor__locked"
           >
-            <p className="text-foreground text-sm font-medium">
-              Their second step is locked after ten wrong codes.
-            </p>
-            <p className="text-foreground text-sm">
-              Whoever entered those codes knew the password, so somebody else very likely knows it.
-              Resetting leaves the account protected by that password alone until they change it;
-              they are told to change it now.
-            </p>
+            <p className="text-foreground text-sm font-medium">{t("factor.locked")}</p>
+            <p className="text-foreground text-sm">{t("factor.lockedWhy")}</p>
             <div className="flex items-start gap-2">
               <input
                 id={acknowledgeId}
@@ -137,8 +128,7 @@ export function UserSecondFactorControl({
                 data-testid="user-second-factor__confirm-locked"
               />
               <label htmlFor={acknowledgeId} className="text-foreground text-sm">
-                I understand, and I have confirmed with this member that they lost access to their
-                authenticator.
+                {t("factor.acknowledge")}
               </label>
             </div>
           </div>
@@ -156,11 +146,11 @@ export function UserSecondFactorControl({
                   variant="outline"
                   size="sm"
                   onClick={onChanged}
-                  aria-label="Reload this user"
-                  title="Reload this user"
+                  aria-label={t("factor.reloadLabel")}
+                  title={t("factor.reloadLabel")}
                   data-testid="user-second-factor__reload"
                 >
-                  Reload user
+                  {t("factor.reload")}
                 </Button>
               ) : undefined
             }
@@ -174,22 +164,22 @@ export function UserSecondFactorControl({
             size="sm"
             disabled={locked && !lockAcknowledged}
             onClick={() => setConfirming(true)}
-            aria-label="Reset second factor"
-            title={`Reset the second factor of ${user.email}`}
+            aria-label={t("factor.reset")}
+            title={t("factor.resetHint", { email: user.email })}
             data-testid="user-second-factor__reset"
           >
-            Reset second factor
+            {t("factor.reset")}
           </Button>
         </div>
       </section>
       <CurrentPasswordDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Reset this member's second factor"
-        description={`Enter your password to reset the second factor of ${user.email}. Their recovery codes stop working and every session they have open is ended.`}
-        confirmLabel="Reset second factor"
+        title={t("factor.proofTitle")}
+        description={t("factor.proofBody", { email: user.email })}
+        confirmLabel={t("factor.reset")}
         tone="destructive"
-        helper="Resetting another member's second factor asks for your password, so a borrowed session cannot do it."
+        helper={t("factor.passwordHint")}
         testIdPrefix="user-second-factor-proof"
         onConfirm={reset}
       />

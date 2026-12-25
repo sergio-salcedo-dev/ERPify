@@ -1,19 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
+import {
+  humanizeAuditAction,
+  humanizeAuditField,
+} from "@/context/backoffice/audit/application/humanizeAuditToken";
 
 describe("humanizeAuditAction", () => {
-  it("uses the curated label for a known action", () => {
-    expect(humanizeAuditAction("BANK_ACCOUNTS_VIEWED")).toBe("Bank accounts viewed");
-    expect(humanizeAuditAction("ACCESS_DENIED")).toBe("Access denied");
-    expect(humanizeAuditAction("GDPR_ERASURE_EXECUTED")).toBe("GDPR erasure executed");
-  });
-
-  it("uses the curated label for a BankAccount write action", () => {
-    expect(humanizeAuditAction("BANK_ACCOUNT_CREATED")).toBe("Bank account created");
-    expect(humanizeAuditAction("BANK_ACCOUNT_UPDATED")).toBe("Bank account updated");
-    expect(humanizeAuditAction("BANK_ACCOUNT_DELETED")).toBe("Bank account deleted");
-  });
-
   it("strips the ROUTE_ prefix and title-cases the rest for route actions", () => {
     expect(humanizeAuditAction("ROUTE_BACKOFFICE_BANK_SEARCH")).toBe("Backoffice Bank Search");
     expect(humanizeAuditAction("ROUTE_BACKOFFICE_AUDIT_TIMELINE_SEARCH")).toBe(
@@ -29,5 +20,21 @@ describe("humanizeAuditAction", () => {
     expect(humanizeAuditAction("")).toBe("");
     expect(humanizeAuditAction("ROUTE_")).toBe("");
     expect(humanizeAuditAction("LOGIN")).toBe("Login");
+  });
+});
+
+describe("humanizeAuditField", () => {
+  it("title-cases an unmapped camelCase field", () => {
+    expect(humanizeAuditField("legalName")).toBe("Legal Name");
+    expect(humanizeAuditField("taxId")).toBe("Tax Id");
+  });
+
+  it("title-cases an unmapped snake_case field", () => {
+    expect(humanizeAuditField("legal_name")).toBe("Legal Name");
+  });
+
+  it("is resilient to an empty or single-word key (the raw key still carries the truth)", () => {
+    expect(humanizeAuditField("")).toBe("");
+    expect(humanizeAuditField("reference")).toBe("Reference");
   });
 });

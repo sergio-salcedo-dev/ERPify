@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 
 const TOGGLE_NAME = "Show/hide password";
 
 describe("PasswordInput", () => {
   it("defaults to MASKED (type=password) with an unpressed toggle carrying a static name", () => {
-    render(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
+    renderWithIntl(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
 
     expect(screen.getByTestId("pw")).toHaveAttribute("type", "password");
     const toggle = screen.getByRole("button", { name: TOGGLE_NAME });
@@ -14,7 +15,7 @@ describe("PasswordInput", () => {
   });
 
   it("toggles to revealed (type=text) without changing the accessible name", () => {
-    render(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
+    renderWithIntl(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
 
     fireEvent.click(screen.getByRole("button", { name: TOGGLE_NAME }));
 
@@ -26,7 +27,7 @@ describe("PasswordInput", () => {
   });
 
   it("returns to masked on a second click, with aria-pressed following in both directions", () => {
-    render(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
+    renderWithIntl(<PasswordInput data-testid="pw" toggleTestId="pw-toggle" />);
     const toggle = () => screen.getByRole("button", { name: TOGGLE_NAME });
 
     fireEvent.click(toggle());
@@ -40,7 +41,7 @@ describe("PasswordInput", () => {
   // here: it is the only handle the rendered SVG offers, and a library rename reds a test rather
   // than production. What matters is that the two states differ without relying on colour.
   it("swaps the icon with the state", () => {
-    render(<PasswordInput data-testid="pw" />);
+    renderWithIntl(<PasswordInput data-testid="pw" />);
     const iconClass = () =>
       screen
         .getByRole("button", { name: TOGGLE_NAME })
@@ -58,7 +59,7 @@ describe("PasswordInput", () => {
   });
 
   it("keeps the text-assist attributes off, so a revealed secret is not treated as prose", () => {
-    render(<PasswordInput data-testid="pw" />);
+    renderWithIntl(<PasswordInput data-testid="pw" />);
 
     const input = screen.getByTestId("pw");
     expect(input).toHaveAttribute("spellcheck", "false");
@@ -69,7 +70,7 @@ describe("PasswordInput", () => {
   // The defaults sit ahead of the spread, which is behaviour and not formatting: a caller that
   // needs the browser's help — a recovery secret typed from a printed card — must be able to win.
   it("lets a caller override every text-assist default", () => {
-    render(
+    renderWithIntl(
       <PasswordInput data-testid="pw" spellCheck autoCorrect="on" autoCapitalize="sentences" />,
     );
 
@@ -80,12 +81,12 @@ describe("PasswordInput", () => {
   });
 
   it("honours defaultRevealed (starts revealed for the flows that ask for it)", () => {
-    render(<PasswordInput data-testid="pw" defaultRevealed />);
+    renderWithIntl(<PasswordInput data-testid="pw" defaultRevealed />);
     expect(screen.getByTestId("pw")).toHaveAttribute("type", "text");
   });
 
   it("re-masks when the enclosing form is submitted", () => {
-    render(
+    renderWithIntl(
       <form onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw" defaultRevealed />
         <button type="submit" data-testid="pw-submit">
@@ -104,7 +105,7 @@ describe("PasswordInput", () => {
   // so the button click above cannot stand for Enter. Listening on the event rather than on a
   // button is what makes every origin equivalent, and this asserts exactly that.
   it("re-masks on the form's submit event whatever caused it", () => {
-    render(
+    renderWithIntl(
       <form data-testid="pw-form" onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw" defaultRevealed />
       </form>,
@@ -121,7 +122,7 @@ describe("PasswordInput", () => {
     const addSpy = vi.spyOn(HTMLFormElement.prototype, "addEventListener");
     const removeSpy = vi.spyOn(HTMLFormElement.prototype, "removeEventListener");
 
-    const { unmount } = render(
+    const { unmount } = renderWithIntl(
       <form data-testid="pw-form" onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw" defaultRevealed />
       </form>,
@@ -140,7 +141,7 @@ describe("PasswordInput", () => {
   });
 
   it("detaches from the old form and attaches to the one it is remounted in", () => {
-    const { unmount } = render(
+    const { unmount } = renderWithIntl(
       <form data-testid="pw-form-a" onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw-a" defaultRevealed />
       </form>,
@@ -149,7 +150,7 @@ describe("PasswordInput", () => {
     unmount();
     expect(() => fireEvent.submit(formA)).not.toThrow();
 
-    render(
+    renderWithIntl(
       <form data-testid="pw-form-b" onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw-b" defaultRevealed />
       </form>,
@@ -162,7 +163,7 @@ describe("PasswordInput", () => {
   });
 
   it("stays masked across a submit it was already masked for", () => {
-    render(
+    renderWithIntl(
       <form onSubmit={(event) => event.preventDefault()}>
         <PasswordInput data-testid="pw" />
         <button type="submit" data-testid="pw-submit">
@@ -180,14 +181,14 @@ describe("PasswordInput", () => {
   // that is how RHF registers the field.
   it("hands the real input to a caller's ref object", () => {
     const ref = { current: null as HTMLInputElement | null };
-    render(<PasswordInput data-testid="pw" ref={ref} />);
+    renderWithIntl(<PasswordInput data-testid="pw" ref={ref} />);
 
     expect(ref.current).toBe(screen.getByTestId("pw"));
   });
 
   it("hands the real input to a caller's ref callback", () => {
     let received: HTMLInputElement | null = null;
-    render(
+    renderWithIntl(
       <PasswordInput
         data-testid="pw"
         ref={(node) => {
@@ -200,7 +201,7 @@ describe("PasswordInput", () => {
   });
 
   it("forwards typed input through the spread props to the real input", () => {
-    render(<PasswordInput data-testid="pw" />);
+    renderWithIntl(<PasswordInput data-testid="pw" />);
 
     const input = screen.getByTestId("pw");
     fireEvent.change(input, { target: { value: "hunter2" } });

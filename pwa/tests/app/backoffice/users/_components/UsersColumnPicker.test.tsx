@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { UsersColumnPicker } from "@/app/backoffice/users/_components/UsersColumnPicker";
 
 describe("UsersColumnPicker", () => {
   it("opens without throwing and lists the toggleable columns", () => {
-    render(<UsersColumnPicker visible={["email", "roles"]} onChange={vi.fn()} testId="cols" />);
+    renderWithIntl(
+      <UsersColumnPicker visible={["email", "roles"]} onChange={vi.fn()} testId="cols" />,
+    );
 
     fireEvent.click(screen.getByTestId("cols"));
 
@@ -16,7 +19,7 @@ describe("UsersColumnPicker", () => {
 
   it("toggles a column off when an active checkbox item is selected", () => {
     const onChange = vi.fn();
-    render(
+    renderWithIntl(
       <UsersColumnPicker
         visible={["email", "roles", "status"]}
         onChange={onChange}

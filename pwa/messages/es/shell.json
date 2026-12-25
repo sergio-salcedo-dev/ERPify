@@ -36,17 +36,16 @@
     "label": "Recuperación de la cuenta",
     "none": {
       "text": "Tu cuenta no tiene un secreto de recuperación. Si alguna vez te quedas sin acceso, es lo que te permite volver a entrar.",
-      "link": "Crea uno en Mi perfil → Recovery secret"
+      "link": "Crea uno en Mi perfil → Secreto de recuperación"
     },
     "expired": {
-      "text": "Tu secreto de recuperación ha caducado y ya no te permite iniciar sesión. Revócalo con el botón «Revoke» y después crea uno nuevo.",
-      "link": "Ir a Mi perfil → Recovery secret"
+      "text": "Tu secreto de recuperación ha caducado y ya no te permite iniciar sesión. Revócalo y después crea uno nuevo.",
+      "link": "Ir a Mi perfil → Secreto de recuperación"
     }
   },
   "navigation": {
     "open": "Abrir el menú de navegación",
-    "title": "Menú de navegación",
-    "close": "Cerrar"
+    "title": "Menú de navegación"
   },
   "sidebar": {
     "expand": "Expandir la barra lateral",

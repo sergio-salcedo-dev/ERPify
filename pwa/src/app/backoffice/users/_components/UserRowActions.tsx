@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { MailX, MoreHorizontal, Send } from "lucide-react";
 import { CopyButton } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ export function UserRowActions({
   onInvitationActionFailed,
   className,
 }: Readonly<UserRowActionsProps>) {
+  const t = useTranslations("users");
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [resendOpen, setResendOpen] = useState(false);
   const clusterRef = useRef<HTMLDivElement>(null);
@@ -109,10 +111,10 @@ export function UserRowActions({
           value={id}
           iconOnly
           size="icon-sm"
-          label="Copy ID"
-          copiedLabel="ID copied"
-          errorLabel="Copy failed"
-          title={`Copy user ${email} ID`}
+          label={t("copyId.label")}
+          copiedLabel={t("copyId.copied")}
+          errorLabel={t("copyId.failed")}
+          title={t("copyId.rowHint", { email })}
           testId={`${prefix}__copy-${id}`}
         />
       </span>
@@ -124,12 +126,12 @@ export function UserRowActions({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="More actions"
-                  title={`More actions for user ${email}`}
+                  aria-label={t("more.label")}
+                  title={t("more.hint", { email })}
                   data-testid={`${prefix}__actions-${id}`}
                 >
                   <MoreHorizontal className="size-3.5" aria-hidden="true" />
-                  <span className="sr-only">More actions</span>
+                  <span className="sr-only">{t("more.label")}</span>
                 </Button>
               }
             />
@@ -140,7 +142,7 @@ export function UserRowActions({
                   data-testid={`${prefix}__resend-${id}`}
                 >
                   <Send aria-hidden="true" />
-                  Resend invitation
+                  {t("resend.action")}
                 </DropdownMenuItem>
               ) : null}
               {revocable ? (
@@ -150,7 +152,7 @@ export function UserRowActions({
                   data-testid={`${prefix}__revoke-${id}`}
                 >
                   <MailX aria-hidden="true" />
-                  Revoke invitation
+                  {t("revoke.action")}
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>

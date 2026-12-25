@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { FormField } from "@/components/erpify/FormField";
 
 describe("FormField", () => {
   it("links the label to the input via id and htmlFor", () => {
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email">
         <input type="email" />
       </FormField>,
@@ -15,7 +16,7 @@ describe("FormField", () => {
   });
 
   it("marks required fields with aria and visible indicator", () => {
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" required>
         <input type="email" />
       </FormField>,
@@ -26,7 +27,7 @@ describe("FormField", () => {
   });
 
   it("renders helper text and links it via aria-describedby", () => {
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" helper="We'll never share it.">
         <input type="email" />
       </FormField>,
@@ -39,7 +40,7 @@ describe("FormField", () => {
   });
 
   it("renders the explicit error and sets aria-invalid", () => {
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" error="Invalid format">
         <input type="email" />
       </FormField>,
@@ -53,7 +54,7 @@ describe("FormField", () => {
       { field: "email", message: "must be a valid email", code: "Email" },
       { field: "name", message: "must not be blank", code: "NotBlank" },
     ];
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" violations={violations}>
         <input type="email" />
       </FormField>,
@@ -63,7 +64,7 @@ describe("FormField", () => {
 
   it("prefers explicit error over violations match", () => {
     const violations = [{ field: "email", message: "from violations", code: "X" }];
-    render(
+    renderWithIntl(
       <FormField name="email" label="Email" error="explicit error" violations={violations}>
         <input type="email" />
       </FormField>,

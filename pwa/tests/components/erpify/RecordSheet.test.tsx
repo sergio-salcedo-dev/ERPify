@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { RecordSheet } from "@/components/erpify/RecordSheet";
 
 describe("RecordSheet", () => {
@@ -8,7 +9,7 @@ describe("RecordSheet", () => {
   });
 
   it("renders title and subtitle when open", () => {
-    render(
+    renderWithIntl(
       <RecordSheet open={true} onOpenChange={() => {}} title="Bank #123" subtitle="Active">
         <p>body content</p>
       </RecordSheet>,
@@ -19,7 +20,7 @@ describe("RecordSheet", () => {
   });
 
   it("renders the footer slot when supplied", () => {
-    render(
+    renderWithIntl(
       <RecordSheet open={true} onOpenChange={() => {}} title="Bank" footer={<button>Save</button>}>
         <p>body</p>
       </RecordSheet>,
@@ -29,7 +30,7 @@ describe("RecordSheet", () => {
 
   it("calls onOpenChange(false) when close button is clicked and not dirty", () => {
     const onOpenChange = vi.fn();
-    render(
+    renderWithIntl(
       <RecordSheet open={true} onOpenChange={onOpenChange} title="Bank">
         <p>body</p>
       </RecordSheet>,
@@ -41,7 +42,7 @@ describe("RecordSheet", () => {
   it("prompts for confirmation when dirty and intercepts close on cancel", () => {
     const onOpenChange = vi.fn();
     const confirm = vi.spyOn(globalThis, "confirm").mockReturnValue(false);
-    render(
+    renderWithIntl(
       <RecordSheet
         open={true}
         onOpenChange={onOpenChange}
@@ -60,7 +61,7 @@ describe("RecordSheet", () => {
   it("allows close when dirty + user confirms", () => {
     const onOpenChange = vi.fn();
     vi.spyOn(globalThis, "confirm").mockReturnValue(true);
-    render(
+    renderWithIntl(
       <RecordSheet open={true} onOpenChange={onOpenChange} title="Bank" dirty>
         <p>body</p>
       </RecordSheet>,

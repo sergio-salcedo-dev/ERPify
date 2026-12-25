@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/erpify";
@@ -22,14 +23,15 @@ export async function generateMetadata(): Promise<Metadata> {
  * refused leaves; the API's own check is what protects the data.
  */
 export default function AuditPage() {
+  const copy = useTranslations("audit");
   return (
     <Can
       permission={Permission.AUDIT_TRAIL_READ}
       fallback={
         <EmptyState
           variant="permission-denied"
-          heading="Access denied"
-          description="You don't have permission to view the audit log."
+          heading={copy("denied.heading")}
+          description={copy("denied.description")}
         />
       }
     >

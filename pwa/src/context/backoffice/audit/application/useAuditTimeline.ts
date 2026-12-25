@@ -4,6 +4,7 @@ import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { AuditEntry } from "../domain/AuditEntry";
@@ -12,7 +13,6 @@ import type {
   AuditTimelineNavigator,
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
-import { problemOf } from "./problemOf";
 
 /** DI binding identifiers — kept in lock-step with the audit bindings in `Container.ts`. */
 const REPOSITORY_KEY = "BackOfficeAuditTimelineRepository";

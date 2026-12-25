@@ -1,0 +1,94 @@
+{
+  "denied": {
+    "heading": "Acceso denegado",
+    "description": "No tienes permiso para ver el registro de auditoría."
+  },
+  "screen": {
+    "heading": "Auditoría",
+    "subtitle": "Investiga la actividad y los eventos de seguridad registrados.",
+    "emptyHeading": "Sin actividad registrada",
+    "emptyDescription": "Todavía no hay entradas en el registro de auditoría.",
+    "retry": "Reintentar",
+    "noMatchHeading": "Sin resultados",
+    "noMatchDescription": "Ninguna entrada coincide con estos filtros."
+  },
+  "level": {
+    "name": "Nivel",
+    "all": "Todos",
+    "activity": "Actividad",
+    "security": "Seguridad",
+    "change": "Cambio"
+  },
+  "filter": {
+    "name": "Filtros de auditoría",
+    "from": "Desde",
+    "to": "Hasta",
+    "open": "Filtros",
+    "openActive": "Filtros, activos",
+    "openCount": "{count, plural, one {Filtros, # activo} other {Filtros, # activos}}",
+    "correlation": "Correlación",
+    "clearCorrelation": "Quitar el filtro de correlación",
+    "clear": "Limpiar filtros",
+    "panel": "Filtros avanzados de auditoría",
+    "actorType": "Tipo de actor",
+    "anyActor": "Cualquiera",
+    "actorId": "ID del actor",
+    "actorIdExample": "UUID del actor",
+    "action": "Acción",
+    "actionExample": "p. ej. ACCESS_DENIED",
+    "resourceType": "Tipo de recurso",
+    "resourceTypeExample": "p. ej. BankAccount",
+    "resourceId": "ID del recurso",
+    "resourceIdExample": "UUID del recurso"
+  },
+  "pivot": {
+    "more": "Más acciones",
+    "actor": "Seguir a este actor",
+    "correlation": "Seguir esta correlación",
+    "resource": "Ver la actividad de este recurso"
+  },
+  "table": {
+    "caption": "Cronología de auditoría",
+    "time": "Hora",
+    "sortByTime": "Ordenar por hora",
+    "level": "Nivel",
+    "action": "Acción",
+    "actor": "Actor",
+    "resource": "Recurso",
+    "correlation": "Correlación",
+    "actions": "Acciones",
+    "copyResourceId": "Copiar el ID del recurso"
+  },
+  "pagination": {
+    "nav": "Paginación de la auditoría",
+    "pageSize": "Entradas por página",
+    "previous": "Anterior",
+    "previousPage": "Página anterior",
+    "next": "Siguiente",
+    "nextPage": "Página siguiente"
+  },
+  "entry": {
+    "what": "Qué",
+    "when": "Cuándo",
+    "action": "Acción",
+    "copyInstant": "Copiar el instante ISO",
+    "id": "ID de la entrada",
+    "copyId": "Copiar el ID de la entrada",
+    "who": "Quién",
+    "actor": "Actor",
+    "ip": "IP",
+    "userAgent": "Agente de usuario",
+    "onWhat": "Sobre qué",
+    "resource": "Recurso",
+    "correlation": "Correlación",
+    "changes": "Cambios",
+    "metadata": "Metadatos",
+    "dormant": "Disponible en la vista de detalle"
+  },
+  "metadata": {
+    "none": "Sin metadatos",
+    "copy": "Copiar metadatos",
+    "copyHint": "Copiar el JSON de los metadatos",
+    "truncated": "Metadatos recortados: usa el botón de copiar para obtener el JSON completo."
+  }
+}

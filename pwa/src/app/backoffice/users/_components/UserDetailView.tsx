@@ -3,6 +3,7 @@
 import { type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { ChevronLeft, Clock, RefreshCw } from "lucide-react";
 import type { User } from "@/context/backoffice/user/domain/User";
 import type { UserInput } from "@/context/backoffice/user/domain/UserRepository";
@@ -34,6 +35,7 @@ import { UserSecondFactorControl } from "./UserSecondFactorControl";
  * enforced by the API on the endpoint, and that remains the only control.
  */
 export function UserDetailView() {
+  const t = useTranslations("users");
   const dates = useDateTimeProvider();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
@@ -56,12 +58,12 @@ export function UserDetailView() {
       type="button"
       onClick={() => void reload()}
       className={cn(buttonVariants())}
-      title="Retry loading this user"
-      aria-label="Retry"
+      title={t("detail.retryHint")}
+      aria-label={t("list.retry")}
       data-testid="users-detail__retry"
     >
       <RefreshCw className="size-4" aria-hidden="true" />
-      Retry
+      {t("list.retry")}
     </button>
   );
 
@@ -74,12 +76,12 @@ export function UserDetailView() {
       <Link
         href={userRoutes.list}
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-        aria-label="Back to users"
-        title="Back to users"
+        aria-label={t("back")}
+        title={t("back")}
         data-testid="users-detail__back-link"
       >
         <ChevronLeft className="size-3" aria-hidden="true" />
-        Back to users
+        {t("back")}
       </Link>
 
       {state === ViewStatus.LOADING ? (
@@ -89,7 +91,7 @@ export function UserDetailView() {
           aria-live="polite"
           data-testid="users-detail__loading"
         >
-          Loading user…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -97,15 +99,15 @@ export function UserDetailView() {
         <div data-testid="users-detail__not-found">
           <EmptyState
             variant="first-run"
-            heading="User not found"
-            description="We could not find a user with that id. It may have been deleted."
+            heading={t("detail.missing")}
+            description={t("detail.missingHint")}
             action={
               <Link
                 href={userRoutes.list}
                 className={cn(buttonVariants())}
                 data-testid="users-detail__back-to-list"
               >
-                Back to users
+                {t("back")}
               </Link>
             }
           />
@@ -119,8 +121,8 @@ export function UserDetailView() {
           ) : (
             <EmptyState
               variant="first-run"
-              heading="We couldn't load this user"
-              description="The request did not complete. The user has not been changed."
+              heading={t("detail.failed")}
+              description={t("detail.failedHint")}
               action={retryAction}
             />
           )}
@@ -157,7 +159,7 @@ export function UserDetailView() {
 
           {isOwnIdentity(session, user.id) ? (
             <section className="users-detail__avatar space-y-2">
-              <h2 className="text-foreground text-sm font-semibold">Avatar</h2>
+              <h2 className="text-foreground text-sm font-semibold">{t("detail.avatar")}</h2>
               <AvatarControl
                 key={user.id}
                 userId={user.id}
@@ -173,10 +175,10 @@ export function UserDetailView() {
             className="users-detail__meta border-border bg-card grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"
             data-testid="users-detail__meta"
           >
-            <Field label="Email" value={user.email} testId="users-detail__field-email" />
+            <Field label={t("field.email")} value={user.email} testId="users-detail__field-email" />
             <div className="users-detail__field">
               <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Status
+                {t("field.status")}
               </dt>
               <dd className="mt-1">
                 <UserStatusBadge status={user.status} testId="users-detail__field-status" />
@@ -184,21 +186,21 @@ export function UserDetailView() {
             </div>
             <div className="users-detail__field sm:col-span-2">
               <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Roles
+                {t("field.roles")}
               </dt>
               <dd className="mt-1">
                 <RolesBadges roles={user.roles} testId="users-detail__field-roles" />
               </dd>
             </div>
             <Field
-              label="Created"
+              label={t("field.created")}
               value={dates.formatIsoToRelative(user.createdAt)}
               valueTitle={dates.formatIsoToLocalDateTime(user.createdAt)}
               icon={<Clock className="size-3.5" aria-hidden="true" />}
               testId="users-detail__field-created"
             />
             <Field
-              label="Updated"
+              label={t("field.updated")}
               value={dates.formatIsoToRelative(user.updatedAt)}
               valueTitle={dates.formatIsoToLocalDateTime(user.updatedAt)}
               icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
@@ -206,7 +208,7 @@ export function UserDetailView() {
             />
             <div className="users-detail__field sm:col-span-2">
               <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Identifier
+                {t("field.identifier")}
               </dt>
               <dd className="mt-1 flex items-center gap-2">
                 <span
@@ -219,10 +221,10 @@ export function UserDetailView() {
                   value={user.id}
                   iconOnly
                   size="icon-sm"
-                  label="Copy ID"
-                  copiedLabel="ID copied"
-                  errorLabel="Copy failed"
-                  title={`Copy user ID ${user.id}`}
+                  label={t("copyId.label")}
+                  copiedLabel={t("copyId.copied")}
+                  errorLabel={t("copyId.failed")}
+                  title={t("copyId.hint", { id: user.id })}
                   testId="users-detail__id-copy"
                 />
               </dd>

@@ -25,6 +25,8 @@ export const PASSWORD_TOO_SHORT_MESSAGE = "The password must be at least 8 chara
 export const PASSWORD_TOO_LONG_MESSAGE = "The password must not exceed 128 characters.";
 export const PASSWORD_BLANK_MESSAGE =
   "The password must contain at least one non-whitespace character.";
+export const CURRENT_PASSWORD_REQUIRED_MESSAGE = "Enter your current password.";
+export const EXISTING_PASSWORD_TOO_LONG_MESSAGE = "The password must not exceed 255 characters.";
 
 const codePointLength = (value: string): number => [...value].length;
 
@@ -53,12 +55,12 @@ export const newPasswordSchema = z
  */
 export const existingPasswordSchema = z
   .string()
-  .min(1, "Enter your current password.")
+  .min(1, CURRENT_PASSWORD_REQUIRED_MESSAGE)
   .refine(
     // Code points here too, for the same reason the policy above counts them: the API's ceiling on this
     // field is `Assert\Length`, which counts code points, so a `.max()` written against `String.length`
     // would refuse at half the real limit for anything outside the BMP — the client rejecting a credential
     // the server would have accepted, under two rules that both claim to say "255 characters".
     (value) => codePointLength(value) <= EXISTING_PASSWORD_MAX_LENGTH,
-    "The password must not exceed 255 characters.",
+    EXISTING_PASSWORD_TOO_LONG_MESSAGE,
   );

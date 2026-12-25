@@ -77,7 +77,7 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Dashboard | Panel de control | |
 | Roadmap | Hoja de ruta | |
 | Coming soon, Soon | Próximamente, Pronto | |
-| Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the English label of the profile panel until that panel is translated |
+| Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the label of the profile panel, and a test ties the two |
 | Bank code | Código | "Nombre corto" names what the API calls it (`shortName`) |
 | Currency | Moneda | "Divisa" is a foreign currency |
 | Account status: Active, Inactive, Closed | Activa, Inactiva, Cerrada | Feminine, after "cuenta" |
@@ -86,3 +86,28 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Ownership certificate | Certificado de titularidad | The name banks give the document |
 | Received, Scanning, Ready, Quarantined, Scan failed | Recibido, Analizando, Listo, En cuarentena, Análisis fallido | States of a document; the Documents pages reuse them |
 | Attach | Adjuntar | A document to an account; filing it in Documents is "archivar" |
+
+### Identity, security and audit (added by i18n-9)
+
+The documentation names these concepts in English or in ADR prose. `docs/adr/audit-activity-log.md`, written in Spanish,
+uses "auditoría", "actor" and "recurso", which are taken from there; the rest is proposed.
+
+| English | Spanish proposed | What to decide |
+| --- | --- | --- |
+| Audit, Audit trail, Audit timeline | Auditoría, Registro de auditoría, Cronología de auditoría | |
+| Actor, Resource, Correlation | Actor, Recurso, Correlación | |
+| Anonymous, System, API key (actor types) | Anónimo, Sistema, Clave de API | |
+| Erase, erasure (GDPR) | Suprimir, supresión (RGPD) | The RGPD's own word, kept apart from "eliminar", which is any other deletion |
+| De-identify | Desvincular de su identidad | Not "anonimizar", which promises more than the system does: the person's audit entries keep one shared pseudonym |
+| Two-step verification | Verificación en dos pasos | |
+| Second factor | Segundo factor | |
+| Authenticator app, Authentication code | Aplicación de autenticación, Código de autenticación | |
+| Recovery codes | Códigos de recuperación | Not the recovery secret, which is one credential |
+| Setup key, Setup link | Clave de configuración, Enlace de configuración | |
+| A borrowed session (cannot…) | Para que nadie pueda… solo con tener tu sesión abierta | The English is an image; the Spanish says who and how |
+| Revoke (a secret, an invitation) | Revocar | |
+| Sign out of other devices | Cerrar la sesión en los demás dispositivos | |
+| Viewer, Editor, Manager, Admin, Audit Reader | Lector, Editor, Gestor, Administrador, Lector de auditoría | Role names |
+| Invited, Active, Suspended, Deactivated, Revoked | Invitado, Activo, Suspendido, Desactivado, Revocado | User statuses |
+| Member | Miembro | A user, in the sentences of an administrative act |
+| Evidence (of a bank account) | Documento justificativo | In the audit action names; the bank-account pages use the same words |

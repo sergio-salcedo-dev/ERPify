@@ -45,11 +45,13 @@ describe("a failure turned into a problem", () => {
     expect(JSON.stringify(problem)).not.toContain("is not a function");
   });
 
-  it("leaves a detail its minter gave alone", () => {
+  it("never shows a detail put on a failure of the page", () => {
     const problem = { ...problemOf("no error object at all"), detail: "The reader is closed." };
     const { result } = renderHookWithIntl(() => useProblemText(problem), Locale.ES);
-    expect(result.current.detail).toBe("The reader is closed.");
-    expect(result.current.titleLang).toBe(Locale.EN);
+    expect(result.current.detail).toBe(
+      "Algo ha fallado en esta página. Recárgala e inténtalo de nuevo.",
+    );
+    expect(result.current.detailLang).toBe(Locale.ES);
   });
 
   it.each([

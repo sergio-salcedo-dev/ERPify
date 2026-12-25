@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { DataTable, SelectionMode } from "@/components/erpify/DataTable";
 import type { DataTableColumn } from "@/components/erpify/DataTable";
 
@@ -16,7 +17,7 @@ const ROWS: Row[] = [
 ];
 
 function renderTable(selected: Set<string>, onChange = vi.fn()) {
-  render(
+  renderWithIntl(
     <DataTable
       columns={COLUMNS}
       data={ROWS}

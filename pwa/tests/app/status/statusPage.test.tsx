@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
+import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 import { HealthCheck } from "@/context/frontoffice/health/domain/HealthCheck";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { telemetry } from "@/context/shared/observability/infrastructure";

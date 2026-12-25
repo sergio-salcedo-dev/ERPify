@@ -1,0 +1,94 @@
+{
+  "denied": {
+    "heading": "Access denied",
+    "description": "You don't have permission to view the audit log."
+  },
+  "screen": {
+    "heading": "Audit",
+    "subtitle": "Investigate the recorded activity and security events.",
+    "emptyHeading": "No activity recorded",
+    "emptyDescription": "There are no entries in the audit trail yet.",
+    "retry": "Retry",
+    "noMatchHeading": "No results",
+    "noMatchDescription": "No entry matches these filters."
+  },
+  "level": {
+    "name": "Level",
+    "all": "All",
+    "activity": "Activity",
+    "security": "Security",
+    "change": "Change"
+  },
+  "filter": {
+    "name": "Audit filters",
+    "from": "From",
+    "to": "To",
+    "open": "Filters",
+    "openActive": "Filters, active",
+    "openCount": "{count, plural, one {Filters, # active} other {Filters, # active}}",
+    "correlation": "Correlation",
+    "clearCorrelation": "Clear the correlation filter",
+    "clear": "Clear filters",
+    "panel": "Advanced audit filters",
+    "actorType": "Actor type",
+    "anyActor": "Any",
+    "actorId": "Actor id",
+    "actorIdExample": "Actor UUID",
+    "action": "Action",
+    "actionExample": "e.g. ACCESS_DENIED",
+    "resourceType": "Resource type",
+    "resourceTypeExample": "e.g. BankAccount",
+    "resourceId": "Resource id",
+    "resourceIdExample": "Resource UUID"
+  },
+  "pivot": {
+    "more": "More actions",
+    "actor": "Follow this actor",
+    "correlation": "Follow this correlation",
+    "resource": "View this resource's activity"
+  },
+  "table": {
+    "caption": "Audit timeline",
+    "time": "Time",
+    "sortByTime": "Sort by time",
+    "level": "Level",
+    "action": "Action",
+    "actor": "Actor",
+    "resource": "Resource",
+    "correlation": "Correlation",
+    "actions": "Actions",
+    "copyResourceId": "Copy resource id"
+  },
+  "pagination": {
+    "nav": "Audit pagination",
+    "pageSize": "Entries per page",
+    "previous": "Previous",
+    "previousPage": "Previous page",
+    "next": "Next",
+    "nextPage": "Next page"
+  },
+  "entry": {
+    "what": "What",
+    "when": "When",
+    "action": "Action",
+    "copyInstant": "Copy ISO instant",
+    "id": "Entry id",
+    "copyId": "Copy entry id",
+    "who": "Who",
+    "actor": "Actor",
+    "ip": "IP",
+    "userAgent": "User agent",
+    "onWhat": "On what",
+    "resource": "Resource",
+    "correlation": "Correlation",
+    "changes": "Changes",
+    "metadata": "Metadata",
+    "dormant": "Available in the detail view"
+  },
+  "metadata": {
+    "none": "No metadata",
+    "copy": "Copy metadata",
+    "copyHint": "Copy metadata JSON",
+    "truncated": "Metadata truncated — use the copy button for the full JSON."
+  }
+}

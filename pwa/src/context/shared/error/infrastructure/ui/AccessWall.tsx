@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { Button } from "@/components/ui/button";
@@ -41,84 +41,95 @@ interface AccessWallCopy {
   actions: readonly AccessWallAction[];
 }
 
-const SIGN_IN_ACTION: AccessWallAction = {
-  testId: "sign-in",
-  href: Routes.LOGIN,
-  label: "Sign in",
-  title: "Return to the sign-in page",
-};
+const SIGN_IN_TEST_ID = "sign-in";
 
-// No self-service "request invitation" route exists in this single-tenant,
-// invitation-first system — a new invitation is minted by an administrator. The
-// action points to the public landing (the entry point where a locked-out user
-// finds how to get access); the wall body directs them to their administrator.
-const REQUEST_INVITATION_ACTION: AccessWallAction = {
-  testId: "request-invitation",
-  href: Routes.HOME,
-  label: "Request a new invitation",
-  title: "Request a new invitation",
-};
+/**
+ * Neutral, non-enumerating copy: a wall is not an error, so the tone stays muted and the
+ * description never lists policy reasons.
+ */
+function useWallCopy(variant: AccessWallVariant): AccessWallCopy {
+  const t = useTranslations("auth");
 
-const REQUEST_RESET_LINK_ACTION: AccessWallAction = {
-  testId: "request-reset-link",
-  href: Routes.FORGOT_PASSWORD,
-  label: "Request a new link",
-  title: "Request a new reset link",
-};
+  const signIn: AccessWallAction = {
+    testId: SIGN_IN_TEST_ID,
+    href: Routes.LOGIN,
+    label: t("wall.signIn"),
+    title: t("wall.signInHint"),
+  };
 
-// Neutral, non-enumerating copy: a wall is not an error, so the tone stays muted
-// and the description never lists policy reasons.
-const COPY: Record<AccessWallVariant, AccessWallCopy> = {
-  [AccessWallVariant.SUSPENDED]: {
-    icon: PauseCircle,
-    status: "Suspended",
-    title: "Access suspended",
-    description:
-      "Your access is currently suspended. Please contact your administrator to restore it.",
-    actions: [SIGN_IN_ACTION],
-  },
-  [AccessWallVariant.DEACTIVATED]: {
-    icon: CircleSlash,
-    status: "Deactivated",
-    title: "Access deactivated",
-    description:
-      "This account is no longer active. Please contact your administrator if you need access restored.",
-    actions: [SIGN_IN_ACTION],
-  },
-  [AccessWallVariant.INVALID_LINK]: {
-    icon: Link2Off,
-    status: "Invalid link",
-    title: "This link is no longer valid",
-    description: "Ask your administrator for a new invitation to continue.",
-    actions: [SIGN_IN_ACTION, REQUEST_INVITATION_ACTION],
-  },
-  // Same icon/status/title as INVALID_LINK on purpose: the opacity contract protects WHY the link
-  // died (used/expired/unknown are one wall), not WHICH flow it belongs to — the URL already names
-  // the flow. Only the exit differs: a reset link is self-service, an invitation is not.
-  //
-  // The second sentence covers the one reachable state in which this wall is the WRONG conclusion:
-  // a reset the server applied whose 204 never arrived. The client reads that as a transport
-  // failure, the retry meets a token already spent, and the user lands here believing nothing
-  // happened — while the new credential is live and sign-in would work. It stays conditional and is
-  // rendered for every dead-token reason alike, so it hints at a possibility without reporting
-  // which one occurred; the opacity contract is about disclosing the cause, not about withholding
-  // the exit from someone already locked out of it.
-  //
-  // The condition is on what the VISITOR did, not on what happened to the link, and that is
-  // load-bearing rather than a wording preference: `ResetPasswordForm` renders this same variant
-  // when the URL carries no `?token=` at all, so a mail client that broke the link lands someone
-  // here who submitted nothing. "If this link was already used" leaves that person reading a claim
-  // about a password they never set; "if you already set a new password with this link" is a
-  // question they can answer on every path that reaches this wall.
-  [AccessWallVariant.INVALID_RESET_LINK]: {
-    icon: Link2Off,
-    status: "Invalid link",
-    title: "This link is no longer valid",
-    description:
-      "If you already set a new password with this link, it is active — sign in with it. Otherwise, request a new link to reset your password.",
-    actions: [SIGN_IN_ACTION, REQUEST_RESET_LINK_ACTION],
-  },
-};
+  switch (variant) {
+    case AccessWallVariant.SUSPENDED:
+      return {
+        icon: PauseCircle,
+        status: t("wall.suspended.status"),
+        title: t("wall.suspended.title"),
+        description: t("wall.suspended.body"),
+        actions: [signIn],
+      };
+    case AccessWallVariant.DEACTIVATED:
+      return {
+        icon: CircleSlash,
+        status: t("wall.deactivated.status"),
+        title: t("wall.deactivated.title"),
+        description: t("wall.deactivated.body"),
+        actions: [signIn],
+      };
+    // No self-service "request invitation" route exists in this single-tenant,
+    // invitation-first system — a new invitation is minted by an administrator. The
+    // action points to the public landing (the entry point where a locked-out user
+    // finds how to get access); the wall body directs them to their administrator.
+    case AccessWallVariant.INVALID_LINK:
+      return {
+        icon: Link2Off,
+        status: t("wall.invalidLink.status"),
+        title: t("wall.invalidLink.title"),
+        description: t("wall.invalidLink.invitation"),
+        actions: [
+          signIn,
+          {
+            testId: "request-invitation",
+            href: Routes.HOME,
+            label: t("wall.requestInvitation"),
+            title: t("wall.requestInvitation"),
+          },
+        ],
+      };
+    // Same icon/status/title as INVALID_LINK on purpose: the opacity contract protects WHY the link
+    // died (used/expired/unknown are one wall), not WHICH flow it belongs to — the URL already names
+    // the flow. Only the exit differs: a reset link is self-service, an invitation is not.
+    //
+    // The second sentence covers the one reachable state in which this wall is the WRONG conclusion:
+    // a reset the server applied whose 204 never arrived. The client reads that as a transport
+    // failure, the retry meets a token already spent, and the user lands here believing nothing
+    // happened — while the new credential is live and sign-in would work. It stays conditional and is
+    // rendered for every dead-token reason alike, so it hints at a possibility without reporting
+    // which one occurred; the opacity contract is about disclosing the cause, not about withholding
+    // the exit from someone already locked out of it.
+    //
+    // The condition is on what the VISITOR did, not on what happened to the link, and that is
+    // load-bearing rather than a wording preference: `ResetPasswordForm` renders this same variant
+    // when the URL carries no `?token=` at all, so a mail client that broke the link lands someone
+    // here who submitted nothing. "If this link was already used" leaves that person reading a claim
+    // about a password they never set; "if you already set a new password with this link" is a
+    // question they can answer on every path that reaches this wall.
+    case AccessWallVariant.INVALID_RESET_LINK:
+      return {
+        icon: Link2Off,
+        status: t("wall.invalidLink.status"),
+        title: t("wall.invalidLink.title"),
+        description: t("wall.invalidLink.reset"),
+        actions: [
+          signIn,
+          {
+            testId: "request-reset-link",
+            href: Routes.FORGOT_PASSWORD,
+            label: t("wall.requestLink"),
+            title: t("wall.requestLinkHint"),
+          },
+        ],
+      };
+  }
+}
 
 interface AccessWallProps {
   variant: AccessWallVariant;
@@ -146,14 +157,10 @@ export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
     headingRef.current?.focus();
   }, []);
 
-  const { icon: Icon, status, title, description, actions } = COPY[variant];
+  const { icon: Icon, status, title, description, actions } = useWallCopy(variant);
 
   return (
-    <SurfaceLanguage
-      lang="en"
-      className="access-wall space-y-4 text-center"
-      data-testid={`access-wall--${variant}`}
-    >
+    <div className="access-wall space-y-4 text-center" data-testid={`access-wall--${variant}`}>
       <div className="access-wall__icon-wrap bg-muted mx-auto flex size-12 items-center justify-center rounded-full">
         <Icon className="access-wall__icon text-muted-foreground size-6" aria-hidden="true" />
       </div>
@@ -182,7 +189,7 @@ export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
             "data-testid": `access-wall__${action.testId}--${variant}`,
           };
           const emphasis = index === 0 ? "default" : "outline";
-          if (action === SIGN_IN_ACTION && onSignIn) {
+          if (action.testId === SIGN_IN_TEST_ID && onSignIn) {
             return (
               <Button
                 key={action.testId}
@@ -208,6 +215,6 @@ export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
           );
         })}
       </div>
-    </SurfaceLanguage>
+    </div>
   );
 }

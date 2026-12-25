@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
 import { useSlashFocus } from "@/context/shared/keyboard/infrastructure/useSlashFocus";
 import { Search, SlidersHorizontal } from "lucide-react";
@@ -16,7 +17,7 @@ import {
   type UsersFilter,
   type UsersSort,
 } from "../_lib/usersFilterSort";
-import { STATUS_LABEL } from "../_lib/userLabels";
+import { useUserColumnLabels, useUserLabels } from "../_lib/useUserLabels";
 
 interface UsersFiltersProps {
   filter: UsersFilter;
@@ -45,6 +46,9 @@ export function UsersFilters({
   defaultOpen,
   leading,
 }: Readonly<UsersFiltersProps>) {
+  const t = useTranslations("users");
+  const labels = useUserLabels();
+  const columnLabels = useUserColumnLabels();
   const panelId = useId();
   const [open, setOpen] = useState<boolean>(
     defaultOpen ?? (countPanelFilters(filter) > 0 || !isDefaultSort(sort)),
@@ -99,7 +103,9 @@ export function UsersFilters({
   const activeCount = countPanelFilters(filter);
   const hasActive = activeCount > 0;
   const canReset = hasActiveFilter(filter) || !isDefaultSort(sort);
-  const toggleLabel = hasActive ? `Filters, ${activeCount} in this panel` : "Filters";
+  const toggleLabel = hasActive
+    ? t("filters.toggleActive", { total: activeCount })
+    : t("filters.toggle");
 
   const sortColumnValue = sort?.columnId ?? NONE_SORT_VALUE;
   const sortDirectionValue = sort?.direction ?? SortDirection.ASC;
@@ -110,7 +116,7 @@ export function UsersFilters({
   return (
     <section
       className="users-filters"
-      aria-label="User filters and sort"
+      aria-label={t("filters.label")}
       data-testid="users-filters"
       data-open={open ? "true" : "false"}
     >
@@ -130,9 +136,9 @@ export function UsersFilters({
             type="search"
             value={emailInput}
             onChange={(event) => setEmailInput(event.target.value)}
-            placeholder="Search by email…"
-            aria-label="Search users by email"
-            title="Search users by email (press / to focus)"
+            placeholder={t("filters.search")}
+            aria-label={t("filters.searchName")}
+            title={t("filters.searchHint")}
             className="users-filters__search-input min-h-7 pl-8 any-pointer-coarse:min-h-11"
             data-testid="users-filters__email"
           />
@@ -151,7 +157,7 @@ export function UsersFilters({
           data-icon="inline-start"
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          <span>Filters</span>
+          <span>{t("filters.toggle")}</span>
           {hasActive ? (
             <span
               className="users-filters__count bg-primary text-primary-foreground ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium"
@@ -166,7 +172,7 @@ export function UsersFilters({
 
       <section
         id={panelId}
-        aria-label="User filter fields"
+        aria-label={t("filters.fields")}
         aria-hidden={!open}
         inert={open ? undefined : true}
         className="users-filters__panel grid transition-[grid-template-rows] duration-200 ease-out"
@@ -176,52 +182,52 @@ export function UsersFilters({
         <div className="users-filters__panel-inner overflow-hidden">
           <div className="users-filters__panel-fields border-border bg-muted/20 mt-3 rounded-md border p-3 sm:p-4">
             <div className="users-filters__grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <FormField name="users-filters-status" label="Status">
+              <FormField name="users-filters-status" label={t("field.status")}>
                 <select
                   className={selectClassName}
                   value={filter.status}
                   onChange={handleStatusChange}
-                  aria-label="Filter by status"
-                  title="Filter by status"
+                  aria-label={t("filters.byStatus")}
+                  title={t("filters.byStatus")}
                   data-testid="users-filters__status"
                 >
-                  <option value="">All statuses</option>
+                  <option value="">{t("filters.allStatuses")}</option>
                   {Object.values(UserStatus).map((status) => (
                     <option key={status} value={status}>
-                      {STATUS_LABEL[status]}
+                      {labels.status(status).text}
                     </option>
                   ))}
                 </select>
               </FormField>
-              <FormField name="users-filters-sort-by" label="Sort by">
+              <FormField name="users-filters-sort-by" label={t("filters.sortBy")}>
                 <select
                   className={selectClassName}
                   value={sortColumnValue}
                   onChange={handleSortColumnChange}
-                  aria-label="Sort by"
-                  title="Sort by"
+                  aria-label={t("filters.sortBy")}
+                  title={t("filters.sortBy")}
                   data-testid="users-filters__sort-by"
                 >
-                  <option value={NONE_SORT_VALUE}>None</option>
+                  <option value={NONE_SORT_VALUE}>{t("filters.none")}</option>
                   {USERS_SORTABLE_COLUMNS.map((column) => (
-                    <option key={column.id} value={column.id}>
-                      {column.label}
+                    <option key={column} value={column}>
+                      {columnLabels[column]}
                     </option>
                   ))}
                 </select>
               </FormField>
-              <FormField name="users-filters-sort-direction" label="Direction">
+              <FormField name="users-filters-sort-direction" label={t("filters.direction")}>
                 <select
                   className={selectClassName}
                   value={sortDirectionValue}
                   onChange={handleSortDirectionChange}
                   disabled={!sort}
-                  aria-label="Sort direction"
-                  title="Sort direction"
+                  aria-label={t("filters.sortDirection")}
+                  title={t("filters.sortDirection")}
                   data-testid="users-filters__sort-direction"
                 >
-                  <option value={SortDirection.ASC}>Ascending</option>
-                  <option value={SortDirection.DESC}>Descending</option>
+                  <option value={SortDirection.ASC}>{t("filters.ascending")}</option>
+                  <option value={SortDirection.DESC}>{t("filters.descending")}</option>
                 </select>
               </FormField>
             </div>
@@ -233,11 +239,11 @@ export function UsersFilters({
                   variant="outline"
                   size="sm"
                   onClick={handleReset}
-                  title="Clear all filters and sort"
-                  aria-label="Clear all filters and sort"
+                  title={t("filters.clearHint")}
+                  aria-label={t("filters.clearHint")}
                   data-testid="users-filters__reset"
                 >
-                  Clear all
+                  {t("filters.clear")}
                 </Button>
               </div>
             ) : null}

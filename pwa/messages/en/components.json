@@ -19,5 +19,137 @@
   "toasts": {
     "region": "Notifications",
     "close": "Close toast"
+  },
+  "primitives": {
+    "close": "Close",
+    "togglePassword": "Show/hide password"
+  },
+  "requiredMark": "(required)",
+  "copy": {
+    "idle": "Copy",
+    "copied": "Copied",
+    "failed": "Copy failed",
+    "correlationId": "Copy correlation ID {id}"
+  },
+  "empty": {
+    "heading": "Nothing here yet",
+    "description": "There is nothing to show."
+  },
+  "table": {
+    "selectRow": "Select row {row}",
+    "selectAll": "Select all rows"
+  },
+  "density": {
+    "label": "List density",
+    "compact": "Compact density",
+    "comfortable": "Comfortable density"
+  },
+  "view": {
+    "table": "Table view",
+    "cards": "Cards view"
+  },
+  "columns": {
+    "open": "Columns",
+    "name": "Choose columns",
+    "hint": "Choose visible columns",
+    "heading": "Visible columns",
+    "pinned": "{column} (always shown)"
+  },
+  "problem": {
+    "errorId": "Error ID:",
+    "noResponse": "No response",
+    "timedOut": "Timed out",
+    "debug": "Debug details",
+    "causedBy": "Caused by (chain depth {depth})",
+    "dismiss": "Dismiss",
+    "dismissHint": "Dismiss error",
+    "copyMessage": "Copy message",
+    "copyMessageHint": "Copy the error message",
+    "messageCopied": "Message copied",
+    "copyCode": "Copy code",
+    "copyCodeHint": "Copy the error code ({code})",
+    "codeCopied": "Code copied",
+    "copyJson": "Copy JSON",
+    "copyJsonHint": "Copy the full error payload as JSON",
+    "jsonCopied": "JSON copied"
+  },
+  "sheet": {
+    "discard": "Discard unsaved changes?"
+  },
+  "delete": {
+    "action": "Delete",
+    "name": "Delete {noun} {name}",
+    "title": "Delete {noun}",
+    "question": "Are you sure you want to delete {name}? This cannot be undone.",
+    "cancel": "Cancel",
+    "cancelHint": "Cancel deletion",
+    "confirmHint": "Confirm delete of {noun} {name}",
+    "deleting": "Deleting…",
+    "failed": "Couldn't delete {noun} — see error details"
+  },
+  "bulk": {
+    "label": "Bulk actions",
+    "selected": "{total} selected",
+    "clear": "Clear",
+    "clearHint": "Clear selection",
+    "delete": "Delete",
+    "deleteCount": "Delete {total} {noun}",
+    "question": "Are you sure you want to delete {total} selected {noun}? This cannot be undone.",
+    "more": "+{total} more",
+    "cancel": "Cancel",
+    "cancelHint": "Cancel bulk delete",
+    "confirmHint": "Confirm delete of {total} {noun}"
+  },
+  "image": {
+    "unavailable": "{name} (not available)",
+    "formats": "JPEG, PNG, WebP or GIF, up to {megabytes} MB.",
+    "upload": "Upload",
+    "uploadNamed": "Upload {name}",
+    "replace": "Replace",
+    "replaceNamed": "Replace {name}",
+    "remove": "Remove",
+    "removeNamed": "Remove {name}",
+    "uploading": "Uploading…",
+    "removing": "Removing…",
+    "saved": "{name} saved.",
+    "removed": "{name} removed.",
+    "retry": "Try again",
+    "retryHint": "Try again: {name}",
+    "refusal": {
+      "empty": "This file is empty. Choose an image.",
+      "unsupportedType": "This file is not a JPEG, PNG, WebP or GIF image.",
+      "tooLarge": "This image is larger than {megabytes} MB. Choose a smaller one."
+    },
+    "failure": {
+      "uploadUnknown": "It is not known whether \"{file}\" was uploaded. Reload to see the image on file; the file is kept so you can try again.",
+      "upload": "\"{file}\" was not uploaded. It is kept so you can try again; the image on file is unchanged.",
+      "removeUnknown": "It is not known whether the image was removed. Reload to see the image on file.",
+      "remove": "The image was not removed. The image on file is unchanged."
+    },
+    "problem": {
+      "lengthRequired": "The upload was cut short or its size could not be confirmed, so nothing was stored. Try again.",
+      "tooLarge": "This image is too large. Choose one under {megabytes} MB and with smaller dimensions.",
+      "unsupportedType": "This file is not a supported image format, or it does not match its file type. Use a genuine JPEG, PNG, WebP or GIF image.",
+      "invalid": "This file could not be read as an image. Choose a different image.",
+      "network": "Could not reach the server. Check your connection and try again.",
+      "timeout": "The server did not answer in time, so the change may not have been saved. Try again.",
+      "unidentified": "The item this image belongs to could not be identified. Reload the page.",
+      "signedOut": "Your session has expired. Sign in again to continue.",
+      "forbidden": "You do not have permission to change this image.",
+      "gone": "The item this image belongs to no longer exists. Reload the page.",
+      "throttled": "Too many image changes in a short time. Wait a moment and try again.",
+      "throttledFor": "Too many image changes in a short time. Wait {seconds, plural, one {# second} other {# seconds}} and try again.",
+      "notSaved": "The image could not be saved. Try again.",
+      "notRemoved": "The image could not be removed. Try again."
+    }
+  },
+  "proof": {
+    "password": "Your current password",
+    "passwordHint": "This change asks for your password, so a borrowed session cannot make it.",
+    "code": "Authentication code",
+    "codeHint": "The 6-digit code from your authenticator app, or one of your recovery codes. A recovery code works once.",
+    "ownCodeHint": "The code from your own authenticator app, or one of your recovery codes.",
+    "cancel": "Cancel",
+    "working": "Working…"
   }
 }

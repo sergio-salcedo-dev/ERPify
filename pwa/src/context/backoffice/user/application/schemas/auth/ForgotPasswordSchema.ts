@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { USER_EMAIL_MAX_LENGTH } from "../UserCreateSchema";
+import {
+  EMAIL_INVALID_MESSAGE,
+  EMAIL_REQUIRED_MESSAGE,
+  EMAIL_TOO_LONG_MESSAGE,
+  USER_EMAIL_MAX_LENGTH,
+} from "../UserCreateSchema";
 
 /**
  * Requesting a reset link takes only the email. The limit lives in `.max()` so
@@ -9,10 +14,10 @@ import { USER_EMAIL_MAX_LENGTH } from "../UserCreateSchema";
  */
 export const ForgotPasswordSchema = z.object({
   email: z
-    .string({ error: "The email field is required." })
+    .string({ error: EMAIL_REQUIRED_MESSAGE })
     .trim()
-    .min(1, "The email field is required.")
-    .max(USER_EMAIL_MAX_LENGTH, "The email must not exceed 255 characters.")
-    .email("Enter a valid email address."),
+    .min(1, EMAIL_REQUIRED_MESSAGE)
+    .max(USER_EMAIL_MAX_LENGTH, EMAIL_TOO_LONG_MESSAGE)
+    .email(EMAIL_INVALID_MESSAGE),
 });
 export type ForgotPasswordFormValues = z.infer<typeof ForgotPasswordSchema>;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { DeleteResourceButton } from "@/components/erpify/DeleteResourceButton";
 
 describe("DeleteResourceButton", () => {
@@ -11,7 +12,7 @@ describe("DeleteResourceButton", () => {
    * to every other check in the suite.
    */
   it("renders the confirmation as one sentence, with the mark flush against the label", async () => {
-    render(
+    renderWithIntl(
       <DeleteResourceButton
         id="bank-1"
         resourceLabel="Acme Bank"

@@ -5,6 +5,9 @@ import { cn } from "@/components/cn";
 export type LogoSize = "sm" | "md" | "lg";
 export type LogoVariant = "plain" | "badge";
 
+/** The product's name, which no language translates. */
+const BRAND = "Erpify";
+
 export interface LogoProps {
   /** Destination URL. When omitted, the logo renders as a non-interactive `<span>`. */
   href?: string;
@@ -64,7 +67,7 @@ export function Logo({
         textClassName,
       )}
     >
-      Erpify
+      {BRAND}
     </span>
   );
 
@@ -79,7 +82,7 @@ export function Logo({
       <Link
         href={href}
         className={wrapperClass}
-        aria-label={iconOnly ? "Erpify" : undefined}
+        aria-label={iconOnly ? BRAND : undefined}
         data-testid={testId}
       >
         {icon}
@@ -89,11 +92,7 @@ export function Logo({
   }
 
   return (
-    <span
-      className={wrapperClass}
-      aria-label={iconOnly ? "Erpify" : undefined}
-      data-testid={testId}
-    >
+    <span className={wrapperClass} aria-label={iconOnly ? BRAND : undefined} data-testid={testId}>
       {icon}
       {wordmark}
     </span>

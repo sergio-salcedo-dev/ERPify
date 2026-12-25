@@ -236,7 +236,7 @@ describe("useRecordHistory", () => {
 
     const { result } = renderHook(() => useRecordHistory(BANK));
     await waitFor(() => expect(result.current.status).toBe(ViewStatus.ERROR));
-    expect(result.current.problem?.detail).toBe("offline");
+    expect(result.current.problem?.title).toBe("Unexpected error");
 
     act(() => {
       result.current.reload();

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { AuditEntry } from "../domain/AuditEntry";
 import type { AuditedRecord } from "../domain/AuditedRecord";
@@ -13,7 +14,6 @@ import type {
   AuditTimelinePage,
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
-import { problemOf } from "./problemOf";
 import { recordHistoryCriteria } from "./recordHistory";
 
 /** DI binding identifiers — kept in lock-step with the audit bindings in `Container.ts`. */

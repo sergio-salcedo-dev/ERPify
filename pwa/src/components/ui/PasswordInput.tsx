@@ -3,14 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { usePrimitiveCopy } from "@/components/ui/primitive-copy";
 import { cn } from "@/components/cn";
-
-/**
- * Static accessible name — identical in both states, so the control's name never
- * changes under assistive tech. The pressed state is carried by `aria-pressed`,
- * not by rewording the label.
- */
-const TOGGLE_LABEL = "Show/hide password";
 
 interface PasswordInputProps extends Omit<ComponentProps<"input">, "type"> {
   /** Test id for the reveal toggle button (the input keeps the spread `data-testid`). */
@@ -47,6 +41,9 @@ export function PasswordInput({
   ref,
   ...inputProps
 }: Readonly<PasswordInputProps>) {
+  // One name for both states, so the control's name never changes under assistive tech: the pressed
+  // state is carried by `aria-pressed`, not by rewording the label.
+  const { togglePassword } = usePrimitiveCopy();
   const [revealed, setRevealed] = useState(defaultRevealed);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -97,11 +94,10 @@ export function PasswordInput({
       />
       <button
         type="button"
-        lang="en"
         onClick={() => setRevealed((current) => !current)}
         aria-pressed={revealed}
-        aria-label={TOGGLE_LABEL}
-        title={TOGGLE_LABEL}
+        aria-label={togglePassword}
+        title={togglePassword}
         className="password-input__toggle text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg outline-none focus-visible:ring-3"
         data-testid={toggleTestId}
       >
@@ -110,7 +106,7 @@ export function PasswordInput({
         ) : (
           <Eye className="password-input__toggle-icon size-4" aria-hidden="true" />
         )}
-        <span className="sr-only">{TOGGLE_LABEL}</span>
+        <span className="sr-only">{togglePassword}</span>
       </button>
     </div>
   );

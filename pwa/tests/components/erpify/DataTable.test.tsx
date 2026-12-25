@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPortal } from "react-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { DataTable, type DataTableColumn } from "@/components/erpify/DataTable";
 
 interface Bank {
@@ -21,7 +22,9 @@ const columns: DataTableColumn<Bank>[] = [
 
 describe("DataTable", () => {
   it("renders columns and rows with the provided cells", () => {
-    render(<DataTable columns={columns} data={banks} rowKey={(r) => r.id} caption="Banks" />);
+    renderWithIntl(
+      <DataTable columns={columns} data={banks} rowKey={(r) => r.id} caption="Banks" />,
+    );
     expect(screen.getByText("Name")).toBeInTheDocument();
     expect(screen.getByText("IBAN")).toBeInTheDocument();
     expect(screen.getByText("Acme Bank")).toBeInTheDocument();
@@ -29,12 +32,14 @@ describe("DataTable", () => {
   });
 
   it("announces the caption for assistive tech", () => {
-    render(<DataTable columns={columns} data={banks} rowKey={(r) => r.id} caption="Bank list" />);
+    renderWithIntl(
+      <DataTable columns={columns} data={banks} rowKey={(r) => r.id} caption="Bank list" />,
+    );
     expect(screen.getByRole("table", { name: "Bank list" })).toBeInTheDocument();
   });
 
   it("forwards `testId` to the wrapper and a unique `rowTestId` to each <tr>", () => {
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -57,7 +62,7 @@ describe("DataTable", () => {
 
   it("toggles aria-sort on sortable header click via onSortChange", () => {
     const onSortChange = vi.fn();
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -72,7 +77,7 @@ describe("DataTable", () => {
 
   it("cycles asc → desc → null on repeated sort clicks of the same column", () => {
     const onSortChange = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -100,7 +105,7 @@ describe("DataTable", () => {
   });
 
   it("renders the empty state when data is empty", () => {
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={[]}
@@ -114,7 +119,7 @@ describe("DataTable", () => {
 
   it("invokes onRowActivate when a row is clicked", () => {
     const onRowActivate = vi.fn();
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -141,7 +146,7 @@ describe("DataTable", () => {
         ),
       },
     ];
-    render(
+    renderWithIntl(
       <DataTable
         columns={withAction}
         data={banks}
@@ -176,7 +181,7 @@ describe("DataTable", () => {
           ),
       },
     ];
-    render(
+    renderWithIntl(
       <DataTable
         columns={withPortalAction}
         data={banks}
@@ -203,7 +208,7 @@ describe("DataTable", () => {
         ),
       },
     ];
-    render(
+    renderWithIntl(
       <DataTable
         columns={withAction}
         data={banks}
@@ -218,7 +223,7 @@ describe("DataTable", () => {
 
   it("supports multi-selection via checkbox", () => {
     const onChange = vi.fn();
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -233,7 +238,7 @@ describe("DataTable", () => {
 
   it("supports keyboard activation via Enter", () => {
     const onRowActivate = vi.fn();
-    render(
+    renderWithIntl(
       <DataTable
         columns={columns}
         data={banks}
@@ -253,7 +258,7 @@ describe("DataTable", () => {
       { id: "name", header: "Name", cell: (r) => r.name },
       { id: "iban", header: "IBAN", cell: (r) => r.iban, colClassName: "w-32" },
     ];
-    const { container } = render(
+    const { container } = renderWithIntl(
       <DataTable
         columns={budgetColumns}
         data={banks}
@@ -274,7 +279,7 @@ describe("DataTable", () => {
   });
 
   it("renders no colgroup and no table-fixed when layout is not set", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <DataTable columns={columns} data={banks} rowKey={(r) => r.id} caption="Banks" />,
     );
     expect(screen.getByRole("table").className).not.toContain("table-fixed");

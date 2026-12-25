@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AuthContext } from "../infrastructure/ui/AuthProvider";
+import { AuthContext } from "../infrastructure/ui/AuthContext";
 import { SecondFactorProblemType } from "../domain/SecondFactor";
 
 /** What a re-proving form needs to know about the caller's second factor. */

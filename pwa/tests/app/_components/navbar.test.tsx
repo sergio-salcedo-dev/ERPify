@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { screen, fireEvent, act } from "@testing-library/react";
-import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
+import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 
 let status: AuthStatus = AuthStatus.UNAUTHENTICATED;
 const refresh = vi.fn();

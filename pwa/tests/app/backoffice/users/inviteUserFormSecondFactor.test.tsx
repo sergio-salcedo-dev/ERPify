@@ -1,6 +1,7 @@
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const mocks = vi.hoisted(() => ({ inviteRun: vi.fn(), me: vi.fn() }));
 
@@ -61,7 +62,7 @@ async function fillAdminInvitation(): Promise<void> {
 
 function renderForm(identity: Identity): void {
   mocks.me.mockResolvedValue(identity);
-  render(
+  renderWithIntl(
     <AuthProvider>
       <InviteUserForm />
     </AuthProvider>,

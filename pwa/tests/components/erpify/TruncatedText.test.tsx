@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { TruncatedText } from "@/components/erpify/TruncatedText";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -26,7 +27,7 @@ afterEach(resetDimensions);
 
 describe("TruncatedText", () => {
   it("renders a plain span (no tooltip) when the text is not truncated", () => {
-    render(
+    renderWithIntl(
       <TooltipProvider>
         <TruncatedText value={LONG} testId="tt" />
       </TooltipProvider>,
@@ -39,7 +40,7 @@ describe("TruncatedText", () => {
 
   it("opens the full-value tooltip when the enclosing row receives keyboard focus, and Esc dismisses it", () => {
     forceTruncation();
-    render(
+    renderWithIntl(
       <TooltipProvider>
         <table>
           <thead>
@@ -66,9 +67,26 @@ describe("TruncatedText", () => {
     expect(screen.getAllByText(LONG)).toHaveLength(1);
   });
 
+  it("repeats the text's own language on the tooltip, which mounts outside the text", () => {
+    forceTruncation();
+    renderWithIntl(
+      <TooltipProvider>
+        <div data-testid="row" tabIndex={-1}>
+          <TruncatedText value={LONG} lang="es" focusScopeSelector="div" />
+        </div>
+      </TooltipProvider>,
+    );
+    const row = screen.getByTestId("row");
+    fireEvent.focusIn(row, { target: row });
+
+    const spoken = screen.getAllByText(LONG);
+    expect(spoken.length).toBeGreaterThan(1);
+    for (const element of spoken) expect(element.closest("[lang]")).toHaveAttribute("lang", "es");
+  });
+
   it("never adds a tab stop to the truncated span (the row is the only stop)", () => {
     forceTruncation();
-    render(
+    renderWithIntl(
       <TooltipProvider>
         <table>
           <thead>

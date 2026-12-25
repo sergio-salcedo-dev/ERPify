@@ -1,17 +1,11 @@
 "use client";
 
-import { KeysetPagination, type KeysetPaginationLabels } from "@/components/erpify";
+import { useTranslations } from "next-intl";
+import { KeysetPagination } from "@/components/erpify";
 import {
   AUDIT_PAGE_SIZE_OPTIONS,
   type AuditPageSize,
 } from "@/app/backoffice/audit/_lib/auditPaginate";
-
-const LABELS: KeysetPaginationLabels = {
-  nav: "Audit pagination",
-  pageSize: "Entries per page",
-  prev: { text: "Previous", label: "Previous page" },
-  next: { text: "Next", label: "Next page" },
-};
 
 interface AuditPaginationProps {
   pageSize: AuditPageSize;
@@ -23,10 +17,16 @@ interface AuditPaginationProps {
 }
 
 export function AuditPagination(props: Readonly<AuditPaginationProps>) {
+  const t = useTranslations("audit");
   return (
     <KeysetPagination<AuditPageSize>
       testId="audit-pagination"
-      labels={LABELS}
+      labels={{
+        nav: t("pagination.nav"),
+        pageSize: t("pagination.pageSize"),
+        prev: { text: t("pagination.previous"), label: t("pagination.previousPage") },
+        next: { text: t("pagination.next"), label: t("pagination.nextPage") },
+      }}
       pageSizeOptions={AUDIT_PAGE_SIZE_OPTIONS}
       {...props}
     />

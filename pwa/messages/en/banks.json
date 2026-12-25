@@ -140,6 +140,11 @@
     "saveName": "Save bank changes",
     "saving": "Saving…",
     "created": "Bank created",
-    "saved": "Changes saved"
+    "saved": "Changes saved",
+    "logoName": "Bank logo"
+  },
+  "noun": {
+    "one": "bank",
+    "other": "banks"
   }
 }

@@ -1,17 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
 import { DepartureReason } from "@/context/shared/navigation/application/departure";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
-
-const HEADING = "Your session expired";
-// States a fact rather than an action in progress, on purpose: the transport stops re-claiming
-// after its bounce budget is spent and never announces that here, so a message promising an
-// automatic redirect would go stale exactly when only the link below still does anything.
-const LEAVING_MESSAGE = "Sign in again to continue.";
 
 /**
  * Replaces the application while a session-expiry bounce is in flight.
@@ -47,6 +42,7 @@ const LEAVING_MESSAGE = "Sign in again to continue.";
  * and telling them their session expired is the one thing it did not do.
  */
 export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNode }>) {
+  const t = useTranslations("auth");
   const expiring = useDeparture() === DepartureReason.SESSION_EXPIRED;
   const curtain = useRef<HTMLElement>(null);
 
@@ -70,7 +66,6 @@ export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNod
     <main
       ref={curtain}
       tabIndex={-1}
-      lang="en"
       data-testid="session-expiry__curtain"
       className="session-expiry__curtain fixed inset-0 z-[2147483647] bg-background text-foreground flex flex-col items-center justify-center gap-3 p-6 text-center"
     >
@@ -80,10 +75,14 @@ export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNod
           mutations — while `alert` is the one role browsers fire on insertion itself. */}
       <div role="alert" className="session-expiry__alert flex flex-col gap-1">
         <h1 data-testid="session-expiry__heading" className="text-lg font-semibold">
-          {HEADING}
+          {t("expired.title")}
         </h1>
+        {/* States a fact rather than an action in progress, on purpose: the transport stops
+            re-claiming after its bounce budget is spent and never announces that here, so a
+            message promising an automatic redirect would go stale exactly when only the link
+            below still does anything. */}
         <p data-testid="session-expiry__message" className="text-muted-foreground text-sm">
-          {LEAVING_MESSAGE}
+          {t("expired.body")}
         </p>
       </div>
       {/* The escape hatch. Releasing the claim is the automatic bound; this is the one the
@@ -94,7 +93,7 @@ export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNod
         data-testid="session-expiry__sign-in"
         className="text-primary text-sm font-medium underline underline-offset-4"
       >
-        Go to the sign-in screen
+        {t("expired.signIn")}
       </Link>
     </main>
   );

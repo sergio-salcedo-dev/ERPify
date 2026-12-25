@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Footprints, GitBranch, MoreHorizontal, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,7 @@ export function AuditRowActions({
   onFollowCorrelation,
   onFollowResource,
 }: Readonly<AuditRowActionsProps>) {
+  const t = useTranslations("audit");
   const canFollowActor = Boolean(onFollowActor) && entry.actorId !== null && !entry.actorErased;
   const canFollowCorrelation = Boolean(onFollowCorrelation) && entry.correlationId !== null;
   const canFollowResource =
@@ -52,12 +54,12 @@ export function AuditRowActions({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="More actions"
-            title="More actions"
+            aria-label={t("pivot.more")}
+            title={t("pivot.more")}
             data-testid={`audit-row-actions__trigger-${entry.id}`}
           >
             <MoreHorizontal className="size-3.5" aria-hidden="true" />
-            <span className="sr-only">More actions</span>
+            <span className="sr-only">{t("pivot.more")}</span>
           </Button>
         }
       />
@@ -68,7 +70,7 @@ export function AuditRowActions({
             data-testid={`audit-row-actions__follow-actor-${entry.id}`}
           >
             <Footprints aria-hidden="true" />
-            Follow this actor
+            {t("pivot.actor")}
           </DropdownMenuItem>
         ) : null}
         {canFollowCorrelation ? (
@@ -77,7 +79,7 @@ export function AuditRowActions({
             data-testid={`audit-row-actions__follow-correlation-${entry.id}`}
           >
             <GitBranch aria-hidden="true" />
-            Follow this correlation
+            {t("pivot.correlation")}
           </DropdownMenuItem>
         ) : null}
         {canFollowResource ? (
@@ -86,7 +88,7 @@ export function AuditRowActions({
             data-testid={`audit-row-actions__follow-resource-${entry.id}`}
           >
             <Package aria-hidden="true" />
-            View this resource&apos;s activity
+            {t("pivot.resource")}
           </DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>

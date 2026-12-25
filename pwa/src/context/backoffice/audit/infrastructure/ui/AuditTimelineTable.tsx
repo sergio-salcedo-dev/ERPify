@@ -2,6 +2,7 @@
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/components/cn";
 import { CopyButton, CorrelationIdChip, TruncatedText } from "@/components/erpify";
@@ -10,11 +11,11 @@ import { SortDirection } from "@/context/shared/search/domain/SortDirection";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { AuditLevel, type AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
-import { humanizeAuditAction } from "@/context/backoffice/audit/application/humanizeAuditAction";
 import { AuditLevelBadge } from "./AuditLevelBadge";
 import { ActorChip } from "./ActorChip";
 import { ErasedResource } from "./ErasedResource";
 import { AuditRowActions, type AuditPivotHandlers } from "./AuditRowActions";
+import { useAuditLabels, type AuditLabel } from "./useAuditLabels";
 
 const COLUMN_COUNT = 7;
 
@@ -73,6 +74,8 @@ export function AuditTimelineTable({
   onFollowResource,
   testId,
 }: Readonly<AuditTimelineTableProps>) {
+  const t = useTranslations("audit");
+  const labels = useAuditLabels();
   const dates = useDateTimeProvider();
   const groupIdBase = useId();
   const [focusedRow, setFocusedRow] = useState(0);
@@ -132,17 +135,20 @@ export function AuditTimelineTable({
 
   return (
     <div
-      className="audit-timeline-table border-border overflow-hidden rounded-md border"
+      className="audit-timeline-table border-border relative overflow-x-auto rounded-md border"
       data-testid={testId}
     >
-      <table className="w-full table-fixed border-collapse text-sm" data-density={density}>
-        <caption className="sr-only">Audit timeline</caption>
+      <table
+        className="w-full min-w-[72rem] table-fixed border-collapse text-sm"
+        data-density={density}
+      >
+        <caption className="sr-only">{t("table.caption")}</caption>
         <colgroup>
           <col className="w-28" />
-          <col className="w-24" />
-          <col className="w-[22%]" />
-          <col className="w-[20%]" />
-          <col className="w-[18%]" />
+          <col className="w-28" />
+          <col />
+          <col className="w-[17rem]" />
+          <col className="w-[17rem]" />
           <col className="w-36" />
           <col className="w-12" />
         </colgroup>
@@ -153,9 +159,9 @@ export function AuditTimelineTable({
                 type="button"
                 onClick={onToggleSort}
                 className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-                title="Sort by time"
+                title={t("table.sortByTime")}
               >
-                Time
+                {t("table.time")}
                 {direction === SortDirection.ASC ? (
                   <ArrowUp className="size-3" aria-hidden="true" />
                 ) : (
@@ -164,22 +170,22 @@ export function AuditTimelineTable({
               </button>
             </th>
             <th scope="col" className="px-3 text-left text-xs font-medium">
-              Level
+              {t("table.level")}
             </th>
             <th scope="col" className="px-3 text-left text-xs font-medium">
-              Action
+              {t("table.action")}
             </th>
             <th scope="col" className="px-3 text-left text-xs font-medium">
-              Actor
+              {t("table.actor")}
             </th>
             <th scope="col" className="px-3 text-left text-xs font-medium">
-              Resource
+              {t("table.resource")}
             </th>
             <th scope="col" className="px-3 text-left text-xs font-medium">
-              Correlation
+              {t("table.correlation")}
             </th>
             <th scope="col" className="px-3 text-right text-xs font-medium">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("table.actions")}</span>
             </th>
           </tr>
         </thead>
@@ -230,8 +236,10 @@ export function AuditTimelineTable({
                     </td>
                     <td className="px-3">
                       <span className="flex flex-col leading-tight">
-                        <TruncatedText value={humanizeAuditAction(entry.action)} />
-                        <code className="text-text-subtle font-mono text-2xs">{entry.action}</code>
+                        <ActionName label={labels.action(entry.action)} />
+                        <code className="text-text-subtle block font-mono text-2xs break-all">
+                          {entry.action}
+                        </code>
                       </span>
                     </td>
                     <td className="px-3">
@@ -274,6 +282,14 @@ export function AuditTimelineTable({
   );
 }
 
+function ActionName({ label }: Readonly<{ label: AuditLabel }>) {
+  return (
+    <span className="min-w-0">
+      <TruncatedText value={label.text} lang={label.lang} />
+    </span>
+  );
+}
+
 /** The 2px lateral row accent — a second channel beside the badge; only `security`/`change` carry one. */
 function levelAccent(level: string): string {
   if (level === AuditLevel.Security) return "border-l-security border-l-2";
@@ -290,13 +306,14 @@ function ResourceCell({
   id,
   erased,
 }: Readonly<{ type: string | null; id: string | null; erased: boolean }>) {
+  const t = useTranslations("audit");
   if (!type && !id) return <span className="text-text-subtle">—</span>;
   if (erased) return <ErasedResource resourceType={type} />;
   return (
-    <span className="inline-flex items-center gap-1">
-      {type ? <span>{type}</span> : null}
+    <span className="flex min-w-0 items-center gap-1">
+      {type ? <span className="min-w-0 wrap-anywhere">{type}</span> : null}
       {id ? (
-        <span className="inline-flex items-center gap-1">
+        <span className="inline-flex flex-none items-center gap-1">
           {type ? <span className="text-text-subtle">·</span> : null}
           <code className="font-mono" title={id}>
             {id.length > 13 ? `${id.slice(0, 6)}…${id.slice(-4)}` : id}
@@ -306,8 +323,8 @@ function ResourceCell({
             iconOnly
             size="sm"
             variant="ghost"
-            label="Copy resource id"
-            title="Copy resource id"
+            label={t("table.copyResourceId")}
+            title={t("table.copyResourceId")}
           />
         </span>
       ) : null}

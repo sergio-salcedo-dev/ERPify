@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
-import { MutationError } from "@/components/erpify";
+import { MutationError, SLOT, SlottedMessage } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,6 +55,7 @@ interface UserEraseControlProps {
  * says another administrator performs it.
  */
 export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
+  const t = useTranslations("users");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -91,14 +93,14 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         .get<FulfilIdentityErasure>("BackOfficeFulfilIdentityErasure")
         .run(user.id, proof);
       setProblem(null);
-      toastNotifier.success("User erased", { description: user.email });
+      toastNotifier.success(t("erase.done"), { description: user.email });
       router.push(safeHref(userRoutes.list));
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
       if (isRefusedPasswordProof(err)) throw err;
       setConfirmText("");
       setProblem(err.problem);
-      toastNotifier.error("Couldn't erase user — see error details");
+      toastNotifier.error(t("erase.failed"));
     }
   };
 
@@ -106,14 +108,20 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
     return (
       <Can permission={Permission.USERS_ERASE}>
         <section className="user-erase border-destructive/40 space-y-1 rounded-md border p-4">
-          <h2 className="text-foreground text-base font-semibold">Erase (GDPR)</h2>
+          <h2 className="text-foreground text-base font-semibold">{t("erase.title")}</h2>
           <p className="text-muted-foreground text-sm" data-testid="user-erase__self">
-            You cannot erase your own identity. Another administrator has to perform the erasure.
+            {t("erase.self")}
           </p>
         </section>
       </Can>
     );
   }
+
+  const typeToConfirm = (
+    <SlottedMessage message={t("erase.type", { email: SLOT })}>
+      <span className="text-foreground font-medium wrap-anywhere">{user.email}</span>
+    </SlottedMessage>
+  );
 
   return (
     <Can permission={Permission.USERS_ERASE}>
@@ -122,11 +130,8 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
         data-testid="user-erase"
       >
         <div className="space-y-1">
-          <h2 className="text-foreground text-base font-semibold">Erase (GDPR)</h2>
-          <p className="text-muted-foreground text-sm">
-            Permanently erase this identity to honour a right-to-erasure request. This hard-deletes
-            the account and de-identifies every audit record they authored. It cannot be undone.
-          </p>
+          <h2 className="text-foreground text-base font-semibold">{t("erase.title")}</h2>
+          <p className="text-muted-foreground text-sm">{t("erase.purpose")}</p>
         </div>
 
         {problem ? (
@@ -145,11 +150,11 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                 size="sm"
                 data-icon="inline-start"
                 data-testid="user-erase__trigger"
-                aria-label="Erase user"
-                title={`Erase ${user.email}`}
+                aria-label={t("erase.action")}
+                title={t("erase.actionHint", { email: user.email })}
               >
                 <TriangleAlert className="size-3.5" aria-hidden="true" />
-                Erase (GDPR)
+                {t("erase.title")}
               </Button>
             }
           />
@@ -162,12 +167,14 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                 >
                   <TriangleAlert className="size-5" />
                 </span>
-                <div className="flex flex-1 flex-col gap-2">
-                  <DialogTitle className="text-lg">Erase this identity</DialogTitle>
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <DialogTitle className="text-lg">{t("erase.question")}</DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
-                    This permanently erases{" "}
-                    <span className="text-foreground font-semibold break-words">{user.email}</span>{" "}
-                    and de-identifies every audit record they authored. It cannot be undone.
+                    <SlottedMessage message={t("erase.consequence", { email: SLOT })}>
+                      <span className="text-foreground font-semibold wrap-anywhere">
+                        {user.email}
+                      </span>
+                    </SlottedMessage>
                   </DialogDescription>
                 </div>
               </div>
@@ -175,8 +182,7 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
 
             <div className="space-y-2">
               <label htmlFor="user-erase__confirm-input" className="text-muted-foreground text-sm">
-                Type <span className="text-foreground font-medium break-words">{user.email}</span>{" "}
-                to confirm.
+                {typeToConfirm}
               </label>
               <input
                 id="user-erase__confirm-input"
@@ -194,11 +200,11 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                 render={
                   <Button
                     variant="ghost"
-                    aria-label="Cancel erasure"
-                    title="Cancel erasure"
+                    aria-label={t("erase.cancelLabel")}
+                    title={t("erase.cancelLabel")}
                     data-testid="user-erase__cancel"
                   >
-                    Cancel
+                    {t("erase.cancel")}
                   </Button>
                 }
               />
@@ -206,11 +212,11 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
                 variant="destructive"
                 onClick={onEmailConfirmed}
                 disabled={!confirmed}
-                aria-label="Continue to erase"
-                title={`Continue to erase ${user.email}`}
+                aria-label={t("erase.continueLabel")}
+                title={t("erase.continueHint", { email: user.email })}
                 data-testid="user-erase__confirm"
               >
-                Continue
+                {t("erase.continue")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -219,9 +225,9 @@ export function UserEraseControl({ user }: Readonly<UserEraseControlProps>) {
       <CurrentPasswordDialog
         open={proving}
         onOpenChange={onProofOpenChange}
-        title="Confirm with your password"
-        description={`Enter your password to permanently erase ${user.email}. This cannot be undone.`}
-        confirmLabel="Erase permanently"
+        title={t("erase.proofTitle")}
+        description={t("erase.proofBody", { email: user.email })}
+        confirmLabel={t("erase.confirm")}
         testIdPrefix="user-erase-proof"
         onConfirm={erase}
       />
