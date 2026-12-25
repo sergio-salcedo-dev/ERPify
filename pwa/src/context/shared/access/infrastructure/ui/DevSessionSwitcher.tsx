@@ -44,6 +44,7 @@ export function DevSessionSwitcher() {
           <Button
             variant="ghost"
             size="icon-sm"
+            lang="en"
             aria-label="Dev session switcher"
             title="Switch mocked role / status / permissions (dev only)"
             data-testid="dev-session-switcher"
@@ -53,7 +54,7 @@ export function DevSessionSwitcher() {
           </Button>
         }
       />
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent lang="en" align="end" className="w-56">
         <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as Role)}>
           <DropdownMenuLabel>Role</DropdownMenuLabel>
           {ALL_ROLES.map((r) => (

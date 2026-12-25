@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
 import { HealthCheck } from "@/context/frontoffice/health/domain/HealthCheck";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import StatusPage from "@/app/status/page";
+import { renderWithIntl } from "../../_intl";
 
 const run = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
@@ -54,7 +55,7 @@ describe("StatusPage", () => {
 
   it("reports every component operational once the health check succeeds", async () => {
     run.mockResolvedValue(HEALTHY);
-    render(<StatusPage />);
+    renderWithIntl(<StatusPage />);
 
     await waitFor(() =>
       expect(screen.getByTestId("status-page__banner")).toHaveTextContent(
@@ -72,7 +73,7 @@ describe("StatusPage", () => {
   it("reports a disruption and logs the cause through the telemetry port when the check fails", async () => {
     const failure = new Error("connection refused");
     run.mockRejectedValue(failure);
-    render(<StatusPage />);
+    renderWithIntl(<StatusPage />);
 
     await waitFor(() =>
       expect(screen.getByTestId("status-page__banner")).toHaveTextContent("Service Disruption"),
@@ -87,7 +88,7 @@ describe("StatusPage", () => {
 
   it("re-runs the check on Refresh, showing Checking… and disabling the button while it runs", async () => {
     run.mockRejectedValueOnce(new Error("down"));
-    render(<StatusPage />);
+    renderWithIntl(<StatusPage />);
     await waitFor(() =>
       expect(screen.getByTestId("status-page__banner")).toHaveTextContent("Service Disruption"),
     );
@@ -114,7 +115,7 @@ describe("StatusPage", () => {
 
   it("sends the navbar's back-office action to the back-office route", async () => {
     run.mockResolvedValue(HEALTHY);
-    render(<StatusPage />);
+    renderWithIntl(<StatusPage />);
     await waitFor(() => expect(screen.getByTestId("status-page__refresh")).toBeEnabled());
 
     fireEvent.click(screen.getByTestId("navbar__go-to-backoffice-button"));

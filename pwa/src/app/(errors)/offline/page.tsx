@@ -1,19 +1,26 @@
+import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { WifiOff } from "lucide-react";
 import { ErrorActions, ErrorScreen } from "@/context/shared/error/infrastructure/ui";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 
-export const metadata = {
-  title: "Offline · Erpify",
-  description: "You are currently offline. Reconnect to continue using Erpify.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("offline.title"),
+    description: t("offline.description"),
+  };
+}
 
 export default function OfflinePage() {
+  const copy = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="offline"
-      status="No connection"
-      title="You're offline"
-      description="Erpify could not reach the network. Check your connection and try again — any work in progress was saved locally and will sync when you're back online."
+      status={copy("offline.status")}
+      title={copy("offline.title")}
+      description={copy("offline.description")}
       icon={WifiOff}
       iconTone={IconTone.MUTED}
       actions={<ErrorActions />}

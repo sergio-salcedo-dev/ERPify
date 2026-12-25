@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next-intl/server", () => import("../../../../_intlServer"));
 import { render, screen } from "@testing-library/react";
 
 // The form is a Client Component reaching for the router and the DI container; this route's
@@ -9,10 +11,13 @@ vi.mock("@/app/backoffice/banks/[id]/accounts/_components/BankAccountForm", () =
   ),
 }));
 
-import NewBankAccountPage, { metadata } from "@/app/backoffice/banks/[id]/accounts/new/page";
+import NewBankAccountPage, {
+  generateMetadata,
+} from "@/app/backoffice/banks/[id]/accounts/new/page";
 
 describe("New bank account page", () => {
-  it("declares the new account page title", () => {
+  it("declares the new account page title", async () => {
+    const metadata = await generateMetadata();
     expect(metadata.title).toBe("New account");
   });
 

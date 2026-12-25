@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const { push, logout, override, nav, auth, assign, replace, routerReplace, toastError, toastInfo } =
   vi.hoisted(() => ({
@@ -64,7 +64,7 @@ vi.mock("@/context/shared/notification/infrastructure/Toast", () => ({
 }));
 
 import BackOfficeLayoutClient from "@/app/backoffice/BackOfficeLayoutClient";
-import { accountMenuItem, type NavSubItem } from "@/app/backoffice/_lib/backofficeMenu";
+import type { NavSubItem } from "@/app/backoffice/_lib/backofficeMenu";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { hardNavigate } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
@@ -77,6 +77,10 @@ import {
   releaseDeparture,
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
+import { menuIn } from "./_menu";
+import { renderWithIntl } from "../../_intl";
+
+const { account: accountMenuItem } = menuIn();
 
 const SESSION: Session = {
   user: {
@@ -230,7 +234,7 @@ const STALLED_MESSAGE = UNFINISHED_MESSAGE;
 const SUPERSEDED_MESSAGE = UNFINISHED_MESSAGE;
 
 function renderLayout() {
-  return render(
+  return renderWithIntl(
     <BackOfficeLayoutClient>
       <p data-testid="bo-layout-test__child">Section content</p>
     </BackOfficeLayoutClient>,

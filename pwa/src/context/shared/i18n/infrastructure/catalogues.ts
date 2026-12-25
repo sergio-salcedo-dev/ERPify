@@ -1,10 +1,28 @@
 import authEn from "../../../../../messages/en/auth.json";
+import componentsEn from "../../../../../messages/en/components.json";
+import errorsEn from "../../../../../messages/en/errors.json";
+import preferencesEn from "../../../../../messages/en/preferences.json";
+import routesEn from "../../../../../messages/en/routes.json";
+import shellEn from "../../../../../messages/en/shell.json";
 import authEs from "../../../../../messages/es/auth.json";
+import componentsEs from "../../../../../messages/es/components.json";
+import errorsEs from "../../../../../messages/es/errors.json";
+import preferencesEs from "../../../../../messages/es/preferences.json";
+import routesEs from "../../../../../messages/es/routes.json";
+import shellEs from "../../../../../messages/es/shell.json";
 import { Locale } from "../domain/Locale";
 
 /** The key set every locale answers to. English is its source; the other locales mirror it exactly. */
 export interface Messages {
   auth: typeof authEn;
+  /** Copy the shared `components/erpify` pieces own, whatever surface mounts them. */
+  components: typeof componentsEn;
+  errors: typeof errorsEn;
+  preferences: typeof preferencesEn;
+  /** What each route is called: its document title, and the menu entry and heading that repeat it. */
+  routes: typeof routesEn;
+  /** The back-office chrome, its dashboard and the page a planned module renders. */
+  shell: typeof shellEn;
 }
 
 /**
@@ -13,6 +31,20 @@ export interface Messages {
  * value is ever turned into a path.
  */
 export const CATALOGUES: Readonly<Record<Locale, Messages>> = {
-  [Locale.EN]: { auth: authEn },
-  [Locale.ES]: { auth: authEs },
+  [Locale.EN]: {
+    auth: authEn,
+    components: componentsEn,
+    errors: errorsEn,
+    preferences: preferencesEn,
+    routes: routesEn,
+    shell: shellEn,
+  },
+  [Locale.ES]: {
+    auth: authEs,
+    components: componentsEs,
+    errors: errorsEs,
+    preferences: preferencesEs,
+    routes: routesEs,
+    shell: shellEs,
+  },
 };

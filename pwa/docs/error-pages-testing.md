@@ -43,7 +43,7 @@ If you'd rather hit each surface directly:
 | Dev Tools hub                     | `https://localhost/dev-tools`                    | dev/test-only                                                                                                                                                                                                       |
 | QA gallery (all of ↑)             | `https://localhost/dev-tools/error-gallery`      | dev/test-only                                                                                                                                                                                                       |
 
-For the BackOffice context (primary CTA flips to `Return to BackOffice`),
+For the back-office context (primary CTA flips to `Return to the back office`),
 prefix the URL with `/backoffice` — e.g. `/backoffice/anything`.
 
 ## What lives where
@@ -201,8 +201,10 @@ spec.
    guard will catch collisions).
 3. Drop a route under `app/(errors)/<slug>/page.tsx` (or a Next
    boundary file at the right layer) and render
-   `<ErrorScreen testIdPrefix="…" status="…" title="…" description="…"
-icon={…} iconTone={IconTone.…} actions={<ErrorActions />} />`.
+   `<ErrorScreen testIdPrefix="…" status={…} title={…} description={…}
+icon={…} iconTone={IconTone.…} actions={<ErrorActions />} />`, its copy read
+   from the `errors` catalogue and its title and description from `routes`
+   (`generateMetadata`), in every locale.
 4. Add a row to `STATIC_PAGES` in
    [`pwa/tests/e2e/error-pages.spec.ts`](../tests/e2e/error-pages.spec.ts)
    so coverage tracks the new surface automatically.

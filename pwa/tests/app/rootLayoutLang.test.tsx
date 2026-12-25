@@ -32,6 +32,9 @@ vi.mock("next-intl/server", async () => {
 vi.mock("next-intl", () => ({
   NextIntlClientProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+vi.mock("@/context/shared/i18n/infrastructure/ui/LocaleTabSync", () => ({
+  LocaleTabSync: () => <i data-testid="locale-tab-sync" />,
+}));
 vi.mock("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans-stub" }),
   Geist_Mono: () => ({ variable: "font-mono-stub" }),
@@ -89,5 +92,9 @@ describe("the document declares the language it speaks", () => {
 
     expect(html.startsWith(`<html lang="${expected}"`)).toBe(true);
     expect(html.match(/lang="/g)).toHaveLength(1);
+  });
+
+  it("keeps every tab in step with the language chosen in another one", async () => {
+    expect(await documentFor()).toContain('data-testid="locale-tab-sync"');
   });
 });

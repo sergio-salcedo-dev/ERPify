@@ -1,0 +1,28 @@
+{
+  "intro": "How ERPify looks and speaks for you.",
+  "theme": {
+    "title": "Appearance",
+    "description": "Choose the theme ERPify uses when you are signed in. It is saved to your account and follows you to every device you sign in on.",
+    "legend": "Theme",
+    "light": {
+      "label": "Light",
+      "hint": "Always use the light theme."
+    },
+    "dark": {
+      "label": "Dark",
+      "hint": "Always use the dark theme."
+    },
+    "system": {
+      "label": "System",
+      "hint": "Follow the setting of the device you are using."
+    },
+    "saving": "Saving…",
+    "saved": "Saved to your account.",
+    "failed": "Not saved. Your previous theme was restored.",
+    "saveFailed": "Couldn't save your theme — the previous one was restored"
+  },
+  "language": {
+    "title": "Language",
+    "description": "Choose the language ERPify uses in this browser."
+  }
+}

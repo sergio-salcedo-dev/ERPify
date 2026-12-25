@@ -1,19 +1,26 @@
+import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 import { Hourglass } from "lucide-react";
 import { ErrorActions, ErrorScreen } from "@/context/shared/error/infrastructure/ui";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 
-export const metadata = {
-  title: "Too many requests · Erpify",
-  description: "You have reached the request limit. Please wait and try again.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("rateLimited.title"),
+    description: t("rateLimited.description"),
+  };
+}
 
 export default function RateLimitedPage() {
+  const copy = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="rate-limited"
-      status="Error 429"
-      title="Too many requests"
-      description="You've hit our request limit. Please wait a few moments before trying again or contact support to request higher quotas."
+      status={copy("rateLimited.status")}
+      title={copy("rateLimited.title")}
+      description={copy("rateLimited.description")}
       icon={Hourglass}
       iconTone={IconTone.WARNING}
       actions={<ErrorActions />}

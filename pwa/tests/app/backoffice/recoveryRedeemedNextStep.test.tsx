@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { StrictMode } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 
 // The dashboard also offers the pages the session may open; no session is needed for this notice.
 vi.mock("@/context/shared/access/application/useSession", () => ({
@@ -13,6 +13,7 @@ import {
   markRecoveryRedeemed,
   peekRecoveryRedeemed,
 } from "@/context/backoffice/user/application/recoveryRedeemedNotice";
+import { renderWithIntl } from "../../_intl";
 
 const NEXT_STEP =
   "Next: set a new password — use Forgot password if you no longer know it — then create a new recovery secret. The one you used is spent.";
@@ -25,7 +26,7 @@ describe("<RecoveryRedeemedNextStep>", () => {
   it("shows the next steps once after a confirmed redemption, and consumes the mark", () => {
     markRecoveryRedeemed();
 
-    const { unmount } = render(<RecoveryRedeemedNextStep />);
+    const { unmount } = renderWithIntl(<RecoveryRedeemedNextStep />);
 
     const notice = screen.getByTestId("dashboard__recovery-next-step");
     expect(notice.querySelector("p")?.textContent).toBe(NEXT_STEP);
@@ -45,21 +46,21 @@ describe("<RecoveryRedeemedNextStep>", () => {
     expect(peekRecoveryRedeemed()).toBe(false);
 
     unmount();
-    render(<RecoveryRedeemedNextStep />);
+    renderWithIntl(<RecoveryRedeemedNextStep />);
 
     expect(screen.queryByTestId("dashboard__recovery-next-step")).not.toBeInTheDocument();
   });
 
   it("never claims the account is safe — the password is still the old one", () => {
     markRecoveryRedeemed();
-    render(<RecoveryRedeemedNextStep />);
+    renderWithIntl(<RecoveryRedeemedNextStep />);
 
     const text = screen.getByTestId("dashboard__recovery-next-step").textContent ?? "";
     expect(text).not.toMatch(/secure|safe/i);
   });
 
   it("stays absent on an ordinary visit to the dashboard", () => {
-    render(<BackOfficeDashboard />);
+    renderWithIntl(<BackOfficeDashboard />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Dashboard");
     expect(screen.queryByTestId("dashboard__recovery-next-step")).not.toBeInTheDocument();
@@ -67,7 +68,7 @@ describe("<RecoveryRedeemedNextStep>", () => {
 
   it("survives StrictMode's double mount: shown, and the mark consumed", () => {
     markRecoveryRedeemed();
-    render(
+    renderWithIntl(
       <StrictMode>
         <RecoveryRedeemedNextStep />
       </StrictMode>,
@@ -79,7 +80,7 @@ describe("<RecoveryRedeemedNextStep>", () => {
 
   it("is mounted by the dashboard page under its heading", () => {
     markRecoveryRedeemed();
-    render(<BackOfficeDashboard />);
+    renderWithIntl(<BackOfficeDashboard />);
 
     const heading = screen.getByRole("heading", { level: 1 });
     const notice = screen.getByTestId("dashboard__recovery-next-step");

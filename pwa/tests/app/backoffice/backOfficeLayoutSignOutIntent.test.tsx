@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 const { push, logout, replace, auth, override, DECOY_TEST_ID } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -42,12 +42,18 @@ vi.mock("@/app/backoffice/_lib/backofficeMenu", async (importOriginal) => {
   const { Routes } = await import("@/context/shared/routing/domain/Routes");
   return {
     ...actual,
-    accountMenuItem: {
-      ...actual.accountMenuItem,
-      subItems: [
-        ...(actual.accountMenuItem.subItems ?? []),
-        { name: "Back to site", path: Routes.HOME, testId: DECOY_TEST_ID },
-      ],
+    useBackofficeMenu: () => {
+      const menu = actual.useBackofficeMenu();
+      return {
+        ...menu,
+        account: {
+          ...menu.account,
+          subItems: [
+            ...(menu.account.subItems ?? []),
+            { name: "Back to site", path: Routes.HOME, testId: DECOY_TEST_ID },
+          ],
+        },
+      };
     },
   };
 });
@@ -58,6 +64,7 @@ import { AccessContext } from "@/context/shared/access/domain/AccessContext";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
+import { renderWithIntl } from "../../_intl";
 
 const SESSION: Session = {
   user: {
@@ -92,7 +99,7 @@ describe("an ordinary menu entry aimed at the public landing", () => {
   });
 
   it("routes there and leaves the session alone", async () => {
-    render(
+    renderWithIntl(
       <BackOfficeLayoutClient>
         <p>Section content</p>
       </BackOfficeLayoutClient>,

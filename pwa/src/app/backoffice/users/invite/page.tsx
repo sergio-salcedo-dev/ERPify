@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { EmptyState } from "@/components/erpify";
@@ -11,9 +12,12 @@ import { userRoutes } from "../_lib/userRoutes";
 // Next's route announcer reads `document.title` and speaks only when it changes, so a route
 // inheriting the root title arrives silently for assistive technology. This is what announces
 // the surface before the form takes the focus.
-export const metadata: Metadata = {
-  title: "Invite user",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("inviteUser"),
+  };
+}
 
 export default function InviteUserPage() {
   return (

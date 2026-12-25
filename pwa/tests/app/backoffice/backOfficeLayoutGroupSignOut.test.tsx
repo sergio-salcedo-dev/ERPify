@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 const { push, logout, replace, auth, override, GROUP_LOGOUT_TEST_ID, GROUP_PARENT_TEST_ID } =
   vi.hoisted(() => ({
@@ -48,32 +48,28 @@ vi.mock("next/navigation", () => {
 vi.mock("@/app/backoffice/_lib/backofficeMenu", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/app/backoffice/_lib/backofficeMenu")>();
   const { Routes } = await import("@/context/shared/routing/domain/Routes");
-  const [firstGroup, ...restGroups] = actual.backofficeMenuGroups;
-  const [firstItem, ...restItems] = firstGroup.items;
   return {
     ...actual,
-    backofficeMenuGroups: [
-      {
-        ...firstGroup,
-        items: [
-          {
-            ...firstItem,
-            testId: GROUP_PARENT_TEST_ID,
-            subItems: [
-              ...(firstItem.subItems ?? []),
-              {
-                name: "Sign out from here",
-                path: Routes.HOME,
-                testId: GROUP_LOGOUT_TEST_ID,
-                action: "sign-out",
-              },
-            ],
-          },
-          ...restItems,
-        ],
-      },
-      ...restGroups,
-    ],
+    useBackofficeMenu: () => {
+      const menu = actual.useBackofficeMenu();
+      const [firstGroup, ...restGroups] = menu.groups;
+      const [firstItem, ...restItems] = firstGroup.items;
+      const signOut = {
+        name: "Sign out from here",
+        path: Routes.HOME,
+        testId: GROUP_LOGOUT_TEST_ID,
+        action: "sign-out",
+      };
+      const parent = {
+        ...firstItem,
+        testId: GROUP_PARENT_TEST_ID,
+        subItems: [...(firstItem.subItems ?? []), signOut],
+      };
+      return {
+        ...menu,
+        groups: [{ ...firstGroup, items: [parent, ...restItems] }, ...restGroups],
+      };
+    },
   };
 });
 
@@ -83,6 +79,7 @@ import { AccessContext } from "@/context/shared/access/domain/AccessContext";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
+import { renderWithIntl } from "../../_intl";
 
 const SESSION: Session = {
   user: {
@@ -124,7 +121,7 @@ describe("a group sub-item carrying the sign-out intent", () => {
       // Held open so the window is observable: the drawer closes on activation, so the entry is
       // asserted on a re-open rather than in the instant after the click.
       logout.mockImplementationOnce(() => new Promise<void>(() => {}));
-      render(
+      renderWithIntl(
         <BackOfficeLayoutClient>
           <p>Section content</p>
         </BackOfficeLayoutClient>,

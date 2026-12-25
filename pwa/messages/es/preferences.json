@@ -1,0 +1,28 @@
+{
+  "intro": "Cómo se ve ERPify y en qué idioma te habla.",
+  "theme": {
+    "title": "Apariencia",
+    "description": "Elige el tema que usa ERPify cuando has iniciado sesión. Se guarda en tu cuenta y te acompaña en todos los dispositivos en los que inicies sesión.",
+    "legend": "Tema",
+    "light": {
+      "label": "Claro",
+      "hint": "Usar siempre el tema claro."
+    },
+    "dark": {
+      "label": "Oscuro",
+      "hint": "Usar siempre el tema oscuro."
+    },
+    "system": {
+      "label": "Sistema",
+      "hint": "Seguir el ajuste del dispositivo que estás usando."
+    },
+    "saving": "Guardando…",
+    "saved": "Guardado en tu cuenta.",
+    "failed": "No se ha guardado. Se ha restaurado el tema anterior.",
+    "saveFailed": "No hemos podido guardar tu tema y hemos restaurado el anterior"
+  },
+  "language": {
+    "title": "Idioma",
+    "description": "Elige el idioma que usa ERPify en este navegador."
+  }
+}

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { sectionTitleFor } from "@/app/backoffice/_lib/sectionTitle";
+import { menuIn } from "./_menu";
+
+const TITLES = menuIn().sectionTitles;
 
 describe("sectionTitleFor", () => {
   it.each([
     ["/backoffice", "Dashboard"],
     ["/backoffice/health", "System Health"],
   ])("maps the top-level route %s to %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([
@@ -14,7 +17,7 @@ describe("sectionTitleFor", () => {
     ["/backoffice/banks/123", "Banks"],
     ["/backoffice/banks/123/edit", "Banks"],
   ])("maps banks routes (list, detail, edit) %s to Banks", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([
@@ -27,7 +30,7 @@ describe("sectionTitleFor", () => {
     ["/backoffice/audit", "Audit Logs"],
     ["/backoffice/roadmap", "Product Roadmap"],
   ])("maps ERP leaf route %s to %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([
@@ -35,7 +38,7 @@ describe("sectionTitleFor", () => {
     ["/backoffice/catalog", "Catalog"],
     ["/backoffice/settings", "Settings"],
   ])("titles the bare parent-segment landing page %s as %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   // Longest-match-first ordering: every nested route below shares a strict
@@ -54,7 +57,7 @@ describe("sectionTitleFor", () => {
     ["/backoffice/companies", "My organization"],
     ["/backoffice/companies/employees", "Employees"],
   ])("resolves the longest matching prefix: %s → %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([
@@ -65,20 +68,20 @@ describe("sectionTitleFor", () => {
     ["/backoffice/catalog/brands", "Brands & Manufacturers"],
     ["/backoffice/settings/features", "Features & Modules"],
   ])("distinguishes sibling routes under a shared parent: %s → %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([
     ["/backoffice/clients/abc-123", "Clients"],
     ["/backoffice/finance/cash-flow/settings", "Cash Flow"],
   ])("keeps the title for deep sub-routes of an ERP leaf: %s → %s", (pathname, title) => {
-    expect(sectionTitleFor(pathname)).toBe(title);
+    expect(sectionTitleFor(pathname, TITLES)).toBe(title);
   });
 
   it.each([["/backoffice/unknown"], ["/something-else"]])(
     "falls back to Backoffice for the unknown path %s",
     (pathname) => {
-      expect(sectionTitleFor(pathname)).toBe("Backoffice");
+      expect(sectionTitleFor(pathname, TITLES)).toBe("Back office");
     },
   );
 });

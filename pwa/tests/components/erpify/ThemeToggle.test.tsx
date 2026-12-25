@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { ThemeProvider } from "next-themes";
 import { ThemeToggle } from "@/components/erpify/ThemeToggle";
 import { Theme, THEME_STORAGE_KEY } from "@/context/shared/theme/domain/Theme";
+import { renderWithIntl } from "../../_intl";
 
 const TEST_ID = "theme-toggle-test";
 
@@ -62,7 +63,7 @@ function installMatchMedia(): (osDark: boolean) => void {
 let setOsDark: (osDark: boolean) => void;
 
 function renderToggle() {
-  return render(
+  return renderWithIntl(
     <ThemeProvider
       attribute="class"
       defaultTheme={Theme.SYSTEM}

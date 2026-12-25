@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
+import { renderedLiterals } from "./_renderedLiterals";
 
 /**
  * Copy written into a component is copy no catalogue holds, so it is rendered in one language whatever
@@ -35,7 +35,7 @@ import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
  * - copy held in a constant, an object or an array and rendered through an identifier (`{TITLE}`, a
  *   column definition, a `_lib` data file), and everything in a `.ts` file;
  * - copy passed to a function — a toast, a thrown message, a schema's validation message;
- * - a route's `metadata.title`;
+ * - a `metadata.title`, which the route-title gate holds to the catalogues instead;
  * - a prop whose name carries none of the suffixes above;
  * - a string built by concatenation.
  *
@@ -43,99 +43,11 @@ import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
  * A surface is migrated when its copy comes from a catalogue, which is a claim about the surface, checked
  * by reading it in the other language.
  */
-const CEILING = 1212;
+const CEILING = 1109;
 
 const TSX = new Set([".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */
 const FILE_FLOOR = 200;
-
-const COPY_ATTRIBUTES = new Set([
-  "aria-label",
-  "aria-description",
-  "aria-placeholder",
-  "aria-roledescription",
-  "aria-valuetext",
-  "title",
-  "placeholder",
-  "alt",
-  "label",
-  "description",
-]);
-const COPY_SUFFIX = /(?:Label|Title|Description|Message|Text|Heading|Placeholder|Hint)$/;
-const LETTER = /\p{L}/u;
-/** A character reference spells a symbol with letters: `&nbsp;` and `&middot;` are not copy. */
-const ENTITY = /&[#\w]+;/g;
-const CHOOSING_OPERATORS = new Set([
-  ts.SyntaxKind.AmpersandAmpersandToken,
-  ts.SyntaxKind.BarBarToken,
-  ts.SyntaxKind.QuestionQuestionToken,
-]);
-
-export function isCopyAttribute(name: string): boolean {
-  return COPY_ATTRIBUTES.has(name) || COPY_SUFFIX.test(name);
-}
-
-export interface RenderedLiteral {
-  line: number;
-  text: string;
-}
-
-/** The literals an expression can evaluate to, through the operators that only choose between values. */
-function literalsOf(expression: ts.Expression | undefined): ts.Node[] {
-  if (expression === undefined) return [];
-  if (ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression)) {
-    return [expression];
-  }
-  if (ts.isTemplateExpression(expression)) return [expression];
-  if (ts.isParenthesizedExpression(expression)) return literalsOf(expression.expression);
-  if (ts.isConditionalExpression(expression)) {
-    return [...literalsOf(expression.whenTrue), ...literalsOf(expression.whenFalse)];
-  }
-  if (ts.isBinaryExpression(expression) && CHOOSING_OPERATORS.has(expression.operatorToken.kind)) {
-    return [...literalsOf(expression.left), ...literalsOf(expression.right)];
-  }
-  return [];
-}
-
-function textOf(node: ts.Node): string {
-  if (ts.isTemplateExpression(node)) {
-    return [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join(" ");
-  }
-  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isJsxText(node)
-    ? node.text
-    : "";
-}
-
-export function renderedLiterals(file: string, source: string): RenderedLiteral[] {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const found: RenderedLiteral[] = [];
-  const count = (nodes: readonly ts.Node[]): void => {
-    for (const node of nodes) {
-      const text = textOf(node).trim();
-      if (LETTER.test(text.replace(ENTITY, ""))) {
-        const { line } = tree.getLineAndCharacterOfPosition(node.getStart());
-        found.push({ line: line + 1, text });
-      }
-    }
-  };
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isJsxText(node)) {
-      count([node]);
-    } else if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) {
-      count(literalsOf(node.expression));
-    } else if (ts.isJsxAttribute(node) && isCopyAttribute(node.name.getText(tree))) {
-      const value = node.initializer;
-      if (value !== undefined && ts.isStringLiteral(value)) count([value]);
-      else if (value !== undefined && ts.isJsxExpression(value))
-        count(literalsOf(value.expression));
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(tree);
-
-  return found;
-}
 
 const files = sourceFiles(SRC_ROOT, TSX);
 const perFile = files
