@@ -16,8 +16,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Verifies GDPR subject-erasure integrity: every destroyed encryption key must have a matching
  * `GDPR_SUBJECT_ERASED` audit entry, and no anonymised or evidence row may keep a correlation id. Exits non-zero
- * when either divergence exists, so it is usable on demand by an operator and as a cron / monitoring / CI check (the standing "job" the ADR anticipates); the daily
- * schedule logs the same finding.
+ * when either divergence exists, so it is usable on demand by an operator and as a cron / monitoring / CI check
+ * (the standing "job" the ADR anticipates); the daily schedule logs the same finding.
  */
 #[AsCommand(
     name: 'audit:gdpr:reconcile-erasures',

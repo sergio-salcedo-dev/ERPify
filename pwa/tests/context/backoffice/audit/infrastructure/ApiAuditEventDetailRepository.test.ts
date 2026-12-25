@@ -93,7 +93,9 @@ describe("ApiAuditEventDetailRepository response guard", () => {
 
     // A row an erasure anonymised carries no correlation id; a missing one is still drift.
     expect(isAuditEventDetailResponse({ data: { ...DETAIL, correlationId: null } })).toBe(true);
-    expect(isAuditEventDetailResponse({ data: { ...DETAIL, correlationId: undefined } })).toBe(false);
+    expect(isAuditEventDetailResponse({ data: { ...DETAIL, correlationId: undefined } })).toBe(
+      false,
+    );
 
     // A non-change row carries an empty/diff-less metadata object — still valid (the diff is optional).
     expect(

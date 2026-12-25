@@ -59,7 +59,19 @@ administrator then erased them.
 
 ## Verification
 
-@@CHECKS@@
+Final tree, merged with `origin/main`; the PWA suites ran again after the last merge, which touched only `pwa/`, docs and planning files.
+
+| Check | Result |
+|-------|--------|
+| `make php.stan` | exit 0 |
+| `make -k php.quality`, `make -k php.quality.dry-run` | exit 2: `composer.check.missing-deps` alone in the final dry run (no local `apcu`; CI is the arbiter) |
+| `make php.unit` | exit 0: 7243 tests, 19 skipped |
+| `make php.behat` | exit 0: 717 scenarios |
+| `make pwa.contract.dry-run` | exit 0 |
+| `npm run lint`, `lint:graph`, `typecheck`, `format`, `npx vitest run` | exit 0 |
+| Migration up, down, up; `make db.diff` | applied both ways; no changes detected |
+
+Not run: Playwright.
 
 ## Where the review layers ran
 
