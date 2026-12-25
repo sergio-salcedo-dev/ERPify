@@ -38,8 +38,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A handful of operations are then driven end to end through the kernel — a create, a read, two searches,
  * who-am-I, the bank total, the health probes, a refusal carrying violations, a delete — and each live body is
- * validated against what `paths.*.responses` states for that status. That is the one place the chain route → action → responder →
- * document is exercised as a whole.
+ * validated against what `paths.*.responses` states for that status. That is the one place the chain route →
+ * action → responder → document is exercised as a whole.
  *
  * It samples: the operations named here are proved, the rest are held by the per-component test and the
  * freshness gate. A header is never checked.

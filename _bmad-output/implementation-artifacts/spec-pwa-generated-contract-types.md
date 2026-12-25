@@ -64,7 +64,15 @@ GDPR or audit residual.
 
 ## Verification
 
-VERIFICATION_TABLE
+| Check | Result |
+| --- | --- |
+| `make -k php.quality.dry-run`, final tree (includes `php.stan`, `php.deptrac`, `php.lint.openapi`) | exit 2; the single red is `composer.check.missing-deps`, which cannot run in this container (no `apcu`). CI is the arbiter |
+| `make -k php.quality` | exit 2; that same red plus one line-length warning in a test docblock, rewrapped before the run above |
+| `make php.unit` | exit 0; 7629 tests, 19 skipped |
+| `make php.behat` | exit 0; 765 scenarios |
+| `npx vitest run` | exit 0; 4061 passed, 1 skipped |
+| `lint`, `lint:graph`, `typecheck`, `format`, `make pwa.contract.dry-run` | exit 0 each |
+| Playwright e2e | not run locally; left to CI |
 
 ## Where the review layers ran
 
