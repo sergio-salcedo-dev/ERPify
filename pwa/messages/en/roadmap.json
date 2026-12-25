@@ -1,0 +1,129 @@
+{
+  "modules": {
+    "identity": {
+      "name": "Identity & Organization",
+      "needs": {
+        "manage": "Manage my organization's users and teams.",
+        "invite": "Invite people and give them the right role and permissions.",
+        "profile": "Edit my profile, my password and my preferences."
+      }
+    },
+    "commercial": {
+      "name": "Commercial (Sales & Prospecting)",
+      "needs": {
+        "singlePlace": "Have all my clients, contacts and opportunities in a single place.",
+        "stages": "Follow each opportunity through its stages until it closes.",
+        "log": "Log calls, tasks, emails and notes without losing the thread.",
+        "followUp": "Never forget a commercial follow-up.",
+        "campaigns": "Launch campaigns and attribute the leads they generate."
+      }
+    },
+    "proposal": {
+      "name": "CommercialProposal (offers)",
+      "needs": {
+        "offer": "Send a professional offer tied to the cost study.",
+        "validity": "Control the validity and status of every proposal.",
+        "site": "That accepting a proposal creates the site automatically."
+      }
+    },
+    "projects": {
+      "name": "Projects / Construction Management",
+      "needs": {
+        "control": "Control every site from beginning to end in one place.",
+        "progress": "See real progress by phase and milestone in real time.",
+        "who": "Know who is doing which task and when."
+      }
+    },
+    "budgeting": {
+      "name": "Budgeting & Estimation Engine",
+      "needs": {
+        "lines": "Budget each site with its own cost line items.",
+        "templates": "Reuse templates instead of starting from scratch every time.",
+        "margin": "Compare planned against actual and see the margin.",
+        "tender": "Study the financial viability of a tender before bidding for it."
+      }
+    },
+    "procurement": {
+      "name": "Procurement & Inventory (warehouse)",
+      "needs": {
+        "where": "Know what material I have and which warehouse it is in.",
+        "orders": "Raise and track purchase orders with suppliers.",
+        "reserve": "Reserve material for one specific site.",
+        "lowStock": "Be warned before I run out of stock."
+      }
+    },
+    "configurator": {
+      "name": "Configurator & Dynamic Pricing",
+      "needs": {
+        "layers": "Configure a layered structure and see its material, labour and transport cost instantly.",
+        "reuse": "Reuse standard configurations and adjust prices by rules rather than by hand.",
+        "budget": "Push the configuration straight into a budget without recalculating anything."
+      }
+    },
+    "workforce": {
+      "name": "Workforce & Time Tracking",
+      "needs": {
+        "hours": "Record the hours worked per task and per site.",
+        "logs": "Keep the work logs of employees and subcontractors.",
+        "cost": "Know the real labour cost of every project.",
+        "workload": "Plan the team's workload."
+      }
+    },
+    "finance": {
+      "name": "Finance Layer (ERP Financial Core)",
+      "needs": {
+        "invoices": "Issue and control client and supplier invoices.",
+        "outstanding": "Track outstanding receipts and payments.",
+        "treasury": "See cashflow and treasury at a glance.",
+        "margin": "Know the real cost and margin of every project."
+      }
+    },
+    "costAllocation": {
+      "name": "Cost Allocation Engine",
+      "needs": {
+        "centres": "Define cost centres and spread overheads by rules rather than by eye.",
+        "charge": "Charge every hour, purchase and expense to the right site automatically.",
+        "audit": "Audit how each allocation was computed, step by step."
+      }
+    },
+    "portals": {
+      "name": "External Portals",
+      "needs": {
+        "client": "As a client, see my projects, certifications and invoices and approve what is mine to approve.",
+        "supplier": "As a supplier or subcontractor, check orders and upload work logs or invoices without phoning the office.",
+        "employee": "As an employee, record my hours and reach my documents through my own access."
+      }
+    },
+    "commissions": {
+      "name": "Commission Engine",
+      "needs": {
+        "define": "Define commissions by percentage, fixed amount or volume tiers.",
+        "computed": "That the commission is computed by itself when a sale is won or an invoice is paid.",
+        "settle": "Settle commissions with a clear breakdown of how they were computed."
+      }
+    },
+    "notifications": {
+      "name": "Notification System",
+      "needs": {
+        "immediate": "Find out immediately about whatever affects me.",
+        "choose": "Choose which alerts I want and through which channel (app, email or push).",
+        "centre": "See my notifications in a single centre."
+      }
+    },
+    "featureFlags": {
+      "name": "Feature Flags System",
+      "needs": {
+        "toggle": "Turn features on or off for my organization without waiting for a deploy.",
+        "trial": "Try new things with a small group before opening them to everyone."
+      }
+    },
+    "analytics": {
+      "name": "Advanced Analytics",
+      "needs": {
+        "variance": "Spot cost variances in time, not once it is too late.",
+        "profitable": "Know which projects are genuinely profitable.",
+        "bottlenecks": "Anticipate bottlenecks before they slow the site down."
+      }
+    }
+  }
+}

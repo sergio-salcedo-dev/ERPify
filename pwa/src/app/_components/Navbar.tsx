@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Menu, X, Wrench } from "lucide-react";
 import Link from "next/link";
-import { Logo, ThemeToggle } from "@/components/erpify";
+import { useTranslations } from "next-intl";
+import { LanguageSwitcher, Logo, ThemeToggle } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/context/shared/access/application/useSession";
 import { AuthStatus } from "@/context/shared/access/infrastructure/ui";
@@ -15,6 +16,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
+  const t = useTranslations("landing");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const showDevTools = isDevToolsAvailable();
   const { status } = useSession();
@@ -34,7 +36,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
       data-session-status={status}
     >
       <div className="navbar__container max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="navbar__inner flex justify-between h-16 items-center">
+        <div className="navbar__inner flex justify-between gap-4 h-16 items-center">
           <Logo
             href={safeHref(Routes.HOME)}
             variant="badge"
@@ -45,27 +47,28 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
           />
 
           {/* Desktop Menu */}
-          <div className="navbar__menu hidden md:flex items-center space-x-8">
+          <div className="navbar__menu hidden md:flex items-center space-x-4 lg:space-x-8">
             <Link
               href={safeHref(Routes.STATUS)}
               className="navbar__link text-muted-foreground hover:text-primary font-medium transition-colors"
               data-testid="navbar__link-status"
             >
-              Status
+              {t("navbar.status")}
             </Link>
 
             {showDevTools ? (
               <Link
                 href={safeHref(Routes.DEV_TOOLS)}
                 className="navbar__link navbar__link--dev-tools text-warning-strong hover:text-warning-strong/80 font-medium transition-colors inline-flex items-center gap-1.5"
-                title="Internal QA / engineering tools (dev/test only)"
+                title={t("navbar.devToolsHint")}
                 data-testid="navbar__dev-tools-link"
               >
                 <Wrench className="w-4 h-4" aria-hidden="true" />
-                Dev Tools
+                {t("navbar.devTools")}
               </Link>
             ) : null}
 
+            <LanguageSwitcher testId="navbar__language" className="navbar__language" />
             <ThemeToggle testId="navbar__theme" className="navbar__theme" />
 
             {showSignIn ? (
@@ -74,7 +77,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
                 className="navbar__link navbar__link--login text-foreground hover:text-primary font-medium transition-colors"
                 data-testid="navbar__link-login"
               >
-                Sign in
+                {t("navbar.signIn")}
               </Link>
             ) : null}
             {status === AuthStatus.HYDRATING ? (
@@ -84,7 +87,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
                 aria-hidden="true"
                 className="navbar__link navbar__link--login invisible font-medium"
               >
-                Sign in
+                {t("navbar.signIn")}
               </span>
             ) : null}
 
@@ -102,7 +105,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
                 className="navbar__button rounded-full"
                 data-testid="navbar__go-to-backoffice-button"
               >
-                Backoffice
+                {t("navbar.backOffice")}
               </Button>
             ) : null}
           </div>
@@ -114,7 +117,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
               type="button"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="p-2 text-muted-foreground"
-              aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-label={isMenuOpen ? t("navbar.close") : t("navbar.open")}
               data-testid="navbar__mobile-menu-toggle"
             >
               {isMenuOpen ? <X /> : <Menu />}
@@ -131,17 +134,17 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
             className="navbar__link block text-muted-foreground font-medium"
             data-testid="navbar__link-status--mobile"
           >
-            Status
+            {t("navbar.status")}
           </Link>
           {showDevTools ? (
             <Link
               href={safeHref(Routes.DEV_TOOLS)}
               className="navbar__link navbar__link--dev-tools text-warning-strong hover:text-warning-strong/80 font-medium inline-flex items-center gap-1.5"
-              title="Internal QA / engineering tools (dev/test only)"
+              title={t("navbar.devToolsHint")}
               data-testid="navbar__mobile-dev-tools-link"
             >
               <Wrench className="w-4 h-4" aria-hidden="true" />
-              Dev Tools
+              {t("navbar.devTools")}
             </Link>
           ) : null}
           {showSignIn ? (
@@ -150,7 +153,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
               className="navbar__link navbar__link--login block text-foreground font-medium"
               data-testid="navbar__link-login--mobile"
             >
-              Sign in
+              {t("navbar.signIn")}
             </Link>
           ) : null}
           {sessionUnavailable ? (
@@ -160,6 +163,10 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
               className="flex-wrap"
             />
           ) : null}
+          <LanguageSwitcher
+            testId="navbar__language--mobile"
+            className="navbar__language--mobile"
+          />
           {showBackoffice ? (
             <Button
               onClick={goToBackoffice}
@@ -167,7 +174,7 @@ export function Navbar({ goToBackoffice }: Readonly<NavbarProps>) {
               className="navbar__button w-full rounded-xl"
               data-testid="navbar__go-to-backoffice-button--mobile"
             >
-              Backoffice
+              {t("navbar.backOffice")}
             </Button>
           ) : null}
         </div>

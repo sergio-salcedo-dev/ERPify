@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
@@ -23,6 +24,7 @@ export function SessionUnavailableNotice({
   retryTestId,
   className,
 }: Readonly<SessionUnavailableNoticeProps>) {
+  const t = useTranslations("landing");
   const { refresh } = useSession();
   const [retrying, setRetrying] = useState(false);
 
@@ -41,7 +43,7 @@ export function SessionUnavailableNotice({
       data-testid={testId}
     >
       <span className="navbar__session-unavailable-text text-muted-foreground text-sm font-medium">
-        Sign-in temporarily unavailable
+        {t("sessionUnavailable.notice")}
       </span>
       <Button
         type="button"
@@ -51,13 +53,12 @@ export function SessionUnavailableNotice({
         onClick={() => {
           void handleRetry();
         }}
-        title="Try again: ask whether sign-in is available"
-        aria-label="Try again"
+        title={t("sessionUnavailable.retryHint")}
         className="navbar__session-unavailable-retry rounded-full"
         data-testid={retryTestId}
       >
         <RefreshCw className={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />
-        Try again
+        {t("sessionUnavailable.retry")}
       </Button>
     </div>
   );

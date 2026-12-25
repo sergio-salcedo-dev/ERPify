@@ -3,12 +3,17 @@ import authEn from "../../../../../messages/en/auth.json";
 import bankAccountsEn from "../../../../../messages/en/bankAccounts.json";
 import banksEn from "../../../../../messages/en/banks.json";
 import componentsEn from "../../../../../messages/en/components.json";
+import documentsEn from "../../../../../messages/en/documents.json";
 import errorsEn from "../../../../../messages/en/errors.json";
 import historyEn from "../../../../../messages/en/history.json";
+import landingEn from "../../../../../messages/en/landing.json";
+import organizationEn from "../../../../../messages/en/organization.json";
 import preferencesEn from "../../../../../messages/en/preferences.json";
 import profileEn from "../../../../../messages/en/profile.json";
+import roadmapEn from "../../../../../messages/en/roadmap.json";
 import routesEn from "../../../../../messages/en/routes.json";
 import shellEn from "../../../../../messages/en/shell.json";
+import systemStatusEn from "../../../../../messages/en/systemStatus.json";
 import usersEn from "../../../../../messages/en/users.json";
 import validationEn from "../../../../../messages/en/validation.json";
 import auditEs from "../../../../../messages/es/audit.json";
@@ -16,12 +21,17 @@ import authEs from "../../../../../messages/es/auth.json";
 import bankAccountsEs from "../../../../../messages/es/bankAccounts.json";
 import banksEs from "../../../../../messages/es/banks.json";
 import componentsEs from "../../../../../messages/es/components.json";
+import documentsEs from "../../../../../messages/es/documents.json";
 import errorsEs from "../../../../../messages/es/errors.json";
 import historyEs from "../../../../../messages/es/history.json";
+import landingEs from "../../../../../messages/es/landing.json";
+import organizationEs from "../../../../../messages/es/organization.json";
 import preferencesEs from "../../../../../messages/es/preferences.json";
 import profileEs from "../../../../../messages/es/profile.json";
+import roadmapEs from "../../../../../messages/es/roadmap.json";
 import routesEs from "../../../../../messages/es/routes.json";
 import shellEs from "../../../../../messages/es/shell.json";
+import systemStatusEs from "../../../../../messages/es/systemStatus.json";
 import usersEs from "../../../../../messages/es/users.json";
 import validationEs from "../../../../../messages/es/validation.json";
 import { Locale } from "../domain/Locale";
@@ -35,16 +45,25 @@ export interface Messages {
   banks: typeof banksEn;
   /** Copy the shared `components/erpify` pieces own, whatever surface mounts them. */
   components: typeof componentsEn;
+  /** The pages that show a filed document. */
+  documents: typeof documentsEn;
   errors: typeof errorsEn;
   /** What names an audit entry and its diff, on the audit screen and in the history of any record. */
   history: typeof historyEn;
+  /** The public pages' navigation and footer, and the landing page. */
+  landing: typeof landingEn;
+  organization: typeof organizationEn;
   preferences: typeof preferencesEn;
   /** A person's own account: password, second step, recovery secret, sessions. */
   profile: typeof profileEn;
+  /** What each roadmap module is called and the needs it covers. */
+  roadmap: typeof roadmapEn;
   /** What each route is called: its document title, and the menu entry and heading that repeat it. */
   routes: typeof routesEn;
   /** The back-office chrome, its dashboard and the page a planned module renders. */
   shell: typeof shellEn;
+  /** The public status page and the back-office health page. */
+  systemStatus: typeof systemStatusEn;
   /** The user register, the invitation and what an administrator does to an account. */
   users: typeof usersEn;
   /** What a form says about a value it refuses before sending it. */
@@ -63,12 +82,17 @@ export const CATALOGUES: Readonly<Record<Locale, Messages>> = {
     bankAccounts: bankAccountsEn,
     banks: banksEn,
     components: componentsEn,
+    documents: documentsEn,
     errors: errorsEn,
     history: historyEn,
+    landing: landingEn,
+    organization: organizationEn,
     preferences: preferencesEn,
     profile: profileEn,
+    roadmap: roadmapEn,
     routes: routesEn,
     shell: shellEn,
+    systemStatus: systemStatusEn,
     users: usersEn,
     validation: validationEn,
   },
@@ -78,12 +102,17 @@ export const CATALOGUES: Readonly<Record<Locale, Messages>> = {
     bankAccounts: bankAccountsEs,
     banks: banksEs,
     components: componentsEs,
+    documents: documentsEs,
     errors: errorsEs,
     history: historyEs,
+    landing: landingEs,
+    organization: organizationEs,
     preferences: preferencesEs,
     profile: profileEs,
+    roadmap: roadmapEs,
     routes: routesEs,
     shell: shellEs,
+    systemStatus: systemStatusEs,
     users: usersEs,
     validation: validationEs,
   },

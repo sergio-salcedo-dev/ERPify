@@ -77,19 +77,6 @@ beforeEach(() => {
   outcome = { kind: LoginOutcomeKind.INVALID_CREDENTIALS };
 });
 
-describe("a surface no catalogue holds, in a Spanish document", () => {
-  it.each([
-    ["the landing page", <LandingPage key="page" />],
-    ["the status page", <StatusPage key="page" />],
-  ])("declares %s English", (_case, page) => {
-    renderInSpanish(page);
-
-    for (const heading of screen.getAllByRole("heading", { level: 1 })) {
-      expect(languageOf(heading)).toBe("en");
-    }
-  });
-});
-
 describe("a surface the catalogues hold, in a Spanish document", () => {
   it("lets an error screen speak the language of the document", () => {
     renderInSpanish(<NotFound />);
@@ -100,6 +87,8 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
   });
 
   it.each([
+    ["the landing page", <LandingPage key="page" />, "ERP para la construcción"],
+    ["the status page", <StatusPage key="page" />, "Estado del servicio"],
     ["the forgotten-password page", <ForgotPasswordPage key="page" />, "Restablece tu contraseña"],
     ["the password-reset page", <ResetPasswordPage key="page" />, "Este enlace ya no es válido"],
     ["the recovery page", <RecoveryPage key="page" />, "Usa tu secreto de recuperación"],
@@ -110,7 +99,8 @@ describe("a surface the catalogues hold, in a Spanish document", () => {
     const title = screen.getByRole("heading", { level: 1 });
     expect(title).toHaveTextContent(heading);
     expect(languageOf(title)).toBe("es");
-    expect(document.querySelector('[lang="en"]')).toBeNull();
+    // The language switcher names English in English, whatever the page speaks.
+    expect(document.querySelector('[lang="en"]:not(button)')).toBeNull();
   });
 
   it("lets the session-expiry curtain do so, whatever it replaced", () => {

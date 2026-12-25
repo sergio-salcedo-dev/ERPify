@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
-import { renderWithIntl } from "../../_intl";
+import { renderServerWithIntl, renderWithIntl } from "../../_intl";
 
 vi.mock("next-intl/server", () => import("../../_intlServer"));
 
@@ -117,7 +117,7 @@ interface LayoutComponent {
 }
 
 interface PageComponent {
-  (): React.ReactNode;
+  (): React.ReactNode | Promise<React.ReactNode>;
 }
 
 /**
@@ -279,8 +279,8 @@ describe("Back-office route metadata", () => {
     "$title page declares its title and renders",
     async ({ title, generateMetadata, Page }) => {
       expect((await generateMetadata()).title).toBe(title);
-      const { container } = renderWithIntl(<Page />);
-      expect(container).not.toBeEmptyDOMElement();
+      await renderServerWithIntl(<Page />);
+      expect(document.body.textContent).not.toBe("");
     },
   );
 });

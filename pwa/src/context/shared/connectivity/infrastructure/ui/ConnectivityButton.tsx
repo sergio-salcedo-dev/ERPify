@@ -4,9 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/erpify";
 import { cn } from "@/components/cn";
-
-/** Label shown while a submission is in flight. */
-const LOADING_LABEL = "Sending…";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 interface ConnectivityButtonProps {
   /** In-flight flag (typically RHF `isSubmitting`): shows the spinner + label. */
@@ -21,7 +19,7 @@ interface ConnectivityButtonProps {
 
 /**
  * Submit button with a connectivity-aware state machine:
- * `idle → loading (spinner + «Sending…», aria-busy) → disabled-in-flight`.
+ * `idle → loading (spinner + label, aria-busy) → disabled-in-flight`.
  * It stays mounted across the transition, so keyboard focus is preserved, and it
  * is `disabled` while loading (and while the caller's `disabled` gate holds), so
  * a double submit cannot fire. Retrying is idempotent — the same click path runs
@@ -36,6 +34,8 @@ export function ConnectivityButton({
   testId,
   children,
 }: Readonly<ConnectivityButtonProps>) {
+  const t = useSurfaceTranslations("components");
+
   return (
     <Button
       type={type}
@@ -47,7 +47,7 @@ export function ConnectivityButton({
       {loading ? (
         <>
           <Spinner className="size-4" />
-          <span>{LOADING_LABEL}</span>
+          <span>{t("connectivity.sending")}</span>
         </>
       ) : (
         children

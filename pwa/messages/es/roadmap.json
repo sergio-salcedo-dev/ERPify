@@ -1,0 +1,129 @@
+{
+  "modules": {
+    "identity": {
+      "name": "Identidad y organización",
+      "needs": {
+        "manage": "Gestionar los usuarios y los equipos de mi organización.",
+        "invite": "Invitar a personas y darles el rol y los permisos adecuados.",
+        "profile": "Editar mi perfil, mi contraseña y mis preferencias."
+      }
+    },
+    "commercial": {
+      "name": "Comercial (ventas y prospección)",
+      "needs": {
+        "singlePlace": "Tener todos mis clientes, contactos y oportunidades en un solo sitio.",
+        "stages": "Seguir cada oportunidad por sus fases hasta que se cierra.",
+        "log": "Registrar llamadas, tareas, correos y notas sin perder el hilo.",
+        "followUp": "No olvidar nunca un seguimiento comercial.",
+        "campaigns": "Lanzar campañas y atribuirles los leads que generan."
+      }
+    },
+    "proposal": {
+      "name": "Propuesta comercial (ofertas)",
+      "needs": {
+        "offer": "Enviar una oferta profesional ligada al estudio de costes.",
+        "validity": "Controlar la validez y el estado de cada propuesta.",
+        "site": "Que al aceptarse una propuesta se cree la obra automáticamente."
+      }
+    },
+    "projects": {
+      "name": "Obras / Gestión de la construcción",
+      "needs": {
+        "control": "Controlar cada obra de principio a fin en un solo sitio.",
+        "progress": "Ver el avance real por fase e hito en tiempo real.",
+        "who": "Saber quién está haciendo qué tarea y cuándo."
+      }
+    },
+    "budgeting": {
+      "name": "Motor de presupuestos y estimación",
+      "needs": {
+        "lines": "Presupuestar cada obra con sus propias partidas de coste.",
+        "templates": "Reutilizar plantillas en lugar de empezar de cero cada vez.",
+        "margin": "Comparar lo previsto con lo real y ver el margen.",
+        "tender": "Estudiar la viabilidad económica de una licitación antes de presentarme a ella."
+      }
+    },
+    "procurement": {
+      "name": "Compras e inventario (almacén)",
+      "needs": {
+        "where": "Saber qué material tengo y en qué almacén está.",
+        "orders": "Hacer pedidos de compra a los proveedores y seguirlos.",
+        "reserve": "Reservar material para una obra concreta.",
+        "lowStock": "Recibir un aviso antes de quedarme sin stock."
+      }
+    },
+    "configurator": {
+      "name": "Configurador y precios dinámicos",
+      "needs": {
+        "layers": "Configurar una estructura por capas y ver al instante su coste de material, mano de obra y transporte.",
+        "reuse": "Reutilizar configuraciones estándar y ajustar los precios con reglas en lugar de a mano.",
+        "budget": "Llevar la configuración directamente a un presupuesto sin recalcular nada."
+      }
+    },
+    "workforce": {
+      "name": "Personal y control de horas",
+      "needs": {
+        "hours": "Registrar las horas trabajadas por tarea y por obra.",
+        "logs": "Llevar los partes de trabajo de empleados y subcontratas.",
+        "cost": "Saber el coste real de la mano de obra de cada obra.",
+        "workload": "Planificar la carga de trabajo del equipo."
+      }
+    },
+    "finance": {
+      "name": "Capa financiera (núcleo financiero del ERP)",
+      "needs": {
+        "invoices": "Emitir y controlar las facturas de clientes y proveedores.",
+        "outstanding": "Seguir los cobros y los pagos pendientes.",
+        "treasury": "Ver el flujo de caja y la tesorería de un vistazo.",
+        "margin": "Saber el coste y el margen reales de cada obra."
+      }
+    },
+    "costAllocation": {
+      "name": "Motor de imputación de costes",
+      "needs": {
+        "centres": "Definir centros de coste y repartir los costes indirectos con reglas, no a ojo.",
+        "charge": "Imputar automáticamente cada hora, compra y gasto a la obra que corresponde.",
+        "audit": "Auditar paso a paso cómo se calculó cada imputación."
+      }
+    },
+    "portals": {
+      "name": "Portales externos",
+      "needs": {
+        "client": "Como cliente, ver mis obras, certificaciones y facturas y aprobar lo que me toca aprobar.",
+        "supplier": "Como proveedor o subcontrata, consultar pedidos y subir partes de trabajo o facturas sin llamar a la oficina.",
+        "employee": "Como empleado, registrar mis horas y llegar a mis documentos con mi propio acceso."
+      }
+    },
+    "commissions": {
+      "name": "Motor de comisiones",
+      "needs": {
+        "define": "Definir comisiones por porcentaje, importe fijo o tramos de volumen.",
+        "computed": "Que la comisión se calcule sola cuando se gana una venta o se cobra una factura.",
+        "settle": "Liquidar las comisiones con un desglose claro de cómo se han calculado."
+      }
+    },
+    "notifications": {
+      "name": "Sistema de notificaciones",
+      "needs": {
+        "immediate": "Enterarme al momento de lo que me afecta.",
+        "choose": "Elegir qué avisos quiero y por qué canal (aplicación, correo o push).",
+        "centre": "Ver mis notificaciones en un único centro."
+      }
+    },
+    "featureFlags": {
+      "name": "Sistema de activación de funciones",
+      "needs": {
+        "toggle": "Activar o desactivar funciones para mi organización sin esperar a un despliegue.",
+        "trial": "Probar novedades con un grupo pequeño antes de abrirlas a todos."
+      }
+    },
+    "analytics": {
+      "name": "Análisis avanzado",
+      "needs": {
+        "variance": "Detectar las desviaciones de coste a tiempo, no cuando ya es tarde.",
+        "profitable": "Saber qué obras son realmente rentables.",
+        "bottlenecks": "Anticipar los cuellos de botella antes de que frenen la obra."
+      }
+    }
+  }
+}

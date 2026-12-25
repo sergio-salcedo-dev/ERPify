@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { ComponentStatusRow } from "@/app/status/_components/ComponentStatusRow";
 import { SystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
 
 describe("ComponentStatusRow", () => {
   it("renders the component name and its operational label", () => {
-    render(
+    renderWithIntl(
       <ComponentStatusRow
         name="FrontOffice API"
         status={SystemStatus.OPERATIONAL}
@@ -18,14 +19,14 @@ describe("ComponentStatusRow", () => {
   });
 
   it("shows the disrupted label when the component is down", () => {
-    render(
+    renderWithIntl(
       <ComponentStatusRow name="FrontOffice API" status={SystemStatus.DISRUPTED} testId="x-row" />,
     );
     expect(screen.getByTestId("x-row")).toHaveTextContent("Disrupted");
   });
 
   it("renders the status dot as decorative (aria-hidden)", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <ComponentStatusRow
         name="FrontOffice API"
         status={SystemStatus.OPERATIONAL}

@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
-import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import {
   checkImageFile,
@@ -21,6 +20,7 @@ import {
 import { ImageDisplay, type ImageState } from "./ImageDisplay";
 import { announce } from "./liveAnnouncer";
 import { MutationError } from "./MutationError";
+import type { SurfaceWords } from "./useProblemText";
 import { Spinner } from "./Spinner";
 import { useImageCopy } from "./useImageCopy";
 
@@ -64,33 +64,27 @@ function outcomeIsUnknown(problem: ProblemDetails): boolean {
   return problem.type === NETWORK_ERROR || problem.type === REQUEST_TIMEOUT;
 }
 
-/** The failure as the field words it, rebuilt only when the failure or the language changes. */
-function useFailureProblem(failure: Failure | null): ProblemDetails | null {
+/** The failure as the field words it. */
+function useFailureWords(failure: Failure | null): SurfaceWords | undefined {
   const t = useSurfaceTranslations("components");
   const copy = useImageCopy();
+  if (failure === null) return undefined;
 
-  // Stable per failure: MutationError re-focuses its container whenever `problem` changes identity,
-  // so a fresh object on every render would pull focus back on any unrelated re-render.
-  return useMemo(() => {
-    if (failure === null) return null;
-    const { problem, attempt } = failure;
-    const unknown = outcomeIsUnknown(problem);
-    if (attempt.kind === "remove") {
-      return {
-        ...problem,
-        title: copy.problem(problem, ImageAction.REMOVE),
-        detail: unknown ? t("image.failure.removeUnknown") : t("image.failure.remove"),
-      };
-    }
-    const file = attempt.file.name;
+  const { problem, attempt } = failure;
+  const unknown = outcomeIsUnknown(problem);
+  if (attempt.kind === "remove") {
     return {
-      ...problem,
-      title: copy.problem(problem, ImageAction.SAVE),
-      detail: unknown
-        ? t("image.failure.uploadUnknown", { file })
-        : t("image.failure.upload", { file }),
+      title: copy.problem(problem, ImageAction.REMOVE),
+      detail: unknown ? t("image.failure.removeUnknown") : t("image.failure.remove"),
     };
-  }, [failure, copy, t]);
+  }
+  const file = attempt.file.name;
+  return {
+    title: copy.problem(problem, ImageAction.SAVE),
+    detail: unknown
+      ? t("image.failure.uploadUnknown", { file })
+      : t("image.failure.upload", { file }),
+  };
 }
 
 /**
@@ -119,14 +113,13 @@ export function ImageUploadField({
 }: Readonly<ImageUploadFieldProps>) {
   const t = useSurfaceTranslations("components");
   const copy = useImageCopy();
-  const locale = useSurfaceLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [refusal, setRefusal] = useState<ImageFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const failureProblem = useFailureProblem(failure);
+  const failureWords = useFailureWords(failure);
   const name = label.toLowerCase();
 
   const holdsImage = typeof imageId === "string" && imageId !== "";
@@ -242,10 +235,10 @@ export function ImageUploadField({
           {copy.refusal(refusal)}
         </p>
       )}
-      {failure === null || failureProblem === null ? null : (
+      {failure === null ? null : (
         <MutationError
-          problem={failureProblem}
-          writtenIn={locale}
+          problem={failure.problem}
+          words={failureWords}
           onDismiss={() => setFailure(null)}
           action={
             <Button

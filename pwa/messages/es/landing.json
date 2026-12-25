@@ -1,0 +1,25 @@
+{
+  "hero": "ERP para {sector}",
+  "sector": "la construcción",
+  "navbar": {
+    "status": "Estado",
+    "signIn": "Iniciar sesión",
+    "backOffice": "Back office",
+    "devTools": "Herramientas de desarrollo",
+    "devToolsHint": "Herramientas internas de QA e ingeniería (solo en desarrollo y pruebas)",
+    "open": "Abrir el menú de navegación",
+    "close": "Cerrar el menú de navegación"
+  },
+  "sessionUnavailable": {
+    "notice": "Inicio de sesión no disponible temporalmente",
+    "retry": "Reintentar",
+    "retryHint": "Reintentar: comprobar si se puede iniciar sesión"
+  },
+  "footer": {
+    "privacy": "Política de privacidad",
+    "terms": "Términos del servicio",
+    "contact": "Contacto",
+    "status": "Estado",
+    "copyright": "© 2026 Erpify SaaS. Todos los derechos reservados."
+  }
+}

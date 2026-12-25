@@ -4,11 +4,11 @@ vi.mock("next-intl/server", () => import("../../../../_intlServer"));
 import { screen } from "@testing-library/react";
 
 import NotificationsPage, { generateMetadata } from "@/app/backoffice/profile/notifications/page";
-import { renderWithIntl } from "../../../../_intl";
+import { renderServerWithIntl } from "../../../../_intl";
 
 describe("Backoffice notifications page", () => {
-  it("renders the notifications surface heading", () => {
-    renderWithIntl(<NotificationsPage />);
+  it("renders the notifications surface heading", async () => {
+    await renderServerWithIntl(<NotificationsPage />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Notifications" })).toBeInTheDocument();
   });

@@ -37,16 +37,18 @@ from the parameters the English names.
 | 3 | The `hint` path | The enumerated one and our own are worded, one the catalogue does not hold answers in English, reason in `docs/api-error-contract.md`, "`message` selection"; `localised_violations.feature` in Spanish, `validation_violations.feature` untouched |
 | 4 | `field` and `code` identical | `localised_violations.feature`, the same request in both languages, on a fixture and on a real route; `LocalisedProblemMachineContractFunctionalTest` compares the bodies, the log line and the tracker event |
 | - | `Content-Language` true of the whole body | `ProblemLocaliserTest`; the untranslated scenario of `localised_violations.feature` |
-| - | The PWA follows it | `ProblemDisplay.test.tsx`, `FormField.test.tsx`, `serverFieldError.test.tsx`, `banksInSpanish.test.tsx`; a refused bank form in `bankFormMutationError.test.tsx` and, at 1280 and 390 px, `banks-spanish.spec.ts` |
+| - | The PWA follows it | `ProblemDisplay.test.tsx`, `serverFieldError.test.tsx`, `banksInSpanish.test.tsx`; a refused bank form in `bankFormMutationError.test.tsx` and, at 1280 and 390 px, `banks-spanish.spec.ts` |
 
 ## Verification
 
-On the tree merged with `main` at 87a2e828 (i18n-9):
+On the tree merged with `main` at b820c3e5 (i18n-10):
 
 - `make -k php.quality.dry-run` -- exit 0, OpenAPI, the config reference and the prod-container gate included.
-- `make php.unit` -- exit 0, 7480 tests, 19 skipped. `make php.behat` -- exit 0, 763 scenarios.
-- `npm run typecheck`, `lint`, `lint:graph`, `format`, `contract:check`, `build` -- exit 0 each; `npx vitest run` -- exit 0, 400 files, 3898 passed, 1 skipped.
-- Not run here: Playwright, a look in a browser, and the production image build.
+- `make php.unit` -- exit 0, 7491 tests, 19 skipped. `make php.behat` -- exit 0, 763 scenarios.
+- `npm run typecheck`, `lint`, `lint:graph`, `format`, `contract:check`, `build` -- exit 0 each; `npx vitest run` -- exit 0, 400 files, 3985 passed, 1 skipped.
+- Playwright, before that merge: `banks-spanish.spec.ts` 8 passed, the other bank specs of the back office 72 passed,
+  against a Next dev server and this branch's API. The refused form was looked at in Chromium at 390 px.
+- Not run here: the rest of Playwright (CI runs it) and the production image build.
 
 ## Where the review layers ran
 

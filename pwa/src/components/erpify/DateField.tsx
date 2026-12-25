@@ -1,7 +1,6 @@
 "use client";
 
 import type { ChangeEvent } from "react";
-import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
 import { Input } from "@/components/ui/input";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { FormField } from "./FormField";
@@ -22,7 +21,6 @@ export interface DateFieldProps {
   required?: boolean;
   helper?: string;
   error?: string;
-  violations?: ProblemViolation[];
   testId?: string;
   /** Placeholder; defaults to the format hint. */
   placeholder?: string;
@@ -55,7 +53,6 @@ export function DateField({
   required,
   helper,
   error,
-  violations,
   testId,
   placeholder,
   title,
@@ -71,14 +68,7 @@ export function DateField({
   }
 
   return (
-    <FormField
-      name={name}
-      label={composedLabel}
-      required={required}
-      helper={helper}
-      error={error}
-      violations={violations}
-    >
+    <FormField name={name} label={composedLabel} required={required} helper={helper} error={error}>
       <Input
         type="text"
         inputMode="numeric"

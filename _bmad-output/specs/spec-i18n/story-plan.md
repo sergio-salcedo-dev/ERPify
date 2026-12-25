@@ -164,6 +164,10 @@ i18n-9 translated them and dropped every declaration, the wrappers and the Engli
 1. Their prose renders from catalogues in both locales, or — if the owner cuts it (OQ-6) — their containers declare
    `lang="en"` and the story closes with that single change.
 2. `roadmap.ts` keeps identifiers (codes, statuses) as data and moves prose to keys; `plannedModules.test.tsx` green.
+   i18n-10 moved the name and needs of the modules the planned pages show to the `roadmap` namespace, read through
+   `roadmapWords(locale)`. This story adds the other modules there, passes `getLocale()` from the roadmap page instead
+   of English, and deletes the arm that reads words beside the data. The namespace then holds a long text no Client
+   Component reads: decide whether it stays in the messages the root layout hands to the browser.
 
 ### i18n-12 — Close
 

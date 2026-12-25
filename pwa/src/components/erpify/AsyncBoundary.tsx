@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { ApiStatus, ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { EmptyState } from "./EmptyState";
 import { ProblemDisplay } from "./ProblemDisplay";
+import type { SurfaceWords } from "./useProblemText";
 
 /**
  * Accepted boundary states. {@link ApiStatus.IDLE} covers the pre-fetch
@@ -28,8 +28,8 @@ interface AsyncBoundaryProps<TData> {
   state: AsyncBoundaryState;
   data?: TData;
   error?: ProblemDetails;
-  /** The language of a title and a detail the surface wrote itself; see `<ProblemDisplay>`. */
-  writtenIn?: Locale;
+  /** The surface's own words for `error`; see `<ProblemDisplay>`. */
+  errorWords?: SurfaceWords;
   /** Variant for the empty state. Defaults to "first-run". */
   emptyVariant?: "first-run" | "filtered-to-zero" | "permission-denied";
   emptyHeading?: string;
@@ -47,7 +47,7 @@ export function AsyncBoundary<TData>({
   state,
   data,
   error,
-  writtenIn,
+  errorWords,
   emptyVariant = "first-run",
   emptyHeading,
   emptyDescription,
@@ -81,7 +81,7 @@ export function AsyncBoundary<TData>({
   if (state === ViewStatus.ERROR && error) {
     return (
       <div className="async-boundary__error space-y-4">
-        <ProblemDisplay problem={error} writtenIn={writtenIn} variant="panel" />
+        <ProblemDisplay problem={error} words={errorWords} variant="panel" />
         {errorAction ? (
           <div className="async-boundary__error-action flex justify-center">{errorAction}</div>
         ) : null}

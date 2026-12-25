@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Check } from "lucide-react";
 import { StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
 import { cn } from "@/components/cn";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { Percentage } from "@/context/shared/number-formatter/infrastructure/ui/Percentage";
 import {
   roadmapPhases,
@@ -16,6 +17,7 @@ import {
   type RoadmapPriority,
   type RoadmapStatus,
 } from "./_lib/roadmap";
+import { roadmapWords, type RoadmapModuleWords } from "./_lib/roadmapWords";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("routes");
@@ -80,7 +82,10 @@ function ProgressBar({
   );
 }
 
-function ModuleCard({ module }: Readonly<{ module: RoadmapModule }>) {
+function ModuleCard({
+  module,
+  words,
+}: Readonly<{ module: RoadmapModule; words: RoadmapModuleWords }>) {
   const Icon = module.icon;
   const status = moduleStatus(module);
   return (
@@ -97,7 +102,7 @@ function ModuleCard({ module }: Readonly<{ module: RoadmapModule }>) {
           <p className="text-muted-foreground text-2xs font-semibold tracking-wider">
             {module.code}
           </p>
-          <h3 className="text-foreground text-sm font-semibold tracking-tight">{module.name}</h3>
+          <h3 className="text-foreground text-sm font-semibold tracking-tight">{words.name}</h3>
         </div>
         <StatusBadge variant={STATUS_VARIANT[status]} label={STATUS_LABEL[status]} />
       </header>
@@ -111,13 +116,13 @@ function ModuleCard({ module }: Readonly<{ module: RoadmapModule }>) {
           Needs it covers
         </p>
         <ul className="roadmap__needs-list flex flex-col gap-1">
-          {module.userNeeds.map((need) => (
+          {words.userNeeds.map((need) => (
             <li key={need} className="roadmap__need text-foreground flex items-start gap-2 text-xs">
               <Check
                 className="text-status-dot-success mt-0.5 size-3.5 flex-none"
                 aria-hidden="true"
               />
-              <span className="min-w-0 flex-1">{need}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">{need}</span>
             </li>
           ))}
         </ul>
@@ -142,7 +147,7 @@ function ModuleCard({ module }: Readonly<{ module: RoadmapModule }>) {
                 )}
                 aria-hidden="true"
               />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 wrap-anywhere">
                 <span
                   className={cn(
                     "text-foreground",
@@ -164,7 +169,10 @@ function ModuleCard({ module }: Readonly<{ module: RoadmapModule }>) {
   );
 }
 
-function PhaseSection({ phase }: Readonly<{ phase: RoadmapPhase }>) {
+function PhaseSection({
+  phase,
+  wordsOf,
+}: Readonly<{ phase: RoadmapPhase; wordsOf: (module: RoadmapModule) => RoadmapModuleWords }>) {
   const progress = computeRoadmapProgress([phase]);
   return (
     <section
@@ -192,14 +200,15 @@ function PhaseSection({ phase }: Readonly<{ phase: RoadmapPhase }>) {
 
       <div className="roadmap__module-grid grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {phase.modules.map((module) => (
-          <ModuleCard key={module.code} module={module} />
+          <ModuleCard key={module.code} module={module} words={wordsOf(module)} />
         ))}
       </div>
     </section>
   );
 }
 
-export default function RoadmapPage() {
+export default async function RoadmapPage() {
+  const wordsOf = await roadmapWords(Locale.EN);
   const overall = computeRoadmapProgress();
   return (
     <div className="roadmap flex flex-col gap-8">
@@ -275,7 +284,7 @@ export default function RoadmapPage() {
 
       <div className="roadmap__phases flex flex-col gap-10">
         {roadmapPhases.map((phase) => (
-          <PhaseSection key={phase.code} phase={phase} />
+          <PhaseSection key={phase.code} phase={phase} wordsOf={wordsOf} />
         ))}
       </div>
     </div>

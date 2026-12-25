@@ -4,7 +4,7 @@ import {
   useEvidenceCopy,
   type EvidenceCopy,
 } from "@/app/backoffice/bank-accounts/[id]/_lib/useEvidenceCopy";
-import { useDeleteRefusal } from "@/app/backoffice/bank-accounts/[id]/_lib/useDeleteRefusal";
+import { useDeleteRefusalWords } from "@/app/backoffice/bank-accounts/[id]/_lib/useDeleteRefusalWords";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 
@@ -163,17 +163,17 @@ describe("why an erasure failed", () => {
     ],
     ["validation-failed", 422, "The document could not be erased."],
   ] as const)("says %s (%i)", (type, status, english) => {
-    expect(en.eraseFailed(problem(type, status))).toBe(english);
+    expect(en.eraseFailed(problem(type, status)).title).toBe(english);
   });
 
   it.each([
     ["erasure-outcome-unknown", 503],
     ["network-error", 0],
   ] as const)("does not claim %s failed, and asks to check first", (type, status) => {
-    expect(en.eraseFailed(problem(type, status))).toMatch(
+    expect(en.eraseFailed(problem(type, status)).title).toMatch(
       /not known whether the document was erased.*check the document before trying again/,
     );
-    expect(es.eraseFailed(problem(type, status))).toMatch(
+    expect(es.eraseFailed(problem(type, status)).title).toMatch(
       /No se sabe si el documento se ha borrado.*comprueba el documento/,
     );
   });
@@ -181,11 +181,11 @@ describe("why an erasure failed", () => {
   it("waits as long as the server says when the proof budget is spent", () => {
     const spent = (retryAfterSeconds: number) =>
       problem("rate-limited", 429, { retryAfterSeconds });
-    expect(en.eraseFailed(spent(90))).toMatch(
+    expect(en.eraseFailed(spent(90)).title).toMatch(
       /every other check of your password\. Wait 90 seconds before trying again\.$/,
     );
-    expect(en.eraseFailed(spent(1))).toMatch(/Wait 1 second before/);
-    expect(es.eraseFailed(spent(90))).toMatch(/Espera 90 segundos antes/);
+    expect(en.eraseFailed(spent(1)).title).toMatch(/Wait 1 second before/);
+    expect(es.eraseFailed(spent(90)).title).toMatch(/Espera 90 segundos antes/);
   });
 });
 
@@ -202,24 +202,23 @@ describe("why a chosen file was refused", () => {
 
 describe("a refused account deletion", () => {
   const refusal = (sent: ProblemDetails, locale: Locale) =>
-    renderHookWithIntl(() => useDeleteRefusal(sent), locale).result.current;
+    renderHookWithIntl(() => useDeleteRefusalWords(sent), locale).result.current;
 
-  it("counts the live evidence in the reader's language and declares it so", () => {
+  it("counts the live evidence in the reader's language", () => {
     const held = (liveDocuments?: number) =>
       problem("bank-account-has-live-evidence", 409, { liveDocuments });
 
-    expect(refusal(held(1), Locale.EN)?.problem.title).toMatch(/1 evidence document that is not/);
-    expect(refusal(held(2), Locale.EN)?.problem.title).toMatch(/2 evidence documents that are not/);
-    expect(refusal(held(), Locale.EN)?.problem.title).toMatch(/holds evidence documents that are/);
-    expect(refusal(held(1), Locale.ES)?.problem.title).toMatch(/1 documento justificativo/);
+    expect(refusal(held(1), Locale.EN)?.title).toMatch(/1 evidence document that is not/);
+    expect(refusal(held(2), Locale.EN)?.title).toMatch(/2 evidence documents that are not/);
+    expect(refusal(held(), Locale.EN)?.title).toMatch(/holds evidence documents that are/);
+    expect(refusal(held(1), Locale.ES)?.title).toMatch(/1 documento justificativo/);
     expect(refusal(held(2), Locale.ES)).toMatchObject({
-      writtenIn: "es",
-      problem: { title: expect.stringMatching(/2 documentos justificativos/) },
+      title: expect.stringMatching(/2 documentos justificativos/),
     });
   });
 
-  it("leaves any other refusal in the server's words, undeclared", () => {
+  it("leaves any other refusal its own words", () => {
     const other = problem("bank-account-not-closed", 409);
-    expect(refusal(other, Locale.ES)).toEqual({ problem: other });
+    expect(refusal(other, Locale.ES)).toBeUndefined();
   });
 });

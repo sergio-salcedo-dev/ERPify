@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { RefreshCw } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { CheckHealth } from "@/context/frontoffice/health/application/CheckHealth";
@@ -16,12 +17,11 @@ import { Button } from "@/components/ui/button";
 import { StatusBanner } from "./_components/StatusBanner";
 import { ComponentStatusRow } from "./_components/ComponentStatusRow";
 import { deriveSystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
-
-const MONITORED_COMPONENTS = [{ key: "frontoffice", name: "FrontOffice API" }] as const;
 
 export default function StatusPage() {
   const router = useRouter();
+  const t = useTranslations("systemStatus");
+  const routes = useTranslations("routes");
   const [result, setResult] = useState<HealthCheck | null>(null);
   const [checking, setChecking] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -57,20 +57,17 @@ export default function StatusPage() {
   const view = deriveSystemStatus({ checking, failed, result });
 
   return (
-    <SurfaceLanguage
-      lang="en"
-      className="status-page flex min-h-screen flex-col bg-background font-sans"
-    >
+    <div className="status-page flex min-h-screen flex-col bg-background font-sans">
       <Navbar goToBackoffice={() => router.push(safeHref(Routes.BACKOFFICE))} />
 
       <main className="status-page__main flex-grow">
         <section className="status-page__content mx-auto max-w-3xl px-4 py-12 sm:px-6 md:py-20 lg:px-8">
           <header className="status-page__header mb-8 text-center">
             <h1 className="status-page__title text-3xl font-extrabold tracking-tight text-foreground md:text-4xl">
-              System Status
+              {routes("status")}
             </h1>
             <p className="status-page__subtitle mt-3 text-muted-foreground">
-              Live availability of Erpify services.
+              {t("service.subtitle")}
             </p>
           </header>
 
@@ -82,16 +79,13 @@ export default function StatusPage() {
 
           <div className="status-page__components mt-8 rounded-2xl border border-border bg-card p-6 shadow-sm">
             <h2 className="status-page__components-title mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-              Components
+              {t("components")}
             </h2>
-            {MONITORED_COMPONENTS.map((component) => (
-              <ComponentStatusRow
-                key={component.key}
-                name={component.name}
-                status={view.status}
-                testId={`status-page__component-${component.key}`}
-              />
-            ))}
+            <ComponentStatusRow
+              name={t("component.frontoffice")}
+              status={view.status}
+              testId="status-page__component-frontoffice"
+            />
           </div>
 
           <div className="status-page__actions mt-6 flex justify-center">
@@ -102,8 +96,8 @@ export default function StatusPage() {
                 runCheck();
               }}
               disabled={checking}
-              title="Re-check service status"
-              aria-label="Refresh status"
+              title={t("refreshHint")}
+              aria-label={checking ? undefined : t("refreshStatus")}
               data-testid="status-page__refresh"
               className="status-page__refresh"
             >
@@ -111,13 +105,13 @@ export default function StatusPage() {
                 className={`size-4 ${checking ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              {checking ? "Checking…" : "Refresh"}
+              {checking ? t("status.checking") : t("refresh")}
             </Button>
           </div>
         </section>
       </main>
 
       <Footer />
-    </SurfaceLanguage>
+    </div>
   );
 }

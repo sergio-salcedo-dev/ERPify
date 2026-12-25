@@ -1,0 +1,42 @@
+{
+  "subtitle": "The organization you belong to and the people who are part of it.",
+  "denied": {
+    "title": "Access denied",
+    "view": "You don't have permission to view the organization."
+  },
+  "none": {
+    "title": "You are not part of an organization",
+    "detail": "This account does not belong to an organization, so there is nothing to show here. Contact whoever operates this installation."
+  },
+  "retry": "Retry",
+  "profile": {
+    "id": "Id",
+    "copyId": "Copy organization id",
+    "created": "Created",
+    "retryHint": "Retry loading the organization"
+  },
+  "members": {
+    "title": "Members",
+    "managedIn": "Members are invited, suspended and removed in the {register}.",
+    "register": "users register",
+    "restricted": "Members are restricted",
+    "restrictedDetail": "You don't have permission to view the members of the organization.",
+    "caption": "Organization members",
+    "email": "Email",
+    "roles": "Roles",
+    "status": "Status",
+    "joined": "Joined",
+    "retryHint": "Retry loading the members",
+    "empty": "No members yet",
+    "emptyHint": "Members appear here once they are invited.",
+    "emptyPage": "No members on this page."
+  },
+  "pages": {
+    "label": "Members pagination",
+    "size": "Items per page",
+    "prev": "Prev",
+    "prevHint": "Previous page",
+    "next": "Next",
+    "nextHint": "Next page"
+  }
+}

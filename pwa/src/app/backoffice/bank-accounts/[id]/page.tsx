@@ -42,7 +42,7 @@ import { bankRoutes } from "../../banks/_lib/bankRoutes";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 import { BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
 import { useBankAccountStatusLabels } from "../_lib/useBankAccountStatusLabels";
-import { useDeleteRefusal } from "./_lib/useDeleteRefusal";
+import { useDeleteRefusalWords } from "./_lib/useDeleteRefusalWords";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountEvidenceSection } from "./_components/BankAccountEvidenceSection";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
@@ -274,7 +274,7 @@ function BankAccountDetailReady({
   const canAttachEvidence = mayAttachEvidence && mayFileDocuments;
   const canDownloadEvidence = useCan(Permission.DOCUMENT_DOWNLOAD);
   const canEraseDocuments = useCan(Permission.DOCUMENT_ERASE);
-  const deleteRefusal = useDeleteRefusal(deleteProblem);
+  const deleteRefusalWords = useDeleteRefusalWords(deleteProblem);
 
   return (
     <>
@@ -361,10 +361,10 @@ function BankAccountDetailReady({
         </div>
       </header>
 
-      {deleteRefusal ? (
+      {deleteProblem ? (
         <MutationError
-          problem={deleteRefusal.problem}
-          writtenIn={deleteRefusal.writtenIn}
+          problem={deleteProblem}
+          words={deleteRefusalWords}
           onDismiss={() => setDeleteProblem(null)}
           testId="bank-accounts-detail__delete-error"
         />

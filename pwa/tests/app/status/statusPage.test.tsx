@@ -5,7 +5,12 @@ import { HealthCheck } from "@/context/frontoffice/health/domain/HealthCheck";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import StatusPage from "@/app/status/page";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { renderWithIntl } from "../../_intl";
+import { misdeclaredWords } from "../../_spokenLanguage";
+
+/** The brand, and a language named in itself. */
+const PROPER_NAMES = ["Erpify", "Español"];
 
 const run = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
@@ -121,5 +126,43 @@ describe("StatusPage", () => {
     fireEvent.click(screen.getByTestId("navbar__go-to-backoffice-button"));
 
     expect(push).toHaveBeenCalledWith(Routes.BACKOFFICE);
+  });
+});
+
+describe("StatusPage in Spanish", () => {
+  function renderPage(): void {
+    renderWithIntl(
+      <div lang={Locale.ES}>
+        <StatusPage />
+      </div>,
+      Locale.ES,
+    );
+  }
+
+  it.each([
+    [
+      "a service that answers",
+      () => run.mockResolvedValue(HEALTHY),
+      "Todos los sistemas en funcionamiento",
+      "API del front officeEn funcionamiento",
+    ],
+    [
+      "a service that does not",
+      () => run.mockRejectedValue(new Error("down")),
+      "Interrupción del servicioTenemos problemas para conectar con este servicio.",
+      "API del front officeServicio interrumpido",
+    ],
+  ])("reports %s", async (_case, arrange, banner, row) => {
+    run.mockReset();
+    arrange();
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status-page__banner")).toHaveTextContent(banner),
+    );
+    expect(screen.getByTestId("status-page__component-frontoffice")).toHaveTextContent(row);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Estado del servicio");
+    expect(screen.getByRole("button", { name: "Actualizar el estado" })).toBeEnabled();
+    expect(misdeclaredWords(PROPER_NAMES)).toEqual([]);
   });
 });

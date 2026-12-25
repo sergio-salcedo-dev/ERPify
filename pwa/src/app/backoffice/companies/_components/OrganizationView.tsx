@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { EmptyState } from "@/components/erpify";
+import { useTranslations } from "next-intl";
+import { EmptyState, SLOT, SlottedMessage } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -13,16 +14,18 @@ import { OrganizationProfileCard } from "./OrganizationProfileCard";
 import { OrganizationMembers } from "./OrganizationMembers";
 
 function Header() {
+  const t = useTranslations("organization");
+  const routes = useTranslations("routes");
   return (
     <header className="organization__header min-w-0">
       <h1
         className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
         data-testid="organization__title"
       >
-        My organization
+        {routes("organization")}
       </h1>
       <p className="text-muted-foreground mt-1 text-sm" data-testid="organization__subtitle">
-        The organization you belong to and the people who are part of it.
+        {t("subtitle")}
       </p>
     </header>
   );
@@ -40,6 +43,7 @@ function Header() {
  * first page of members.
  */
 export function OrganizationView() {
+  const t = useTranslations("organization");
   const profile = useOrganizationProfile();
 
   const belongsToNone =
@@ -54,8 +58,8 @@ export function OrganizationView() {
         <div data-testid="organization__no-membership">
           <EmptyState
             variant="first-run"
-            heading="You are not part of an organization"
-            description="This account does not belong to an organization, so there is nothing to show here. Contact whoever operates this installation."
+            heading={t("none.title")}
+            description={t("none.detail")}
           />
         </div>
       ) : (
@@ -73,19 +77,19 @@ export function OrganizationView() {
               id="organization__members-heading"
               className="text-foreground text-base font-semibold"
             >
-              Members
+              {t("members.title")}
             </h2>
             <Can permission={Permission.USERS_READ}>
               <p className="text-muted-foreground mt-1 text-sm">
-                Members are invited, suspended and removed in the{" "}
-                <Link
-                  href={safeHref(userRoutes.list)}
-                  className="text-foreground underline underline-offset-2"
-                  data-testid="organization__users-link"
-                >
-                  users register
-                </Link>
-                .
+                <SlottedMessage message={t("members.managedIn", { register: SLOT })}>
+                  <Link
+                    href={safeHref(userRoutes.list)}
+                    className="text-foreground underline underline-offset-2"
+                    data-testid="organization__users-link"
+                  >
+                    {t("members.register")}
+                  </Link>
+                </SlottedMessage>
               </p>
             </Can>
           </div>
@@ -94,8 +98,8 @@ export function OrganizationView() {
             fallback={
               <EmptyState
                 variant="permission-denied"
-                heading="Members are restricted"
-                description="You don't have permission to view the members of the organization."
+                heading={t("members.restricted")}
+                description={t("members.restrictedDetail")}
               />
             }
           >

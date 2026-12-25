@@ -1,8 +1,6 @@
 import { cn } from "@/components/cn";
-import {
-  SystemStatus,
-  componentStatusLabel,
-} from "@/context/shared/system-status/domain/SystemStatus";
+import { SystemStatus } from "@/context/shared/system-status/domain/SystemStatus";
+import { useSystemStatusWords } from "@/context/shared/system-status/infrastructure/ui/useSystemStatusWords";
 
 interface ComponentStatusRowProps {
   name: string;
@@ -25,6 +23,7 @@ const LABEL_CLASSNAME: Record<SystemStatus, string> = {
 };
 
 export function ComponentStatusRow({ name, status, testId }: Readonly<ComponentStatusRowProps>) {
+  const words = useSystemStatusWords();
   return (
     <div
       data-testid={testId}
@@ -41,7 +40,7 @@ export function ComponentStatusRow({ name, status, testId }: Readonly<ComponentS
           className={cn("component-status-row__dot size-2 rounded-full", DOT_CLASSNAME[status])}
           aria-hidden="true"
         />
-        {componentStatusLabel(status)}
+        {words.label(status)}
       </span>
     </div>
   );

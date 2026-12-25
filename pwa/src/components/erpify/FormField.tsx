@@ -11,8 +11,6 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
-import { violationLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/components/cn";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
@@ -41,7 +39,7 @@ export function useFormField(): FormFieldContextValue {
 }
 
 interface FormFieldProps {
-  /** Field name. Used to match against violations[].field. */
+  /** Field name. */
   name: string;
   label: string;
   /** A single input element (or composite). FormField clones it and injects id + aria props. */
@@ -53,8 +51,6 @@ interface FormFieldProps {
    * (`errors.x`), which carries the language too when {@link serverFieldError} made it.
    */
   error?: string | FieldErrorText;
-  /** RFC 9457 violations — the entry where field === name is used as fallback. */
-  violations?: ProblemViolation[];
   /** Layout direction. */
   layout?: "stacked" | "inline";
   className?: string;
@@ -67,7 +63,6 @@ export function FormField({
   required,
   helper,
   error,
-  violations,
   layout = "stacked",
   className,
 }: Readonly<FormFieldProps>) {
@@ -77,11 +72,8 @@ export function FormField({
   const helperId = helper ? `${id}-helper` : undefined;
 
   const direct = typeof error === "string" ? { message: error } : error;
-  const refused =
-    direct?.message === undefined ? violations?.find((v) => v.field === name) : undefined;
-  const resolvedError = direct?.message ?? refused?.message;
-  const ownLang = direct === undefined ? undefined : languageOfFieldError(direct);
-  const errorLang = refused === undefined ? ownLang : violationLanguage(refused);
+  const errorLang = direct === undefined ? undefined : languageOfFieldError(direct);
+  const resolvedError = direct?.message;
   const errorId = resolvedError ? `${id}-error` : undefined;
   const invalid = Boolean(resolvedError);
 

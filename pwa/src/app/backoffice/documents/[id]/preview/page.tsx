@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/erpify";
@@ -14,14 +15,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function DocumentPreviewPage() {
+  const documents = useTranslations("documents");
   return (
     <Can
       permission={Permission.DOCUMENT_DOWNLOAD}
       fallback={
         <EmptyState
           variant="permission-denied"
-          heading="Access denied"
-          description="You don't have permission to view documents."
+          heading={documents("denied.title")}
+          description={documents("denied.view")}
         />
       }
     >

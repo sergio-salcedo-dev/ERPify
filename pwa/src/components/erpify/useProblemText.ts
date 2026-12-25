@@ -8,12 +8,20 @@ import {
   REQUEST_TIMEOUT,
 } from "@/context/shared/http-client/domain/HttpClient";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
 
 interface ProblemText {
   title: string;
   titleLang: Locale;
   detail: string | undefined;
   detailLang: Locale;
+}
+
+/** What a surface says of a problem in place of the problem's own words, in the language of the surface. */
+export interface SurfaceWords {
+  title: string;
+  /** Absent, the problem keeps its own detail; `null` shows none, where that detail would contradict the title. */
+  detail?: string | null;
 }
 
 /**
@@ -25,26 +33,22 @@ interface ProblemText {
  * the endpoint for whoever investigates it, in English like every diagnostic. A failure of the page itself is one of
  * them, whatever detail it carries.
  *
- * `writtenIn` is for a surface that replaced the words with its own, which then stand whatever the type; `detailLang`
- * goes with it when the surface kept the detail it was given.
+ * `words` replaces the title, and the detail only where the surface says so: a surface with a headline of its own
+ * hands over the problem untouched, and the detail under it is worded as anywhere else.
  */
-export function useProblemText(
-  problem: ProblemDetails,
-  writtenIn?: Locale,
-  detailLang?: Locale,
-): ProblemText {
+export function useProblemText(problem: ProblemDetails, words?: SurfaceWords): ProblemText {
+  const own = useOwnText(problem);
+  const lang = useSurfaceLocale();
+  if (words === undefined) return own;
+  const titled = { ...own, title: words.title, titleLang: lang };
+  return words.detail === undefined
+    ? titled
+    : { ...titled, detail: words.detail ?? undefined, detailLang: lang };
+}
+
+function useOwnText(problem: ProblemDetails): ProblemText {
   const t = useTranslations("errors");
   const locale = useLocale();
-  const asReceived = (lang: Locale): ProblemText => ({
-    title: problem.title,
-    titleLang: lang,
-    detail: problem.detail,
-    detailLang: lang,
-  });
-
-  if (writtenIn !== undefined) {
-    return { ...asReceived(writtenIn), detailLang: detailLang ?? writtenIn };
-  }
 
   if (isUnexpectedProblem(problem)) {
     return {
@@ -77,7 +81,14 @@ export function useProblemText(
         detail: problem.detail,
         detailLang: Locale.EN,
       };
-    default:
-      return asReceived(problemLanguage(problem));
+    default: {
+      const received = problemLanguage(problem);
+      return {
+        title: problem.title,
+        titleLang: received,
+        detail: problem.detail,
+        detailLang: received,
+      };
+    }
   }
 }

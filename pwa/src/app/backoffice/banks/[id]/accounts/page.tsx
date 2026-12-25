@@ -2,7 +2,7 @@
 
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Plus } from "lucide-react";
@@ -54,7 +54,6 @@ export default function BankAccountsPage() {
   const t = useTranslations("bankAccounts");
   const routes = useTranslations("routes");
   const banks = useTranslations("banks");
-  const locale = useLocale();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
 
@@ -243,10 +242,9 @@ export default function BankAccountsPage() {
   // The malformed id is this page's own finding, so it is told in the reader's language, like a failure
   // of the page itself; every other problem speaks for itself.
   const isInvalidBankId = problem?.type === INVALID_BANK_ID && !isUuid(id);
-  const shownProblem =
-    problem !== null && isInvalidBankId
-      ? { ...problem, title: t("ofBank.invalidBank"), detail: t("ofBank.invalidBankDetail") }
-      : problem;
+  const errorWords = isInvalidBankId
+    ? { title: t("ofBank.invalidBank"), detail: t("ofBank.invalidBankDetail") }
+    : undefined;
 
   // An empty result with no navigation affordance reads as first-run empty; an
   // empty page that still offers a step stays READY so the controls render.
@@ -318,8 +316,8 @@ export default function BankAccountsPage() {
       <AsyncBoundary
         state={boundaryState}
         data={accounts}
-        error={shownProblem ?? undefined}
-        writtenIn={isInvalidBankId ? locale : undefined}
+        error={problem ?? undefined}
+        errorWords={errorWords}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
           <Button

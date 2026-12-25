@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { DataTable, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
@@ -46,42 +47,43 @@ function JoinedCell({ row }: Readonly<{ row: OrganizationMember }>) {
 
 const renderJoinedCell = (row: OrganizationMember) => <JoinedCell row={row} />;
 
-const COLUMNS: DataTableColumn<OrganizationMember>[] = [
-  { id: "email", header: "Email", cell: renderEmailCell, className: "min-w-0" },
-  {
-    id: "roles",
-    header: "Roles",
-    cell: renderRolesCell,
-    className: "whitespace-nowrap",
-    colClassName: "w-48",
-  },
-  {
-    id: "status",
-    header: "Status",
-    cell: renderStatusCell,
-    className: "whitespace-nowrap",
-    colClassName: "w-28",
-  },
-  {
-    id: "joinedAt",
-    header: "Joined",
-    cell: renderJoinedCell,
-    className: "whitespace-nowrap",
-    colClassName: "w-32",
-  },
-];
-
 export function OrganizationMembersTable({ members }: Readonly<{ members: OrganizationMember[] }>) {
+  const t = useTranslations("organization");
+  const columns: DataTableColumn<OrganizationMember>[] = [
+    { id: "email", header: t("members.email"), cell: renderEmailCell, className: "min-w-0" },
+    {
+      id: "roles",
+      header: t("members.roles"),
+      cell: renderRolesCell,
+      className: "whitespace-nowrap",
+      colClassName: "w-48",
+    },
+    {
+      id: "status",
+      header: t("members.status"),
+      cell: renderStatusCell,
+      className: "whitespace-nowrap",
+      colClassName: "w-28",
+    },
+    {
+      id: "joinedAt",
+      header: t("members.joined"),
+      cell: renderJoinedCell,
+      className: "whitespace-nowrap",
+      colClassName: "w-32",
+    },
+  ];
+
   return (
     <div
       className="organization-members relative overflow-x-auto"
       data-testid="organization-members"
     >
       <DataTable
-        columns={COLUMNS}
+        columns={columns}
         data={members}
         rowKey={(row) => row.userId}
-        caption="Organization members"
+        caption={t("members.caption")}
         rowTestId={(row) => `organization-members__row-${row.userId}`}
         testId="organization-members__table"
         emptyState={
@@ -89,7 +91,7 @@ export function OrganizationMembersTable({ members }: Readonly<{ members: Organi
             className="text-muted-foreground border-border rounded-lg border border-dashed p-6 text-center text-sm"
             data-testid="organization-members__empty-page"
           >
-            No members on this page.
+            {t("members.emptyPage")}
           </p>
         }
         layout="fixed"

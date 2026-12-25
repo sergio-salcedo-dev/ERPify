@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import type { SurfaceWords } from "@/components/erpify";
 import {
   EvidenceKind,
   type EvidenceDocumentState,
@@ -29,6 +30,12 @@ export interface EvidenceFailure extends EvidenceFailureContext {
   readonly fileName: string;
 }
 
+/** The erasures that may or may not have happened. */
+const UNKNOWN_ERASURES: ReadonlySet<DocumentEraseReason> = new Set([
+  DocumentEraseReason.UNKNOWN,
+  DocumentEraseReason.MAY_COMPLETE,
+]);
+
 /** What the evidence section says, in the reader's language. */
 export interface EvidenceCopy {
   readonly states: Readonly<Record<EvidenceDocumentState, string>>;
@@ -39,8 +46,11 @@ export interface EvidenceCopy {
   readonly attachFailed: (problem: ProblemDetails, stage: EvidenceAttachStage) => string;
   /** What became of the file, a separate question from what went wrong. */
   readonly afterFailure: (failure: EvidenceFailure) => string;
-  /** Why an erasure failed. */
-  readonly eraseFailed: (problem: ProblemDetails) => string;
+  /**
+   * Why an erasure failed, over the problem's own detail. An outcome nobody knows shows none: the title says to check
+   * the document first, and the transport's detail says to try again.
+   */
+  readonly eraseFailed: (problem: ProblemDetails) => SurfaceWords;
 }
 
 export function useEvidenceCopy(): EvidenceCopy {
@@ -125,7 +135,7 @@ export function useEvidenceCopy(): EvidenceCopy {
         : t("afterFailure.attachLost", { name });
     };
 
-    const eraseFailed = (problem: ProblemDetails): string => {
+    const whyEraseFailed = (problem: ProblemDetails): string => {
       switch (documentEraseProblemReason(problem)) {
         case DocumentEraseReason.GONE:
           return t("eraseFailure.gone");
@@ -148,6 +158,13 @@ export function useEvidenceCopy(): EvidenceCopy {
         case DocumentEraseReason.UNKNOWN:
           return t("eraseFailure.unknown");
       }
+    };
+
+    const eraseFailed = (problem: ProblemDetails): SurfaceWords => {
+      const title = whyEraseFailed(problem);
+      return UNKNOWN_ERASURES.has(documentEraseProblemReason(problem))
+        ? { title, detail: null }
+        : { title };
     };
 
     return {

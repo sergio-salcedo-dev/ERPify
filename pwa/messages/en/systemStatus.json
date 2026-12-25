@@ -1,0 +1,37 @@
+{
+  "service": {
+    "subtitle": "Live availability of Erpify services."
+  },
+  "health": {
+    "subtitle": "Live health of your back-office services."
+  },
+  "components": "Components",
+  "component": {
+    "frontoffice": "FrontOffice API",
+    "backoffice": "BackOffice API",
+    "database": "Database"
+  },
+  "headline": {
+    "operational": "All Systems Operational",
+    "degraded": "Partial Service Disruption",
+    "disrupted": "Service Disruption",
+    "checking": "Checking system status…"
+  },
+  "status": {
+    "operational": "Operational",
+    "degraded": "Degraded",
+    "disrupted": "Disrupted",
+    "checking": "Checking…"
+  },
+  "rollCall": {
+    "operational": "{name}: Operational.",
+    "degraded": "{name}: Degraded.",
+    "disrupted": "{name}: Disrupted.",
+    "checking": "{name}: Checking."
+  },
+  "unreachable": "We're having trouble reaching this service. Please try again shortly.",
+  "asOf": "as of {datetime}",
+  "refresh": "Refresh",
+  "refreshStatus": "Refresh status",
+  "refreshHint": "Re-check service status"
+}

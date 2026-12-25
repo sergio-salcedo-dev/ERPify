@@ -1,0 +1,37 @@
+{
+  "service": {
+    "subtitle": "Disponibilidad en directo de los servicios de Erpify."
+  },
+  "health": {
+    "subtitle": "Estado en directo de los servicios de tu back office."
+  },
+  "components": "Componentes",
+  "component": {
+    "frontoffice": "API del front office",
+    "backoffice": "API del back office",
+    "database": "Base de datos"
+  },
+  "headline": {
+    "operational": "Todos los sistemas en funcionamiento",
+    "degraded": "Interrupción parcial del servicio",
+    "disrupted": "Interrupción del servicio",
+    "checking": "Comprobando el estado del sistema…"
+  },
+  "status": {
+    "operational": "En funcionamiento",
+    "degraded": "Servicio degradado",
+    "disrupted": "Servicio interrumpido",
+    "checking": "Comprobando…"
+  },
+  "rollCall": {
+    "operational": "{name}: en funcionamiento.",
+    "degraded": "{name}: servicio degradado.",
+    "disrupted": "{name}: servicio interrumpido.",
+    "checking": "{name}: comprobando."
+  },
+  "unreachable": "Tenemos problemas para conectar con este servicio. Vuelve a intentarlo dentro de poco.",
+  "asOf": "datos del {datetime}",
+  "refresh": "Actualizar",
+  "refreshStatus": "Actualizar el estado",
+  "refreshHint": "Volver a comprobar el estado del servicio"
+}

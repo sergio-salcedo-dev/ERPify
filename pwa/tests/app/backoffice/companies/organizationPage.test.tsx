@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { misdeclaredWords } from "../../../_spokenLanguage";
 
 const profile = vi.hoisted(() => vi.fn());
 const members = vi.hoisted(() => vi.fn());
@@ -33,6 +34,7 @@ import { useSession } from "@/context/shared/access/application/useSession";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { Role } from "@/context/shared/access/domain/Role";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { Identity } from "@/context/shared/access/domain/Identity";
 import type { OrganizationMember } from "@/context/backoffice/organization/domain/OrganizationMember";
@@ -102,12 +104,15 @@ function SessionProbe() {
   return <span data-testid="probe">{session?.user.email ?? NO_SESSION}</span>;
 }
 
-function renderPage() {
+function renderPage(locale: Locale = Locale.EN) {
   renderWithIntl(
-    <AuthProvider>
-      <SessionProbe />
-      <OrganizationPage />
-    </AuthProvider>,
+    <div lang={locale}>
+      <AuthProvider>
+        <SessionProbe />
+        <OrganizationPage />
+      </AuthProvider>
+    </div>,
+    locale,
   );
 }
 
@@ -507,5 +512,91 @@ describe("OrganizationPage", () => {
       expect(members).toHaveBeenLastCalledWith(50);
     });
     expect(followMembers).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OrganizationPage in Spanish", () => {
+  /** What the page shows of the people and the organization themselves, which no language translates. */
+  const DATA = [
+    /@erpify\.test$/,
+    NO_SESSION,
+    ORGANIZATION.name,
+    ORGANIZATION.id,
+    // A date is written by the locale's own formatter, whose words are nobody's copy.
+    /^\d{1,2} (de )?\p{L}+/u,
+    /^hace /,
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    profile.mockResolvedValue(ORGANIZATION);
+    members.mockResolvedValue(page([MEMBER], NEXT_LINK));
+    me.mockResolvedValue(ADMIN);
+  });
+
+  it("speaks Spanish throughout, and says where members are managed in one sentence", async () => {
+    renderPage(Locale.ES);
+    await screen.findByTestId(ROW);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mi organización");
+    const register = screen.getByRole("link", { name: "registro de usuarios" });
+    expect(register).toHaveAttribute("href", "/backoffice/users");
+    expect(register.parentElement).toHaveTextContent(
+      "Los miembros se invitan, se suspenden y se suprimen en el registro de usuarios.",
+    );
+    expect(screen.getByRole("table", { name: "Miembros de la organización" })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Correo electrónico",
+      "Roles",
+      "Estado",
+      "Incorporación",
+    ]);
+    expect(screen.getByRole("navigation", { name: "Paginación de miembros" })).toBeInTheDocument();
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it.each([
+    ["no permission", () => me.mockResolvedValue(AUDIT_READER), "Acceso denegado"],
+    [
+      "no organization",
+      () => profile.mockRejectedValue(problem(404, "organization-not-found")),
+      "No formas parte de ninguna organización",
+    ],
+    [
+      "no sight of the members",
+      () => me.mockResolvedValue(VIEWER),
+      "El acceso a los miembros está restringido",
+    ],
+    ["no member", () => members.mockResolvedValue(page([])), "Aún no hay miembros"],
+  ])("explains %s in Spanish", async (_case, arrange, heading) => {
+    arrange();
+    renderPage(Locale.ES);
+
+    expect(await screen.findByText(heading)).toBeInTheDocument();
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("names both retries by what they ask for again", async () => {
+    profile.mockRejectedValue(new Error("down"));
+    members.mockRejectedValue(new Error("down"));
+    renderPage(Locale.ES);
+
+    expect(await screen.findByTestId("organization-profile__retry")).toHaveAccessibleName(
+      "Reintentar la carga de la organización",
+    );
+    expect(await screen.findByTestId("organization-members__retry")).toHaveAccessibleName(
+      "Reintentar la carga de los miembros",
+    );
+  });
+
+  it("says a turned page holds nobody", async () => {
+    followMembers.mockResolvedValue(page([], "/api/v1/organization/members?after=further", "/p"));
+    renderPage(Locale.ES);
+    await screen.findByTestId(ROW);
+    fireEvent.click(screen.getByTestId("organization-members-pagination__next"));
+
+    expect(await screen.findByTestId("organization-members__empty-page")).toHaveTextContent(
+      "No hay miembros en esta página.",
+    );
   });
 });

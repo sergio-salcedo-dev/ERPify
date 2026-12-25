@@ -63,12 +63,10 @@ import {
  * from its submodules ({@link moduleStatus}), so a module can never look more
  * advanced than the work inside it.
  *
- * Language: the whole surface is English, as the `lang` its shell declares.
- * Module/submodule names are technical identifiers that also match how the
- * codebase and docs refer to them; narrative fields (`summary`, `objective`,
- * `userNeeds`, notes) are prose. The application speaks Spanish too, but only
- * from its message catalogues, so a Spanish string here is a defect rather than
- * a placeholder.
+ * Language: the roadmap page is English, as the `lang` its layout declares, and so is every sentence written
+ * here. What a page in the reader's language shows of a module (its name and its `userNeeds`) is held by the
+ * `roadmap` catalogue instead and absent here; `roadmapWords` answers for both, so no sentence is stated
+ * twice. A Spanish string in this file is a defect: Spanish lives in the catalogues.
  *
  * `objective` is the engineering "definition of done"; `userNeeds` is the
  * complementary user-facing view — the jobs a user expects ERPify to solve for
@@ -98,24 +96,33 @@ export interface RoadmapSubmodule {
   note?: string;
 }
 
-export interface RoadmapModule {
+/**
+ * What a module is called and the needs it covers. Written here only while the `roadmap` catalogue does not
+ * hold them: a module states both, or neither.
+ */
+type ModuleWordsWrittenHere =
+  | {
+      name: string;
+      /** What a user expects ERPify to solve here — the needs this module covers. */
+      userNeeds: string[];
+    }
+  | { name?: undefined; userNeeds?: undefined };
+
+export type RoadmapModule = ModuleWordsWrittenHere & {
   /** Stable dotted code used for cross-references and test ids, e.g. "0.1". */
   code: string;
-  name: string;
   icon: LucideIcon;
   priority: RoadmapPriority;
   /** How hard it is to build — see {@link RoadmapComplexity}. */
   complexity: RoadmapComplexity;
   /** What "done" means for this module, one line (engineering view). */
   objective: string;
-  /** What a user expects ERPify to solve here — the needs this module covers. */
-  userNeeds: string[];
   /** Bounded context this module lives in, when decided. */
   boundedContext?: string;
   /** Module codes this one depends on. */
   dependsOn?: string[];
   submodules: RoadmapSubmodule[];
-}
+};
 
 export interface RoadmapPhase {
   /** Single-digit phase code, e.g. "0". */
@@ -130,7 +137,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers sign-in, the back-office shell, the profile, users, banks and bank accounts and the audit trail, with a language switcher. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher. What is missing is their translation and that of the mails and the validation messages, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -353,7 +360,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "PWA translation catalogues (next-intl)",
             status: "in-progress",
-            note: "English and Spanish catalogues exist; sign-in and the account recovery screens, the back-office shell, the profile, users, banks and bank accounts, the audit trail, the shared components, the error pages and the route titles read them. The other pages are English only (ADR i18n)",
+            note: "English and Spanish catalogues exist; every page reads them except the roadmap, documentation and about pages, which are English only (ADR i18n)",
           },
           {
             name: "Locale detection + switching (EN/ES)",
@@ -601,16 +608,10 @@ export const roadmapPhases: RoadmapPhase[] = [
     modules: [
       {
         code: "1.1",
-        name: "Identity & Organization",
         icon: UsersRound,
         priority: "high",
         complexity: "medium",
         objective: "Users, organizations (the multi-tenant boundary) and teams.",
-        userNeeds: [
-          "Manage my organization's users and teams.",
-          "Invite people and give them the right role and permissions.",
-          "Edit my profile, my password and my preferences.",
-        ],
         boundedContext: "organization",
         dependsOn: ["0.4"],
         submodules: [
@@ -637,19 +638,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.2",
-        name: "Commercial (Sales & Prospecting)",
         icon: HeartHandshake,
         priority: "high",
         complexity: "medium",
         objective:
           "Prospecting, the private-sales funnel and the history of the client relationship (domain language, not a generic 'CRM').",
-        userNeeds: [
-          "Have all my clients, contacts and opportunities in a single place.",
-          "Follow each opportunity through its stages until it closes.",
-          "Log calls, tasks, emails and notes without losing the thread.",
-          "Never forget a commercial follow-up.",
-          "Launch campaigns and attribute the leads they generate.",
-        ],
         boundedContext: "commercial",
         dependsOn: ["1.1"],
         submodules: [
@@ -691,17 +684,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.2c",
-        name: "CommercialProposal (offers)",
         icon: FileSignature,
         priority: "medium",
         complexity: "medium",
         objective:
           "The client-facing technical and commercial offer, with a validity period, derived from the internal budget (Budgeting).",
-        userNeeds: [
-          "Send a professional offer tied to the cost study.",
-          "Control the validity and status of every proposal.",
-          "That accepting a proposal creates the site automatically.",
-        ],
         boundedContext: "proposal",
         dependsOn: ["1.2", "1.4"],
         submodules: [
@@ -713,16 +700,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.3",
-        name: "Projects / Construction Management",
         icon: HardHat,
         priority: "high",
         complexity: "high",
         objective: "CORE vertical: managing a site from beginning to end.",
-        userNeeds: [
-          "Control every site from beginning to end in one place.",
-          "See real progress by phase and milestone in real time.",
-          "Know who is doing which task and when.",
-        ],
         boundedContext: "operations",
         dependsOn: ["1.1"],
         submodules: [
@@ -766,17 +747,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.4",
-        name: "Budgeting & Estimation Engine",
         icon: Calculator,
         priority: "high",
         complexity: "medium",
         objective: "Per-project budgets with a cost structure and versioning.",
-        userNeeds: [
-          "Budget each site with its own cost line items.",
-          "Reuse templates instead of starting from scratch every time.",
-          "Compare planned against actual and see the margin.",
-          "Study the financial viability of a tender before bidding for it.",
-        ],
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
@@ -794,17 +768,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.5",
-        name: "Procurement & Inventory (warehouse)",
         icon: PackageSearch,
         priority: "high",
         complexity: "medium",
         objective: "Suppliers, purchasing and per-project stock control.",
-        userNeeds: [
-          "Know what material I have and which warehouse it is in.",
-          "Raise and track purchase orders with suppliers.",
-          "Reserve material for one specific site.",
-          "Be warned before I run out of stock.",
-        ],
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
@@ -819,17 +786,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "1.6",
-        name: "Configurator & Dynamic Pricing",
         icon: Layers,
         priority: "medium",
         complexity: "high",
         objective:
           "A visual layer-based configurator (pavements as the first vertical) that computes cost and price and generates budget line items.",
-        userNeeds: [
-          "Configure a layered structure and see its material, labour and transport cost instantly.",
-          "Reuse standard configurations and adjust prices by rules rather than by hand.",
-          "Push the configuration straight into a budget without recalculating anything.",
-        ],
         boundedContext: "operations",
         dependsOn: ["1.4"],
         submodules: [
@@ -851,17 +812,10 @@ export const roadmapPhases: RoadmapPhase[] = [
     modules: [
       {
         code: "2.1",
-        name: "Workforce & Time Tracking",
         icon: Clock,
         priority: "medium",
         complexity: "medium",
         objective: "Staff, subcontractors and work logs with an hourly cost.",
-        userNeeds: [
-          "Record the hours worked per task and per site.",
-          "Keep the work logs of employees and subcontractors.",
-          "Know the real labour cost of every project.",
-          "Plan the team's workload.",
-        ],
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
@@ -899,17 +853,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "2.3",
-        name: "Finance Layer (ERP Financial Core)",
         icon: Banknote,
         priority: "high",
         complexity: "high",
         objective: "Invoicing, payments and per-project cost aggregation.",
-        userNeeds: [
-          "Issue and control client and supplier invoices.",
-          "Track outstanding receipts and payments.",
-          "See cashflow and treasury at a glance.",
-          "Know the real cost and margin of every project.",
-        ],
         boundedContext: "backoffice",
         dependsOn: ["1.4"],
         submodules: [
@@ -954,17 +901,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "2.5",
-        name: "Cost Allocation Engine",
         icon: Scale,
         priority: "high",
         complexity: "high",
         objective:
           "Cost centres and auditable allocation rules that spread real costs (hours, purchases, overheads) across sites and cost objects.",
-        userNeeds: [
-          "Define cost centres and spread overheads by rules rather than by eye.",
-          "Charge every hour, purchase and expense to the right site automatically.",
-          "Audit how each allocation was computed, step by step.",
-        ],
         boundedContext: "cost-allocation",
         dependsOn: ["1.3", "2.3"],
         submodules: [
@@ -984,17 +925,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "2.6",
-        name: "External Portals",
         icon: DoorOpen,
         priority: "high",
         complexity: "high",
         objective:
           "Self-service surfaces per type of party (client, supplier, subcontractor, employee); each exposes only its own data and flows through RBAC + ABAC.",
-        userNeeds: [
-          "As a client, see my projects, certifications and invoices and approve what is mine to approve.",
-          "As a supplier or subcontractor, check orders and upload work logs or invoices without phoning the office.",
-          "As an employee, record my hours and reach my documents through my own access.",
-        ],
         boundedContext: "portals",
         dependsOn: ["0.4", "1.2", "2.1", "2.3"],
         submodules: [
@@ -1011,17 +946,11 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "2.7",
-        name: "Commission Engine",
         icon: Percent,
         priority: "medium",
         complexity: "high",
         objective:
           "Per-beneficiary commission plans (client, supplier, employee, company) with event-driven accrual and settlement.",
-        userNeeds: [
-          "Define commissions by percentage, fixed amount or volume tiers.",
-          "That the commission is computed by itself when a sale is won or an invoice is paid.",
-          "Settle commissions with a clear breakdown of how they were computed.",
-        ],
         boundedContext: "commissions",
         dependsOn: ["1.2", "2.3"],
         submodules: [
@@ -1101,16 +1030,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "3.2",
-        name: "Notification System",
         icon: Bell,
         priority: "medium",
         complexity: "medium",
         objective: "An in-app, email and push notification centre with per-user preferences.",
-        userNeeds: [
-          "Find out immediately about whatever affects me.",
-          "Choose which alerts I want and through which channel (app, email or push).",
-          "See my notifications in a single centre.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.1"],
         submodules: [
@@ -1134,15 +1057,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "3.3",
-        name: "Feature Flags System",
         icon: Flag,
         priority: "low",
         complexity: "medium",
         objective: "Per-tenant/user activation and gradual rollout.",
-        userNeeds: [
-          "Turn features on or off for my organization without waiting for a deploy.",
-          "Try new things with a small group before opening them to everyone.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.4"],
         submodules: [
@@ -1185,16 +1103,10 @@ export const roadmapPhases: RoadmapPhase[] = [
       },
       {
         code: "4.2",
-        name: "Advanced Analytics",
         icon: TrendingUp,
         priority: "low",
         complexity: "high",
         objective: "Cost variance, profitability and bottleneck detection.",
-        userNeeds: [
-          "Spot cost variances in time, not once it is too late.",
-          "Know which projects are genuinely profitable.",
-          "Anticipate bottlenecks before they slow the site down.",
-        ],
         boundedContext: "backoffice",
         dependsOn: ["4.1"],
         submodules: [
