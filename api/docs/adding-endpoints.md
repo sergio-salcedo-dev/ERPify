@@ -169,6 +169,14 @@ A keyset endpoint under a parent path (e.g. `GET /banks/{id}/accounts`) follows 
 - **Pass the route params to the responder.** `SearchResponder::respond(..., array $routeParams)` merges them into every `links.next`/`links.prev` so the cursor links stay valid for a parameterised route (`['id' => $id]`). Flat routes omit the argument.
 - **Guard the parent's existence first.** Reuse the published `BankExistenceChecker::ensureExists($id)` (it validates the UUID shape → `400 invalid-uuid` before any query, then existence → `404`) rather than re-implementing a `find`-then-search pre-read per endpoint.
 
+### Caller-scoped search endpoints
+
+A keyset endpoint whose scope is the CALLER's — `GET /organization/members` lists the members of the caller's own organization — takes no scope id at all:
+
+- **Derive the scope in the use case, from the caller.** The controller reads the acting user id from `ActorContextFactory` and puts it in the query object; the handler (`OrganizationMemberSearcher`) resolves the scope from it and passes it to the port as a parameter (`search(string $organizationId, SearchCriteria $criteria)`), which adds the `WHERE` to the base query. There is no route parameter to validate and none a client could substitute.
+- **Page your own rows; ask the other context for the rest.** The repository pages this context's table alone. Another context's columns are composed afterwards, once per page, through that context's published batch read port (`IdentitySummaries::forIds()`: an Application interface plus a plain DTO, one `IN` statement) — never a JOIN across contexts, never a foreign entity or repository. A row the port does not answer for is left out, so document that a page may hold fewer rows than `limit` while `hasNext` is true, and that `count` counts the paged table's rows.
+- **Sort only on your own, non-personal columns.** The other context's columns are not in the paged table, so sorting by one needs the JOIN refused above. The cursor is sealed, so this is not what keeps a sort value out of a URL.
+
 ### IBAN wire contract
 
 The IBAN is always serialized **canonical**: upper-case, no spaces, no separators (`ES9121000418450200051332`) — the form it is persisted in. Masking is presentational on the client only; the backend never masks, and the value (classified PII) is **never logged**.

@@ -15,7 +15,7 @@ export function matchesPath(pathname: string, path: string): boolean {
 
 /**
  * The one entry among `paths` the current route belongs to: the longest that matches, so on
- * `/companies/employees` the Employees leaf is lit and its sibling Companies — which also matches
+ * `/companies/employees` the Employees leaf is lit and its sibling at `/companies` — which also matches
  * by prefix — is not. `undefined` when none matches.
  */
 export function activeEntryPath(pathname: string, paths: readonly string[]): string | undefined {

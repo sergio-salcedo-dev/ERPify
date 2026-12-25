@@ -79,6 +79,23 @@ api_v1_documents:
     defaults:
         _format: json
 
+# Organization read surface (the caller's organization profile and its member list). One resource per module's
+# Controller dir, never the context root: mounting `src/Organization/` would publish any `#[Route]` a later
+# class of the context happens to declare, without its author choosing to.
+api_v1_organization_profile:
+    resource: ../src/Organization/Organization/Infrastructure/Controller/
+    type: attribute
+    prefix: /api/v1
+    defaults:
+        _format: json
+
+api_v1_organization_members:
+    resource: ../src/Organization/Membership/Infrastructure/Controller/
+    type: attribute
+    prefix: /api/v1
+    defaults:
+        _format: json
+
 api_v1_front_office:
     resource: ../src/Frontoffice/
     type: attribute

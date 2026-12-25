@@ -178,6 +178,16 @@ Dos caras del mismo núcleo compartido:
   (`UserPreferences`, hoy solo el tema) viven en `Iam/` (`Identity`, `Invitation`,
   `Session`, `Preferences`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
   no de la membership.
+- **Superficie HTTP (solo lectura):** `GET /api/v1/organization` (perfil de la
+  organización de quien llama, `organization.read`) y
+  `GET /api/v1/organization/members` (sus miembros con email, roles y estado,
+  `users.read`). Ninguna ruta recibe un id: la organización sale de la membership
+  de quien llama. La lista pagina las memberships propias y pide a `Iam`, una vez
+  por página, los datos de identidad por el puerto publicado
+  `Iam\Identity\Application\Directory\IdentitySummaries` — sin JOIN entre
+  contextos y sin importar la entidad `User`. Sin escritura: el agregado no tiene
+  atributo editable, y altas, bajas y suspensiones se hacen en el registro de
+  usuarios.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
   instalación; un usuario pertenece a exactamente una organización.
