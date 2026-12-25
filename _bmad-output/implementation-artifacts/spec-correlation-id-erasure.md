@@ -59,7 +59,7 @@ administrator then erased them.
 
 ## Verification
 
-Final tree, merged with `origin/main`; the PWA suites ran again after the last merge, which touched only `pwa/`, docs and planning files.
+The whole suites ran on the tree merged with `origin/main` at `2ecc5649`. After merging `371230ef` (PWA, compose and deploy scripts, no `api/src`), these ran again: every PWA check, PHPStan, CS-Fixer, PHPCS, Rector, PHPMD and the gate, audit and erasure PHPUnit tests, all exit 0.
 
 | Check | Result |
 |-------|--------|
