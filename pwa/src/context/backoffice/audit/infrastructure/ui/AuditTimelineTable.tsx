@@ -135,10 +135,13 @@ export function AuditTimelineTable({
 
   return (
     <div
-      className="audit-timeline-table border-border overflow-hidden rounded-md border"
+      className="audit-timeline-table border-border relative overflow-x-auto rounded-md border"
       data-testid={testId}
     >
-      <table className="w-full table-fixed border-collapse text-sm" data-density={density}>
+      <table
+        className="w-full min-w-[56rem] table-fixed border-collapse text-sm"
+        data-density={density}
+      >
         <caption className="sr-only">{t("table.caption")}</caption>
         <colgroup>
           <col className="w-28" />

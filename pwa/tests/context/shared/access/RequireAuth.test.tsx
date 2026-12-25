@@ -24,7 +24,7 @@ vi.mock("next/navigation", () => {
 });
 
 import { RequireAuth } from "@/context/shared/access/infrastructure/ui/RequireAuth";
-import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
+import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 import {
   claimDeparture,
   releaseDeparture,

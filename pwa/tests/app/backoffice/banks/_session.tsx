@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AuthContext, AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthProvider";
+import { AuthContext, AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 import { Permission, type HeldPermission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { Role } from "@/context/shared/access/domain/Role";

@@ -134,11 +134,11 @@
   "erase": {
     "title": "Suprimir (RGPD)",
     "self": "No puedes suprimir tu propia identidad. La supresión tiene que hacerla otro administrador.",
-    "purpose": "Suprime esta identidad de forma permanente para atender una solicitud del derecho de supresión. Elimina la cuenta por completo y anonimiza todos los registros de auditoría de los que es autora. Esta acción no se puede deshacer.",
+    "purpose": "Suprime esta identidad de forma permanente para atender una solicitud del derecho de supresión. Elimina la cuenta por completo y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.",
     "action": "Suprimir (RGPD) este usuario",
     "actionHint": "Suprimir a {email}",
     "question": "Suprimir esta identidad",
-    "consequence": "Esto suprime a {email} de forma permanente y anonimiza todos los registros de auditoría de los que es autor. Esta acción no se puede deshacer.",
+    "consequence": "Esto suprime a {email} de forma permanente y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.",
     "type": "Escribe {email} para confirmar.",
     "cancel": "Cancelar",
     "cancelLabel": "Cancelar la supresión",

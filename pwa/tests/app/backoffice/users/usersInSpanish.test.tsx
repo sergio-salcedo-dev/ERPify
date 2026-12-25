@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const repo = vi.hoisted(() => ({ me: vi.fn(), run: vi.fn() }));
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
@@ -23,6 +23,7 @@ import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AuthProvider } from "@/context/shared/access/infrastructure/ui/AuthProvider";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { renderWithIntl } from "../../../_intl";
+import { misdeclaredWords } from "../../../_spokenLanguage";
 
 const EMAIL = "mallory@erpify.test";
 const MEMBER_DATA: UserPrimitives = {
@@ -43,6 +44,7 @@ function renderInSpanish(control: ReactElement): void {
 describe("the administrative acts over a user, in Spanish", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    document.documentElement.lang = Locale.ES;
     repo.me.mockResolvedValue({
       id: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5c",
       email: "admin@erpify.test",
@@ -52,13 +54,21 @@ describe("the administrative acts over a user, in Spanish", () => {
     });
   });
 
+  // Whatever a case leaves open is read whole: no word of it may be in a language it does not declare.
+  afterEach(() => {
+    const misdeclared = misdeclaredWords([EMAIL]);
+    document.documentElement.removeAttribute("lang");
+    cleanup();
+    expect(misdeclared).toEqual([]);
+  });
+
   it("states what an erasure destroys, and asks for the address before the password", async () => {
     renderInSpanish(<UserEraseControl user={MEMBER} />);
     fireEvent.click(await screen.findByRole("button", { name: "Suprimir (RGPD) este usuario" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Suprimir esta identidad" });
     expect(dialog).toHaveAccessibleDescription(
-      `Esto suprime a ${EMAIL} de forma permanente y anonimiza todos los registros de auditoría de los que es autor. Esta acción no se puede deshacer.`,
+      `Esto suprime a ${EMAIL} de forma permanente y anonimiza todos los registros de auditoría de su autoría. Esta acción no se puede deshacer.`,
     );
     const confirm = within(dialog).getByRole("button", { name: "Continuar con la supresión" });
     expect(confirm).toBeDisabled();

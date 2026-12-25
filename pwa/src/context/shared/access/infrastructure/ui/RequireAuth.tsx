@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "../../application/useSession";
-import { AuthStatus } from "./AuthProvider";
+import { AuthStatus } from "./AuthContext";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
