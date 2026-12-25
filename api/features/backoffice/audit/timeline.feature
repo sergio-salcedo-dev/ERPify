@@ -60,6 +60,20 @@ Feature: Investigate the audit timeline
     And the JSON node "data[0].action" should be equal to "LOGIN"
     And the JSON node "data[1].action" should be equal to "VIEW"
 
+  # An erasure clears the correlation id of every row it anonymises: the entry is still listed, with no request to follow.
+  Scenario: An entry anonymised by an erasure lists without a correlation id
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000009','security','LOGOUT','user','33333333-3333-7333-8333-333333333333',NULL,'{}',true,false,'2026-03-05 12:00:00+00')"
+    When I send a "GET" request to "/backoffice/audit/timeline"
+    Then the response status code should be 200
+    And the JSON node "data[0].id" should be equal to "0190a001-0000-7000-8000-000000000009"
+    And the JSON node "data[0].correlationId" should be null
+
+  Scenario: The detail of an entry anonymised by an erasure has no correlation id
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000019','security','LOGOUT','user','33333333-3333-7333-8333-333333333333',NULL,'{}',true,false,'2026-03-05 12:00:00+00')"
+    When I send a "GET" request to "/backoffice/audit/events/0190a001-0000-7000-8000-000000000019"
+    Then the response status code should be 200
+    And the JSON node "data.correlationId" should be null
+
   Scenario: Filtering by level matches the security entries
     When I send a "GET" request to "/backoffice/audit/timeline?filters[0][field]=level&filters[0][operator]=eq&filters[0][value]=security"
     Then the response status code should be 200

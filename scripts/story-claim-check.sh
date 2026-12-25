@@ -46,12 +46,12 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
-if ! printf '%s' "$STORY" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'; then
+if ! grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$' <<<"$STORY"; then
 	echo "usage: $0 <story-id> [--strict] [--days N]   (story id like doc-12, mfa-1, ic-3)" >&2
 	exit 64
 fi
 
-if ! printf '%s' "$DAYS" | grep -Eq '^[0-9]+$'; then
+if ! grep -Eq '^[0-9]+$' <<<"$DAYS"; then
 	echo "--days takes a whole number of days" >&2
 	exit 64
 fi

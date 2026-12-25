@@ -124,6 +124,15 @@ else
     COMPOSE_FILES += -f compose.ci.yaml
   endif
   ENV_FILE_ARGS :=
+  # A cloud agent session's machine-local overlay, written by `make cloud.bootstrap` and layered LAST,
+  # on the dev stack only, when the file exists and never on a GitHub runner. The compose gates do not
+  # read it: the stacks they judge stay the tracked files above. Runbook: docs/runbooks/cloud-agent-session.md.
+  CLOUD_SESSION_OVERLAY ?= $(HOME)/.config/erpify/compose.cloud-session.yaml
+  ifneq ($(GITHUB_ACTIONS),true)
+    ifneq ($(wildcard $(CLOUD_SESSION_OVERLAY)),)
+      COMPOSE_FILES += -f $(CLOUD_SESSION_OVERLAY)
+    endif
+  endif
 endif
 # The rehearsal's own overlay (mailpit), only for a tls-internal env file — the
 # list prod-env.sh compose-files answers. ProdEnvProjectGateTest refuses a worker,

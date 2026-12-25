@@ -92,6 +92,10 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
                 $row = $this->rowById($connection, $id);
                 $this->assertSame($pseudonym, $row['resource_id']);
                 $this->assertTrue($this->isFlagSet($row['resource_erased']));
+                $this->assertNull(
+                    $row['correlation_id'],
+                    'the id that joins this row to the logs of its request is gone with the reference',
+                );
             }
 
             // The admin's own attribution survives intact — this is the asymmetry the two columns exist for.
@@ -105,6 +109,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
                 $untouched = $this->rowById($connection, $id);
                 $this->assertNotSame($pseudonym, $untouched['resource_id']);
                 $this->assertFalse($this->isFlagSet($untouched['resource_erased']));
+                $this->assertNotNull($untouched['correlation_id'], 'a row naming nobody erased keeps its pivot');
             }
         });
     }
@@ -294,17 +299,18 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
      *     actor_erased: mixed,
      *     resource_id: mixed,
      *     resource_erased: mixed,
+     *     correlation_id: mixed,
      * }
      */
     private function rowById(Connection $connection, string $id): array
     {
         $row = $connection->fetchAssociative(
-            'SELECT actor_id, ip, user_agent, actor_erased, resource_id, resource_erased '
+            'SELECT actor_id, ip, user_agent, actor_erased, resource_id, resource_erased, correlation_id '
             . 'FROM audit_log WHERE id = :id',
             ['id' => $id],
         );
         $this->assertIsArray($row);
-        /** @phpstan-var array{actor_id: mixed, ip: mixed, user_agent: mixed, actor_erased: mixed, resource_id: mixed, resource_erased: mixed} $row */
+        /** @phpstan-var array{actor_id: mixed, ip: mixed, user_agent: mixed, actor_erased: mixed, resource_id: mixed, resource_erased: mixed, correlation_id: mixed} $row */
 
         return $row;
     }

@@ -2957,7 +2957,10 @@
                         ]
                     },
                     "correlationId": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "resourceType": {
                         "type": [
@@ -3023,7 +3026,10 @@
                         ]
                     },
                     "correlationId": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "resourceType": {
                         "type": [

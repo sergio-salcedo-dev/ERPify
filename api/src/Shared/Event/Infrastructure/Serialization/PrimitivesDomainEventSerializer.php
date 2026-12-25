@@ -7,6 +7,7 @@ namespace Erpify\Shared\Event\Infrastructure\Serialization;
 use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\Event\Application\DomainEventSerializer;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\StoredUncorrelated;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -14,7 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@link DomainEventSerializer} that maps the event's own {@see DomainEvent::toPrimitives()} to the
  * `payload` column, and writes into `metadata` the correlation id of the unit of work that published it —
  * the request's, or the id of the delivery a handler published it from — so a row of the log can be joined
- * to the `audit_log` rows and the log records of what caused it. Causation and actor stay reserved.
+ * to the `audit_log` rows and the log records of what caused it. An event
+ * that declares {@see StoredUncorrelated} gets none. Causation and actor stay reserved.
  */
 #[AsAlias(DomainEventSerializer::class)]
 final readonly class PrimitivesDomainEventSerializer implements DomainEventSerializer
@@ -30,7 +32,9 @@ final readonly class PrimitivesDomainEventSerializer implements DomainEventSeria
     {
         return [
             'payload' => $event->toPrimitives(),
-            'metadata' => [self::CORRELATION_ID => $this->correlation->current()],
+            'metadata' => $event instanceof StoredUncorrelated
+                ? []
+                : [self::CORRELATION_ID => $this->correlation->current()],
         ];
     }
 }

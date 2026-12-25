@@ -124,19 +124,7 @@ function AuditEntryDrawerBody({
             Follow this actor
           </Button>
         ) : null}
-        {onFollowCorrelation ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onFollowCorrelation(entry)}
-            data-testid="audit-entry-drawer__follow-correlation"
-            title="Follow this correlation"
-          >
-            <GitBranch className="size-3.5" aria-hidden="true" />
-            Follow this correlation
-          </Button>
-        ) : null}
+        <FollowCorrelation entry={entry} onFollow={onFollowCorrelation} />
         {followResource ? (
           <Button
             type="button"
@@ -223,7 +211,7 @@ function AuditEntryDrawerBody({
 
       <Section title="Correlation">
         <Field label="Correlation">
-          <CorrelationIdChip id={entry.correlationId} />
+          <CorrelationValue id={entry.correlationId} />
         </Field>
       </Section>
 
@@ -289,6 +277,33 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
       ) : null}
     </span>
   );
+}
+
+/** The correlation pivot, absent when the entry was stored without an id: there is nothing to follow. */
+function FollowCorrelation({
+  entry,
+  onFollow,
+}: Readonly<{ entry: AuditEntry; onFollow?: (entry: AuditEntry) => void }>) {
+  if (!onFollow || entry.correlationId === null) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => onFollow(entry)}
+      data-testid="audit-entry-drawer__follow-correlation"
+      title="Follow this correlation"
+    >
+      <GitBranch className="size-3.5" aria-hidden="true" />
+      Follow this correlation
+    </Button>
+  );
+}
+
+/** The id chip, or «—» for an entry stored without one: an erasure leaves no key into the request logs. */
+function CorrelationValue({ id }: Readonly<{ id: string | null }>) {
+  if (id === null) return <span className="text-text-subtle">—</span>;
+  return <CorrelationIdChip id={id} />;
 }
 
 /**

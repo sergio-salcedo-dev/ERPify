@@ -66,7 +66,7 @@ function isAuditEntry(value: unknown): value is AuditEntryWire {
     typeof value.action === "string" &&
     typeof value.actorType === "string" &&
     isStringOrNull(value.actorId) &&
-    typeof value.correlationId === "string" &&
+    isStringOrNull(value.correlationId) &&
     isStringOrNull(value.resourceType) &&
     isStringOrNull(value.resourceId) &&
     typeof value.actorErased === "boolean" &&

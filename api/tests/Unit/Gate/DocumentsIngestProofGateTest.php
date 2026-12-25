@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Documents\Document\Infrastructure\Http\DocumentsIngestGate;
+use Erpify\Tests\Support\CompiledProductionContainer;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Support\DocumentsRestoreProofs;
 use Erpify\Tests\Support\RepositoryRoot;
@@ -14,7 +15,6 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -169,15 +169,7 @@ final class DocumentsIngestProofGateTest extends TestCase
      */
     public function testTheCompiledProductionContainerHonoursTheRule(): void
     {
-        $process = new Process(
-            ['php', 'bin/console', 'debug:container', '--parameters', '--format=json', '--no-interaction'],
-            \dirname(__DIR__, 3),
-            ['APP_ENV' => 'prod', 'APP_DEBUG' => '0'],
-        );
-        $process->mustRun();
-
-        $parameters = \json_decode($process->getOutput(), true);
-        $this->assertIsArray($parameters, "the prod container's parameters could not be read");
+        $parameters = CompiledProductionContainer::ofThisSource()->parameters;
         $this->assertArrayHasKey('documents.ingest_enabled', $parameters);
 
         $records = \array_map(

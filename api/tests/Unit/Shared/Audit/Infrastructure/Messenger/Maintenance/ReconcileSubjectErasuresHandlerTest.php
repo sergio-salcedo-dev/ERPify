@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Audit\Infrastructure\Messenger\Maintenance;
 
+use Erpify\Shared\Audit\Application\CorrelatedErasureEntries;
 use Erpify\Shared\Audit\Application\SubjectErasureReconciler;
 use Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresHandler;
 use Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresMessage;
@@ -75,14 +76,49 @@ final class ReconcileSubjectErasuresHandlerTest extends TestCase
         $this->handle([], $logger);
     }
 
+    #[Test]
+    public function itAlarmsOnAnErasedRowThatKeptItsCorrelationIdWhileEveryKeyReconciles(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('error')->with(
+            $this->stringContains('still carry a correlation id'),
+            $this->callback(function (array $context): bool {
+                $this->assertSame(3, $context['count'] ?? null);
+
+                return true;
+            }),
+        );
+
+        $this->handle([], $logger, correlatedEntries: 3);
+    }
+
+    #[Test]
+    public function itReportsEveryDivergenceWhenAllExist(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->exactly(3))->method('error');
+
+        $this->handle([self::SCOPE_ID], $logger, correlatedEntries: 1, correlatedEvents: 1);
+    }
+
     /**
      * @param list<string> $unreconciledScopes
      */
-    private function handle(array $unreconciledScopes, LoggerInterface $logger): void
-    {
+    private function handle(
+        array $unreconciledScopes,
+        LoggerInterface $logger,
+        int $correlatedEntries = 0,
+        int $correlatedEvents = 0,
+    ): void {
         $reconciler = $this->createStub(SubjectErasureReconciler::class);
         $reconciler->method('unreconciledScopes')->willReturn($unreconciledScopes);
 
-        (new ReconcileSubjectErasuresHandler($reconciler, $logger))(new ReconcileSubjectErasuresMessage());
+        $correlated = $this->createStub(CorrelatedErasureEntries::class);
+        $correlated->method('auditRows')->willReturn($correlatedEntries);
+        $correlated->method('eventRows')->willReturn($correlatedEvents);
+
+        (new ReconcileSubjectErasuresHandler($reconciler, $correlated, $logger))(
+            new ReconcileSubjectErasuresMessage(),
+        );
     }
 }

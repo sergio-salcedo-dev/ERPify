@@ -17,6 +17,10 @@ use DateTimeImmutable;
  * is rewritten here, on the way in, so the literal is written by an erasure alone. A row stored without that
  * rewrite may still hold a client-sent literal, and on any row the erasure flags are what attribute it (see
  * {@see AuditRedaction}).
+ *
+ * The correlation id is the one member that may be absent, and only by {@see self::uncorrelated()}: it is a key
+ * into the logs of the unit of work, which no erasure rewrites, so an entry that holds a subject's pseudonym is
+ * stored without it.
  */
 final readonly class AuditProvenance
 {
@@ -26,12 +30,21 @@ final readonly class AuditProvenance
 
     public function __construct(
         public ActorContext $actor,
-        public string $correlationId,
+        public ?string $correlationId,
         public DateTimeImmutable $occurredOn,
         ?string $ip = null,
         ?string $userAgent = null,
     ) {
         $this->ip = AuditRedaction::neutraliseCaptured($ip);
         $this->userAgent = AuditRedaction::neutraliseCaptured($userAgent);
+    }
+
+    /**
+     * The same provenance without the correlation id: who acted, when and from where, and no key into the logs
+     * of the unit of work.
+     */
+    public function uncorrelated(): self
+    {
+        return new self($this->actor, null, $this->occurredOn, $this->ip, $this->userAgent);
     }
 }

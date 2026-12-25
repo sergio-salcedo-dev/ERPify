@@ -38,10 +38,13 @@ interface AuditResourceAnonymiser
      * that sentinel — `ip = '[REDACTED]'` does not imply `actor_erased` — and not a second redaction policy;
      * `docs/adr/audit-activity-log.md` D4 states the cost it accepts.
      *
+     * **It clears `correlation_id` on every row it matches, whoever acted.** The logs keep that id beside the path of
+     * the request that wrote the row, and that path can hold the very id this pass rewrites.
+     *
      * The pseudonym is an **input**, not minted here: the caller has already anonymised the same subject's
      * actor rows and passes that pseudonym, so both axes of one person collapse onto one anonymous identity
-     * and intra-subject correlation survives the erasure. Minting a second pseudonym would split one person
-     * into two anonymous actors for no gain.
+     * and the subject's rows stay linked to each other after the erasure. Minting a second
+     * pseudonym would split one person into two anonymous actors for no gain.
      *
      * @return int rows whose `resource_id` was rewritten
      */

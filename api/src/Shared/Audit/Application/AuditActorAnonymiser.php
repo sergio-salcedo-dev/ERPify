@@ -8,7 +8,7 @@ namespace Erpify\Shared\Audit\Application;
  * GDPR "right to erasure" over the append-only audit trail — the second of the two sanctioned mutation
  * policies on `audit_log` (the retention pruner's DELETE is the first). It never deletes a row: it
  * rewrites every row of one subject so the trail stops being attributable to the person, while the
- * security evidence (action, level, occurred_on, resource, correlation) survives. See the GDPR policy in
+ * security evidence (action, level, occurred_on, resource) survives. See the GDPR policy in
  * docs/adr/audit-activity-log.md (D4).
  */
 interface AuditActorAnonymiser

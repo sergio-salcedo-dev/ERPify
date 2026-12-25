@@ -45,7 +45,7 @@ final readonly class AuditEventDetailResource
         public string $action,
         public string $actorType,
         public ?string $actorId,
-        public string $correlationId,
+        public ?string $correlationId,
         public ?string $resourceType,
         public ?string $resourceId,
         public bool $actorErased,
