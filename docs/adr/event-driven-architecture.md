@@ -262,8 +262,8 @@ rows written by one handler shared nothing with each other or with their cause.
   unrelated runs under one value in a trail that is pivoted on it.
 - **A person's erasure ends the chain on the rows it anonymises.** The id outlives the person in every log, so a
   pseudonymised row that kept it would name them again through the access-log line of the same request. The
-  erasure clears it from the `audit_log` and `event_store` rows it rewrites, and the row recording an erasure is
-  stored without one ([`audit-activity-log.md`](./audit-activity-log.md) D4). The rest of the chain keeps it.
+  erasure clears it from the `audit_log` and `event_store` rows it rewrites. The row recording an erasure is stored
+  without one, and so is an event declared `StoredUncorrelated` ([`audit-activity-log.md`](./audit-activity-log.md) D4). The rest of the chain keeps it.
 - **No causation id.** Every member of a chain shares the correlation id, and nothing reads a parent pointer;
   the `event_store` envelope keeps the key reserved (`event-store-and-projections.md` D9).
 

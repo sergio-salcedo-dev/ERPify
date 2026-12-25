@@ -53,21 +53,39 @@ final class ReconcileSubjectErasuresCommandTest extends TestCase
 
         $this->assertSame(Command::FAILURE, $tester->getStatusCode());
         $this->assertStringContainsString(
-            '2 anonymised or erasure-evidence audit row(s) still carry a correlation id',
+            '2 audit_log row(s) an erasure leaves uncorrelated still carry a correlation id',
             (string) \preg_replace('/\s+/', ' ', $tester->getDisplay()),
         );
+        $this->assertStringContainsString('docs/deployment-guide.md', $tester->getDisplay());
+    }
+
+    #[Test]
+    public function itFailsOnTheBusinessLogAloneAndNamesIt(): void
+    {
+        $tester = $this->tester([], correlatedEvents: 1);
+
+        $tester->execute([]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $display = (string) \preg_replace('/\s+/', ' ', $tester->getDisplay());
+        $this->assertStringContainsString('1 event_store row(s)', $display);
+        $this->assertStringContainsString('No audit_log row an erasure leaves uncorrelated', $display);
     }
 
     /**
      * @param list<string> $unreconciledScopes
      */
-    private function tester(array $unreconciledScopes, int $correlatedEntries = 0): CommandTester
-    {
+    private function tester(
+        array $unreconciledScopes,
+        int $correlatedEntries = 0,
+        int $correlatedEvents = 0,
+    ): CommandTester {
         $reconciler = $this->createStub(SubjectErasureReconciler::class);
         $reconciler->method('unreconciledScopes')->willReturn($unreconciledScopes);
 
         $correlated = $this->createStub(CorrelatedErasureEntries::class);
-        $correlated->method('count')->willReturn($correlatedEntries);
+        $correlated->method('auditRows')->willReturn($correlatedEntries);
+        $correlated->method('eventRows')->willReturn($correlatedEvents);
 
         return new CommandTester(new ReconcileSubjectErasuresCommand($reconciler, $correlated));
     }

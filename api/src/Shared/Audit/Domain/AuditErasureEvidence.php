@@ -38,9 +38,10 @@ namespace Erpify\Shared\Audit\Domain;
  * {@see AuditRedaction::SENTINEL}, because retention is not an erasure axis, and a row an erasure pass already
  * redacted keeps that pass's sentinel.
  *
- * **They are stored without a correlation id.** Each names the pseudonym the erasure minted, and the request
- * that ran it has the erased person's id in its path, which the access log keeps beside that same correlation id:
- * the two together would undo the anonymisation for whoever reads both.
+ * **They are stored without a correlation id.** A person's erasure names the pseudonym it minted in both, and the
+ * request that ran it has that person's id in its path, which the access log keeps beside that same correlation id:
+ * the two together would undo the anonymisation for whoever reads both. The erasure of a bank account mints no
+ * pseudonym and its evidence names the account's own scope; it is covered because the rule is keyed by action.
  *
  * Why the two actions share one exemption although their correct retention differs, what removes the
  * metadata inside the window, and what reopens the choice of threshold: `docs/adr/audit-activity-log.md` D4

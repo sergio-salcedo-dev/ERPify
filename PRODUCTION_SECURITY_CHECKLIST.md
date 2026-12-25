@@ -3614,8 +3614,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       theme.
 
 - [ ] **The correlation id of an erased person's acts outlives the erasure outside the rows it anonymises —
-      recorded 2026-12-24.** **Decided by the owner, 2026-12-24: the erasure clears it on the audit rows it
-      anonymises.** Decision and discarded alternatives:
+      recorded 2026-12-24.** **Closed on the rows the erasure anonymises: the owner decided on 2026-12-24 that it
+      clears the id there.** Residual (a) below: **Open — owner: the project owner; to be resolved before the first
+      deployment.** Decision and discarded alternatives:
       [`audit-activity-log.md`](docs/adr/audit-activity-log.md) D4.
       **Why it mattered.** The same id sits in `audit_log`, in `metadata.correlation_id` on `event_store` rows, in
       `extra.correlation_id` on every log record, in the `correlation_id` tag of Sentry events and transactions,
@@ -3623,25 +3624,27 @@ mitigated state. Accepting one means recording who accepted it and against which
       `request.uri` and the id in `resp_headers["X-Correlation-Id"]` (measured through the running Caddy). None
       of the logs is erased, and a path such as `/api/v1/backoffice/users/<uuid>` names a person, so a
       pseudonymised row that kept the id could be led back to them.
-      **What is closed.** Both anonymising statements over `audit_log` set `correlation_id` to `NULL`, the one
-      over `event_store` drops the key from every row it rewrites, and the two erasure-evidence actions are stored
-      without an id: the erasing request's own path names the person while its evidence row holds the pseudonym.
-      Audit rows anonymised earlier were cleared by the migration that made the column nullable.
-      `audit:gdpr:reconcile-erasures` reports any such row that still carries one.
-      **What remains.** **(a)** An `event_store` row that does not name the person keeps its id. Measured: after
-      erasing the author of a bank's creation, update and deletion, no surviving audit row shares an id with a
-      cleared one, but the three bank events keep theirs, and each pairs with the pseudonymised audit row of the
-      same act by resource and by time (milliseconds apart), and by its id with the log records of that request.
-      So the way back is an inference over three stores where it was one join, open while the logs keep the lines.
-      Closing it needs a second mutation over `event_store`, a decision for the owner: **not decided**.
-      **(b)** A pseudonymised audit row can be paired with an access-log line by `occurred_on` and route alone,
-      with no id involved. **(c)** `CorrelationIdStamp` on queued envelopes: `failed` is swept after 30 days,
+      **What is closed.** Both anonymising statements over `audit_log` set `correlation_id` to `NULL`, and the one
+      over `event_store` drops the key from every row it rewrites. The two erasure-evidence actions are stored
+      without an id, and so is the release of an image, whose request path can name its owner while the event does
+      not. Rows of both logs written earlier were cleared by the migration that made the column nullable.
+      `audit:gdpr:reconcile-erasures` reports, per log, any such row that still carries one; the repair is in
+      [`deployment-guide.md`](docs/deployment-guide.md), Rollback.
+      **What remains.** **(a)** Any other `event_store` row that does not name the person keeps its id. Measured:
+      after erasing the author of a bank's creation, update and deletion, no surviving audit row of those acts
+      shares an id with a cleared one, but the three bank events keep theirs, and each pairs with the pseudonymised
+      audit row of the same act by resource and by time (milliseconds apart), and by its id with the log records of
+      that request. Closing it needs a second mutation over `event_store`.
+      **(b)** A pseudonymised row can be paired with an access-log line by `occurred_on` and route alone, with no
+      id involved. The evidence row is the sharpest case: an erasure is rare, its route is distinctive, its path
+      holds the real id, and one match reveals the pseudonym of the person's whole trail. Where the administrator
+      proved the act with a recovery code, their `SECOND_FACTOR_RECOVERY_CODE_USED` row also keeps the id of that
+      request, which leads to the same line; clearing it would not close the match by time. **(c)**
+      `CorrelationIdStamp` on queued envelopes, the release of an avatar included: `failed` is swept after 30 days,
       `async` has no TTL. **(d)** The logs and Sentry keep the id and whatever they name, under their own
-      retention (about 15 days for the access log, by volume for the container log, the vendor's for Sentry). **(e)**
-      `event_store` rows rewritten by an erasure before the key was dropped keep it: nothing marks them, and no
-      deployment holds any.
+      retention (about 15 days for the access log, by volume for the container log, the vendor's for Sentry).
       **What reopens it:** a log, Sentry or access-log record found to name an erased person through an id a
-      cleared row still shares; the reconciler reporting a row; or a decision on (a).
+      cleared row still shares; or the reconciler reporting a row with no older version serving.
 
 ## 8. Deploy & verify
 

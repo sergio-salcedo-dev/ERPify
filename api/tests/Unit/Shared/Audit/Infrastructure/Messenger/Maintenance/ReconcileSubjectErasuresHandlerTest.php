@@ -93,24 +93,25 @@ final class ReconcileSubjectErasuresHandlerTest extends TestCase
     }
 
     #[Test]
-    public function itReportsBothDivergencesWhenBothExist(): void
+    public function itReportsEveryDivergenceWhenAllExist(): void
     {
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects($this->exactly(2))->method('error');
+        $logger->expects($this->exactly(3))->method('error');
 
-        $this->handle([self::SCOPE_ID], $logger, correlatedEntries: 1);
+        $this->handle([self::SCOPE_ID], $logger, correlatedEntries: 1, correlatedEvents: 1);
     }
 
     /**
      * @param list<string> $unreconciledScopes
      */
-    private function handle(array $unreconciledScopes, LoggerInterface $logger, int $correlatedEntries = 0): void
+    private function handle(array $unreconciledScopes, LoggerInterface $logger, int $correlatedEntries = 0, int $correlatedEvents = 0): void
     {
         $reconciler = $this->createStub(SubjectErasureReconciler::class);
         $reconciler->method('unreconciledScopes')->willReturn($unreconciledScopes);
 
         $correlated = $this->createStub(CorrelatedErasureEntries::class);
-        $correlated->method('count')->willReturn($correlatedEntries);
+        $correlated->method('auditRows')->willReturn($correlatedEntries);
+        $correlated->method('eventRows')->willReturn($correlatedEvents);
 
         (new ReconcileSubjectErasuresHandler($reconciler, $correlated, $logger))(
             new ReconcileSubjectErasuresMessage(),

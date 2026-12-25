@@ -145,8 +145,12 @@ Feature: Erase an identity (GDPR right to erasure)
     And 35 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
+    # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names
+    # the image and not the person, which no erasure pass could find afterwards.
+    Given there is a stored image with its canonical bytes
+    And the user "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63" holds that image as its avatar
     # An audit row the subject authored and a business event about them, both written by one request.
-    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190f200-0000-7000-8000-00000000ec21', 'change', 'BANK_UPDATED', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63', '0190f200-0000-7000-8000-00000000ec31', 'Bank', '0190f200-0000-7000-8000-00000000ec41', '{}', false, false, '2026-03-01 12:00:00+00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190f200-0000-7000-8000-00000000ec21', 'change', 'BANK_UPDATED', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63', '0190f200-0000-7000-8000-00000000ec31', 'Bank', '0190f200-0000-7000-8000-00000000ec41', '{}', false, false, '2026-03-01 12:00:00+00')" on connection "seed"
     And I execute the SQL query "INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, payload, metadata, tenant_id, occurred_on, recorded_on) VALUES ('0190f200-0000-7000-8000-00000000ec01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63', 'Iam.Identity', 1, 'erpify.iam.identity.suspended', 1, '{}', jsonb_build_object('correlation_id', '0190f200-0000-7000-8000-00000000ec31'), NULL, '2026-03-01 12:00:00+00', NOW())" on connection "seed"
     And I am logged in as an administrator
     When I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63/erase" with body:
@@ -162,7 +166,9 @@ Feature: Erase an identity (GDPR right to erasure)
     And there should have 0 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE id = '0190f200-0000-7000-8000-00000000ec21' AND actor_erased AND correlation_id IS NULL"
     And there should have 1 records in SQL result
-    # …nor does any other row of the erase request carry its id, on either log.
+    # …nor does any other row of the erase request carry its id, on either log, the release of the avatar included.
+    And I execute the SQL query "SELECT event_id FROM event_store WHERE event_name = 'erpify.shared.image.deletion_requested' AND metadata = '{}'"
+    And there should have 1 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' UNION ALL SELECT event_id FROM event_store WHERE metadata->>'correlation_id' = '<correlationId>'"
     And there should have 0 records in SQL result
     # …nor does the business event, which is still there without it.

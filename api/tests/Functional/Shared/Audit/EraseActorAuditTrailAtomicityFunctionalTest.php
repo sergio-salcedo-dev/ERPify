@@ -123,8 +123,8 @@ final class EraseActorAuditTrailAtomicityFunctionalTest extends KernelTestCase
             );
         } finally {
             $connection->executeStatement(
-                'DELETE FROM audit_log WHERE correlation_id IN (?, ?) OR actor_id = ?',
-                [...$correlationIds, $actorId],
+                'DELETE FROM audit_log WHERE actor_id IN (?, ?)',
+                [$actorId, $result->pseudonym ?? $actorId],
             );
             $connection->executeStatement(
                 "DELETE FROM audit_log WHERE action = 'GDPR_ERASURE_EXECUTED' AND metadata::text LIKE ?",

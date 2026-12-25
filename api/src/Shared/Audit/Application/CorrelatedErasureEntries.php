@@ -5,16 +5,25 @@ declare(strict_types=1);
 namespace Erpify\Shared\Audit\Application;
 
 /**
- * Counts the `audit_log` rows an erasure should have left without a correlation id and did not: a row either
- * erasure flag marks as anonymised, or one that is erasure evidence, still carrying one. The id joins the row's
- * pseudonym to the logs of its request, which no erasure reaches, so each such row is re-identifiable. The erasure
- * passes and the writer clear it themselves; this reports the statement that comes to anonymise a row and forgets
- * the column, and the row an earlier build wrote.
+ * Counts, on each of the two logs, the rows that must hold no correlation id because of a person's erasure and still
+ * hold one. The id joins the row to the logs of its request, which no erasure reaches and some of whose lines name
+ * the person, so each such row is re-identifiable. The erasure passes and the writers clear it themselves; this
+ * reports the statement that comes to anonymise a row and forgets the id, and the row written by an application
+ * version that does not clear it, which can happen while two versions serve side by side.
  *
- * A count and not the ids: the finding is a defect in a statement, and the row ids name what to repair to whoever
- * reads the table, not to whoever reads a log.
+ * Counts and not ids: the finding is repaired by one statement over the whole log
+ * (`docs/deployment-guide.md`, Rollback), and a row id would only copy a reference into whoever reads the report.
  */
 interface CorrelatedErasureEntries
 {
-    public function count(): int;
+    /**
+     * `audit_log` rows either erasure flag marks as anonymised, or that are erasure evidence.
+     */
+    public function auditRows(): int;
+
+    /**
+     * `event_store` rows that name a pseudonym an erasure minted, or whose event is declared
+     * {@see \Erpify\Shared\Event\Domain\StoredUncorrelated}.
+     */
+    public function eventRows(): int;
 }

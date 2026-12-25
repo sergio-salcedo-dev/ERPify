@@ -124,19 +124,7 @@ function AuditEntryDrawerBody({
             Follow this actor
           </Button>
         ) : null}
-        {onFollowCorrelation && entry.correlationId !== null ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onFollowCorrelation(entry)}
-            data-testid="audit-entry-drawer__follow-correlation"
-            title="Follow this correlation"
-          >
-            <GitBranch className="size-3.5" aria-hidden="true" />
-            Follow this correlation
-          </Button>
-        ) : null}
+        <FollowCorrelation entry={entry} onFollow={onFollowCorrelation} />
         {followResource ? (
           <Button
             type="button"
@@ -288,6 +276,27 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
         </>
       ) : null}
     </span>
+  );
+}
+
+/** The correlation pivot, absent when the entry was stored without an id: there is nothing to follow. */
+function FollowCorrelation({
+  entry,
+  onFollow,
+}: Readonly<{ entry: AuditEntry; onFollow?: (entry: AuditEntry) => void }>) {
+  if (!onFollow || entry.correlationId === null) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => onFollow(entry)}
+      data-testid="audit-entry-drawer__follow-correlation"
+      title="Follow this correlation"
+    >
+      <GitBranch className="size-3.5" aria-hidden="true" />
+      Follow this correlation
+    </Button>
   );
 }
 

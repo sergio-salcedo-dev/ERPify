@@ -417,25 +417,40 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   de bloqueo (`ORDER BY id … FOR UPDATE`) no cambia, y el re-barrido de D4.2 lo hereda. Por eso la columna es
   *nullable*; `NULL` sólo significa «anonimizada» o «evidencia de un borrado», nunca «olvidada», porque
   `SealedAuditEntryFactory` sella siempre el id del contexto y sólo `AuditProvenance::uncorrelated()` lo quita.
+  Lo que sigue concreta esa decisión: (decision by director under the owner's delegation), 2026-12-24 y 2026-12-25.
   **Las filas de evidencia se escriben ya sin él** (`AuditErasureEvidence::covers()` en `AuditLogEntry::create()`).
   No es simetría: la petición que borra es `POST /users/<id real>/erase`, su línea de acceso lleva esa ruta y el
   id de la petición, y la fila de evidencia guarda el **seudónimo**. Correlacionada sería la tabla de mapeo que
   esta política prohíbe, partida en dos ficheros. Se aplica a las dos acciones, también al borrado de una cuenta
   bancaria, cuya evidencia nombra igualmente su ámbito: una regla por acción, no por tipo de recurso.
+  **Un evento que no nombra a la persona, pero cuya petición sí la lleva en la ruta, se guarda sin él.** Ningún
+  borrado podría encontrarlo después, porque el pase de `event_store` casa por el id de la persona. Lo declara el
+  propio evento (`StoredUncorrelated`) y lo cumple el serializador; el sello del sobre en cola no cambia. Repasadas
+  las rutas con un id de persona en el manifiesto (`/backoffice/users/{id}…`) contra lo que publican sus casos de uso:
+  roles, estado, desbloqueo, segundo factor e invitaciones emiten sólo eventos cuyo agregado o `payload` es la
+  persona, que el borrado ya reescribe; el único que no la nombra es `ImageDeletionRequested`, publicado al
+  reemplazar, quitar o borrar un avatar y por las tareas de derivados que esas peticiones encolan.
   **Las filas hermanas conservan el suyo.** Una fila que comparte el id con una vaciada y no nombra a la persona
   ni como actor ni como recurso (la de otro actor o la de `system` en una entrega que aquella petición causó) no
-  lleva el seudónimo, así que su id no abre nada: con la fila anonimizada ya no comparte clave. Medido sobre
-  seis actos de una persona (alta, edición y baja de un banco, lectura, denegación, secreto de recuperación) y su
-  borrado: cero filas supervivientes de `audit_log` comparten id con una vaciada. Descartado ampliar el `UPDATE` a
-  «toda fila con ese id»: bloquearía filas fuera de la unión que `AuditSubjectRowLock` adquiere en orden, y
-  quitaría a terceros su pivote. **Lo que queda es inferencia, no clave:** el mismo recurso y un `occurred_on` casi
-  idéntico siguen señalando qué evento de `event_store` causó una fila anonimizada, y ese evento conserva su id
-  cuando no nombra a la persona. Registrado en `PRODUCTION_SECURITY_CHECKLIST.md` §7.
-  **Mitad detectiva.** `audit:gdpr:reconcile-erasures` cuenta además las filas con `correlation_id` no nulo que
-  llevan `actor_erased` o `resource_erased`, o cuya acción es de evidencia. Sin falsos positivos por construcción:
-  las marcas sólo las suben esas dos sentencias, que vacían la columna a la vez, y ningún escritor inserta con una
-  marca a `true`. Las filas anonimizadas antes de esta regla las vació una vez la migración que hizo *nullable* la
-  columna; una imagen anterior escribiendo durante un despliegue solapado sí se reporta, y con razón.
+  lleva el seudónimo. Medido sobre seis **actos de la propia persona** (alta, edición y baja de un banco, lectura,
+  denegación, secreto de recuperación) y su borrado: cero filas supervivientes de `audit_log` comparten id con una
+  vaciada. La medida no cubre los actos de **otros** sobre ella: la prueba con código de recuperación con la que un
+  administrador autoriza el borrado (`SECOND_FACTOR_RECOVERY_CODE_USED`, con él como recurso) conserva el id de esa
+  petición, que lleva a la línea de acceso con el id real, y la evidencia del mismo actor y segundo guarda el
+  seudónimo. No se vacía: la línea de acceso ya lleva hora y una ruta única, así que empareja con la evidencia sin
+  ese id, y quitarlo exigiría que la verificación compartida del segundo factor supiera qué ruta la llama.
+  Descartado ampliar el `UPDATE` a «toda fila con ese id»: bloquearía filas fuera de la unión que
+  `AuditSubjectRowLock` adquiere en orden, y quitaría a terceros su pivote. **Lo que queda** —eventos que no nombran
+  a la persona y emparejamiento por hora— está en `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+  **Mitad detectiva.** `audit:gdpr:reconcile-erasures` da una cuenta por log. En `audit_log`, las filas con
+  `correlation_id` no nulo que llevan `actor_erased` o `resource_erased`, o cuya acción es de evidencia. En
+  `event_store`, las que conservan la clave y nombran un `anonymized_actor_id` de la evidencia —que no se poda nunca, y
+  un seudónimo es un UUID recién acuñado— o son de un evento `StoredUncorrelated`. Sin falsos positivos por
+  construcción: las marcas sólo las suben esas dos sentencias, que vacían la columna a la vez, y ningún escritor
+  inserta con una marca a `true`. Medido con 200 000 eventos y 200 borrados: la cuenta de `event_store` se responde por
+  índices en 0,7 s, una vez al día. Las filas anteriores a esta regla las vació, en los dos logs, la migración que hizo
+  *nullable* la columna. Una versión anterior escribiendo durante un despliegue solapado sí se reporta, y con razón;
+  la reparación es la misma sentencia de la migración, en [`deployment-guide.md`](../deployment-guide.md), *Rollback*.
   Descartado: aceptar el residuo —la supresión se anunciaría irreversible mientras un log conserve la línea—.
   Descartado: quitar la cabecera del log de acceso —cierra un sumidero de tres (quedan Sentry y los logs de la
   aplicación) y cuesta el salto del id que reporta un cliente a su línea—. Coste aceptado: esas filas pierden el

@@ -489,9 +489,34 @@ process, never the operator.
 
 - Images are immutable (digest-pinned). Redeploy the previous image tag.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
-- **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Two** shapes break under that, and they break different halves of the application:
+- **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Three** shapes break under that, and they break different parts of the application:
   - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it).
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
+  - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded.
+- **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
+
+  ```sql
+  BEGIN;
+  UPDATE audit_log SET correlation_id = NULL WHERE id IN (
+    SELECT id FROM audit_log
+    WHERE correlation_id IS NOT NULL
+      AND (actor_erased OR resource_erased OR action IN ('GDPR_ERASURE_EXECUTED', 'GDPR_SUBJECT_ERASED'))
+    ORDER BY id FOR UPDATE);
+  UPDATE event_store SET metadata = metadata - 'correlation_id' WHERE sequence IN (
+    SELECT e.sequence
+    FROM (SELECT DISTINCT CAST(metadata->>'anonymized_actor_id' AS UUID) AS id
+          FROM audit_log WHERE action = 'GDPR_ERASURE_EXECUTED') pseudonym
+    JOIN event_store e ON e.aggregate_id = pseudonym.id
+      OR event_store_uuids(e.payload) @> ARRAY[pseudonym.id]
+      OR event_store_uuids(e.metadata) @> ARRAY[pseudonym.id]
+    WHERE jsonb_exists(e.metadata, 'correlation_id')
+    UNION
+    SELECT sequence FROM event_store
+    WHERE event_name = 'erpify.shared.image.deletion_requested' AND jsonb_exists(metadata, 'correlation_id'));
+  COMMIT;
+  ```
+
+  A count that comes back after the repair with no old replica running is a defect in a statement or a writer, not a leftover ([`audit-activity-log.md`](adr/audit-activity-log.md) D4).
 - **Rolling back past a column drop means running `down()` first, and no `make` target does it.** `make/db.mk` exposes `db.migrate` and nothing that reverses it. Take the schema back one migration **before** starting the old image:
 
   ```bash
