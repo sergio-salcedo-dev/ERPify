@@ -284,7 +284,7 @@ export function RecoveryRedeemForm() {
         name={SECRET_FIELD}
         label={t("redeem.secret")}
         required
-        {...fieldError(errors.secret?.message)}
+        error={fieldError(errors.secret)}
       >
         <PasswordInput
           autoComplete="off"

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { ShieldCheck, TriangleAlert } from "lucide-react";
-import { FormField, Spinner } from "@/components/erpify";
+import { FormField, Spinner, serverFieldError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -214,22 +214,14 @@ function PasswordProofForm({
       if (asksForCode) setValue("code", "");
       if (error instanceof HttpError && isInvalidSecondFactorCode(error.problem)) {
         demandCode();
-        setError(
-          "code",
-          { type: "server", message: error.problem.detail ?? error.problem.title },
-          { shouldFocus: true },
-        );
+        setError("code", serverFieldError(error.problem), { shouldFocus: true });
         return;
       }
       if (error instanceof HttpError && isRefusedPasswordProof(error)) {
         if (asksForCode) {
           setError("code", { type: "server", message: SECOND_FACTOR_CODE_RENEW_MESSAGE });
         }
-        setError(
-          "currentPassword",
-          { type: "server", message: error.problem.detail ?? error.problem.title },
-          { shouldFocus: true },
-        );
+        setError("currentPassword", serverFieldError(error.problem), { shouldFocus: true });
         return;
       }
       setFatal(() => error);
@@ -288,7 +280,7 @@ function PasswordProofForm({
         name="currentPassword"
         label={t("proof.password")}
         required
-        {...fieldError(errors.currentPassword?.message)}
+        error={fieldError(errors.currentPassword)}
         helper={helper ?? t("proof.passwordHint")}
       >
         <PasswordInput
@@ -302,7 +294,7 @@ function PasswordProofForm({
 
       {asksForCode ? (
         <SecondFactorCodeField
-          {...fieldError(errors.code?.message)}
+          error={fieldError(errors.code)}
           helper={t("proof.ownCodeHint")}
           testId={testId("code")}
           {...register("code")}

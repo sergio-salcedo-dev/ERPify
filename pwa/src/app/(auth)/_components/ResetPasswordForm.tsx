@@ -15,7 +15,7 @@ import {
   type ResetPasswordOutcome,
 } from "@/context/backoffice/user/domain/ResetPasswordOutcome";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
-import { FormField } from "@/components/erpify";
+import { FormField, serverViolationError } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
 import { SecuritySignal } from "@/context/shared/access/infrastructure/ui";
@@ -140,11 +140,7 @@ export function ResetPasswordForm() {
     let mappedAny = false;
     for (const violation of outcome.violations) {
       if (violation.field === PASSWORD_FIELD) {
-        setError(
-          PASSWORD_FIELD,
-          { type: "server", message: violation.message },
-          { shouldFocus: true },
-        );
+        setError(PASSWORD_FIELD, serverViolationError(violation), { shouldFocus: true });
         mappedAny = true;
       }
     }
@@ -279,7 +275,7 @@ export function ResetPasswordForm() {
         name={PASSWORD_FIELD}
         label={t("reset.password")}
         required
-        {...fieldError(errors.password?.message)}
+        error={fieldError(errors.password)}
       >
         <PasswordInput
           autoComplete="new-password"

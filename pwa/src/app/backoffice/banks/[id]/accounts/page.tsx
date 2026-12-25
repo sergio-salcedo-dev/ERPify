@@ -17,7 +17,6 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -242,13 +241,12 @@ export default function BankAccountsPage() {
   })();
 
   // The malformed id is this page's own finding, so it is told in the reader's language, like a failure
-  // of the page itself; every other problem is shown as it was sent.
-  const worded = useWordedProblem(problem);
+  // of the page itself; every other problem speaks for itself.
   const isInvalidBankId = problem?.type === INVALID_BANK_ID && !isUuid(id);
   const shownProblem =
     problem !== null && isInvalidBankId
       ? { ...problem, title: t("ofBank.invalidBank"), detail: t("ofBank.invalidBankDetail") }
-      : worded.problem;
+      : problem;
 
   // An empty result with no navigation affordance reads as first-run empty; an
   // empty page that still offers a step stays READY so the controls render.
@@ -321,7 +319,7 @@ export default function BankAccountsPage() {
         state={boundaryState}
         data={accounts}
         error={shownProblem ?? undefined}
-        problemLang={isInvalidBankId ? locale : worded.lang}
+        writtenIn={isInvalidBankId ? locale : undefined}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
           <Button

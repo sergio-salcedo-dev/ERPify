@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { useParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
@@ -30,7 +29,6 @@ export default function StandaloneEditBankAccountPage() {
   const accountId = params?.id ?? "";
   const { state, account, problem, setAccount, containerRef, requestRefresh } =
     useBankAccountEditLoader({ accountId, backToListTestId: BACK_TO_LIST_TESTID });
-  const worded = useWordedProblem(problem);
 
   return (
     <div
@@ -86,11 +84,7 @@ export default function StandaloneEditBankAccountPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-account-edit__error">
-          <ProblemDisplay
-            problem={worded.problem ?? problem}
-            problemLang={worded.lang}
-            variant="panel"
-          />
+          <ProblemDisplay problem={problem} variant="panel" />
         </div>
       ) : null}
 

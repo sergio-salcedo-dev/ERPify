@@ -418,7 +418,7 @@ function RevokeRecoverySecretDialog({
             name="currentPassword"
             label={t("password.current")}
             required
-            {...fieldError(errors.currentPassword?.message)}
+            error={fieldError(errors.currentPassword)}
             helper={t("secret.revoke.passwordHint")}
           >
             <PasswordInput
@@ -432,7 +432,7 @@ function RevokeRecoverySecretDialog({
 
           {asksForCode ? (
             <SecondFactorCodeField
-              {...fieldError(errors.code?.message)}
+              error={fieldError(errors.code)}
               testId="recovery-secret__revoke-code"
               {...register("code")}
             />

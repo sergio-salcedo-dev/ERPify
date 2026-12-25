@@ -4,7 +4,8 @@ export class HttpError extends Error {
   readonly problem: ProblemDetails;
 
   constructor(problem: ProblemDetails) {
-    super(problem.title);
+    // The title follows the reader's language and may name the record; a report has to read alike for everyone.
+    super(`${problem.type} (${problem.status})`);
     this.name = "HttpError";
     this.problem = problem;
   }

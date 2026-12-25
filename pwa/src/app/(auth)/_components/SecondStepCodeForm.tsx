@@ -130,7 +130,7 @@ export function SecondStepCodeForm({
         // The step exists to collect this one value and replaces the form the user just submitted, so it takes the focus.
         // eslint-disable-next-line jsx-a11y/no-autofocus
         autoFocus
-        {...fieldError(errors.code?.message)}
+        error={fieldError(errors.code)}
         testId={testId("code")}
         {...register("code")}
       />

@@ -65,7 +65,7 @@ function buildColumns({
     {
       id: "holder",
       header: labels.holderName,
-      colClassName: mutations ? "w-[24%]" : "w-[26%]",
+      colClassName: mutations ? "w-[20%]" : "w-[26%]",
       cell: (account) => <TruncatedText value={account.holderName} openOnRowFocus />,
     },
     {
@@ -85,7 +85,7 @@ function buildColumns({
     {
       id: "alias",
       header: labels.alias,
-      colClassName: mutations ? "w-[16%]" : "w-[18%]",
+      colClassName: mutations ? "w-[14%]" : "w-[18%]",
       cell: (account) =>
         account.alias ? (
           <TruncatedText value={account.alias} openOnRowFocus={false} />
@@ -96,13 +96,13 @@ function buildColumns({
     {
       id: "currency",
       header: labels.currency,
-      colClassName: "w-[10%]",
+      colClassName: mutations ? "w-[9%]" : "w-[10%]",
       cell: (account) => <span className="font-mono">{account.currency}</span>,
     },
     {
       id: "status",
       header: labels.status,
-      colClassName: mutations ? "w-[10%]" : "w-[12%]",
+      colClassName: mutations ? "w-[13%]" : "w-[12%]",
       cell: (account) => (
         <StatusBadge
           variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
@@ -116,7 +116,7 @@ function buildColumns({
     columns.push({
       id: "actions",
       header: actionsLabel,
-      colClassName: "w-[10%]",
+      colClassName: "w-[14%]",
       cell: (account) => (
         <BankAccountRowActions
           id={account.id}
@@ -175,15 +175,18 @@ export function BankAccountsTable({
   });
 
   return (
-    <DataTable
-      columns={columns}
-      data={accounts}
-      rowKey={(account) => account.id}
-      rowTestId={(account) => `bank-accounts-table__row-${account.id}`}
-      caption={t("ofBank.caption")}
-      density={density}
-      layout="fixed"
-      testId="bank-accounts-table"
-    />
+    <div className="bank-accounts-table relative overflow-x-auto">
+      <DataTable
+        columns={columns}
+        data={accounts}
+        rowKey={(account) => account.id}
+        rowTestId={(account) => `bank-accounts-table__row-${account.id}`}
+        caption={t("ofBank.caption")}
+        density={density}
+        layout="fixed"
+        className="min-w-[52rem]"
+        testId="bank-accounts-table"
+      />
+    </div>
   );
 }

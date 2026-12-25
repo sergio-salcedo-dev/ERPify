@@ -7,10 +7,8 @@ import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/
 type CodeInputProps = Omit<ComponentProps<typeof OneTimeCodeInput>, "id">;
 
 interface SecondFactorCodeFieldProps extends CodeInputProps {
-  /** The RHF error message for the field, shown under it and kept until the next submit. */
-  error?: string;
-  /** The language `error` is written in where it is not the surface's. */
-  errorLang?: string;
+  /** The form state's error for the field, shown under it and kept until the next submit. */
+  error?: ComponentProps<typeof FormField>["error"];
   label?: string;
   helper?: string;
   /** The field's QA address; the consumer owns the surface. */
@@ -24,7 +22,6 @@ interface SecondFactorCodeFieldProps extends CodeInputProps {
  */
 export function SecondFactorCodeField({
   error,
-  errorLang,
   label,
   helper,
   testId,
@@ -37,7 +34,6 @@ export function SecondFactorCodeField({
       label={label ?? t("proof.code")}
       required
       error={error}
-      errorLang={errorLang}
       helper={helper ?? t("proof.codeHint")}
     >
       <OneTimeCodeInput {...inputProps} data-testid={testId} />

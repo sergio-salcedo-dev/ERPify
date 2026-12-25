@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { MutationError } from "@/components/erpify/MutationError";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 
@@ -111,6 +112,26 @@ describe("MutationError", () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(
         [IN_USE_PROBLEM.title, IN_USE_PROBLEM.detail].filter(Boolean).join("\n"),
+      );
+    });
+  });
+
+  it("copies the sentence on screen, not the one the client minted", async () => {
+    const writeText = mockClipboard();
+    renderWithIntl(
+      <MutationError
+        problem={{ ...IN_USE_PROBLEM, type: "network-error", status: 0, title: "minted" }}
+        onDismiss={vi.fn()}
+        testId="mutation-error"
+      />,
+      Locale.ES,
+    );
+
+    fireEvent.click(screen.getByTestId("mutation-error__copy-message"));
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "No se ha podido conectar con el servidor\nRevisa tu conexión e inténtalo de nuevo.",
       );
     });
   });

@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -64,7 +65,7 @@ function user(status: UserStatus = UserStatus.ACTIVE): User {
 function problem(): ProblemDetails {
   return {
     type: "last-active-administrator-protected",
-    title: "Cannot suspend or deactivate the last active administrator.",
+    title: "The organization cannot be left without its last active administrator.",
     status: 409,
     instance: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b60",
     "correlation-id": "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61",
@@ -202,13 +203,16 @@ describe("UserStatusControl", () => {
   it("answers a wrong password on the field, keeps the dialog open and lets the next try through", async () => {
     const onChanged = vi.fn();
     changeRun
-      .mockRejectedValueOnce(wrongPassword())
+      .mockRejectedValueOnce(answeredInSpanish(wrongPassword()))
       .mockResolvedValueOnce(user(UserStatus.SUSPENDED));
     renderControl(user(UserStatus.ACTIVE), onChanged);
 
     await openAndConfirm("wrongPassword1");
 
-    expect(await screen.findByText("The current password is incorrect.")).toBeInTheDocument();
+    expect(await screen.findByText("The current password is incorrect.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     // Not a denial: no persistent "you may not do this" surface, and the dialog is still there.
     expect(screen.queryByTestId("user-status__error")).not.toBeInTheDocument();
     expect(screen.getByTestId("user-status__dialog")).toBeInTheDocument();

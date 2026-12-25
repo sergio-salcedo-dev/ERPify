@@ -102,7 +102,7 @@ export function ForgotPasswordForm() {
         name={EMAIL_FIELD}
         label={t("forgot.email")}
         required
-        {...fieldError(errors.email?.message)}
+        error={fieldError(errors.email)}
       >
         <Input
           type="email"

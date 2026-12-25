@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
-import { MutationError } from "@/components/erpify";
+import { MutationError, serverViolationError, languageOfFieldError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserRoles } from "@/context/backoffice/user/application/ChangeUserRoles";
 import type { User } from "@/context/backoffice/user/domain/User";
@@ -97,7 +97,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     }
     // Map the server-side violation onto the same RHF errors object client validation
     // populates, so both surface via `errors.roles?.message` with no parallel channel.
-    setError("roles", { type: "server", message: rolesViolation.message });
+    setError("roles", serverViolationError(rolesViolation));
     setProblem(null);
   };
 
@@ -137,7 +137,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     );
   }
 
-  const rolesError = fieldError(errors.roles?.message);
+  const rolesError = fieldError(errors.roles);
 
   return (
     <Can permission={Permission.USERS_CHANGE_ROLES}>
@@ -190,12 +190,12 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
           {errors.roles ? (
             <p
               id="user-roles__field-error"
-              lang={rolesError.errorLang}
+              lang={rolesError && languageOfFieldError(rolesError)}
               role="alert"
               className="text-destructive text-sm"
               data-testid="user-roles__field-error"
             >
-              {rolesError.error}
+              {rolesError?.message}
             </p>
           ) : null}
         </fieldset>

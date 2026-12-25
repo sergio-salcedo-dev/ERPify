@@ -35,7 +35,7 @@ import { documentReadUrl } from "@/context/shared/documents/infrastructure/docum
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
+import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
@@ -382,11 +382,11 @@ export function BankAccountEvidenceSection({
         <p className="text-muted-foreground text-sm">{t("evidence.description")}</p>
       </div>
 
-      {shownEraseProblem === null ? null : (
+      {eraseProblem === null || shownEraseProblem === null ? null : (
         <MutationError
           problem={shownEraseProblem}
-          problemLang={locale}
-          detailLang="en"
+          writtenIn={locale}
+          detailLang={problemLanguage(eraseProblem)}
           onDismiss={() => setEraseProblem(null)}
           testId="bank-accounts-detail__evidence-erase-error"
         />
@@ -442,7 +442,6 @@ function EvidenceList({
   onRefresh: () => void;
 }>) {
   const t = useTranslations("bankAccounts");
-  const worded = useWordedProblem(list.status === "error" ? list.problem : null);
   switch (list.status) {
     case "loading":
       return (
@@ -466,8 +465,7 @@ function EvidenceList({
       return (
         <div data-testid="bank-accounts-detail__evidence-error">
           <ProblemDisplay
-            problem={worded.problem ?? list.problem}
-            problemLang={worded.lang}
+            problem={list.problem}
             variant="inline"
             action={
               <Button
@@ -630,7 +628,7 @@ function AttachControl({
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
-          problemLang={locale}
+          writtenIn={locale}
           onDismiss={onDismiss}
           action={
             recoveryFor(failure) === null ? undefined : (

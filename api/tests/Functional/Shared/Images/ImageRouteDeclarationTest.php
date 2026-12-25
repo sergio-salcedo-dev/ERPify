@@ -72,11 +72,12 @@ final class ImageRouteDeclarationTest extends KernelTestCase
     /**
      * A `requirements` pattern on the identifier would have the ROUTER answer 404 for a malformed one,
      * conflating "you asked wrongly" with "there is nothing there". It has to reach the controller for
-     * `ImageId::fromString()` to answer 400.
+     * `ImageId::fromString()` to answer 400. `_locale` is set aside: the framework puts the enabled languages on
+     * every route, and it constrains only a path with that placeholder.
      */
     public function testTheIdentifierCarriesNoRouterLevelPattern(): void
     {
-        $this->assertSame([], $this->route()->getRequirements());
+        $this->assertSame([], \array_diff_key($this->route()->getRequirements(), ['_locale' => true]));
     }
 
     private function route(): Route

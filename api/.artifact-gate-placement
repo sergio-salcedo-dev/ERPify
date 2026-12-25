@@ -296,3 +296,4 @@ tests/Unit/Gate/ProdDebugPinGateTest.php :: home
 tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
 tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
 tests/Unit/Gate/RestoreProdImagesGateTest.php :: home
+tests/Unit/Gate/TranslationCoverageGateTest.php :: home

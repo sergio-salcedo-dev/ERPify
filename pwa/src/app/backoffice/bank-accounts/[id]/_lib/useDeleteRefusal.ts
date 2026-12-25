@@ -4,10 +4,10 @@ import { liveDocumentsOf } from "@/context/backoffice/bankaccount/domain/evidenc
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { Locale } from "@/context/shared/i18n/domain/Locale";
 
-/** A refused delete as it is shown; `lang` is absent when the server's own words are shown. */
+/** A refused delete as it is shown; `writtenIn` is absent when the server's own words are shown. */
 export interface DeleteRefusal {
   readonly problem: ProblemDetails;
-  readonly lang?: Locale;
+  readonly writtenIn?: Locale;
 }
 
 /**
@@ -19,7 +19,7 @@ export interface DeleteRefusal {
  */
 export function useDeleteRefusal(problem: ProblemDetails | null): DeleteRefusal | null {
   const t = useTranslations("bankAccounts");
-  const lang = useLocale();
+  const writtenIn = useLocale();
   if (problem === null) return null;
   if (problem.type !== BankAccountProblemType.HAS_LIVE_EVIDENCE) return { problem };
   const count = liveDocumentsOf(problem);
@@ -29,6 +29,6 @@ export function useDeleteRefusal(problem: ProblemDetails | null): DeleteRefusal 
       title: count === null ? t("liveEvidence.unknown") : t("liveEvidence.counted", { count }),
       detail: t("liveEvidence.detail"),
     },
-    lang,
+    writtenIn,
   };
 }

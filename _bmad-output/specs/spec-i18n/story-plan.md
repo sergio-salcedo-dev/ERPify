@@ -84,7 +84,8 @@ no file but must not share a migration window. i18n-12 is last.
    `composer.check.missing-deps` green; every existing error-contract feature passes unchanged.
 2. `Locale` enum and negotiation from `Accept-Language` against the allowlist; no header → `en` — unit tests for
    weights, wildcards, an unknown tag and a hostile value.
-3. `title` and `detail` are localised where `ProblemDetails` is rendered; a Behat scenario per representative marker
+3. `title` is localised where `ProblemDetails` is rendered, and a problem with a `detail` is answered whole in
+   English (decision by director under the owner's delegation); a Behat scenario per representative marker
    asserts Spanish under `es`, identical `type`/`status`/extensions, `Content-Language` and `Vary`.
 4. The per-error log line and the Sentry event are byte-identical under `en` and `es` — functional test.
 5. `make php.lint.translation-coverage` exists; a type without an `es` title and an orphan `es` entry each red it;

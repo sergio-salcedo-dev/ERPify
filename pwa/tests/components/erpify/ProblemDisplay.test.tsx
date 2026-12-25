@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { ProblemDisplay } from "@/components/erpify/ProblemDisplay";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 
@@ -36,6 +38,78 @@ describe("ProblemDisplay", () => {
     expect(screen.getByTestId("problem-display__detail")).toHaveTextContent(
       "No bank exists with that identifier.",
     );
+  });
+
+  it("words the problems this application mints in the reader's language", () => {
+    const minted = [
+      ["network-error", "No se ha podido conectar con el servidor", "Revisa tu conexión"],
+      ["request-timeout", "El servidor no ha respondido a tiempo", "Si estabas guardando algo"],
+    ];
+    for (const [type, title, detail] of minted) {
+      const { unmount } = renderWithIntl(
+        <ProblemDisplay problem={{ ...baseProblem, type, status: 0 }} />,
+        Locale.ES,
+      );
+      expect(screen.getByTestId("problem-display__title")).toHaveTextContent(title);
+      expect(screen.getByTestId("problem-display__title")).toHaveAttribute("lang", "es");
+      expect(screen.getByTestId("problem-display__detail")).toHaveTextContent(detail);
+      expect(screen.getByTestId("problem-display__detail")).toHaveAttribute("lang", "es");
+      unmount();
+    }
+  });
+
+  it("keeps the diagnostic of an unexpected envelope in English under a translated title", () => {
+    renderWithIntl(
+      <ProblemDisplay
+        problem={{
+          ...baseProblem,
+          type: "malformed-response-envelope",
+          status: 200,
+          detail: "Unexpected response body shape for /api/v1/x",
+        }}
+      />,
+      Locale.ES,
+    );
+    expect(screen.getByTestId("problem-display__title")).toHaveTextContent(
+      "La respuesta del servidor no tiene el formato esperado",
+    );
+    const detail = screen.getByTestId("problem-display__detail");
+    expect(detail).toHaveTextContent("Unexpected response body shape for /api/v1/x");
+    expect(detail).toHaveAttribute("lang", "en");
+  });
+
+  it.each([
+    [Locale.ES, "No se ha encontrado el banco."],
+    [Locale.EN, "Bank not found."],
+  ])("shows a server problem as received, in the %s it was answered in", (language, sentence) => {
+    renderWithIntl(
+      <ProblemDisplay problem={receivedIn({ ...baseProblem, title: sentence }, language)} />,
+      Locale.ES,
+    );
+    const title = screen.getByTestId("problem-display__title");
+    expect(title).toHaveTextContent(sentence);
+    expect(title).toHaveAttribute("lang", language);
+  });
+
+  it("declares English for a problem this application built, whatever its type", () => {
+    renderWithIntl(
+      <ProblemDisplay problem={{ ...baseProblem, type: "invalid-uuid" }} />,
+      Locale.ES,
+    );
+    expect(screen.getByTestId("problem-display__title")).toHaveAttribute("lang", "en");
+  });
+
+  it("leaves a surface's own sentence alone, in the language the surface names", () => {
+    renderWithIntl(
+      <ProblemDisplay
+        problem={{ ...baseProblem, type: "request-timeout", title: "It may have been saved." }}
+        writtenIn={Locale.EN}
+      />,
+      Locale.ES,
+    );
+    const title = screen.getByTestId("problem-display__title");
+    expect(title).toHaveTextContent("It may have been saved.");
+    expect(title).toHaveAttribute("lang", "en");
   });
 
   it("renders a status pill and the opaque problem type label", () => {

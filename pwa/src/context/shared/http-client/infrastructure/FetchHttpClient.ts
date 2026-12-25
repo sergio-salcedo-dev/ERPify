@@ -1,8 +1,7 @@
 import { inject, injectable } from "inversify";
-import {
-  isProblemDetails,
-  type ProblemDetails,
-} from "@/context/shared/error/domain/ProblemDetails";
+import { isProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
+import { parseLocale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "../domain/HttpError";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
@@ -14,6 +13,7 @@ import {
   type UploadProgress,
 } from "../domain/HttpClient";
 import { HttpStatus } from "../domain/HttpStatus";
+import { documentLocale } from "@/context/shared/i18n/infrastructure/documentLocale";
 import type { DebugTokenObserver } from "@/context/shared/debug-token/domain/DebugTokenObserver";
 import { NoopDebugTokenObserver } from "@/context/shared/debug-token/infrastructure/NoopDebugTokenObserver";
 import type { Telemetry } from "@/context/shared/observability/domain/Telemetry";
@@ -348,11 +348,18 @@ export class FetchHttpClient implements HttpClient {
   // open by a proxy, a half-closed connection) left the promise pending for ever, with
   // the controller already unreferenced. That is the whole invariant this module claims,
   // failing in the one direction nobody would look.
+  //
+  // And it is where the answer's language is asked for: the page's, over the browser's own header,
+  // so a problem the API words comes back in the language of the screen that shows it. No caller
+  // names it. Outside a document nothing is sent, and the API answers in English.
   private async request(
     input: string,
     init: RequestInit,
     options?: RequestOptions,
   ): Promise<ReadResponse> {
+    const locale = documentLocale();
+    const headers = new Headers(init.headers);
+    if (locale !== null) headers.set("Accept-Language", locale);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // An AbortController rather than `AbortSignal.timeout()`: the abort has to be
     // distinguishable from an offline/DNS failure once fetch rejects, and reading the
@@ -365,7 +372,7 @@ export class FetchHttpClient implements HttpClient {
     try {
       res = await send(
         input,
-        init,
+        { ...init, headers },
         controller.signal,
         options?.onUploadProgress,
         options?.onUploadSent,
@@ -643,15 +650,18 @@ export class FetchHttpClient implements HttpClient {
         return null;
       }
     })();
-    const problem: ProblemDetails = isProblemDetails(parsed)
-      ? parsed
-      : {
-          type: "about:blank",
-          title: `HTTP ${res.status}`,
-          status: res.status,
-          instance: uuidV7(),
-          "correlation-id": this.correlationId(res),
-        };
-    return new HttpError(problem);
+    if (isProblemDetails(parsed)) {
+      // The answer says what it is written in, which is not always what was asked for: a title with no
+      // translation, an API that speaks one language, a page that switched while the request was in flight.
+      const stated = parseLocale(res.headers.get("Content-Language"));
+      return new HttpError(stated === null ? parsed : receivedIn(parsed, stated));
+    }
+    return new HttpError({
+      type: "about:blank",
+      title: `HTTP ${res.status}`,
+      status: res.status,
+      instance: uuidV7(),
+      "correlation-id": this.correlationId(res),
+    });
   }
 }

@@ -39,7 +39,7 @@ aggregate the preference belongs to.
   - **success:** A language stored from device A is applied on device B one request after `/me` at sign-in; a person who never chose keeps the device's language.
 - **CAP-5**
   - **intent:** An API error reaches a person in their language.
-  - **success:** The same failing request under `Accept-Language: es` and `en` returns the same `type`, `status` and extensions with `title`, `detail` and `violations[].message` localised and `Content-Language` stating the language, while the per-error log line is byte-identical in both.
+  - **success:** The same failing request under `Accept-Language: es` and `en` returns the same `type`, `status` and extensions with `title` and `violations[].message` localised and `Content-Language` stating the language (a problem with a `detail` is answered whole in English, (decision by director under the owner's delegation)), while the per-error log line is byte-identical in both.
 - **CAP-6**
   - **intent:** A mail reaches its recipient in their language.
   - **success:** Each of the eight mails rendered for a recipient with stored `es` is Spanish in subject, text and HTML, for stored `en` is English, and for a recipient with no preference or no account uses the installation default — with no request in scope (worker).
@@ -53,7 +53,7 @@ aggregate the preference belongs to.
 ## Constraints
 
 - **Closed locale set.** The locale is a closed enum on both sides (`en`, `es`). A value from a cookie, header, body or stored row is untrusted and passes `parseLocale` / `Locale::tryFrom` first; an unrecognised one is ignored and never reaches `lang`, a response header, a log line, a file path or a catalogue import.
-- **Each side localises what it authors.** The API sends `title`, `detail` and `violations[].message` localised by `Accept-Language`; the PWA sends its active locale on every API request and translates only its own copy, the three client-minted problem types and the recovery labels it selects by `problem.type`. Rule and discarded alternative: `locale-resolution.md`.
+- **Each side localises what it authors.** The API sends `title` and `violations[].message` localised by `Accept-Language`; a problem with a `detail`, which no producer mints, is answered whole in English (decision by director under the owner's delegation); the PWA sends its active locale on every API request and translates only its own copy, the three client-minted problem types and the recovery labels it selects by `problem.type`. Rule and discarded alternative: `locale-resolution.md`.
 - **Machine-readable stays untranslated.** `type`, `status`, `instance`, `correlation-id`, `violations[].field`/`code`, extension keys, log lines, `exception_category`, audit action tokens, resource types, metadata keys, console output and `data-testid` values. Translation happens at the edge that renders a problem or a mail, never where an exception is thrown.
 - **No value in a message.** A translation never interpolates a rejected value (`ConstraintMessageValueGateTest` binds translations too). Arguments are escaped by the renderer; no catalogue value is rendered as HTML; a rich-text link builds its `href` through `safeHref`.
 - **RFC 9457 pipeline only.** Localisation is one step inside it; `docs/api-error-contract.md` is updated in the same PR (NFR26); a body that varies by language carries `Content-Language` and `Vary: Accept-Language`.
@@ -61,7 +61,7 @@ aggregate the preference belongs to.
 - **Bounded contexts.** The language field belongs to `Iam/Preferences`; other contexts reach a recipient's language only through a `Shared` port. No domain event for a language change; no locale in a queued payload.
 - **No locale in the URL.** Routes, `safeHref`, the proxy matcher, the Caddy patterns and `api/.route-manifest.json` are untouched (OQ-2 is open; the plan proceeds on its recommendation).
 - **Unmigrated surfaces say so.** A surface with no catalogue yet declares English on its root with `<SurfaceLanguage lang="en">`, which the formatters read too; the story that migrates it deletes that declaration.
-- **English is the source; no runtime fallback.** `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
+- **English is the source; no runtime fallback in the PWA.** The API answers a problem whose title has no translation in English, says so in `Content-Language` and logs a warning (decision by director under the owner's delegation); its gate is where a missing title fails. `en` catalogues define the key set, `es` mirrors them exactly, and a missing key is a red gate, never an English string on a Spanish page.
 - **The ceiling only moves down.** From i18n-1 a PR that adds a rendered literal to `pwa/src` fails; the copy-language gate is replaced in that story, not deleted. Design: `catalogues-and-gates.md`.
 - **Named steps stay reachable in both languages.** Copy naming a step ("use the sign-in page") is pinned per locale by a test asserting the named `href` or route.
 - **No new person data, no new sink.** The cookie holds one of two tokens; the language column is erased with its row by the existing `PurgeUserPreferences`.

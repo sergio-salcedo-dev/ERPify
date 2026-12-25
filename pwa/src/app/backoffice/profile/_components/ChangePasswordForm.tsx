@@ -21,7 +21,15 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "@/context/backoffice/user/application/schemas/auth/passwordPolicy";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
-import { FormField, MutationError, SLOT, SlottedMessage, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  SLOT,
+  SlottedMessage,
+  Spinner,
+  serverFieldError,
+  serverViolationError,
+} from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -108,11 +116,7 @@ export function ChangePasswordForm() {
   });
 
   const failField = (field: ChangePasswordFieldName, problemDetails: ProblemDetails): void => {
-    setError(
-      field,
-      { type: "server", message: problemDetails.detail ?? problemDetails.title },
-      { shouldFocus: true },
-    );
+    setError(field, serverFieldError(problemDetails), { shouldFocus: true });
     setProblem(null);
   };
 
@@ -127,7 +131,7 @@ export function ChangePasswordForm() {
     for (const violation of entries) {
       const field = baseField(violation.field);
       if (isChangePasswordField(field)) {
-        setError(field, { type: "server", message: violation.message });
+        setError(field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -271,7 +275,7 @@ export function ChangePasswordForm() {
         name="currentPassword"
         label={t("password.current")}
         required
-        {...fieldError(errors.currentPassword?.message)}
+        error={fieldError(errors.currentPassword)}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -286,7 +290,7 @@ export function ChangePasswordForm() {
         name="newPassword"
         label={t("password.new")}
         required
-        {...fieldError(errors.newPassword?.message)}
+        error={fieldError(errors.newPassword)}
         helper={t("password.newHint", { min: PASSWORD_MIN_LENGTH, max: PASSWORD_MAX_LENGTH })}
       >
         <PasswordInput
@@ -300,7 +304,7 @@ export function ChangePasswordForm() {
 
       {asksForCode ? (
         <SecondFactorCodeField
-          {...fieldError(errors.code?.message)}
+          error={fieldError(errors.code)}
           testId="change-password-form__code"
           {...register("code")}
         />

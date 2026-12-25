@@ -12,7 +12,6 @@ import {
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { useQueryState } from "@/context/shared/resource/application/createQueryState";
 import { useResourceList } from "@/context/shared/resource/application/useResourceList";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import {
   AsyncBoundary,
@@ -116,8 +115,6 @@ export default function BankAccountsListPage() {
     rowFocusTestIds: (id) => [`bank-accounts-list__row-${id}`, `bank-accounts-stacked__row-${id}`],
     bulkDeleteTestId: BULK_DELETE_TESTID,
   });
-  const worded = useWordedProblem(problem);
-  const wordedDelete = useWordedProblem(deleteError?.problem ?? null);
 
   // Hydration-safe persisted preferences: SSR and first client paint always
   // render the defaults; the stored values apply after hydration.
@@ -302,8 +299,7 @@ export default function BankAccountsListPage() {
 
       {deleteError ? (
         <MutationError
-          problem={wordedDelete.problem ?? deleteError.problem}
-          problemLang={wordedDelete.lang}
+          problem={deleteError.problem}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="bank-accounts-list__delete-error"
@@ -313,8 +309,7 @@ export default function BankAccountsListPage() {
       <AsyncBoundary
         state={boundaryState}
         data={items}
-        error={worded.problem ?? undefined}
-        problemLang={worded.lang}
+        error={problem ?? undefined}
         loading={<BankAccountsListSkeleton view={view} rows={Math.min(query.pageSize, 8)} />}
         errorAction={
           <Button

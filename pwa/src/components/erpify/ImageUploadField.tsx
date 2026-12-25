@@ -4,9 +4,9 @@ import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "rea
 import { ImagePlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import {
@@ -18,7 +18,6 @@ import {
   IMAGE_ACCEPT_ATTRIBUTE,
   MAX_IMAGE_MEGABYTES,
 } from "@/context/shared/images/domain/imageLimits";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { ImageDisplay, type ImageState } from "./ImageDisplay";
 import { announce } from "./liveAnnouncer";
 import { MutationError } from "./MutationError";
@@ -58,17 +57,6 @@ type Attempt = { readonly kind: "upload"; readonly file: File } | { readonly kin
 interface Failure {
   readonly problem: ProblemDetails;
   readonly attempt: Attempt;
-}
-
-function asProblem(error: unknown): ProblemDetails {
-  if (error instanceof HttpError) return error.problem;
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
 }
 
 /** The two outcomes where the request may or may not have reached the server. */
@@ -160,7 +148,7 @@ export function ImageUploadField({
         announce(t("image.removed", { name: label }));
       }
     } catch (error) {
-      setFailure({ problem: asProblem(error), attempt });
+      setFailure({ problem: problemOf(error), attempt });
     } finally {
       inFlight.current = false;
       setBusy(null);
@@ -257,7 +245,7 @@ export function ImageUploadField({
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
-          problemLang={locale}
+          writtenIn={locale}
           onDismiss={() => setFailure(null)}
           action={
             <Button

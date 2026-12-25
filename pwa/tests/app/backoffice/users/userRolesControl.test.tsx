@@ -85,7 +85,7 @@ function user(roles: Role[] = [Role.VIEWER], status: UserStatus = UserStatus.ACT
 function problem(): ProblemDetails {
   return {
     type: "last-active-administrator-protected",
-    title: "Cannot demote the last active administrator.",
+    title: "The organization cannot be left without its last active administrator.",
     status: 409,
     instance: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b60",
     "correlation-id": "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61",

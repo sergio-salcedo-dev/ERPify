@@ -12,6 +12,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
+use Erpify\Shared\I18n\Domain\Locale;
 use Error;
 use LogicException;
 use Psr\Log\LoggerInterface;
@@ -203,7 +204,7 @@ final readonly class ExceptionResponder
                 $this->buildLogContext($problemDetails, $throwable, $request),
             );
 
-            $event->setResponse($this->problemDetailsResponder->respond($problemDetails));
+            $event->setResponse($this->problemDetailsResponder->respond($problemDetails, $request));
         } catch (Throwable $selfFailure) {
             $this->emitLastResort($event, $selfFailure, $throwable, $correlationId, $instance, $request);
         }
@@ -211,11 +212,12 @@ final readonly class ExceptionResponder
 
     /**
      * Last-resort emission. Sets a 500 response carrying the byte-for-byte
-     * {@see LAST_RESORT_BODY} with `Content-Type: application/problem+json` and
-     * `Cache-Control: no-store`, then emits a CRITICAL log line WITH the self-failure's class
-     * and message PLUS the request's `correlation_id` / `instance` and the original throwable
-     * — without these, an operator cannot grep the failed request trail from the CRITICAL
-     * fallback line. The log call is wrapped in its own `try { ... } catch (\Throwable) {}`
+     * {@see LAST_RESORT_BODY} with `Content-Type: application/problem+json`, `Cache-Control: no-store`
+     * and, like any problem, `Content-Language` (always English here) and `Vary: Accept-Language`.
+     * Then emits a CRITICAL log line WITH the self-failure's class and message PLUS the request's
+     * `correlation_id` / `instance` and the original throwable — without these, an operator
+     * cannot grep the failed request trail from the CRITICAL fallback line. The log call
+     * is wrapped in its own `try { ... } catch (\Throwable) {}`
      * so a broken logger cannot prevent the response from being produced.
      *
      * The self-failure is also handed to Sentry, where the tracker is installed (absent in the test
@@ -244,6 +246,8 @@ final readonly class ExceptionResponder
             [
                 'Content-Type' => 'application/problem+json',
                 'Cache-Control' => 'no-store',
+                'Content-Language' => Locale::source()->value,
+                'Vary' => 'Accept-Language',
             ],
         ));
 

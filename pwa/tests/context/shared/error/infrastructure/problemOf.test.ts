@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
+import { useProblemText } from "@/components/erpify/useProblemText";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { telemetry } from "@/context/shared/observability/infrastructure";
@@ -26,8 +26,13 @@ describe("a failure turned into a problem", () => {
     expect(problem).toBe(SENT);
     expect(telemetry.error).not.toHaveBeenCalled();
 
-    const { result } = renderHookWithIntl(() => useWordedProblem(problem), Locale.ES);
-    expect(result.current).toEqual({ problem: SENT, lang: undefined });
+    const { result } = renderHookWithIntl(() => useProblemText(problem), Locale.ES);
+    expect(result.current).toEqual({
+      title: SENT.title,
+      titleLang: Locale.EN,
+      detail: SENT.detail,
+      detailLang: Locale.EN,
+    });
   });
 
   it("reports the cause of any other failure and keeps its message out of the problem", () => {
@@ -40,6 +45,15 @@ describe("a failure turned into a problem", () => {
     expect(JSON.stringify(problem)).not.toContain("is not a function");
   });
 
+  it("never shows a detail put on a failure of the page", () => {
+    const problem = { ...problemOf("no error object at all"), detail: "The reader is closed." };
+    const { result } = renderHookWithIntl(() => useProblemText(problem), Locale.ES);
+    expect(result.current.detail).toBe(
+      "Algo ha fallado en esta página. Recárgala e inténtalo de nuevo.",
+    );
+    expect(result.current.detailLang).toBe(Locale.ES);
+  });
+
   it.each([
     [Locale.EN, "Unexpected error", "Something failed on this page. Reload it and try again."],
     [
@@ -49,13 +63,7 @@ describe("a failure turned into a problem", () => {
     ],
   ])("words it in %s, with a next step", (locale, title, detail) => {
     const problem = problemOf("no error object at all");
-    const { result } = renderHookWithIntl(() => useWordedProblem(problem), locale);
-    expect(result.current.problem).toEqual({ ...problem, title, detail });
-    expect(result.current.lang).toBe(locale);
-  });
-
-  it("words nothing where nothing failed", () => {
-    const { result } = renderHookWithIntl(() => useWordedProblem(null));
-    expect(result.current).toEqual({ problem: null, lang: undefined });
+    const { result } = renderHookWithIntl(() => useProblemText(problem), locale);
+    expect(result.current).toEqual({ title, titleLang: locale, detail, detailLang: locale });
   });
 });

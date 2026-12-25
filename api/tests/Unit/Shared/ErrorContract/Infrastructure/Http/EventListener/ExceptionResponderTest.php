@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\ErrorContract\Infrastructure\Http\EventListener;
 
+use Erpify\Shared\ErrorContract\Application\ProblemLocaliser;
 use Erpify\Shared\ErrorContract\Domain\Exception\ClientError;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Domain\Exception\NotFound;
@@ -11,7 +12,9 @@ use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionRespo
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
+use Erpify\Shared\I18n\Infrastructure\Http\PreferredLocale;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
+use Erpify\Tests\Double\I18n\InMemoryMessageCatalogue;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -677,6 +680,8 @@ final class ExceptionResponderTest extends TestCase
         );
 
         $this->assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        $this->assertSame('en', $response->headers->get('Content-Language'));
+        $this->assertSame('Accept-Language', $response->headers->get('Vary'));
         $cacheControl = $response->headers->get('Cache-Control');
         $this->assertNotNull($cacheControl);
         $this->assertStringContainsString('no-store', $cacheControl);
@@ -959,7 +964,10 @@ final class ExceptionResponderTest extends TestCase
         // `final readonly` and excluded from MockObject's doubler).
         return new ExceptionResponder(
             new ProblemDetailsFactory('test', $factoryLogger ?? new NullLogger()),
-            new ProblemDetailsResponder(),
+            new ProblemDetailsResponder(
+                new ProblemLocaliser(new InMemoryMessageCatalogue(), new NullLogger()),
+                new PreferredLocale(),
+            ),
             $logger ?? new BufferingLogger(),
             new ApiRequestMatcher(),
             new FixedCorrelationContext(self::VALID_UUID_V7),

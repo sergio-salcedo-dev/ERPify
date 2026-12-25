@@ -54,6 +54,13 @@
     "title": "Too many requests",
     "description": "You've hit our request limit. Please wait a few moments before trying again or contact support to request higher quotas."
   },
+  "noAnswer": {
+    "networkTitle": "Could not reach the server",
+    "networkDetail": "Check your connection and try again.",
+    "timeoutTitle": "The server did not answer in time",
+    "timeoutDetail": "If you were saving something, check whether it was applied before trying again."
+  },
+  "unexpectedAnswer": "API response did not match the expected shape",
   "pageFailure": {
     "title": "Unexpected error",
     "detail": "Something failed on this page. Reload it and try again."

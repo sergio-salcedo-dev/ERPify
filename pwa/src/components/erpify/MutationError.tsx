@@ -9,12 +9,13 @@ import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
 import { ProblemDisplay, isProductionEnv } from "./ProblemDisplay";
+import { useProblemText } from "./useProblemText";
 
 interface MutationErrorProps {
-  /** RFC 9457 envelope from the failed mutation. Rendered verbatim. */
+  /** RFC 9457 envelope from the failed mutation. */
   problem: ProblemDetails;
-  /** The language of the envelope's own words; see `<ProblemDisplay>`. */
-  problemLang?: Locale;
+  /** The language of a title the surface wrote itself. Absent, the problem speaks for itself. */
+  writtenIn?: Locale;
   /** The language of `detail` where the owner rewrote the title alone. */
   detailLang?: Locale;
   onDismiss: () => void;
@@ -44,7 +45,7 @@ interface MutationErrorProps {
  */
 export function MutationError({
   problem,
-  problemLang,
+  writtenIn,
   detailLang,
   onDismiss,
   action,
@@ -71,13 +72,13 @@ export function MutationError({
     >
       <ProblemDisplay
         problem={problem}
-        problemLang={problemLang}
+        writtenIn={writtenIn}
         detailLang={detailLang}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={
           <div className="mutation-error__actions flex flex-wrap items-center gap-1.5">
-            <CopyToolbar problem={problem} testId={testId} />
+            <CopyToolbar problem={problem} writtenIn={writtenIn} testId={testId} />
             {action ? <span className="mutation-error__recovery">{action}</span> : null}
           </div>
         }
@@ -99,9 +100,14 @@ export function MutationError({
   );
 }
 
-function CopyToolbar({ problem, testId }: Readonly<{ problem: ProblemDetails; testId: string }>) {
+function CopyToolbar({
+  problem,
+  writtenIn,
+  testId,
+}: Readonly<{ problem: ProblemDetails; writtenIn?: Locale; testId: string }>) {
   const t = useSurfaceTranslations("components");
-  const message = [problem.title, problem.detail].filter(Boolean).join("\n");
+  const text = useProblemText(problem, writtenIn);
+  const message = [text.title, text.detail].filter(Boolean).join("\n");
   const code = `${problem.type} · ${problem.status}`;
 
   return (
@@ -135,10 +141,9 @@ function CopyToolbar({ problem, testId }: Readonly<{ problem: ProblemDetails; te
 }
 
 /**
- * The copied payload is the problem exactly as received from the wire, with
- * one defense-in-depth exception: in production builds the `debug` extension
- * is stripped, mirroring what `<ProblemDisplay>` renders — what you can copy
- * is exactly what you can see.
+ * The copied payload is the problem the surface was given, in its own words: for one this client mints, or a title
+ * a surface wrote, that is the English it was built with, and the screen may show the catalogue's sentence instead.
+ * In production builds the `debug` extension is left out, as `<ProblemDisplay>` leaves it out of the screen.
  */
 function copyableProblem(problem: ProblemDetails): Record<string, unknown> {
   if (!isProductionEnv()) return problem;

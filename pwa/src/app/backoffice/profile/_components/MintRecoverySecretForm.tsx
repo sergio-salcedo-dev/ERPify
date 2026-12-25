@@ -16,7 +16,7 @@ import {
   MintRecoverySecretSchema,
   type MintRecoverySecretFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/MintRecoverySecretSchema";
-import { FormField, Spinner } from "@/components/erpify";
+import { FormField, Spinner, serverFieldError } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import {
@@ -125,19 +125,11 @@ export function MintRecoverySecretForm({
       }
       if (isInvalidSecondFactorCode(problem)) {
         demandCode();
-        setError(
-          "code",
-          { type: "server", message: problem.detail ?? problem.title },
-          { shouldFocus: true },
-        );
+        setError("code", serverFieldError(problem), { shouldFocus: true });
         return;
       }
       if (problem.type === INVALID_CURRENT_PASSWORD) {
-        setError(
-          "currentPassword",
-          { type: "server", message: problem.detail ?? problem.title },
-          { shouldFocus: true },
-        );
+        setError("currentPassword", serverFieldError(problem), { shouldFocus: true });
         return;
       }
       onProblem(problem);
@@ -171,7 +163,7 @@ export function MintRecoverySecretForm({
         name="currentPassword"
         label={t("password.current")}
         required
-        {...fieldError(errors.currentPassword?.message)}
+        error={fieldError(errors.currentPassword)}
         helper={t("secret.passwordHint")}
       >
         <PasswordInput
@@ -185,7 +177,7 @@ export function MintRecoverySecretForm({
 
       {asksForCode ? (
         <SecondFactorCodeField
-          {...fieldError(errors.code?.message)}
+          error={fieldError(errors.code)}
           testId="mint-recovery-secret__code"
           {...register("code")}
         />

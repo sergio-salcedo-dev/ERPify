@@ -1,21 +1,16 @@
-# The API answers JSON for machines and has no localized surface, so the translator stays off.
+# The translator is on in every environment, from the same package production installs, so the acceptance suite
+# reads the bodies production writes.
 #
-# `symfony/translation` is a `require-dev` dependency, pulled in by `behat/behat`. FrameworkBundle
-# enables the translator by default whenever the component is installed, which would wire it in dev and
-# test but not under `composer install --no-dev` — and `RequestPayloadValueResolver` renders violation
-# messages through the translator when one exists and through `strtr()` when it does not. That is a
-# divergence between the tree the acceptance suite pins the error contract against and the tree
-# production runs. Disabling it explicitly in the environments that install the package leaves Symfony's
-# identity translator in place, which renders the violation messages that motivate this file the same
-# `strtr()` way as the absent service (it also expands `%count%` plurals, which none of them use). A
-# console task booting `prod` against a dev vendor tree still gets the catalogue translator.
+# Its own locale is `en` and nothing in the application changes it: no route carries `_locale`, and
+# `set_locale_from_accept_language` stays off. A caller that renders for a person names the locale on the call
+# (`Erpify\Shared\I18n`), which is what keeps violation messages, log records and tracker events in one language
+# whoever asked. `translations/` holds Spanish only: the English of a message is the literal in the code.
 #
-# The block is scoped to those environments because FrameworkBundle 8.2 refuses a `framework.translator`
-# key, even a disabled one, when the translation extension is not registered: declared globally it
-# stops the production container compiling under `--no-dev`.
-when@dev: &translator_off
-    framework:
-        translator:
-            enabled: false
-
-when@test: *translator_off
+# `enabled_locales` limits what is compiled to these two, out of the languages the vendor catalogues ship. It also
+# puts a `_locale` requirement on every route, which only a path with that placeholder would read.
+framework:
+    default_locale: en
+    enabled_locales: [en, es]
+    translator:
+        default_path: '%kernel.project_dir%/translations'
+        fallbacks: [en]

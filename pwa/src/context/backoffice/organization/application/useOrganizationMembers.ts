@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { PaginationLinks } from "@/context/shared/search/domain";
 import type { OrganizationMember } from "../domain/OrganizationMember";
@@ -11,7 +12,6 @@ import {
   ORGANIZATION_REPOSITORY_KEY,
   type OrganizationRepository,
 } from "../domain/OrganizationRepository";
-import { toProblem } from "./toProblem";
 
 export interface OrganizationMembersState {
   state: ViewStatus;
@@ -81,7 +81,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
         setActiveLink(null);
         return;
       }
-      setProblem(toProblem(error));
+      setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     }
   }, [activeLink, pageSize]);

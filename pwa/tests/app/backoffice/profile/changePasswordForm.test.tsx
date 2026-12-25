@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Component, type ReactNode } from "react";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
@@ -179,27 +180,34 @@ describe("<ChangePasswordForm>", () => {
   // the banner and never as a sign-out.
   it("hangs a 403 invalid-current-password on the current-password field", async () => {
     changePassword.mockRejectedValue(
-      new HttpError(
-        problem(HttpStatus.FORBIDDEN, "invalid-current-password", {
-          detail: "The current password is not correct.",
-        }),
+      answeredInSpanish(
+        new HttpError(
+          problem(HttpStatus.FORBIDDEN, "invalid-current-password", {
+            detail: "The current password is not correct.",
+          }),
+        ),
       ),
     );
 
     renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
-    expect(await screen.findByText("The current password is not correct.")).toBeInTheDocument();
+    expect(await screen.findByText("The current password is not correct.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     expect(screen.queryByTestId("change-password-form__mutation-error")).not.toBeInTheDocument();
     expect(screen.queryByTestId("change-password-form__success")).not.toBeInTheDocument();
   });
 
   it("hangs a 422 new-password-must-differ on the new-password field", async () => {
     changePassword.mockRejectedValue(
-      new HttpError(
-        problem(HttpStatus.UNPROCESSABLE_ENTITY, "new-password-must-differ", {
-          detail: "The new password must differ from the current one.",
-        }),
+      answeredInSpanish(
+        new HttpError(
+          problem(HttpStatus.UNPROCESSABLE_ENTITY, "new-password-must-differ", {
+            detail: "The new password must differ from the current one.",
+          }),
+        ),
       ),
     );
 
@@ -208,7 +216,7 @@ describe("<ChangePasswordForm>", () => {
 
     expect(
       await screen.findByText("The new password must differ from the current one."),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("lang", "es");
     expect(screen.queryByTestId("change-password-form__mutation-error")).not.toBeInTheDocument();
   });
 

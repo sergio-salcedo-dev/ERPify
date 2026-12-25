@@ -10,7 +10,6 @@ import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemTyp
 import { useQueryState } from "@/context/shared/resource/application/createQueryState";
 import { useResourceList } from "@/context/shared/resource/application/useResourceList";
 import { useBanksCount } from "@/context/backoffice/bank/application/useBanksCount";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import {
   AsyncBoundary,
@@ -118,8 +117,6 @@ export default function BanksListPage() {
     rowFocusTestIds: (id) => [`banks-table__row-${id}`, `banks-stacked__row-${id}`],
     bulkDeleteTestId: BULK_DELETE_TESTID,
   });
-  const worded = useWordedProblem(problem);
-  const wordedDelete = useWordedProblem(deleteError?.problem ?? null);
 
   // Total banks from the projection read model (not the page envelope `count`,
   // which is null under LIGHT pagination). Auxiliary: a failed fetch never
@@ -340,8 +337,7 @@ export default function BanksListPage() {
 
       {deleteError ? (
         <MutationError
-          problem={wordedDelete.problem ?? deleteError.problem}
-          problemLang={wordedDelete.lang}
+          problem={deleteError.problem}
           onDismiss={() => setDeleteError(null)}
           action={deleteRecoveryAction}
           testId="banks-list__delete-error"
@@ -351,8 +347,7 @@ export default function BanksListPage() {
       <AsyncBoundary
         state={boundaryState}
         data={items}
-        error={worded.problem ?? undefined}
-        problemLang={worded.lang}
+        error={problem ?? undefined}
         loading={<BanksListSkeleton view={view} rows={Math.min(query.pageSize, 8)} />}
         errorAction={
           <Button

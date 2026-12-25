@@ -232,7 +232,7 @@
     "unavailable": "El documento ya no se puede adjuntar: se ha borrado o el análisis ha detectado un problema en él.",
     "retentionMismatch": "El documento se archivó con unas condiciones de conservación distintas de las que necesita un certificado de titularidad, así que no se ha adjuntado.",
     "alreadyAttached": "Este documento ya está adjunto a la cuenta.",
-    "attachedElsewhere": "Este documento ya es el justificante de otra cuenta bancaria. Un documento solo puede justificar una cuenta.",
+    "attachedElsewhere": "Este documento justificativo ya pertenece a otra cuenta bancaria. Un documento solo puede justificar una cuenta.",
     "readOnly": "Los documentos son de solo lectura en este momento, así que el documento no se ha podido adjuntar.",
     "expired": "La subida caducó antes de que llegara el archivo. Inténtalo de nuevo.",
     "lengthRequired": "No se ha podido confirmar el tamaño de la subida, así que no se ha guardado nada. Inténtalo de nuevo.",
@@ -262,7 +262,7 @@
     "title": "Borrar este documento",
     "description": "{name} se borrará definitivamente y no se podrá recuperar, ni siquiera desde una copia de seguridad. Hazlo solo con un documento archivado por error; después puedes archivar el original correcto en la cuenta que corresponde.",
     "confirm": "Borrar definitivamente",
-    "helper": "Para borrar se pide tu contraseña; así, nadie que use tu sesión abierta puede hacerlo.",
+    "helper": "Borrar pide tu contraseña, para que nadie pueda hacerlo solo con tener tu sesión abierta.",
     "erased": "Documento borrado",
     "failed": "No se ha podido borrar el documento: consulta los detalles del error"
   },

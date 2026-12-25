@@ -1,5 +1,6 @@
 "use client";
 
+import { languageOfFieldError, type FieldErrorText } from "@/components/erpify";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { EMAIL_WANTED_MESSAGE } from "../../application/schemas/InviteUserSchema";
@@ -32,18 +33,12 @@ import {
   SECOND_FACTOR_CODE_TOO_LONG_MESSAGE,
 } from "../../application/schemas/auth/secondFactorCode";
 
-/** What a form field takes to show an error: its words, and their language where it is not the surface's. */
-export interface FieldError {
-  readonly error?: string;
-  readonly errorLang?: string;
-}
-
 /**
- * Turns the message a form holds into the one it shows. The schemas word their issues in English, as a stable
- * name for each rule; the words a person reads are the catalogue's. A message no schema states is text the API
- * wrote, so it is shown as it came and declared English.
+ * Turns the error a form holds into the one its field shows. The schemas word their issues in English, as a stable
+ * name for each rule; the words a person reads are the catalogue's. An error that states its language is the API's
+ * ({@link serverFieldError}) and is shown as it came, and so is a message no schema states, declared English.
  */
-export function useFieldError(): (message: string | undefined) => FieldError {
+export function useFieldError(): (error: FieldErrorText | undefined) => FieldErrorText | undefined {
   const t = useSurfaceTranslations("validation");
 
   const wordsOf = (message: string): string | undefined => {
@@ -83,9 +78,11 @@ export function useFieldError(): (message: string | undefined) => FieldError {
     }
   };
 
-  return (message) => {
-    if (message === undefined) return {};
-    const words = wordsOf(message);
-    return words === undefined ? { error: message, errorLang: Locale.EN } : { error: words };
+  return (error) => {
+    if (error?.message === undefined || languageOfFieldError(error) !== undefined) return error;
+    const words = wordsOf(error.message);
+    return words === undefined
+      ? { message: error.message, types: { lang: Locale.EN } }
+      : { message: words };
   };
 }

@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type { Organization } from "../domain/Organization";
 import {
   ORGANIZATION_REPOSITORY_KEY,
   type OrganizationRepository,
 } from "../domain/OrganizationRepository";
-import { toProblem } from "./toProblem";
 
 export interface OrganizationProfileState {
   state: ViewStatus;
@@ -40,7 +40,7 @@ export function useOrganizationProfile(): OrganizationProfileState {
       setOrganization(result);
       setState(ViewStatus.READY);
     } catch (error) {
-      setProblem(toProblem(error));
+      setProblem(problemOf(error));
       setState(ViewStatus.ERROR);
     } finally {
       setHasAnswered(true);

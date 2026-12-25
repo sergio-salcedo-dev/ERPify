@@ -6,11 +6,12 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ErrorTelemetryScope } from "@/context/shared/error/domain/ErrorTelemetryScope";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
-import { Locale, parseLocale } from "@/context/shared/i18n/domain/Locale";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import {
   installationDefaultLocale,
   resolveLocale,
 } from "@/context/shared/i18n/domain/resolveLocale";
+import { documentLocale } from "@/context/shared/i18n/infrastructure/documentLocale";
 import { readLocaleCookie } from "@/context/shared/i18n/infrastructure/localeCookie";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { telemetry } from "@/context/shared/observability/infrastructure";
@@ -42,7 +43,7 @@ function crashedDocumentLocale(): Locale {
   const installationDefault = installationDefaultLocale(undefined);
   if (typeof document === "undefined") return installationDefault;
   return (
-    parseLocale(document.documentElement.lang) ??
+    documentLocale() ??
     resolveLocale({
       cookie: readLocaleCookie(),
       acceptLanguage: navigator.languages.join(","),

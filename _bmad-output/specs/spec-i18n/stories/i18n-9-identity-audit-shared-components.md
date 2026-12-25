@@ -32,7 +32,7 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 
 | # | Acceptance | Evidence |
 |---|---|---|
-| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 1109 → 170; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
+| 1 | Every named surface renders from catalogues; the ceiling drops | `CEILING` 739 → 170; `backoffice-language-of-parts.test.ts`, which now also refuses a declaration no English page is left under; `useAuditLabels`, `useFieldError`, `usersInSpanish` tests |
 | 1 | The shell's Spanish notice quotes the panel's label | the tie test reads the panel's own title and button in each locale |
 | 2 | Accessible names of the shared primitives | `sharedPieces.test.tsx`: the same component in an English surface and a Spanish one, popups included; `live-region-surfaces` and `password-input-adoption` green |
 | 3 | Copy that names a step is reachable, per locale | `namedStepsReachable.test.tsx`: the link found by its translated name, its `href` read; `namedControlsReachable.test.tsx`: each state of the second-factor and recovery panels, and the button its sentence names; `identity-in-spanish.spec.ts` follows them in a browser |
@@ -59,13 +59,26 @@ Spanish what it says in English; a problem's text stays as the API sent it and d
 - From #1433: `detailLang` and the focus rule of `MutationError`, and violations always declared English.
 - The banks and bank-accounts tables gained the `relative` the users table needed.
 
+## Merged with i18n-4 (#1432)
+
+- One mechanism for a problem's language: `useProblemText` with `writtenIn`, and `serverFieldError` /
+  `serverViolationError` for a form. `useFieldError()` takes the form's error and returns the one the field shows; an
+  error that states its language passes through as it came.
+- One minter: the audit views, the organization, the sessions, the recovery secret and the logo field had their own and
+  put the raw error message on screen or dropped the cause. They use the shared `problemOf()`, and `useProblemText`
+  words every failure of the page, with no exception for a detail of its own.
+- One Spanish term for evidence, "documento justificativo", in the PWA and in the API's titles.
+- The table of a bank's accounts scrolls inside its frame, with a minimum width: it was 437 px wide on a 390 px phone.
+  Its status and actions columns are wider, because the actions ran past their cell on a desktop too.
+
 ## Verification
 
-Node 24, on the branch with main at 93463f20:
+Node 24, on the branch with main at bf8f3dae:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
-- `npx vitest run` -- exit 0, 394 files, 3860 passed | 1 skipped (3861).
-- `bin/phpunit tests/Unit`, in a throwaway container -- exit 0, 5769 tests, 1 skipped. No PHP file changed, but the gates under
+- `npx vitest run` -- exit 0, 400 files, 3892 passed | 1 skipped (3893).
+- `bin/phpunit tests/Unit`, in a throwaway container -- exit 0, 5819 tests, 1 skipped. No PHP file changed, only a Spanish
+  API catalogue, but the gates under
   `tests/Unit/Gate` read `pwa/` and `docs/`: the first push was red on `AuditRedactionSentinelParityTest`.
 - `identity-in-spanish`, `banks-spanish` and `language-switcher` against the production build with a mocked API -- all
   passed. With the previous

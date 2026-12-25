@@ -20,7 +20,14 @@ import {
 import { ALL_ROLES, Role } from "@/context/shared/access/domain/Role";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { useCan } from "@/context/shared/access/application/useCan";
-import { FormField, MutationError, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  Spinner,
+  serverFieldError,
+  serverViolationError,
+  languageOfFieldError,
+} from "@/components/erpify";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -117,20 +124,12 @@ export function InviteUserForm() {
     // inviter may not invite.
     if (isInvalidSecondFactorCode(err.problem)) {
       demandCode();
-      setError(
-        "code",
-        { type: "server", message: err.problem.detail ?? err.problem.title },
-        { shouldFocus: true },
-      );
+      setError("code", serverFieldError(err.problem), { shouldFocus: true });
       setProblem(null);
       return;
     }
     if (err.problem.type === UserProblemType.INVALID_CURRENT_PASSWORD) {
-      setError(
-        "currentPassword",
-        { type: "server", message: err.problem.detail ?? err.problem.title },
-        { shouldFocus: true },
-      );
+      setError("currentPassword", serverFieldError(err.problem), { shouldFocus: true });
       setProblem(null);
       return;
     }
@@ -156,7 +155,7 @@ export function InviteUserForm() {
     for (const violation of err.problem.violations) {
       const field = baseField(violation.field);
       if (isInviteFieldName(field)) {
-        setError(field, { type: "server", message: violation.message });
+        setError(field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -255,9 +254,9 @@ export function InviteUserForm() {
 
   const emailError =
     errors.email?.type === EMAIL_TAKEN_IN_FLIGHT
-      ? { error: t("invite.emailTaken") }
-      : fieldError(errors.email?.message);
-  const rolesError = fieldError(errors.roles?.message);
+      ? t("invite.emailTaken")
+      : fieldError(errors.email);
+  const rolesError = fieldError(errors.roles);
 
   return (
     <form
@@ -280,7 +279,7 @@ export function InviteUserForm() {
         name="email"
         label={t("field.email")}
         required
-        {...emailError}
+        error={emailError}
         helper={t("invite.emailHint")}
       >
         <Input
@@ -327,12 +326,12 @@ export function InviteUserForm() {
         {errors.roles ? (
           <p
             id="invite-user-form__roles-error"
-            lang={rolesError.errorLang}
+            lang={rolesError && languageOfFieldError(rolesError)}
             role="alert"
             className="text-destructive text-sm"
             data-testid="invite-user-form__roles-error"
           >
-            {rolesError.error}
+            {rolesError?.message}
           </p>
         ) : null}
       </fieldset>
@@ -342,7 +341,7 @@ export function InviteUserForm() {
           name="currentPassword"
           label={t("invite.password")}
           required
-          {...fieldError(errors.currentPassword?.message)}
+          error={fieldError(errors.currentPassword)}
           helper={t("invite.passwordHint")}
         >
           <PasswordInput
@@ -357,7 +356,7 @@ export function InviteUserForm() {
 
       {grantsAdmin && asksForCode ? (
         <SecondFactorCodeField
-          {...fieldError(errors.code?.message)}
+          error={fieldError(errors.code)}
           helper={t("invite.codeHint")}
           testId="invite-user-form__code"
           {...register("code", { shouldUnregister: true })}

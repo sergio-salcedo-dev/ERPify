@@ -3,7 +3,13 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
-import { CopyButton, MutationError, Spinner, StatusBadge } from "@/components/erpify";
+import {
+  CopyButton,
+  MutationError,
+  Spinner,
+  StatusBadge,
+  serverFieldError,
+} from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -390,11 +396,7 @@ function EnrolmentStep({
         return;
       }
       if (error.problem.type === SecondFactorProblemType.INVALID_CODE) {
-        setError(
-          "code",
-          { type: "server", message: error.problem.detail ?? error.problem.title },
-          { shouldFocus: true },
-        );
+        setError("code", serverFieldError(error.problem), { shouldFocus: true });
         return;
       }
       onProblem(error.problem);
@@ -452,7 +454,7 @@ function EnrolmentStep({
         <SecondFactorCodeField
           label={t("factor.setup.code")}
           helper={t("factor.setup.codeHint")}
-          {...fieldError(errors.code?.message)}
+          error={fieldError(errors.code)}
           testId="second-factor__confirm-code"
           {...register("code")}
         />

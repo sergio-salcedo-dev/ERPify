@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
@@ -438,7 +439,16 @@ describe("each rule a form checks", () => {
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
-  it("shows a failure of the server as it was sent, declared English", async () => {
+  it("shows a failure the server worded in Spanish as it was sent, declared Spanish", async () => {
+    spies.create.mockRejectedValue(answeredInSpanish(refusal({ title: "Algo ha fallado." })));
+    renderInSpanish(<BankForm mode={PersistenceAction.CREATING} />);
+    fill("bank-form", { name: "Acme Savings", "short-name": "ACME" });
+
+    const title = await screen.findByText("Algo ha fallado.");
+    expect(title).toHaveAttribute("lang", "es");
+  });
+
+  it("shows a failure the server worded in English as it was sent, declared English", async () => {
     spies.create.mockRejectedValue(refusal());
     renderInSpanish(<BankForm mode={PersistenceAction.CREATING} />);
     fill("bank-form", { name: "Acme Savings", "short-name": "ACME" });

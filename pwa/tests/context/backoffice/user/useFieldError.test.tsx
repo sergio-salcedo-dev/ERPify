@@ -10,6 +10,8 @@ import { MintRecoverySecretSchema } from "@/context/backoffice/user/application/
 import { RedeemRecoverySecretSchema } from "@/context/backoffice/user/application/schemas/auth/RedeemRecoverySecretSchema";
 import { ResetPasswordSchema } from "@/context/backoffice/user/application/schemas/auth/ResetPasswordSchema";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
+import { serverFieldError } from "@/components/erpify";
+import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { renderHookWithIntl } from "../../../_intl";
 
@@ -59,20 +61,36 @@ describe("useFieldError", () => {
     const spanish = fieldErrorIn(Locale.ES);
     for (const message of messages) {
       // The English catalogue says exactly what the schema states, so the two cannot drift apart.
-      expect(english(message)).toEqual({ error: message });
-      expect(spanish(message).errorLang).toBeUndefined();
-      expect(spanish(message).error).not.toBe(message);
+      expect(english({ message })).toEqual({ message });
+      expect(spanish({ message })?.types).toBeUndefined();
+      expect(spanish({ message })?.message).not.toBe(message);
     }
   });
 
   it("shows a message of the API as it came, declared English", () => {
-    expect(fieldErrorIn(Locale.ES)("This address is reserved.")).toEqual({
-      error: "This address is reserved.",
-      errorLang: Locale.EN,
+    expect(fieldErrorIn(Locale.ES)({ message: "This address is reserved." })).toEqual({
+      message: "This address is reserved.",
+      types: { lang: Locale.EN },
     });
   });
 
+  it("leaves an answer of the API as it came, in the language the answer stated", () => {
+    const refusal = serverFieldError(
+      receivedIn(
+        {
+          type: "x",
+          title: "La contraseña no es correcta.",
+          status: 422,
+          instance: "i",
+          "correlation-id": "c",
+        },
+        Locale.ES,
+      ),
+    );
+    expect(fieldErrorIn(Locale.EN)(refusal)).toBe(refusal);
+  });
+
   it("answers nothing for a field with no error", () => {
-    expect(fieldErrorIn(Locale.ES)(undefined)).toEqual({});
+    expect(fieldErrorIn(Locale.ES)(undefined)).toBeUndefined();
   });
 });

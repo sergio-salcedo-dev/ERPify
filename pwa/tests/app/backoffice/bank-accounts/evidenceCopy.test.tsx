@@ -213,7 +213,7 @@ describe("a refused account deletion", () => {
     expect(refusal(held(), Locale.EN)?.problem.title).toMatch(/holds evidence documents that are/);
     expect(refusal(held(1), Locale.ES)?.problem.title).toMatch(/1 documento justificativo/);
     expect(refusal(held(2), Locale.ES)).toMatchObject({
-      lang: "es",
+      writtenIn: "es",
       problem: { title: expect.stringMatching(/2 documentos justificativos/) },
     });
   });
