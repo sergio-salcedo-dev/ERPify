@@ -41,7 +41,7 @@ account_locked:
 administrator_locked:
     subject: 'An ERPify administrator account was temporarily locked'
     fact: 'An ERPify administrator account was temporarily locked after repeated failed sign-in attempts. A lock does not mean anyone signed in, and it lifts on its own after a short period.'
-    contact: 'If you do not know why, review Audit Logs, or contact {contact}.'
+    contact: 'If you do not know why, review the Audit Logs, or contact {contact}.'
 
 second_factor_enabled:
     subject: 'Two-step verification is now on for your ERPify account'
@@ -63,7 +63,7 @@ second_step:
     administrator_locked:
         subject: 'Two-step verification locked on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account locked after repeated wrong codes.'
-        contact: "Whoever entered them knew that administrator's password. Review Audit Logs, or contact {contact}."
+        contact: "Whoever entered them knew that administrator's password. Review the Audit Logs, or contact {contact}."
     cleared:
         subject: 'Wrong verification codes were entered on your ERPify account'
         fact: 'Several wrong verification codes were entered on your ERPify account before a correct one.'
@@ -88,7 +88,7 @@ second_step:
     administrator_reset:
         subject: 'Two-step verification reset on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account was reset, and every session signed in to that account was ended.'
-        contact: 'If no administrator meant to do this, review Audit Logs, or contact {contact}.'
+        contact: 'If no administrator meant to do this, review the Audit Logs, or contact {contact}.'
     # What a deleted factor's row still owed its owner, told after the fact of its deletion.
     owed:
         recovery_codes: 'Before that: {uses, plural, one {one recovery code of your ERPify two-step verification was used.} other {# recovery codes of your ERPify two-step verification were used.}}'

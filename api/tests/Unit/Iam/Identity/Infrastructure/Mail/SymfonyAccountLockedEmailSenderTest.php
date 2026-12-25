@@ -113,7 +113,7 @@ final class SymfonyAccountLockedEmailSenderTest extends TestCase
         $this->assertIsString($html);
         $this->assertSame('An ERPify administrator account was temporarily locked', $email->getSubject());
         $this->assertSame([self::RECIPIENT], $this->addresses($email->getTo()));
-        $this->assertStringContainsString('review Audit Logs, or contact ' . self::FROM, $text);
+        $this->assertStringContainsString('review the Audit Logs, or contact ' . self::FROM, $text);
         $this->assertStringNotContainsString(self::RECIPIENT, $text);
         $this->assertMatchesRegularExpression('/^[^0-9]*$/', $text, 'No count, duration, IP or timestamp.');
 
