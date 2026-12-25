@@ -26,8 +26,9 @@ interface AuditRowActionsProps extends AuditPivotHandlers {
  * correlation), so the menu stays pivots-only and clipboard stays inside `<CopyButton>`. A pivot is
  * offered only when it has a target, and an erased axis has none: no follow-actor for an anonymized
  * actor and no follow-resource for an anonymized resource — the random UUID left on either column is
- * not identity, so filtering by it would present a reference denoting nobody as a live one — and no
- * follow-resource without a resource at all. Renders nothing when no pivot applies.
+ * not identity, so filtering by it would present a reference denoting nobody as a live one — no
+ * follow-resource without a resource at all, and no follow-correlation for an entry stored without an id.
+ * Renders nothing when no pivot applies.
  */
 export function AuditRowActions({
   entry,
@@ -36,7 +37,7 @@ export function AuditRowActions({
   onFollowResource,
 }: Readonly<AuditRowActionsProps>) {
   const canFollowActor = Boolean(onFollowActor) && entry.actorId !== null && !entry.actorErased;
-  const canFollowCorrelation = Boolean(onFollowCorrelation);
+  const canFollowCorrelation = Boolean(onFollowCorrelation) && entry.correlationId !== null;
   const canFollowResource =
     Boolean(onFollowResource) &&
     (entry.resourceType !== null || entry.resourceId !== null) &&

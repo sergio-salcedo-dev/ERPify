@@ -6,6 +6,7 @@ namespace Erpify\Shared\Images\Domain\Event;
 
 use DateTimeImmutable;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\StoredUncorrelated;
 use Override;
 
 /**
@@ -21,11 +22,14 @@ use Override;
  * sinks no erasure path reaches: the `messenger_messages` row while it is queued or dead-lettered, and the
  * `event_store` row for ever.
  *
+ * **Its row is stored without a correlation id.** An avatar is replaced, removed or erased through a path that holds
+ * its owner's id, and the row names the image alone, so the owner's erasure cannot find it to clear the id.
+ *
  * Delivery is at-least-once, so the handler must be idempotent and must tolerate two workers racing on the
  * same message. It carries no ordering guarantee and no exactly-once guarantee; the structural template it
  * borrows from an aggregate-creation event shares none of those properties, only the shape.
  */
-final class ImageDeletionRequested extends DomainEvent
+final class ImageDeletionRequested extends DomainEvent implements StoredUncorrelated
 {
     #[Override]
     public static function eventName(): string

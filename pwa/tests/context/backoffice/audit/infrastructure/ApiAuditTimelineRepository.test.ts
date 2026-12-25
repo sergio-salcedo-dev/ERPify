@@ -213,3 +213,19 @@ describe("ApiAuditTimelineRepository resourceErased tolerance", () => {
     expect(guard({ data: [{ ...entry, resourceErased: flag }], pagination })).toBe(false);
   });
 });
+
+describe("ApiAuditTimelineRepository correlationId", () => {
+  it.each([
+    { label: "null, as an erased row carries it", value: null as unknown, admitted: true },
+    { label: "missing", value: undefined as unknown, admitted: false },
+    { label: "a number", value: 42 as unknown, admitted: false },
+  ])("answers $admitted for a row whose id is $label", async ({ value, admitted }) => {
+    const envelope = { data: [{ ...entry, correlationId: value }], pagination };
+    const httpClient = httpClientReturning(envelope);
+    const page = await new ApiAuditTimelineRepository(httpClient).search(BASE_CRITERIA);
+    const [, guard] = vi.mocked(httpClient.get).mock.calls[0];
+
+    expect(guard?.(envelope)).toBe(admitted);
+    expect(page.entries[0].correlationId).toBe(value);
+  });
+});

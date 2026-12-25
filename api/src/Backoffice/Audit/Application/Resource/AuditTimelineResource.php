@@ -13,7 +13,8 @@ namespace Erpify\Backoffice\Audit\Application\Resource;
  * pseudonym from a live identifier will offer the pseudonym as one: `resourceErased` is what lets it
  * refuse, exactly as `actorErased` already does on the other axis.
  * `occurredOn` is an ISO-8601 string at microsecond precision (forensic instant);
- * `actorId`/`resourceType`/`resourceId` are null when the record carries no actor/resource.
+ * `actorId`/`resourceType`/`resourceId` are null when the record carries no actor/resource, and `correlationId`
+ * is null on a record an erasure anonymised and on the evidence of that erasure.
  *
  * The detail-only fields (`ip`, `userAgent`, `metadata`) are intentionally absent from the timeline
  * view; they belong to the investigation detail view.
@@ -27,7 +28,7 @@ final readonly class AuditTimelineResource
         public string $action,
         public string $actorType,
         public ?string $actorId,
-        public string $correlationId,
+        public ?string $correlationId,
         public ?string $resourceType,
         public ?string $resourceId,
         public bool $actorErased,

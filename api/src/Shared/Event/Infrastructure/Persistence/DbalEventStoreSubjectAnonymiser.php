@@ -7,6 +7,7 @@ namespace Erpify\Shared\Event\Infrastructure\Persistence;
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
+use Erpify\Shared\Event\Infrastructure\Serialization\PrimitivesDomainEventSerializer;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 use Override;
@@ -56,6 +57,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * holds, and a class invariant is one that reflection or `unserialize()` can bypass, so the guard sits at the
  * boundary where the value becomes syntax.
  *
+ * **A rewritten row loses its `metadata.correlation_id`.** That id is also in the logs of the request that published
+ * the event, which no erasure rewrites and some of whose lines name a person; beside the pseudonym this statement
+ * writes, it would lead from one to the other. A row this statement does not match keeps it.
+ *
  * **`metadata` is covered even though it holds no person's id, and that goes one column beyond D12's letter.**
  * The reason is NOT that the ADR reserves it for an actor id: D9 names `correlation_id` (written) and
  * `causation_id` (reserved), which identify an event and a request rather than a person. It is that this
@@ -91,12 +96,14 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
             . 'THEN CAST(:pseudonym AS UUID) ELSE aggregate_id END, '
             . "payload = CAST(regexp_replace(payload::text, :subject_id, :pseudonym, 'gi') AS JSONB), "
             . "metadata = CAST(regexp_replace(metadata::text, :subject_id, :pseudonym, 'gi') AS JSONB) "
+            . '- :correlation_key '
             . 'WHERE aggregate_id = CAST(:subject_id AS UUID) '
             . 'OR event_store_uuids(payload) @> ARRAY[CAST(:subject_id AS UUID)] '
             . 'OR event_store_uuids(metadata) @> ARRAY[CAST(:subject_id AS UUID)]',
             [
                 'subject_id' => $subjectId,
                 'pseudonym' => $pseudonym,
+                'correlation_key' => PrimitivesDomainEventSerializer::CORRELATION_ID,
             ],
         );
     }

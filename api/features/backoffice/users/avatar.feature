@@ -106,6 +106,12 @@ Feature: Set, replace, read and remove the avatar of a user, and lose it with th
     And there should have 1 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE resource_type = 'UserAvatar' AND action = 'USER_AVATAR_REPLACED'"
     And there should have 1 records in SQL result
+    # The release names the image alone, and the path of the request that caused it holds the user's id: its row keeps
+    # no correlation id, because the user's erasure could never find it.
+    And I execute the SQL query "SELECT event_id FROM event_store WHERE event_name = 'erpify.shared.image.deletion_requested' AND jsonb_exists(metadata, 'correlation_id')"
+    And there should have 0 records in SQL result
+    And I execute the SQL query "SELECT event_id FROM event_store WHERE event_name = 'erpify.shared.image.deletion_requested' AND metadata = '{}' ORDER BY sequence DESC LIMIT 1"
+    And there should have 1 records in SQL result
 
   Scenario: Two uploads in a row leave one live image, one release and one audit row each
     Given I am logged in as an editor

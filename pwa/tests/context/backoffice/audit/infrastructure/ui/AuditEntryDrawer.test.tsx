@@ -32,6 +32,31 @@ describe("AuditEntryDrawer", () => {
     expect(screen.queryByText("[REDACTED]")).toBeNull();
   });
 
+  it("offers the correlation pivot only for an entry that carries a correlation id", () => {
+    const onFollowCorrelation = vi.fn();
+    const { rerender } = render(
+      <AuditEntryDrawer
+        entry={ENTRY}
+        open
+        onClose={vi.fn()}
+        onFollowCorrelation={onFollowCorrelation}
+      />,
+    );
+    expect(screen.getByTestId("audit-entry-drawer__follow-correlation")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy correlation/i })).toBeInTheDocument();
+
+    rerender(
+      <AuditEntryDrawer
+        entry={{ ...ENTRY, correlationId: null }}
+        open
+        onClose={vi.fn()}
+        onFollowCorrelation={onFollowCorrelation}
+      />,
+    );
+    expect(screen.queryByTestId("audit-entry-drawer__follow-correlation")).toBeNull();
+    expect(screen.queryByRole("button", { name: /copy correlation/i })).toBeNull();
+  });
+
   it("shows why the detail could not be read instead of a slot that waits for ever", () => {
     const onRetryDetail = vi.fn();
     const changeEntry: AuditEntry = { ...ENTRY, level: "change", action: "BANK_UPDATED" };

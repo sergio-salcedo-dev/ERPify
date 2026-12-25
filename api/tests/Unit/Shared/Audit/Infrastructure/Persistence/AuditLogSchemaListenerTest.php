@@ -74,7 +74,7 @@ final class AuditLogSchemaListenerTest extends TestCase
             'action' => ColumnShape::of(Types::STRING)->length(100),
             'actor_type' => ColumnShape::of(Types::STRING)->length(16),
             'actor_id' => ColumnShape::of(Types::GUID)->nullable(),
-            'correlation_id' => ColumnShape::of(Types::GUID),
+            'correlation_id' => ColumnShape::of(Types::GUID)->nullable(),
             'resource_type' => ColumnShape::of(Types::STRING)->nullable()->length(100),
             'resource_id' => ColumnShape::of(Types::GUID)->nullable(),
             'metadata' => ColumnShape::of(Types::JSONB),

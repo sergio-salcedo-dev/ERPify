@@ -120,7 +120,11 @@ final class EventStoreSubjectAnonymiserPlanFunctionalTest extends KernelTestCase
 
             $plan = $connection->fetchOne(
                 'EXPLAIN (FORMAT JSON) ' . $statement,
-                ['subject_id' => self::SUBJECT, 'pseudonym' => self::PSEUDONYM],
+                [
+                    'subject_id' => self::SUBJECT,
+                    'pseudonym' => self::PSEUDONYM,
+                    'correlation_key' => 'correlation_id',
+                ],
             );
             $this->assertIsString($plan);
 
