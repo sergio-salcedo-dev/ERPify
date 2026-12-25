@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeBankAccountStatus } from "@/context/backoffice/bankaccount/application/ChangeBankAccountStatus";
@@ -11,14 +12,8 @@ import type {
 } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
+import { useBankAccountStatusLabels } from "../../../../bank-accounts/_lib/useBankAccountStatusLabels";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-
-/** Presentation labels keyed by the wire enum identity (never the raw code to the user). */
-const STATUS_LABEL: Record<BankAccountStatus, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  CLOSED: "Closed",
-};
 
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none sm:w-56";
@@ -38,6 +33,8 @@ export function BankAccountStatusControl({
   account,
   onChanged,
 }: Readonly<BankAccountStatusControlProps>) {
+  const t = useTranslations("bankAccounts");
+  const statusLabels = useBankAccountStatusLabels();
   const [selected, setSelected] = useState<BankAccountStatus>(account.status);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,7 +57,7 @@ export function BankAccountStatusControl({
       const useCase = container.get<ChangeBankAccountStatus>("BackOfficeChangeBankAccountStatus");
       const updated = await useCase.run(account.id, selected);
       setProblem(null);
-      toastNotifier.success("Status updated", { description: STATUS_LABEL[updated.status] });
+      toastNotifier.success(t("lifecycle.changed"), { description: statusLabels[updated.status] });
       onChanged(updated);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -76,10 +73,8 @@ export function BankAccountStatusControl({
       data-testid="bank-account-status"
     >
       <div className="space-y-1">
-        <h2 className="text-foreground text-base font-semibold">Status</h2>
-        <p className="text-muted-foreground text-sm">
-          Transition the account&apos;s lifecycle. Only a CLOSED account can be deleted.
-        </p>
+        <h2 className="text-foreground text-base font-semibold">{t("fields.status")}</h2>
+        <p className="text-muted-foreground text-sm">{t("lifecycle.description")}</p>
       </div>
 
       {problem ? (
@@ -92,7 +87,7 @@ export function BankAccountStatusControl({
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <label htmlFor="bank-account-status__select" className="sr-only">
-          Account status
+          {t("lifecycle.label")}
         </label>
         <select
           id="bank-account-status__select"
@@ -104,7 +99,7 @@ export function BankAccountStatusControl({
         >
           {BANK_ACCOUNT_STATUSES.map((status) => (
             <option key={status} value={status}>
-              {STATUS_LABEL[status]}
+              {statusLabels[status]}
             </option>
           ))}
         </select>
@@ -113,11 +108,11 @@ export function BankAccountStatusControl({
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
           disabled={!isDirty || saving}
           onClick={() => void onSubmit()}
-          title={`Change ${account.holderName} status`}
-          aria-label="Change status"
+          title={t("lifecycle.changeNamed", { name: account.holderName })}
+          aria-label={t("lifecycle.change")}
           data-testid="bank-account-status__save"
         >
-          {saving ? "Saving…" : "Change status"}
+          {saving ? t("form.saving") : t("lifecycle.change")}
         </button>
       </div>
     </section>

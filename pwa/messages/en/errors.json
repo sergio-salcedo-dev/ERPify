@@ -53,5 +53,9 @@
     "status": "Error 429",
     "title": "Too many requests",
     "description": "You've hit our request limit. Please wait a few moments before trying again or contact support to request higher quotas."
+  },
+  "pageFailure": {
+    "title": "Unexpected error",
+    "detail": "Something failed on this page. Reload it and try again."
   }
 }

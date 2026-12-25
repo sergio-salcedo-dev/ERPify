@@ -4,7 +4,7 @@ import { screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 import { formatByteSize } from "@/app/backoffice/bank-accounts/[id]/_components/BankAccountEvidenceSection";
-import BanksLayout from "@/app/backoffice/banks/layout";
+import RoadmapLayout from "@/app/backoffice/roadmap/layout";
 import { DateField } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
@@ -52,9 +52,9 @@ describe("the language of a surface decides how its dates and numbers read", () 
 
   it("writes English on a page whose layout is still English, for a Spanish reader", () => {
     renderWithIntl(
-      <BanksLayout>
+      <RoadmapLayout>
         <Figures />
-      </BanksLayout>,
+      </RoadmapLayout>,
       Locale.ES,
     );
     expect(screen.getByTestId("figures").textContent).toBe(ENGLISH);

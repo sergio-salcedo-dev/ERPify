@@ -3,6 +3,7 @@
 import { LayoutGrid, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 export type ResourceView = "table" | "cards";
 
@@ -46,12 +47,14 @@ export function ResourceViewToggle({
       {OPTIONS.map(({ value, label, Icon }) => {
         const active = view === value;
         return (
-          <Button
+          <SurfaceLanguage
+            as={Button}
             key={value}
             type="button"
             variant={active ? "default" : "ghost"}
             size="icon-sm"
             aria-pressed={active}
+            lang="en"
             aria-label={label}
             title={label}
             onClick={() => onViewChange(value)}
@@ -63,7 +66,7 @@ export function ResourceViewToggle({
           >
             <Icon className="size-3.5" aria-hidden="true" />
             <span className="sr-only">{label}</span>
-          </Button>
+          </SurfaceLanguage>
         );
       })}
     </fieldset>

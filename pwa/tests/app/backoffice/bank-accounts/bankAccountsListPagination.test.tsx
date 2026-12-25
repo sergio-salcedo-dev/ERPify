@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import { ACME_CHECKING, BETA_RESERVE, resourcePage } from "./_fixtures";
 
@@ -36,7 +37,7 @@ describe("BankAccountsListPage — cursor pagination", () => {
       resourcePage([BETA_RESERVE], { hasPrev: true, links: { next: null, prev: "/api/…" } }),
     );
 
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
     await screen.findByTestId(`bank-accounts-list__row-${ACME_CHECKING.id}`);
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));

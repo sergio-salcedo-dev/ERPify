@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { BankAccountStatusControl } from "@/app/backoffice/banks/[id]/accounts/_components/BankAccountStatusControl";
 import {
   BankAccount,
@@ -63,7 +64,7 @@ describe("BankAccountStatusControl", () => {
   it("save is disabled until the status changes, then PATCHes and hands the account back", async () => {
     const onChanged = vi.fn();
     changeRun.mockResolvedValueOnce(account("CLOSED"));
-    render(<BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />);
+    renderWithIntl(<BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />);
 
     const save = screen.getByTestId("bank-account-status__save");
     expect(save).toBeDisabled();
@@ -82,7 +83,7 @@ describe("BankAccountStatusControl", () => {
 
   it("re-syncs the dropdown when the account prop arrives with a different status", () => {
     const onChanged = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />,
     );
 
@@ -100,7 +101,7 @@ describe("BankAccountStatusControl", () => {
 
   it("lets an authoritative status from another source override an unsaved selection", () => {
     const onChanged = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />,
     );
 
@@ -126,7 +127,7 @@ describe("BankAccountStatusControl", () => {
     changeRun.mockRejectedValueOnce(
       new HttpError(problem({ status: 404, type: "bank-account-not-found" })),
     );
-    render(<BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />);
+    renderWithIntl(<BankAccountStatusControl account={account("ACTIVE")} onChanged={onChanged} />);
 
     fireEvent.change(screen.getByTestId("bank-account-status__select"), {
       target: { value: "INACTIVE" },

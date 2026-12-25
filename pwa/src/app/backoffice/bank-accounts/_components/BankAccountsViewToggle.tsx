@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { ResourceViewToggle, type ResourceView } from "@/components/erpify";
 
 export type BankAccountsView = ResourceView;
@@ -13,11 +14,12 @@ export function BankAccountsViewToggle({
   view,
   onViewChange,
 }: Readonly<BankAccountsViewToggleProps>) {
+  const t = useTranslations("bankAccounts");
   return (
     <ResourceViewToggle
       view={view}
       onViewChange={onViewChange}
-      ariaLabel="Bank accounts view"
+      ariaLabel={t("list.view")}
       testIdPrefix="bank-accounts-list"
     />
   );

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  evidenceAttachProblemMessage,
+  evidenceAttachProblemReason,
   isEvidenceOutcomeUnknown,
   isEvidenceRetryable,
   liveDocumentsOf,
-} from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
+} from "@/context/backoffice/bankaccount/domain/evidenceProblemReason";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
 function problem(
@@ -99,58 +99,42 @@ describe("isEvidenceRetryable", () => {
   });
 });
 
-describe("evidenceAttachProblemMessage", () => {
-  it("maps the attach refusals on `type`", () => {
-    expect(
-      evidenceAttachProblemMessage(
-        problem("bank-account-evidence-retention-mismatch", 422),
-        "attach",
-      ),
-    ).toMatch(/different retention terms/);
-    expect(
-      evidenceAttachProblemMessage(
-        problem("bank-account-evidence-already-attached", 409),
-        "attach",
-      ),
-    ).toBe("This document is already attached to the account.");
-    expect(
-      evidenceAttachProblemMessage(
-        problem("bank-account-evidence-attached-elsewhere", 409),
-        "attach",
-      ),
-    ).toMatch(/evidence of another bank account/);
+describe("evidenceAttachProblemReason", () => {
+  it.each([
+    ["bank-account-not-found", 404, "account-gone"],
+    ["bank-account-evidence-unavailable", 422, "unavailable"],
+    ["bank-account-evidence-retention-mismatch", 422, "retention-mismatch"],
+    ["bank-account-evidence-already-attached", 409, "already-attached"],
+    ["bank-account-evidence-attached-elsewhere", 409, "attached-elsewhere"],
+  ] as const)("maps the attach refusal %s on `type`", (type, status, reason) => {
+    expect(evidenceAttachProblemReason(problem(type, status), "attach")).toBe(reason);
+  });
+
+  it("never offers to repeat an attach of a document another account holds", () => {
     expect(
       isEvidenceRetryable(problem("bank-account-evidence-attached-elsewhere", 409), ATTACH),
     ).toBe(false);
   });
 
   it("reads `gone` on the attach as frozen documents and on the upload as an expired upload", () => {
-    expect(evidenceAttachProblemMessage(problem("gone", 410), "attach")).toMatch(/read-only/);
-    expect(evidenceAttachProblemMessage(problem("gone", 410), "upload")).toMatch(/expired/);
-  });
-
-  it("never advises checking the list, which shows attached evidence only", () => {
-    expect(evidenceAttachProblemMessage(problem("request-timeout", 0), "upload")).not.toMatch(
-      /list/i,
-    );
+    expect(evidenceAttachProblemReason(problem("gone", 410), "attach")).toBe("read-only");
+    expect(evidenceAttachProblemReason(problem("gone", 410), "upload")).toBe("expired");
   });
 
   it("reads a bare 408 as an interrupted upload, and only at the upload", () => {
-    expect(evidenceAttachProblemMessage(problem("about:blank", 408), "upload")).toBe(
-      "The upload was interrupted, so nothing was kept. Try again.",
-    );
-    expect(evidenceAttachProblemMessage(problem("about:blank", 408), "attach")).toBe(
-      "The document could not be attached.",
-    );
+    expect(evidenceAttachProblemReason(problem("about:blank", 408), "upload")).toBe("interrupted");
+    expect(evidenceAttachProblemReason(problem("about:blank", 408), "attach")).toBe("not-attached");
   });
 
-  it("falls back per stage", () => {
-    expect(evidenceAttachProblemMessage(problem("about:blank", 500), "upload")).toBe(
-      "The file could not be uploaded.",
-    );
-    expect(evidenceAttachProblemMessage(problem("about:blank", 500), "attach")).toBe(
-      "The document could not be attached.",
-    );
+  it("reads the session and the permission by status", () => {
+    expect(evidenceAttachProblemReason(problem("unauthorized", 401), "attach")).toBe("signed-out");
+    expect(evidenceAttachProblemReason(problem("forbidden", 403), "upload")).toBe("denied");
+  });
+
+  it("falls back per stage, a prototype key included", () => {
+    expect(evidenceAttachProblemReason(problem("about:blank", 500), "upload")).toBe("not-uploaded");
+    expect(evidenceAttachProblemReason(problem("about:blank", 500), "attach")).toBe("not-attached");
+    expect(evidenceAttachProblemReason(problem("constructor", 418), "attach")).toBe("not-attached");
   });
 });
 

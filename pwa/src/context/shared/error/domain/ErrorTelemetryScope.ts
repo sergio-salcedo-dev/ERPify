@@ -19,5 +19,7 @@ export const ErrorTelemetryScope = {
   SEGMENT: telemetryScope(TelemetrySurface.ERROR, "segment"),
   /** Root `global-error.tsx` boundary — `RootLayout` itself crashed. */
   ROOT: telemetryScope(TelemetrySurface.ERROR, "root"),
+  /** A page that caught a failure of its own and shows it in place. */
+  PAGE: telemetryScope(TelemetrySurface.ERROR, "page"),
 } as const;
 export type ErrorTelemetryScope = (typeof ErrorTelemetryScope)[keyof typeof ErrorTelemetryScope];

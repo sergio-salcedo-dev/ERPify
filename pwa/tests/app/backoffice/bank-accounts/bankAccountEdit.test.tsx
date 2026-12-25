@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import StandaloneEditBankAccountPage from "@/app/backoffice/bank-accounts/[id]/edit/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 
@@ -40,7 +41,7 @@ describe("StandaloneEditBankAccountPage", () => {
 
   it("loads the account and renders the edit form seeded from it", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<StandaloneEditBankAccountPage />);
+    renderWithIntl(<StandaloneEditBankAccountPage />);
 
     expect(await screen.findByTestId("bank-account-edit__title")).toHaveTextContent("Edit account");
     expect(screen.getByTestId("bank-account-form")).toBeInTheDocument();
@@ -51,7 +52,7 @@ describe("StandaloneEditBankAccountPage", () => {
 
   it("keeps Back and Cancel within the standalone hub (never under a bank)", async () => {
     run.mockResolvedValue(ACCOUNT);
-    render(<StandaloneEditBankAccountPage />);
+    renderWithIntl(<StandaloneEditBankAccountPage />);
 
     expect(await screen.findByTestId("bank-account-edit__back-link")).toHaveAttribute(
       "href",

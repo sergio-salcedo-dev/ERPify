@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankForm } from "@/app/backoffice/banks/_components/BankForm";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
 
@@ -9,7 +10,7 @@ vi.mock("next/navigation", () => ({
 
 describe("BankForm — name length counter", () => {
   it("stays hidden below 80% of the limit and appears near it", () => {
-    render(<BankForm mode={PersistenceAction.CREATING} />);
+    renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
     const field = screen.getByTestId("bank-form__name");
 
     fireEvent.change(field, { target: { value: "B".repeat(100) } });
@@ -23,7 +24,7 @@ describe("BankForm — name length counter", () => {
   });
 
   it("renders the name field as an auto-growing textarea, readable in full", () => {
-    render(
+    renderWithIntl(
       <BankForm
         mode={PersistenceAction.UPDATING}
         initial={{

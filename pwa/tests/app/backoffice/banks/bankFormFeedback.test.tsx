@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankForm } from "@/app/backoffice/banks/_components/BankForm";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
@@ -23,7 +24,7 @@ describe("BankForm — feedback", () => {
 
   it("shows a success toast with the bank name after create", async () => {
     createRun.mockResolvedValue(CREATED);
-    render(<BankForm mode={PersistenceAction.CREATING} />);
+    renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
     fireEvent.change(screen.getByTestId("bank-form__name"), { target: { value: "Acme Savings" } });
     fireEvent.change(screen.getByTestId("bank-form__short-name"), { target: { value: "ACME" } });
@@ -44,7 +45,7 @@ describe("BankForm — feedback", () => {
         resolveCreate = resolve;
       }),
     );
-    render(<BankForm mode={PersistenceAction.CREATING} />);
+    renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
     fireEvent.change(screen.getByTestId("bank-form__name"), { target: { value: "Acme Savings" } });
     fireEvent.change(screen.getByTestId("bank-form__short-name"), { target: { value: "ACME" } });

@@ -12,15 +12,6 @@ const MAX_FILENAME_BYTES = 255;
 
 const REFUSED_CODE_POINT = /[\p{Cc}\p{Co}\p{Zl}\p{Zp}]|(?![\u200C\u200D])\p{Cf}/u;
 
-export type FilenameCheck =
-  { readonly ok: true } | { readonly ok: false; readonly message: string };
-
-const REFUSED: FilenameCheck = {
-  ok: false,
-  message:
-    "This file name cannot be kept: it is empty, longer than 255 bytes, or contains invisible or control characters. Rename the file and choose it again.",
-};
-
 function isWellFormed(value: string): boolean {
   try {
     encodeURIComponent(value);
@@ -30,12 +21,13 @@ function isWellFormed(value: string): boolean {
   }
 }
 
-export function checkOriginalFilename(name: string): FilenameCheck {
-  if (name === "" || !isWellFormed(name)) return REFUSED;
-  if (name.normalize("NFC") !== name) return REFUSED;
+/** True for a name the server may keep; a refusal has one meaning, so it carries no reason. */
+export function isKeepableFilename(name: string): boolean {
+  if (name === "" || !isWellFormed(name)) return false;
+  if (name.normalize("NFC") !== name) return false;
   const bytes = new TextEncoder().encode(name).length;
-  if (bytes > MAX_FILENAME_BYTES) return REFUSED;
-  if (name.trim() === "") return REFUSED;
-  if (REFUSED_CODE_POINT.test(name)) return REFUSED;
-  return { ok: true };
+  if (bytes > MAX_FILENAME_BYTES) return false;
+  if (name.trim() === "") return false;
+  if (REFUSED_CODE_POINT.test(name)) return false;
+  return true;
 }

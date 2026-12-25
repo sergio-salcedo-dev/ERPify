@@ -3,6 +3,7 @@
 import { Check, Copy, X } from "lucide-react";
 import { type ReactNode } from "react";
 import { cn } from "@/components/cn";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { useCopyToClipboard, type CopyStatus } from "./useCopyToClipboard";
 
 interface CorrelationIdChipProps {
@@ -58,9 +59,11 @@ export function CorrelationIdChip({
           {label}
         </span>
       ) : null}
-      <button
+      <SurfaceLanguage
+        as="button"
         type="button"
         onClick={copy}
+        lang="en"
         aria-label={`Copy correlation ID ${id}`}
         title={`Copy correlation ID ${id}`}
         data-copy-status={status}
@@ -75,7 +78,7 @@ export function CorrelationIdChip({
           {id}
         </span>
         {ICON_BY_STATUS[status]}
-      </button>
+      </SurfaceLanguage>
     </span>
   );
 }

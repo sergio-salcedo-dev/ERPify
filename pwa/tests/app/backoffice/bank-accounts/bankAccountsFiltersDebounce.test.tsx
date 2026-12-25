@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountsFilters } from "@/app/backoffice/bank-accounts/_components/BankAccountsFilters";
 import {
   DEFAULT_SORT,
@@ -16,7 +17,7 @@ describe("BankAccountsFilters — debounce", () => {
 
   it("debounces holder search changes (~300ms) and emits the latest value once", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsFilters
         filter={EMPTY_FILTER}
         onFilterChange={onFilterChange}
@@ -43,7 +44,7 @@ describe("BankAccountsFilters — debounce", () => {
 
   it("debounces the panel alias filter as a `contains` value", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsFilters
         filter={EMPTY_FILTER}
         onFilterChange={onFilterChange}
@@ -67,7 +68,7 @@ describe("BankAccountsFilters — debounce", () => {
 
   it("debounces the panel bank filter as a `contains` value (name or short code)", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsFilters
         filter={EMPTY_FILTER}
         onFilterChange={onFilterChange}
@@ -92,7 +93,7 @@ describe("BankAccountsFilters — debounce", () => {
   it("syncs the inputs down when the parent resets the filter", () => {
     const onFilterChange = vi.fn();
     const seeded = { ...EMPTY_FILTER, holderName: "alice" };
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <BankAccountsFilters
         filter={seeded}
         onFilterChange={onFilterChange}
@@ -131,7 +132,7 @@ describe("BankAccountsFilters — debounce", () => {
 
   it("Clear all wins over a typed holder whose debounce elapsed just before the click", () => {
     const onFilterChange = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsFilters
         filter={{ ...EMPTY_FILTER, alias: "x" }}
         onFilterChange={onFilterChange}

@@ -6,7 +6,10 @@ import {
 } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { DocumentProblemType } from "@/context/shared/documents/domain/DocumentProblemType";
-import { documentUploadProblemMessage } from "@/context/shared/documents/domain/documentUploadProblemMessage";
+import {
+  DocumentUploadReason,
+  documentUploadProblemReason,
+} from "@/context/shared/documents/domain/documentUploadProblemReason";
 import { BankAccountProblemType } from "./BankAccountProblemType";
 
 /** Which of the two steps of filing evidence failed: the original may already be filed after `attach`. */
@@ -24,32 +27,35 @@ export interface EvidenceFailureContext {
   readonly contentSent: boolean;
 }
 
-type EvidenceProblemType =
-  | typeof BankAccountProblemType.NOT_FOUND
-  | typeof BankAccountProblemType.EVIDENCE_UNAVAILABLE
-  | typeof BankAccountProblemType.EVIDENCE_RETENTION_MISMATCH
-  | typeof BankAccountProblemType.EVIDENCE_ALREADY_ATTACHED
-  | typeof BankAccountProblemType.EVIDENCE_ATTACHED_ELSEWHERE;
+/** Why a step of filing evidence failed: what the upload can answer, plus what only this surface knows. */
+export const EvidenceAttachReason = {
+  ...DocumentUploadReason,
+  ACCOUNT_GONE: "account-gone",
+  UNAVAILABLE: "unavailable",
+  RETENTION_MISMATCH: "retention-mismatch",
+  ALREADY_ATTACHED: "already-attached",
+  ATTACHED_ELSEWHERE: "attached-elsewhere",
+  READ_ONLY: "read-only",
+  SIGNED_OUT: "signed-out",
+  DENIED: "denied",
+  NOT_UPLOADED: "not-uploaded",
+  NOT_ATTACHED: "not-attached",
+} as const;
 
-const EVIDENCE_TYPE_MESSAGE: Record<EvidenceProblemType, string> = {
-  [BankAccountProblemType.NOT_FOUND]: "This account no longer exists. Reload the page.",
-  [BankAccountProblemType.EVIDENCE_UNAVAILABLE]:
-    "The document is no longer available to attach: it was erased or the scan flagged it.",
-  [BankAccountProblemType.EVIDENCE_RETENTION_MISMATCH]:
-    "The document was filed under different retention terms than an ownership certificate needs, so it was not attached.",
-  [BankAccountProblemType.EVIDENCE_ALREADY_ATTACHED]:
-    "This document is already attached to the account.",
-  [BankAccountProblemType.EVIDENCE_ATTACHED_ELSEWHERE]:
-    "This document is already the evidence of another bank account. A document can prove one account only.",
-};
+export type EvidenceAttachReason = (typeof EvidenceAttachReason)[keyof typeof EvidenceAttachReason];
 
-const isEvidenceProblemType = (type: string): type is EvidenceProblemType =>
-  Object.hasOwn(EVIDENCE_TYPE_MESSAGE, type);
+const EVIDENCE_TYPE_REASON: ReadonlyMap<string, EvidenceAttachReason> = new Map([
+  [BankAccountProblemType.NOT_FOUND, EvidenceAttachReason.ACCOUNT_GONE],
+  [BankAccountProblemType.EVIDENCE_UNAVAILABLE, EvidenceAttachReason.UNAVAILABLE],
+  [BankAccountProblemType.EVIDENCE_RETENTION_MISMATCH, EvidenceAttachReason.RETENTION_MISMATCH],
+  [BankAccountProblemType.EVIDENCE_ALREADY_ATTACHED, EvidenceAttachReason.ALREADY_ATTACHED],
+  [BankAccountProblemType.EVIDENCE_ATTACHED_ELSEWHERE, EvidenceAttachReason.ATTACHED_ELSEWHERE],
+]);
 
-const STATUS_MESSAGE: Readonly<Record<number, string>> = {
-  [HttpStatus.UNAUTHORIZED]: "Your session has expired. Sign in again to continue.",
-  [HttpStatus.FORBIDDEN]: "You do not have permission to attach evidence to this account.",
-};
+const STATUS_REASON: ReadonlyMap<number, EvidenceAttachReason> = new Map([
+  [HttpStatus.UNAUTHORIZED, EvidenceAttachReason.SIGNED_OUT],
+  [HttpStatus.FORBIDDEN, EvidenceAttachReason.DENIED],
+]);
 
 /** `gone` on the upload is an expired intent; on the attach, the erasure ledger's override. */
 const GONE = DocumentProblemType.GONE;
@@ -143,29 +149,27 @@ export function isEvidenceRetryable(
 }
 
 /**
- * The English headline for a failed step, routed on the Problem Details `type`; status only for the
- * outcomes whose `type` is not these routes' to own. It names what went wrong; what became of the
- * file is the detail's job, so no headline promises a retry the surface may not offer.
+ * Why a failed step failed, routed on the Problem Details `type`; status only for the outcomes whose
+ * `type` is not these routes' to own. It says what went wrong; what became of the file is a separate
+ * question, so a sentence written from it promises no retry the surface may not offer.
  */
-export function evidenceAttachProblemMessage(
+export function evidenceAttachProblemReason(
   problem: ProblemDetails,
   stage: EvidenceAttachStage,
-): string {
-  if (isEvidenceProblemType(problem.type)) return EVIDENCE_TYPE_MESSAGE[problem.type];
+): EvidenceAttachReason {
+  const byType = EVIDENCE_TYPE_REASON.get(problem.type);
+  if (byType !== undefined) return byType;
   if (stage === EvidenceAttachStage.ATTACH && problem.type === GONE) {
-    return "Documents are read-only right now, so the document could not be attached.";
+    return EvidenceAttachReason.READ_ONLY;
   }
-  const uploadMessage = documentUploadProblemMessage(
-    isStalledUpload(problem, stage)
-      ? { ...problem, type: DocumentProblemType.ABORTED_UPLOAD }
-      : problem,
+  if (isStalledUpload(problem, stage)) return EvidenceAttachReason.INTERRUPTED;
+  return (
+    documentUploadProblemReason(problem) ??
+    STATUS_REASON.get(problem.status) ??
+    (stage === EvidenceAttachStage.UPLOAD
+      ? EvidenceAttachReason.NOT_UPLOADED
+      : EvidenceAttachReason.NOT_ATTACHED)
   );
-  if (uploadMessage !== null) return uploadMessage;
-  const byStatus = STATUS_MESSAGE[problem.status];
-  if (byStatus !== undefined) return byStatus;
-  return stage === EvidenceAttachStage.UPLOAD
-    ? "The file could not be uploaded."
-    : "The document could not be attached.";
 }
 
 /** The number of live documents a `bank-account-has-live-evidence` refusal counts, if it says. */

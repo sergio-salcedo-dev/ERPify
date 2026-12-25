@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountIbanLookup } from "@/app/backoffice/bank-accounts/_components/BankAccountIbanLookup";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
@@ -51,7 +52,7 @@ describe("BankAccountIbanLookup", () => {
 
   it("navigates to the account's detail page on a match, canonicalizing the typed value", async () => {
     run.mockResolvedValue(ROW);
-    render(<BankAccountIbanLookup />);
+    renderWithIntl(<BankAccountIbanLookup />);
 
     fillAndSubmit("de89 3704 0044 0532 0130 00");
 
@@ -67,7 +68,7 @@ describe("BankAccountIbanLookup", () => {
     run.mockRejectedValue(
       new HttpError(problemOf(HttpStatus.NOT_FOUND, "bank-account-not-found", "Not found.")),
     );
-    render(<BankAccountIbanLookup />);
+    renderWithIntl(<BankAccountIbanLookup />);
 
     fillAndSubmit("ES9121000418450200051332");
 
@@ -80,7 +81,7 @@ describe("BankAccountIbanLookup", () => {
 
   it("shows the mutation-error surface on a genuine failure (non-404), dismissible", async () => {
     run.mockRejectedValue(new HttpError(problemOf(500, "about:blank", "Internal Server Error")));
-    render(<BankAccountIbanLookup />);
+    renderWithIntl(<BankAccountIbanLookup />);
 
     fillAndSubmit("ES9121000418450200051332");
 
@@ -99,7 +100,7 @@ describe("BankAccountIbanLookup", () => {
       .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)))
       .mockImplementationOnce(() => new Promise((resolve) => (resolveSecond = resolve)));
 
-    render(<BankAccountIbanLookup />);
+    renderWithIntl(<BankAccountIbanLookup />);
     const form = screen.getByTestId("bank-accounts-iban-lookup");
     fireEvent.change(screen.getByTestId("bank-accounts-iban-lookup__input"), {
       target: { value: ROW.iban },
@@ -127,7 +128,7 @@ describe("BankAccountIbanLookup", () => {
   });
 
   it("rejects a malformed IBAN client-side without calling the use case", async () => {
-    render(<BankAccountIbanLookup />);
+    renderWithIntl(<BankAccountIbanLookup />);
 
     fillAndSubmit("not-an-iban");
 

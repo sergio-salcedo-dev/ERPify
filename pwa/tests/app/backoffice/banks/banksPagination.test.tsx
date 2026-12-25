@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksPagination } from "@/app/backoffice/banks/_components/BanksPagination";
 
 describe("BanksPagination (cursor-only, D-A11y)", () => {
   it("renders prev/next PERSISTENTLY and disables — never hides — a control with no target", () => {
-    render(
+    renderWithIntl(
       <BanksPagination
         pageSize={25}
         hasPrev={false}
@@ -26,7 +27,7 @@ describe("BanksPagination (cursor-only, D-A11y)", () => {
   it("fires onPrev/onNext only for enabled controls", () => {
     const onPrev = vi.fn();
     const onNext = vi.fn();
-    render(
+    renderWithIntl(
       <BanksPagination
         pageSize={25}
         hasPrev={true}
@@ -45,7 +46,7 @@ describe("BanksPagination (cursor-only, D-A11y)", () => {
   });
 
   it("offers only page sizes within the wire ceiling (D-Cap)", () => {
-    render(
+    renderWithIntl(
       <BanksPagination
         pageSize={25}
         hasPrev={false}

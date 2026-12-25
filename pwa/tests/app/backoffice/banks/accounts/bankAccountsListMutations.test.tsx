@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import BankAccountsPage from "@/app/backoffice/banks/[id]/accounts/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { BankAccountSearchPage } from "@/context/backoffice/bankaccount/domain/BankAccountRepository";
@@ -109,13 +110,13 @@ describe("BankAccountsPage — mutations hub", () => {
   });
 
   it("exposes a New account button pointing at the nested create route", async () => {
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     const newButton = await screen.findByTestId("bank-accounts__new-button");
     expect(newButton).toHaveAttribute("href", `/backoffice/banks/${BANK_ID}/accounts/new`);
   });
 
   it("optimistic guard: a non-CLOSED account shows the guard (no confirm, no DELETE)", async () => {
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     await screen.findByTestId(`bank-accounts-table__row-${ACTIVE.id}`);
 
     await openRowDelete(ACTIVE.id);
@@ -132,7 +133,7 @@ describe("BankAccountsPage — mutations hub", () => {
   });
 
   it("deletes a CLOSED account, toasts success, and silently reloads the list", async () => {
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
     expect(searchRun).toHaveBeenCalledTimes(1);
 
@@ -151,7 +152,7 @@ describe("BankAccountsPage — mutations hub", () => {
 
   it("a raced 409 not-closed lands in the persistent surface with an Edit recovery; the row stays", async () => {
     deleteRun.mockRejectedValue(new HttpError(NOT_CLOSED_PROBLEM));
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
 
     await openRowDelete(CLOSED.id);
@@ -168,11 +169,16 @@ describe("BankAccountsPage — mutations hub", () => {
     );
     expect(screen.queryByTestId("bank-accounts__delete-error-refresh")).toBeNull();
     expect(screen.getByTestId(`bank-accounts-table__row-${CLOSED.id}`)).toBeInTheDocument();
-    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete account — see error details");
+    expect(toastNotifier.error).toHaveBeenCalledWith(
+      "Couldn't delete account — see error details",
+      {
+        lang: "en",
+      },
+    );
   });
 
   it("refetches the list silently on a realtime delta", async () => {
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     await screen.findByTestId(`bank-accounts-table__row-${CLOSED.id}`);
     await waitFor(() => expect(searchRun).toHaveBeenCalledTimes(1));
 

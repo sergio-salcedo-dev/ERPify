@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountsFilters } from "@/app/backoffice/bank-accounts/_components/BankAccountsFilters";
 import {
   DEFAULT_SORT,
@@ -26,7 +27,7 @@ function renderFilters(
     onSortChange: overrides.onSortChange ?? vi.fn<(next: BankAccountsSort) => void>(),
     onReset: overrides.onReset ?? vi.fn<() => void>(),
   };
-  render(
+  renderWithIntl(
     <BankAccountsFilters
       filter={overrides.filter ?? ACTIVE_FILTER}
       sort={overrides.sort === undefined ? DRIFTED_SORT : overrides.sort}

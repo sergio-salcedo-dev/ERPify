@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Clock, Pencil, RefreshCw } from "lucide-react";
@@ -10,6 +11,8 @@ import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -22,7 +25,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
@@ -35,23 +37,12 @@ import { bankRoutes } from "../_lib/bankRoutes";
 import { DeleteBankButton } from "../_components/DeleteBankButton";
 import { bankTopics, useBankRealtime } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { AuditResourceType } from "@/context/backoffice/audit/domain/AuditedRecord";
-import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
+import { EnglishRecordHistory } from "@/context/backoffice/audit/infrastructure/ui/EnglishRecordHistory";
 
 type State = ViewStatus;
 
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "banks-detail__back-to-list";
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
 
 // Validate the route id as a UUID before it flows into the Mercure topic IRI
 // (defense in depth): a malformed id never opens a junk subscription, and the
@@ -61,12 +52,14 @@ function detailTopics(id: string): string[] {
 }
 
 export default function BankDetailPage() {
+  const t = useTranslations("banks");
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const id = params?.id ?? "";
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [bank, setBank] = useState<Bank | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const worded = useWordedProblem(problem);
   // Persistent error of the delete mutation (the dialog closes itself on
   // failure; the problem lands here, under the H1).
   const [deleteProblem, setDeleteProblem] = useState<ProblemDetails | null>(null);
@@ -93,7 +86,7 @@ export default function BankDetailPage() {
   function handleDeleted(): void {
     setRedirecting(true);
     setDeleteProblem(null);
-    toastNotifier.success("Bank deleted", bank ? { description: bank.name } : undefined);
+    toastNotifier.success(t("list.deleted"), bank ? { description: bank.name } : undefined);
     router.push(bankRoutes.list);
   }
 
@@ -118,7 +111,7 @@ export default function BankDetailPage() {
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     },
@@ -187,7 +180,7 @@ export default function BankDetailPage() {
           aria-live="polite"
           data-testid="banks-detail__redirecting"
         >
-          Returning to the banks list…
+          {t("detail.redirecting")}
         </p>
       ) : null}
 
@@ -198,7 +191,7 @@ export default function BankDetailPage() {
           aria-live="polite"
           data-testid="banks-detail__loading"
         >
-          Loading bank…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -206,17 +199,17 @@ export default function BankDetailPage() {
         <div data-testid="banks-detail__not-found">
           <EmptyState
             variant="first-run"
-            heading="Bank not found"
-            description="We could not find a bank with that id. It may have been deleted."
+            heading={t("detail.notFound")}
+            description={t("detail.notFoundDescription")}
             action={
               <div className="flex flex-col items-center gap-2">
-                <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+                <CorrelationIdChip id={problem["correlation-id"]} label={t("detail.errorId")} />
                 <Link
                   href={bankRoutes.list}
                   className={cn(buttonVariants())}
                   data-testid={BACK_TO_LIST_TESTID}
                 >
-                  Back to banks
+                  {t("detail.back")}
                 </Link>
               </div>
             }
@@ -226,7 +219,11 @@ export default function BankDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={worded.problem ?? problem}
+            problemLang={worded.lang}
+            variant="panel"
+          />
         </div>
       ) : null}
 
@@ -266,6 +263,7 @@ function BankDetailReady({
   onDismissDeleteError: () => void;
   onRefresh: () => void;
 }>) {
+  const t = useTranslations("banks");
   const dates = useDateTimeProvider();
   const numbers = useNumberFormatter();
   return (
@@ -301,7 +299,7 @@ function BankDetailReady({
               {isRecentlyCreated(bank.createdAt, dates) ? (
                 <StatusBadge
                   variant="success"
-                  label="New"
+                  label={t("status.new")}
                   className="banks-detail__new flex-none"
                   testId="banks-detail__new-badge"
                 />
@@ -315,11 +313,11 @@ function BankDetailReady({
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             data-icon="inline-start"
             data-testid="banks-detail__edit-button"
-            aria-label={`Edit bank ${bank.name}`}
-            title={`Edit bank ${bank.name}`}
+            aria-label={t("actions.editNamed", { name: bank.name })}
+            title={t("actions.editNamed", { name: bank.name })}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
-            Edit
+            {t("actions.edit")}
           </Link>
           <DeleteBankButton
             id={bank.id}
@@ -344,22 +342,22 @@ function BankDetailReady({
         className="banks-detail__meta border-border bg-card grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"
         data-testid="banks-detail__meta"
       >
-        <Field label="Name" value={bank.name} testId="banks-detail__field-name" />
+        <Field label={t("fields.name")} value={bank.name} testId="banks-detail__field-name" />
         <Field
-          label="Code"
+          label={t("fields.code")}
           value={bank.shortName}
           valueClassName="font-mono text-xs uppercase"
           testId="banks-detail__field-shortname"
         />
         <Field
-          label="Created"
+          label={t("fields.created")}
           value={dates.formatIsoToRelative(bank.createdAt)}
           valueTitle={dates.formatIsoToLocalDateTime(bank.createdAt)}
           icon={<Clock className="size-3.5" aria-hidden="true" />}
           testId="banks-detail__field-created"
         />
         <Field
-          label="Updated"
+          label={t("fields.updated")}
           value={dates.formatIsoToRelative(bank.updatedAt)}
           valueTitle={dates.formatIsoToLocalDateTime(bank.updatedAt)}
           icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
@@ -367,7 +365,7 @@ function BankDetailReady({
         />
         <div className="banks-detail__field sm:col-span-2">
           <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Associated accounts
+            {t("fields.associatedAccounts")}
           </dt>
           <dd className="mt-1 text-sm" data-testid="banks-detail__field-accounts">
             {bank.accountCount > 0 ? (
@@ -378,17 +376,17 @@ function BankDetailReady({
                   href={safeHref(bankRoutes.accounts(bank.id))}
                   className="text-[var(--erpify-brand)] hover:underline"
                 >
-                  View accounts
+                  {t("accounts.view")}
                 </Link>
               </>
             ) : (
-              <span className="text-muted-foreground">None</span>
+              <span className="text-muted-foreground">{t("accounts.none")}</span>
             )}
           </dd>
         </div>
         <div className="banks-detail__field sm:col-span-2">
           <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-            Identifier
+            {t("fields.identifier")}
           </dt>
           <dd className="mt-1 flex items-center gap-2">
             <span
@@ -401,17 +399,17 @@ function BankDetailReady({
               value={bank.id}
               iconOnly
               size="icon-sm"
-              label="Copy ID"
-              copiedLabel="ID copied"
-              errorLabel="Copy failed"
-              title={`Copy bank ID ${bank.id}`}
+              label={t("copyId.label")}
+              copiedLabel={t("copyId.copied")}
+              errorLabel={t("copyId.failed")}
+              title={t("copyId.detail", { id: bank.id })}
               testId="banks-detail__id-copy"
             />
           </dd>
         </div>
       </dl>
 
-      <RecordHistory
+      <EnglishRecordHistory
         resourceType={AuditResourceType.Bank}
         resourceId={bank.id}
         revision={bank.updatedAt}
@@ -432,67 +430,64 @@ function DeleteErrorPanel({
   onDismiss: () => void;
   onRefresh: () => void;
 }>) {
+  const t = useTranslations("banks");
+  // Typed recovery for a failed detail-page delete: a stale `bank-not-found`
+  // heals by re-fetching; a `bank-in-use` (the count raced the backend) routes
+  // to the accounts surface. Other types carry no action.
+  const recovery = ((): ReactNode => {
+    switch (problem.type) {
+      case BankProblemType.NOT_FOUND:
+        return (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRefresh}
+            aria-label={t("actions.refresh")}
+            title={t("actions.refreshHint")}
+            data-testid="banks-detail__delete-error-refresh"
+          >
+            {t("actions.refresh")}
+          </Button>
+        );
+      case BankProblemType.IN_USE:
+        return (
+          <Link
+            href={safeHref(bankRoutes.accounts(bankId))}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            aria-label={t("accounts.viewName")}
+            title={t("accounts.viewHint")}
+            data-testid="banks-detail__delete-error-view-accounts"
+          >
+            {t("accounts.view")}
+          </Link>
+        );
+      default:
+        return undefined;
+    }
+  })();
   return (
     <MutationError
       problem={problem}
       onDismiss={onDismiss}
-      action={deleteErrorRecovery(problem, bankId, onRefresh)}
+      action={recovery}
       testId="banks-detail__delete-error"
     />
   );
 }
 
-// Typed recovery for a failed detail-page delete: a stale `bank-not-found`
-// heals by re-fetching; a `bank-in-use` (the count raced the backend) routes
-// to the accounts surface. Other types carry no action.
-function deleteErrorRecovery(
-  problem: ProblemDetails,
-  bankId: string,
-  onRefresh: () => void,
-): ReactNode {
-  switch (problem.type) {
-    case BankProblemType.NOT_FOUND:
-      return (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onRefresh}
-          aria-label="Refresh"
-          title="Refresh this bank"
-          data-testid="banks-detail__delete-error-refresh"
-        >
-          Refresh
-        </Button>
-      );
-    case BankProblemType.IN_USE:
-      return (
-        <Link
-          href={safeHref(bankRoutes.accounts(bankId))}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          aria-label="View associated accounts"
-          title="View the accounts associated with this bank"
-          data-testid="banks-detail__delete-error-view-accounts"
-        >
-          View accounts
-        </Link>
-      );
-    default:
-      return undefined;
-  }
-}
-
 function BackLink() {
+  const t = useTranslations("banks");
   return (
     <Link
       href={bankRoutes.list}
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-      aria-label="Back to banks"
-      title="Back to banks"
+      aria-label={t("detail.back")}
+      title={t("detail.back")}
       data-testid="banks-detail__back-link"
     >
       <ChevronLeft className="size-3" aria-hidden="true" />
-      Back to banks
+      {t("detail.back")}
     </Link>
   );
 }

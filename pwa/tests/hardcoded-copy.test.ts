@@ -43,7 +43,7 @@ import { renderedLiterals } from "./_renderedLiterals";
  * A surface is migrated when its copy comes from a catalogue, which is a claim about the surface, checked
  * by reading it in the other language.
  */
-const CEILING = 1109;
+const CEILING = 739;
 
 const TSX = new Set([".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */

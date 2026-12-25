@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import { CurrentPasswordDialog } from "@/app/backoffice/_components/CurrentPasswordDialog";
+import { SLOT, SlottedMessage } from "@/components/erpify";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 
 type PasswordDialogProps = ComponentProps<typeof CurrentPasswordDialog>;
@@ -36,9 +38,11 @@ export function EraseEvidenceDialog({
    */
   onConfirm: (target: BankAccountEvidence, proof: PasswordProof) => Promise<void>;
 }>) {
+  const t = useTranslations("bankAccounts");
+  const locale = useLocale();
   const [shown, setShown] = useState<BankAccountEvidence | null>(target);
   if (target !== null && target !== shown) setShown(target);
-  const name = shown?.documentName ?? "Unnamed document";
+  const name = shown?.documentName ?? t("evidence.unnamed");
 
   return (
     <CurrentPasswordDialog
@@ -50,17 +54,16 @@ export function EraseEvidenceDialog({
         if (!open) onClosed?.();
       }}
       finalFocus={finalFocus}
-      title="Erase this document"
+      title={t("erase.title")}
       description={
-        <>
-          <span className="text-foreground font-semibold break-words">{name}</span> will be erased
-          for good and cannot be recovered, not even from a backup. Do this only for a document
-          filed by mistake; you can then file the right original on the correct account.
-        </>
+        <SlottedMessage message={t("erase.description", { name: SLOT })}>
+          <span className="text-foreground font-semibold break-words">{name}</span>
+        </SlottedMessage>
       }
-      confirmLabel="Erase permanently"
+      confirmLabel={t("erase.confirm")}
       tone="destructive"
-      helper="Erasing asks for your password, so a borrowed session cannot do it."
+      helper={t("erase.helper")}
+      ownerLang={locale}
       testIdPrefix="bank-accounts-detail__evidence-erase"
       testIdSeparator="-"
       onConfirm={async (proof) => {

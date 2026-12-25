@@ -44,9 +44,11 @@ interface FormFieldProps {
   /** A single input element (or composite). FormField clones it and injects id + aria props. */
   children: ReactNode;
   required?: boolean;
-  helper?: string;
+  helper?: ReactNode;
   /** Direct error message — typically from RHF formState.errors[name]?.message. */
   error?: string;
+  /** The language `error` is written in where it is not the surface's, e.g. text the API wrote. */
+  errorLang?: string;
   /** RFC 9457 violations — the entry where field === name is used as fallback. */
   violations?: ProblemViolation[];
   /** Layout direction. */
@@ -61,6 +63,7 @@ export function FormField({
   required,
   helper,
   error,
+  errorLang,
   violations,
   layout = "stacked",
   className,
@@ -132,6 +135,7 @@ export function FormField({
           {resolvedError ? (
             <p
               id={errorId}
+              lang={errorLang}
               role="alert"
               aria-live="polite"
               className="text-destructive mt-1 text-xs"

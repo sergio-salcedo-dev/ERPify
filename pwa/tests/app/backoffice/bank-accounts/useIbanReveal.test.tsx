@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, renderHook, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { useIbanReveal } from "@/app/backoffice/bank-accounts/_components/useIbanReveal";
 import { IbanCell } from "@/app/backoffice/banks/[id]/accounts/_components/IbanCell";
 
@@ -109,7 +110,7 @@ describe("useIbanReveal", () => {
       );
     }
 
-    const { rerender } = render(<Row nonce={0} />);
+    const { rerender } = renderWithIntl(<Row nonce={0} />);
     fireEvent.click(screen.getByRole("button", { name: "Show IBAN" }));
     expect(screen.getByText(IBAN)).toBeInTheDocument();
 

@@ -1,12 +1,13 @@
 "use client";
 
 import { type ReactElement } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { DeleteBank } from "@/context/backoffice/bank/application/DeleteBank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { DeleteResourceButton } from "@/components/erpify";
+import { DeleteResourceButton, SLOT, SlottedMessage } from "@/components/erpify";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
@@ -56,6 +57,7 @@ export function DeleteBankButton({
   open,
   onOpenChange,
 }: Readonly<DeleteBankButtonProps>) {
+  const t = useTranslations("banks");
   const router = useRouter();
   const numbers = useNumberFormatter();
 
@@ -78,13 +80,17 @@ export function DeleteBankButton({
       onOpenChange={onOpenChange}
       guard={{
         active: accountCount > 0,
-        title: "Can't delete bank",
+        title: t("guard.title"),
         description: (
-          <>
-            <span className="font-semibold">{name}</span> can&apos;t be deleted —{" "}
-            {numbers.formatNumber(accountCount)} associated{" "}
-            {accountCount === 1 ? "account" : "accounts"}. Remove or reassign them first.
-          </>
+          <SlottedMessage
+            message={t("guard.description", {
+              name: SLOT,
+              count: accountCount,
+              total: numbers.formatNumber(accountCount),
+            })}
+          >
+            <span className="font-semibold">{name}</span>
+          </SlottedMessage>
         ),
         action: (
           <Link
@@ -92,10 +98,10 @@ export function DeleteBankButton({
             className={cn(buttonVariants({ size: "sm" }))}
             data-icon="inline-start"
             data-testid="banks-detail__delete-guard-view-accounts"
-            aria-label="View accounts"
-            title={`View accounts of bank ${name}`}
+            aria-label={t("accounts.view")}
+            title={t("accounts.viewOf", { name })}
           >
-            View accounts
+            {t("accounts.view")}
           </Link>
         ),
       }}

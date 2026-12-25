@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -61,6 +62,7 @@ export function BanksCards({
   onToggleSelect,
   density = "compact",
 }: Readonly<BanksCardsProps>) {
+  const t = useTranslations("banks");
   const dates = useDateTimeProvider();
   const numbers = useNumberFormatter();
   return (
@@ -98,7 +100,7 @@ export function BanksCards({
                 {onToggleSelect ? (
                   <input
                     type="checkbox"
-                    aria-label={`Select bank ${bank.name}`}
+                    aria-label={t("list.select", { name: bank.name })}
                     checked={selected}
                     onChange={() => onToggleSelect(bank.id)}
                     className="banks-cards__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
@@ -144,24 +146,24 @@ export function BanksCards({
                 {recent ? (
                   <StatusBadge
                     variant="success"
-                    label="New"
+                    label={t("status.new")}
                     className="banks-cards__new"
                     testId={`banks-cards__new-${bank.id}`}
                   />
                 ) : (
-                  <StatusBadge variant="neutral" label="Active" />
+                  <StatusBadge variant="neutral" label={t("status.active")} />
                 )}
               </div>
               <CardContent className="banks-cards__footer border-border mt-auto border-t pt-3">
                 <dl className="banks-cards__meta grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs tabular-nums">
-                  <dt className="text-muted-foreground">Accounts</dt>
+                  <dt className="text-muted-foreground">{t("fields.accounts")}</dt>
                   <dd
                     className="banks-cards__accounts text-foreground"
                     data-testid={`banks-cards__accounts-${bank.id}`}
                   >
                     {numbers.formatNumber(bank.accountCount)}
                   </dd>
-                  <dt className="text-muted-foreground">Updated</dt>
+                  <dt className="text-muted-foreground">{t("fields.updated")}</dt>
                   <dd
                     className="banks-cards__updated text-foreground"
                     title={dates.formatIsoToLocalDateTime(bank.updatedAt)}

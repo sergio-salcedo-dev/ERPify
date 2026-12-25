@@ -75,7 +75,7 @@ export function RecordSheet({
             </div>
             <BaseDialog.Close
               render={
-                <Button variant="ghost" size="icon-sm" aria-label="Close">
+                <Button variant="ghost" size="icon-sm" lang="en" aria-label="Close">
                   <XIcon className="size-4" />
                 </Button>
               }
