@@ -1,4 +1,4 @@
-import { isKeepableFilename } from "./checkOriginalFilename";
+import { isKeepableFilename } from "./isKeepableFilename";
 import { MAX_DOCUMENT_BYTES } from "./documentLimits";
 
 export const DocumentFileRefusal = {

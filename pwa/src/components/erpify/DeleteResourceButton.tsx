@@ -4,6 +4,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { Ban, TriangleAlert, Trash2 } from "lucide-react";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Spinner } from "./Spinner";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,9 @@ export function DeleteResourceButton({
       if (err instanceof HttpError) {
         setOpen(false);
         onError(err.problem);
-        toastNotifier.error(`Couldn't delete ${entityNoun} — see error details`);
+        toastNotifier.error(`Couldn't delete ${entityNoun} — see error details`, {
+          lang: Locale.EN,
+        });
         return;
       }
       throw err;

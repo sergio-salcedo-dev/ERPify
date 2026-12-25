@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isKeepableFilename } from "@/context/shared/documents/domain/checkOriginalFilename";
+import { isKeepableFilename } from "@/context/shared/documents/domain/isKeepableFilename";
 
 describe("isKeepableFilename", () => {
   it.each([

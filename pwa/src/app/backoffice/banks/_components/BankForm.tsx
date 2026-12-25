@@ -1,5 +1,6 @@
 "use client";
 
+import type { FieldError, FieldErrors } from "react-hook-form";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -61,6 +62,41 @@ function isBankFieldName(value: string): value is BankFieldName {
   return (BANK_FIELD_NAMES as readonly string[]).includes(value);
 }
 
+interface ShownFieldError {
+  readonly error?: string;
+  readonly errorLang?: "en";
+}
+
+/** A violation the server sent as it wrote it; the sentence for a broken rule of the schema otherwise. */
+function shownFieldError(
+  issue: FieldError | undefined,
+  tooLong: string,
+  required: string,
+): ShownFieldError {
+  if (issue === undefined) return {};
+  if (issue.type === SERVER_ISSUE) return { error: issue.message, errorLang: "en" };
+  return { error: issue.type === "too_big" ? tooLong : required };
+}
+
+/** The schema says which rule a value broke; the sentence is this form's, in the reader's language. */
+function useBankFieldErrors(
+  errors: FieldErrors<BankFormValues>,
+): Readonly<Record<BankFieldName, ShownFieldError>> {
+  const t = useTranslations("banks");
+  return {
+    name: shownFieldError(
+      errors.name,
+      t("form.nameTooLong", { max: BANK_NAME_MAX_LENGTH }),
+      t("form.nameRequired"),
+    ),
+    shortName: shownFieldError(
+      errors.shortName,
+      t("form.codeTooLong", { max: BANK_SHORT_NAME_MAX_LENGTH }),
+      t("form.codeRequired"),
+    ),
+  };
+}
+
 export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>) {
   const t = useTranslations("banks");
   const router = useRouter();
@@ -88,25 +124,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
     },
   });
 
-  // The schema says which rule a value broke; the sentence is this form's, in the reader's language.
-  // A violation the server sent is shown as the server wrote it.
-  const nameError = (): string | undefined => {
-    const error = errors.name;
-    if (error === undefined) return undefined;
-    if (error.type === SERVER_ISSUE) return error.message;
-    return error.type === "too_big"
-      ? t("form.nameTooLong", { max: BANK_NAME_MAX_LENGTH })
-      : t("form.nameRequired");
-  };
-  const codeError = (): string | undefined => {
-    const error = errors.shortName;
-    if (error === undefined) return undefined;
-    if (error.type === SERVER_ISSUE) return error.message;
-    return error.type === "too_big"
-      ? t("form.codeTooLong", { max: BANK_SHORT_NAME_MAX_LENGTH })
-      : t("form.codeRequired");
-  };
-
+  const fieldErrors = useBankFieldErrors(errors);
   const submitting = isSubmitting;
   const nameLength = (watch("name") ?? "").length;
 
@@ -216,8 +234,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         name="name"
         label={t("fields.name")}
         required
-        error={nameError()}
-        errorLang={errors.name?.type === SERVER_ISSUE ? "en" : undefined}
+        {...fieldErrors.name}
         helper={t("form.nameHelper")}
       >
         <SingleLineTextarea
@@ -248,8 +265,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         name="shortName"
         label={t("fields.code")}
         required
-        error={codeError()}
-        errorLang={errors.shortName?.type === SERVER_ISSUE ? "en" : undefined}
+        {...fieldErrors.shortName}
         helper={t("form.codeHelper")}
       >
         <Input

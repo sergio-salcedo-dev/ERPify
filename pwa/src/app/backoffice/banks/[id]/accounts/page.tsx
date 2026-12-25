@@ -15,8 +15,9 @@ import {
   bankAccountTopics,
   useBankAccountRealtime,
 } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -36,18 +37,6 @@ import { BankAccountsPagination } from "./_components/BankAccountsPagination";
 import { BANK_ACCOUNTS_PAGE_SIZE_DEFAULT, type BankAccountsPageSize } from "./_lib/paginate";
 
 type State = ViewStatus;
-
-/** Synthetic problem for client-side failures with no server response. */
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
 
 const INVALID_BANK_ID = "invalid-uuid";
 
@@ -143,8 +132,7 @@ export default function BankAccountsPage() {
           return;
         }
         if (options?.silent) return;
-        const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
-        setProblem(err instanceof HttpError ? err.problem : genericProblem(fallbackDetail));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     },
@@ -253,13 +241,14 @@ export default function BankAccountsPage() {
     }
   })();
 
-  // The malformed id is this page's own finding, so it is told in the reader's language; every other
-  // problem is shown as it was sent.
+  // The malformed id is this page's own finding, so it is told in the reader's language, like a failure
+  // of the page itself; every other problem is shown as it was sent.
+  const worded = useWordedProblem(problem);
   const isInvalidBankId = problem?.type === INVALID_BANK_ID && !isUuid(id);
   const shownProblem =
     problem !== null && isInvalidBankId
       ? { ...problem, title: t("ofBank.invalidBank"), detail: t("ofBank.invalidBankDetail") }
-      : problem;
+      : worded.problem;
 
   // An empty result with no navigation affordance reads as first-run empty; an
   // empty page that still offers a step stays READY so the controls render.
@@ -332,7 +321,7 @@ export default function BankAccountsPage() {
         state={boundaryState}
         data={accounts}
         error={shownProblem ?? undefined}
-        problemLang={isInvalidBankId ? locale : undefined}
+        problemLang={isInvalidBankId ? locale : worded.lang}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
           <Button

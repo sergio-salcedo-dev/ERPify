@@ -11,6 +11,8 @@ import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -23,7 +25,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
@@ -43,17 +44,6 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "banks-detail__back-to-list";
 
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
 // Validate the route id as a UUID before it flows into the Mercure topic IRI
 // (defense in depth): a malformed id never opens a junk subscription, and the
 // detail fetch already rejects it with a 400/404.
@@ -69,6 +59,7 @@ export default function BankDetailPage() {
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [bank, setBank] = useState<Bank | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const worded = useWordedProblem(problem);
   // Persistent error of the delete mutation (the dialog closes itself on
   // failure; the problem lands here, under the H1).
   const [deleteProblem, setDeleteProblem] = useState<ProblemDetails | null>(null);
@@ -120,7 +111,7 @@ export default function BankDetailPage() {
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     },
@@ -228,7 +219,11 @@ export default function BankDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={worded.problem ?? problem}
+            problemLang={worded.lang}
+            variant="panel"
+          />
         </div>
       ) : null}
 

@@ -87,8 +87,8 @@ interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope from the API. Rendered verbatim — never paraphrased. */
   problem: ProblemDetails;
   /**
-   * The language the envelope's own words (title, detail, violations) are written in: the API's, unless the
-   * owner rewrote them in the language of its surface.
+   * The language the title and the detail are written in: the API's, unless the owner rewrote them in the
+   * language of its surface. The violations are always the API's, whatever the title says.
    */
   problemLang?: Locale;
   /** The language of `detail` where the owner rewrote the title alone. */
@@ -307,7 +307,7 @@ export function ProblemDisplay({
       {violations.length > 0 ? (
         <ul
           className="problem-display__violations text-muted-foreground ml-10 list-disc space-y-0.5 text-xs sm:text-sm"
-          lang={problemLang}
+          lang="en"
           data-testid="problem-display__violations"
         >
           {violations.map((v, i) => (

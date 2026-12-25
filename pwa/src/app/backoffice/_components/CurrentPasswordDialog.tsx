@@ -342,7 +342,7 @@ function PasswordProofForm({
           variant={destructive ? "destructive" : "default"}
           disabled={isSubmitting}
           data-icon={isSubmitting ? "inline-start" : undefined}
-          lang={isSubmitting ? undefined : ownerLang}
+          lang={ownerLang}
           aria-label={confirmLabel}
           title={confirmLabel}
           data-testid={testId("confirm")}
@@ -350,7 +350,7 @@ function PasswordProofForm({
           {isSubmitting ? (
             <>
               <Spinner className="size-4" testId={testId("confirm-spinner")} />
-              Working…
+              <span lang="en">Working…</span>
             </>
           ) : (
             confirmLabel

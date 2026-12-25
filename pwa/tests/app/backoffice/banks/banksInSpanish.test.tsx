@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
 import { speak } from "../../../_intlServer";
 import { languageOf, misdeclaredWords } from "../../../_spokenLanguage";
@@ -55,7 +55,7 @@ const DATA = [
   /^hace /,
   /^\d{1,2}.*202\d/,
   /^[A-Z]{1,2}$/,
-  /^(unhandled-exception|invalid-uuid|validation-failed)$/,
+  /^(about:blank|unhandled-exception|invalid-uuid|validation-failed)$/,
 ];
 
 vi.mock("next-intl/server", () => import("../../../_intlServer"));
@@ -197,6 +197,76 @@ describe("the banks surface in a Spanish document", () => {
     expect(link).toHaveAttribute("href", `/backoffice/banks/${ACME.id}/accounts`);
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
+
+  it("speaks Spanish on the names of the columns that can be shown", async () => {
+    renderInSpanish(<BanksListPage />);
+    await screen.findByTestId(`banks-table__row-${ACME.id}`);
+    fireEvent.click(screen.getByTestId("banks-list__columns"));
+
+    const pinned = await screen.findByRole("menuitemcheckbox", {
+      name: /^Nombre\s*\(always shown\)$/,
+    });
+    expect(languageOf(pinned)).toBe("es");
+    expect(languageOf(within(pinned).getByText(/always shown/))).toBe("en");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("speaks Spanish on the sheet that shows one bank beside the list", async () => {
+    renderInSpanish(<BanksListPage />);
+    const row = await screen.findByTestId(`banks-table__row-${ACME.id}`);
+    row.focus();
+    fireEvent.keyDown(row, { key: "o" });
+
+    expect(await screen.findByTestId("banks-list__peek")).toHaveTextContent("Abrir detalle");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("counts in Spanish the banks a partial deletion left, one and several", async () => {
+    const said = async (failing: readonly string[]): Promise<void> => {
+      spies.search.mockResolvedValue(searchPage([ACME, BETA]));
+      spies.find.mockImplementation(async (id: string) => (id === ACME.id ? ACME : BETA));
+      spies.deleteBank.mockImplementation(async (id: string) => {
+        if (failing.includes(id)) throw new Error("x is not a function");
+      });
+      const view = renderWithIntl(<BanksListPage />, Locale.ES);
+      for (const id of [ACME.id, BETA.id]) {
+        fireEvent.click(await screen.findByLabelText(`Select row ${id}`));
+      }
+      fireEvent.click(await screen.findByTestId("banks-list__bulk-delete"));
+      fireEvent.click(await screen.findByTestId("banks-list__bulk-delete-confirm"));
+      expect(await screen.findByTestId("banks-list__delete-error")).toHaveTextContent(
+        "Error inesperado",
+      );
+      view.unmount();
+    };
+    await said([BETA.id]);
+    expect(toastNotifier.error).toHaveBeenLastCalledWith(expect.any(String), {
+      description: "No se ha podido eliminar 1 de 2. Consulta los detalles del error.",
+    });
+    await said([ACME.id, BETA.id]);
+    expect(toastNotifier.error).toHaveBeenLastCalledWith(expect.any(String), {
+      description: "No se han podido eliminar 2 de 2. Consulta los detalles del error.",
+    });
+  });
+
+  it.each([
+    ["the list", <BanksListPage key="list" />],
+    ["the detail", <BankDetailPage key="detail" />],
+    ["the edit page", <EditBankPage key="edit" />],
+    ["the accounts of a bank", <BankAccountsOfBankPage key="accounts" />],
+    ["the edit page of an account", <EditAccountOfBankPage key="account" />],
+  ])(
+    "tells a failure of the page itself in Spanish on %s, without its message",
+    async (_, page) => {
+      for (const spy of [spies.search, spies.find, spies.accounts, spies.account]) {
+        spy.mockRejectedValue(new Error("x is not a function"));
+      }
+      renderInSpanish(page);
+      expect(languageOf(await screen.findByText("Error inesperado"))).toBe("es");
+      expect(screen.queryByText(/is not a function/)).not.toBeInTheDocument();
+      expect(misdeclaredWords(DATA)).toEqual([]);
+    },
+  );
 
   it("speaks Spanish on the detail and leads to the edit form and the accounts", async () => {
     renderInSpanish(<BankDetailPage />);

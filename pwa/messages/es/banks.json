@@ -1,6 +1,6 @@
 {
   "fields": {
-    "id": "Id",
+    "id": "ID",
     "name": "Nombre",
     "code": "Código",
     "status": "Estado",
@@ -41,9 +41,9 @@
     "deletedMany": "{count, plural, one {# banco eliminado} other {# bancos eliminados}}",
     "bulkBlocked": "No se han podido eliminar los bancos: consulta los detalles del error",
     "bulkPartial": "Algunos bancos no se han podido eliminar",
-    "bulkPartialDetail": "No se han podido eliminar {failed, number} de {total, number}. Consulta los detalles del error.",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
     "selected": "{count, plural, one {# seleccionado} other {# seleccionados}}",
-    "selectionCleared": "Selección vacía",
+    "selectionCleared": "Selección anulada",
     "refreshed": "Lista actualizada",
     "refresh": "Actualizar lista",
     "refreshHint": "Actualizar la lista de bancos",
@@ -113,7 +113,7 @@
     "description": "{count, plural, one {No se puede eliminar {name}: tiene {total} cuenta asociada. Elimínala o reasígnala primero.} other {No se puede eliminar {name}: tiene {total} cuentas asociadas. Elimínalas o reasígnalas primero.}}"
   },
   "detail": {
-    "back": "Volver a bancos",
+    "back": "Volver a los bancos",
     "loading": "Cargando el banco…",
     "redirecting": "Volviendo a la lista de bancos…",
     "notFound": "Banco no encontrado",

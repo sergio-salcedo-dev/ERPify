@@ -18,6 +18,8 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -32,7 +34,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
@@ -53,17 +54,6 @@ type State = ViewStatus;
 /** Single source — the stale-delete Refresh focuses this CTA once the not-found state lands. */
 const BACK_TO_LIST_TESTID = "bank-accounts-detail__back-to-list";
 
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
 // Validate the route id as a UUID before it flows into the Mercure detail topic
 // IRI (defense in depth): a malformed id never opens a junk subscription, and
 // the detail fetch already rejects it with a 400/404. Subscribing to
@@ -80,6 +70,7 @@ export default function BankAccountDetailPage() {
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [account, setAccount] = useState<BankAccount | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const worded = useWordedProblem(problem);
   const [revealed, setRevealed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   // Set once a remote delete lands: suppress the detail UI (so the now-deleted id
@@ -144,7 +135,7 @@ export default function BankAccountDetailPage() {
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     },
@@ -239,7 +230,11 @@ export default function BankAccountDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-detail__error">
-          <ProblemDisplay problem={problem} variant="panel" />
+          <ProblemDisplay
+            problem={worded.problem ?? problem}
+            problemLang={worded.lang}
+            variant="panel"
+          />
         </div>
       ) : null}
 

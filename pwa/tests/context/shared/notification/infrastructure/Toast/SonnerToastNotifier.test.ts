@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
+import { render, screen } from "@testing-library/react";
 import { toast } from "sonner";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { SonnerToastNotifier } from "@/context/shared/notification/infrastructure/Toast/SonnerToastNotifier";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 
@@ -39,6 +42,13 @@ describe("SonnerToastNotifier", () => {
       duration: 5000,
       id: "x",
     });
+  });
+
+  it("declares the language of a message that is not in the page's own", () => {
+    notifier.error("Couldn't delete it", { lang: Locale.EN });
+    const [shown] = vi.mocked(toast.error).mock.calls[0];
+    render(shown as ReactElement);
+    expect(screen.getByText("Couldn't delete it")).toHaveAttribute("lang", "en");
   });
 
   it("forwards dismissAll to toast.dismiss with no id (dismiss every toast)", () => {

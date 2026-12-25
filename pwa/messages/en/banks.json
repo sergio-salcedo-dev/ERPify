@@ -41,7 +41,7 @@
     "deletedMany": "{count, plural, one {# bank deleted} other {# banks deleted}}",
     "bulkBlocked": "Couldn't delete banks — see error details",
     "bulkPartial": "Some banks could not be deleted",
-    "bulkPartialDetail": "{failed, number} of {total, number} could not be deleted. See error details.",
+    "bulkPartialDetail": "{failed, plural, other {{failed, number} of {total, number}}} could not be deleted. See error details.",
     "selected": "{count, plural, one {# selected} other {# selected}}",
     "selectionCleared": "Selection cleared",
     "refreshed": "List refreshed",

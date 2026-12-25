@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
@@ -34,13 +34,13 @@ import {
 import { documentReadUrl } from "@/context/shared/documents/infrastructure/documentReadUrl";
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import {
   MutationError,
   ProblemDisplay,
@@ -113,22 +113,11 @@ interface Failure {
   readonly file: File;
 }
 
-function asProblem(error: unknown): ProblemDetails {
-  if (error instanceof HttpError) return error.problem;
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
 /** What a failed filing step left, read from whatever the use case threw. */
 function failureFrom(error: unknown, file: File): Failure {
   if (error instanceof EvidenceAttachFailure) {
     return {
-      problem: asProblem(error.cause),
+      problem: problemOf(error.cause),
       stage: error.stage,
       contentSent: error.contentSent,
       documentId: error.documentId,
@@ -136,7 +125,7 @@ function failureFrom(error: unknown, file: File): Failure {
     };
   }
   return {
-    problem: asProblem(error),
+    problem: problemOf(error),
     stage: EvidenceAttachStage.UPLOAD,
     contentSent: false,
     documentId: null,
@@ -158,7 +147,7 @@ function recoveryFor(failure: Failure | null): Recovery {
 }
 
 function listStateFrom(error: unknown): ListState {
-  const problem = asProblem(error);
+  const problem = problemOf(error);
   return problem.status === HttpStatus.FORBIDDEN
     ? { status: "forbidden" }
     : { status: "error", problem };
@@ -231,24 +220,17 @@ export function BankAccountEvidenceSection({
     | null
   >(null);
 
-  // Stable per failure, so MutationError's refocus-on-change fires once per failure.
-  const failureProblem = useMemo(
-    () =>
-      failure === null
-        ? null
-        : {
-            ...failure.problem,
-            title: copy.attachFailed(failure.problem, failure.stage),
-            detail: copy.afterFailure({ ...failure, fileName: failure.file.name }),
-          },
-    [failure, copy],
-  );
+  const failureProblem =
+    failure === null
+      ? null
+      : {
+          ...failure.problem,
+          title: copy.attachFailed(failure.problem, failure.stage),
+          detail: copy.afterFailure({ ...failure, fileName: failure.file.name }),
+        };
   // The server's refusal under this surface's own headline; the problem itself is kept for copying.
-  const shownEraseProblem = useMemo(
-    () =>
-      eraseProblem === null ? null : { ...eraseProblem, title: copy.eraseFailed(eraseProblem) },
-    [eraseProblem, copy],
-  );
+  const shownEraseProblem =
+    eraseProblem === null ? null : { ...eraseProblem, title: copy.eraseFailed(eraseProblem) };
 
   // Every load takes the next number, and only the latest may write: a refresh, a retry and the
   // reload after an attach can overlap, and an older answer arriving last would otherwise show a
@@ -338,7 +320,7 @@ export function BankAccountEvidenceSection({
       });
     } catch (error) {
       if (isRefusedPasswordProof(error)) throw error;
-      eraseOutcome.current = { kind: "failed", problem: asProblem(error) };
+      eraseOutcome.current = { kind: "failed", problem: problemOf(error) };
       toastNotifier.error(t("erase.failed"));
     }
     void load();
@@ -460,6 +442,7 @@ function EvidenceList({
   onRefresh: () => void;
 }>) {
   const t = useTranslations("bankAccounts");
+  const worded = useWordedProblem(list.status === "error" ? list.problem : null);
   switch (list.status) {
     case "loading":
       return (
@@ -483,7 +466,8 @@ function EvidenceList({
       return (
         <div data-testid="bank-accounts-detail__evidence-error">
           <ProblemDisplay
-            problem={list.problem}
+            problem={worded.problem ?? list.problem}
+            problemLang={worded.lang}
             variant="inline"
             action={
               <Button

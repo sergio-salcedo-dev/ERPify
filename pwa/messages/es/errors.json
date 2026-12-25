@@ -53,5 +53,9 @@
     "status": "Error 429",
     "title": "Demasiadas solicitudes",
     "description": "Has alcanzado nuestro límite de solicitudes. Espera un momento antes de volver a intentarlo o contacta con soporte para pedir un límite mayor."
+  },
+  "pageFailure": {
+    "title": "Error inesperado",
+    "detail": "Algo ha fallado en esta página. Recárgala e inténtalo de nuevo."
   }
 }

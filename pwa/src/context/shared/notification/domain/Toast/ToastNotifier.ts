@@ -1,3 +1,5 @@
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
+
 /**
  * `ToastNotifier` is the domain port for the **toast** notification channel.
  *
@@ -14,6 +16,8 @@ export interface ToastOptions {
   durationMs?: number;
   /** Stable id for de-duplication (adapter-defined semantics). */
   id?: string;
+  /** The language of the message and its description, where it is not the page's own. */
+  lang?: Locale;
 }
 
 export interface ToastNotifier {

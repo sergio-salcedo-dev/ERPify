@@ -21,7 +21,7 @@ interface MutationErrorProps {
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
   /**
-   * Move focus to the surface when it appears or its problem is replaced
+   * Move focus to the surface when it appears or another failure replaces it
    * (default). Disable only on showcase surfaces (e.g. the error gallery)
    * where the error is not the outcome of a user action.
    */
@@ -54,10 +54,12 @@ export function MutationError({
 }: Readonly<MutationErrorProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // The failure itself, not the object: the same one in other words must not take the focus again.
+  const occurrence = `${problem["correlation-id"]} ${problem.instance}`;
   useEffect(() => {
     if (!focusOnMount) return;
     containerRef.current?.focus();
-  }, [problem, focusOnMount]);
+  }, [occurrence, focusOnMount]);
 
   return (
     <div

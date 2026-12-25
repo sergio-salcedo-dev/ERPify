@@ -38,7 +38,6 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Settings (of a person) | Ajustes | `docs/product-roadmap.md`, Buckets de complejidad ("perfil/ajustes") |
 | Public tender | Licitación pública | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
 | Certification | Certificación | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
-
 | Holder (of an account) | Titular | `docs/adr/bank-bankaccount-modeling.md`, the persistence-strategy guide |
 | Identifier | Identificador | `docs/product-roadmap.md`, Estrategia de implementación (Etapa 1) |
 | Evidence (of an account) | Documentos justificativos | `docs/product-roadmap.md`, Estado de partida ("cuentas bancarias, con documentos justificativos") |
@@ -80,7 +79,7 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Coming soon, Soon | Próximamente, Pronto | |
 | Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the English label of the profile panel until that panel is translated |
 | Bank code | Código | "Nombre corto" names what the API calls it (`shortName`) |
-| Currency | Divisa | "Moneda" is the other usual word |
+| Currency | Moneda | "Divisa" is a foreign currency |
 | Account status: Active, Inactive, Closed | Activa, Inactiva, Cerrada | Feminine, after "cuenta" |
 | Bank status: Active, New | Activo, Nuevo | Masculine, after "banco" |
 | Alias | Alias | |

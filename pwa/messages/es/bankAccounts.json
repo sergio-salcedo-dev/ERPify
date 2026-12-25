@@ -5,7 +5,7 @@
     "iban": "IBAN",
     "bic": "BIC",
     "alias": "Alias",
-    "currency": "Divisa",
+    "currency": "Moneda",
     "status": "Estado",
     "actions": "Acciones",
     "created": "Creada",
@@ -49,7 +49,7 @@
   },
   "guard": {
     "title": "No se puede eliminar la cuenta",
-    "description": "No se puede eliminar la cuenta de {name}: solo se eliminan cuentas cerradas. Cambia primero su estado a Cerrada."
+    "description": "No se puede eliminar la cuenta de {name}: solo se pueden eliminar cuentas cerradas. Cambia primero su estado a Cerrada."
   },
   "list": {
     "subtitle": "Todas las cuentas bancarias de todos los bancos del back office.",
@@ -67,9 +67,9 @@
     "deletedMany": "{count, plural, one {# cuenta eliminada} other {# cuentas eliminadas}}",
     "bulkBlocked": "No se han podido eliminar las cuentas: consulta los detalles del error",
     "bulkPartial": "Algunas cuentas no se han podido eliminar",
-    "bulkPartialDetail": "No se han podido eliminar {failed, number} de {total, number}. Consulta los detalles del error.",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
     "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
-    "selectionCleared": "Selección vacía",
+    "selectionCleared": "Selección anulada",
     "refreshed": "Lista actualizada",
     "refresh": "Actualizar lista",
     "refreshHint": "Actualizar la lista de cuentas"
@@ -127,7 +127,7 @@
     "unsorted": "Sin orden"
   },
   "detail": {
-    "back": "Volver a cuentas bancarias",
+    "back": "Volver a las cuentas bancarias",
     "loading": "Cargando la cuenta…",
     "redirecting": "Volviendo a la lista de cuentas…",
     "notFound": "Cuenta no encontrada",
@@ -139,14 +139,14 @@
   "liveEvidence": {
     "unknown": "Esta cuenta aún tiene documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.",
     "counted": "{count, plural, one {Esta cuenta aún tiene # documento justificativo sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.} other {Esta cuenta aún tiene # documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.}}",
-    "detail": "Cada documento tiene que borrarse por su motivo real, y eso lo hace un administrador desde Documentos."
+    "detail": "Cada documento debe borrarse indicando su motivo real, y eso solo puede hacerlo un administrador desde Documentos."
   },
   "form": {
     "back": "Volver a las cuentas",
     "newSubtitle": "Crea una nueva cuenta en este banco.",
     "editSubtitle": "Actualiza la cuenta de {name}.",
     "holder": "Nombre del titular",
-    "holderHelper": "El nombre legal del titular de la cuenta.",
+    "holderHelper": "El nombre o la razón social del titular de la cuenta.",
     "holderRequired": "El nombre del titular es obligatorio.",
     "holderTooLong": "El nombre del titular no puede superar los {max, number} caracteres.",
     "ibanHelper": "Se guarda normalizado: sin espacios y en mayúsculas. Debe ser único.",
@@ -158,7 +158,7 @@
     "bicInvalid": "Introduce un BIC válido.",
     "aliasHelper": "Opcional.",
     "aliasTooLong": "El alias no puede superar los {max, number} caracteres.",
-    "currencyInvalid": "Selecciona una divisa válida.",
+    "currencyInvalid": "Selecciona una moneda válida.",
     "cancel": "Cancelar",
     "cancelName": "Cancelar y volver a las cuentas",
     "create": "Crear cuenta",
@@ -169,7 +169,7 @@
     "saved": "Cambios guardados"
   },
   "lifecycle": {
-    "description": "Cambia la etapa del ciclo de vida de la cuenta. Solo se puede eliminar una cuenta cerrada.",
+    "description": "Cambia el estado de la cuenta. Solo se puede eliminar una cuenta cerrada.",
     "label": "Estado de la cuenta",
     "change": "Cambiar estado",
     "changeNamed": "Cambiar el estado de la cuenta de {name}",
@@ -229,10 +229,10 @@
   },
   "attachFailure": {
     "accountGone": "Esta cuenta ya no existe. Recarga la página.",
-    "unavailable": "El documento ya no se puede adjuntar: se borró o el análisis lo marcó.",
+    "unavailable": "El documento ya no se puede adjuntar: se ha borrado o el análisis ha detectado un problema en él.",
     "retentionMismatch": "El documento se archivó con unas condiciones de conservación distintas de las que necesita un certificado de titularidad, así que no se ha adjuntado.",
     "alreadyAttached": "Este documento ya está adjunto a la cuenta.",
-    "attachedElsewhere": "Este documento ya justifica otra cuenta bancaria. Un documento solo puede probar una cuenta.",
+    "attachedElsewhere": "Este documento ya es el justificante de otra cuenta bancaria. Un documento solo puede justificar una cuenta.",
     "readOnly": "Los documentos son de solo lectura en este momento, así que el documento no se ha podido adjuntar.",
     "expired": "La subida caducó antes de que llegara el archivo. Inténtalo de nuevo.",
     "lengthRequired": "No se ha podido confirmar el tamaño de la subida, así que no se ha guardado nada. Inténtalo de nuevo.",
@@ -260,9 +260,9 @@
   },
   "erase": {
     "title": "Borrar este documento",
-    "description": "{name} se borrará para siempre y no se podrá recuperar, ni siquiera desde una copia de seguridad. Hazlo solo con un documento archivado por error; después puedes archivar el original correcto en la cuenta que corresponde.",
-    "confirm": "Borrar para siempre",
-    "helper": "Borrar pide tu contraseña, para que no pueda hacerlo una sesión ajena.",
+    "description": "{name} se borrará definitivamente y no se podrá recuperar, ni siquiera desde una copia de seguridad. Hazlo solo con un documento archivado por error; después puedes archivar el original correcto en la cuenta que corresponde.",
+    "confirm": "Borrar definitivamente",
+    "helper": "Para borrar se pide tu contraseña; así, nadie que use tu sesión abierta puede hacerlo.",
     "erased": "Documento borrado",
     "failed": "No se ha podido borrar el documento: consulta los detalles del error"
   },

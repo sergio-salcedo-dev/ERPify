@@ -7,7 +7,14 @@ import BankAccountEditPage from "@/app/backoffice/bank-accounts/[id]/edit/page";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
-import type { BankAccountEvidence } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
+import {
+  EvidenceAttachFailure,
+  EvidenceAttachStage,
+} from "@/context/backoffice/bankaccount/application/AttachBankAccountEvidence";
+import {
+  EVIDENCE_DOCUMENT_STATES,
+  type BankAccountEvidence,
+} from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
@@ -48,7 +55,8 @@ const DATA = [
   /^\d{1,2}.*202\d/,
   /^[\d,]+ (B|KB|MB)$/,
   /^[A-Z]{1,2}$/,
-  /^(unhandled-exception|erasure-ledger-unavailable)$/,
+  /^(about:blank|unhandled-exception|erasure-ledger-unavailable|bank-account-has-live-evidence)$/,
+  /^(network-error|validation-failed)$/,
 ];
 
 const params = vi.hoisted(() => ({ id: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001" }));
@@ -174,18 +182,42 @@ describe("a bank account in a Spanish document", () => {
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
-  it("speaks Spanish on every state an evidence document can be in, and on none", async () => {
-    const states = ["received", "inspecting", "ready", "quarantined", "erased", "unknown"] as const;
-    spies.listEvidence.mockResolvedValue(
-      states.map((documentState, index) => ({
+  it.each([
+    [
+      Locale.ES,
+      [
+        "Recibido",
+        "Analizando",
+        "Listo",
+        "En cuarentena",
+        "Análisis fallido",
+        "Borrado",
+        "Desconocido",
+      ],
+    ],
+    [
+      Locale.EN,
+      ["Received", "Scanning", "Ready", "Quarantined", "Scan failed", "Erased", "Unknown"],
+    ],
+  ])("names in %s every state a document can be in, and one it does not know", async (...row) => {
+    const [locale, labels] = row;
+    document.documentElement.lang = locale;
+    const documents: BankAccountEvidence[] = [...EVIDENCE_DOCUMENT_STATES, null].map(
+      (documentState, index) => ({
         ...READY,
         id: `0192cccc-cccc-7ccc-8ccc-00000000000${index}`,
         documentState,
-      })),
+      }),
     );
-    renderInSpanish(<BankAccountDetailPage />);
+    spies.listEvidence.mockResolvedValue(documents);
+    renderWithIntl(<BankAccountDetailPage />, locale);
     await screen.findByTestId("bank-accounts-detail__evidence-list");
-    expect(misdeclaredWords(DATA)).toEqual([]);
+
+    const shown = documents.map(
+      ({ id }) => screen.getByTestId(`bank-accounts-detail__evidence-state-${id}`).textContent,
+    );
+    expect(shown).toEqual(labels);
+    if (locale === Locale.ES) expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
   it("speaks Spanish when the account holds no evidence", async () => {
@@ -211,6 +243,75 @@ describe("a bank account in a Spanish document", () => {
     const title = await screen.findByText(/No se ha podido registrar el borrado/);
     expect(languageOf(title)).toBe("es");
     expect(languageOf(screen.getByText("Server detail."))).toBe("en");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("says in Spanish what an attach that failed left, and offers to repeat it", async () => {
+    const cause = refusal("network-error", 0, {
+      violations: [{ field: "documentId", message: "This value is not valid." }],
+    });
+    spies.attach.mockRejectedValue(
+      new EvidenceAttachFailure(EvidenceAttachStage.ATTACH, cause, true, READY.documentId),
+    );
+    renderInSpanish(<BankAccountDetailPage />);
+    fireEvent.change(await screen.findByTestId("bank-accounts-detail__evidence-input"), {
+      target: { files: [new File(["x"], "certificate.pdf")] },
+    });
+
+    const surface = await screen.findByTestId("bank-accounts-detail__evidence-attach-error");
+    expect(surface).toHaveTextContent("Se ha perdido la conexión con el servidor.");
+    expect(surface).toHaveTextContent("«certificate.pdf» se ha archivado como documento");
+    expect(languageOf(screen.getByText(/This value is not valid/))).toBe("en");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("says in Spanish why an account with live evidence is not deleted", async () => {
+    spies.deleteAccount.mockRejectedValue(
+      refusal("bank-account-has-live-evidence", 409, { liveDocuments: 2 }),
+    );
+    renderInSpanish(<BankAccountDetailPage />);
+    fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
+    fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));
+
+    const surface = await screen.findByTestId("bank-accounts-detail__delete-error");
+    expect(surface).toHaveTextContent("2 documentos justificativos sin borrar");
+    expect(surface).toHaveTextContent("solo puede hacerlo un administrador desde Documentos");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("keeps the confirming button declared while an erasure is on its way", async () => {
+    spies.erase.mockReturnValue(new Promise(() => {}));
+    renderInSpanish(<BankAccountDetailPage />);
+    fireEvent.click(await screen.findByTestId(`bank-accounts-detail__evidence-erase-${READY.id}`));
+    fireEvent.change(await screen.findByTestId("bank-accounts-detail__evidence-erase-password"), {
+      target: { value: "correct horse battery" },
+    });
+    const confirm = screen.getByTestId("bank-accounts-detail__evidence-erase-confirm");
+    fireEvent.click(confirm);
+
+    expect(languageOf(await screen.findByText("Working…"))).toBe("en");
+    expect(confirm).toHaveAccessibleName("Borrar definitivamente");
+    expect(languageOf(confirm)).toBe("es");
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it.each([
+    ["the detail", <BankAccountDetailPage key="detail" />, "bank-accounts-detail__error"],
+    ["the edit page", <BankAccountEditPage key="edit" />, "bank-account-edit__error"],
+  ])("tells a failure of the page itself in Spanish on %s", async (_case, page, testId) => {
+    spies.find.mockRejectedValue(new Error("x is not a function"));
+    renderInSpanish(page);
+    expect(await screen.findByTestId(testId)).toHaveTextContent("Error inesperado");
+    expect(screen.queryByText(/is not a function/)).not.toBeInTheDocument();
+    expect(misdeclaredWords(DATA)).toEqual([]);
+  });
+
+  it("tells a failure of the page itself in Spanish where the documents are listed", async () => {
+    spies.listEvidence.mockRejectedValue(new Error("x is not a function"));
+    renderInSpanish(<BankAccountDetailPage />);
+    expect(await screen.findByTestId("bank-accounts-detail__evidence-error")).toHaveTextContent(
+      "Error inesperado",
+    );
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 

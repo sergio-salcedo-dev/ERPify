@@ -74,16 +74,42 @@ function spokenIn(root: Element): Spoken[] {
   return spoken.filter(({ readings }) => /\p{L}/u.test(readings[0] ?? ""));
 }
 
+/** What always says something: a control, a heading, a badge. */
+const SPEAKING = "button, a[href], [role='button'], h1, h2, h3, h4, h5, h6, .status-badge";
+
+function isSilent(element: Element): boolean {
+  const named = ["aria-label", "aria-labelledby", "title"].some((name) =>
+    element.getAttribute(name)?.trim(),
+  );
+  const pictured = [...element.querySelectorAll("img[alt], [aria-label]")].some(
+    (part) => part.getAttribute("alt")?.trim() || part.getAttribute("aria-label")?.trim(),
+  );
+  return !named && !pictured && !element.textContent?.trim();
+}
+
+function silentElements(root: Element): string[] {
+  return [...root.querySelectorAll(SPEAKING)]
+    .filter((element) => element.closest("[aria-hidden='true']") === null && isSilent(element))
+    .map((element) => `silent: ${element.getAttribute("data-testid") ?? element.tagName}`);
+}
+
 /**
- * The words on screen whose declared language is not the one they are written in, for a Spanish reader.
+ * What a Spanish reader is told wrongly on this screen: words whose declared language is not the one they
+ * are written in, words with no declared language at all, and controls, headings and badges that say nothing.
  * What is declared Spanish must be a sentence of the Spanish catalogue or one of `data` — a name, an id, a
  * date; what is declared English must not be a sentence only the Spanish catalogue writes.
+ *
+ * It cannot see a right sentence under the wrong key ("Listo" for a failed scan: assert the exact words),
+ * nor Spanish declared English that is no catalogue sentence. A message argument matches anything, so one
+ * that is nothing but arguments admits any words. A toast and an announcement are outside what it reads
+ * unless the test renders them.
  */
 export function misdeclaredWords(data: readonly (string | RegExp)[] = []): string[] {
   const isData = (text: string): boolean =>
     data.some((known) => (typeof known === "string" ? known === text : known.test(text)));
   const wrong = spokenIn(document.body).filter(({ element, readings }) => {
     const language = languageOf(element);
+    if (language === null) return true;
     if (language === Locale.ES) {
       return !readings.some((reading) => says(Locale.ES, reading)) && !isData(readings[0] ?? "");
     }
@@ -91,6 +117,9 @@ export function misdeclaredWords(data: readonly (string | RegExp)[] = []): strin
     return says(Locale.ES, text) && !says(Locale.EN, text) && !isData(text);
   });
   return [
-    ...new Set(wrong.map(({ element, readings }) => `${languageOf(element)}: ${readings[0]}`)),
+    ...new Set([
+      ...wrong.map(({ element, readings }) => `${languageOf(element)}: ${readings[0]}`),
+      ...silentElements(document.body),
+    ]),
   ];
 }

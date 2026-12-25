@@ -67,7 +67,7 @@
     "deletedMany": "{count, plural, one {# account deleted} other {# accounts deleted}}",
     "bulkBlocked": "Couldn't delete accounts — see error details",
     "bulkPartial": "Some accounts could not be deleted",
-    "bulkPartialDetail": "{failed, number} of {total, number} could not be deleted. See error details.",
+    "bulkPartialDetail": "{failed, plural, other {{failed, number} of {total, number}}} could not be deleted. See error details.",
     "selected": "{count, plural, one {# selected} other {# selected}}",
     "selectionCleared": "Selection cleared",
     "refreshed": "List refreshed",

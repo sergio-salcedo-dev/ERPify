@@ -8,8 +8,8 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { CrudRepository, ResourceSearchCriteria } from "../domain/CrudRepository";
 import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator";
@@ -49,17 +49,6 @@ interface ResourceListSetup<T extends { id: string }, F> {
 /** A list states its sentences, or the nouns the English ones are built from. */
 export type UseResourceListConfig<T extends { id: string }, F> = ResourceListSetup<T, F> &
   ({ copy: ResourceListCopy } | (EntityNouns & { copy?: undefined }));
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
 
 function isNotFoundError(reason: unknown): boolean {
   return reason instanceof HttpError && reason.problem.status === HttpStatus.NOT_FOUND;
@@ -180,9 +169,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
           return;
         }
         if (options?.silent) return;
-        const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
-        const nextProblem = err instanceof HttpError ? err.problem : genericProblem(fallbackDetail);
-        setProblem(nextProblem);
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       } finally {
         // The flag is cleared whichever load settles, because a retired one still owns it: leaving it set
@@ -486,10 +473,8 @@ export function useResourceList<T extends { id: string }, F, TInput>(
       return;
     }
     const first = rejections[0];
-    const fallbackDetail = first.reason instanceof Error ? first.reason.message : "Unknown error";
     setDeleteError({
-      problem:
-        first.reason instanceof HttpError ? first.reason.problem : genericProblem(fallbackDetail),
+      problem: problemOf(first.reason),
       itemId: first.id,
       scope: "bulk",
     });

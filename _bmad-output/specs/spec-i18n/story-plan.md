@@ -141,7 +141,9 @@ no file but must not share a migration window. i18n-12 is last.
 change that translates one drops the declaration with the literal. i18n-9 translates and undeclares: `DataTable`,
 `RecordSheet`, `DeleteResourceButton` (its failure toast included), the bulk-delete bar, `ResourceColumnPicker`,
 `ResourceViewToggle`, `DensityToggle`, `CorrelationIdChip`, `ProblemDisplay`, `MutationError`, `AsyncBoundary`,
-`ImageUploadField`, the dialog's close button, `CurrentPasswordDialog` and `RecordHistory`. With them go, in the
+`ImageUploadField`, the dialog's close button, `CurrentPasswordDialog` and `RecordHistory`. The live-region announcements go with them: `announce()` writes into a
+region on `<body>` that takes the page's language, so the ones of `useCopyToClipboard` ("Message copied") and
+`ImageUploadField` ("Bank logo saved.", "Bank logo removed.") are read as Spanish until they are translated. With them go, in the
 banks and bank-accounts files: the `SurfaceLanguage` around both bulk bars and around the bank logo field, `EnglishRecordHistory`, the nouns
 passed in English ("bank", "account", "Bank logo") and `ownerLang`. `tests/app/backoffice/banks/banksInSpanish.test.tsx`
 and `bankAccountsInSpanish.test.tsx` red on a declaration left behind. `useResourceList` takes its sentences from the

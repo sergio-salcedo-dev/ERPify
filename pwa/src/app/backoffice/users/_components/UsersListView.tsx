@@ -6,6 +6,7 @@ import { UserPlus } from "lucide-react";
 import type { User } from "@/context/backoffice/user/domain/User";
 import type { UserInput } from "@/context/backoffice/user/domain/UserRepository";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { useQueryState } from "@/context/shared/resource/application/createQueryState";
 import { useResourceList } from "@/context/shared/resource/application/useResourceList";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
@@ -105,6 +106,7 @@ export function UsersListView() {
     entityPlural: "users",
     rowFocusTestIds: (id) => [`users-table__row-${id}`, `users-stacked__row-${id}`],
   });
+  const worded = useWordedProblem(problem);
 
   const [view, setView] = useStoredPreference<UsersView>(
     USERS_VIEW_STORAGE_KEY,
@@ -272,7 +274,8 @@ export function UsersListView() {
       <AsyncBoundary
         state={boundaryState}
         data={items}
-        error={problem ?? undefined}
+        error={worded.problem ?? undefined}
+        problemLang={worded.lang}
         loading={<UsersListSkeleton view={view} rows={Math.min(query.pageSize, 8)} />}
         errorAction={
           <Button
