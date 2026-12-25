@@ -32,7 +32,8 @@ interface MobileNavEntryProps {
  *
  * A parent whose every leaf is planned lists none of them: on a phone the drawer is one long
  * column, and listing two dozen "Soon" leaves pushed the working modules below several screens of
- * them. The parent still opens its planned page, and "Go to" still finds each leaf by name.
+ * them. The parent still opens its planned page, and "Go to" still finds each leaf by name. It is
+ * also the current entry then, because no leaf is on screen to be it.
  */
 export function MobileNavEntry({
   name,
@@ -45,7 +46,8 @@ export function MobileNavEntry({
   onNavigate,
 }: Readonly<MobileNavEntryProps>) {
   const t = useTranslations("components");
-  const hasActiveLeaf = subItems?.some((entry) => entry.isActive) ?? false;
+  const leaves = isPlanned ? [] : (subItems ?? []);
+  const hasActiveLeaf = leaves.some((leaf) => leaf.isActive);
   return (
     <div className="bo-layout__sidebar-mobile-item-wrapper">
       <NavEntryLink
@@ -62,9 +64,9 @@ export function MobileNavEntry({
         <span className="text-sm line-clamp-2 text-left">{name}</span>
         {isPlanned ? <SoonMarker className="bo-layout__mobile-soon" /> : null}
       </NavEntryLink>
-      {subItems && subItems.length > 0 && !isPlanned ? (
+      {leaves.length > 0 ? (
         <div className="ml-8 mt-1 space-y-1">
-          {subItems.map((subItem) => (
+          {leaves.map((subItem) => (
             <NavEntryLink
               key={subItem.testId ?? subItem.path}
               href={subItem.path}

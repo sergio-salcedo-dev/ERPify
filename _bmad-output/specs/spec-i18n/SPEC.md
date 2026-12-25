@@ -48,7 +48,7 @@ aggregate the preference belongs to.
   - **success:** One instant and one amount render as `24/12/2026` and `1.234,56 €` on a Spanish surface and in the `en-GB` forms on an English one, through the date-time provider and a number formatter port, with no direct `Intl` or `toLocale*` call left outside them.
 - **CAP-8**
   - **intent:** A missing, orphaned or mismatched translation cannot merge.
-  - **success:** Deleting one key from either locale, adding an unused key, changing an ICU argument in one locale only, or minting an API problem type, constraint message or mail key without its Spanish entry each turns a gate red in `make pwa.quality` or `make php.quality`.
+  - **success:** Deleting one key from either locale, adding an unused key, changing an ICU argument in one locale only, or minting an API problem type, constraint message or mail key without its Spanish entry each turns a gate red in `make pwa.test.unit` or `make php.quality`.
 
 ## Constraints
 

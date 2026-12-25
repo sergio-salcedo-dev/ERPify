@@ -345,15 +345,22 @@ The pattern for any status (`UserStatus`, `ClientStatus`, `BudgetStatus`, …) o
    Use `Types::TEXT`, **not** `Types::STRING`/`varchar(n)`: the enum is the constraint, there is no length semantics, and `varchar`'s metadata would drift from the column (`doctrine:schema:validate` fails). Reserve `varchar(n)` for a real domain limit (cf. `iban`/`bic`/`currency`).
 4. **Serialize `->value`, never a label.** Exactly one accessor emits the wire field — `#[Groups([self::GROUP_READ])]` + `#[SerializedName('status')]` on `getStatus(): BudgetStatus` (Symfony emits `->value` for a `BackedEnum`). Output: `{ "status": "DRAFT" }`.
 5. **Migration** — `make db.diff` yields a `text` column for a new field. For an `int`→`string` swap of an existing column, hand-write it (`ALTER … USING CASE …`; `down()` fails loud on an unexpected value) — see `api/migrations/2026/Version20260616120000.php`.
-6. **PWA contract** — TS union of the wire values + presentation maps keyed by value, in the table/component (never in the API/domain):
+6. **PWA contract** — TS union of the wire values + presentation maps keyed by value, in the PWA (never in the API/domain). The words are catalogue keys, literal where the translator is bound:
 
    ```ts
    type BudgetStatus = "DRAFT" | "APPROVED" | "REJECTED";
-   const STATUS_LABEL: Record<BudgetStatus, string> = { DRAFT: "Draft", APPROVED: "Approved", REJECTED: "Rejected" };
    const STATUS_VARIANT: Record<BudgetStatus, StatusBadgeVariant> = { DRAFT: "neutral", APPROVED: "success", REJECTED: "warning" };
+
+   export function useBudgetStatusLabels(): Readonly<Record<BudgetStatus, string>> {
+     const t = useTranslations("budgets");
+     return useMemo(
+       () => ({ DRAFT: t("status.draft"), APPROVED: t("status.approved"), REJECTED: t("status.rejected") }),
+       [t],
+     );
+   }
    ```
 
-   Labels live in the PWA (a `Record` now, an i18n dictionary later). Validate the incoming value against the closed set at the adapter boundary.
+   Never a key computed from the status: the parity gate refuses it. Worked example: `useBankAccountStatusLabels`. Validate the incoming value against the closed set at the adapter boundary.
 7. **Gates** — `make php.stan`, `make php.quality` (runs the gate + `schema:validate`), `make pwa.quality`.
 
 ### New async job

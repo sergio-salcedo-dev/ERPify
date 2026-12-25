@@ -14,6 +14,35 @@ function randomIban(): string {
   return `DE${String(98 - remainder).padStart(2, "0")}${bban}`;
 }
 
+/** What a cleanup does, by the words that name it when it fails. */
+export type CleanupStep = readonly [label: string, run: () => Promise<APIResponse | void>];
+
+/**
+ * Removes what a run created, then disposes of its context. Best effort: a step that fails or is refused is
+ * told in the log and never keeps the next from running, nor reds a run that already passed.
+ */
+export async function cleanUp(
+  scope: string,
+  api: APIRequestContext,
+  steps: readonly CleanupStep[],
+): Promise<void> {
+  try {
+    for (const [label, run] of steps) {
+      try {
+        const answer = await run();
+        // A refused request resolves rather than throwing, so its status is read here.
+        if (answer && !answer.ok()) {
+          console.warn(`[${scope}] ${label} answered ${answer.status()}: ${await answer.text()}`);
+        }
+      } catch (error: unknown) {
+        console.warn(`[${scope}] ${label} failed:`, error);
+      }
+    }
+  } finally {
+    await api.dispose();
+  }
+}
+
 /** Files an active account in `bankId` through the API and answers its id. */
 export async function createBankAccount(
   api: APIRequestContext,

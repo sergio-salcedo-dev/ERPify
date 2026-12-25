@@ -12,17 +12,18 @@
     (i18n-1) first. Prove next-intl under TypeScript 6 and Turbopack before writing any catalogue; if
     it fails, stop and report. Proceed on the recommendations of OQ-1 and OQ-2 unless the memlog
     records another answer. Measure the hardcoded-copy ceiling on the branch, do not copy the number
-    from brownfield.md.
+    from brownfield.md; i18n-12 turned the ceiling into an absolute rule.
 - id: "i18n-2"
   title: Language switcher, back-office shell and translatable route titles
   description: >-
     Add the language switcher (signed out and signed in, cookie only), translate the back-office shell
     and error pages, and move route titles to catalogue keys with the route-title gate reading them in
-    every locale (CAP-1, CAP-3). Delivers glossary.md.
+    every locale (CAP-1, CAP-3). Delivers the glossary, now
+    docs/rules/spanish-glossary.md.
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-2). The route-title gate keeps its three claims; change how it
-    reads, not what it asserts. Draft glossary.md from the docs dictionary page and
-    docs/product-roadmap.md and add it to SPEC.md companions through bmad-spec, not by hand.
+    reads, not what it asserts. Draft the glossary (docs/rules/spanish-glossary.md)
+    from the docs dictionary page and docs/product-roadmap.md.
 - id: "i18n-3"
   title: Store the language in UserPreferences and follow the person across devices
   description: >-
@@ -81,11 +82,11 @@
 - id: "i18n-8"
   title: Translate banks and bank accounts
   description: >-
-    Move every string of the banks and bank-accounts surfaces to catalogues in both languages and
-    lower the hardcoded-copy ceiling by the migrated count (CAP-1).
+    Move every string of the banks and bank-accounts surfaces to catalogues in both languages,
+    so the hardcoded-copy gate finds no literal in them (CAP-1).
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-8). Own namespace files only, so it can run beside i18n-9.
-    Translate against glossary.md. Change no data-testid, role or route.
+    Translate against docs/rules/spanish-glossary.md. Change no data-testid, role or route.
 - id: "i18n-9"
   title: Translate identity, audit and shared components
   description: >-
@@ -93,7 +94,7 @@
     to catalogues in both languages (CAP-1). The error pages and the profile settings moved in i18n-2.
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-9). Own namespace files only. Copy that names a step is asserted
-    reachable per locale. Translate against glossary.md.
+    reachable per locale. Translate against docs/rules/spanish-glossary.md.
 - id: "i18n-10"
   title: Translate the remaining production surfaces
   description: >-
@@ -115,8 +116,8 @@
 - id: "i18n-12"
   title: Close the ratchet and the documentation
   description: >-
-    Set the hardcoded-copy ceiling to zero as an absolute rule, add the two-locale end-to-end walk,
-    and bring the roadmap status and the docs to the final state (CAP-1, CAP-8).
+    Make the hardcoded-copy gate an absolute rule that names each literal, add the two-locale
+    end-to-end walk, and bring the roadmap status and the docs to the final state (CAP-1, CAP-8).
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-12). It marks the last 0.6 submodules done; every earlier story
     corrects the roadmap status and notes its own change makes false.

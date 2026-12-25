@@ -1,18 +1,21 @@
 import { expect, test, type APIRequestContext, type Page } from "../fixtures/authenticatedTest";
 import { E2E_USER_EMAIL, E2E_USER_PASSWORD, VIEWPORT_DESKTOP } from "../constants";
 import {
+  cleanUp,
   closeBankAccount,
   createBankAccount,
   deleteBankAccount,
+  type CleanupStep,
 } from "../fixtures/bank-accounts-real-api";
 import {
   createApiContext,
-  deleteBanksSafely,
+  deleteBank,
   filterByName,
   uniqueRunPrefix,
 } from "../fixtures/banks-real-api";
+import { apiBaseURL } from "../fixtures/api";
 import { withPreferencesOfItsOwn } from "../fixtures/preferences";
-import { rawKeysIn } from "../helpers/raw-keys";
+import { rawKeysIn, shownText } from "../helpers/raw-keys";
 
 /**
  * The same walk in each language against the real API: sign in, list banks, be refused by the form and by the
@@ -71,13 +74,9 @@ const NO_SUCH_BANK = "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5c";
 
 /** `named` is what the page shows as the machine writes it, in a form a catalogue key has too. */
 async function expectNoRawKey(page: Page, named: readonly string[] = []): Promise<void> {
-  const shown = await page.evaluate(() => {
-    const spoken = ["aria-label", "title", "placeholder", "alt"].flatMap((name) =>
-      [...document.querySelectorAll(`[${name}]`)].map((node) => node.getAttribute(name)),
-    );
-    return [document.title, document.body.innerText, ...spoken].join("\n");
-  });
-  expect(rawKeysIn(shown).filter((key) => !named.includes(key))).toEqual([]);
+  expect(rawKeysIn(await page.evaluate(shownText)).filter((key) => !named.includes(key))).toEqual(
+    [],
+  );
 }
 
 async function expectPageIn(
@@ -114,12 +113,27 @@ for (const [language, other] of [
     });
 
     test.afterAll(async () => {
-      if (accountId !== undefined) {
-        await closeBankAccount(api, accountId);
-        await deleteBankAccount(api, accountId);
+      const [account, bank] = [accountId, bankId];
+      const steps: CleanupStep[] = [];
+      if (account !== undefined) {
+        steps.push(
+          [`close account ${account}`, () => closeBankAccount(api, account)],
+          [`delete account ${account}`, () => deleteBankAccount(api, account)],
+        );
       }
-      if (bankId !== undefined) await deleteBanksSafely(api, [bankId]);
-      await api.dispose();
+      if (bank !== undefined) steps.push([`delete bank ${bank}`, () => deleteBank(api, bank)]);
+      await cleanUp(`two-languages-real-api ${language}`, api, steps);
+    });
+
+    // The walk signs in by itself, so the session it opened is its own to close.
+    test.afterEach(async ({ context }) => {
+      try {
+        await context.request.post(`${apiBaseURL()}/api/v1/sessions/revoke-current`, {
+          headers: { Origin: apiBaseURL() },
+        });
+      } catch (error: unknown) {
+        console.warn(`[two-languages-real-api ${language}] session revoke failed:`, error);
+      }
     });
 
     test("speaks one language from the sign-in page to an error page", async ({
@@ -136,6 +150,10 @@ for (const [language, other] of [
         await page.getByTestId("login-form__password").fill(E2E_USER_PASSWORD);
         await page.getByTestId("login-form__submit").click();
         await expect(page).toHaveURL(/\/backoffice$/);
+        // The links wait for the session, which the browser asks for after the page is drawn.
+        await expect(
+          page.getByTestId("dashboard__quick-access-link-/backoffice/banks"),
+        ).toBeVisible();
         await expectPageIn(page, language, { title: copy.dashboard });
       });
 
@@ -173,10 +191,14 @@ for (const [language, other] of [
         await expectNoRawKey(page);
 
         await field.fill(name);
+        const creation = page.waitForResponse(
+          (response) => response.request().method() === "POST" && response.status() === 201,
+        );
         await page.getByTestId("bank-form__submit").click();
+        // Read before any copy is asserted, so a wrong word still leaves a bank the cleanup can find.
+        bankId = ((await (await creation).json()) as { data: { id: string } }).data.id;
         await expect(page.getByText(copy.created)).toBeVisible();
-        await expect(page).toHaveURL(/\/backoffice\/banks\/[0-9a-f-]{36}$/);
-        bankId = page.url().split("/").pop();
+        await expect(page).toHaveURL(new RegExp(`/backoffice/banks/${bankId}$`));
         await expectPageIn(page, language, { title: copy.bankDetail, heading: name });
       });
 
@@ -192,6 +214,7 @@ for (const [language, other] of [
         const holder = `${name} Holder`;
         accountId = await createBankAccount(api, bankId ?? "", holder);
         await page.goto("/backoffice/bank-accounts");
+        await expect(page.getByTestId("bank-accounts-list")).toHaveAttribute("data-state", "ready");
         await expectPageIn(page, language, {
           title: copy.bankAccounts,
           heading: copy.bankAccountsHeading,
@@ -224,7 +247,8 @@ for (const [language, other] of [
       });
 
       await test.step("a page and a bank that do not exist say so", async () => {
-        await page.goto("/backoffice/this-segment-does-not-exist");
+        const answer = await page.goto("/backoffice/this-segment-does-not-exist");
+        expect(answer?.status()).toBe(404);
         await expect(page.getByTestId("not-found")).toBeVisible();
         await expectPageIn(page, language, {
           title: `${copy.pageNotFound} · Erpify`,

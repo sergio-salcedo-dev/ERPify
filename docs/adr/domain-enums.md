@@ -63,8 +63,10 @@ The serializer exposes `$status->value` (Symfony emits `->value` for every `Back
 
 Readable text is the presentation layer's responsibility, **keyed by `->value`**:
 
-- **PWA** → a presentation-layer `Record<Status, label>` map (and UI mapping: badges, colors). A real
-  i18n dictionary (`t(\`bankAccountStatus.${status}\`)`) slots in behind the same seam when locales land.
+- **PWA** → a presentation-layer `Record<Status, label>` (and UI mapping: badges, colors), built where the
+  translator is bound from one literal catalogue key per status (`ACTIVE: t("status.active")`), as
+  `useBankAccountStatusLabels` does. A key computed from the status is refused by the parity gate
+  ([`i18n.md`](./i18n.md), D8).
 - **Backend that must localize** (PDF, email, exports) → an i18n catalog in
   `Application`/`Infrastructure`, **never** back in the enum. Identity is the key; translation is a
   presentation adapter, whether it lives in the PWA or in an API adapter.

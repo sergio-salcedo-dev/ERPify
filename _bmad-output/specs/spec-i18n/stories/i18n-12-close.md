@@ -2,7 +2,7 @@
 title: 'i18n-12: no literal in rendered position, one walk per language, and the records of the finished epic'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: '68860f5c'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -23,7 +23,7 @@ against the real API. The documents say what is built, and what the owner has no
 
 ## Boundaries & Constraints
 
-**Always:** an exemption is one literal of one file; the walk leaves nothing it created; the four open questions keep
+**Always:** an exemption is one text of one file; the walk removes the bank and the account it created and closes its session; the four open questions keep
 their recommendation and their cost.
 
 **Never:** deleting the spec folder; a change of rule in the root `CLAUDE.md`; a scenario the surface specs already hold.
@@ -34,7 +34,8 @@ their recommendation and their cost.
 |---|---|---|
 | 1 | `hardcoded-copy.test.ts` is an absolute rule | the first case expects an empty list of `file: text`; planted literals in every position, an exemption used in another file and a stale one are refused |
 | 2 | One walk under `es` and one under `en` | `tests/e2e/shared/two-languages-real-api.spec.ts`: `lang`, title, heading and no catalogue key at each stop, a field refused by the form and then by the API, the language changed and kept after a reload |
-| 2 | The key detector can fail | `tests/scripts/raw-keys.test.ts`; a message deleted from the Spanish catalogue reds the Spanish walk alone and prints `banks.list.subtitle` |
+| 2 | The key detector can fail | `tests/scripts/raw-keys.test.ts`; the label of a menu section, which a style writes in capitals, deleted from the Spanish catalogue reds both walks (the English one when it changes to Spanish) and prints `shell.menu.finance` |
+| 2 | No Spanish message is the English one left in place | `i18n-catalogue-parity.test.ts`, over every namespace, with the exact list of the 41 that read the same |
 | 3 | The records are at the end state | module 0.6 done in `roadmap.ts`, its notes, `docs/product-roadmap.md`, `docs/adr/i18n.md`, `docs/architecture-pwa.md`, `docs/index.md`, both `CLAUDE.md` files; `docs/architecture-api.md` and `docs/deployment-guide.md` were read and were right |
 | brief | One entry of the menu is current | `menuState.test.ts`, `backOfficeLayoutWayfinding.test.tsx` |
 
@@ -55,6 +56,7 @@ All by director under the owner's delegation.
 - An address that leads nowhere had the site's title. It is "Page not found · Erpify" in each language
   (`notFoundTitle.test.ts`).
 - `/docs/flow` lit two entries of the menu: each compared its own path alone. The longest match of all wins now.
+- In the mobile drawer a section whose pages are all planned was not marked current, because its pages are not listed there.
 - On a screen shorter than the menu the sidebar's hidden labels lengthened every back-office page with blank space, and the
   logo bar was squeezed to 37 of its 64 px (`sidebar.spec.ts`).
 
@@ -79,19 +81,23 @@ The fonts of the application were not available where this was looked at, so exa
 
 ## Verification
 
-Node 24, on the branch over `main` at 68860f5c:
+Node 24, on the branch over `main` at 68860f5c, after the review:
 
-- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
-- `npx vitest run` -- exit 0, 406 files, 4032 passed, 1 skipped.
+- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each. `build` -- exit 0 before the
+  review, not run again.
+- `npx vitest run` -- exit 0, 406 files, 4043 passed, 1 skipped.
 - `phpunit tests/Unit/Gate` -- exit 0, 1302 tests, 1 skipped. `make php.lint.translation-coverage` -- exit 0, 70 tests.
-- Playwright, Chromium, all of it against the running stack and the real API: 246 passed, 3 failed and 2 did not run for
-  want of the seeded user `e2e-suspendable`; with it seeded, the `users-*` specs pass, 12 of 12.
-- The walk ten times over, as CI repeats it -- 20 passed.
-- Planted and refused: a literal in the footer, named with its file; a message deleted from the Spanish catalogue.
+- Playwright, Chromium, the whole suite against the running stack and the real API, with every user seeded -- exit 0,
+  251 passed. The walk and the evidence spec twice more -- 6 passed, and no bank or account of theirs left.
+- Planted and refused: a literal in the footer, named with its file, and the label of a menu section deleted from the
+  Spanish catalogue, which a style writes in capitals.
 - `make bmad.status.audit` -- exit 0, no stale marker in 3 boards and 3 spec folders.
-- Not run here: `make php.quality.dry-run`, `php.unit` and Behat (in `api/` only the comments of three catalogues
-  changed); Firefox and WebKit; a screen reader.
+- Not run here: `make php.quality.dry-run`, `php.unit` and Behat (in `api/` three catalogues change, one sentence and
+  comments); Firefox and WebKit; a screen reader.
 
 ## Where the review layers ran
 
-Pending: none of the three has run. The story is `done` when they have.
+All three on #1439 at 35954484: no GRAVE and two MAJOR, both in the tests. The scan for raw keys read the text after its
+style, so a key under capitals was invisible, and the gate over literals missed one under a type assertion, inside a
+template, in a list or in a constant that chose. Every finding is applied on the same branch. The layers also covered
+ab0b8a3d, 5f613071 and the merges 5cb41bce, 2fb07c74, 5d6c3eca and fe5644f4.

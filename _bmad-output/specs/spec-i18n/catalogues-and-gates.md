@@ -16,7 +16,7 @@ One PWA file per namespace so parallel bulk stories do not conflict. English API
 the log line and the Behat assertions keep reading them and no English sentence is stated twice. `symfony/translation`
 moves to `require` and the translator is on in every environment; `config/packages/translation.yaml` loses its reason.
 
-## PWA gates (`make pwa.quality` and its dry-run)
+## PWA gates (Vitest, `make pwa.test.unit`; layering in `make pwa.quality`)
 
 **`tests/i18n-catalogue-parity.test.ts`** — universe from the files on disk and the `Locale` allowlist, never a list.
 
@@ -26,6 +26,7 @@ moves to `require` and the translator is on in every environment; `config/packag
   language, so only the argument and `other` are required;
 - no `date` or `time` argument (a date is formatted through `useDateTimeProvider()` and passed as a string) and no tag;
 - no empty value, and no key spelled with a dot;
+- no message that is the English one left in place, outside a list of those that read the same;
 - every key is referenced from `pwa/src` (an unused key fails);
 - `useSurfaceTranslations` is followed like the library's two factories, and its file is the only one that may import
   `createTranslator`;
@@ -44,8 +45,8 @@ moves to `require` and the translator is on in every environment; `config/packag
 
 **`tests/hardcoded-copy.test.ts`** — refuses every rendered literal (JSX text, copy attributes) in `pwa/src`,
 naming the file and the text. Dev-only surfaces are outside it, found by the `isDevToolsAvailable()` check that
-hides them, and the gate requires their `lang="en"`; so are the data it lists by
-literal, where an entry its file no longer shows is refused.
+hides them, and the gate requires their `lang="en"`; so are the data it lists, one text of one file at a time and
+wherever that file shows it, where an entry its file no longer shows is refused.
 
 **`tests/backoffice-route-titles.test.ts`** — same three claims; a route declares `generateMetadata` resolving a
 catalogue key, and the gate resolves it in every locale and asserts distinctness per locale.

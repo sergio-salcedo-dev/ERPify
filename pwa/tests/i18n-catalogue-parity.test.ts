@@ -33,7 +33,8 @@ import {
  * files and nothing else; the registry the application imports holds exactly what is on disk; the key
  * sets are identical and none is spelled with a dot; every value is a non-empty string; and each message
  * takes the same ICU arguments in every locale — same names, same kinds, same number style, same `select`
- * branches. Plural *categories* are deliberately not compared, because they belong to the language (English
+ * branches. No other locale answers a key with the English text, except the ones {@link SAME_IN_EVERY_LOCALE}
+ * lists, and a listed key that stops being the same is refused. Plural *categories* are deliberately not compared, because they belong to the language (English
  * has `one`/`other`, other languages more): the argument and `other` are required, the rest is the
  * translator's. A message holding a tag is refused outright, since no catalogue value is rendered as markup,
  * and so is a `date` or `time` argument: a date reaches the page through `dateTimeProvider`, and the
@@ -57,8 +58,8 @@ import {
  * asked for on a path anyone reaches; that an argument is given a value of the right kind, or the right
  * value (names are compared, values are not read); that a translator listed among the dependencies of a call
  * named like a hook is only a dependency there; that `import(variable)` does not name the library, since
- * only a literal specifier is read; that copy still written as a literal is translated (the hardcoded-copy
- * gate counts those); or that two plural forms say the same thing. A dynamic key is not supported at all
+ * only a literal specifier is read; that no copy is written as a literal (the hardcoded-copy gate
+ * refuses those); or that two plural forms say the same thing. A dynamic key is not supported at all
  * yet — the day a surface needs one, it is admitted here as a template over a union this gate enumerates,
  * not by loosening the rule.
  */
@@ -441,6 +442,56 @@ const usages = files.map((file) =>
   translationUsage(relativeToPwa(file), readFileSync(file, "utf8")),
 );
 
+/** Messages that read the same in every language: an acronym, a code, a cognate, or the name of a class or an ADR. */
+const SAME_IN_EVERY_LOCALE = [
+  "audit.table.actor",
+  "audit.entry.actor",
+  "audit.entry.ip",
+  "bankAccounts.fields.iban",
+  "bankAccounts.fields.bic",
+  "bankAccounts.fields.alias",
+  "bankAccounts.currency.eur",
+  "bankAccounts.chips.alias",
+  "errors.notFound.status",
+  "errors.accessDenied.status",
+  "errors.signInRequired.status",
+  "errors.unexpected.status",
+  "errors.rateLimited.status",
+  "history.field.iban",
+  "history.field.bic",
+  "history.field.alias",
+  "organization.members.roles",
+  "profile.avatar",
+  "profile.roles.label",
+  "shell.backOffice",
+  "shell.goTo.escape",
+  "users.role.editor",
+  "users.field.roles",
+  "users.detail.avatar",
+  "roadmap.modules.events.submodules.dispatcher.note",
+  "roadmap.modules.events.submodules.replay.note",
+  "roadmap.modules.outbox.submodules.writer.note",
+  "roadmap.modules.outbox.submodules.deduplication.note",
+  "roadmap.modules.outbox.submodules.serialization.note",
+  "roadmap.modules.api.submodules.criteria.note",
+  "roadmap.modules.api.submodules.sorting.note",
+  "roadmap.modules.api.submodules.responses.note",
+  "roadmap.modules.api.submodules.dto.note",
+  "roadmap.modules.security.submodules.rbac.note",
+  "roadmap.modules.authentication.submodules.onboarding.note",
+  "roadmap.modules.authentication.submodules.reset.note",
+  "roadmap.modules.images.submodules.deletion.note",
+  "roadmap.modules.costAllocation.submodules.drivers.note",
+  "roadmap.modules.portals.submodules.shell.note",
+  "roadmap.modules.commissions.submodules.triggers.note",
+  "roadmap.modules.assurance.submodules.gates.note",
+];
+
+/** The keys one catalogue answers with the very text of another. */
+function sameText(one: ReadonlyMap<string, string>, other: ReadonlyMap<string, string>): string[] {
+  return [...one].filter(([key, text]) => other.get(key) === text).map(([key]) => key);
+}
+
 describe("the catalogues on disk", () => {
   it("are read from a universe that is really there", () => {
     expect(namespacesOf(SOURCE).length).toBeGreaterThan(0);
@@ -516,6 +567,29 @@ describe("the catalogues on disk", () => {
     }
 
     expect(problems).toEqual([]);
+  });
+});
+
+describe("the messages of another locale", () => {
+  it("are never the English left in place, but for the ones that read the same in both", () => {
+    for (const locale of SUPPORTED_LOCALES.filter((candidate) => candidate !== SOURCE)) {
+      const same = sameText(sourceCatalogue.messages, flatCatalogueOf(locale).messages);
+
+      expect({ locale, same: same.sort() }).toEqual({
+        locale,
+        same: [...SAME_IN_EVERY_LOCALE].sort(),
+      });
+    }
+  });
+
+  it("are compared key by key, so a text two keys share is not one left in place", () => {
+    const english = new Map([
+      ["a.save", "Save"],
+      ["a.alias", "Alias"],
+    ]);
+
+    expect(sameText(english, new Map([...english, ["a.save", "Guardar"]]))).toEqual(["a.alias"]);
+    expect(sameText(english, new Map([["a.other", "Save"]]))).toEqual([]);
   });
 });
 
