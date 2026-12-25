@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../fixtures/authenticatedTest";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
 import { SAMPLE_BANK_A, mockBanksApi } from "../fixtures/banks-api";
+import { withPreferencesOfItsOwn } from "../fixtures/preferences";
 import { ACME_CHECKING, mockBankAccountsListApi } from "../fixtures/bank-accounts-list-api";
 
 const LOCALE_COOKIE = "erpify-locale";
@@ -39,6 +40,7 @@ for (const [device, viewport] of [
     test.use({ viewport });
 
     test.beforeEach(async ({ page, baseURL }) => {
+      await withPreferencesOfItsOwn(page.context());
       await chooseSpanish(page, baseURL);
     });
 

@@ -48,7 +48,7 @@ tests that used banks as their example of an English page now use the roadmap.
 Node 24, on the branch:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each.
-- `npx vitest run` -- @@VITEST@@
+- `npx vitest run` -- exit 0, 388 files, 3754 passed | 1 skipped (3755), after the merge of main at cf30bf92
 - `npm run build` -- exit 0.
 - Playwright through an ad-hoc config against `node .next/standalone/server.js` (Chromium), session calls answered by a
   local stub: the new spec 4 of 4; the banks and bank-accounts specs in English 90 passed, 3 failed. The three seed
