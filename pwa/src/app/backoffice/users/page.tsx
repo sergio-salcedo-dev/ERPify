@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { EmptyState } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UsersListView } from "./_components/UsersListView";
 
-export const metadata: Metadata = {
-  title: "Users",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("users"),
+  };
+}
 
 export default function UsersListPage() {
   return (

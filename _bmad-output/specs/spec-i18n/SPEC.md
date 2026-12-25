@@ -5,6 +5,7 @@ companions:
   - locale-resolution.md
   - catalogues-and-gates.md
   - story-plan.md
+  - glossary.md
   - ../../../docs/api-error-contract.md
 sources: []
 ---
@@ -100,5 +101,5 @@ Open:
 
 - **OQ-2 — URL strategy.** (a) no locale segment, cookie-resolved: nothing in routing, Caddy, the manifest or e2e paths changes; one URL serves two languages, so the landing page is not indexable per language and a shared link opens in the reader's language. (b) `/es`, `/en` prefixes: shareable and indexable; every `Routes` constant, `safeHref` call, proxy matcher, Caddy pattern and e2e path changes — an L story with security-review surface. **Recommendation: (a).** Affects i18n-1.
 - **OQ-4 — Whose language a mail speaks.** (a) the recipient's stored language, else the installation default. (b) always the installation default: simpler; an English-speaking user of a Spanish installation gets Spanish security mail. (c) for invitations, the inviter picks. **Recommendation: (a) now, (c) later if needed.** Affects i18n-6.
-- **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** i18n-2 adds `glossary.md` to this folder, the owner corrects it in that PR, later stories translate against it.
+- **OQ-5 — Who approves the Spanish domain glossary.** Only the docs dictionary page and `docs/product-roadmap.md` hold terms today. **Recommendation:** `glossary.md` in this folder holds the terms i18n-2 ships, sourced ones apart from proposals; the owner corrects it in that PR, later stories translate against it.
 - **OQ-6 — Long-form pages** (roadmap, docs, about: about 670 of the measured copy sites, story i18n-11, size L). Translate, or keep English under `lang="en"` on their container. **Recommendation: translate, last;** cutting is safe.

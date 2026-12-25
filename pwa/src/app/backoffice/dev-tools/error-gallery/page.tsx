@@ -47,7 +47,7 @@ const NAVIGABLE_ROUTES: ReadonlyArray<RouteCase> = [
     label: "404 inside /backoffice — pathname-aware CTA",
     url: "/backoffice/this-segment-does-not-exist",
     description:
-      "Same `not-found.tsx` UI but `<ErrorActions>` flips the primary CTA to `Return to BackOffice`.",
+      "Same `not-found.tsx` UI but `<ErrorActions>` flips the primary CTA to `Return to the back office`.",
   },
   {
     label: "429 — Rate limited",

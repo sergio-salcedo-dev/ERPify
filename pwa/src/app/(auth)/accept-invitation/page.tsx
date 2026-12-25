@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Spinner } from "@/components/erpify";
 import { TokenActionScreen } from "../_components/TokenActionScreen";
 
-export const metadata: Metadata = {
-  title: "Create your password",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("acceptInvitation"),
+  };
+}
 
 export default function AcceptInvitationPage() {
   // TokenActionScreen reads the invitation token via useSearchParams, which

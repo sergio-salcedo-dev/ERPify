@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { useSession } from "@/context/shared/access/application/useSession";
@@ -24,6 +25,7 @@ import { ThemePreferenceContext, type ThemeChoice } from "./ThemePreferenceConte
  * script paint the right theme before the first request of the next visit has answered.
  */
 export function ThemePreferenceProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const t = useTranslations("preferences");
   const { theme, setTheme } = useTheme();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
@@ -34,9 +36,6 @@ export function ThemePreferenceProvider({ children }: Readonly<{ children: React
       new ThemePreferenceSync({
         repository: () => container.get<UserPreferencesRepository>(USER_PREFERENCES_REPOSITORY_KEY),
         onState: setState,
-        onSaveFailure: () => {
-          toastNotifier.error("Couldn't save your theme — the previous one was restored");
-        },
         onReadFailure: (cause) => {
           telemetry.warn(
             "Could not read the stored theme preference, or store the one of this device",
@@ -57,6 +56,10 @@ export function ThemePreferenceProvider({ children }: Readonly<{ children: React
     sync.applyWith(setTheme);
     applied.current = isTheme(theme) ? theme : Theme.SYSTEM;
   }, [sync, setTheme, theme]);
+
+  useEffect(() => {
+    sync.reportSaveFailureWith(() => toastNotifier.error(t("theme.saveFailed")));
+  }, [sync, t]);
 
   useEffect(() => {
     if (userId === null) return;

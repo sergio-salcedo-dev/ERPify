@@ -1,0 +1,57 @@
+{
+  "actions": {
+    "backOffice": "Return to the back office",
+    "home": "Return home",
+    "homeHint": "Return to home",
+    "back": "Go back",
+    "backHint": "Go back to the previous page",
+    "retry": "Try again"
+  },
+  "errorId": "Error ID",
+  "copy": "Copy",
+  "copied": "Copied",
+  "copyFailed": "Copy failed",
+  "notFound": {
+    "status": "Error 404",
+    "title": "Page not found",
+    "description": "The page you're looking for doesn't exist or has been moved. Check the URL or return to a known location."
+  },
+  "accessDenied": {
+    "status": "Error 403",
+    "title": "Access denied",
+    "description": "You do not have permission to view this resource. If you believe this is a mistake, contact your administrator to request the appropriate access."
+  },
+  "signInRequired": {
+    "status": "Error 401",
+    "title": "Sign in required",
+    "description": "Your session has expired or you are not signed in. Please sign in again to continue where you left off."
+  },
+  "unexpected": {
+    "status": "Error 500",
+    "title": "Something went wrong",
+    "description": "We hit an unexpected problem while processing your request. The team has been notified. Please try again, and if the issue persists contact support.",
+    "retryHint": "Retry the failing operation"
+  },
+  "critical": {
+    "status": "Critical error",
+    "title": "The application could not start",
+    "description": "A critical failure occurred while loading Erpify. The team has been notified. Try again, and if the issue persists contact support with the reference below.",
+    "retryHint": "Retry loading the application"
+  },
+  "maintenance": {
+    "status": "Temporary outage",
+    "title": "Service unavailable",
+    "description": "Erpify cannot reach one of its services right now. This is usually brief — please try again in a moment.",
+    "retryHint": "Try again: return to the page you were on"
+  },
+  "offline": {
+    "status": "No connection",
+    "title": "You're offline",
+    "description": "Erpify could not reach the network. Check your connection and try again."
+  },
+  "rateLimited": {
+    "status": "Error 429",
+    "title": "Too many requests",
+    "description": "You've hit our request limit. Please wait a few moments before trying again or contact support to request higher quotas."
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 
 const { auth } = vi.hoisted(() => ({ auth: { session: null as Session | null } }));
 
@@ -13,6 +13,7 @@ import { AccessContext } from "@/context/shared/access/domain/AccessContext";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
+import { renderWithIntl } from "../../_intl";
 
 function sessionWith(permissions: Session["permissions"]): Session {
   return {
@@ -32,7 +33,7 @@ function sessionWith(permissions: Session["permissions"]): Session {
 describe("DashboardQuickAccess", () => {
   it("links every live page, grouped as the sidebar groups it, and no planned one", () => {
     auth.session = sessionWith([Permission.USERS_READ]);
-    render(<DashboardQuickAccess />);
+    renderWithIntl(<DashboardQuickAccess />);
 
     const finance = screen.getByRole("navigation", { name: "Finance" });
     expect(within(finance).getByRole("link", { name: "Banks" })).toHaveAttribute(
@@ -52,7 +53,7 @@ describe("DashboardQuickAccess", () => {
 
   it("offers no page the session's permissions withhold", () => {
     auth.session = sessionWith([]);
-    render(<DashboardQuickAccess />);
+    renderWithIntl(<DashboardQuickAccess />);
 
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Audit Logs" })).toBeNull();
@@ -61,7 +62,7 @@ describe("DashboardQuickAccess", () => {
 
   it("offers the audit log to a session that may read the audit trail, and only that", () => {
     auth.session = sessionWith([Permission.AUDIT_TRAIL_READ]);
-    render(<DashboardQuickAccess />);
+    renderWithIntl(<DashboardQuickAccess />);
 
     expect(screen.getByRole("link", { name: "Audit Logs" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();

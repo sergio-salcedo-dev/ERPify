@@ -40,6 +40,7 @@ export function RecoveryRedeemedNextStep() {
 
   return (
     <aside
+      lang="en"
       aria-label="Next steps after recovery"
       className="dashboard__recovery-next-step border-border bg-card text-foreground mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-2.5 text-sm"
       data-testid="dashboard__recovery-next-step"

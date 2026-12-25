@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/erpify";
 import { Can } from "@/context/shared/access/infrastructure/ui";
@@ -6,9 +7,12 @@ import { Permission } from "@/context/shared/access/domain/Permission";
 import { AuditInvestigationScreen } from "./_components/AuditInvestigationScreen";
 import { AuditTimelineSkeleton } from "@/context/backoffice/audit/infrastructure/ui/AuditTimelineSkeleton";
 
-export const metadata: Metadata = {
-  title: "Audit Logs",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("audit"),
+  };
+}
 
 /**
  * `/backoffice/audit` — the audit investigation admin UI over the 4.1 timeline read model. The screen

@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { ChevronLeft, Home, LayoutDashboard } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -31,7 +32,7 @@ interface ErrorActionsProps {
  * Standard action row for every error / fallback screen in the PWA. Renders
  * exactly two buttons:
  *
- *  1. **Primary navigation** — `Return to BackOffice` when the failed URL
+ *  1. **Primary navigation** — `Return to the back office` when the failed URL
  *     was under {@link Routes.BACKOFFICE}, otherwise `Return home`.
  *  2. **Secondary navigation** — `Go back`, which calls `router.back()` when
  *     there is browser history to walk and otherwise falls back to the
@@ -45,6 +46,7 @@ interface ErrorActionsProps {
  */
 export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps = {}) {
   const router = useRouter();
+  const t = useTranslations("errors");
   const pathname = usePathname();
   const inBackoffice = pathname?.startsWith(Routes.BACKOFFICE) ?? false;
 
@@ -70,24 +72,22 @@ export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps =
           href={Routes.BACKOFFICE}
           className={primaryClasses}
           data-icon="inline-start"
-          title="Return to BackOffice"
-          aria-label="BackOffice"
+          title={t("actions.backOffice")}
           data-testid="error-actions__backoffice-link"
         >
           <LayoutDashboard className="size-4" aria-hidden="true" />
-          Return to BackOffice
+          {t("actions.backOffice")}
         </Link>
       ) : (
         <Link
           href={Routes.HOME}
           className={primaryClasses}
           data-icon="inline-start"
-          title="Return to home"
-          aria-label="Home"
+          title={t("actions.homeHint")}
           data-testid="error-actions__home-link"
         >
           <Home className="size-4" aria-hidden="true" />
-          Return home
+          {t("actions.home")}
         </Link>
       )}
       <button
@@ -99,12 +99,11 @@ export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps =
           "error-actions__back-button",
         )}
         data-icon="inline-start"
-        title="Go back to the previous page"
-        aria-label="Go back"
+        title={t("actions.backHint")}
         data-testid="error-actions__back-button"
       >
         <ChevronLeft className="size-4" aria-hidden="true" />
-        Go back
+        {t("actions.back")}
       </button>
     </>
   );

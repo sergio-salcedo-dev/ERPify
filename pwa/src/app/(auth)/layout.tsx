@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Logo } from "@/components/erpify";
+import { LanguageSwitcher, Logo } from "@/components/erpify";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 
 export const metadata: Metadata = {
@@ -16,6 +16,7 @@ export default function AuthLayout({ children }: Readonly<{ children: ReactNode 
           <Logo href={Routes.HOME} size="lg" />
         </div>
         <div className="border-border bg-card rounded-lg border p-6 shadow-sm">{children}</div>
+        <LanguageSwitcher testId="auth-layout__language" className="justify-center" />
       </div>
     </div>
   );

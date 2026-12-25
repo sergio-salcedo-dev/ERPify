@@ -11,7 +11,7 @@ import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "./constants";
  * - The Next.js `error.tsx` boundary (driven by the dev-only `/dev-throw`
  *   fixture in `app/(errors)/dev-throw/page.tsx`).
  * - The `<ErrorActions>` row's pathname-aware primary CTA (`Return home`
- *   vs `Return to BackOffice`).
+ *   vs `Return to the back office`).
  *
  * Out of scope
  * - Production redaction of `error.message` is a build-time guard
@@ -121,7 +121,7 @@ async function expectErrorScreenSkeleton(
 async function expectStandardActions(page: Page, primaryName: RegExp): Promise<void> {
   // The shared `<ErrorActions>` row always renders a primary navigation
   // link plus a `Go back` button. The primary's accessible name flips
-  // between `Home` and `BackOffice` depending on the URL prefix.
+  // between `Return home` and `Return to the back office` depending on the URL prefix.
   await expect(page.getByRole("link", { name: primaryName })).toBeVisible();
   await expect(page.getByTestId("error-actions__back-button")).toBeVisible();
 }
@@ -139,7 +139,7 @@ test.describe("Error pages — static / navigable routes", () => {
       expect(response?.status()).toBe(tc.expectedHttpStatus);
 
       await expectErrorScreenSkeleton(page, tc.testId, tc.status, tc.title, tc.descriptionContains);
-      await expectStandardActions(page, /^Home$/);
+      await expectStandardActions(page, /^Return home$/);
     });
   }
 

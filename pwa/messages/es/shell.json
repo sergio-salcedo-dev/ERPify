@@ -1,0 +1,95 @@
+{
+  "backOffice": "Back office",
+  "skipToContent": "Saltar al contenido principal",
+  "account": "Cuenta",
+  "accountMenu": "Menú de la cuenta",
+  "menu": {
+    "home": "Inicio",
+    "salesAndCrm": "Ventas y CRM",
+    "customers": "Clientes",
+    "sales": "Ventas",
+    "projects": "Obras",
+    "technicalOffice": "Oficina técnica",
+    "purchasingAndInventory": "Compras e inventario",
+    "finance": "Finanzas",
+    "treasury": "Tesorería",
+    "bankAccounts": "Cuentas bancarias",
+    "organizationAndPeople": "Organización y personas",
+    "organization": "Organización",
+    "externalPortals": "Portales externos",
+    "insights": "Análisis",
+    "reportsAndAnalytics": "Informes y análisis",
+    "system": "Sistema",
+    "configuration": "Configuración",
+    "helpAndGuides": "Ayuda y guías",
+    "development": "Desarrollo",
+    "devTools": "Herramientas de desarrollo",
+    "userProfile": "Perfil de usuario",
+    "settings": "Ajustes",
+    "logout": "Cerrar sesión"
+  },
+  "signOut": {
+    "leaving": "Cerrando sesión…",
+    "unfinished": "No se ha completado el cierre de sesión. Inténtalo de nuevo."
+  },
+  "recovery": {
+    "label": "Recuperación de la cuenta",
+    "none": {
+      "text": "Tu cuenta no tiene un secreto de recuperación. Si alguna vez te quedas sin acceso, es lo que te permite volver a entrar.",
+      "link": "Crea uno en Mi perfil → Recovery secret"
+    },
+    "expired": {
+      "text": "Tu secreto de recuperación ha caducado y ya no te permite iniciar sesión. Revócalo con el botón «Revoke» y después crea uno nuevo.",
+      "link": "Ir a Mi perfil → Recovery secret"
+    }
+  },
+  "navigation": {
+    "open": "Abrir el menú de navegación",
+    "title": "Menú de navegación",
+    "close": "Cerrar"
+  },
+  "sidebar": {
+    "expand": "Expandir la barra lateral",
+    "collapse": "Contraer la barra lateral",
+    "expandHint": "Expandir la barra lateral (Ctrl/Cmd+B)",
+    "collapseHint": "Contraer la barra lateral (Ctrl/Cmd+B)"
+  },
+  "goTo": {
+    "open": "Ir a una página",
+    "openHint": "Ir a una página (Ctrl/Cmd+K)",
+    "title": "Ir a",
+    "instructions": "Escribe para filtrar las páginas, usa las flechas para elegir una y pulsa Intro para abrirla.",
+    "placeholder": "Ir a una página…",
+    "escape": "Esc",
+    "pages": "Páginas",
+    "found": "{count, plural, one {# página encontrada.} other {# páginas encontradas.}}",
+    "none": "Ninguna página coincide con «{query}».",
+    "hint": "↑ ↓ para moverte · Intro para abrir · Esc para cerrar"
+  },
+  "planned": {
+    "status": "Aún no disponible",
+    "lead": "Este módulo está previsto, pero aún no está construido, así que hoy no hay nada que crear ni editar aquí. No hay ningún fallo y tus datos no se ven afectados.",
+    "coverage": "Qué incluirá",
+    "roadmapModule": "Módulo {code} de la hoja de ruta",
+    "roadmapHint": "Ver dónde está este módulo en la hoja de ruta del producto",
+    "roadmap": "Ver en la hoja de ruta",
+    "dashboardHint": "Volver al panel de control",
+    "dashboard": "Volver al panel de control",
+    "summary": {
+      "clients": "Gestiona las fichas de los clientes, sus personas de contacto y la relación con ellos en toda la actividad comercial.",
+      "quotes": "Prepara propuestas comerciales, estimaciones de precio y ofertas para posibles clientes.",
+      "projects": "Supervisa las obras y sigue sus hitos, las asignaciones y los plazos de ejecución.",
+      "suppliers": "Gestiona los proveedores de materiales, las subcontratas y los contactos de compras.",
+      "invoices": "Emite facturas a clientes, gestiona el estado de los pagos y sigue los cobros."
+    }
+  },
+  "dashboard": {
+    "emptyTitle": "Aún no hay métricas que mostrar",
+    "emptyDetail": "Las cifras de la actividad (costes, beneficio, obras activas) aparecerán aquí a medida que añadas datos al sistema.",
+    "available": "Disponible ahora",
+    "open": "Abrir {name}",
+    "planned": "{count, plural, one {Hay # módulo más previsto, marcado como «Pronto» en el menú.} other {Hay # módulos más previstos, marcados como «Pronto» en el menú.}}",
+    "roadmapHint": "Abrir la hoja de ruta del producto",
+    "roadmap": "Ver la hoja de ruta"
+  }
+}

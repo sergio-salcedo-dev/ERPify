@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { FileQuestion } from "lucide-react";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 import { ErrorActions } from "./ErrorActions";
@@ -13,12 +14,13 @@ import { ErrorScreen } from "./ErrorScreen";
  * the error surfaces (`<AccessDeniedScreen>`, `<SignInRequiredScreen>`, …).
  */
 export function NotFoundScreen() {
+  const t = useTranslations("errors");
   return (
     <ErrorScreen
       testIdPrefix="not-found"
-      status="Error 404"
-      title="Page not found"
-      description="The page you're looking for doesn't exist or has been moved. Check the URL or return to a known location."
+      status={t("notFound.status")}
+      title={t("notFound.title")}
+      description={t("notFound.description")}
       icon={FileQuestion}
       iconTone={IconTone.PRIMARY}
       actions={<ErrorActions />}

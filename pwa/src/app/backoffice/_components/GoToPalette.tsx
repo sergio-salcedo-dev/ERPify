@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { CornerDownLeft, Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { filterDestinations, type GoToDestination } from "@/app/backoffice/_lib/goToDestinations";
@@ -16,18 +17,6 @@ interface GoToPaletteProps {
    * to the trigger, which survives the navigation and strands the reader in the chrome.
    */
   focusAfterSelect: () => HTMLElement | null;
-}
-
-/**
- * What the polite status region says after each keystroke. The combobox announces the active
- * option, but nothing announces how many there are or that the list went empty — a screen-reader
- * user would otherwise hear silence after typing a term that matches nothing. Empty on an empty
- * query, so opening the palette says nothing beyond its own name.
- */
-function resultSummary(query: string, count: number): string {
-  if (query.trim() === "") return "";
-  if (count === 0) return `No page matches “${query.trim()}”.`;
-  return count === 1 ? "1 page found." : `${count} pages found.`;
 }
 
 function optionId(listId: string, path: string): string {
@@ -50,6 +39,8 @@ export function GoToPalette({
   onSelect,
   focusAfterSelect,
 }: Readonly<GoToPaletteProps>) {
+  const t = useTranslations("shell");
+  const components = useTranslations("components");
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -59,6 +50,16 @@ export function GoToPalette({
   const results = useMemo(() => filterDestinations(query, destinations), [query, destinations]);
   const active = results[Math.min(activeIndex, results.length - 1)];
   const activeId = active ? optionId(listId, active.path) : undefined;
+
+  const noMatch = t("goTo.none", { query: query.trim() });
+  // What the polite status region says after each keystroke. The combobox announces the active
+  // option, but nothing announces how many there are or that the list went empty — a screen-reader
+  // user would otherwise hear silence after typing a term that matches nothing. Empty on an empty
+  // query, so opening the palette says nothing beyond its own name.
+  const resultSummary = (): string => {
+    if (query.trim() === "") return "";
+    return results.length === 0 ? noMatch : t("goTo.found", { count: results.length });
+  };
 
   useEffect(() => {
     if (activeId === undefined) return;
@@ -105,10 +106,8 @@ export function GoToPalette({
         className="go-to-palette top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg"
         data-testid="go-to-palette"
       >
-        <DialogTitle className="sr-only">Go to</DialogTitle>
-        <DialogDescription className="sr-only">
-          Type to filter the pages, use the arrow keys to choose one and press Enter to open it.
-        </DialogDescription>
+        <DialogTitle className="sr-only">{t("goTo.title")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("goTo.instructions")}</DialogDescription>
         <div className="go-to-palette__field border-border flex items-center gap-2 border-b px-3">
           <Search className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
           <input
@@ -119,8 +118,8 @@ export function GoToPalette({
             aria-controls={listId}
             aria-activedescendant={activeId}
             aria-autocomplete="list"
-            aria-label="Go to page"
-            placeholder="Go to a page…"
+            aria-label={t("goTo.open")}
+            placeholder={t("goTo.placeholder")}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -133,14 +132,14 @@ export function GoToPalette({
             data-testid="go-to-palette__input"
           />
           <kbd className="go-to-palette__kbd border-border text-muted-foreground hidden rounded border px-1.5 font-mono text-2xs sm:inline">
-            Esc
+            {t("goTo.escape")}
           </kbd>
         </div>
 
         <ul
           id={listId}
           role="listbox"
-          aria-label="Pages"
+          aria-label={t("goTo.pages")}
           className="go-to-palette__list max-h-80 overflow-y-auto p-1"
           data-testid="go-to-palette__list"
         >
@@ -166,7 +165,9 @@ export function GoToPalette({
                 <span className="go-to-palette__option-text flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">
                     {destination.name}
-                    {destination.isPlanned ? <span className="sr-only">, coming soon</span> : null}
+                    {destination.isPlanned ? (
+                      <span className="sr-only">{components("soon.suffix")}</span>
+                    ) : null}
                   </span>
                   <span className="text-muted-foreground truncate text-xs">
                     {destination.section}
@@ -177,7 +178,7 @@ export function GoToPalette({
                     className="go-to-palette__soon border-border text-muted-foreground shrink-0 rounded border px-1 text-2xs leading-4 font-medium"
                     aria-hidden="true"
                   >
-                    Soon
+                    {components("soon.pill")}
                   </span>
                 ) : null}
                 {isActive ? (
@@ -196,7 +197,7 @@ export function GoToPalette({
           className="go-to-palette__status sr-only"
           data-testid="go-to-palette__status"
         >
-          {resultSummary(query, results.length)}
+          {resultSummary()}
         </output>
         {results.length === 0 ? (
           <p
@@ -204,11 +205,11 @@ export function GoToPalette({
             className="go-to-palette__empty text-muted-foreground px-4 pb-6 pt-5 text-center text-sm"
             data-testid="go-to-palette__empty"
           >
-            No page matches “{query.trim()}”.
+            {noMatch}
           </p>
         ) : null}
         <p className="go-to-palette__hint border-border text-muted-foreground hidden border-t px-3 py-2 text-2xs sm:block">
-          ↑ ↓ to move · Enter to open · Esc to close
+          {t("goTo.hint")}
         </p>
       </DialogContent>
     </Dialog>

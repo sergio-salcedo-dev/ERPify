@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/components/cn";
@@ -16,24 +17,6 @@ interface ThemeOption {
   Icon: LucideIcon;
 }
 
-const OPTIONS: readonly ThemeOption[] = [
-  { value: Theme.LIGHT, label: "Light", hint: "Always use the light theme.", Icon: Sun },
-  { value: Theme.DARK, label: "Dark", hint: "Always use the dark theme.", Icon: Moon },
-  {
-    value: Theme.SYSTEM,
-    label: "System",
-    hint: "Follow the setting of the device you are using.",
-    Icon: Monitor,
-  },
-];
-
-const STATE_COPY: Record<ThemeSaveState, string> = {
-  [ThemeSaveState.IDLE]: "",
-  [ThemeSaveState.SAVING]: "Saving…",
-  [ThemeSaveState.SAVED]: "Saved to your account.",
-  [ThemeSaveState.FAILED]: "Not saved. Your previous theme was restored.",
-};
-
 /**
  * The theme as a group of three radio buttons. A change is applied at once and stored with the
  * person's preferences; the line under the group says how the last change ended. That line is
@@ -41,6 +24,23 @@ const STATE_COPY: Record<ThemeSaveState, string> = {
  * a failed save is announced by the toast that reports it.
  */
 export function AppearanceSettings() {
+  const t = useTranslations("preferences");
+  const options: readonly ThemeOption[] = [
+    { value: Theme.LIGHT, label: t("theme.light.label"), hint: t("theme.light.hint"), Icon: Sun },
+    { value: Theme.DARK, label: t("theme.dark.label"), hint: t("theme.dark.hint"), Icon: Moon },
+    {
+      value: Theme.SYSTEM,
+      label: t("theme.system.label"),
+      hint: t("theme.system.hint"),
+      Icon: Monitor,
+    },
+  ];
+  const stateCopy: Record<ThemeSaveState, string> = {
+    [ThemeSaveState.IDLE]: "",
+    [ThemeSaveState.SAVING]: t("theme.saving"),
+    [ThemeSaveState.SAVED]: t("theme.saved"),
+    [ThemeSaveState.FAILED]: t("theme.failed"),
+  };
   const { theme, choose, state: lastSave } = useThemePreference();
   // The save state is shared with every theme control. Until a change is made here, what it holds is
   // the outcome of a change made somewhere else, possibly minutes ago.
@@ -53,8 +53,8 @@ export function AppearanceSettings() {
   return (
     <Card className="profile-settings__appearance" data-testid="profile-settings__appearance">
       <CardHeader>
-        <CardTitle>Appearance</CardTitle>
-        <CardDescription>Choose the theme ERPify uses when you are signed in.</CardDescription>
+        <CardTitle>{t("theme.title")}</CardTitle>
+        <CardDescription>{t("theme.description")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <fieldset
@@ -62,8 +62,8 @@ export function AppearanceSettings() {
           aria-describedby={stateId}
           data-testid="profile-settings__themes"
         >
-          <legend className="text-foreground mb-3 text-sm font-medium">Theme</legend>
-          {OPTIONS.map(({ value, label, hint, Icon }) => {
+          <legend className="text-foreground mb-3 text-sm font-medium">{t("theme.legend")}</legend>
+          {options.map(({ value, label, hint, Icon }) => {
             const checked = hydrated && theme === value;
             const inputId = `${name}-${value}`;
             const hintId = `${inputId}-hint`;
@@ -113,7 +113,7 @@ export function AppearanceSettings() {
           data-testid="profile-settings__state"
           data-state={state}
         >
-          {STATE_COPY[state]}
+          {stateCopy[state]}
         </p>
       </CardContent>
     </Card>

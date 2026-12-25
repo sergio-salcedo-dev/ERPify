@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const { push, logout, override, nav, auth } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -29,13 +29,16 @@ vi.mock("next/navigation", () => {
 });
 
 import BackOfficeLayoutClient from "@/app/backoffice/BackOfficeLayoutClient";
-import { accountMenuItem } from "@/app/backoffice/_lib/backofficeMenu";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
 import { Permission } from "@/context/shared/access/domain/Permission";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { Session } from "@/context/shared/access/domain/Session";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import { menuIn } from "./_menu";
+import { renderWithIntl } from "../../_intl";
+
+const { account: accountMenuItem } = menuIn();
 
 function required<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`The navigation model no longer declares ${what}.`);
@@ -92,25 +95,25 @@ describe("BackOfficeLayoutClient route focus", () => {
   });
 
   it("exposes <main> as a focus target so the skip link and the route focus can land", () => {
-    render(content());
+    renderWithIntl(content());
     expect(main()).toHaveAttribute("tabindex", "-1");
     expect(main()).toHaveAttribute("id", "main-content");
   });
 
   it("leaves the first paint alone — the browser owns focus on arrival", () => {
-    render(content());
+    renderWithIntl(content());
     expect(globalThis.document.activeElement).toBe(globalThis.document.body);
   });
 
   it("moves focus to <main> when a navigation strands it on <body>", () => {
-    const { rerender } = render(content());
+    const { rerender } = renderWithIntl(content());
     nav.pathname = BANKS;
     rerender(content());
     expect(globalThis.document.activeElement).toBe(main());
   });
 
   it("yields to a page that claimed the focus itself", () => {
-    const { rerender } = render(content());
+    const { rerender } = renderWithIntl(content());
     nav.pathname = BANKS;
     // eslint-disable-next-line jsx-a11y/no-autofocus
     rerender(content(<input data-testid="route-focus-test__field" autoFocus />));
@@ -120,7 +123,7 @@ describe("BackOfficeLayoutClient route focus", () => {
   it("leaves the focus on the chrome control that triggered the navigation", () => {
     // Not stranded: the control survives the navigation, so the next Tab continues from it. This
     // is what makes a sidebar parent keep its just-expanded sub-items next in the tab order.
-    const { rerender } = render(content());
+    const { rerender } = renderWithIntl(content());
     const toggle = screen.getByTestId("bo-layout__topbar-toggle");
     toggle.focus();
     nav.pathname = BANKS;
@@ -129,7 +132,9 @@ describe("BackOfficeLayoutClient route focus", () => {
   });
 
   it("does not pull focus back on a re-render that changes no route", () => {
-    const { rerender } = render(content(<button data-testid="route-focus-test__cta">Go</button>));
+    const { rerender } = renderWithIntl(
+      content(<button data-testid="route-focus-test__cta">Go</button>),
+    );
     const cta = screen.getByTestId("route-focus-test__cta");
     cta.focus();
     rerender(content(<button data-testid="route-focus-test__cta">Go</button>));
@@ -145,7 +150,7 @@ describe("BackOfficeLayoutClient route focus", () => {
    */
   describe("mobile Sheet close", () => {
     it("moves focus to <main> when the Sheet closes by navigating", async () => {
-      render(content());
+      renderWithIntl(content());
       fireEvent.click(screen.getByLabelText("Open navigation menu"));
       const dialog = await screen.findByRole("dialog");
       fireEvent.click(within(dialog).getByTitle("Dashboard"));
@@ -155,7 +160,7 @@ describe("BackOfficeLayoutClient route focus", () => {
     });
 
     it("still returns focus to the trigger when the Sheet closes without navigating", async () => {
-      render(content());
+      renderWithIntl(content());
       const trigger = screen.getByLabelText("Open navigation menu");
       fireEvent.click(trigger);
       const dialog = await screen.findByRole("dialog");
@@ -166,7 +171,7 @@ describe("BackOfficeLayoutClient route focus", () => {
     });
 
     it("also returns focus to the trigger when the Sheet closes on a backdrop press", async () => {
-      render(content());
+      renderWithIntl(content());
       const trigger = screen.getByLabelText("Open navigation menu");
       fireEvent.click(trigger);
       await screen.findByRole("dialog");
@@ -187,7 +192,7 @@ describe("BackOfficeLayoutClient route focus", () => {
       );
       const mobileTestId = `${required(signOutEntry.testId, "a test id for the sign-out entry")}--mobile`;
 
-      render(content());
+      renderWithIntl(content());
       const trigger = screen.getByLabelText("Open navigation menu");
 
       // First click is real: it starts sign-out (and is itself a navigating close — logout()
@@ -210,7 +215,7 @@ describe("BackOfficeLayoutClient route focus", () => {
     });
 
     it("does not leave a stale flag from a desktop click to misdirect the next unrelated Sheet close", async () => {
-      render(content());
+      renderWithIntl(content());
       // A desktop-sidebar navigation routes through the very same handleNavigation the mobile
       // Sheet uses (and never opens the Sheet) — it must not arm the mobile-close flag.
       const sidebar = screen.getByRole("complementary");

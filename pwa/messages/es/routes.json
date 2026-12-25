@@ -1,0 +1,99 @@
+{
+  "site": {
+    "title": "Erpify - ERP/CRM para la construcción",
+    "description": "ERP y CRM moderno especializado en el sector de la construcción."
+  },
+  "status": "Estado del servicio",
+  "signIn": "Iniciar sesión",
+  "forgotPassword": "Restablece tu contraseña",
+  "resetPassword": "Elige una contraseña nueva",
+  "acceptInvitation": "Crea tu contraseña",
+  "recovery": "Usa tu secreto de recuperación",
+  "dashboard": "Panel de control",
+  "clients": "Clientes",
+  "followUps": "Seguimientos",
+  "quotes": "Ofertas",
+  "orders": "Pedidos de venta",
+  "deliveryNotes": "Albaranes",
+  "pricing": "Tarifas",
+  "commissions": "Comisiones",
+  "projects": "Obras",
+  "tasks": "Tareas",
+  "pavementSystems": "Catálogo de sistemas",
+  "configurator": "Configurador de pavimentos",
+  "pavementStudies": "Estudios técnicos",
+  "suppliers": "Proveedores",
+  "purchaseOrders": "Pedidos de compra",
+  "products": "Catálogo de productos",
+  "catalog": "Catálogo",
+  "brands": "Marcas y fabricantes",
+  "stock": "Control de stock",
+  "departments": "Departamentos",
+  "invoices": "Facturación",
+  "finance": "Finanzas",
+  "transactions": "Movimientos bancarios",
+  "cashFlow": "Flujo de caja",
+  "projectCosts": "Costes de obra",
+  "budgetVsActuals": "Presupuesto frente a real",
+  "aiReports": "Informes con IA",
+  "employees": "Empleados",
+  "clientPortal": "Portal del cliente",
+  "providerPortal": "Portal del proveedor",
+  "settings": "Configuración general",
+  "features": "Funciones y módulos",
+  "technicalExplorer": "Explorador técnico",
+  "dataDictionary": "Diccionario de datos",
+  "notifications": "Notificaciones",
+  "profile": "Mi perfil",
+  "profileSettings": "Ajustes del perfil",
+  "sessions": "Sesiones activas",
+  "organization": "Mi organización",
+  "users": "Usuarios",
+  "userDetail": "Detalle del usuario",
+  "inviteUser": "Invitar a un usuario",
+  "audit": "Registros de auditoría",
+  "health": "Estado del sistema",
+  "banks": "Bancos",
+  "bankDetail": "Detalle del banco",
+  "newBank": "Nuevo banco",
+  "editBank": "Editar banco",
+  "accountsOfBank": "Cuentas del banco",
+  "newAccount": "Nueva cuenta",
+  "editAccount": "Editar cuenta",
+  "bankAccounts": "Cuentas bancarias",
+  "bankAccountDetail": "Detalle de la cuenta bancaria",
+  "editBankAccount": "Editar cuenta bancaria",
+  "documentPreview": "Vista previa del documento",
+  "about": {
+    "title": "Acerca de ERPify",
+    "description": "Qué es ERPify y para qué sirve: lenguaje ubicuo, contextos delimitados y los eventos de dominio que los integran."
+  },
+  "flow": {
+    "title": "Cómo funciona ERPify",
+    "description": "Los flujos de trabajo de ERPify, explicados en lenguaje sencillo y para todos."
+  },
+  "roadmap": {
+    "title": "Hoja de ruta del producto",
+    "description": "El plan vivo de producto e ingeniería de ERPify, por fase y módulo."
+  },
+  "maintenance": {
+    "title": "Servicio no disponible · Erpify",
+    "description": "Erpify no puede acceder a uno de sus servicios en este momento."
+  },
+  "offline": {
+    "title": "Sin conexión · Erpify",
+    "description": "No tienes conexión. Vuelve a conectarte para seguir usando Erpify."
+  },
+  "rateLimited": {
+    "title": "Demasiadas solicitudes · Erpify",
+    "description": "Has alcanzado el límite de solicitudes. Espera y vuelve a intentarlo."
+  },
+  "unauthenticated": {
+    "title": "Inicio de sesión necesario · Erpify",
+    "description": "Tienes que iniciar sesión para acceder a este recurso."
+  },
+  "unauthorized": {
+    "title": "Acceso no autorizado · Erpify",
+    "description": "No tienes permiso para acceder a este recurso."
+  }
+}

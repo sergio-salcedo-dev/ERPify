@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+
+vi.mock("next-intl/server", () => import("../../../../_intlServer"));
+import { fireEvent, screen, within } from "@testing-library/react";
 import { Theme } from "@/context/shared/theme/domain/Theme";
 import { ThemeSaveState } from "@/context/shared/preferences/application/ThemePreferenceSync";
 
@@ -12,7 +14,11 @@ vi.mock("@/context/shared/preferences/application/useThemePreference", () => ({
   useThemePreference: () => preference,
 }));
 
-import SettingsPage, { metadata } from "@/app/backoffice/profile/settings/page";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+import SettingsPage, { generateMetadata } from "@/app/backoffice/profile/settings/page";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { renderWithIntl } from "../../../../_intl";
 
 beforeEach(() => {
   preference.theme = Theme.SYSTEM;
@@ -22,22 +28,23 @@ beforeEach(() => {
 
 describe("Backoffice profile settings page", () => {
   it("renders the settings surface heading", () => {
-    render(<SettingsPage />);
+    renderWithIntl(<SettingsPage />);
 
     // The heading matches the route's title, so the tab and the page name one surface.
     expect(screen.getByRole("heading", { level: 1, name: "Profile settings" })).toBeInTheDocument();
   });
 
-  it("declares the settings page title in its metadata", () => {
+  it("declares the settings page title in its metadata", async () => {
     // Distinct from `/backoffice/settings`, whose heading is "Settings": two routes
     // resolving one title leave `document.title` unchanged, and the announcer silent.
+    const metadata = await generateMetadata();
     expect(metadata.title).toBe("Profile settings");
   });
 
   it("offers the three themes as one named radio group with the current one checked", () => {
     preference.theme = Theme.DARK;
 
-    render(<SettingsPage />);
+    renderWithIntl(<SettingsPage />);
 
     const group = screen.getByRole("group", { name: "Theme" });
     const radios = within(group).getAllByRole("radio");
@@ -52,7 +59,7 @@ describe("Backoffice profile settings page", () => {
   });
 
   it("hands the chosen theme to the preference and nothing else", () => {
-    render(<SettingsPage />);
+    renderWithIntl(<SettingsPage />);
 
     fireEvent.click(screen.getByTestId("profile-settings__theme--light"));
 
@@ -65,7 +72,7 @@ describe("Backoffice profile settings page", () => {
       // What a header toggle minutes ago left behind is not this page's news.
       preference.state = state;
 
-      render(<SettingsPage />);
+      renderWithIntl(<SettingsPage />);
 
       const line = screen.getByTestId("profile-settings__state");
       expect(line).toHaveTextContent("");
@@ -79,7 +86,7 @@ describe("Backoffice profile settings page", () => {
     [ThemeSaveState.SAVED, "Saved to your account."],
     [ThemeSaveState.FAILED, "Not saved. Your previous theme was restored."],
   ])("says how a change made on this page ended (%s)", (state, copy) => {
-    const view = render(<SettingsPage />);
+    const view = renderWithIntl(<SettingsPage />);
     fireEvent.click(screen.getByTestId("profile-settings__theme--light"));
     preference.state = state;
     view.rerender(<SettingsPage />);
@@ -91,5 +98,14 @@ describe("Backoffice profile settings page", () => {
     expect(line).not.toHaveAttribute("role");
     expect(line).not.toHaveAttribute("aria-live");
     expect(screen.getByRole("group", { name: "Theme" })).toHaveAccessibleDescription(copy);
+  });
+
+  it("offers the language beside the theme, and speaks the one the reader chose", () => {
+    renderWithIntl(<SettingsPage />, Locale.ES);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Ajustes del perfil" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /^Oscuro/ })).toBeInTheDocument();
+    const languages = within(screen.getByRole("group", { name: "Idioma" }));
+    expect(languages.getByRole("button", { pressed: true })).toHaveAccessibleName("Español");
   });
 });

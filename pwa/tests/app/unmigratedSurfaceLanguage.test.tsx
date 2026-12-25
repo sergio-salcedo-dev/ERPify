@@ -50,6 +50,7 @@ import LoginPage from "@/app/(auth)/login/page";
 import RecoveryPage from "@/app/(auth)/recovery/page";
 import ResetPasswordPage from "@/app/(auth)/reset-password/page";
 import BackOfficeLayout from "@/app/backoffice/layout";
+import UsersLayout from "@/app/backoffice/users/layout";
 import NotFound from "@/app/not-found";
 import LandingPage from "@/app/page";
 import StatusPage from "@/app/status/page";
@@ -80,17 +81,10 @@ describe("a surface no catalogue holds, in a Spanish document", () => {
   it.each([
     ["the landing page", <LandingPage key="page" />],
     ["the status page", <StatusPage key="page" />],
-    ["an error screen", <NotFound key="page" />],
     ["the forgotten-password page", <ForgotPasswordPage key="page" />],
     ["the password-reset page", <ResetPasswordPage key="page" />],
     ["the recovery page", <RecoveryPage key="page" />],
     ["the invitation page", <AcceptInvitationPage key="page" />],
-    [
-      "the back office",
-      <BackOfficeLayout key="page">
-        <p>Section</p>
-      </BackOfficeLayout>,
-    ],
   ])("declares %s English", (_case, page) => {
     renderInSpanish(page);
 
@@ -113,6 +107,29 @@ describe("a surface no catalogue holds, in a Spanish document", () => {
 
     expect(languageOf(screen.getByTestId("session-expiry__heading"))).toBe("en");
     expect(languageOf(screen.getByTestId("session-expiry__sign-in"))).toBe("en");
+  });
+});
+
+describe("a surface the catalogues hold, in a Spanish document", () => {
+  it("lets an error screen speak the language of the document", () => {
+    renderInSpanish(<NotFound />);
+
+    const heading = screen.getByRole("heading", { level: 1, name: "Página no encontrada" });
+    expect(languageOf(heading)).toBe("es");
+    expect(screen.getByText("Volver al inicio")).toBeInTheDocument();
+  });
+
+  it("lets the back-office shell do so, and leaves each English page inside it to declare itself", () => {
+    renderInSpanish(
+      <BackOfficeLayout>
+        <UsersLayout>
+          <h2>Users</h2>
+        </UsersLayout>
+      </BackOfficeLayout>,
+    );
+
+    expect(languageOf(screen.getByRole("heading", { level: 1 }))).toBe("es");
+    expect(languageOf(screen.getByRole("heading", { level: 2 }))).toBe("en");
   });
 });
 

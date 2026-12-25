@@ -1,9 +1,11 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
 import { LucideIcon, ChevronRight, ChevronDown } from "lucide-react";
 import { cn } from "@/components/cn";
 import { NavEntryLink } from "./NavEntryLink";
+import { SoonMarker } from "./SoonMarker";
 
 interface SubItem<TAction extends string> {
   name: string;
@@ -44,30 +46,6 @@ interface SidebarItemProps<TAction extends string> {
   testId?: string;
   /** Every destination behind this entry is a module that is not built yet. */
   isPlanned?: boolean;
-}
-
-/**
- * Text, not an icon or a tint. The visible pill is short for the sighted scan; the accessible name
- * carries the full phrase, so a screen reader hears "Invoicing, coming soon" before choosing to go
- * there. The comma is load-bearing: adjacent spans are concatenated into the name with their edge
- * whitespace trimmed, so a leading space would yield "Invoicingcoming soon".
- */
-function SoonMarker() {
-  return (
-    <>
-      <span
-        className="sidebar-item__soon border-border text-muted-foreground ml-auto shrink-0 rounded border px-1 text-2xs leading-4 font-medium"
-        aria-hidden="true"
-      >
-        Soon
-      </span>
-      <span className="sr-only">, coming soon</span>
-    </>
-  );
-}
-
-function entryTitle(name: string, isPlanned: boolean | undefined): string {
-  return isPlanned ? `${name} (coming soon)` : name;
 }
 
 /**
@@ -116,8 +94,10 @@ function SidebarItemContent({
       )}
     >
       <Icon className="sidebar-item__icon w-5 h-5 shrink-0" aria-hidden />
-      {!isCompact && <span className="sidebar-item__name text-sm truncate">{name}</span>}
-      {!isCompact && isPlanned ? <SoonMarker /> : null}
+      {!isCompact && (
+        <span className="sidebar-item__name text-sm line-clamp-2 text-left">{name}</span>
+      )}
+      {!isCompact && isPlanned ? <SoonMarker className="sidebar-item__soon" /> : null}
     </div>
   );
 }
@@ -126,6 +106,7 @@ function SidebarSubItem<TAction extends string>({
   subItem,
   onClick,
 }: Readonly<{ subItem: SubItem<TAction>; onClick: SidebarItemProps<TAction>["onClick"] }>) {
+  const t = useTranslations("components");
   const SubIcon = subItem.icon;
   return (
     <NavEntryLink
@@ -133,7 +114,7 @@ function SidebarSubItem<TAction extends string>({
       onNavigate={() => onClick(subItem.path, subItem.action)}
       isAction={subItem.action !== undefined}
       isBusy={subItem.isBusy}
-      title={entryTitle(subItem.name, subItem.isPlanned)}
+      title={subItem.isPlanned ? t("soon.title", { name: subItem.name }) : subItem.name}
       isCurrent={subItem.isActive}
       testId={subItem.testId}
       className={cn(
@@ -144,10 +125,25 @@ function SidebarSubItem<TAction extends string>({
       )}
     >
       {SubIcon && <SubIcon className="w-3.5 h-3.5 shrink-0" aria-hidden />}
-      <span className="truncate">{subItem.name}</span>
-      {subItem.isPlanned ? <SoonMarker /> : null}
+      <span className="line-clamp-2 text-left">{subItem.name}</span>
+      {subItem.isPlanned ? <SoonMarker className="sidebar-item__soon" /> : null}
     </NavEntryLink>
   );
+}
+
+/**
+ * Whether a section shows its leaves. One holding the current route starts open — a deep link or a reload
+ * must show the active leaf, not a collapsed parent — and opens again whenever the route enters it later
+ * (adjusting state during render to avoid cascading renders).
+ */
+function useSectionOpen(holdsRoute: boolean): [boolean, () => void] {
+  const [isOpen, setIsOpen] = useState(holdsRoute);
+  const [heldRoute, setHeldRoute] = useState(holdsRoute);
+  if (holdsRoute !== heldRoute) {
+    setHeldRoute(holdsRoute);
+    if (holdsRoute) setIsOpen(true);
+  }
+  return [isOpen, () => setIsOpen((open) => !open)];
 }
 
 /**
@@ -166,20 +162,11 @@ export function SidebarItem<TAction extends string = never>({
   testId,
   isPlanned,
 }: Readonly<SidebarItemProps<TAction>>) {
+  const t = useTranslations("components");
   const hasSubItems = subItems !== undefined && subItems.length > 0;
   const subItemsId = useId();
 
-  // A section holding the current route starts open — a deep link or a reload must show the
-  // active leaf, not a collapsed parent — and opens again whenever the route enters it later
-  // (adjusting state during render to avoid cascading renders).
-  const [isOpen, setIsOpen] = useState(isActive && hasSubItems);
-  const [prevIsActive, setPrevIsActive] = useState(isActive);
-  if (isActive !== prevIsActive) {
-    setPrevIsActive(isActive);
-    if (isActive && hasSubItems) {
-      setIsOpen(true);
-    }
-  }
+  const [isOpen, toggle] = useSectionOpen(isActive && hasSubItems);
 
   const togglesSubItems = hasSubItems && !isCompact;
 
@@ -207,8 +194,8 @@ export function SidebarItem<TAction extends string = never>({
       {togglesSubItems ? (
         <button
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
-          title={entryTitle(name, isPlanned)}
+          onClick={toggle}
+          title={isPlanned ? t("soon.title", { name }) : name}
           data-testid={testId}
           aria-expanded={isOpen}
           aria-controls={isOpen ? subItemsId : undefined}
@@ -220,7 +207,7 @@ export function SidebarItem<TAction extends string = never>({
         <NavEntryLink
           href={path}
           onNavigate={() => onClick(path)}
-          title={entryTitle(name, isPlanned)}
+          title={isPlanned ? t("soon.title", { name }) : name}
           isCurrent={isActive}
           testId={testId}
           className={className}

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
 import type { ToasterProps } from "sonner";
 import { SonnerToaster } from "@/context/shared/notification/infrastructure/Toast/SonnerToaster";
+import { renderWithIntl } from "../../../../../_intl";
 
 const { toasterSpy } = vi.hoisted(() => ({
   toasterSpy: vi.fn((_props: unknown) => null),
@@ -22,13 +22,13 @@ describe("SonnerToaster", () => {
   });
 
   it("clamps the toast description to two lines by default", () => {
-    render(<SonnerToaster />);
+    renderWithIntl(<SonnerToaster />);
     const props = renderedToasterProps();
     expect(props.toastOptions?.classNames?.description).toBe("line-clamp-2 break-words");
   });
 
   it("keeps the description clamp when a caller passes its own toastOptions", () => {
-    render(
+    renderWithIntl(
       <SonnerToaster toastOptions={{ duration: 1000, classNames: { toast: "caller-toast" } }} />,
     );
     const props = renderedToasterProps();
@@ -38,7 +38,9 @@ describe("SonnerToaster", () => {
   });
 
   it("lets an explicit caller classNames.description override the clamp", () => {
-    render(<SonnerToaster toastOptions={{ classNames: { description: "caller-description" } }} />);
+    renderWithIntl(
+      <SonnerToaster toastOptions={{ classNames: { description: "caller-description" } }} />,
+    );
     const props = renderedToasterProps();
     expect(props.toastOptions?.classNames?.description).toBe("caller-description");
   });

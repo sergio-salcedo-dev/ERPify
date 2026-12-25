@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
+
+vi.mock("next-intl/server", () => import("../../_intlServer"));
 
 // The dashboard offers the pages the session may open, so it reads the session; this file renders
 // pages outside any provider, and an anonymous session is enough to prove the module mounts.
@@ -7,99 +10,107 @@ vi.mock("@/context/shared/access/application/useSession", () => ({
   useSession: () => ({ session: null, status: "unauthenticated" }),
 }));
 import BankAccountsLayout, {
-  metadata as bankAccountsLayoutMeta,
+  generateMetadata as bankAccountsLayoutMeta,
 } from "@/app/backoffice/bank-accounts/layout";
 import BankAccountDetailLayout, {
-  metadata as bankAccountDetailLayoutMeta,
+  generateMetadata as bankAccountDetailLayoutMeta,
 } from "@/app/backoffice/bank-accounts/[id]/layout";
 import BankAccountEditLayout, {
-  metadata as bankAccountEditLayoutMeta,
+  generateMetadata as bankAccountEditLayoutMeta,
 } from "@/app/backoffice/bank-accounts/[id]/edit/layout";
-import BanksLayout, { metadata as banksLayoutMeta } from "@/app/backoffice/banks/layout";
+import BanksLayout, { generateMetadata as banksLayoutMeta } from "@/app/backoffice/banks/layout";
 import BankDetailLayout, {
-  metadata as bankDetailLayoutMeta,
+  generateMetadata as bankDetailLayoutMeta,
 } from "@/app/backoffice/banks/[id]/layout";
 import BankAccountsListLayout, {
-  metadata as bankAccountsListLayoutMeta,
+  generateMetadata as bankAccountsListLayoutMeta,
 } from "@/app/backoffice/banks/[id]/accounts/layout";
 import BankAccountEditNestedLayout, {
-  metadata as bankAccountEditNestedLayoutMeta,
+  generateMetadata as bankAccountEditNestedLayoutMeta,
 } from "@/app/backoffice/banks/[id]/accounts/[accountId]/edit/layout";
 import BankEditLayout, {
-  metadata as bankEditLayoutMeta,
+  generateMetadata as bankEditLayoutMeta,
 } from "@/app/backoffice/banks/[id]/edit/layout";
-import HealthLayout, { metadata as healthLayoutMeta } from "@/app/backoffice/health/layout";
-import DashboardPage, { metadata as dashboardPageMeta } from "@/app/backoffice/page";
-import QuotesPage, { metadata as quotesPageMeta } from "@/app/backoffice/quotes/page";
-import CatalogPage, { metadata as catalogPageMeta } from "@/app/backoffice/catalog/page";
+import HealthLayout, { generateMetadata as healthLayoutMeta } from "@/app/backoffice/health/layout";
+import DashboardPage, { generateMetadata as dashboardPageMeta } from "@/app/backoffice/page";
+import QuotesPage, { generateMetadata as quotesPageMeta } from "@/app/backoffice/quotes/page";
+import CatalogPage, { generateMetadata as catalogPageMeta } from "@/app/backoffice/catalog/page";
 import CatalogDepartmentsPage, {
-  metadata as catalogDepartmentsPageMeta,
+  generateMetadata as catalogDepartmentsPageMeta,
 } from "@/app/backoffice/catalog/departments/page";
 import CatalogBrandsPage, {
-  metadata as catalogBrandsPageMeta,
+  generateMetadata as catalogBrandsPageMeta,
 } from "@/app/backoffice/catalog/brands/page";
 import CatalogStockPage, {
-  metadata as catalogStockPageMeta,
+  generateMetadata as catalogStockPageMeta,
 } from "@/app/backoffice/catalog/stock/page";
-import { metadata as companiesPageMeta } from "@/app/backoffice/companies/page";
+import { generateMetadata as companiesPageMeta } from "@/app/backoffice/companies/page";
 import CompaniesEmployeesPage, {
-  metadata as companiesEmployeesPageMeta,
+  generateMetadata as companiesEmployeesPageMeta,
 } from "@/app/backoffice/companies/employees/page";
-import { metadata as auditPageMeta } from "@/app/backoffice/audit/page";
+import { generateMetadata as auditPageMeta } from "@/app/backoffice/audit/page";
 import PavementStudiesPage, {
-  metadata as pavementStudiesPageMeta,
+  generateMetadata as pavementStudiesPageMeta,
 } from "@/app/backoffice/pavement-studies/page";
 import ConfiguratorPage, {
-  metadata as configuratorPageMeta,
+  generateMetadata as configuratorPageMeta,
 } from "@/app/backoffice/configurator/page";
-import DocsPage, { metadata as docsPageMeta } from "@/app/backoffice/docs/page";
+import DocsPage, { generateMetadata as docsPageMeta } from "@/app/backoffice/docs/page";
 import DocsDictionaryPage, {
-  metadata as docsDictionaryPageMeta,
+  generateMetadata as docsDictionaryPageMeta,
 } from "@/app/backoffice/docs/dictionary/page";
 import PavementSystemsPage, {
-  metadata as pavementSystemsPageMeta,
+  generateMetadata as pavementSystemsPageMeta,
 } from "@/app/backoffice/pavement-systems/page";
-import AiReportsPage, { metadata as aiReportsPageMeta } from "@/app/backoffice/ai-reports/page";
-import ProjectsPage, { metadata as projectsPageMeta } from "@/app/backoffice/projects/page";
-import PricingPage, { metadata as pricingPageMeta } from "@/app/backoffice/pricing/page";
-import FinancePage, { metadata as financePageMeta } from "@/app/backoffice/finance/page";
+import AiReportsPage, {
+  generateMetadata as aiReportsPageMeta,
+} from "@/app/backoffice/ai-reports/page";
+import ProjectsPage, { generateMetadata as projectsPageMeta } from "@/app/backoffice/projects/page";
+import PricingPage, { generateMetadata as pricingPageMeta } from "@/app/backoffice/pricing/page";
+import FinancePage, { generateMetadata as financePageMeta } from "@/app/backoffice/finance/page";
 import FinanceCashFlowPage, {
-  metadata as financeCashFlowPageMeta,
+  generateMetadata as financeCashFlowPageMeta,
 } from "@/app/backoffice/finance/cash-flow/page";
 import FinanceControlPage, {
-  metadata as financeControlPageMeta,
+  generateMetadata as financeControlPageMeta,
 } from "@/app/backoffice/finance/control/page";
 import FinanceTransactionsPage, {
-  metadata as financeTransactionsPageMeta,
+  generateMetadata as financeTransactionsPageMeta,
 } from "@/app/backoffice/finance/transactions/page";
 import FinanceAccountingPage, {
-  metadata as financeAccountingPageMeta,
+  generateMetadata as financeAccountingPageMeta,
 } from "@/app/backoffice/finance/accounting/page";
-import TasksPage, { metadata as tasksPageMeta } from "@/app/backoffice/tasks/page";
+import TasksPage, { generateMetadata as tasksPageMeta } from "@/app/backoffice/tasks/page";
 import CommissionsPage, {
-  metadata as commissionsPageMeta,
+  generateMetadata as commissionsPageMeta,
 } from "@/app/backoffice/commissions/page";
 import PurchaseOrdersPage, {
-  metadata as purchaseOrdersPageMeta,
+  generateMetadata as purchaseOrdersPageMeta,
 } from "@/app/backoffice/purchase-orders/page";
-import ProviderPage, { metadata as providerPageMeta } from "@/app/backoffice/provider/page";
-import InvoicesPage, { metadata as invoicesPageMeta } from "@/app/backoffice/invoices/page";
-import OrdersPage, { metadata as ordersPageMeta } from "@/app/backoffice/orders/page";
+import ProviderPage, { generateMetadata as providerPageMeta } from "@/app/backoffice/provider/page";
+import InvoicesPage, { generateMetadata as invoicesPageMeta } from "@/app/backoffice/invoices/page";
+import OrdersPage, { generateMetadata as ordersPageMeta } from "@/app/backoffice/orders/page";
 import DeliveryNotesPage, {
-  metadata as deliveryNotesPageMeta,
+  generateMetadata as deliveryNotesPageMeta,
 } from "@/app/backoffice/delivery-notes/page";
-import PortalPage, { metadata as portalPageMeta } from "@/app/backoffice/portal/page";
-import SuppliersPage, { metadata as suppliersPageMeta } from "@/app/backoffice/suppliers/page";
-import SettingsPage, { metadata as settingsPageMeta } from "@/app/backoffice/settings/page";
+import PortalPage, { generateMetadata as portalPageMeta } from "@/app/backoffice/portal/page";
+import SuppliersPage, {
+  generateMetadata as suppliersPageMeta,
+} from "@/app/backoffice/suppliers/page";
+import SettingsPage, { generateMetadata as settingsPageMeta } from "@/app/backoffice/settings/page";
 import SettingsFeaturesPage, {
-  metadata as settingsFeaturesPageMeta,
+  generateMetadata as settingsFeaturesPageMeta,
 } from "@/app/backoffice/settings/features/page";
-import FollowUpsPage, { metadata as followUpsPageMeta } from "@/app/backoffice/follow-ups/page";
-import ClientsPage, { metadata as clientsPageMeta } from "@/app/backoffice/clients/page";
-import ProductsPage, { metadata as productsPageMeta } from "@/app/backoffice/products/page";
-import AboutPage, { metadata as aboutPageMeta } from "@/app/backoffice/about/page";
-import RoadmapPage, { metadata as roadmapPageMeta } from "@/app/backoffice/roadmap/page";
-import DocsFlowPage, { metadata as docsFlowPageMeta } from "@/app/backoffice/docs/flow/page";
+import FollowUpsPage, {
+  generateMetadata as followUpsPageMeta,
+} from "@/app/backoffice/follow-ups/page";
+import ClientsPage, { generateMetadata as clientsPageMeta } from "@/app/backoffice/clients/page";
+import ProductsPage, { generateMetadata as productsPageMeta } from "@/app/backoffice/products/page";
+import AboutPage, { generateMetadata as aboutPageMeta } from "@/app/backoffice/about/page";
+import RoadmapPage, { generateMetadata as roadmapPageMeta } from "@/app/backoffice/roadmap/page";
+import DocsFlowPage, {
+  generateMetadata as docsFlowPageMeta,
+} from "@/app/backoffice/docs/flow/page";
 
 interface LayoutComponent {
   (props: Readonly<{ children: React.ReactNode }>): React.ReactNode;
@@ -120,86 +131,118 @@ interface PageComponent {
  */
 const LAYOUTS: ReadonlyArray<{
   title: string;
-  metadata: { title?: unknown };
+  generateMetadata: () => Promise<{ title?: unknown }>;
   Layout: LayoutComponent;
 }> = [
-  { title: "Bank accounts", metadata: bankAccountsLayoutMeta, Layout: BankAccountsLayout },
+  { title: "Bank accounts", generateMetadata: bankAccountsLayoutMeta, Layout: BankAccountsLayout },
   {
     title: "Bank account detail",
-    metadata: bankAccountDetailLayoutMeta,
+    generateMetadata: bankAccountDetailLayoutMeta,
     Layout: BankAccountDetailLayout,
   },
   {
     title: "Edit bank account",
-    metadata: bankAccountEditLayoutMeta,
+    generateMetadata: bankAccountEditLayoutMeta,
     Layout: BankAccountEditLayout,
   },
-  { title: "Banks", metadata: banksLayoutMeta, Layout: BanksLayout },
-  { title: "Bank detail", metadata: bankDetailLayoutMeta, Layout: BankDetailLayout },
+  { title: "Banks", generateMetadata: banksLayoutMeta, Layout: BanksLayout },
+  { title: "Bank detail", generateMetadata: bankDetailLayoutMeta, Layout: BankDetailLayout },
   {
     title: "Accounts of the bank",
-    metadata: bankAccountsListLayoutMeta,
+    generateMetadata: bankAccountsListLayoutMeta,
     Layout: BankAccountsListLayout,
   },
   {
     title: "Edit account",
-    metadata: bankAccountEditNestedLayoutMeta,
+    generateMetadata: bankAccountEditNestedLayoutMeta,
     Layout: BankAccountEditNestedLayout,
   },
-  { title: "Edit bank", metadata: bankEditLayoutMeta, Layout: BankEditLayout },
-  { title: "System Health", metadata: healthLayoutMeta, Layout: HealthLayout },
+  { title: "Edit bank", generateMetadata: bankEditLayoutMeta, Layout: BankEditLayout },
+  { title: "System Health", generateMetadata: healthLayoutMeta, Layout: HealthLayout },
 ];
 
 const PAGES: ReadonlyArray<{
   title: string;
-  metadata: { title?: unknown };
+  generateMetadata: () => Promise<{ title?: unknown }>;
   Page: PageComponent;
 }> = [
-  { title: "Dashboard", metadata: dashboardPageMeta, Page: DashboardPage },
-  { title: "Quotes", metadata: quotesPageMeta, Page: QuotesPage },
-  { title: "Catalog", metadata: catalogPageMeta, Page: CatalogPage },
-  { title: "Departments", metadata: catalogDepartmentsPageMeta, Page: CatalogDepartmentsPage },
+  { title: "Dashboard", generateMetadata: dashboardPageMeta, Page: DashboardPage },
+  { title: "Quotes", generateMetadata: quotesPageMeta, Page: QuotesPage },
+  { title: "Catalog", generateMetadata: catalogPageMeta, Page: CatalogPage },
+  {
+    title: "Departments",
+    generateMetadata: catalogDepartmentsPageMeta,
+    Page: CatalogDepartmentsPage,
+  },
   {
     title: "Brands & Manufacturers",
-    metadata: catalogBrandsPageMeta,
+    generateMetadata: catalogBrandsPageMeta,
     Page: CatalogBrandsPage,
   },
-  { title: "Stock Control", metadata: catalogStockPageMeta, Page: CatalogStockPage },
-  { title: "Employees", metadata: companiesEmployeesPageMeta, Page: CompaniesEmployeesPage },
-  { title: "Technical Studies", metadata: pavementStudiesPageMeta, Page: PavementStudiesPage },
-  { title: "Pavement Configurator", metadata: configuratorPageMeta, Page: ConfiguratorPage },
-  { title: "Technical Explorer", metadata: docsPageMeta, Page: DocsPage },
-  { title: "Data Dictionary", metadata: docsDictionaryPageMeta, Page: DocsDictionaryPage },
-  { title: "Systems Catalog", metadata: pavementSystemsPageMeta, Page: PavementSystemsPage },
-  { title: "AI Reports", metadata: aiReportsPageMeta, Page: AiReportsPage },
-  { title: "Projects", metadata: projectsPageMeta, Page: ProjectsPage },
-  { title: "Price Lists", metadata: pricingPageMeta, Page: PricingPage },
-  { title: "Finance", metadata: financePageMeta, Page: FinancePage },
-  { title: "Cash Flow", metadata: financeCashFlowPageMeta, Page: FinanceCashFlowPage },
-  { title: "Budget vs Actuals", metadata: financeControlPageMeta, Page: FinanceControlPage },
+  { title: "Stock Control", generateMetadata: catalogStockPageMeta, Page: CatalogStockPage },
+  {
+    title: "Employees",
+    generateMetadata: companiesEmployeesPageMeta,
+    Page: CompaniesEmployeesPage,
+  },
+  {
+    title: "Technical Studies",
+    generateMetadata: pavementStudiesPageMeta,
+    Page: PavementStudiesPage,
+  },
+  {
+    title: "Pavement Configurator",
+    generateMetadata: configuratorPageMeta,
+    Page: ConfiguratorPage,
+  },
+  { title: "Technical Explorer", generateMetadata: docsPageMeta, Page: DocsPage },
+  { title: "Data Dictionary", generateMetadata: docsDictionaryPageMeta, Page: DocsDictionaryPage },
+  {
+    title: "Systems Catalog",
+    generateMetadata: pavementSystemsPageMeta,
+    Page: PavementSystemsPage,
+  },
+  { title: "AI Reports", generateMetadata: aiReportsPageMeta, Page: AiReportsPage },
+  { title: "Projects", generateMetadata: projectsPageMeta, Page: ProjectsPage },
+  { title: "Price Lists", generateMetadata: pricingPageMeta, Page: PricingPage },
+  { title: "Finance", generateMetadata: financePageMeta, Page: FinancePage },
+  { title: "Cash Flow", generateMetadata: financeCashFlowPageMeta, Page: FinanceCashFlowPage },
+  {
+    title: "Budget vs Actuals",
+    generateMetadata: financeControlPageMeta,
+    Page: FinanceControlPage,
+  },
   {
     title: "Transactions",
-    metadata: financeTransactionsPageMeta,
+    generateMetadata: financeTransactionsPageMeta,
     Page: FinanceTransactionsPage,
   },
-  { title: "Project Costs", metadata: financeAccountingPageMeta, Page: FinanceAccountingPage },
-  { title: "Tasks", metadata: tasksPageMeta, Page: TasksPage },
-  { title: "Commissions", metadata: commissionsPageMeta, Page: CommissionsPage },
-  { title: "Purchase Orders", metadata: purchaseOrdersPageMeta, Page: PurchaseOrdersPage },
-  { title: "Provider Portal", metadata: providerPageMeta, Page: ProviderPage },
-  { title: "Invoicing", metadata: invoicesPageMeta, Page: InvoicesPage },
-  { title: "Sales Orders", metadata: ordersPageMeta, Page: OrdersPage },
-  { title: "Delivery Notes", metadata: deliveryNotesPageMeta, Page: DeliveryNotesPage },
-  { title: "Client Portal", metadata: portalPageMeta, Page: PortalPage },
-  { title: "Suppliers", metadata: suppliersPageMeta, Page: SuppliersPage },
-  { title: "Settings", metadata: settingsPageMeta, Page: SettingsPage },
-  { title: "Features & Modules", metadata: settingsFeaturesPageMeta, Page: SettingsFeaturesPage },
-  { title: "Follow-ups", metadata: followUpsPageMeta, Page: FollowUpsPage },
-  { title: "Clients", metadata: clientsPageMeta, Page: ClientsPage },
-  { title: "Products Catalog", metadata: productsPageMeta, Page: ProductsPage },
-  { title: "About ERPify", metadata: aboutPageMeta, Page: AboutPage },
-  { title: "Product Roadmap", metadata: roadmapPageMeta, Page: RoadmapPage },
-  { title: "How ERPify Works", metadata: docsFlowPageMeta, Page: DocsFlowPage },
+  {
+    title: "Project Costs",
+    generateMetadata: financeAccountingPageMeta,
+    Page: FinanceAccountingPage,
+  },
+  { title: "Tasks", generateMetadata: tasksPageMeta, Page: TasksPage },
+  { title: "Commissions", generateMetadata: commissionsPageMeta, Page: CommissionsPage },
+  { title: "Purchase Orders", generateMetadata: purchaseOrdersPageMeta, Page: PurchaseOrdersPage },
+  { title: "Provider Portal", generateMetadata: providerPageMeta, Page: ProviderPage },
+  { title: "Invoicing", generateMetadata: invoicesPageMeta, Page: InvoicesPage },
+  { title: "Sales Orders", generateMetadata: ordersPageMeta, Page: OrdersPage },
+  { title: "Delivery Notes", generateMetadata: deliveryNotesPageMeta, Page: DeliveryNotesPage },
+  { title: "Client Portal", generateMetadata: portalPageMeta, Page: PortalPage },
+  { title: "Suppliers", generateMetadata: suppliersPageMeta, Page: SuppliersPage },
+  { title: "Settings", generateMetadata: settingsPageMeta, Page: SettingsPage },
+  {
+    title: "Features & Modules",
+    generateMetadata: settingsFeaturesPageMeta,
+    Page: SettingsFeaturesPage,
+  },
+  { title: "Follow-ups", generateMetadata: followUpsPageMeta, Page: FollowUpsPage },
+  { title: "Clients", generateMetadata: clientsPageMeta, Page: ClientsPage },
+  { title: "Products Catalog", generateMetadata: productsPageMeta, Page: ProductsPage },
+  { title: "About ERPify", generateMetadata: aboutPageMeta, Page: AboutPage },
+  { title: "Product Roadmap", generateMetadata: roadmapPageMeta, Page: RoadmapPage },
+  { title: "How ERPify Works", generateMetadata: docsFlowPageMeta, Page: DocsFlowPage },
 ];
 
 /**
@@ -207,28 +250,37 @@ const PAGES: ReadonlyArray<{
  * (`auditInvestigationScreen.test.tsx`, `companies/organizationPage.test.tsx`), and rendering the thin
  * `page.tsx` wrapper here would only add a router or session mock this file otherwise has no reason to carry.
  */
-const METADATA_ONLY_PAGES: ReadonlyArray<{ title: string; metadata: { title?: unknown } }> = [
-  { title: "Audit Logs", metadata: auditPageMeta },
-  { title: "My organization", metadata: companiesPageMeta },
+const METADATA_ONLY_PAGES: ReadonlyArray<{
+  title: string;
+  generateMetadata: () => Promise<{ title?: unknown }>;
+}> = [
+  { title: "Audit Logs", generateMetadata: auditPageMeta },
+  { title: "My organization", generateMetadata: companiesPageMeta },
 ];
 
 describe("Back-office route metadata", () => {
-  it.each(METADATA_ONLY_PAGES)("$title page declares its title", ({ title, metadata }) => {
-    expect(metadata.title).toBe(title);
-  });
+  it.each(METADATA_ONLY_PAGES)(
+    "$title page declares its title",
+    async ({ title, generateMetadata }) => {
+      expect((await generateMetadata()).title).toBe(title);
+    },
+  );
 
   it.each(LAYOUTS)(
     "$title layout declares its title and passes children through",
-    ({ title, metadata, Layout }) => {
-      expect(metadata.title).toBe(title);
-      render(<Layout>{`${title} child`}</Layout>);
+    async ({ title, generateMetadata, Layout }) => {
+      expect((await generateMetadata()).title).toBe(title);
+      renderWithIntl(<Layout>{`${title} child`}</Layout>);
       expect(screen.getByText(`${title} child`)).toBeInTheDocument();
     },
   );
 
-  it.each(PAGES)("$title page declares its title and renders", ({ title, metadata, Page }) => {
-    expect(metadata.title).toBe(title);
-    const { container } = render(<Page />);
-    expect(container).not.toBeEmptyDOMElement();
-  });
+  it.each(PAGES)(
+    "$title page declares its title and renders",
+    async ({ title, generateMetadata, Page }) => {
+      expect((await generateMetadata()).title).toBe(title);
+      const { container } = renderWithIntl(<Page />);
+      expect(container).not.toBeEmptyDOMElement();
+    },
+  );
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ThemeProvider } from "next-themes";
 
 const read = vi.fn();
@@ -33,6 +33,7 @@ vi.mock("@/context/shared/observability/infrastructure", () => ({
 import { ThemePreferenceProvider } from "@/context/shared/preferences/infrastructure/ui/ThemePreferenceProvider";
 import { useThemePreference } from "@/context/shared/preferences/application/useThemePreference";
 import { Theme, THEME_STORAGE_KEY } from "@/context/shared/theme/domain/Theme";
+import { renderWithIntl } from "../../../_intl";
 
 function Probe() {
   const { theme, choose, state } = useThemePreference();
@@ -97,7 +98,7 @@ afterEach(() => {
 
 describe("<ThemePreferenceProvider>", () => {
   it("asks the server nothing while nobody is signed in, and still applies a choice", async () => {
-    render(tree());
+    renderWithIntl(tree());
 
     fireEvent.click(screen.getByTestId("probe__dark"));
 
@@ -112,7 +113,7 @@ describe("<ThemePreferenceProvider>", () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockResolvedValue({ theme: Theme.DARK });
 
-    render(tree());
+    renderWithIntl(tree());
 
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
     expect(read).toHaveBeenCalledTimes(1);
@@ -127,7 +128,7 @@ describe("<ThemePreferenceProvider>", () => {
     read.mockResolvedValue(null);
     replace.mockResolvedValue({ theme: Theme.DARK });
 
-    render(tree());
+    renderWithIntl(tree());
 
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({ theme: Theme.DARK }));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");
@@ -139,7 +140,7 @@ describe("<ThemePreferenceProvider>", () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockResolvedValue(null);
 
-    render(tree());
+    renderWithIntl(tree());
 
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     expect(replace).not.toHaveBeenCalled();
@@ -147,7 +148,7 @@ describe("<ThemePreferenceProvider>", () => {
   });
 
   it("derives each of two choices made in one tick from the one before it", () => {
-    render(tree());
+    renderWithIntl(tree());
 
     act(() => {
       screen.getByTestId("probe__next").click();
@@ -161,7 +162,7 @@ describe("<ThemePreferenceProvider>", () => {
   it("reads again for the next person who signs in on the same device", async () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockResolvedValueOnce({ theme: Theme.DARK }).mockResolvedValueOnce({ theme: Theme.LIGHT });
-    const view = render(tree());
+    const view = renderWithIntl(tree());
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark"));
 
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
@@ -180,7 +181,7 @@ describe("<ThemePreferenceProvider>", () => {
         acknowledge = resolve;
       }),
     );
-    render(tree());
+    renderWithIntl(tree());
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("light"));
 
     fireEvent.click(screen.getByTestId("probe__dark"));
@@ -202,7 +203,7 @@ describe("<ThemePreferenceProvider>", () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockResolvedValue({ theme: Theme.LIGHT });
     replace.mockRejectedValue(new Error("refused"));
-    render(tree());
+    renderWithIntl(tree());
     await waitFor(() => expect(screen.getByTestId("probe__theme")).toHaveTextContent("light"));
 
     fireEvent.click(screen.getByTestId("probe__dark"));
@@ -220,7 +221,7 @@ describe("<ThemePreferenceProvider>", () => {
     session.userId = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
     read.mockRejectedValue(new Error("unreachable"));
 
-    render(tree());
+    renderWithIntl(tree());
 
     await waitFor(() => expect(telemetryWarn).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("probe__theme")).toHaveTextContent("dark");

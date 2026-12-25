@@ -42,7 +42,7 @@ test.describe("Rate limiting — 429 Too Many Requests", () => {
     await expect(iconWrap).toBeVisible();
 
     // Verify standard error actions are present
-    await expect(page.getByRole("link", { name: /^Home$/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Return home$/ })).toBeVisible();
     await expect(page.getByTestId("error-actions__back-button")).toBeVisible();
   });
 

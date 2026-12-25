@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { MySessions } from "@/context/shared/access/infrastructure/ui";
 
-export const metadata: Metadata = {
-  title: "Active sessions",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("routes");
+  return {
+    title: t("sessions"),
+    robots: { index: false, follow: false },
+  };
+}
 
 /**
  * Account security surface listing the devices signed in to the current account. It mounts the shared

@@ -55,9 +55,14 @@ function groupEntries(group: NavGroup): Array<Omit<GoToDestination, "isPlanned">
   });
 }
 
+/** Case and accents set aside, so "facturacion" finds "Facturación". */
+function folded(text: string): string {
+  return text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLowerCase();
+}
+
 /**
- * The destinations matching `query`: every whitespace-separated term must appear, case-insensitively,
- * in the name or the section, so "fin cash" finds Cash Flow under Finance. Live pages come before
+ * The destinations matching `query`: every whitespace-separated term must appear, whatever its
+ * case or accents, in the name or the section, so "fin cash" finds Cash Flow under Finance. Live pages come before
  * planned ones, and a name starting with the query before one merely containing it; otherwise the
  * sidebar's order is kept, which is the order the operator already knows.
  */
@@ -65,16 +70,16 @@ export function filterDestinations(
   query: string,
   destinations: readonly GoToDestination[],
 ): GoToDestination[] {
-  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = folded(query.trim()).split(/\s+/).filter(Boolean);
   const head = terms.join(" ");
   const matches = destinations.filter((destination) => {
-    const haystack = `${destination.name} ${destination.section}`.toLowerCase();
+    const haystack = folded(`${destination.name} ${destination.section}`);
     return terms.every((term) => haystack.includes(term));
   });
 
   const rank = (destination: GoToDestination): number =>
     (destination.isPlanned ? 2 : 0) +
-    (head !== "" && !destination.name.toLowerCase().startsWith(head) ? 1 : 0);
+    (head !== "" && !folded(destination.name).startsWith(head) ? 1 : 0);
 
   return matches
     .map((destination, index) => ({ destination, index }))
