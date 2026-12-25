@@ -51,7 +51,16 @@ the invitations read, the race test fails.
 
 ## Verification
 
-VERIFICATION
+On the tree merged with main `6e441e28`:
+
+- `make php.stan`: 0.
+- `make -k php.quality` and `make -k php.quality.dry-run`: 2, the only red `composer.check.missing-deps`, which cannot
+  run in this container (no `apcu`). The one new import under `api/src` is the application's own; CI decides that target.
+- `make php.unit`: 0 (7631 tests, 19 skipped). A first run was 2, twelve failures in the tests that go through the running
+  server: a quality gate had cleared the dev container cache under it. Green after restarting that container.
+- `make php.behat`: 0 (767 scenarios).
+- Migration up, down, up over seeded rows: 0; `make db.diff` finds no changes.
+- Not run: the PWA suites, since `pwa/` does not change on this branch.
 
 ## Also in this pull request
 
