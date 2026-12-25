@@ -13,14 +13,14 @@ import {
 } from "lucide-react";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { isUnexpectedProblem } from "@/context/shared/error/domain/unexpectedProblem";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
-import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
-import { useProblemText } from "./useProblemText";
+import { useProblemText, type SurfaceWords } from "./useProblemText";
 
 /**
  * Visual tone driven by the HTTP status code. 5xx (and the synthetic 0 the client
@@ -89,10 +89,8 @@ const problemVariants = cva("text-foreground rounded-md border", {
 interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope, worded by {@link useProblemText}. */
   problem: ProblemDetails;
-  /** The language of a title and a detail the surface wrote itself. Absent, the problem speaks for itself. */
-  writtenIn?: Locale;
-  /** The language of `detail` where the surface rewrote the title alone. */
-  detailLang?: Locale;
+  /** The surface's own words for it. Absent, the problem speaks for itself. */
+  words?: SurfaceWords;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
   className?: string;
@@ -132,12 +130,15 @@ function isProblemDebug(value: unknown): value is ProblemDebug {
  * `request-timeout` exists to draw. Printing it under a "No response" pill told the user the one
  * thing the type next to it was minted to deny.
  *
+ * A failure of the page itself has status 0 too and no request behind it, so it has no pill: neither answer is about it.
+ *
  * Only status 0 consults the type. Any other status prints its own code, so a problem type this
  * component has never seen still renders correctly — which is what keeps the status-keyed design
  * above intact rather than quietly turning this into a type switch.
  */
-function useLabelForProblem(problem: ProblemDetails): string {
+function useLabelForProblem(problem: ProblemDetails): string | null {
   const t = useSurfaceTranslations("components");
+  if (isUnexpectedProblem(problem)) return null;
   if (problem.status > 0) return `HTTP ${problem.status}`;
   return problem.type === REQUEST_TIMEOUT ? t("problem.timedOut") : t("problem.noResponse");
 }
@@ -223,14 +224,13 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 
 export function ProblemDisplay({
   problem,
-  writtenIn,
-  detailLang,
+  words,
   variant = "inline",
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
   const t = useSurfaceTranslations("components");
-  const text = useProblemText(problem, writtenIn, detailLang);
+  const text = useProblemText(problem, words);
   const violations = problem.violations ?? [];
   const tone = TONE_CLASSES[toneForStatus(problem.status)];
   const statusIcon = iconForStatus(problem.status, violations.length > 0);
@@ -266,15 +266,17 @@ export function ProblemDisplay({
         </span>
         <div className="problem-display__heading min-w-0 flex-1">
           <div className="problem-display__meta flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span
-              className={cn(
-                "problem-display__status rounded px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider sm:text-xs",
-                tone.badge,
-              )}
-              data-testid="problem-display__status"
-            >
-              {statusLabel}
-            </span>
+            {statusLabel === null ? null : (
+              <span
+                className={cn(
+                  "problem-display__status rounded px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider sm:text-xs",
+                  tone.badge,
+                )}
+                data-testid="problem-display__status"
+              >
+                {statusLabel}
+              </span>
+            )}
             <span
               className="problem-display__type text-muted-foreground truncate font-mono text-[11px] sm:text-xs"
               title={problem.type}

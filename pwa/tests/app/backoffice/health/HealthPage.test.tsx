@@ -5,6 +5,7 @@ import { misdeclaredWords } from "../../../_spokenLanguage";
 import HealthPage from "@/app/backoffice/health/page";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HealthCheck } from "@/context/backoffice/health/domain/HealthCheck";
+import { telemetry } from "@/context/shared/observability/infrastructure";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
@@ -113,6 +114,33 @@ describe("HealthPage", () => {
       );
     });
     expect(screen.getByText(PROBLEM.title)).toBeInTheDocument();
+  });
+});
+
+describe("what a failed health check reports", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(telemetry, "warn").mockImplementation(() => {});
+    vi.spyOn(telemetry, "error").mockImplementation(() => {});
+  });
+
+  it.each([
+    ["an answer", new HttpError(PROBLEM), 1, 0],
+    ["an error of the page", new TypeError("x"), 0, 1],
+  ])("is one record for %s", async (_what, cause, warned, errored) => {
+    databaseRun.mockRejectedValue(cause);
+    backofficeRun.mockResolvedValue(
+      HealthCheck.fromPrimitives({
+        status: "ok",
+        service: "backoffice",
+        datetime: "2026-06-02T10:00:00Z",
+      }),
+    );
+    renderWithIntl(<HealthPage />);
+
+    await waitFor(() => expect(screen.getByTestId("backoffice-health__refresh")).toBeEnabled());
+    expect(telemetry.warn).toHaveBeenCalledTimes(warned);
+    expect(telemetry.error).toHaveBeenCalledTimes(errored);
   });
 });
 

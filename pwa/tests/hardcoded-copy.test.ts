@@ -23,8 +23,9 @@ import { renderedLiterals } from "./_renderedLiterals";
  *
  * - a **dev-only surface** ({@link isDevOnly}), which nobody using the product reads and which stays English:
  *   the folder of a page that answers 404 when the dev tools are not available, and the components of
- *   {@link DEV_ONLY_COMPONENTS}, each mounted only by such a page or behind the same check. In exchange each
- *   has to declare its English;
+ *   {@link DEV_ONLY_COMPONENTS}, each mounted only by such a page or behind the same check. Every page of such
+ *   a folder has to hide itself, nothing outside may import from it, and each surface has to declare its
+ *   English;
  * - a **datum** ({@link DATA}): text shown exactly as the machine writes it, which no language translates.
  *
  * **What is counted** ({@link renderedLiterals}), read from the TypeScript AST of every `.tsx` under
@@ -33,7 +34,7 @@ import { renderedLiterals } from "./_renderedLiterals";
  * - a JSX text node holding at least one letter, a character reference (`&nbsp;`) not being one;
  * - a literal in a JSX expression that renders — an element's `{…}` child — reached through the operators
  *   that only choose between values (`a ? "x" : "y"`, `a && "x"`, `a ?? "x"`, parentheses) and through a
- *   template's static text;
+ *   template's static text, or through the name of a string constant of the same file;
  * - the same, as the value of an attribute that carries copy ({@link isCopyAttribute}): the accessible
  *   name and description attributes, `title`, `placeholder`, `alt`, `label`, `description`, and any prop
  *   whose name ends in `Label`, `Title`, `Description`, `Message`, `Text`, `Heading`, `Placeholder` or
@@ -42,8 +43,8 @@ import { renderedLiterals } from "./_renderedLiterals";
  *
  * **What it cannot see**, each of which still reaches the screen:
  *
- * - copy held in a constant, an object or an array and rendered through an identifier (`{TITLE}`, a
- *   column definition, a `_lib` data file), and everything in a `.ts` file;
+ * - copy held in an object or an array (a column definition, a `_lib` data file), in a constant another file
+ *   exports, or in a local variable, and everything in a `.ts` file;
  * - copy passed to a function — a toast, a thrown message, a schema's validation message;
  * - a `metadata.title`, which the route-title gate holds to the catalogues instead;
  * - a prop whose name carries none of the suffixes above;
@@ -70,6 +71,8 @@ const LONG_FORM = [
 const DATA: Readonly<Record<string, readonly string[]>> = {
   // The member names of the API's `debug` block, which only a development build receives.
   "src/components/erpify/ProblemDisplay.tsx": ["exception", "message", "file", "chain"],
+  // The product's name.
+  "src/components/erpify/Logo.tsx": ["Erpify"],
   // The sentinel the API writes over an erased value.
   "src/context/backoffice/audit/infrastructure/ui/RedactedValue.tsx": ["[REDACTED]"],
 };
@@ -87,11 +90,57 @@ const files = sourceFiles(SRC_ROOT, TSX).map((file) => ({
 const sourceOf = (file: string): string | undefined =>
   files.find((candidate) => candidate.file === file)?.source;
 
+interface SourceEntry {
+  file: string;
+  source: string;
+}
+
+const IMPORTED = /(?:\bfrom|\bimport)\s*\(?\s*["'`]([@.][^"'`]*)["'`]/g;
 const HIDES_ITSELF = /if \(!isDevToolsAvailable\(\)\) \{\s*notFound\(\);/;
 const devOnlyPages = files.filter(
   ({ file, source }) => path.basename(file) === "page.tsx" && HIDES_ITSELF.test(source),
 );
 const devOnlyFolders = devOnlyPages.map(({ file }) => `${path.dirname(file)}/`);
+
+/** The files outside every one of `folders` that import from inside one, by alias or by relative path. */
+function importersInto(folders: readonly string[], entries: readonly SourceEntry[]): string[] {
+  const inside = (file: string): boolean => folders.some((folder) => file.startsWith(folder));
+  return entries
+    .filter(
+      ({ file, source }) =>
+        !inside(file) &&
+        [...source.matchAll(IMPORTED)].some(([, specifier]) =>
+          inside(
+            specifier.startsWith("@/")
+              ? specifier.replace("@/", "src/")
+              : path.posix.join(path.dirname(file), specifier),
+          ),
+        ),
+    )
+    .map(({ file }) => file);
+}
+
+/** The pages inside a dev-only folder that do not hide themselves. */
+function unguardedPages(folders: readonly string[], entries: readonly SourceEntry[]): string[] {
+  return entries
+    .filter(
+      ({ file, source }) =>
+        path.basename(file) === "page.tsx" &&
+        folders.some((folder) => file.startsWith(folder)) &&
+        !HIDES_ITSELF.test(source),
+    )
+    .map(({ file }) => file);
+}
+
+/** Whether a file mounts a component anywhere but on the true side of the dev-tools check. */
+function mountsUnguarded(name: string, source: string): boolean {
+  const mounts = source.match(new RegExp(`<${name}\\b`, "g")) ?? [];
+  const guarded =
+    source.match(
+      new RegExp(`(?<!!\\s*)\\bisDevToolsAvailable\\(\\) \\? \\(?\\s*<${name}\\b`, "g"),
+    ) ?? [];
+  return mounts.length !== guarded.length;
+}
 
 function isDevOnly(file: string): boolean {
   return (
@@ -100,7 +149,7 @@ function isDevOnly(file: string): boolean {
   );
 }
 
-function copyIn({ file, source }: { file: string; source: string }): string[] {
+function copyIn({ file, source }: SourceEntry): string[] {
   const data = DATA[file] ?? [];
   return renderedLiterals(file, source)
     .map(({ text }) => text)
@@ -198,19 +247,47 @@ describe("a dev-only surface", () => {
       const source = sourceOf(file) ?? "";
       expect(renderedLiterals(file, source).length).toBeGreaterThan(0);
 
-      const mounts = files.filter((entry) => entry.source.includes(`<${name}`));
+      const mounts = files.filter((entry) => new RegExp(`<${name}\\b`).test(entry.source));
       const outside = mounts.filter((entry) => !isDevOnly(entry.file));
-      const exposed = outside.filter(
-        (entry) =>
-          entry.source.split(`<${name}`).length !==
-          entry.source.split(`isDevToolsAvailable() ? <${name}`).length,
-      );
+      const exposed = outside.filter((entry) => mountsUnguarded(name, entry.source));
 
       expect(mounts.length).toBeGreaterThan(0);
       expect(exposed.map((entry) => entry.file)).toEqual([]);
       expect(outside.length > 0 ? undeclaredLiterals(source) : []).toEqual([]);
     },
   );
+});
+
+describe("a dev-only folder", () => {
+  const FOLDER = ["src/app/tools/"];
+  const page = (body: string) => ({ file: "src/app/tools/inner/page.tsx", source: body });
+  const GUARD = "if (!isDevToolsAvailable()) {\n    notFound();\n  }";
+
+  it("is imported by nothing outside it", () => {
+    const from = (specifier: string) =>
+      importersInto(FOLDER, [{ file: "src/app/bank/page.tsx", source: specifier }]);
+
+    expect(importersInto(devOnlyFolders, files)).toEqual([]);
+    expect(from(`import { X } from "@/app/tools/_components/X";`)).toHaveLength(1);
+    expect(from(`import { X } from "../tools/_components/X";`)).toHaveLength(1);
+    expect(from(`export { X } from "../tools/_components/X";`)).toHaveLength(1);
+    expect(from(`const X = dynamic(() => import("../tools/_components/X"));`)).toHaveLength(1);
+    expect(from(`import { X } from "@/app/toolsmith/X";`)).toEqual([]);
+  });
+
+  it("holds no page that does not hide itself", () => {
+    expect(unguardedPages(devOnlyFolders, files)).toEqual([]);
+    expect(unguardedPages(FOLDER, [page(GUARD)])).toEqual([]);
+    expect(unguardedPages(FOLDER, [page("return <p />;")])).toHaveLength(1);
+    expect(unguardedPages(FOLDER, [page(GUARD.replace("!", ""))])).toHaveLength(1);
+  });
+
+  it("lends its components only to the true side of the check", () => {
+    expect(mountsUnguarded("Tool", "{isDevToolsAvailable() ? <Tool /> : null}")).toBe(false);
+    expect(mountsUnguarded("Tool", "{!isDevToolsAvailable() ? <Tool /> : null}")).toBe(true);
+    expect(mountsUnguarded("Tool", "{isDevToolsAvailable() ? null : <Tool />}")).toBe(true);
+    expect(mountsUnguarded("Tool", "<Tool />")).toBe(true);
+  });
 });
 
 describe("the count", () => {
@@ -247,7 +324,21 @@ describe("the count", () => {
     expect(texts(`<Input type="email" autoComplete="email" variant={"ghost"} />`)).toEqual([]);
   });
 
-  it("is blind to copy rendered through an identifier or a call, as its header says", () => {
+  it("sees a string constant of the same file where its name is rendered", () => {
+    const sent = (declaration: string, jsx: string) =>
+      renderedLiterals("planted.tsx", `${declaration}\nconst Planted = () => ${jsx};`).map(
+        ({ text }) => text,
+      );
+
+    expect(sent(`const LABEL = "Sending…";`, `<span>{LABEL}</span>`)).toEqual(["Sending…"]);
+    expect(sent(`export const LABEL = "Send" as const;`, `<b>{busy ? LABEL : null}</b>`)).toEqual([
+      "Send",
+    ]);
+    expect(sent(`const LABEL = "Search";`, `<input aria-label={LABEL} />`)).toEqual(["Search"]);
+    expect(sent(`const ID = "form__error";`, `<p id={ID} data-testid={ID} />`)).toEqual([]);
+  });
+
+  it("is blind to copy another file names, or that goes through a call, as its header says", () => {
     expect(texts(`<p>{TITLE}</p>`)).toEqual([]);
     expect(texts(`<Button submitCopy="Save" />`)).toEqual([]);
     expect(texts(`<p>{label("Save")}</p>`)).toEqual([]);

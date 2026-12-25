@@ -102,7 +102,7 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan casi toda la traducción, tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de tres páginas, los correos y los mensajes de validación, tenant en datos de negocio, offline y métricas) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |

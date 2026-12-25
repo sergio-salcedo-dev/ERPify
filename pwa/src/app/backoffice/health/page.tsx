@@ -7,6 +7,7 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import type { HealthCheck } from "@/context/backoffice/health/domain/HealthCheck";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import {
@@ -55,7 +56,10 @@ async function runComponentCheck(useCase: string, scope: string): Promise<Compon
     const result = await container.get<HealthUseCase>(useCase).run();
     return { result, problem: null };
   } catch (err) {
-    telemetry.warn("BackOffice health check failed", { scope: apiScope(scope), cause: err });
+    // An error that is not an answer is reported by problemOf.
+    if (err instanceof HttpError) {
+      telemetry.warn("BackOffice health check failed", { scope: apiScope(scope), cause: err });
+    }
     return { result: null, problem: problemOf(err) };
   }
 }
