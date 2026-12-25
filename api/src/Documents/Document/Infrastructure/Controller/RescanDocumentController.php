@@ -10,15 +10,13 @@ use Erpify\Documents\Document\Infrastructure\Http\RescanDocumentRequest;
 use Erpify\Documents\Document\Infrastructure\Http\UploadResourceMapper;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -40,7 +38,7 @@ final readonly class RescanDocumentController
     public function __construct(
         private RescanDocument $rescanDocument,
         private DocumentRepository $documents,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -57,13 +55,9 @@ final readonly class RescanDocumentController
         // A malformed id is a request-target error (400 `invalid-uuid`), answered before any lookup.
         Uuid::ensure($id);
 
-        $actor = $this->actorContext->current();
+        $actorId = $this->caller->userId();
 
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
-
-        $this->rescanDocument->rescan($id, $request->reason, $actor->actorId);
+        $this->rescanDocument->rescan($id, $request->reason, $actorId);
 
         $document = $this->documents->findById($id) ?? throw new LogicException('A reopened document must exist.');
 

@@ -826,7 +826,8 @@ severity: low
 origin: revisión de #1417 (lectura de la organización y sus miembros), 2026-12-24
 location: api/src/Documents/Document/Infrastructure/Controller/{DeclareUploadController,DeclareVersionController,EraseDocumentController,EraseDocumentSeriesController,RescanDocumentController,UploadEvidenceController}.php, api/src/Organization/Organization/Infrastructure/Controller/OrganizationGetController.php, api/src/Organization/Membership/Infrastructure/Controller/OrganizationMemberSearchController.php
 reason: los ocho leen `ActorContextFactory::current()` y repiten `if (ActorType::USER !== $actor->type || null === $actor->actorId) { throw new AccessDeniedException(); }`. No se extrae en #1417 porque `make php.lint.credential-proof` lee el orden de los tokens dentro del cuerpo de la acción de los controladores `credential-affecting` (dos de los seis de Documents lo son): mover la guarda a un colaborador cambia lo que ese gate ve y hay que rehacerlo con él delante.
-status: open
+status: done 2026-12-25
+resolution: fixed in #1429: `Shared\Access\Infrastructure\Caller::userId()` answers the acting user's id or throws `AccessDeniedException`, and the eight controllers ask it. The collaborator already existed in `Iam/Preferences`, a ninth copy this entry did not count; it was moved, not written again. `CredentialProofPolicy` and its rules are unchanged: the gate still reds on both erase routes when the budget is spent after the proof, when the spend is gone, when `verify()` is gone, and when the spend is replaced by a call on `Caller`.
 severity: low
 
 **Para cerrarla:**

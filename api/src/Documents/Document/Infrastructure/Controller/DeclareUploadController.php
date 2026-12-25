@@ -12,14 +12,12 @@ use Erpify\Documents\Document\Infrastructure\Http\UploadRetryAfter;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Security\DeclareUploadThrottle;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -39,7 +37,7 @@ final readonly class DeclareUploadController
     public function __construct(
         private DeclareUpload $declareUpload,
         private DeclareUploadThrottle $throttle,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -53,16 +51,12 @@ final readonly class DeclareUploadController
         DeclareUploadCommand $command,
         Request $request,
     ): Response {
-        $actor = $this->actorContext->current();
+        $actorId = $this->caller->userId();
 
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
-
-        $this->throttle->ensureWithinBudget($actor->actorId);
+        $this->throttle->ensureWithinBudget($actorId);
 
         try {
-            $outcome = $this->declareUpload->declare($command, $actor->actorId);
+            $outcome = $this->declareUpload->declare($command, $actorId);
         } catch (UploadInProgress $uploadInProgress) {
             UploadRetryAfter::stampOn($request, $uploadInProgress);
 
