@@ -130,7 +130,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n has started with the sign-in form. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers the sign-in form and the back-office shell, with a language switcher. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -353,16 +353,17 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "PWA translation catalogues (next-intl)",
             status: "in-progress",
-            note: "English and Spanish catalogues exist; only the sign-in form reads them (ADR i18n)",
+            note: "English and Spanish catalogues exist; the sign-in form, the back-office shell, the profile settings, the error pages and the route titles read them. The other pages are English only (ADR i18n)",
           },
           {
             name: "Locale detection + switching (EN/ES)",
-            status: "in-progress",
-            note: "The server resolves cookie, Accept-Language and the installation default; there is no switcher and nothing writes the cookie yet",
+            status: "done",
+            note: "The server resolves cookie, Accept-Language and the installation default; the language switcher writes the cookie",
           },
           {
             name: "Language selector + persistence (user preference)",
-            note: "The preference store exists but holds the theme only",
+            status: "in-progress",
+            note: "The selector exists and keeps the choice in this browser; the preference store holds the theme only",
           },
           { name: "Backend translations (Symfony Translation: validation, emails)" },
           { name: "Localised RFC 9457 error messages" },
