@@ -44,7 +44,7 @@ use ValueError;
  * Canonicalization is SYNTACTIC by design: it never asserts semantic
  * equivalence (`amount > 100` is NOT `amount >= 101`). `fp = xxh128(canonical)`
  * — a fast non-cryptographic digest is correct here: integrity is supplied by
- * the HMAC over the whole cursor, not by this hash.
+ * the AEAD tag over the whole cursor, not by this hash.
  */
 final readonly class FingerprintCanonicalizer
 {

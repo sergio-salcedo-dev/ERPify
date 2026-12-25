@@ -39,8 +39,7 @@ final class FieldMapDerivedRequests
     {
         $requests = self::askingNothingOfAFieldMap();
 
-        $sortable = self::sortableFieldsOf($repository);
-        Assert::assertNotEmpty($sortable, \sprintf('%s exposes no sortable field.', $repository::class));
+        $sortable = \array_keys(self::sortPathsOf($repository));
 
         foreach ($sortable as $field) {
             foreach (SortDirection::cases() as $direction) {
@@ -116,14 +115,25 @@ final class FieldMapDerivedRequests
     }
 
     /**
-     * @return list<string>
+     * The repository's sortable fields and the column path each orders by.
+     *
+     * @return non-empty-array<string, string>
      */
-    private static function sortableFieldsOf(object $repository): array
+    public static function sortPathsOf(object $repository): array
     {
         $maps = self::mapsOf($repository, SortFieldMap::class);
         Assert::assertCount(1, $maps, \sprintf('%s must build its sort map in one method.', $repository::class));
 
-        return \array_map(\strval(...), \array_keys(self::privateArray($maps[0], 'paths')));
+        $paths = [];
+
+        foreach (self::privateArray($maps[0], 'paths') as $field => $path) {
+            Assert::assertIsString($path);
+            $paths[(string) $field] = $path;
+        }
+
+        Assert::assertNotEmpty($paths, \sprintf('%s exposes no sortable field.', $repository::class));
+
+        return $paths;
     }
 
     /**

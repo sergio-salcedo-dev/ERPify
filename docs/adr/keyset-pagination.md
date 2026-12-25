@@ -13,6 +13,9 @@ Registro de decisión: rationale e inventario FR/K citado por ID desde los docs 
 > PR3; NFR3 refinado (una columna UNIQUE no exige índice compuesto); collation a alcance de
 > columna (AR23, con los refinamientos AR23/AR24). En esos puntos manda el código shipped, no este
 > documento.
+>
+> **Cursor confidentiality (2026-12-24)** — K3 and K12 are superseded: the cursor body is sealed, not only
+> signed, and the format is `v: 2`. See [Cursor confidentiality](#cursor-confidentiality-k3-and-k12-superseded).
 
 ## Contexto
 
@@ -126,7 +129,8 @@ para Fase H sin segundo rediseño.
 7. Solo columnas **NOT NULL** son sortables (`NULL > x` es unknown — omitiría filas en silencio).
 8. Toda invalidez → 422 `invalid-cursor`, cuatro causas indistinguibles.
 9. `after`+`before` simultáneos → 422 `validation-failed` en mapping; cursor sobredimensionado →
-   cap en `#[Assert]` antes de tocar HMAC.
+   422 `validation-failed` por el cap del `#[Assert]` (el mismo número que acuña el codec, D2), antes de
+   cualquier trabajo criptográfico.
 10. Valores datetime del cursor serializados a la precisión de la columna (`TIMESTAMP(0)` ⇒
     segundos) — round-trip exacto cursor↔SQL.
 
@@ -141,8 +145,8 @@ para Fase H sin segundo rediseño.
 |-----|----------|----------|
 | K1  | Modelo | Keyset puro, sin números de página; next/prev + filtros + "ir a fecha" |
 | K2  | Navegación wire | `after=`/`before=` mutuamente excluyentes. El param es la **única autoridad semántica**; el `dir` del payload es *integrity binding only* — se compara (discrepancia → 422), jamás se consulta como fallback |
-| K3  | Formato de cursor | `base64url(json{v, dir, values, fp})` + `.` + HMAC-SHA256 truncado a 128 bits; sin zlib; cap 512 pre-HMAC |
-| K4  | Fingerprint | `xxh128(canonical(QueryExecutionTrace))` — canónico sintáctico derivado de los **recibos** del trace, jamás del input; hash rápido correcto porque la integridad la da el HMAC del conjunto |
+| K3  | Formato de cursor | **Superseded (C1–C3):** `base64url(nonce ‖ XChaCha20-Poly1305(json{v, dir, values, fp}))`, one cap of 2560 held by `SearchQuery::MAX_CURSOR_LENGTH` |
+| K4  | Fingerprint | `xxh128(canonical(QueryExecutionTrace))` — canónico sintáctico derivado de los **recibos** del trace, jamás del input; hash rápido correcto porque la integridad la da el tag AEAD del conjunto |
 | K5  | Invalidez | 4 causas → un solo 422 `invalid-cursor`; `InvalidCursor` en familia `InvalidSearchCriteria` (NFR26 completo) |
 | K6  | Envelope | Shape constante; **`null` = "navegación no posible"**, nunca omitido (`string \| null`, no opcional; prohibido `skip_null_values`; contract test del shape) |
 | K7  | Puerto de dominio | `Page<T>` readonly reemplaza `PaginatedResult`+`SearchCursor`; cursores como strings opacos nullable (el dominio los trata como ids) |
@@ -150,7 +154,7 @@ para Fase H sin segundo rediseño.
 | K9  | Repositorios | Composición pura (puertos + EM inyectado); mueren las bases y los canales laterales |
 | K10 | Flags | **Semántica de affordance**: `hasNext`/`hasPrev` afirman disponibilidad de enlace, no existencia de filas (dirección navegada → trick +1; contraria → derivada). Prohibición operativa: los flags NO infieren completitud del dataset — eso es DETAILED o el seam analítico |
 | K11 | Límites | `limit` default 25, techo 100. Gate semántico: el techo wire es UX, no analítica — una necesidad de lote grande dispara el seam analítico, nunca sube el techo |
-| K12 | Versionado | `v: 1`; bump = decisión explícita por release |
+| K12 | Versionado | `v: 2` (C1); bump = decisión explícita por release |
 | K13 | Válvula de transición | `dev`/`staging` only (`#[When(env)]`), vida = ventana PR3→PR4, cero tests propios |
 | K14 | "Ir a fecha" | Seam server-side sin estado, misma maquinaria K3/K4 |
 | K15 | `before` interno | Inversión ORDER BY + re-reverse en memoria, contenida en el ejecutor, testeable pura |
@@ -250,3 +254,78 @@ Behat se actualizaron dentro de PR3 — si Behat pasa en PR3, PR4 es solo resta.
 cursor · SQL no normativo · envelope affordance-only · policies wire/batch como extensión
 controlada. Sin nuevas decisiones estructurales sin reabrir el workflow. *(Overrides post-freeze
 del ciclo D-1: ver nota de cabecera.)*
+
+## Cursor confidentiality (K3 and K12 superseded)
+
+**Context.** K3 signed the cursor and left its body readable: `values` is the boundary row's sort values and
+its id, base64 of plain JSON. A cursor travels in a query string, and three lists sort by a column that names
+a person (users by `email`, both bank-account lists by `holderName`); every list carried the row id. The
+value reached the per-error log line's `request_uri` and the router's `Matched route` line whenever such a
+request errored, and the API's and the PWA's Sentry request data — sinks with no erasure owner — plus a
+direct API consumer's history, HAR or proxy (the PWA follows links by fetch and never puts one in the
+address bar). The Caddy access log (it drops the query whole), `audit_log` and the `keyset_search` /
+`invalid_cursor` lines were not reached. A second defect: the 512-character cap applied on decode only, so a
+boundary value past roughly 215 characters minted a link the server then refused.
+
+Decisions C1–C4 were taken in the change that sealed the cursor; D1–D5 by the director under the owner's
+delegation after its three review layers (2026-12-24).
+
+- **C1 — The body is sealed with an AEAD.** `base64url(nonce ‖ XChaCha20-Poly1305-IETF(json{v, dir, values,
+  fp}))`, a 192-bit random nonce per token, no separator and no separate signature: the tag is the integrity
+  check. `v` becomes 2. The body is padded with trailing spaces to a multiple of 64 bytes before it is
+  sealed, because an AEAD hides bytes and not length. The four internal causes and the single
+  indistinguishable 422 are unchanged; fingerprint and direction stay inside the sealed body and are compared
+  as before. Cost, measured: about 10 µs to mint and 13 µs to open against about 6 and 9 for the signed
+  format; a typical token is 310 characters. Discarded:
+  - *Server-side cursor state.* Two writes for every page served, state every replica must share, an expiry
+    that turns a slow reader's link into a 422, and a new store of personal values needing its own erasure
+    owner.
+  - *Carry the row id only and re-read its sort values.* One more read a page, the id still readable, and a
+    deleted boundary row leaves no position, which breaks the deleted-gap recovery contract.
+  - *Keep the signature and redact the sinks.* That lists sinks. Kept only as C4.
+  - *Deterministic (synthetic-IV) encryption.* It reveals that two links share a position, and nothing
+    needs equal tokens.
+  - *The envelope/DEK keystore of `Shared/Crypto`.* Per-scope keys destroyed on erasure, for persisted
+    personal data; a cursor is ephemeral.
+- **C2 — The key is derived, never the raw secret.** HKDF-SHA256 of `kernel.secret`, once per process.
+  **[D1] The label names the purpose and not the format version** (`erpify.keyset-cursor.xchacha20poly1305`):
+  every version shares the key, so after a `v` bump an older token still opens and reports `cause=version`,
+  which is what the runbook and the `invalid_cursor` metric say a release looks like, and `signature` stays
+  the alarm for a wrong or rotated secret and for tampering. Discarded: the version in the label, which made
+  every release look like a secret problem. An empty secret is refused at construction. Rotating
+  `APP_SECRET` kills every live cursor; the PWA restarts the list (D4). Discarded: a secret of its own in the
+  environment, since no cursor has to outlive a rotation.
+- **C3 — [D2] One length cap, 2560 characters, held in one place.** `SearchQuery::MAX_CURSOR_LENGTH` owns the
+  number and the codec reads it (Infrastructure may read Application; the reverse is not allowed), so a
+  cursor the server mints always passes the request mapping. Over the cap is a 422 `validation-failed` at
+  mapping, before anything opens the token. Sized from the widest position a sortable column can produce: a
+  255-character value at JSON's worst expansion (six bytes for a control character) is 1530 bytes, the
+  tie-break, column names, fingerprint and framing add under 200, padding rounds up to a block, nonce and tag
+  add 40, and base64url turns three bytes into four characters — 2358 measured. `encode()` enforces the cap
+  too and throws `LengthException`, which the paginator lets through: a position too wide to carry is a
+  defect of the mapping, never an invalid cursor. **[D5]** Every sortable column of character type must
+  declare a length whose widest value still fits; the gate below derives that from the schema.
+- **C4 — `after` and `before` are redacted in the request-URI vocabulary anyway**, with or without an array
+  suffix (`after[]` fails mapping, and a failed request is the one whose URI is logged):
+  `RequestUriRedaction::CURSOR_KEYS` and the PWA's `CURSOR_KEYS`, held equal by
+  `RedactionVocabularyParityTest`. Redundant for confidentiality while C1 holds; it stays because the token
+  is still a bearer of a position, and because it is the control that would hold if a later format stopped
+  being opaque.
+- **[D3] Production does not start under a weak `kernel.secret`.** The container entrypoint refuses an
+  `APP_SECRET` that is unset, shorter than 32 characters (what `openssl rand -hex 16` yields) or equal to a
+  value committed beside the application; `make prod.env.check` holds the same floor before a deploy. It
+  lives in the entrypoint because all three PHP services of the deployment enter through it while the
+  tooling that compiles a prod kernel with no secret (`php.lint.prod-container`, the route manifest, the
+  OpenAPI dump, the image build's `post-install-cmd`) never does. Discarded: a compiler pass or a check in
+  `Kernel::boot()`, which would break exactly that tooling; a request listener, which a worker never runs.
+  Gate: `ApplicationSecretGuardGateTest`.
+- **[D4] The PWA restarts a list whose cursor is dead.** A 422 `invalid-cursor` on a followed link drops the
+  link and reads the first page of the same query, once; the same answer to a request that carried no cursor
+  is shown as the problem.
+- **Gate.** `KeysetCursorConfidentialityGateTest` (in `php.unit`; it boots a kernel, so it has no
+  `php.lint.*` target): the codec's holders and the keyset repositories are pinned sets, and for every
+  repository and every field of its sort map a boundary row with a sentinel in each ordering column yields a
+  token that holds neither sentinel as written, percent-encoded, in hexadecimal or in base64, is not base64
+  of a JSON document, is refused as `signature` by a codec under another secret, and differs from a second
+  mint. Those spellings are what a reader could reverse without a key; the control on the codec itself is
+  `CursorCodecTest` and `CursorCodecRejectionTest`. What a green cannot see is the gate's header.

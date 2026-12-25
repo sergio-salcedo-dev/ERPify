@@ -282,7 +282,7 @@ query level, so two customers can never see each other's data.
   left to per-repository discipline; voters only authorize the individual
   resource. Collections are pre-filtered in SQL (OWASP API1/BOLA).
 - **Pagination interplay** — keyset cursors must be bound to the tenant via
-  the signed cursor fingerprint so a cursor minted under one organization is
+  the fingerprint sealed inside the cursor so a cursor minted under one organization is
   rejected under another (see the keyset-pagination ADR in
   [`adr/keyset-pagination.md`](./adr/keyset-pagination.md)).
 

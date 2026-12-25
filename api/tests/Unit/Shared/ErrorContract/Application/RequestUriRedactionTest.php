@@ -65,6 +65,26 @@ final class RequestUriRedactionTest extends TestCase
             '/api/v1/backoffice/audit?correlationId=REDACTED',
         ];
 
+        yield 'a forward keyset cursor' => [
+            '/api/v1/backoffice/users?sort=email&after=b3BhcXVl&limit=25',
+            '/api/v1/backoffice/users?sort=email&after=REDACTED&limit=25',
+        ];
+
+        yield 'a backward keyset cursor, in any casing' => [
+            '/api/v1/backoffice/users?Before=b3BhcXVl',
+            '/api/v1/backoffice/users?Before=REDACTED',
+        ];
+
+        yield 'a keyset cursor spelled as an array, which fails mapping and is logged' => [
+            '/api/v1/backoffice/users?after[]=b3BhcXVl&before%5B0%5D=b3BhcXVl&after[a][b]=b3BhcXVl',
+            '/api/v1/backoffice/users?after[]=REDACTED&before%5B0%5D=REDACTED&after[a][b]=REDACTED',
+        ];
+
+        yield 'a keyset cursor inside the session-expiry redirect' => [
+            '/login?next=%2Fbackoffice%2Fusers%3Fafter%3Db3BhcXVl',
+            '/login?next=' . \rawurlencode('/backoffice/users?after=REDACTED'),
+        ];
+
         yield 'identity axes match irrespective of casing' => [
             '/api/v1/backoffice/audit?ACTORID=019f-abc&ResourceId=019f-def',
             '/api/v1/backoffice/audit?ACTORID=REDACTED&ResourceId=REDACTED',
@@ -277,6 +297,10 @@ final class RequestUriRedactionTest extends TestCase
                 . '&filters%5B0%5D%5Boperator%5D=eq&limit=25',
         ];
         yield 'a resource type is not a person id' => ['/api/v1/backoffice/audit?resourceType=User'];
+        // A cursor key is matched whole: a parameter that merely contains the word is not one.
+        yield 'a parameter that only contains a cursor key' => [
+            '/api/v1/report?createdAfter=2026&beforeTax=1&afterwards[]=x',
+        ];
         // Nothing to leak, and rewriting it would corrupt a shape the operator reads the request by.
         yield 'a valueless parameter' => ['/api/v1/backoffice/audit?debug'];
         // A value that IS a URI but carries nothing sensitive keeps the caller's bytes: following a value

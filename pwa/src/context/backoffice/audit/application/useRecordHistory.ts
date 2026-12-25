@@ -1,5 +1,6 @@
 "use client";
 
+import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -108,31 +109,40 @@ export function useRecordHistory(record: AuditedRecord, revision?: string): Reco
 
   const { nextLink } = continuation;
 
-  const followNext = useCallback(async (link: string) => {
-    const seq = ++seqRef.current;
-    busyRef.current = true;
-    setLoadingMore(true);
-    setMoreProblem(null);
-    try {
-      const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(link);
-      if (seq !== seqRef.current) return;
-      setEntries((shown) => [...shown, ...page.entries]);
-      setContinuation(continuationOf(page));
-    } catch (error) {
-      if (seq !== seqRef.current) return;
-      if (error instanceof HttpError) {
-        setMoreProblem(error.problem);
-      } else {
-        // The link itself was refused before any request: asking again would refuse it again.
-        setContinuation({ nextLink: null, truncated: true });
+  const followNext = useCallback(
+    async (link: string) => {
+      const seq = ++seqRef.current;
+      busyRef.current = true;
+      setLoadingMore(true);
+      setMoreProblem(null);
+      try {
+        const page = await container.get<AuditTimelineNavigator>(NAVIGATOR_KEY).follow(link);
+        if (seq !== seqRef.current) return;
+        setEntries((shown) => [...shown, ...page.entries]);
+        setContinuation(continuationOf(page));
+      } catch (error) {
+        if (seq !== seqRef.current) return;
+        if (isDeadCursor(error)) {
+          // The link is dead for good and the history is still there: read it again from its first page,
+          // which carries no cursor and so cannot be refused the same way.
+          loadFirstPage();
+          return;
+        }
+        if (error instanceof HttpError) {
+          setMoreProblem(error.problem);
+        } else {
+          // The link itself was refused before any request: asking again would refuse it again.
+          setContinuation({ nextLink: null, truncated: true });
+        }
+      } finally {
+        if (seq === seqRef.current) {
+          busyRef.current = false;
+          setLoadingMore(false);
+        }
       }
-    } finally {
-      if (seq === seqRef.current) {
-        busyRef.current = false;
-        setLoadingMore(false);
-      }
-    }
-  }, []);
+    },
+    [loadFirstPage],
+  );
 
   const loadMore = useCallback((): boolean => {
     if (busyRef.current || nextLink === null) return false;

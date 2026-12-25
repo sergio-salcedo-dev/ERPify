@@ -135,7 +135,7 @@ final readonly class DoctrineSearchEngine
      * `after` wire param as any real cursor.
      *
      * The token reuses the exact emission machinery of a real cursor (extractor normalization at
-     * column precision, codec signing, fingerprint of the sealed trace), so it is
+     * column precision, codec sealing, fingerprint of the sealed trace), so it is
      * wire-indistinguishable from one minted off a row and binds to the query it was synthesized
      * for: a follow-up request must carry the same filters, sort, direction and limit, or
      * fingerprint validation rejects it (422 `invalid-cursor`).
@@ -206,7 +206,7 @@ final readonly class DoctrineSearchEngine
             $this->syntheticBoundaryRow($orderByColumns, $sortKeyValue),
         );
 
-        // A null boundary value would be signed into a token whose predicate matches nothing
+        // A null boundary value would be sealed into a token whose predicate matches nothing
         // (SQL three-valued logic) — every landing an empty page, indistinguishable from a gap.
         // Fail loud instead: it means a null target, or an order-by column the synthetic row
         // does not cover.

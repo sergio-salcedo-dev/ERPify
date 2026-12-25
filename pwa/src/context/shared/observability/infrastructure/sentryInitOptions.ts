@@ -1,6 +1,10 @@
 import type { init } from "@sentry/nextjs";
 import { AppEnv } from "@/context/shared/environment/domain/AppEnv";
-import { IDENTITY_AXES, QUERY_KEYS } from "@/context/shared/observability/domain/redaction";
+import {
+  CURSOR_KEYS,
+  IDENTITY_AXES,
+  QUERY_KEYS,
+} from "@/context/shared/observability/domain/redaction";
 import { scrubSentryEvent, scrubSentrySpan } from "./scrubSentryEvent";
 
 /** What `Sentry.init` accepts in any of the three runtimes. */
@@ -13,13 +17,15 @@ const IP_AND_IDENTITY_HEADERS = ["forwarded", "-ip", "remote-", "via", "-user"];
  * Query-parameter names the SDK filters at the source, before any hook runs, on every surface it
  * writes a URL to. The SDK matches each entry as a case-insensitive substring of the decoded
  * name, so `[value]` covers the search grammar's `filters[N][value]` in every spelling the wire
- * uses. {@link scrubSentryEvent} and {@link scrubSentrySpan} still run afterwards, because a name
+ * uses, and the cursor keys over-match (`createdAfter`), which is the safe direction on this surface.
+ * {@link scrubSentryEvent} and {@link scrubSentrySpan} still run afterwards, because a name
  * list cannot see an identifier carried inside another URL (`?next=<the audit URL>`).
  */
 const SENSITIVE_QUERY_PARAMS = [
   ...IP_AND_IDENTITY_HEADERS,
   ...IDENTITY_AXES,
   ...QUERY_KEYS,
+  ...CURSOR_KEYS,
   "[value]",
 ];
 

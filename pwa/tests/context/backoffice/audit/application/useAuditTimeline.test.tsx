@@ -46,6 +46,14 @@ function pageOf(
   };
 }
 
+const DEAD_CURSOR = {
+  type: "invalid-cursor",
+  title: "The pagination cursor is invalid.",
+  status: 422,
+  instance: "i",
+  "correlation-id": "c",
+};
+
 function bind(repo: unknown, nav: unknown): void {
   vi.mocked(container.get).mockImplementation((key) =>
     key === "BackOfficeAuditTimelineRepository" ? repo : nav,
@@ -92,6 +100,44 @@ describe("useAuditTimeline", () => {
 
     await waitFor(() => expect(result.current.entries[0].action).toBe("SECOND"));
     expect(nav.follow).toHaveBeenCalledWith("/next");
+  });
+
+  it("restarts from the first page, once, when the followed cursor is dead", async () => {
+    const repo = {
+      search: vi
+        .fn()
+        .mockResolvedValueOnce(pageOf("FIRST", { next: "/next", prev: null }))
+        .mockResolvedValueOnce(pageOf("FIRST-AGAIN", { next: "/next-2", prev: null })),
+    };
+    const nav = { follow: vi.fn().mockRejectedValue(new HttpError(DEAD_CURSOR)) };
+    bind(repo, nav);
+
+    const { result } = renderHook(() =>
+      useAuditTimeline({ criteria: CRITERIA, hasActiveFilter: false }),
+    );
+    await waitFor(() => expect(result.current.entries[0].action).toBe("FIRST"));
+
+    act(() => result.current.paginationActions.goNext());
+
+    await waitFor(() => expect(result.current.entries[0].action).toBe("FIRST-AGAIN"));
+    expect(result.current.state).toBe(ViewStatus.READY);
+    expect(result.current.problem).toBeNull();
+    expect(nav.follow).toHaveBeenCalledTimes(1);
+    expect(repo.search).toHaveBeenCalledTimes(2);
+    expect(repo.search).toHaveBeenLastCalledWith(CRITERIA);
+  });
+
+  it("shows the problem when a request that carried no cursor is answered invalid-cursor", async () => {
+    const repo = { search: vi.fn().mockRejectedValue(new HttpError(DEAD_CURSOR)) };
+    bind(repo, { follow: vi.fn() });
+
+    const { result } = renderHook(() =>
+      useAuditTimeline({ criteria: CRITERIA, hasActiveFilter: false }),
+    );
+
+    await waitFor(() => expect(result.current.state).toBe(ViewStatus.ERROR));
+    expect(result.current.problem?.type).toBe("invalid-cursor");
+    expect(repo.search).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces an HttpError problem and reports ERROR", async () => {
