@@ -8,6 +8,11 @@
 # every correctly-shredded subject into a permanent reported divergence, daily and for ever. That is the
 # defect `AuditErasureEvidence` closed.
 #
+# Evidence is also stored WITHOUT A CORRELATION ID (`AuditErasureEvidence::covers()`), because it can hold the
+# pseudonym of a person whose real id is in the path of the request that erased them, and the access log keeps
+# that path beside the id. So an erasure action wrongly classified `ordinary` loses twice: the prune takes the
+# row, and until then it keeps the id that leads from the pseudonym to the person.
+#
 # What this file adds is the direction that class could not defend. Centralising the two literals made a
 # DRIFTED token impossible: a rename now breaks compilation instead of silently returning a row to the sweep.
 # It did nothing about a MISSING MEMBER — a third context growing a crypto-shredded subject and minting its

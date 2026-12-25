@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-24 (D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-25 (D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -385,8 +385,8 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   pueden conservar un literal enviado por el cliente; los flags lo atribuyen igual, ver más abajo; y el
   prefijo también es forjable: sólo garantiza que el valor difiere del centinela)—. No borra filas; la traza
   (`action`, `level`, `occurred_on`,
-  recurso, correlación) sobrevive y queda **correlacionada intra-sujeto** porque las N filas comparten el
-  nuevo id. Al no quedar nada que invierta el reemplazo, el vínculo con la persona se rompe de verdad
+  recurso) sobrevive y queda **enlazada intra-sujeto** porque las N filas comparten el
+  nuevo id; el `correlation_id` no sobrevive (más abajo, *El borrado vacía `correlation_id`*). Al no quedar nada que invierta el reemplazo, el vínculo con la persona se rompe de verdad
   (anonimización efectiva, Recital 26), no una pseudonimización con clave reversible (Art. 4(5)).
   `ip`/`user_agent` se **almacenan completos** y solo se redactan en la supresión (minimización en el
   **disparador GDPR**, no en origen), preservando el valor forense hasta entonces. Lo dispara un comando
@@ -409,6 +409,52 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   estado observable. *Nota sobre la regla de no anidar:* DBAL 4.4.4 usa savepoints en toda transacción anidada y
   `setNestTransactionsWithSavepoints(false)` lanza; la regla se mantiene por su otra razón, que sigue en pie: una
   sola frontera de transacción es lo que impide el borrado a medias.
+- **El borrado vacía `correlation_id` (decisión del propietario, 2026-12-24).** El id de correlación nombra un
+  acto, no a una persona, pero el mismo valor descansa en sitios que ningún borrado alcanza —cada registro de
+  log, Sentry y el log de acceso de Caddy, que guarda la **ruta** de la petición junto al id—, así que una fila
+  que lo conserve une su seudónimo con la línea que nombra a la persona. Los dos `UPDATE` de supresión (actor y
+  recurso) escriben `correlation_id = NULL` **en la misma sentencia**: el conjunto cerrado no crece, el contrato
+  de bloqueo (`ORDER BY id … FOR UPDATE`) no cambia, y el re-barrido de D4.2 lo hereda. Por eso la columna es
+  *nullable*; `NULL` sólo significa «anonimizada» o «evidencia de un borrado», nunca «olvidada», porque
+  `SealedAuditEntryFactory` sella siempre el id del contexto y sólo `AuditProvenance::uncorrelated()` lo quita.
+  Lo que sigue concreta esa decisión: (decision by director under the owner's delegation), 2026-12-24 y 2026-12-25.
+  **Las filas de evidencia se escriben ya sin él** (`AuditErasureEvidence::covers()` en `AuditLogEntry::create()`).
+  No es simetría: la petición que borra es `POST /users/<id real>/erase`, su línea de acceso lleva esa ruta y el
+  id de la petición, y la fila de evidencia guarda el **seudónimo**. Correlacionada sería la tabla de mapeo que
+  esta política prohíbe, partida en dos ficheros. Se aplica a las dos acciones, también al borrado de una cuenta
+  bancaria, cuya evidencia nombra igualmente su ámbito: una regla por acción, no por tipo de recurso.
+  **Un evento que no nombra a la persona, pero cuya petición sí la lleva en la ruta, se guarda sin él.** Ningún
+  borrado podría encontrarlo después, porque el pase de `event_store` casa por el id de la persona. Lo declara el
+  propio evento (`StoredUncorrelated`) y lo cumple el serializador; el sello del sobre en cola no cambia. Repasadas
+  las rutas con un id de persona en el manifiesto (`/backoffice/users/{id}…`) contra lo que publican sus casos de uso:
+  roles, estado, desbloqueo, segundo factor e invitaciones emiten sólo eventos cuyo agregado o `payload` es la
+  persona, que el borrado ya reescribe; el único que no la nombra es `ImageDeletionRequested`, publicado al
+  reemplazar, quitar o borrar un avatar y por las tareas de derivados que esas peticiones encolan.
+  **Las filas hermanas conservan el suyo.** Una fila que comparte el id con una vaciada y no nombra a la persona
+  ni como actor ni como recurso (la de otro actor o la de `system` en una entrega que aquella petición causó) no
+  lleva el seudónimo. Medido sobre seis **actos de la propia persona** (alta, edición y baja de un banco, lectura,
+  denegación, secreto de recuperación) y su borrado: cero filas supervivientes de `audit_log` comparten id con una
+  vaciada. La medida no cubre los actos de **otros** sobre ella: la prueba con código de recuperación con la que un
+  administrador autoriza el borrado (`SECOND_FACTOR_RECOVERY_CODE_USED`, con él como recurso) conserva el id de esa
+  petición, que lleva a la línea de acceso con el id real, y la evidencia del mismo actor y segundo guarda el
+  seudónimo. No se vacía: la línea de acceso ya lleva hora y una ruta única, así que empareja con la evidencia sin
+  ese id, y quitarlo exigiría que la verificación compartida del segundo factor supiera qué ruta la llama.
+  Descartado ampliar el `UPDATE` a «toda fila con ese id»: bloquearía filas fuera de la unión que
+  `AuditSubjectRowLock` adquiere en orden, y quitaría a terceros su pivote. **Lo que queda** —eventos que no nombran
+  a la persona y emparejamiento por hora— está en `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+  **Mitad detectiva.** `audit:gdpr:reconcile-erasures` da una cuenta por log. En `audit_log`, las filas con
+  `correlation_id` no nulo que llevan `actor_erased` o `resource_erased`, o cuya acción es de evidencia. En
+  `event_store`, las que conservan la clave y nombran un `anonymized_actor_id` de la evidencia —que no se poda nunca, y
+  un seudónimo es un UUID recién acuñado— o son de un evento `StoredUncorrelated`. Sin falsos positivos por
+  construcción: las marcas sólo las suben esas dos sentencias, que vacían la columna a la vez, y ningún escritor
+  inserta con una marca a `true`. Medido con 200 000 eventos y 200 borrados: la cuenta de `event_store` se responde por
+  índices en 0,7 s, una vez al día. Las filas anteriores a esta regla las vació, en los dos logs, la migración que hizo
+  *nullable* la columna. Una versión anterior escribiendo durante un despliegue solapado sí se reporta, y con razón;
+  la reparación es la misma sentencia de la migración, en [`deployment-guide.md`](../deployment-guide.md), *Rollback*.
+  Descartado: aceptar el residuo —la supresión se anunciaría irreversible mientras un log conserve la línea—.
+  Descartado: quitar la cabecera del log de acceso —cierra un sumidero de tres (quedan Sentry y los logs de la
+  aplicación) y cuesta el salto del id que reporta un cliente a su línea—. Coste aceptado: esas filas pierden el
+  pivote «Follow this correlation».
 - **`resource_id` no es identidad del sujeto borrado, y su borrado es del contexto dueño.** Esta política
   de auditoría anonimiza el eje de *actor* y aporta el `UPDATE` del eje de recurso, pero no decide qué
   tipos denotan personas: si un recurso representa **directamente** a una persona física, su borrado GDPR
@@ -429,7 +475,8 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   actor, de modo que una persona no se parte en dos identidades anónimas. Puerto separado del de actor a
   propósito: D15 mantiene ambos borrados como operaciones distintas, así que la interfaz de actor no crece
   un verbo de recurso y su CLI sigue siendo de un solo statement.
-  **Asimetría de columnas, load-bearing.** El paso de recurso escribe `resource_id` y `resource_erased`, y
+  **Asimetría de columnas, load-bearing.** El paso de recurso escribe `resource_id`, `resource_erased` y
+  `correlation_id = NULL`, y
   **no toca** `actor_id` ni `actor_erased`; tampoco `ip`/`user_agent`, **salvo cuando
   `actor_type = anonymous`**. Es una sola regla leída con precisión, no una regla con un parche: una fila que
   nombra al sujeto *suele* haberla escrito otro (un admin actuando sobre él), y redactar eso destruiría la
@@ -843,7 +890,8 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
 
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 
-Toda entrada de auditoría (`AuditLogEntry`) lleva, sin excepción, `correlation_id` (id de request estable) y `actor_id`
+Toda entrada de auditoría (`AuditLogEntry`) nace con `correlation_id` (id de request estable) —salvo la evidencia de un
+borrado, y hasta que un borrado anonimice la fila (D4)— y `actor_id`
 (*nullable* hoy —rutas públicas / acciones de sistema—, **no-null** en cuanto exista auth real).
 Esto es lo que habilita la "reconstrucción de jornada" sin tabla de sesión: `actor_id` +
 `correlation_id` + `occurred_on` reconstruyen el timeline.
@@ -916,7 +964,7 @@ level           enum         activity | security | change — CHECK audit_log_le
 action          string       p.ej. BANK_ACCOUNTS_VIEWED, UNAUTHORIZED_UPDATE_ATTEMPT
 actor_type      enum         anonymous|system|api_key|user — obligatorio (D7); CHECK audit_log_actor_type_check
 actor_id        uuid         NULL si y solo si anonymous/system (D7); CHECK audit_log_actor_id_presence_check
-correlation_id  uuid         obligatorio (request id estable)
+correlation_id  uuid         request id estable; NULL solo en fila anonimizada o de evidencia de borrado (D4)
 resource_type   string       NULL  (p.ej. BankAccount)
 resource_id     uuid         NULL
 metadata        jsonb        sin payload sensible; claves y formas de AuditMetadataKey, ≤ 16 KiB (D4)

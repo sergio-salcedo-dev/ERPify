@@ -14,6 +14,9 @@
  * are carried because both can be anonymised independently, and an identifier left over from an
  * erasure is a pseudonym: indistinguishable by shape from a live one, so only the flag says which
  * it is, and any affordance that would treat it as a live reference has to consult the flag first.
+ *
+ * `correlationId` is null on an entry an erasure anonymised and on the evidence of the erasure: the id is a key
+ * into request logs that are not erased, so such an entry has no request to follow.
  */
 export interface AuditEntry {
   id: string;
@@ -22,7 +25,7 @@ export interface AuditEntry {
   action: string;
   actorType: string;
   actorId: string | null;
-  correlationId: string;
+  correlationId: string | null;
   resourceType: string | null;
   resourceId: string | null;
   actorErased: boolean;

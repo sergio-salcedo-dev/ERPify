@@ -248,7 +248,11 @@ export function AuditTimelineTable({
                       />
                     </td>
                     <td className="px-3">
-                      <CorrelationIdChip id={entry.correlationId} />
+                      {entry.correlationId === null ? (
+                        <span className="text-text-subtle">—</span>
+                      ) : (
+                        <CorrelationIdChip id={entry.correlationId} />
+                      )}
                     </td>
                     <td className="px-3 text-right">
                       <AuditRowActions

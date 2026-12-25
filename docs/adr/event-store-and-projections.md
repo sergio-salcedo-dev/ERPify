@@ -276,7 +276,7 @@ is the key this decision reserved, in the column that already exists. The worker
 absorbed by `ON CONFLICT (event_id) DO NOTHING`, so the value is the publisher's and is never rewritten. Rows
 appended before this carry no key and are not backfilled (the log is append-only; D12's sanctioned set is
 unchanged). The value names an act, never a person, so the erasure predicate of the subject anonymiser cannot
-match it. `causation_id` stays reserved.
+match it; the statement drops the key from every row it does rewrite (D12). `causation_id` stays reserved.
 
 The column was already indexed, and that index stops being empty: `event_store_metadata_uuids_idx` (GIN over
 `event_store_uuids(metadata)`, created for the erasure predicate of D12) held nothing while `metadata` was `{}`
@@ -510,6 +510,21 @@ gate en rojo, y su mensaje lo advierte para que un falso positivo no se tome por
 —la primera propuesta de una segunda mutación sobre cualquiera de las dos tablas— ya había saltado al
 escribirse: `audit_log` tenía entonces tres, todas anteriores a esa frase. Esperar habría sido esperar a algo
 que ya había ocurrido.
+
+*Enmienda (2026-12-25, la clave de correlación; decision by director under the owner's delegation).* El mismo
+`UPDATE` quita además `correlation_id` de `metadata` en cada fila que reescribe: un evento que nombra a la persona
+llevaría, junto a su seudónimo, el id que los logs guardan junto a la ruta de la petición
+([`audit-activity-log.md`](./audit-activity-log.md) D4). El predicado no cambia. Un evento que no la nombra pero cuya
+petición la lleva en la ruta se guarda ya sin la clave (`StoredUncorrelated`: hoy, la liberación de una imagen).
+**Una mutación de una sola vez, fuera del conjunto:** `Version20261225085431` quita la clave de las filas que un
+borrado ya había reescrito —las que nombran un seudónimo que consta en la evidencia— y de las liberaciones de imagen
+anteriores. No amplía el conjunto sancionado: no es un camino de la aplicación, completa sobre filas viejas lo que la
+sentencia sancionada hace sobre las nuevas, y su repetición manual es la reparación de
+[`deployment-guide.md`](../deployment-guide.md), *Rollback*.
+**Queda sin decidir:** los demás eventos que no nombran a la persona, como el `bank.updated` que causó, conservan su
+id. Medido: tras borrar a quien creó, editó y dio de baja un banco, sus tres eventos siguen correlacionados y las filas
+de auditoría de esos actos ya no; se emparejan por recurso y por milisegundos, no por clave. Alcanzarlos exige otra
+sentencia, con otro predicado: ampliar el conjunto es del propietario, y consta en `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 
 *Enmienda (2026-10-23, el predicado y su índice).* La sentencia sancionada no cambia de miembro ni de `SET`;
 cambia su `WHERE`. `col::text ILIKE '%id%'` era un scan secuencial del log entero (medido: ~3 s a 1M de filas),

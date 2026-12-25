@@ -85,7 +85,7 @@ export function AuditInvestigationScreen() {
   const followActor = (entry: AuditEntry): void =>
     url.patchFilter({ actorType: entry.actorType, actorId: entry.actorId ?? "" });
   const followCorrelation = (entry: AuditEntry): void =>
-    url.patchFilter({ correlationId: entry.correlationId });
+    url.patchFilter({ correlationId: entry.correlationId ?? "" });
   const followResource = (entry: AuditEntry): void =>
     url.patchFilter({ resourceType: entry.resourceType ?? "", resourceId: entry.resourceId ?? "" });
 

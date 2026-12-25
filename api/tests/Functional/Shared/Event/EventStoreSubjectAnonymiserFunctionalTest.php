@@ -118,6 +118,44 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
     }
 
     #[Test]
+    public function itDropsTheCorrelationIdOfEveryRowItRewritesAndOfNoOther(): void
+    {
+        $this->inRolledBackTransaction(function (Connection $connection): void {
+            $pseudonym = Uuid::generate();
+            $correlationId = Uuid::generate();
+            $metadata = \sprintf('{"correlation_id": "%s", "kept": "value"}', $correlationId);
+
+            $subjectEvent = $this->seed(
+                $connection,
+                self::SUBJECT_ID,
+                'Iam.Identity',
+                'identity.suspended',
+                '{}',
+                $metadata,
+            );
+            $otherEvent = $this->seed(
+                $connection,
+                self::OTHER_SUBJECT_ID,
+                'Iam.Identity',
+                'identity.suspended',
+                '{}',
+                $metadata,
+            );
+
+            (new DbalEventStoreSubjectAnonymiser($connection))->anonymise($this->pair(self::SUBJECT_ID, $pseudonym));
+
+            // A pseudonymised event beside the id of the request that published it is a crosswalk: the logs
+            // of that request are not erased and may name the person.
+            $this->assertSame('{"kept": "value"}', $this->columnOf($connection, $subjectEvent, 'metadata'));
+            $this->assertStringContainsString(
+                $correlationId,
+                $this->columnOf($connection, $otherEvent, 'metadata'),
+                "another subject's event keeps its pivot",
+            );
+        });
+    }
+
+    #[Test]
     public function itReachesAnAggregateThatIsNotAPersonBecauseTheBoundBelongsToTheCaller(): void
     {
         $this->inRolledBackTransaction(function (Connection $connection): void {
@@ -230,6 +268,7 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
         string $aggregateType,
         string $eventName,
         string $payload,
+        string $metadata = '[]',
     ): string {
         $eventId = Uuid::generate();
 
@@ -237,13 +276,14 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
             'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on) '
             . 'VALUES (CAST(:event_id AS UUID), CAST(:aggregate_id AS UUID), :aggregate_type, 1, :event_name, '
-            . "1, CAST(:payload AS JSONB), CAST('[]' AS JSONB), NULL, :occurred_on, :occurred_on)",
+            . '1, CAST(:payload AS JSONB), CAST(:metadata AS JSONB), NULL, :occurred_on, :occurred_on)',
             [
                 'event_id' => $eventId,
                 'aggregate_id' => $aggregateId,
                 'aggregate_type' => $aggregateType,
                 'event_name' => \sprintf('erpify.%s', $eventName),
                 'payload' => $payload,
+                'metadata' => $metadata,
                 'occurred_on' => '2026-03-01 12:00:00+00',
             ],
         );

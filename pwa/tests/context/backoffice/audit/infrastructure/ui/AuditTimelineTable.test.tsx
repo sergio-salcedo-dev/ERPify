@@ -125,6 +125,16 @@ describe("AuditTimelineTable", () => {
     expect(screen.queryByTestId("audit-row-actions__trigger-a")).toBeNull();
   });
 
+  it("renders an entry stored without a correlation id as absent, with no pivot on it", () => {
+    renderTable({
+      groups: groupsOf([{ ...SECURITY, correlationId: null }]),
+      onFollowCorrelation: vi.fn(),
+    });
+    expect(screen.getByTestId("audit-timeline__row-a")).toHaveTextContent("—");
+    expect(screen.queryByRole("button", { name: /copy correlation/i })).toBeNull();
+    expect(screen.queryByTestId("audit-row-actions__trigger-a")).toBeNull();
+  });
+
   it("renders an erased resource as its legal state, never as an id", () => {
     // The pseudonym left on the column is a fresh UUID denoting nobody: showing it as an id — or
     // letting it be copied into a ticket — fabricates a reference. Same decision the actor axis takes.

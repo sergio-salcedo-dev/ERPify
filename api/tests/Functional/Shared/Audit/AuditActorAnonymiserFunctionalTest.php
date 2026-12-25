@@ -73,10 +73,14 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
                 $this->assertSame(self::SENTINEL, $row['ip']);
                 $this->assertSame(self::SENTINEL, $row['user_agent']);
                 $this->assertTrue($this->isErased($row['actor_erased']), 'the GDPR-erasure flag is materialised');
+                $this->assertNull(
+                    $row['correlation_id'],
+                    'the id that joins this row to the logs of its request is gone with the actor',
+                );
             }
 
-            // The erasure rewrites only actor_id/ip/user_agent — the security trail (action, level,
-            // occurred_on, resource, correlation, metadata) must be byte-for-byte untouched.
+            // The erasure rewrites only actor_id/ip/user_agent/correlation_id — the security trail (action,
+            // level, occurred_on, resource, metadata) must be byte-for-byte untouched.
             $this->assertSame(
                 $trailBefore,
                 $this->survivingTrail($connection, $subjectRowA),
@@ -88,10 +92,12 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
             $this->assertSame($otherId, $other['actor_id']);
             $this->assertSame(self::CLIENT_IP, $other['ip']);
             $this->assertFalse($this->isErased($other['actor_erased']), 'a different actor stays not-erased');
+            $this->assertNotNull($other['correlation_id'], "another actor's row keeps its pivot");
 
             $anonymous = $this->rowById($connection, $anonymousRow);
             $this->assertNull($anonymous['actor_id'], 'anonymous row untouched');
             $this->assertFalse($this->isErased($anonymous['actor_erased']), 'anonymous row stays not-erased');
+            $this->assertNotNull($anonymous['correlation_id'], 'an anonymous row keeps its pivot');
 
             // Idempotent: a re-run with the original id matches nothing.
             $this->assertSame(0, $anonymiser->anonymise($subjectId)->affectedRows);
@@ -159,12 +165,12 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return array{actor_id: mixed, ip: mixed, user_agent: mixed, actor_erased: mixed}
+     * @return array{actor_id: mixed, ip: mixed, user_agent: mixed, actor_erased: mixed, correlation_id: mixed}
      */
     private function rowById(Connection $connection, string $id): array
     {
         $row = $connection->fetchAssociative(
-            'SELECT actor_id, ip, user_agent, actor_erased FROM audit_log WHERE id = :id',
+            'SELECT actor_id, ip, user_agent, actor_erased, correlation_id FROM audit_log WHERE id = :id',
             ['id' => $id],
         );
         $this->assertIsArray($row);
@@ -174,6 +180,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
             'ip' => $row['ip'] ?? null,
             'user_agent' => $row['user_agent'] ?? null,
             'actor_erased' => $row['actor_erased'] ?? null,
+            'correlation_id' => $row['correlation_id'] ?? null,
         ];
     }
 
@@ -200,7 +207,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
     private function survivingTrail(Connection $connection, string $id): array
     {
         $row = $connection->fetchAssociative(
-            'SELECT action, level, occurred_on, correlation_id, resource_type, resource_id, metadata '
+            'SELECT action, level, occurred_on, resource_type, resource_id, metadata '
             . 'FROM audit_log WHERE id = :id',
             ['id' => $id],
         );

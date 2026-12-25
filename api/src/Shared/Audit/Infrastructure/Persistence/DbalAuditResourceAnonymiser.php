@@ -15,9 +15,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
  * {@link AuditResourceAnonymiser} over `audit_log` via plain DBAL: one parameterised UPDATE that overwrites
- * a person-denoting resource reference with the caller's pseudonym and raises `resource_erased` — never a
- * DELETE, so the trail survives while it stops naming the person. The narrowing
- * `WHERE resource_type = … AND resource_id = …` makes it idempotent and lets it ride the existing
+ * a person-denoting resource reference with the caller's pseudonym, clears `correlation_id` and raises
+ * `resource_erased` — never a DELETE, so the trail survives while it stops naming the person. The correlation
+ * id is cleared whoever acted: the access log holds it beside a request path that carries this same resource
+ * id. The narrowing `WHERE resource_type = … AND resource_id = …` makes it idempotent and lets it ride the existing
  * `audit_log_resource_idx` (leading column present), so it stays a single indexed write however large the
  * table grows.
  *
@@ -102,7 +103,7 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
 
         return (int) $this->connection->executeStatement(
             'UPDATE audit_log '
-            . 'SET resource_id = CAST(:pseudonym AS UUID), resource_erased = TRUE, '
+            . 'SET resource_id = CAST(:pseudonym AS UUID), resource_erased = TRUE, correlation_id = NULL, '
             . 'ip = CASE WHEN actor_type = :anonymous AND ip <> :blank '
             . 'THEN :redacted ELSE ip END, '
             . 'user_agent = CASE WHEN actor_type = :anonymous '
