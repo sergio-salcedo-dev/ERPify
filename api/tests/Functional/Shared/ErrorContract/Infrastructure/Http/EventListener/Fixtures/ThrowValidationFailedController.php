@@ -11,7 +11,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * Test-only controller that throws a `ValidationFailedException` carrying three field-level
- * violations on `name`, `email`, and `age`. Exercises the factory's validation-failed branch.
+ * violations on `name`, `email`, and `age`, built as the validator builds them: the sentence with its
+ * placeholders, and among the parameters the value it refused. Exercises the factory's validation-failed branch.
  */
 final class ThrowValidationFailedController
 {
@@ -20,7 +21,7 @@ final class ThrowValidationFailedController
         $constraintViolationList = new ConstraintViolationList([
             new ConstraintViolation(
                 message: 'This value should not be blank.',
-                messageTemplate: null,
+                messageTemplate: 'This value should not be blank.',
                 parameters: [],
                 root: null,
                 propertyPath: 'name',
@@ -29,8 +30,8 @@ final class ThrowValidationFailedController
             ),
             new ConstraintViolation(
                 message: 'This value is not a valid email address.',
-                messageTemplate: null,
-                parameters: [],
+                messageTemplate: 'This value is not a valid email address.',
+                parameters: ['{{ value }}' => '"invalid"'],
                 root: null,
                 propertyPath: 'email',
                 invalidValue: 'invalid',
@@ -38,8 +39,8 @@ final class ThrowValidationFailedController
             ),
             new ConstraintViolation(
                 message: 'This value should be greater than or equal to 18.',
-                messageTemplate: null,
-                parameters: [],
+                messageTemplate: 'This value should be greater than or equal to {{ compared_value }}.',
+                parameters: ['{{ value }}' => '17', '{{ compared_value }}' => '18'],
                 root: null,
                 propertyPath: 'age',
                 invalidValue: 17,

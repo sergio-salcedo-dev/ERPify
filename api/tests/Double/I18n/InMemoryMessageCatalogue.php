@@ -24,12 +24,19 @@ final readonly class InMemoryMessageCatalogue implements MessageCatalogue
     }
 
     #[Override]
-    public function find(string $domain, string $key, Locale $locale): ?string
-    {
+    public function find(
+        string $domain,
+        string $key,
+        Locale $locale,
+        array $arguments = [],
+        ?int $count = null,
+    ): ?string {
         if ($this->failure instanceof Throwable) {
             throw $this->failure;
         }
 
-        return Locale::ES === $locale ? ($this->spanish[$key] ?? null) : null;
+        return Locale::ES === $locale && \array_key_exists($key, $this->spanish)
+            ? \strtr($this->spanish[$key], $arguments)
+            : null;
     }
 }

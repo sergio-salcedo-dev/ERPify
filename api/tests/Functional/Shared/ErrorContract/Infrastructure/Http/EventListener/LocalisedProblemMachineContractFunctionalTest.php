@@ -26,9 +26,9 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * The language of an answer reaches its title and two headers, and nothing a machine or an operator reads: the
+ * The language of an answer reaches its title, its violation messages and two headers, and nothing a machine or an operator reads: the
  * same failure asked for in English and in Spanish leaves the same per-error record and the same tracker event. The
- * warning about a title with no translation is a record of its own, which these failures do not cause.
+ * warning about a sentence with no translation is a record of its own, which these failures do not cause.
  *
  * The tracker's bundle is not registered in this environment, so its own listener is handed the exception event the
  * request raised, once the answer is written.
@@ -60,7 +60,11 @@ final class LocalisedProblemMachineContractFunctionalTest extends WebTestCase
         $this->assertNotSame($spanishTitle, $englishBody['title'] ?? null);
         $this->assertSame(\array_keys($englishBody), \array_keys($spanishBody));
         unset($englishBody['title'], $spanishBody['title']);
-        $this->assertSame($englishBody, $spanishBody);
+        $this->assertSame($this->withoutMessages($englishBody), $this->withoutMessages($spanishBody));
+
+        foreach ($this->messagesOf($spanishBody) as $index => $message) {
+            $this->assertNotSame($message, $this->messagesOf($englishBody)[$index] ?? null);
+        }
 
         $this->assertSame($english->getStatusCode(), $spanish->getStatusCode());
         $this->assertSame('en', $english->headers->get('Content-Language'));
@@ -78,7 +82,7 @@ final class LocalisedProblemMachineContractFunctionalTest extends WebTestCase
             '/api/test/_throw-not-found',
             'No se ha encontrado el recurso solicitado.',
         ];
-        yield 'a violation list, whose messages stay as they are' => [
+        yield 'a violation list, whose messages are worded too' => [
             '/api/test/_throw-validation',
             'Algunos datos no son válidos.',
         ];
@@ -168,6 +172,30 @@ final class LocalisedProblemMachineContractFunctionalTest extends WebTestCase
         $this->assertIsArray($body);
 
         return $this->withoutOccurrence($body);
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     *
+     * @return list<mixed>
+     */
+    private function messagesOf(array $body): array
+    {
+        return \is_array($body['violations'] ?? null) ? \array_column($body['violations'], 'message') : [];
+    }
+
+    /**
+     * @param array<array-key, mixed> $body
+     *
+     * @return array<array-key, mixed>
+     */
+    private function withoutMessages(array $body): array
+    {
+        foreach (\array_keys($this->messagesOf($body)) as $index) {
+            $body = \array_replace_recursive($body, ['violations' => [$index => ['message' => '*']]]);
+        }
+
+        return $body;
     }
 
     /**

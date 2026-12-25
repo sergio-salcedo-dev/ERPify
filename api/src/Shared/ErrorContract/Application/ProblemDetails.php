@@ -14,6 +14,9 @@ namespace Erpify\Shared\ErrorContract\Application;
  */
 final readonly class ProblemDetails
 {
+    /** The extension member that lists what a refused payload got wrong. */
+    public const string VIOLATIONS = 'violations';
+
     /**
      * @param array<string, mixed> $extensions
      */
@@ -29,9 +32,23 @@ final readonly class ProblemDetails
     }
 
     /**
-     * The same problem under another wording of its title; every machine-readable member is kept.
+     * The entries of a refused payload, in the order the body lists them. Empty for any other problem.
+     *
+     * @return list<mixed> {@see ProblemViolation} from every producer; an extension is not typed, so a reader checks
      */
-    public function withTitle(string $title): self
+    public function violations(): array
+    {
+        $violations = $this->extensions[self::VIOLATIONS] ?? [];
+
+        return \is_array($violations) ? \array_values($violations) : [];
+    }
+
+    /**
+     * The same problem in other words; every machine-readable member is kept.
+     *
+     * @param list<ProblemViolation> $violations the same entries, reworded; none for a problem that lists none
+     */
+    public function reworded(string $title, array $violations): self
     {
         return new self(
             type: $this->type,
@@ -40,7 +57,9 @@ final readonly class ProblemDetails
             detail: $this->detail,
             instance: $this->instance,
             correlationId: $this->correlationId,
-            extensions: $this->extensions,
+            extensions: \array_key_exists(self::VIOLATIONS, $this->extensions)
+                ? \array_replace($this->extensions, [self::VIOLATIONS => $violations])
+                : $this->extensions,
         );
     }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FormField } from "@/components/erpify/FormField";
+import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 describe("FormField", () => {
   it("links the label to the input via id and htmlFor", () => {
@@ -59,6 +61,20 @@ describe("FormField", () => {
       </FormField>,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("must be a valid email");
+  });
+
+  it("declares the language of the violation it falls back to", () => {
+    const violations = [{ field: "email", message: "No es válido." }];
+    receivedIn(
+      { type: "t", title: "T", status: 422, instance: "i", "correlation-id": "c", violations },
+      Locale.ES,
+    );
+    render(
+      <FormField name="email" label="Email" violations={violations}>
+        <input type="email" />
+      </FormField>,
+    );
+    expect(screen.getByRole("alert")).toHaveAttribute("lang", "es");
   });
 
   it("prefers explicit error over violations match", () => {

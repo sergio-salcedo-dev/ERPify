@@ -37,16 +37,6 @@ Feature: A Problem Details body is worded in the language the request asks for
     And the JSON node "title" should be equal to "No se ha encontrado el recurso solicitado."
     And the JSON node "bankId" should be equal to "01JABC"
 
-  Scenario: The violations of a refused payload are the same in Spanish
-    Given I add "Accept-Language" header equal to "es"
-    When I send a "GET" request to "http://localhost/api/test/_throw-validation"
-    Then the response status code should be 422
-    And the JSON node "title" should be equal to "Algunos datos no son válidos."
-    And the JSON node "violations" should have 3 elements
-    And the JSON node "violations[0].field" should be equal to "name"
-    And the JSON node "violations[0].message" should be equal to "This value should not be blank."
-    And the JSON node "violations[0].code" should be equal to "c1051bb4-d103-4f74-8988-acbcafc7fdc3"
-
   Scenario Outline: A request that asks for no supported language is answered in English
     Given I add "Accept-Language" header equal to "<asked>"
     When I send a "GET" request to "http://localhost/api/test/_throw-not-found"

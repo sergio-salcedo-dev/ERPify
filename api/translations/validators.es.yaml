@@ -1,0 +1,85 @@
+# What the API says in Spanish of a payload it refuses. The key is the constraint's own English sentence, as the code
+# writes it: changing one there orphans its entry here.
+#
+# The validator ships its own Spanish and this file is read after it: the last group rewords the sentences of its that
+# address the reader as "usted", or name something in other words than the rest of the application.
+#
+# An entry names the rule and never the value it refused, and takes exactly the placeholders of its English; a `|`
+# separates the singular from the plural. Voice and terms: `_bmad-output/specs/spec-i18n/glossary.md`.
+# Gates: `make php.lint.translation-coverage`, `ConstraintMessageValueGateTest`.
+
+# Banks and bank accounts
+'The name field is required.': 'El nombre es obligatorio.'
+'The name must not exceed {{ limit }} characters.': 'El nombre no puede superar los {{ limit }} caracteres.'
+'This bank name is already in use.': 'Ya existe un banco con ese nombre.'
+'The code field is required.': 'El código es obligatorio.'
+'The code must not exceed {{ limit }} characters.': 'El código no puede superar los {{ limit }} caracteres.'
+'This code is already in use.': 'Ya existe un banco con ese código.'
+'The bankId field is required.': 'El banco es obligatorio.'
+'The bankId must be a valid UUID.': 'El identificador del banco debe ser un UUID válido.'
+'The holderName field is required.': 'El nombre del titular es obligatorio.'
+'The holderName must not exceed {{ limit }} characters.': 'El nombre del titular no puede superar los {{ limit }} caracteres.'
+'The alias must not exceed {{ limit }} characters.': 'El alias no puede superar los {{ limit }} caracteres.'
+'The iban field is required.': 'El IBAN es obligatorio.'
+'This is not a valid IBAN.': 'Introduce un IBAN válido.'
+'This IBAN is already in use.': 'Ya existe una cuenta bancaria con ese IBAN.'
+'This is not a valid BIC.': 'Introduce un BIC válido.'
+'The BIC does not match the IBAN country.': 'El BIC no corresponde al país del IBAN.'
+'The documentId field is required.': 'El documento es obligatorio.'
+'The documentId must be a valid UUID.': 'El identificador del documento debe ser un UUID válido.'
+'The kind field is required.': 'El tipo de justificante es obligatorio.'
+
+# Users, invitations and credentials
+'An email is required.': 'El correo electrónico es obligatorio.'
+'Enter a valid email address.': 'Introduce una dirección de correo electrónico válida.'
+'The email must not exceed 255 characters.': 'El correo electrónico no puede superar los 255 caracteres.'
+'This email is already in use.': 'Ese correo electrónico ya está en uso.'
+'Select roles as a list.': 'Selecciona los roles en forma de lista.'
+'Select at least one role.': 'Selecciona al menos un rol.'
+'Select no more than {{ limit }} roles.': 'Selecciona como máximo {{ limit }} roles.'
+'Select a valid role.': 'Selecciona un rol válido.'
+'Enter your current password to invite an administrator.': 'Introduce tu contraseña actual para invitar a un administrador.'
+'A password is required.': 'La contraseña es obligatoria.'
+'The password must not be empty.': 'La contraseña no puede estar vacía.'
+'The password must be at least {{ limit }} characters.': 'La contraseña debe tener al menos {{ limit }} caracteres.'
+'The password must not exceed {{ limit }} characters.': 'La contraseña no puede superar los {{ limit }} caracteres.'
+'The password must contain at least one non-whitespace character.': 'La contraseña no puede estar formada solo por espacios.'
+'The token is required.': 'El token es obligatorio.'
+'The token is malformed.': 'El formato del token no es correcto.'
+'Choose at least one preference.': 'Elige al menos una preferencia.'
+
+# Documents
+'The size field is required.': 'El tamaño es obligatorio.'
+'The size must be at least one byte and at most 100 MiB.': 'El tamaño debe ser de al menos un byte y como máximo de 100 MiB.'
+'The sha256 must be 64 hexadecimal characters.': 'El sha256 debe tener 64 caracteres hexadecimales.'
+'The sha256 field is required when an idempotency key is supplied.': 'El sha256 es obligatorio cuando se indica una clave de idempotencia.'
+'The idempotencyKey must not exceed {{ limit }} characters.': 'La clave de idempotencia no puede superar los {{ limit }} caracteres.'
+'The idempotencyKey must be printable ASCII without spaces.': 'La clave de idempotencia debe ser ASCII imprimible y sin espacios.'
+'The retentionReason field is required.': 'El motivo de conservación es obligatorio.'
+'The legalBasis field is required.': 'La base jurídica es obligatoria.'
+'The afterId must not be empty.': 'El afterId no puede estar vacío.'
+'The afterId must be a UUID.': 'El afterId debe ser un UUID.'
+
+# Search
+'This operator requires a single string value.': 'Este operador requiere un único valor de texto.'
+'The in operator requires a non-empty list of values.': 'El operador in requiere una lista con al menos un valor.'
+'Too many values for the in operator.': 'Hay demasiados valores para el operador in.'
+'Each in value must be a string.': 'Cada valor del operador in debe ser un texto.'
+'This value is too long.': 'Este valor es demasiado largo.'
+'Filter indexes must be contiguous and start at 0.': 'Los índices de los filtros deben ser consecutivos y empezar en 0.'
+'Provide either `after` or `before`, never both.': 'Indica `after` o `before`, nunca los dos.'
+
+# A payload that does not fit what the route takes
+'This field is not part of this request.': 'Este campo no forma parte de esta solicitud.'
+'This attribute was not expected.': 'Este campo no se esperaba.'
+'This value was of an unexpected type.': 'Este valor es de un tipo que no se esperaba.'
+'The data must be one of the following values: {{ choices }}': 'El valor debe ser uno de los siguientes: {{ choices }}'
+
+# Reworded from the validator's own Spanish
+'This value should not be blank.': 'Este valor no puede estar vacío.'
+'This value should not be null.': 'Este valor es obligatorio.'
+'This value is not a valid email address.': 'Este valor no es una dirección de correo electrónico válida.'
+'This is not a valid International Bank Account Number (IBAN).': 'Este valor no es un IBAN válido.'
+'This is not a valid Business Identifier Code (BIC).': 'Este valor no es un BIC válido.'
+'You must select at least {{ limit }} choice.|You must select at least {{ limit }} choices.': 'Selecciona al menos {{ limit }} opción.|Selecciona al menos {{ limit }} opciones.'
+'You must select at most {{ limit }} choice.|You must select at most {{ limit }} choices.': 'Selecciona como máximo {{ limit }} opción.|Selecciona como máximo {{ limit }} opciones.'

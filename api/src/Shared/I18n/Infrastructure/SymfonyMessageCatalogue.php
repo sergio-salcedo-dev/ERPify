@@ -12,7 +12,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Names the locale on every call and never sets the translator's own, so nothing else rendered in the process —
- * a violation message, a log record, the next request of the same worker — changes language with it.
+ * the message the validator writes, a log record, the next request of the same worker — changes language with it.
  */
 final readonly class SymfonyMessageCatalogue implements MessageCatalogue
 {
@@ -23,13 +23,21 @@ final readonly class SymfonyMessageCatalogue implements MessageCatalogue
     ) {
     }
 
-    public function find(string $domain, string $key, Locale $locale): ?string
-    {
+    public function find(
+        string $domain,
+        string $key,
+        Locale $locale,
+        array $arguments = [],
+        ?int $count = null,
+    ): ?string {
         // `defines()` and not `has()`: the second also answers for the fallback catalogues.
         if (!$this->translator->getCatalogue($locale->value)->defines($key, $domain)) {
             return null;
         }
 
-        return $this->translator->trans($key, [], $domain, $locale->value);
+        // `%count%` is the argument the translator reads to choose between the forms a `|` separates.
+        $parameters = null === $count ? $arguments : ['%count%' => $count] + $arguments;
+
+        return $this->translator->trans($key, $parameters, $domain, $locale->value);
     }
 }

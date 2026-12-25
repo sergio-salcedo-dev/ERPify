@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\ErrorContract\Infrastructure\Http;
 
 use Erpify\Shared\ErrorContract\Application\ProblemBodyTooLargeException;
 use Erpify\Shared\ErrorContract\Application\ProblemDetails;
+use Erpify\Shared\ErrorContract\Application\ProblemViolation;
 use Erpify\Shared\ErrorContract\Application\RedactionDenylist;
 use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\ContentTooLarge;
@@ -668,7 +669,6 @@ final class ProblemDetailsFactoryTest extends TestCase
             HttpExceptionInterface::class,
             AccessDeniedException::class,
             AuthenticationException::class,
-            \Symfony\Component\Validator\ConstraintViolationInterface::class,
             ValidationFailedException::class,
         ];
 
@@ -1205,10 +1205,9 @@ final class ProblemDetailsFactoryTest extends TestCase
         $this->assertIsArray($violations);
         $this->assertCount(1, $violations);
         $this->assertArrayHasKey(0, $violations);
-        $this->assertIsArray($violations[0]);
-        $this->assertArrayHasKey('code', $violations[0]);
-        $this->assertSame('', $violations[0]['code']);
-        $this->assertNotNull($violations[0]['code']);
+        $this->assertInstanceOf(ProblemViolation::class, $violations[0]);
+        $this->assertSame('', $violations[0]->code);
+        $this->assertNotNull($violations[0]->code);
     }
 
     public function testValidationFailedExceptionViolationCodePassesThroughEmptyStringWithoutCoalescing(): void
@@ -1232,10 +1231,9 @@ final class ProblemDetailsFactoryTest extends TestCase
         $violations = $problemDetails->extensions['violations'];
         $this->assertIsArray($violations);
         $this->assertArrayHasKey(0, $violations);
-        $this->assertIsArray($violations[0]);
-        $this->assertArrayHasKey('code', $violations[0]);
-        $this->assertSame('', $violations[0]['code']);
-        $this->assertNotNull($violations[0]['code']);
+        $this->assertInstanceOf(ProblemViolation::class, $violations[0]);
+        $this->assertSame('', $violations[0]->code);
+        $this->assertNotNull($violations[0]->code);
     }
 
     public function testValidationFailedExceptionEmptyPropertyPathFallsBackToValueLiteral(): void
@@ -1265,9 +1263,8 @@ final class ProblemDetailsFactoryTest extends TestCase
         $this->assertIsArray($violations);
         $this->assertCount(1, $violations);
         $this->assertArrayHasKey(0, $violations);
-        $this->assertIsArray($violations[0]);
-        $this->assertArrayHasKey('field', $violations[0]);
-        $this->assertSame('value', $violations[0]['field']);
+        $this->assertInstanceOf(ProblemViolation::class, $violations[0]);
+        $this->assertSame('value', $violations[0]->field);
     }
 
     public function testValidationFailedExceptionWithEmptyListProducesEmptyViolationsArray(): void
@@ -1403,10 +1400,8 @@ final class ProblemDetailsFactoryTest extends TestCase
         $this->assertIsArray($violations);
         $this->assertCount(1, $violations);
         $this->assertArrayHasKey(0, $violations);
-        $this->assertIsArray($violations[0]);
-        $this->assertArrayHasKey('message', $violations[0]);
-        $message = $violations[0]['message'];
-        $this->assertIsString($message);
+        $this->assertInstanceOf(ProblemViolation::class, $violations[0]);
+        $message = $violations[0]->message;
         $this->assertSame('This value should be greater than or equal to 18.', $message);
         $this->assertStringNotContainsString('{{ limit }}', $message);
 
@@ -2585,9 +2580,8 @@ final class ProblemDetailsFactoryTest extends TestCase
         // `field` values must be the lowest indices, in order. A regression that pops from
         // the head instead of the tail would surface as out-of-order or high-index entries.
         foreach ($survived as $index => $entry) {
-            $this->assertIsArray($entry);
-            $this->assertArrayHasKey('field', $entry);
-            $this->assertSame(\sprintf('field_%04d', $index), $entry['field']);
+            $this->assertInstanceOf(ProblemViolation::class, $entry);
+            $this->assertSame(\sprintf('field_%04d', $index), $entry->field);
         }
     }
 
@@ -2759,13 +2753,10 @@ final class ProblemDetailsFactoryTest extends TestCase
     ): void {
         $this->assertArrayHasKey($index, $violations);
         $entry = $violations[$index];
-        $this->assertIsArray($entry);
-        $this->assertSame(['field', 'message', 'code'], \array_keys($entry));
-        $this->assertArrayHasKey('field', $entry);
-        $this->assertArrayHasKey('message', $entry);
-        $this->assertArrayHasKey('code', $entry);
-        $this->assertSame($expectedField, $entry['field']);
-        $this->assertSame($expectedMessage, $entry['message']);
-        $this->assertSame($expectedCode, $entry['code']);
+        $this->assertInstanceOf(ProblemViolation::class, $entry);
+        $this->assertSame(
+            ['field' => $expectedField, 'message' => $expectedMessage, 'code' => $expectedCode],
+            $entry->jsonSerialize(),
+        );
     }
 }

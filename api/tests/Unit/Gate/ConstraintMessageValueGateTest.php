@@ -7,15 +7,13 @@ namespace Erpify\Tests\Unit\Gate;
 use Erpify\Backoffice\BankAccount\Application\Command\CreateBankAccountCommand;
 use Erpify\Backoffice\BankAccount\Application\Command\UpdateBankAccountCommand;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
-use FilesystemIterator;
+use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Tests\Support\ConstraintMessages;
+use Erpify\Tests\Support\ConstraintTranslations;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use ReflectionClass;
-use SplFileInfo;
-use Symfony\Component\Validator\Constraint;
 
 /**
  * A validation message may describe the RULE it enforced, never the VALUE it rejected.
@@ -34,6 +32,8 @@ use Symfony\Component\Validator\Constraint;
  * `#[PersonalData]`. The command DTOs hold the same holder name, IBAN and alias straight off the wire
  * and declare no such attribute, and they are the layer that rejects first, so scoping the gate to the
  * classification would point the control away from the class it protects.
+ *
+ * The translations of those messages are held to the same rule.
  *
  * What a green does NOT prove:
  * - that a message with no placeholder is safe — a constraint could hard-code something sensitive,
@@ -55,8 +55,6 @@ final class ConstraintMessageValueGateTest extends TestCase
     private const string RULE = 'A constraint message must not interpolate the value it rejected: '
         . 'violation messages are rendered into the per-error log line and the Sentry event, neither '
         . 'of which any erasure path reaches. Give the constraint a message that names the rule.';
-
-    private const string NAMESPACE_PREFIX = 'Erpify\\';
 
     /**
      * Placeholders that describe the constraint's own CONFIGURATION and so cannot carry input: a
@@ -101,13 +99,7 @@ final class ConstraintMessageValueGateTest extends TestCase
         $offenders = [];
 
         foreach ($classes as $class) {
-            foreach ($this->messagesDeclaredOn($class) as $where => $message) {
-                foreach ($this->placeholdersIn($message) as $placeholder) {
-                    if (!\in_array($placeholder, self::STRUCTURAL_PLACEHOLDERS, true)) {
-                        $offenders[] = \sprintf('%s carries %s in "%s"', $where, $placeholder, $message);
-                    }
-                }
-            }
+            $offenders = [...$offenders, ...$this->offendersIn(ConstraintMessages::declaredOn($class))];
         }
 
         $this->assertSame([], $offenders, self::RULE . PHP_EOL . \implode(PHP_EOL, $offenders));
@@ -122,71 +114,84 @@ final class ConstraintMessageValueGateTest extends TestCase
     {
         $default = 'This Business Identifier Code (BIC) is not associated with IBAN {{ iban }}.';
 
-        $this->assertSame(['{{ iban }}'], $this->placeholdersIn($default));
-        $this->assertSame(['{{ value }}'], $this->placeholdersIn('The value {{ value }} is taken.'));
-        $this->assertSame([], $this->placeholdersIn('The BIC does not match the IBAN country.'));
+        $this->assertSame(['{{ iban }}'], ConstraintTranslations::placeholdersIn($default));
+        $this->assertSame(['{{ value }}'], ConstraintTranslations::placeholdersIn('The value {{ value }} is taken.'));
+        $this->assertSame([], ConstraintTranslations::placeholdersIn('The BIC does not match the IBAN country.'));
         $this->assertSame(
             ['{{ limit }}'],
-            $this->placeholdersIn('This value is too long. It should have {{ limit }} characters or less.'),
+            ConstraintTranslations::placeholdersIn('This value is too long. It should have {{ limit }} characters or less.'),
         );
     }
 
     /**
-     * @return list<string>
+     * A translation reaches the client's body only, but it is filled from the same parameters: a placeholder the
+     * English was careful not to name would print the value there.
      */
-    private function placeholdersIn(string $message): array
+    #[Test]
+    #[DataProvider('provideNoTranslationInterpolatesTheValueItRejectedCases')]
+    public function noTranslationInterpolatesTheValueItRejected(Locale $locale): void
     {
-        \preg_match_all('/\{\{\s*[A-Za-z_]\w*\s*\}\}/', $message, $matches);
+        $own = ConstraintTranslations::ofTheApplication($locale);
+        $shipped = ConstraintTranslations::ofTheValidator($locale);
+        $declared = [];
 
-        return \array_values(\array_unique($matches[0]));
+        foreach ($this->classesDeclaringConstraints() as $class) {
+            $declared = [...$declared, ...\array_values(ConstraintMessages::declaredOn($class))];
+        }
+
+        // What the validator ships counts where it answers: under a declared sentence the application leaves to it.
+        $served = $own + \array_intersect_key($shipped, \array_flip($declared));
+        $this->assertGreaterThan(\count($own), \count($served), 'No declared sentence is left to the validator.');
+
+        $offenders = $this->offendersIn($served);
+
+        $this->assertSame([], $offenders, self::RULE . PHP_EOL . \implode(PHP_EOL, $offenders));
     }
 
     /**
-     * Every message-bearing option of every constraint declared on the class itself or on one of its
-     * properties. The class level is not optional: `#[UniqueEntity]` sits there and its validator sets
-     * `{{ value }}` to the offending input, so a property-only scan would miss the one constraint on
-     * `BankAccount` that can name an IBAN.
-     *
-     * @param class-string $class
-     *
-     * @return array<string, string>
+     * @return iterable<string, array{Locale}>
      */
-    private function messagesDeclaredOn(string $class): array
+    public static function provideNoTranslationInterpolatesTheValueItRejectedCases(): iterable
     {
-        $reflection = new ReflectionClass($class);
-        $sites = [['(class)', $reflection->getAttributes()]];
-
-        foreach ($reflection->getProperties() as $reflectionProperty) {
-            $sites[] = ['$' . $reflectionProperty->getName(), $reflectionProperty->getAttributes()];
+        foreach (Locale::cases() as $locale) {
+            if (Locale::source() !== $locale) {
+                yield $locale->value => [$locale];
+            }
         }
+    }
 
-        $messages = [];
+    #[Test]
+    public function aTranslationNamingTheValueIsRefused(): void
+    {
+        $offenders = $this->offendersIn([
+            'This is not a valid IBAN.' => 'El IBAN {{ value }} no es válido.',
+            'The name must not exceed {{ limit }} characters.' => 'El nombre no puede superar los {{ limit }} caracteres.',
+        ]);
 
-        foreach ($sites as [$site, $attributes]) {
-            foreach ($attributes as $attribute) {
-                if (!\is_subclass_of($attribute->getName(), Constraint::class)) {
-                    continue;
-                }
+        $this->assertCount(1, $offenders);
+        $this->assertStringContainsString('This is not a valid IBAN. carries {{ value }}', $offenders[0]);
+    }
 
-                foreach (\get_object_vars($attribute->newInstance()) as $option => $value) {
-                    if (!\is_string($option)) {
-                        continue;
-                    }
+    /**
+     * @param array<array-key, mixed> $messages by where each is written
+     *
+     * @return list<string>
+     */
+    private function offendersIn(array $messages): array
+    {
+        $offenders = [];
 
-                    if (!\is_string($value)) {
-                        continue;
-                    }
+        foreach ($messages as $where => $message) {
+            $this->assertIsString($message);
 
-                    if (!\str_contains(\strtolower($option), 'message')) {
-                        continue;
-                    }
-
-                    $messages[\sprintf('%s::%s %s::$%s', $class, $site, $attribute->getName(), $option)] = $value;
+            foreach (ConstraintTranslations::placeholdersIn($message) as $placeholder) {
+                if (!\in_array($placeholder, self::STRUCTURAL_PLACEHOLDERS, true)) {
+                    $offenders[] = \sprintf('%s carries %s in "%s"', $where, $placeholder, $message);
                 }
             }
         }
 
-        return $messages;
+        return $offenders;
     }
 
     /**
@@ -194,46 +199,9 @@ final class ConstraintMessageValueGateTest extends TestCase
      */
     private function classesDeclaringConstraints(): array
     {
-        $sourceRoot = $this->apiRoot() . '/src';
-        $prefix = \strlen($sourceRoot) + 1;
-        $found = [];
-
-        $tree = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($sourceRoot, FilesystemIterator::SKIP_DOTS),
-        );
-
-        foreach ($tree as $file) {
-            if (!$file instanceof SplFileInfo) {
-                continue;
-            }
-
-            if (!$file->isFile()) {
-                continue;
-            }
-
-            if ('php' !== $file->getExtension()) {
-                continue;
-            }
-
-            $relative = \substr($file->getPathname(), $prefix);
-            $candidate = self::NAMESPACE_PREFIX . \str_replace('/', '\\', \substr($relative, 0, -4));
-
-            if (!\class_exists($candidate)) {
-                continue;
-            }
-
-            if ([] !== $this->messagesDeclaredOn($candidate)) {
-                $found[] = $candidate;
-            }
-        }
-
-        \sort($found);
-
-        return $found;
-    }
-
-    private function apiRoot(): string
-    {
-        return \dirname(__DIR__, 3);
+        return \array_values(\array_filter(
+            \array_keys(ConstraintMessages::classes()),
+            static fn (string $class): bool => [] !== ConstraintMessages::declaredOn($class),
+        ));
     }
 }

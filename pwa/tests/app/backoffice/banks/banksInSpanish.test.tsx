@@ -438,6 +438,18 @@ describe("each rule a form checks", () => {
     expect(misdeclaredWords(DATA)).toEqual([]);
   });
 
+  it("shows a violation the server worded in Spanish as it was sent, declared Spanish", async () => {
+    const sent = "Ya existe una cuenta bancaria con ese IBAN.";
+    spies.create.mockRejectedValue(
+      answeredInSpanish(refusal({ status: 422, violations: [{ field: "iban", message: sent }] })),
+    );
+    renderInSpanish(<BankAccountForm mode={PersistenceAction.CREATING} bankId={ACME.id} />);
+    fill("bank-account-form", { "holder-name": "Alice Holder", iban: ACCOUNT_VALUES.iban });
+
+    expect(languageOf(await screen.findByText(sent))).toBe("es");
+    expect(misdeclaredWords([...DATA, sent])).toEqual([]);
+  });
+
   it("shows a failure the server worded in Spanish as it was sent, declared Spanish", async () => {
     spies.create.mockRejectedValue(answeredInSpanish(refusal({ title: "Algo ha fallado." })));
     renderInSpanish(<BankForm mode={PersistenceAction.CREATING} />);

@@ -86,3 +86,6 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Ownership certificate | Certificado de titularidad | The name banks give the document |
 | Received, Scanning, Ready, Quarantined, Scan failed | Recibido, Analizando, Listo, En cuarentena, Análisis fallido | States of a document; the Documents pages reuse them |
 | Attach | Adjuntar | A document to an account; filing it in Documents is "archivar" |
+| Legal basis, retention reason | Base jurídica, motivo de conservación | Of a document; the API's messages use them and the Documents pages reuse them |
+| Idempotency key | Clave de idempotencia | |
+| Required, too long (a rule) | "X es obligatorio", "X no puede superar los N caracteres" | The same wording in the PWA's forms and in the API's violations |

@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
+import { violationLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/components/cn";
 import { languageOfFieldError, type FieldErrorText } from "./serverFieldError";
@@ -74,8 +75,11 @@ export function FormField({
   const helperId = helper ? `${id}-helper` : undefined;
 
   const direct = typeof error === "string" ? { message: error } : error;
-  const errorLang = direct === undefined ? undefined : languageOfFieldError(direct);
-  const resolvedError = direct?.message ?? violations?.find((v) => v.field === name)?.message;
+  const refused =
+    direct?.message === undefined ? violations?.find((v) => v.field === name) : undefined;
+  const resolvedError = direct?.message ?? refused?.message;
+  const ownLang = direct === undefined ? undefined : languageOfFieldError(direct);
+  const errorLang = refused === undefined ? ownLang : violationLanguage(refused);
   const errorId = resolvedError ? `${id}-error` : undefined;
   const invalid = Boolean(resolvedError);
 

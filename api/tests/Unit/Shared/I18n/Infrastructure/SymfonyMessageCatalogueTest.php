@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Shared\I18n\Infrastructure;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\I18n\Infrastructure\SymfonyMessageCatalogue;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Translation\Loader\ArrayLoader;
 use Symfony\Component\Translation\Translator;
@@ -45,5 +46,38 @@ final class SymfonyMessageCatalogueTest extends TestCase
     {
         $this->assertNull((new SymfonyMessageCatalogue($this->translator))->find('problems', 'nowhere', Locale::ES));
         $this->assertNull((new SymfonyMessageCatalogue($this->translator))->find('elsewhere', 'gone', Locale::ES));
+    }
+
+    #[DataProvider('provideTheCountPicksTheFormAndTheArgumentsFillItCases')]
+    public function testTheCountPicksTheFormAndTheArgumentsFillIt(int $count, string $expected): void
+    {
+        $this->translator->addResource('array', ['rows' => 'Hay {{ n }} fila.|Hay {{ n }} filas.'], 'es', 'problems');
+
+        $message = (new SymfonyMessageCatalogue($this->translator))
+            ->find('problems', 'rows', Locale::ES, ['{{ n }}' => (string) $count], $count)
+        ;
+
+        $this->assertSame($expected, $message);
+    }
+
+    /**
+     * @return iterable<string, array{int, string}>
+     */
+    public static function provideTheCountPicksTheFormAndTheArgumentsFillItCases(): iterable
+    {
+        yield 'none' => [0, 'Hay 0 filas.'];
+        yield 'one' => [1, 'Hay 1 fila.'];
+        yield 'several' => [2, 'Hay 2 filas.'];
+    }
+
+    public function testAnArgumentIsWrittenAsItIsAndNeverRead(): void
+    {
+        $this->translator->addResource('array', ['owner' => 'Es de {{ who }}.'], 'es', 'problems');
+
+        $message = (new SymfonyMessageCatalogue($this->translator))
+            ->find('problems', 'owner', Locale::ES, ['{{ who }}' => '{count, plural} | %count%'])
+        ;
+
+        $this->assertSame('Es de {count, plural} | %count%.', $message);
     }
 }

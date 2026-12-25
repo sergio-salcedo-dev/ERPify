@@ -183,6 +183,20 @@ describe("ProblemDisplay", () => {
     expect(list).toHaveTextContent("invalid format");
   });
 
+  it("declares each violation in the language of the answer, even under a title the surface wrote", () => {
+    const received = receivedIn(
+      { ...baseProblem, status: 422, violations: [{ field: "name", message: "Es obligatorio." }] },
+      Locale.ES,
+    );
+    renderWithIntl(
+      <ProblemDisplay problem={{ ...received, title: "Not saved." }} writtenIn={Locale.EN} />,
+      Locale.ES,
+    );
+    expect(screen.getByText(/Es obligatorio\./)).toHaveAttribute("lang", "es");
+    expect(screen.getByText("name")).toHaveAttribute("lang", "en");
+    expect(screen.getByTestId("problem-display__title")).toHaveAttribute("lang", "en");
+  });
+
   it("uses aria-live='assertive' for 5xx errors", () => {
     const { container } = renderWithIntl(
       <ProblemDisplay problem={{ ...baseProblem, status: 500, title: "Internal server error" }} />,
