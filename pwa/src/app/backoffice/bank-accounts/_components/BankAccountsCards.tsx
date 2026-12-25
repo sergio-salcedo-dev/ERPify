@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { StatusBadge, TruncatedText, type ListDensity } from "@/components/erpify";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +11,8 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { IbanCell } from "../../banks/[id]/accounts/_components/IbanCell";
 import { BankAccountRowActions } from "../../banks/[id]/accounts/_components/BankAccountRowActions";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
-import { BANK_ACCOUNT_STATUS_LABEL, BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { BANK_ACCOUNT_STATUS_VARIANT } from "../_lib/bankAccountStatus";
+import { useBankAccountStatusLabels } from "../_lib/useBankAccountStatusLabels";
 import { useIbanReveal } from "./useIbanReveal";
 
 interface BankAccountsCardsProps {
@@ -37,6 +39,8 @@ export function BankAccountsCards({
   onToggleSelect,
   density = "compact",
 }: Readonly<BankAccountsCardsProps>) {
+  const t = useTranslations("bankAccounts");
+  const statusLabels = useBankAccountStatusLabels();
   const { revealedId, reveal, hide } = useIbanReveal(accounts);
 
   return (
@@ -64,7 +68,7 @@ export function BankAccountsCards({
                 {onToggleSelect ? (
                   <input
                     type="checkbox"
-                    aria-label={`Select account ${account.holderName}`}
+                    aria-label={t("list.select", { name: account.holderName })}
                     checked={selected}
                     onChange={() => onToggleSelect(account.id)}
                     className="bank-accounts-cards__select accent-primary border-border size-4 flex-none cursor-pointer rounded"
@@ -110,16 +114,16 @@ export function BankAccountsCards({
               <div className="bank-accounts-cards__status px-4 group-data-[size=sm]/card:px-3">
                 <StatusBadge
                   variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
-                  label={BANK_ACCOUNT_STATUS_LABEL[account.status]}
+                  label={statusLabels[account.status]}
                 />
               </div>
               <CardContent className="bank-accounts-cards__footer border-border mt-auto border-t pt-3">
                 <dl className="bank-accounts-cards__meta grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                  <dt className="text-muted-foreground">Alias</dt>
+                  <dt className="text-muted-foreground">{t("fields.alias")}</dt>
                   <dd className="bank-accounts-cards__alias text-foreground truncate">
                     {account.alias ?? "—"}
                   </dd>
-                  <dt className="text-muted-foreground">Currency</dt>
+                  <dt className="text-muted-foreground">{t("fields.currency")}</dt>
                   <dd className="bank-accounts-cards__currency text-foreground font-mono">
                     {account.currency}
                   </dd>

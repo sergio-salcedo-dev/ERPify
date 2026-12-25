@@ -14,7 +14,12 @@ export { DensityToggle, LIST_DENSITY_STORAGE_KEY, isListDensity } from "./Densit
 export type { ListDensity } from "./DensityToggle";
 export { EmptyState } from "./EmptyState";
 export { FormField, useFormField } from "./FormField";
-export { serverFieldError, type FieldErrorText } from "./serverFieldError";
+export {
+  SERVER_ISSUE,
+  serverFieldError,
+  serverViolationError,
+  type FieldErrorText,
+} from "./serverFieldError";
 export { ImageDisplay } from "./ImageDisplay";
 export type { ImageState } from "./ImageDisplay";
 export { ImageUploadField } from "./ImageUploadField";
@@ -43,6 +48,7 @@ export { ResourceColumnPicker } from "./ResourceColumnPicker";
 export { ResourceViewToggle } from "./ResourceViewToggle";
 export type { ResourceView } from "./ResourceViewToggle";
 export { SoonMarker } from "./SoonMarker";
+export { SLOT, SlottedMessage } from "./SlottedMessage";
 export { Spinner } from "./Spinner";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusBadgeVariant } from "./StatusBadge";

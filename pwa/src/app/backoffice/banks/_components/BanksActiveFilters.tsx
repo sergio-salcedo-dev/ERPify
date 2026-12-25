@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import type { FilterChipDescriptor, FilterChipKey } from "../_lib/banksFilterSort";
+import { useBankFilterChipLabel } from "../_lib/useBankFilterChipLabel";
 
 interface BanksActiveFiltersProps {
   chips: ReadonlyArray<FilterChipDescriptor>;
@@ -28,6 +30,8 @@ export function BanksActiveFilters({
   onRemove,
   onClearAll,
 }: Readonly<BanksActiveFiltersProps>) {
+  const t = useTranslations("banks");
+  const labelOf = useBankFilterChipLabel();
   // Keyed by chip.key (NOT index): React reconciles chips by key, so an
   // index-keyed ref array would null out the wrong slot when a middle chip
   // unmounts. We record the removed chip's position, then after re-render focus
@@ -56,7 +60,7 @@ export function BanksActiveFilters({
   return (
     <section
       className="banks-filters__active mt-3 flex flex-wrap items-center gap-2"
-      aria-label="Active filters"
+      aria-label={t("filters.active")}
       data-testid="banks-filters__active"
     >
       {chips.map((chip, index) => (
@@ -64,7 +68,7 @@ export function BanksActiveFilters({
           key={chip.key}
           className="banks-filters__chip border-border bg-muted/40 text-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
         >
-          {chip.label}
+          {labelOf(chip)}
           <button
             type="button"
             ref={(el) => {
@@ -73,8 +77,8 @@ export function BanksActiveFilters({
             }}
             onClick={() => handleRemove(index, chip.key)}
             className="banks-filters__chip-remove text-muted-foreground hover:text-foreground focus-visible:ring-ring -my-1 -mr-1 inline-flex size-6 items-center any-pointer-coarse:my-0 any-pointer-coarse:-mr-0.5 any-pointer-coarse:size-11 justify-center rounded-full focus-visible:ring-2 focus-visible:outline-none"
-            aria-label={`Remove filter ${chip.label}`}
-            title={`Remove filter ${chip.label}`}
+            aria-label={t("filters.remove", { filter: labelOf(chip) })}
+            title={t("filters.remove", { filter: labelOf(chip) })}
             data-testid={`banks-filters__chip-${chip.key}`}
           >
             <X className="size-3" aria-hidden="true" />
@@ -85,15 +89,15 @@ export function BanksActiveFilters({
         type="button"
         ref={clearAllRef}
         onClick={onClearAll}
-        aria-label="Clear all filters and sort"
-        title="Clear all filters and sort"
+        aria-label={t("filters.clearName")}
+        title={t("filters.clearName")}
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
           "banks-filters__clear-all min-h-7",
         )}
         data-testid="banks-filters__clear-all"
       >
-        Clear all
+        {t("filters.clear")}
       </button>
     </section>
   );

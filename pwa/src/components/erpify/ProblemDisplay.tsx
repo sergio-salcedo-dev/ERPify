@@ -15,6 +15,7 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import type { Locale } from "@/context/shared/i18n/domain/Locale";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
 import { useProblemText } from "./useProblemText";
@@ -86,8 +87,10 @@ const problemVariants = cva("text-foreground rounded-md border", {
 interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope, worded by {@link useProblemText}. */
   problem: ProblemDetails;
-  /** The language of a title the surface wrote itself. Absent, the problem speaks for itself. */
+  /** The language of a title and a detail the surface wrote itself. Absent, the problem speaks for itself. */
   writtenIn?: Locale;
+  /** The language of `detail` where the surface rewrote the title alone. */
+  detailLang?: Locale;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
   className?: string;
@@ -208,6 +211,7 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
   return (
     <details
       className={cn("problem-display__debug border-t pt-3", rule)}
+      lang="en"
       data-testid="problem-display__debug"
     >
       <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium tracking-wider uppercase select-none">
@@ -222,10 +226,11 @@ export function ProblemDisplay({
   problem,
   writtenIn,
   variant = "inline",
+  detailLang,
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
-  const text = useProblemText(problem, writtenIn);
+  const text = useProblemText(problem, writtenIn, detailLang);
   const violations = problem.violations ?? [];
   const tone = TONE_CLASSES[toneForStatus(problem.status)];
   const statusIcon = iconForStatus(problem.status, violations.length > 0);
@@ -266,6 +271,7 @@ export function ProblemDisplay({
                 "problem-display__status rounded px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider sm:text-xs",
                 tone.badge,
               )}
+              lang="en"
               data-testid="problem-display__status"
             >
               {statusLabel}
@@ -300,6 +306,7 @@ export function ProblemDisplay({
       {violations.length > 0 ? (
         <ul
           className="problem-display__violations text-muted-foreground ml-10 list-disc space-y-0.5 text-xs sm:text-sm"
+          lang="en"
           data-testid="problem-display__violations"
         >
           {violations.map((v, i) => (
@@ -313,7 +320,9 @@ export function ProblemDisplay({
       {debug ? <DebugSection debug={debug} rule={tone.rule} /> : null}
 
       <footer className="problem-display__footer flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center">
-        <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" className="min-w-0" />
+        <SurfaceLanguage lang="en" className="min-w-0">
+          <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+        </SurfaceLanguage>
         {action ? <div className="problem-display__action shrink-0">{action}</div> : null}
       </footer>
     </section>

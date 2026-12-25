@@ -1,6 +1,9 @@
 import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
-import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import type { Locale } from "@/context/shared/i18n/domain/Locale";
+import type {
+  ProblemDetails,
+  ProblemViolation,
+} from "@/context/shared/error/domain/ProblemDetails";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 /** An error of a form's state. `types.lang` is present when the sentence is not the form's own. */
 export interface FieldErrorText {
@@ -8,8 +11,11 @@ export interface FieldErrorText {
   types?: Readonly<Record<string, unknown>>;
 }
 
+/** The `type` of a field error whose sentence the API wrote. */
+export const SERVER_ISSUE = "server";
+
 interface ServerFieldError {
-  type: "server";
+  type: typeof SERVER_ISSUE;
   message: string;
   types: { lang: Locale };
 }
@@ -20,10 +26,15 @@ interface ServerFieldError {
  */
 export function serverFieldError(problem: ProblemDetails): ServerFieldError {
   return {
-    type: "server",
+    type: SERVER_ISSUE,
     message: problem.detail ?? problem.title,
     types: { lang: problemLanguage(problem) },
   };
+}
+
+/** One violation as the error of its field. The API writes every constraint message in English. */
+export function serverViolationError(violation: ProblemViolation): ServerFieldError {
+  return { type: SERVER_ISSUE, message: violation.message, types: { lang: Locale.EN } };
 }
 
 /** The language a field error declares, or none when it is in the language of the form. */

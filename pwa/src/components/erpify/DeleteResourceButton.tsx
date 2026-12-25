@@ -4,6 +4,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { Ban, TriangleAlert, Trash2 } from "lucide-react";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Spinner } from "./Spinner";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,9 @@ export function DeleteResourceButton({
       if (err instanceof HttpError) {
         setOpen(false);
         onError(err.problem);
-        toastNotifier.error(`Couldn't delete ${entityNoun} — see error details`);
+        toastNotifier.error(`Couldn't delete ${entityNoun} — see error details`, {
+          lang: Locale.EN,
+        });
         return;
       }
       throw err;
@@ -133,6 +136,7 @@ export function DeleteResourceButton({
       variant="destructive"
       size="sm"
       data-icon="inline-start"
+      lang="en"
       data-testid={triggerTestId}
       aria-label={`Delete ${entityNoun} ${resourceLabel}`}
       title={`Delete ${entityNoun} ${resourceLabel}`}
@@ -145,7 +149,12 @@ export function DeleteResourceButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {isControlled ? null : <DialogTrigger render={trigger ?? defaultTrigger} />}
-      <DialogContent className="sm:max-w-md" data-testid={`${testIdPrefix}__delete-dialog`}>
+      <DialogContent
+        className="sm:max-w-md"
+        // The guard's words are its owner's; the confirmation's are written here.
+        lang={guard?.active ? undefined : "en"}
+        data-testid={`${testIdPrefix}__delete-dialog`}
+      >
         {guard?.active ? (
           <>
             <DialogHeader>
@@ -171,7 +180,7 @@ export function DeleteResourceButton({
             <DialogFooter>
               <DialogClose
                 render={
-                  <Button variant="ghost" aria-label="Close" title="Close">
+                  <Button variant="ghost" lang="en" aria-label="Close" title="Close">
                     Close
                   </Button>
                 }

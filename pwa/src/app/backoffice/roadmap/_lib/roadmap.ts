@@ -130,7 +130,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers the sign-in form and the back-office shell, with a language switcher. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers the sign-in form, the back-office shell, banks and bank accounts, with a language switcher. What is missing is the rest of the translation, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -353,7 +353,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "PWA translation catalogues (next-intl)",
             status: "in-progress",
-            note: "English and Spanish catalogues exist; the sign-in form, the back-office shell, the profile settings, the error pages and the route titles read them. The other pages are English only (ADR i18n)",
+            note: "English and Spanish catalogues exist; the sign-in form, the back-office shell, the profile settings, banks and bank accounts, the error pages and the route titles read them. The other pages are English only (ADR i18n)",
           },
           {
             name: "Locale detection + switching (EN/ES)",

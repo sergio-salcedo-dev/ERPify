@@ -16,19 +16,9 @@ import { BankAccountProblemType } from "@/context/backoffice/bankaccount/domain/
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
-
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
 
 /**
  * Client-side not-found problem for an account reached under the wrong bank's URL: the account API is
@@ -134,7 +124,7 @@ export function useBankAccountEditLoader({
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     })();

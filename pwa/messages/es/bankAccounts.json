@@ -1,0 +1,280 @@
+{
+  "fields": {
+    "bank": "Banco",
+    "holder": "Titular",
+    "iban": "IBAN",
+    "bic": "BIC",
+    "alias": "Alias",
+    "currency": "Moneda",
+    "status": "Estado",
+    "actions": "Acciones",
+    "created": "Creada",
+    "updated": "Actualizada",
+    "identifier": "Identificador"
+  },
+  "status": {
+    "active": "Activa",
+    "inactive": "Inactiva",
+    "closed": "Cerrada"
+  },
+  "currency": {
+    "eur": "Euro (EUR)"
+  },
+  "iban": {
+    "show": "Mostrar IBAN",
+    "hide": "Ocultar IBAN",
+    "copy": "Copiar IBAN",
+    "copied": "IBAN copiado",
+    "failed": "No se ha podido copiar"
+  },
+  "copyId": {
+    "label": "Copiar ID",
+    "copied": "ID copiado",
+    "failed": "No se ha podido copiar",
+    "row": "Copiar el ID de la cuenta de {name}",
+    "detail": "Copiar el ID de la cuenta: {id}"
+  },
+  "actions": {
+    "edit": "Editar",
+    "editAccount": "Editar cuenta",
+    "editNamed": "Editar la cuenta de {name}",
+    "editToClose": "Editar esta cuenta para cerrarla",
+    "more": "Más acciones",
+    "moreNamed": "Más acciones para la cuenta de {name}",
+    "delete": "Eliminar",
+    "deleteAccount": "Eliminar cuenta",
+    "deleteNamed": "Eliminar la cuenta de {name}",
+    "refresh": "Actualizar",
+    "refreshHint": "Actualizar esta cuenta"
+  },
+  "guard": {
+    "title": "No se puede eliminar la cuenta",
+    "description": "No se puede eliminar la cuenta de {name}: solo se pueden eliminar cuentas cerradas. Cambia primero su estado a Cerrada."
+  },
+  "list": {
+    "subtitle": "Todas las cuentas bancarias de todos los bancos del back office.",
+    "label": "Cuentas bancarias",
+    "caption": "Cuentas bancarias de todos los bancos",
+    "view": "Vista de las cuentas bancarias",
+    "select": "Seleccionar la cuenta de {name}",
+    "retry": "Reintentar",
+    "retryName": "Reintentar la carga de las cuentas",
+    "emptyHeading": "Aún no hay cuentas bancarias",
+    "emptyDescription": "Aquí aparecerán las cuentas bancarias que se creen en cualquier banco.",
+    "noMatchHeading": "Ninguna cuenta coincide con tus filtros",
+    "noMatchDescription": "Ajusta los filtros o límpialos para ver la lista completa.",
+    "deleted": "Cuenta eliminada",
+    "deletedMany": "{count, plural, one {# cuenta eliminada} other {# cuentas eliminadas}}",
+    "bulkBlocked": "No se han podido eliminar las cuentas: consulta los detalles del error",
+    "bulkPartial": "Algunas cuentas no se han podido eliminar",
+    "bulkPartialDetail": "{failed, plural, one {No se ha podido eliminar} other {No se han podido eliminar}} {failed, number} de {total, number}. Consulta los detalles del error.",
+    "selected": "{count, plural, one {# seleccionada} other {# seleccionadas}}",
+    "selectionCleared": "Selección anulada",
+    "refreshed": "Lista actualizada",
+    "refresh": "Actualizar lista",
+    "refreshHint": "Actualizar la lista de cuentas"
+  },
+  "ofBank": {
+    "back": "Volver al banco",
+    "subtitle": "Cuentas vinculadas a este banco.",
+    "caption": "Cuentas asociadas a este banco",
+    "create": "Crear una nueva cuenta",
+    "emptyHeading": "No hay cuentas asociadas",
+    "emptyDescription": "Este banco no tiene cuentas asociadas.",
+    "invalidBank": "Referencia de banco no válida",
+    "invalidBankDetail": "El ID de banco de la URL no es un identificador válido."
+  },
+  "pagination": {
+    "label": "Paginación de las cuentas bancarias",
+    "pageSize": "Elementos por página",
+    "previous": "Anterior",
+    "previousName": "Página anterior",
+    "next": "Siguiente",
+    "nextName": "Página siguiente"
+  },
+  "lookup": {
+    "label": "Buscar por IBAN",
+    "placeholder": "p. ej., DE89370400440532013000",
+    "submit": "Buscar cuenta por IBAN",
+    "notFound": "No se ha encontrado ninguna cuenta con ese IBAN."
+  },
+  "filters": {
+    "label": "Filtros y orden de las cuentas bancarias",
+    "fields": "Campos de filtro de las cuentas bancarias",
+    "searchPlaceholder": "Buscar por titular…",
+    "searchName": "Buscar cuentas por titular",
+    "searchHint": "Buscar cuentas por titular (pulsa / para ir al campo)",
+    "toggle": "Filtros",
+    "toggleActive": "Filtros, {count} en este panel",
+    "aliasPlaceholder": "p. ej., Nóminas",
+    "bankPlaceholder": "Nombre o código, p. ej., Acme o ACME",
+    "sortBy": "Ordenar por",
+    "sortNone": "Sin orden",
+    "direction": "Sentido",
+    "directionName": "Sentido del orden",
+    "ascending": "Ascendente",
+    "descending": "Descendente",
+    "active": "Filtros activos",
+    "remove": "Quitar el filtro {filter}",
+    "clear": "Limpiar todo",
+    "clearName": "Limpiar todo: filtros y orden"
+  },
+  "chips": {
+    "holder": "Titular: {value}",
+    "alias": "Alias: {value}",
+    "bank": "Banco: {value}",
+    "sorted": "Orden: {column} {arrow}",
+    "unsorted": "Sin orden"
+  },
+  "detail": {
+    "back": "Volver a las cuentas bancarias",
+    "loading": "Cargando la cuenta…",
+    "redirecting": "Volviendo a la lista de cuentas…",
+    "notFound": "Cuenta no encontrada",
+    "notFoundDescription": "No hemos encontrado ninguna cuenta con ese ID. Puede que se haya eliminado.",
+    "errorId": "ID del error:",
+    "viewBank": "Ver banco",
+    "deletedElsewhere": "Se ha eliminado y ya no está disponible."
+  },
+  "liveEvidence": {
+    "unknown": "Esta cuenta aún tiene documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.",
+    "counted": "{count, plural, one {Esta cuenta aún tiene # documento justificativo sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.} other {Esta cuenta aún tiene # documentos justificativos sin borrar. Hay que borrar cada documento antes de poder eliminar la cuenta.}}",
+    "detail": "Cada documento debe borrarse indicando su motivo real, y eso solo puede hacerlo un administrador desde Documentos."
+  },
+  "form": {
+    "back": "Volver a las cuentas",
+    "newSubtitle": "Crea una nueva cuenta en este banco.",
+    "editSubtitle": "Actualiza la cuenta de {name}.",
+    "holder": "Nombre del titular",
+    "holderHelper": "El nombre o la razón social del titular de la cuenta.",
+    "holderRequired": "El nombre del titular es obligatorio.",
+    "holderTooLong": "El nombre del titular no puede superar los {max, number} caracteres.",
+    "ibanHelper": "Se guarda normalizado: sin espacios y en mayúsculas. Debe ser único.",
+    "ibanRequired": "El IBAN es obligatorio.",
+    "ibanTooLong": "El IBAN no puede superar los {max, number} caracteres.",
+    "ibanInvalid": "Introduce un IBAN válido.",
+    "bicHelper": "Opcional. Debe corresponder al país del IBAN; se guarda en mayúsculas.",
+    "bicTooLong": "El BIC no puede superar los {max, number} caracteres.",
+    "bicInvalid": "Introduce un BIC válido.",
+    "aliasHelper": "Opcional.",
+    "aliasTooLong": "El alias no puede superar los {max, number} caracteres.",
+    "currencyInvalid": "Selecciona una moneda válida.",
+    "cancel": "Cancelar",
+    "cancelName": "Cancelar y volver a las cuentas",
+    "create": "Crear cuenta",
+    "save": "Guardar cambios",
+    "saveName": "Guardar cambios de la cuenta",
+    "saving": "Guardando…",
+    "created": "Cuenta creada",
+    "saved": "Cambios guardados"
+  },
+  "lifecycle": {
+    "description": "Cambia el estado de la cuenta. Solo se puede eliminar una cuenta cerrada.",
+    "label": "Estado de la cuenta",
+    "change": "Cambiar estado",
+    "changeNamed": "Cambiar el estado de la cuenta de {name}",
+    "changed": "Estado actualizado"
+  },
+  "evidence": {
+    "heading": "Documentos justificativos",
+    "description": "Documentos que se conservan como prueba de esta cuenta, tal como se subieron.",
+    "loading": "Cargando los documentos…",
+    "forbidden": "No tienes acceso a los documentos justificativos de esta cuenta.",
+    "retry": "Reintentar",
+    "retryHint": "Volver a cargar los documentos justificativos",
+    "refresh": "Actualizar",
+    "refreshHint": "Actualizar la lista de documentos justificativos",
+    "empty": "Aún no hay documentos adjuntos.",
+    "unnamed": "Documento sin nombre",
+    "kind": {
+      "ownershipCertificate": "Certificado de titularidad",
+      "unknown": "Tipo desconocido"
+    },
+    "state": {
+      "received": "Recibido",
+      "scanning": "Analizando",
+      "ready": "Listo",
+      "quarantined": "En cuarentena",
+      "scanFailed": "Análisis fallido",
+      "erased": "Borrado",
+      "unknown": "Desconocido"
+    },
+    "preview": "Vista previa",
+    "previewHint": "Vista previa de la primera página de {name}",
+    "download": "Descargar",
+    "downloadHint": "Descargar {name}",
+    "erase": "Borrar",
+    "eraseHint": "Borrar {name} porque se archivó por error"
+  },
+  "attach": {
+    "heading": "Adjuntar documento justificativo: {kind}",
+    "help": "El archivo original se conserva intacto, byte a byte, como prueba: nunca se convierte ni se recodifica. Cualquier tipo de archivo, de hasta {max, number} MB.",
+    "button": "Adjuntar archivo original",
+    "buttonName": "Adjuntar archivo original como documento justificativo",
+    "buttonHint": "Adjuntar un archivo original como certificado de titularidad",
+    "progress": "Progreso de la subida",
+    "uploading": "Subiendo…",
+    "finishing": "Terminando la subida…",
+    "attaching": "Adjuntando…",
+    "attached": "Documento adjuntado",
+    "attachAgain": "Volver a adjuntar",
+    "attachAgainHint": "Volver a adjuntar {name} sin subirlo otra vez",
+    "uploadAgain": "Reintentar",
+    "uploadAgainHint": "Reintentar la subida de {name}"
+  },
+  "fileRefusal": {
+    "empty": "Este archivo está vacío. Elige el documento que quieres conservar.",
+    "tooLarge": "Este archivo supera los {max, number} MB. Elige uno más pequeño.",
+    "name": "Este nombre de archivo no se puede conservar: está vacío, supera los 255 bytes o contiene caracteres invisibles o de control. Cambia el nombre del archivo y vuelve a elegirlo."
+  },
+  "attachFailure": {
+    "accountGone": "Esta cuenta ya no existe. Recarga la página.",
+    "unavailable": "El documento ya no se puede adjuntar: se ha borrado o el análisis ha detectado un problema en él.",
+    "retentionMismatch": "El documento se archivó con unas condiciones de conservación distintas de las que necesita un certificado de titularidad, así que no se ha adjuntado.",
+    "alreadyAttached": "Este documento ya está adjunto a la cuenta.",
+    "attachedElsewhere": "Este documento ya es el justificante de otra cuenta bancaria. Un documento solo puede justificar una cuenta.",
+    "readOnly": "Los documentos son de solo lectura en este momento, así que el documento no se ha podido adjuntar.",
+    "expired": "La subida caducó antes de que llegara el archivo. Inténtalo de nuevo.",
+    "lengthRequired": "No se ha podido confirmar el tamaño de la subida, así que no se ha guardado nada. Inténtalo de nuevo.",
+    "sizeChanged": "El archivo cambió de tamaño mientras se enviaba, así que no se ha guardado nada. Inténtalo de nuevo.",
+    "nameRefused": "El nombre del archivo no se puede conservar tal como está. Cámbialo e inténtalo de nuevo.",
+    "interrupted": "La subida se ha interrumpido, así que no se ha guardado nada. Inténtalo de nuevo.",
+    "inProgress": "Este archivo ya se está subiendo. Espera a que termine.",
+    "clash": "Esta subida entra en conflicto con una anterior.",
+    "offline": "Se ha perdido la conexión con el servidor.",
+    "timedOut": "El servidor no ha respondido a tiempo.",
+    "sizeRange": "El archivo debe tener al menos un byte y como máximo {max, number} MB.",
+    "throttled": "Demasiadas subidas a la vez. Espera un momento e inténtalo de nuevo.",
+    "throttledFor": "{seconds, plural, one {Demasiadas subidas en poco tiempo. Espera # segundo e inténtalo de nuevo.} other {Demasiadas subidas en poco tiempo. Espera # segundos e inténtalo de nuevo.}}",
+    "signedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.",
+    "denied": "No tienes permiso para adjuntar documentos a esta cuenta.",
+    "notUploaded": "No se ha podido subir el archivo.",
+    "notAttached": "No se ha podido adjuntar el documento."
+  },
+  "afterFailure": {
+    "uploadUnknown": "No se sabe si «{name}» se ha archivado. Puede que se haya archivado sin adjuntarse a esta cuenta. Un administrador puede encontrarlo en la lista de documentos.",
+    "uploadLost": "«{name}» no se ha guardado. No se ha adjuntado nada a la cuenta.",
+    "attachUnknown": "«{name}» se ha archivado como documento, pero no se sabe si se ha adjuntado. La lista de arriba se ha recargado y muestra los documentos que están adjuntos.",
+    "attachRepeatable": "«{name}» se ha archivado como documento, pero no está adjunto a la cuenta. Si vuelves a adjuntarlo, no se subirá dos veces.",
+    "attachLost": "«{name}» se ha archivado como documento, pero no está adjunto a la cuenta. Un administrador puede encontrarlo en la lista de documentos."
+  },
+  "erase": {
+    "title": "Borrar este documento",
+    "description": "{name} se borrará definitivamente y no se podrá recuperar, ni siquiera desde una copia de seguridad. Hazlo solo con un documento archivado por error; después puedes archivar el original correcto en la cuenta que corresponde.",
+    "confirm": "Borrar definitivamente",
+    "helper": "Para borrar se pide tu contraseña; así, nadie que use tu sesión abierta puede hacerlo.",
+    "erased": "Documento borrado",
+    "failed": "No se ha podido borrar el documento: consulta los detalles del error"
+  },
+  "eraseFailure": {
+    "gone": "Este documento ya no existe. La lista se ha recargado.",
+    "notRecorded": "No se ha podido registrar el borrado, así que no se ha borrado nada. Inténtalo de nuevo.",
+    "mayComplete": "No se sabe si el documento se ha borrado: puede que el borrado aún se complete. La lista se ha recargado; comprueba el documento antes de volver a intentarlo.",
+    "signedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.",
+    "denied": "No tienes permiso para borrar documentos.",
+    "throttled": "Demasiados intentos con la contraseña. El límite se comparte con todas las demás comprobaciones de tu contraseña. Espera unos minutos antes de volver a intentarlo.",
+    "throttledFor": "{seconds, plural, one {Demasiados intentos con la contraseña. El límite se comparte con todas las demás comprobaciones de tu contraseña. Espera # segundo antes de volver a intentarlo.} other {Demasiados intentos con la contraseña. El límite se comparte con todas las demás comprobaciones de tu contraseña. Espera # segundos antes de volver a intentarlo.}}",
+    "refused": "No se ha podido borrar el documento.",
+    "unknown": "No se sabe si el documento se ha borrado. La lista se ha recargado; comprueba el documento antes de volver a intentarlo."
+  }
+}

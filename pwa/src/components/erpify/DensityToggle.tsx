@@ -3,6 +3,7 @@
 import { Rows2, Rows4 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/cn";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 export type ListDensity = "compact" | "comfortable";
 
@@ -40,7 +41,9 @@ export function DensityToggle({ density, onDensityChange, testId }: Readonly<Den
   return (
     // <fieldset> groups the option buttons natively (implicit group role) —
     // no ARIA role needed.
-    <fieldset
+    <SurfaceLanguage
+      as="fieldset"
+      lang="en"
       aria-label="List density"
       className="density-toggle border-border bg-card inline-flex items-center gap-1 rounded-md border p-0.5"
       data-testid={testId}
@@ -68,6 +71,6 @@ export function DensityToggle({ density, onDensityChange, testId }: Readonly<Den
           </Button>
         );
       })}
-    </fieldset>
+    </SurfaceLanguage>
   );
 }

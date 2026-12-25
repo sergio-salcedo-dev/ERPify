@@ -18,12 +18,12 @@ export const DEFAULT_SORT: BanksSort = { columnId: "name", direction: SortDirect
 
 export type BanksSortableColumn = "shortName" | "name" | "createdAt" | "updatedAt";
 
-/** The set of columns the user can sort by, paired with the labels shown in the filters panel. */
-export const BANKS_SORTABLE_COLUMNS: ReadonlyArray<{ id: BanksSortableColumn; label: string }> = [
-  { id: "shortName", label: "Code" },
-  { id: "name", label: "Name" },
-  { id: "createdAt", label: "Created" },
-  { id: "updatedAt", label: "Updated" },
+/** The columns the user can sort by, in the order the filters panel offers them. */
+export const BANKS_SORTABLE_COLUMNS: readonly BanksSortableColumn[] = [
+  "shortName",
+  "name",
+  "createdAt",
+  "updatedAt",
 ];
 
 export function isDefaultSort(sort: BanksSort): boolean {
@@ -67,37 +67,28 @@ export function hasActiveFilter(filter: BanksFilter): boolean {
   return Boolean(filter.name.trim()) || hasActivePanelFilter(filter);
 }
 
-export type FilterChipKey = "name" | "shortName" | "created" | "sort";
+/** What one active filter is, for a surface to put into words. */
+export type FilterChipDescriptor =
+  | { readonly key: "name" | "shortName"; readonly value: string }
+  /** At least one bound is a real date; a pair is chronological whatever order it was typed in. */
+  | { readonly key: "created"; readonly from: Date | null; readonly to: Date | null }
+  /** `null` is the user's explicit "None". */
+  | { readonly key: "sort"; readonly sort: BanksSort };
 
-export interface FilterChipDescriptor {
-  key: FilterChipKey;
-  /** Human label rendered inside the chip, e.g. `Code: ACM`. */
-  label: string;
-}
+export type FilterChipKey = FilterChipDescriptor["key"];
 
-const SORT_ARROW: Record<SortDirection, string> = {
-  [SortDirection.ASC]: "↑",
-  [SortDirection.DESC]: "↓",
-};
-
-function formatCreatedChipLabel(filter: BanksFilter, dateTime: DateTimeProvider): string | null {
-  // A bound earns a place in the label only when it resolves to a real date, so
+function createdChip(filter: BanksFilter, dateTime: DateTimeProvider): FilterChipDescriptor | null {
+  // A bound earns a place in the chip only when it resolves to a real date, so
   // a malformed value (reachable via external/URL state, never the min/max-
-  // constrained pickers) is dropped instead of being echoed raw and breaking
-  // the dd/mm/yyyy formatting of its siblings.
+  // constrained pickers) is dropped instead of being echoed raw.
   const from = dateTime.parseISO(filter.createdFrom.trim());
   const to = dateTime.parseISO(filter.createdTo.trim());
-  if (from && to) {
-    // Present the span chronologically so an inverted pair never reads
-    // "later – earlier".
-    const inverted = dateTime.isAfter(from, to);
-    const earlier = inverted ? to : from;
-    const later = inverted ? from : to;
-    return `Created: ${dateTime.formatToDate(earlier)} – ${dateTime.formatToDate(later)}`;
-  }
-  if (from) return `Created after: ${dateTime.formatToDate(from)}`;
-  if (to) return `Created before: ${dateTime.formatToDate(to)}`;
-  return null;
+  if (!from && !to) return null;
+  // Present the span chronologically so an inverted pair never reads
+  // "later – earlier".
+  return from && to && dateTime.isAfter(from, to)
+    ? { key: "created", from: to, to: from }
+    : { key: "created", from, to };
 }
 
 /**
@@ -105,7 +96,7 @@ function formatCreatedChipLabel(filter: BanksFilter, dateTime: DateTimeProvider)
  * "active" rules as the badge/Reset helpers above; the name search lives in the
  * toolbar but still earns a chip so the bar is a complete summary. The sort
  * chip appears for any drift from {@link DEFAULT_SORT}, including the user's
- * explicit "None" (`null`), which reads as "Unsorted".
+ * explicit "None" (`null`).
  */
 export function buildActiveFilterChips(
   filter: BanksFilter,
@@ -113,23 +104,12 @@ export function buildActiveFilterChips(
   dateTime: DateTimeProvider,
 ): FilterChipDescriptor[] {
   const chips: FilterChipDescriptor[] = [];
-  if (filter.name.trim()) chips.push({ key: "name", label: `Name: ${filter.name.trim()}` });
-  if (filter.shortName.trim())
-    chips.push({ key: "shortName", label: `Code: ${filter.shortName.trim()}` });
+  if (filter.name.trim()) chips.push({ key: "name", value: filter.name.trim() });
+  if (filter.shortName.trim()) chips.push({ key: "shortName", value: filter.shortName.trim() });
 
-  const created = formatCreatedChipLabel(filter, dateTime);
-  if (created) chips.push({ key: "created", label: created });
+  const created = createdChip(filter, dateTime);
+  if (created) chips.push(created);
 
-  if (!isDefaultSort(sort)) {
-    if (sort) {
-      const column = BANKS_SORTABLE_COLUMNS.find((c) => c.id === sort.columnId);
-      chips.push({
-        key: "sort",
-        label: `Sorted: ${column?.label ?? sort.columnId} ${SORT_ARROW[sort.direction]}`,
-      });
-    } else {
-      chips.push({ key: "sort", label: "Unsorted" });
-    }
-  }
+  if (!isDefaultSort(sort)) chips.push({ key: "sort", sort });
   return chips;
 }

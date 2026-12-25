@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -23,6 +24,7 @@ const BACK_TO_LIST_TESTID = "bank-account-edit__back-to-list";
  * successful save return to the global list, not under a bank.
  */
 export default function StandaloneEditBankAccountPage() {
+  const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string }>();
   const accountId = params?.id ?? "";
   const { state, account, problem, setAccount, containerRef, requestRefresh } =
@@ -39,12 +41,12 @@ export default function StandaloneEditBankAccountPage() {
       <Link
         href={bankAccountRoutes.list}
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-        aria-label="Back to bank accounts"
-        title="Back to bank accounts"
+        aria-label={t("detail.back")}
+        title={t("detail.back")}
         data-testid="bank-account-edit__back-link"
       >
         <ChevronLeft className="size-3" aria-hidden="true" />
-        Back to bank accounts
+        {t("detail.back")}
       </Link>
 
       {state === ViewStatus.LOADING ? (
@@ -54,7 +56,7 @@ export default function StandaloneEditBankAccountPage() {
           aria-live="polite"
           data-testid="bank-account-edit__loading"
         >
-          Loading account…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -62,17 +64,17 @@ export default function StandaloneEditBankAccountPage() {
         <div data-testid="bank-account-edit__not-found">
           <EmptyState
             variant="first-run"
-            heading="Account not found"
-            description="We could not find an account with that id. It may have been deleted."
+            heading={t("detail.notFound")}
+            description={t("detail.notFoundDescription")}
             action={
               <div className="flex flex-col items-center gap-2">
-                <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+                <CorrelationIdChip id={problem["correlation-id"]} label={t("detail.errorId")} />
                 <Link
                   href={bankAccountRoutes.list}
                   className={cn(buttonVariants())}
                   data-testid={BACK_TO_LIST_TESTID}
                 >
-                  Back to bank accounts
+                  {t("detail.back")}
                 </Link>
               </div>
             }
@@ -96,13 +98,13 @@ export default function StandaloneEditBankAccountPage() {
               className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
               data-testid="bank-account-edit__title"
             >
-              Edit account
+              {t("actions.editAccount")}
             </h1>
             <p
               className="text-muted-foreground text-sm break-words"
               data-testid="bank-account-edit__subtitle"
             >
-              Update {account.holderName}.
+              {t("form.editSubtitle", { name: account.holderName })}
             </p>
           </header>
 

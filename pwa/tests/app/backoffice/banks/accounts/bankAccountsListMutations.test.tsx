@@ -169,7 +169,12 @@ describe("BankAccountsPage — mutations hub", () => {
     );
     expect(screen.queryByTestId("bank-accounts__delete-error-refresh")).toBeNull();
     expect(screen.getByTestId(`bank-accounts-table__row-${CLOSED.id}`)).toBeInTheDocument();
-    expect(toastNotifier.error).toHaveBeenCalledWith("Couldn't delete account — see error details");
+    expect(toastNotifier.error).toHaveBeenCalledWith(
+      "Couldn't delete account — see error details",
+      {
+        lang: "en",
+      },
+    );
   });
 
   it("refetches the list silently on a realtime delta", async () => {

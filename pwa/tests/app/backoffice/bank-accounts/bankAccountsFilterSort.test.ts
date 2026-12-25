@@ -55,35 +55,19 @@ describe("bankAccountsFilterSort — buildActiveFilterChips", () => {
       DEFAULT_SORT,
     );
 
-    expect(chips.map((chip) => chip.label)).toEqual([
-      "Holder: Alice",
-      "Alias: Payroll",
-      "Bank: Acme",
+    expect(chips).toEqual([
+      { key: "holderName", value: "Alice" },
+      { key: "alias", value: "Payroll" },
+      { key: "bank", value: "Acme" },
     ]);
-    expect(chips.some((chip) => chip.key === "sort")).toBe(false);
   });
 
-  it("labels a drifted sort with the column name and a direction arrow", () => {
-    const chips = buildActiveFilterChips(EMPTY_FILTER, {
-      columnId: "createdAt",
-      direction: SortDirection.DESC,
-    });
-
-    expect(chips).toEqual([{ key: "sort", label: "Sorted: Created ↓" }]);
+  it("carries a drifted sort", () => {
+    const sort = { columnId: "createdAt", direction: SortDirection.DESC };
+    expect(buildActiveFilterChips(EMPTY_FILTER, sort)).toEqual([{ key: "sort", sort }]);
   });
 
-  it("falls back to the raw column id when the sort column is unknown", () => {
-    const chips = buildActiveFilterChips(EMPTY_FILTER, {
-      columnId: "mystery",
-      direction: SortDirection.ASC,
-    });
-
-    expect(chips).toEqual([{ key: "sort", label: "Sorted: mystery ↑" }]);
-  });
-
-  it("labels an explicit null sort as Unsorted", () => {
-    const chips = buildActiveFilterChips(EMPTY_FILTER, null);
-
-    expect(chips).toEqual([{ key: "sort", label: "Unsorted" }]);
+  it("carries an explicit null sort", () => {
+    expect(buildActiveFilterChips(EMPTY_FILTER, null)).toEqual([{ key: "sort", sort: null }]);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountsTable } from "@/app/backoffice/bank-accounts/_components/BankAccountsTable";
 import { BANK_ACCOUNT_COLUMN_KEYS } from "@/app/backoffice/bank-accounts/_lib/bankAccountColumns";
 import { maskIban } from "@/app/backoffice/banks/[id]/accounts/_components/IbanCell";
@@ -11,7 +12,7 @@ vi.mock("next/navigation", () => ({
 
 describe("BankAccountsTable — cross-bank identity", () => {
   it("shows each row's owning bank name and short code", () => {
-    render(
+    renderWithIntl(
       <BankAccountsTable
         accounts={[ACME_CHECKING, BETA_RESERVE]}
         visible={[...BANK_ACCOUNT_COLUMN_KEYS]}
@@ -29,7 +30,7 @@ describe("BankAccountsTable — cross-bank identity", () => {
   });
 
   it("masks the IBAN by default and never renders the integral value at rest", () => {
-    render(
+    renderWithIntl(
       <BankAccountsTable
         accounts={[ACME_CHECKING]}
         visible={[...BANK_ACCOUNT_COLUMN_KEYS]}
@@ -43,7 +44,7 @@ describe("BankAccountsTable — cross-bank identity", () => {
   });
 
   it("reveals the integral IBAN only after the reveal toggle is pressed", () => {
-    render(
+    renderWithIntl(
       <BankAccountsTable
         accounts={[ACME_CHECKING]}
         visible={[...BANK_ACCOUNT_COLUMN_KEYS]}

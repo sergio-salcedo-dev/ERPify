@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import EditBankAccountPage from "@/app/backoffice/banks/[id]/accounts/[accountId]/edit/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 
@@ -62,7 +63,7 @@ describe("EditBankAccountPage — foreign-bank account", () => {
   it("renders the not-found empty state when the account belongs to another bank", async () => {
     findRun.mockResolvedValue(FOREIGN_ACCOUNT);
 
-    render(<EditBankAccountPage />);
+    renderWithIntl(<EditBankAccountPage />);
 
     expect(await screen.findByTestId("bank-accounts-edit__not-found")).toBeInTheDocument();
     expect(screen.getByTestId("bank-accounts-edit__back-to-accounts")).toBeInTheDocument();

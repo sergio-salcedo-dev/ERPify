@@ -60,5 +60,9 @@
     "timeoutTitle": "The server did not answer in time",
     "timeoutDetail": "If you were saving something, check whether it was applied before trying again."
   },
-  "unexpectedAnswer": "API response did not match the expected shape"
+  "unexpectedAnswer": "API response did not match the expected shape",
+  "pageFailure": {
+    "title": "Unexpected error",
+    "detail": "Something failed on this page. Reload it and try again."
+  }
 }

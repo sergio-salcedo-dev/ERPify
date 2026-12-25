@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -9,10 +10,10 @@ import { FindBank } from "@/context/backoffice/bank/application/FindBank";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { PersistenceAction, ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
@@ -25,18 +26,9 @@ type State = ViewStatus;
 /** Single source — the form's stale-404 Refresh focuses this CTA once not-found lands. */
 const BACK_TO_LIST_TESTID = "banks-edit__back-to-list";
 
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
 export default function EditBankPage() {
+  const t = useTranslations("banks");
+  const tRoutes = useTranslations("routes");
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const [state, setState] = useState<State>(ViewStatus.LOADING);
@@ -95,7 +87,7 @@ export default function EditBankPage() {
           );
           return;
         }
-        setProblem(genericProblem(err instanceof Error ? err.message : "Unknown error"));
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       }
     })();
@@ -130,7 +122,7 @@ export default function EditBankPage() {
           aria-live="polite"
           data-testid="banks-edit__loading"
         >
-          Loading bank…
+          {t("detail.loading")}
         </p>
       ) : null}
 
@@ -138,17 +130,17 @@ export default function EditBankPage() {
         <div data-testid="banks-edit__not-found">
           <EmptyState
             variant="first-run"
-            heading="Bank not found"
-            description="We could not find a bank with that id. It may have been deleted."
+            heading={t("detail.notFound")}
+            description={t("detail.notFoundDescription")}
             action={
               <div className="flex flex-col items-center gap-2">
-                <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+                <CorrelationIdChip id={problem["correlation-id"]} label={t("detail.errorId")} />
                 <Link
                   href={bankRoutes.list}
                   className={cn(buttonVariants())}
                   data-testid={BACK_TO_LIST_TESTID}
                 >
-                  Back to banks
+                  {t("detail.back")}
                 </Link>
               </div>
             }
@@ -169,13 +161,13 @@ export default function EditBankPage() {
               className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
               data-testid="banks-edit__title"
             >
-              Edit bank
+              {tRoutes("editBank")}
             </h1>
             <p
               className="text-muted-foreground text-sm break-words"
               data-testid="banks-edit__subtitle"
             >
-              Update {bank.name}.
+              {t("form.editSubtitle", { name: bank.name })}
             </p>
           </header>
 
@@ -201,16 +193,17 @@ export default function EditBankPage() {
 }
 
 function BackLink({ id }: Readonly<{ id: string }>) {
+  const t = useTranslations("banks");
   return (
     <Link
       href={safeHref(id ? bankRoutes.detail(id) : bankRoutes.list)}
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
-      aria-label="Back to bank detail"
-      title="Back to bank detail"
+      aria-label={t("form.backToDetail")}
+      title={t("form.backToDetail")}
       data-testid="banks-edit__back-link"
     >
       <ChevronLeft className="size-3" aria-hidden="true" />
-      Back to bank
+      {t("form.backToBank")}
     </Link>
   );
 }

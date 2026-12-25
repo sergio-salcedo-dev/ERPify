@@ -40,6 +40,7 @@ import {
   useSecondFactorProof,
 } from "@/context/shared/access/application/useSecondFactorProof";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 const DEFAULT_HELPER = "This change asks for your password, so a borrowed session cannot make it.";
@@ -72,6 +73,8 @@ interface CurrentPasswordDialogProps {
   description: ReactNode;
   /** Label of the confirming button, which is also its accessible name. */
   confirmLabel: string;
+  /** The language `title`, `description`, `confirmLabel` and `helper` are written in, where it is not English. */
+  ownerLang?: Locale;
   tone?: CurrentPasswordDialogTone;
   /** The help under the password field. */
   helper?: string;
@@ -116,6 +119,7 @@ export function CurrentPasswordDialog({
   title,
   description,
   confirmLabel,
+  ownerLang,
   tone = "default",
   helper = DEFAULT_HELPER,
   testIdPrefix,
@@ -147,6 +151,7 @@ export function CurrentPasswordDialog({
           title={title}
           description={description}
           confirmLabel={confirmLabel}
+          ownerLang={ownerLang}
           tone={tone}
           helper={helper}
           testId={(element) => `${testIdPrefix}${testIdSeparator}${element}`}
@@ -163,6 +168,7 @@ function PasswordProofForm({
   title,
   description,
   confirmLabel,
+  ownerLang,
   tone,
   helper,
   testId,
@@ -170,7 +176,10 @@ function PasswordProofForm({
   onConfirm,
   onDone,
 }: Readonly<
-  Pick<CurrentPasswordDialogProps, "title" | "description" | "confirmLabel" | "onConfirm"> & {
+  Pick<
+    CurrentPasswordDialogProps,
+    "title" | "description" | "confirmLabel" | "ownerLang" | "onConfirm"
+  > & {
     tone: CurrentPasswordDialogTone;
     helper: string;
     testId: (element: string) => string;
@@ -266,9 +275,12 @@ function PasswordProofForm({
             )}
           </span>
           <div className="flex flex-1 flex-col gap-2">
-            <DialogTitle className="text-lg">{title}</DialogTitle>
+            <DialogTitle className="text-lg" lang={ownerLang}>
+              {title}
+            </DialogTitle>
             <DialogDescription
               className="text-base leading-relaxed"
+              lang={ownerLang}
               data-testid={testId("message")}
             >
               {description}
@@ -282,7 +294,7 @@ function PasswordProofForm({
         label="Your current password"
         required
         error={errors.currentPassword}
-        helper={helper}
+        helper={<span lang={ownerLang}>{helper}</span>}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -322,6 +334,7 @@ function PasswordProofForm({
           variant={destructive ? "destructive" : "default"}
           disabled={isSubmitting}
           data-icon={isSubmitting ? "inline-start" : undefined}
+          lang={ownerLang}
           aria-label={confirmLabel}
           title={confirmLabel}
           data-testid={testId("confirm")}
@@ -329,7 +342,7 @@ function PasswordProofForm({
           {isSubmitting ? (
             <>
               <Spinner className="size-4" testId={testId("confirm-spinner")} />
-              Working…
+              <span lang="en">Working…</span>
             </>
           ) : (
             confirmLabel

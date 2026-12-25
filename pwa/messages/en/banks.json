@@ -1,0 +1,145 @@
+{
+  "fields": {
+    "id": "Id",
+    "name": "Name",
+    "code": "Code",
+    "status": "Status",
+    "accounts": "Accounts",
+    "associatedAccounts": "Associated accounts",
+    "created": "Created",
+    "updated": "Updated",
+    "actions": "Actions",
+    "identifier": "Identifier"
+  },
+  "status": {
+    "new": "New",
+    "active": "Active"
+  },
+  "copyId": {
+    "label": "Copy ID",
+    "copied": "ID copied",
+    "failed": "Copy failed",
+    "row": "Copy bank {name} ID",
+    "detail": "Copy bank ID {id}"
+  },
+  "list": {
+    "subtitle": "Manage the banks available in the back office.",
+    "total": "{count, plural, one {{total} bank total} other {{total} banks total}}",
+    "label": "Banks",
+    "caption": "Backoffice banks",
+    "create": "Create a new bank",
+    "view": "Banks view",
+    "select": "Select bank {name}",
+    "retry": "Retry",
+    "retryName": "Retry loading banks",
+    "emptyHeading": "No banks yet",
+    "emptyDescription": "Create the first bank to get started.",
+    "emptyAction": "Create your first bank",
+    "noMatchHeading": "No banks match your filters",
+    "noMatchDescription": "Adjust the filters or clear them to see the full list.",
+    "deleted": "Bank deleted",
+    "deletedMany": "{count, plural, one {# bank deleted} other {# banks deleted}}",
+    "bulkBlocked": "Couldn't delete banks — see error details",
+    "bulkPartial": "Some banks could not be deleted",
+    "bulkPartialDetail": "{failed, plural, other {{failed, number} of {total, number}}} could not be deleted. See error details.",
+    "selected": "{count, plural, one {# selected} other {# selected}}",
+    "selectionCleared": "Selection cleared",
+    "refreshed": "List refreshed",
+    "refresh": "Refresh list",
+    "refreshHint": "Refresh the banks list",
+    "inUseHint": "Open each flagged bank below to view its accounts."
+  },
+  "pagination": {
+    "label": "Banks pagination",
+    "pageSize": "Items per page",
+    "previous": "Prev",
+    "previousName": "Previous page",
+    "next": "Next",
+    "nextName": "Next page"
+  },
+  "filters": {
+    "label": "Bank filters and sort",
+    "fields": "Bank filter fields",
+    "searchPlaceholder": "Search by name…",
+    "searchName": "Search banks by name",
+    "searchHint": "Search banks by name (press / to focus)",
+    "toggle": "Filters",
+    "toggleActive": "Filters, {count} in this panel",
+    "codePlaceholder": "e.g. ACM",
+    "createdFrom": "Created from",
+    "createdTo": "Created to",
+    "sortBy": "Sort by",
+    "sortNone": "None",
+    "direction": "Direction",
+    "directionName": "Sort direction",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "active": "Active filters",
+    "remove": "Remove filter {filter}",
+    "clear": "Clear all",
+    "clearName": "Clear all filters and sort"
+  },
+  "chips": {
+    "name": "Name: {value}",
+    "code": "Code: {value}",
+    "createdBetween": "Created: {from} – {to}",
+    "createdAfter": "Created after: {date}",
+    "createdBefore": "Created before: {date}",
+    "sorted": "Sorted: {column} {arrow}",
+    "unsorted": "Unsorted"
+  },
+  "peek": {
+    "open": "Open detail",
+    "openHint": "Open {name}"
+  },
+  "accounts": {
+    "view": "View accounts",
+    "viewName": "View associated accounts",
+    "viewHint": "View the accounts associated with this bank",
+    "viewOf": "View accounts of bank {name}",
+    "none": "None"
+  },
+  "actions": {
+    "edit": "Edit",
+    "editNamed": "Edit bank {name}",
+    "more": "More actions",
+    "moreNamed": "More actions for bank {name}",
+    "delete": "Delete",
+    "refresh": "Refresh",
+    "refreshHint": "Refresh this bank"
+  },
+  "guard": {
+    "title": "Can't delete bank",
+    "description": "{count, plural, one {{name} can't be deleted — {total} associated account. Remove or reassign them first.} other {{name} can't be deleted — {total} associated accounts. Remove or reassign them first.}}"
+  },
+  "detail": {
+    "back": "Back to banks",
+    "loading": "Loading bank…",
+    "redirecting": "Returning to the banks list…",
+    "notFound": "Bank not found",
+    "notFoundDescription": "We could not find a bank with that id. It may have been deleted.",
+    "errorId": "Error ID:"
+  },
+  "form": {
+    "newSubtitle": "Create a new bank.",
+    "editSubtitle": "Update {name}.",
+    "backToBank": "Back to bank",
+    "backToDetail": "Back to bank detail",
+    "logo": "Logo",
+    "nameHelper": "Must be unique. Casing and accents are ignored — e.g. \"BBVA\" collides with \"bbva\", and \"Sociedad Anónima\" collides with \"Sociedad Anonima\".",
+    "nameRequired": "The name field is required.",
+    "nameTooLong": "The name must not exceed {max, number} characters.",
+    "codeHelper": "Saved in upper-case ASCII without accents — e.g. \"bbva\" → \"BBVA\", \"GLÉ\" → \"GLE\".",
+    "codeRequired": "The code field is required.",
+    "codeTooLong": "The code must not exceed {max, number} characters.",
+    "cancel": "Cancel",
+    "cancelNew": "Cancel and go back",
+    "cancelEdit": "Cancel and go back to bank",
+    "create": "Create bank",
+    "save": "Save changes",
+    "saveName": "Save bank changes",
+    "saving": "Saving…",
+    "created": "Bank created",
+    "saved": "Changes saved"
+  }
+}

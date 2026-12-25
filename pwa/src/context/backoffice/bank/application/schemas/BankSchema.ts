@@ -14,6 +14,9 @@ import { z } from "zod";
 /** Mirror of the API's `#[Assert\Length(max: 255)]` on Bank::name. */
 export const BANK_NAME_MAX_LENGTH = 255;
 
+/** Mirror of the API's `#[Assert\Length(max: 50)]` on Bank::shortName. */
+export const BANK_SHORT_NAME_MAX_LENGTH = 50;
+
 export const BankSchema = z.object({
   name: z
     .string({ error: "The name field is required." })
@@ -24,7 +27,7 @@ export const BankSchema = z.object({
     .string({ error: "The code field is required." })
     .trim()
     .min(1, "The code field is required.")
-    .max(50, "The code must not exceed 50 characters."),
+    .max(BANK_SHORT_NAME_MAX_LENGTH, "The code must not exceed 50 characters."),
 });
 
 /** Inferred form-values shape — consume this from React components. */

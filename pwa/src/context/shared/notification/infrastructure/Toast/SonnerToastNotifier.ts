@@ -1,3 +1,4 @@
+import { createElement, type ReactElement } from "react";
 import { toast } from "sonner";
 import type {
   ToastNotifier,
@@ -11,31 +12,36 @@ import type {
  */
 export class SonnerToastNotifier implements ToastNotifier {
   success(message: string, options?: ToastOptions): void {
-    toast.success(message, this.map(options));
+    toast.success(this.declared(message, options), this.map(options));
   }
 
   error(message: string, options?: ToastOptions): void {
-    toast.error(message, this.map(options));
+    toast.error(this.declared(message, options), this.map(options));
   }
 
   info(message: string, options?: ToastOptions): void {
-    toast.info(message, this.map(options));
+    toast.info(this.declared(message, options), this.map(options));
   }
 
   warning(message: string, options?: ToastOptions): void {
-    toast.warning(message, this.map(options));
+    toast.warning(this.declared(message, options), this.map(options));
   }
 
   dismissAll(): void {
     toast.dismiss();
   }
 
+  private declared(text: string, options?: ToastOptions): string | ReactElement {
+    return options?.lang === undefined ? text : createElement("span", { lang: options.lang }, text);
+  }
+
   private map(
     options?: ToastOptions,
-  ): { description?: string; duration?: number; id?: string } | undefined {
+  ): { description?: string | ReactElement; duration?: number; id?: string } | undefined {
     if (!options) return undefined;
     return {
-      description: options.description,
+      description:
+        options.description === undefined ? undefined : this.declared(options.description, options),
       duration: options.durationMs,
       id: options.id,
     };

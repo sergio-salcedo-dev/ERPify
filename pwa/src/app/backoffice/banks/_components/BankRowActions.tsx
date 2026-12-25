@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { CopyButton } from "@/components/erpify";
@@ -75,6 +76,7 @@ export function BankRowActions({
   onBankDeleteFailed,
   className,
 }: Readonly<BankRowActionsProps>) {
+  const t = useTranslations("banks");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const prefix = `banks-${surface}`;
 
@@ -85,21 +87,21 @@ export function BankRowActions({
           value={id}
           iconOnly
           size="icon-sm"
-          label="Copy ID"
-          copiedLabel="ID copied"
-          errorLabel="Copy failed"
-          title={`Copy bank ${name} ID`}
+          label={t("copyId.label")}
+          copiedLabel={t("copyId.copied")}
+          errorLabel={t("copyId.failed")}
+          title={t("copyId.row", { name })}
           testId={`${prefix}__copy-${id}`}
         />
         <Link
           href={safeHref(bankRoutes.edit(id))}
           className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }))}
-          aria-label="Edit"
-          title={`Edit bank ${name}`}
+          aria-label={t("actions.edit")}
+          title={t("actions.editNamed", { name })}
           data-testid={`${prefix}__edit-${id}`}
         >
           <Pencil className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">Edit</span>
+          <span className="sr-only">{t("actions.edit")}</span>
         </Link>
       </span>
       <DropdownMenu>
@@ -108,12 +110,12 @@ export function BankRowActions({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="More actions"
-              title={`More actions for bank ${name}`}
+              aria-label={t("actions.more")}
+              title={t("actions.moreNamed", { name })}
               data-testid={`${prefix}__actions-${id}`}
             >
               <MoreHorizontal className="size-3.5" aria-hidden="true" />
-              <span className="sr-only">More actions</span>
+              <span className="sr-only">{t("actions.more")}</span>
             </Button>
           }
         />
@@ -124,7 +126,7 @@ export function BankRowActions({
             data-testid={`${prefix}__delete-${id}`}
           >
             <Trash2 aria-hidden="true" />
-            Delete
+            {t("actions.delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

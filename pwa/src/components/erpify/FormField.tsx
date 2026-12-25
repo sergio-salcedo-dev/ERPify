@@ -45,7 +45,7 @@ interface FormFieldProps {
   /** A single input element (or composite). FormField clones it and injects id + aria props. */
   children: ReactNode;
   required?: boolean;
-  helper?: string;
+  helper?: ReactNode;
   /**
    * The error to show: a sentence in the language of the form, or the form state's own error
    * (`errors.x`), which carries the language too when {@link serverFieldError} made it.

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import EditBankPage from "@/app/backoffice/banks/[id]/edit/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { ACME, BETA } from "./_fixtures";
@@ -43,7 +44,7 @@ function bankHolding(logoImageId: string | null): Bank {
 }
 
 function renderPage(session = BANK_WRITER) {
-  return render(
+  return renderWithIntl(
     <WithSession session={session}>
       <EditBankPage />
     </WithSession>,

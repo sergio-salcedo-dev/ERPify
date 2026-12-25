@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { Download, Eye, FilePlus2, RefreshCw, Trash2 } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -16,18 +17,14 @@ import {
   type BankAccountEvidence,
   type EvidenceDocumentState,
 } from "@/context/backoffice/bankaccount/domain/BankAccountEvidence";
-import {
-  evidenceAttachProblemMessage,
-  isEvidenceOutcomeUnknown,
-  isEvidenceRetryable,
-} from "@/context/backoffice/bankaccount/domain/evidenceProblemMessage";
+import { isEvidenceRetryable } from "@/context/backoffice/bankaccount/domain/evidenceProblemReason";
+import type { DocumentFileRefusal } from "@/context/shared/documents/domain/checkDocumentFile";
 import { checkDocumentFile } from "@/context/shared/documents/domain/checkDocumentFile";
 import {
   DOCUMENT_ERASER_KEY,
   ErasureReason,
   type DocumentEraser,
 } from "@/context/shared/documents/domain/DocumentEraser";
-import { documentEraseProblemMessage } from "@/context/shared/documents/domain/documentEraseProblemMessage";
 import { MAX_DOCUMENT_MEBIBYTES } from "@/context/shared/documents/domain/documentLimits";
 import type { DocumentUploadProgress } from "@/context/shared/documents/domain/DocumentUploader";
 import {
@@ -37,13 +34,13 @@ import {
 import { documentReadUrl } from "@/context/shared/documents/infrastructure/documentReadUrl";
 import { safeDownloadName } from "@/context/shared/documents/domain/safeDownloadName";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
+import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import type { NumberFormatter } from "@/context/shared/number-formatter/domain/NumberFormatter";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import {
   MutationError,
   ProblemDisplay,
@@ -57,20 +54,11 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { isRefusedPasswordProof } from "@/app/backoffice/_components/CurrentPasswordDialog";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
+import { useEvidenceCopy } from "../_lib/useEvidenceCopy";
 import { EraseEvidenceDialog } from "./EraseEvidenceDialog";
-import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 /** The section's anchor; it is focusable so an erasure that removes the focused control lands here. */
 const EVIDENCE_SECTION_ID = "bank-account-evidence";
-
-const STATE_LABEL: Record<EvidenceDocumentState, string> = {
-  received: "Received",
-  scanning: "Scanning",
-  ready: "Ready",
-  quarantined: "Quarantined",
-  scan_failed: "Scan failed",
-  erased: "Erased",
-};
 
 const STATE_VARIANT: Record<EvidenceDocumentState, StatusBadgeVariant> = {
   received: "info",
@@ -79,10 +67,6 @@ const STATE_VARIANT: Record<EvidenceDocumentState, StatusBadgeVariant> = {
   quarantined: "danger",
   scan_failed: "warning",
   erased: "neutral",
-};
-
-const KIND_LABEL: Record<EvidenceKind, string> = {
-  [EvidenceKind.OWNERSHIP_CERTIFICATE]: "Ownership certificate",
 };
 
 /** The one kind this screen offers today; the retention it fixes is the domain's, not the user's. */
@@ -129,56 +113,11 @@ interface Failure {
   readonly file: File;
 }
 
-const ADMIN_LOCATES = "An administrator can find it in the documents listing.";
-
-function asProblem(error: unknown): ProblemDetails {
-  if (error instanceof HttpError) return error.problem;
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
-
-function uploadFailureDetail(failure: Failure, unknown: boolean): string {
-  const { name } = failure.file;
-  return unknown
-    ? `It is not known whether "${name}" was filed. It may have been filed without being attached to this account. ${ADMIN_LOCATES}`
-    : `"${name}" was not kept. Nothing was attached to the account.`;
-}
-
-function attachFailureDetail(failure: Failure, unknown: boolean): string {
-  const { name } = failure.file;
-  if (unknown) {
-    return `"${name}" was filed as a document, but it is not known whether it was attached. The list above has been reloaded and shows the evidence actually attached.`;
-  }
-  return isEvidenceRetryable(failure.problem, failure)
-    ? `"${name}" was filed as a document but is not attached to the account. Attaching it again will not upload it twice.`
-    : `"${name}" was filed as a document but is not attached to the account. ${ADMIN_LOCATES}`;
-}
-
-function failureDetail(failure: Failure): string {
-  const unknown = isEvidenceOutcomeUnknown(failure.problem, failure);
-  return failure.stage === EvidenceAttachStage.UPLOAD
-    ? uploadFailureDetail(failure, unknown)
-    : attachFailureDetail(failure, unknown);
-}
-
-function describeFailure(failure: Failure): ProblemDetails {
-  return {
-    ...failure.problem,
-    title: evidenceAttachProblemMessage(failure.problem, failure.stage),
-    detail: failureDetail(failure),
-  };
-}
-
 /** What a failed filing step left, read from whatever the use case threw. */
 function failureFrom(error: unknown, file: File): Failure {
   if (error instanceof EvidenceAttachFailure) {
     return {
-      problem: asProblem(error.cause),
+      problem: problemOf(error.cause),
       stage: error.stage,
       contentSent: error.contentSent,
       documentId: error.documentId,
@@ -186,7 +125,7 @@ function failureFrom(error: unknown, file: File): Failure {
     };
   }
   return {
-    problem: asProblem(error),
+    problem: problemOf(error),
     stage: EvidenceAttachStage.UPLOAD,
     contentSent: false,
     documentId: null,
@@ -208,7 +147,7 @@ function recoveryFor(failure: Failure | null): Recovery {
 }
 
 function listStateFrom(error: unknown): ListState {
-  const problem = asProblem(error);
+  const problem = problemOf(error);
   return problem.status === HttpStatus.FORBIDDEN
     ? { status: "forbidden" }
     : { status: "error", problem };
@@ -239,12 +178,6 @@ function documentEraser(): DocumentEraser {
   return container.get<DocumentEraser>(DOCUMENT_ERASER_KEY);
 }
 
-/** The server's refusal with an English headline; the problem itself is kept for copying. */
-function describeEraseFailure(error: unknown): ProblemDetails {
-  const problem = asProblem(error);
-  return { ...problem, title: documentEraseProblemMessage(problem) };
-}
-
 function listUseCase(): ListBankAccountEvidence {
   return container.get<ListBankAccountEvidence>("BackOfficeListBankAccountEvidence");
 }
@@ -268,11 +201,14 @@ export function BankAccountEvidenceSection({
   canErase: boolean;
   canDownload: boolean;
 }>) {
+  const t = useTranslations("bankAccounts");
+  const locale = useLocale();
+  const copy = useEvidenceCopy();
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [eraseTarget, setEraseTarget] = useState<BankAccountEvidence | null>(null);
   const [eraseProblem, setEraseProblem] = useState<ProblemDetails | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<DocumentFileRefusal | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
   const sectionRef = useRef<HTMLElement>(null);
@@ -284,11 +220,17 @@ export function BankAccountEvidenceSection({
     | null
   >(null);
 
-  // Stable per failure, so MutationError's refocus-on-change fires once per failure.
-  const failureProblem = useMemo(
-    () => (failure === null ? null : describeFailure(failure)),
-    [failure],
-  );
+  const failureProblem =
+    failure === null
+      ? null
+      : {
+          ...failure.problem,
+          title: copy.attachFailed(failure.problem, failure.stage),
+          detail: copy.afterFailure({ ...failure, fileName: failure.file.name }),
+        };
+  // The server's refusal under this surface's own headline; the problem itself is kept for copying.
+  const shownEraseProblem =
+    eraseProblem === null ? null : { ...eraseProblem, title: copy.eraseFailed(eraseProblem) };
 
   // Every load takes the next number, and only the latest may write: a refresh, a retry and the
   // reload after an attach can overlap, and an older answer arriving last would otherwise show a
@@ -329,7 +271,7 @@ export function BankAccountEvidenceSection({
     setBusy(initial);
     try {
       await step();
-      toastNotifier.success("Evidence attached", { description: file.name });
+      toastNotifier.success(t("attach.attached"), { description: file.name });
       await load();
     } catch (error) {
       const failed = failureFrom(error, file);
@@ -373,13 +315,13 @@ export function BankAccountEvidenceSection({
     try {
       await documentEraser().erase(target.documentId, ErasureReason.UPLOADED_IN_ERROR, proof);
       eraseOutcome.current = { kind: "erased" };
-      toastNotifier.success("Document erased", {
-        description: target.documentName ?? "Unnamed document",
+      toastNotifier.success(t("erase.erased"), {
+        description: target.documentName ?? t("evidence.unnamed"),
       });
     } catch (error) {
       if (isRefusedPasswordProof(error)) throw error;
-      eraseOutcome.current = { kind: "failed", problem: describeEraseFailure(error) };
-      toastNotifier.error("Couldn't erase the document — see error details");
+      eraseOutcome.current = { kind: "failed", problem: problemOf(error) };
+      toastNotifier.error(t("erase.failed"));
     }
     void load();
   }
@@ -414,7 +356,7 @@ export function BankAccountEvidenceSection({
     const check = checkDocumentFile(file);
     if (!check.ok) {
       setFailure(null);
-      setRefusal(check.message);
+      setRefusal(check.reason);
       return;
     }
     void attach(file);
@@ -435,17 +377,16 @@ export function BankAccountEvidenceSection({
           id="bank-accounts-detail-evidence-heading"
           className="text-foreground text-base font-semibold"
         >
-          Evidence
+          {t("evidence.heading")}
         </h2>
-        <p className="text-muted-foreground text-sm">
-          Documents kept as proof about this account, stored exactly as they were uploaded.
-        </p>
+        <p className="text-muted-foreground text-sm">{t("evidence.description")}</p>
       </div>
 
-      {eraseProblem === null ? null : (
+      {eraseProblem === null || shownEraseProblem === null ? null : (
         <MutationError
-          problem={eraseProblem}
-          writtenIn={Locale.EN}
+          problem={shownEraseProblem}
+          writtenIn={locale}
+          detailLang={problemLanguage(eraseProblem)}
           onDismiss={() => setEraseProblem(null)}
           testId="bank-accounts-detail__evidence-erase-error"
         />
@@ -500,6 +441,7 @@ function EvidenceList({
   onRetry: () => void;
   onRefresh: () => void;
 }>) {
+  const t = useTranslations("bankAccounts");
   switch (list.status) {
     case "loading":
       return (
@@ -507,7 +449,7 @@ function EvidenceList({
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-loading"
         >
-          Loading evidence…
+          {t("evidence.loading")}
         </p>
       );
     case "forbidden":
@@ -516,7 +458,7 @@ function EvidenceList({
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-forbidden"
         >
-          You don&apos;t have access to this account&apos;s evidence.
+          {t("evidence.forbidden")}
         </p>
       );
     case "error":
@@ -531,12 +473,12 @@ function EvidenceList({
                 variant="outline"
                 size="sm"
                 onClick={onRetry}
-                aria-label="Retry"
-                title="Load the evidence again"
+                aria-label={t("evidence.retry")}
+                title={t("evidence.retryHint")}
                 data-testid="bank-accounts-detail__evidence-retry"
               >
                 <RefreshCw className="size-3.5" aria-hidden="true" />
-                Retry
+                {t("evidence.retry")}
               </Button>
             }
           />
@@ -565,6 +507,7 @@ function ReadyEvidenceList({
   onErase?: (item: BankAccountEvidence) => void;
   onRefresh: () => void;
 }>) {
+  const t = useTranslations("bankAccounts");
   return (
     <>
       <div className="flex justify-end">
@@ -573,12 +516,12 @@ function ReadyEvidenceList({
           variant="ghost"
           size="sm"
           onClick={onRefresh}
-          aria-label="Refresh"
-          title="Refresh the evidence list"
+          aria-label={t("evidence.refresh")}
+          title={t("evidence.refreshHint")}
           data-testid="bank-accounts-detail__evidence-refresh"
         >
           <RefreshCw className="size-3.5" aria-hidden="true" />
-          Refresh
+          {t("evidence.refresh")}
         </Button>
       </div>
       {items.length === 0 ? (
@@ -586,7 +529,7 @@ function ReadyEvidenceList({
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-detail__evidence-empty"
         >
-          No evidence attached yet.
+          {t("evidence.empty")}
         </p>
       ) : (
         <ul
@@ -613,7 +556,7 @@ function AttachControl({
   onRetryUpload,
 }: Readonly<{
   busy: Busy | null;
-  refusal: string | null;
+  refusal: DocumentFileRefusal | null;
   failure: Failure | null;
   failureProblem: ProblemDetails | null;
   onPick: (file: File) => void;
@@ -621,6 +564,9 @@ function AttachControl({
   onRetryAttach: (file: File, documentId: string) => void;
   onRetryUpload: (file: File) => void;
 }>) {
+  const t = useTranslations("bankAccounts");
+  const locale = useLocale();
+  const copy = useEvidenceCopy();
   const inputRef = useRef<HTMLInputElement>(null);
 
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -636,14 +582,14 @@ function AttachControl({
       data-testid="bank-accounts-detail__evidence-attach"
     >
       <p className="text-foreground text-sm font-medium">
-        Attach evidence: {KIND_LABEL[OFFERED_KIND]}
+        {t("attach.heading", { kind: copy.kinds[OFFERED_KIND] })}
       </p>
       <p
         id="bank-accounts-detail-evidence-help"
         className="text-muted-foreground text-xs"
         data-testid="bank-accounts-detail__evidence-help"
       >
-        {`The original file is kept unchanged, byte for byte, as evidence — it is never converted or re-encoded. Any file type, up to ${MAX_DOCUMENT_MEBIBYTES} MB.`}
+        {t("attach.help", { max: MAX_DOCUMENT_MEBIBYTES })}
       </p>
       <input
         ref={inputRef}
@@ -659,14 +605,14 @@ function AttachControl({
           variant="outline"
           size="sm"
           disabled={busy !== null}
-          aria-label="Attach evidence"
+          aria-label={t("attach.buttonName")}
           aria-describedby="bank-accounts-detail-evidence-help"
-          title={`Attach an original file as ${KIND_LABEL[OFFERED_KIND].toLowerCase()} evidence`}
+          title={t("attach.buttonHint")}
           onClick={() => inputRef.current?.click()}
           data-testid="bank-accounts-detail__evidence-attach-button"
         >
           {busy === null ? <FilePlus2 className="size-4" aria-hidden="true" /> : <Spinner />}
-          Attach original file
+          {t("attach.button")}
         </Button>
         <AttachProgress busy={busy} />
       </div>
@@ -676,13 +622,13 @@ function AttachControl({
           className="text-destructive text-sm"
           data-testid="bank-accounts-detail__evidence-refusal"
         >
-          {refusal}
+          {copy.refused(refusal)}
         </p>
       )}
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
-          writtenIn={Locale.EN}
+          writtenIn={locale}
           onDismiss={onDismiss}
           action={
             recoveryFor(failure) === null ? undefined : (
@@ -702,6 +648,7 @@ function AttachControl({
 }
 
 function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
+  const t = useTranslations("bankAccounts");
   const numbers = useNumberFormatter();
   if (busy === null) return null;
   if (busy.stage === EvidenceProgressStage.FINISHING) {
@@ -710,7 +657,7 @@ function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
         className="text-muted-foreground text-sm"
         data-testid="bank-accounts-detail__evidence-finishing"
       >
-        Finishing upload…
+        {t("attach.finishing")}
       </span>
     );
   }
@@ -720,7 +667,7 @@ function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
         className="text-muted-foreground text-sm"
         data-testid="bank-accounts-detail__evidence-attaching"
       >
-        Attaching…
+        {t("attach.attaching")}
       </span>
     );
   }
@@ -731,11 +678,11 @@ function AttachProgress({ busy }: Readonly<{ busy: Busy | null }>) {
         className="bank-accounts-evidence__progress h-2 w-40"
         max={100}
         value={percent ?? undefined}
-        aria-label="Upload progress"
+        aria-label={t("attach.progress")}
         data-testid="bank-accounts-detail__evidence-progress"
       />
       <span className="text-muted-foreground text-sm tabular-nums">
-        {percent === null ? "Uploading…" : numbers.formatPercentage(percent)}
+        {percent === null ? t("attach.uploading") : numbers.formatPercentage(percent)}
       </span>
     </div>
   );
@@ -752,6 +699,7 @@ function RecoveryButton({
   onRetryAttach: (file: File, documentId: string) => void;
   onRetryUpload: (file: File) => void;
 }>) {
+  const t = useTranslations("bankAccounts");
   const recovery = recoveryFor(failure);
   const { documentId, file } = failure;
   if (recovery === "attach" && documentId !== null) {
@@ -761,12 +709,12 @@ function RecoveryButton({
         variant="outline"
         size="sm"
         disabled={disabled}
-        aria-label="Try attaching again"
-        title={`Attach ${file.name} again, without uploading it again`}
+        aria-label={t("attach.attachAgain")}
+        title={t("attach.attachAgainHint", { name: file.name })}
         onClick={() => onRetryAttach(file, documentId)}
         data-testid="bank-accounts-detail__evidence-retry-attach"
       >
-        Try attaching again
+        {t("attach.attachAgain")}
       </Button>
     );
   }
@@ -777,12 +725,12 @@ function RecoveryButton({
         variant="outline"
         size="sm"
         disabled={disabled}
-        aria-label="Try again"
-        title={`Try uploading ${file.name} again`}
+        aria-label={t("attach.uploadAgain")}
+        title={t("attach.uploadAgainHint", { name: file.name })}
         onClick={() => onRetryUpload(file)}
         data-testid="bank-accounts-detail__evidence-retry-upload"
       >
-        Try again
+        {t("attach.uploadAgain")}
       </Button>
     );
   }
@@ -798,9 +746,11 @@ function EvidenceRow({
   canDownload: boolean;
   onErase?: (item: BankAccountEvidence) => void;
 }>) {
+  const t = useTranslations("bankAccounts");
+  const copy = useEvidenceCopy();
   const dates = useDateTimeProvider();
   const numbers = useNumberFormatter();
-  const name = item.documentName ?? "Unnamed document";
+  const name = item.documentName ?? t("evidence.unnamed");
   const href =
     canDownload && item.documentState === "ready" ? documentReadUrl(item.documentId) : null;
   // Whoever may read the original may see its pages: the same permission gates both routes.
@@ -820,11 +770,15 @@ function EvidenceRow({
         testId={`bank-accounts-detail__evidence-name-${item.id}`}
       />
       <span className="text-muted-foreground text-xs">
-        {item.kind === null ? "Unknown kind" : KIND_LABEL[item.kind]}
+        {item.kind === null ? t("evidence.kind.unknown") : copy.kinds[item.kind]}
       </span>
       <StatusBadge
         variant={item.documentState === null ? "neutral" : STATE_VARIANT[item.documentState]}
-        label={item.documentState === null ? "Unknown" : STATE_LABEL[item.documentState]}
+        label={
+          item.documentState === null
+            ? t("evidence.state.unknown")
+            : copy.states[item.documentState]
+        }
         testId={`bank-accounts-detail__evidence-state-${item.id}`}
       />
       <span
@@ -846,12 +800,12 @@ function EvidenceRow({
         <Link
           href={previewHref}
           className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-          aria-label="Preview"
-          title={`Preview the first page of ${name}`}
+          aria-label={t("evidence.preview")}
+          title={t("evidence.previewHint", { name })}
           data-testid={`bank-accounts-detail__evidence-preview-${item.id}`}
         >
           <Eye className="size-3.5" aria-hidden="true" />
-          Preview
+          {t("evidence.preview")}
         </Link>
       )}
       {href === null ? null : (
@@ -862,12 +816,12 @@ function EvidenceRow({
           // anything else downloads unnamed rather than handing a person-supplied string to the attribute.
           download={safeDownloadName(item.documentName) ?? true}
           className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-          aria-label="Download"
-          title={`Download ${name}`}
+          aria-label={t("evidence.download")}
+          title={t("evidence.downloadHint", { name })}
           data-testid={`bank-accounts-detail__evidence-download-${item.id}`}
         >
           <Download className="size-3.5" aria-hidden="true" />
-          Download
+          {t("evidence.download")}
         </a>
       )}
       {onErase === undefined || item.documentState === "erased" ? null : (
@@ -877,12 +831,12 @@ function EvidenceRow({
           size="sm"
           className="text-destructive"
           onClick={() => onErase(item)}
-          aria-label="Erase"
-          title={`Erase ${name} because it was filed by mistake`}
+          aria-label={t("evidence.erase")}
+          title={t("evidence.eraseHint", { name })}
           data-testid={`bank-accounts-detail__evidence-erase-${item.id}`}
         >
           <Trash2 className="size-3.5" aria-hidden="true" />
-          Erase
+          {t("evidence.erase")}
         </Button>
       )}
     </li>

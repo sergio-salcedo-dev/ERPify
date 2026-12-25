@@ -8,12 +8,17 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
-import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { PageEnvelope } from "@/context/shared/search/domain";
 import type { CrudRepository, ResourceSearchCriteria } from "../domain/CrudRepository";
 import type { ResourceSearchNavigator } from "../domain/ResourceSearchNavigator";
 import type { QueryState } from "./createQueryState";
+import {
+  englishResourceListCopy,
+  type EntityNouns,
+  type ResourceListCopy,
+} from "./ResourceListCopy";
 
 /**
  * Persistent delete-error state for the list (one error per mutation origin): a
@@ -27,7 +32,7 @@ export interface DeleteErrorState {
   scope: "single" | "bulk";
 }
 
-export interface UseResourceListConfig<T extends { id: string }, F> {
+interface ResourceListSetup<T extends { id: string }, F> {
   repositoryKey: string;
   navigatorKey: string;
   query: QueryState<F>;
@@ -35,33 +40,18 @@ export interface UseResourceListConfig<T extends { id: string }, F> {
   hasActiveFilter: (filter: F) => boolean;
   /** Human label for an item, used in delete toasts. */
   getLabel: (item: T) => string;
-  /** Singular entity noun for toast copy (e.g. "user"). */
-  entitySingular: string;
-  /** Plural entity noun for toast copy (e.g. "users"). */
-  entityPlural: string;
   /** Row testids to focus after an optimistic delete (visible one wins). */
   rowFocusTestIds?: (id: string) => string[];
   /** Testid of the bulk-bar delete control, focused after a bulk-error refresh. */
   bulkDeleteTestId?: string;
 }
 
-function genericProblem(detail: string): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: "Unexpected error",
-    status: 0,
-    detail,
-    instance: uuidV7(),
-    "correlation-id": uuidV7(),
-  };
-}
+/** A list states its sentences, or the nouns the English ones are built from. */
+export type UseResourceListConfig<T extends { id: string }, F> = ResourceListSetup<T, F> &
+  ({ copy: ResourceListCopy } | (EntityNouns & { copy?: undefined }));
 
 function isNotFoundError(reason: unknown): boolean {
   return reason instanceof HttpError && reason.problem.status === HttpStatus.NOT_FOUND;
-}
-
-function capitalize(word: string): string {
-  return word.length === 0 ? word : word[0].toUpperCase() + word.slice(1);
 }
 
 /**
@@ -78,6 +68,9 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   config: UseResourceListConfig<T, F>,
 ) {
   const { query } = config;
+  // Read when a sentence is said, never stored: a toast or an announcement is in the language the page has
+  // at that moment.
+  const copy = config.copy ?? englishResourceListCopy(config);
   const repository = (): CrudRepository<T, TInput> =>
     container.get<CrudRepository<T, TInput>>(config.repositoryKey);
   const navigator = (): ResourceSearchNavigator<T> =>
@@ -176,9 +169,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
           return;
         }
         if (options?.silent) return;
-        const fallbackDetail = err instanceof Error ? err.message : "Unknown error";
-        const nextProblem = err instanceof HttpError ? err.problem : genericProblem(fallbackDetail);
-        setProblem(nextProblem);
+        setProblem(problemOf(err));
         setState(ViewStatus.ERROR);
       } finally {
         // The flag is cleared whichever load settles, because a retired one still owns it: leaving it set
@@ -280,13 +271,13 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   const pendingFocusIdRef = useRef<string | null>(null);
   const pendingBulkFocusRef = useRef(false);
   const listContainerRef = useRef<HTMLDivElement>(null);
-  const [refreshAnnouncement, setRefreshAnnouncement] = useState("");
+  const [refreshed, setRefreshed] = useState(false);
 
   const deleteItem = (id: string): void => {
     deletedIdsRef.current.add(id);
     const deleted = items.find((item) => item.id === id);
     toastNotifier.success(
-      `${capitalize(config.entitySingular)} deleted`,
+      copy.deleted(),
       deleted ? { description: config.getLabel(deleted) } : undefined,
     );
     setDeleteError(null);
@@ -317,10 +308,10 @@ export function useResourceList<T extends { id: string }, F, TInput>(
       pendingBulkFocusRef.current = true;
     }
     setDeleteError(null);
-    setRefreshAnnouncement("");
+    setRefreshed(false);
     await loadItems();
     if (current.scope === "single") {
-      setRefreshAnnouncement("List refreshed");
+      setRefreshed(true);
     }
   };
 
@@ -403,7 +394,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
 
   // Selection announcements: the polite region is always mounted and rapid
   // changes coalesce into the final count.
-  const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
+  const [announcedCount, setAnnouncedCount] = useState<number | null>(null);
   const prevSelectionCountRef = useRef(0);
   useEffect(() => {
     const count = selectedIds.size;
@@ -411,10 +402,14 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     prevSelectionCountRef.current = count;
     if (count === previous) return;
     const timer = setTimeout(() => {
-      setSelectionAnnouncement(count === 0 ? "Selection cleared" : `${count} selected`);
+      setAnnouncedCount(count);
     }, 400);
     return () => clearTimeout(timer);
   }, [selectedIds]);
+  const selectionAnnouncement = ((): string => {
+    if (announcedCount === null) return "";
+    return announcedCount === 0 ? copy.selectionCleared() : copy.selected(announcedCount);
+  })();
 
   // Record peek: a peeked row deleted meanwhile already unmounts the drawer
   // (it derives from `items`); clearing the id keeps it from reopening.
@@ -452,7 +447,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         itemId: ids[staleIndex],
         scope: "bulk",
       });
-      toastNotifier.error(`Couldn't delete ${config.entityPlural} — see error details`);
+      toastNotifier.error(copy.bulkBlocked());
       return;
     }
 
@@ -471,24 +466,20 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     });
     const succeeded = ids.length - rejections.length;
     if (succeeded > 0) {
-      toastNotifier.success(
-        `${succeeded} ${succeeded === 1 ? config.entitySingular : config.entityPlural} deleted`,
-      );
+      toastNotifier.success(copy.deletedMany(succeeded));
     }
     if (rejections.length === 0) {
       setDeleteError(null);
       return;
     }
     const first = rejections[0];
-    const fallbackDetail = first.reason instanceof Error ? first.reason.message : "Unknown error";
     setDeleteError({
-      problem:
-        first.reason instanceof HttpError ? first.reason.problem : genericProblem(fallbackDetail),
+      problem: problemOf(first.reason),
       itemId: first.id,
       scope: "bulk",
     });
-    toastNotifier.error(`Some ${config.entityPlural} could not be deleted`, {
-      description: `${rejections.length} of ${ids.length} could not be deleted. See error details.`,
+    toastNotifier.error(copy.bulkPartial(), {
+      description: copy.bulkPartialDetail(rejections.length, ids.length),
     });
 
     const restorableIds = rejections
@@ -561,6 +552,6 @@ export function useResourceList<T extends { id: string }, F, TInput>(
     bulkDelete: handleBulkDelete,
     listContainerRef,
     selectionAnnouncement,
-    refreshAnnouncement,
+    refreshAnnouncement: refreshed ? copy.refreshed() : "",
   };
 }

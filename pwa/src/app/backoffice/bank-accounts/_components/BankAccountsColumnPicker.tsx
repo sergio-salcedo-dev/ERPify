@@ -6,16 +6,7 @@ import {
   PINNED_COLUMNS,
   type BankAccountColumnKey,
 } from "../_lib/bankAccountColumns";
-
-const BANK_ACCOUNT_COLUMN_LABELS: Record<BankAccountColumnKey, string> = {
-  bank: "Bank",
-  holderName: "Holder",
-  iban: "IBAN",
-  alias: "Alias",
-  bic: "BIC",
-  currency: "Currency",
-  status: "Status",
-};
+import { useBankAccountColumnLabels } from "../_lib/useBankAccountColumnLabels";
 
 /** Accounts list column visibility picker — wires the shared picker to the account column catalog. */
 export function BankAccountsColumnPicker({
@@ -27,11 +18,12 @@ export function BankAccountsColumnPicker({
   onChange: (n: BankAccountColumnKey[]) => void;
   testId?: string;
 }>) {
+  const labels = useBankAccountColumnLabels();
   return (
     <ResourceColumnPicker
       visible={visible}
       onChange={onChange}
-      labels={BANK_ACCOUNT_COLUMN_LABELS}
+      labels={labels}
       pinned={PINNED_COLUMNS}
       toggleable={TOGGLEABLE_COLUMNS}
       itemTestIdPrefix="bank-accounts-columns"

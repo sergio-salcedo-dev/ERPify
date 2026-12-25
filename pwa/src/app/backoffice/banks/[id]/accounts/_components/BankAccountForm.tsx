@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { FieldError } from "react-hook-form";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -13,18 +15,29 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
+  ALIAS_MAX_LENGTH,
   BANK_ACCOUNT_CURRENCIES,
+  BIC_MAX_LENGTH,
   BankAccountSchema,
+  HOLDER_NAME_MAX_LENGTH,
   type BankAccountFormValues,
 } from "@/context/backoffice/bankaccount/application/schemas/BankAccountSchema";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
-import { FormField, MutationError, SingleLineTextarea, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  SingleLineTextarea,
+  Spinner,
+  SERVER_ISSUE,
+  serverViolationError,
+} from "@/components/erpify";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { useIbanError } from "../../../../bank-accounts/_lib/useIbanError";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 
 /** The two `PersistenceAction` values this form can be in. */
@@ -59,11 +72,6 @@ interface BankAccountFormProps {
   onStaleAccount?: () => void;
 }
 
-/** Presentation labels keyed by the wire enum identity (never the raw code to the user). */
-const CURRENCY_LABEL: Record<BankAccountCurrency, string> = {
-  EUR: "Euro (EUR)",
-};
-
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none";
 
@@ -80,6 +88,8 @@ export function BankAccountForm({
   returnTo,
   onStaleAccount,
 }: Readonly<BankAccountFormProps>) {
+  const t = useTranslations("bankAccounts");
+  const ibanRule = useIbanError();
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const isCreating = mode === PersistenceAction.CREATING;
@@ -108,6 +118,27 @@ export function BankAccountForm({
     },
   });
 
+  const currencyLabels: Record<BankAccountCurrency, string> = { EUR: t("currency.eur") };
+
+  // The schema says which rule a value broke; the sentence is this form's, in the reader's language.
+  // A violation the server sent is shown as the server wrote it.
+  const errorOf = (
+    error: FieldError | undefined,
+    sentence: (type: FieldError["type"]) => string | undefined,
+  ): string | FieldError | undefined =>
+    error === undefined || error.type === SERVER_ISSUE ? error : sentence(error.type);
+  const holderError = errorOf(errors.holderName, (type) =>
+    type === "too_big"
+      ? t("form.holderTooLong", { max: HOLDER_NAME_MAX_LENGTH })
+      : t("form.holderRequired"),
+  );
+  const ibanError = errorOf(errors.iban, () => ibanRule(errors.iban));
+  const bicError = errorOf(errors.bic, (type) =>
+    type === "too_big" ? t("form.bicTooLong", { max: BIC_MAX_LENGTH }) : t("form.bicInvalid"),
+  );
+  const aliasError = errorOf(errors.alias, () => t("form.aliasTooLong", { max: ALIAS_MAX_LENGTH }));
+  const currencyError = errorOf(errors.currency, () => t("form.currencyInvalid"));
+
   const submitting = isSubmitting;
 
   const handleHttpError = (err: HttpError): void => {
@@ -128,7 +159,7 @@ export function BankAccountForm({
     let unmappedExist = false;
     for (const violation of err.problem.violations) {
       if (isAccountFieldName(violation.field)) {
-        setError(violation.field, { type: "server", message: violation.message });
+        setError(violation.field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -162,7 +193,7 @@ export function BankAccountForm({
           currency: values.currency,
         });
         setProblem(null);
-        toastNotifier.success("Account created", { description: values.holderName });
+        toastNotifier.success(t("form.created"), { description: values.holderName });
         router.push(safeHref(returnHref));
         router.refresh();
         return;
@@ -181,7 +212,7 @@ export function BankAccountForm({
         currency: values.currency,
       });
       setProblem(null);
-      toastNotifier.success("Changes saved", { description: values.holderName });
+      toastNotifier.success(t("form.saved"), { description: values.holderName });
       router.push(safeHref(returnHref));
       router.refresh();
     } catch (err) {
@@ -191,7 +222,7 @@ export function BankAccountForm({
   });
 
   const cancelHref = safeHref(returnHref);
-  const idleSubmitLabel = isCreating ? "Create account" : "Save changes";
+  const idleSubmitLabel = isCreating ? t("form.create") : t("form.save");
 
   // Typed recovery: a stale 404 on an edit heals by re-running the page load via
   // `onStaleAccount`. Create mode never offers a recovery action.
@@ -202,11 +233,11 @@ export function BankAccountForm({
         variant="outline"
         size="sm"
         onClick={onStaleAccount}
-        aria-label="Refresh"
-        title="Refresh this account"
+        aria-label={t("actions.refresh")}
+        title={t("actions.refreshHint")}
         data-testid="bank-account-form__mutation-error-refresh"
       >
-        Refresh
+        {t("actions.refresh")}
       </Button>
     ) : undefined;
 
@@ -229,10 +260,10 @@ export function BankAccountForm({
 
       <FormField
         name="holderName"
-        label="Holder name"
+        label={t("form.holder")}
         required
-        error={errors.holderName?.message}
-        helper="The legal name of the account holder."
+        error={holderError}
+        helper={t("form.holderHelper")}
       >
         <SingleLineTextarea
           {...register("holderName")}
@@ -252,10 +283,10 @@ export function BankAccountForm({
 
       <FormField
         name="iban"
-        label="IBAN"
+        label={t("fields.iban")}
         required
-        error={errors.iban?.message}
-        helper="Saved canonicalised — spaces removed and upper-cased. Must be unique."
+        error={ibanError}
+        helper={t("form.ibanHelper")}
       >
         <Input
           {...register("iban")}
@@ -265,12 +296,7 @@ export function BankAccountForm({
         />
       </FormField>
 
-      <FormField
-        name="bic"
-        label="BIC"
-        error={errors.bic?.message}
-        helper="Optional. Must match the IBAN's country; saved in upper-case."
-      >
+      <FormField name="bic" label={t("fields.bic")} error={bicError} helper={t("form.bicHelper")}>
         <Input
           {...register("bic")}
           autoComplete="off"
@@ -279,11 +305,16 @@ export function BankAccountForm({
         />
       </FormField>
 
-      <FormField name="alias" label="Alias" error={errors.alias?.message} helper="Optional.">
+      <FormField
+        name="alias"
+        label={t("fields.alias")}
+        error={aliasError}
+        helper={t("form.aliasHelper")}
+      >
         <Input {...register("alias")} autoComplete="off" data-testid="bank-account-form__alias" />
       </FormField>
 
-      <FormField name="currency" label="Currency" required error={errors.currency?.message}>
+      <FormField name="currency" label={t("fields.currency")} required error={currencyError}>
         <select
           className={SELECT_CLASS}
           {...register("currency")}
@@ -291,7 +322,7 @@ export function BankAccountForm({
         >
           {BANK_ACCOUNT_CURRENCIES.map((currency) => (
             <option key={currency} value={currency}>
-              {CURRENCY_LABEL[currency]}
+              {currencyLabels[currency]}
             </option>
           ))}
         </select>
@@ -301,8 +332,8 @@ export function BankAccountForm({
         <Link
           href={cancelHref}
           aria-disabled={submitting || undefined}
-          aria-label="Cancel and go back to accounts"
-          title="Cancel and go back to accounts"
+          aria-label={t("form.cancelName")}
+          title={t("form.cancelName")}
           tabIndex={submitting ? -1 : undefined}
           onClick={(event) => {
             if (submitting) event.preventDefault();
@@ -313,22 +344,22 @@ export function BankAccountForm({
             submitting && "pointer-events-none opacity-50",
           )}
         >
-          Cancel
+          {t("form.cancel")}
         </Link>
         <Button
           type="submit"
           size="sm"
           disabled={submitting}
           data-icon={submitting ? "inline-start" : undefined}
-          aria-label={isCreating ? "Create account" : "Save account changes"}
-          title={isCreating ? "Create account" : "Save account changes"}
+          aria-label={isCreating ? t("form.create") : t("form.saveName")}
+          title={isCreating ? t("form.create") : t("form.saveName")}
           className="w-full sm:w-auto"
           data-testid="bank-account-form__submit"
         >
           {submitting ? (
             <>
               <Spinner className="size-3.5" testId="bank-account-form__submit-spinner" />
-              Saving…
+              {t("form.saving")}
             </>
           ) : (
             idleSubmitLabel

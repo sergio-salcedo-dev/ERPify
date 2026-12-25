@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
@@ -13,6 +14,7 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { isRecentlyCreated } from "../_lib/bankRecency";
 import { bankRoutes } from "../_lib/bankRoutes";
 import type { BankColumnKey } from "../_lib/bankColumns";
+import { useBankColumnLabels } from "../_lib/useBankColumnLabels";
 import { BankRowActions } from "./BankRowActions";
 
 interface BanksTableProps {
@@ -54,11 +56,12 @@ const renderNameCell = (row: Bank) => (
 // recently-created bank reads "New", everything else "Active". The badge
 // lives in this dedicated column — never inline with the name.
 function RecencyCell({ row }: Readonly<{ row: Bank }>) {
+  const t = useTranslations("banks");
   const dates = useDateTimeProvider();
   return isRecentlyCreated(row.createdAt, dates) ? (
-    <StatusBadge variant="success" label="New" testId={`banks-table__new-${row.id}`} />
+    <StatusBadge variant="success" label={t("status.new")} testId={`banks-table__new-${row.id}`} />
   ) : (
-    <StatusBadge variant="neutral" label="Active" />
+    <StatusBadge variant="neutral" label={t("status.active")} />
   );
 }
 
@@ -102,6 +105,7 @@ const renderAccountsCell = (row: Bank) => <AccountsCell row={row} />;
 
 function buildBanksColumns(
   visible: BankColumnKey[],
+  headers: Readonly<Record<BankColumnKey | "actions", string>>,
   onBankDeleteFailed: (id: string, problem: ProblemDetails) => void,
   onBankDeleted?: (id: string) => void,
 ): DataTableColumn<Bank>[] {
@@ -122,7 +126,7 @@ function buildBanksColumns(
   const columns: DataTableColumn<Bank>[] = [
     {
       id: "shortName",
-      header: "Code",
+      header: headers.shortName,
       sortable: true,
       cell: renderCodeCell,
       className: "min-w-0",
@@ -130,7 +134,7 @@ function buildBanksColumns(
     },
     {
       id: "name",
-      header: "Name",
+      header: headers.name,
       sortable: true,
       cell: renderNameCell,
       className: "min-w-0",
@@ -139,7 +143,7 @@ function buildBanksColumns(
   if (shown.has("status")) {
     columns.push({
       id: "status",
-      header: "Status",
+      header: headers.status,
       cell: renderStatusCell,
       className: "whitespace-nowrap",
       colClassName: "w-24",
@@ -148,7 +152,7 @@ function buildBanksColumns(
   if (shown.has("accounts")) {
     columns.push({
       id: "accounts",
-      header: "Accounts",
+      header: headers.accounts,
       align: "right",
       cell: renderAccountsCell,
       className: "banks-table__col--accounts hidden lg:table-cell",
@@ -158,7 +162,7 @@ function buildBanksColumns(
   if (shown.has("updatedAt")) {
     columns.push({
       id: "updatedAt",
-      header: "Updated",
+      header: headers.updatedAt,
       sortable: true,
       cell: renderUpdatedAtCell,
       className: "banks-table__col--lg hidden lg:table-cell",
@@ -168,7 +172,7 @@ function buildBanksColumns(
   if (shown.has("createdAt")) {
     columns.push({
       id: "createdAt",
-      header: "Created",
+      header: headers.createdAt,
       sortable: true,
       cell: renderCreatedAtCell,
       className: "banks-table__col--xl hidden xl:table-cell",
@@ -177,7 +181,7 @@ function buildBanksColumns(
   }
   columns.push({
     id: "actions",
-    header: "Actions",
+    header: headers.actions,
     align: "right",
     className: "banks-table__col--actions",
     colClassName: "w-28",
@@ -197,11 +201,19 @@ export function BanksTable({
   onBankPeek,
   density = "compact",
 }: Readonly<BanksTableProps>) {
+  const t = useTranslations("banks");
+  const labels = useBankColumnLabels();
   const router = useRouter();
 
   const columns = useMemo(
-    () => buildBanksColumns(visible, onBankDeleteFailed, onBankDeleted),
-    [visible, onBankDeleteFailed, onBankDeleted],
+    () =>
+      buildBanksColumns(
+        visible,
+        { ...labels, actions: t("fields.actions") },
+        onBankDeleteFailed,
+        onBankDeleted,
+      ),
+    [visible, labels, t, onBankDeleteFailed, onBankDeleted],
   );
 
   return (
@@ -213,7 +225,7 @@ export function BanksTable({
         columns={columns}
         data={banks}
         rowKey={(row) => row.id}
-        caption="Backoffice banks"
+        caption={t("list.caption")}
         density={density}
         sort={sort ?? undefined}
         onSortChange={onSortChange}

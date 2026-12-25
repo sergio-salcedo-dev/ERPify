@@ -31,13 +31,10 @@ export const DEFAULT_SORT: BankAccountsSort = {
  */
 export type BankAccountsSortableColumn = "holderName" | "createdAt" | "updatedAt";
 
-export const BANK_ACCOUNTS_SORTABLE_COLUMNS: ReadonlyArray<{
-  id: BankAccountsSortableColumn;
-  label: string;
-}> = [
-  { id: "holderName", label: "Holder" },
-  { id: "createdAt", label: "Created" },
-  { id: "updatedAt", label: "Updated" },
+export const BANK_ACCOUNTS_SORTABLE_COLUMNS: readonly BankAccountsSortableColumn[] = [
+  "holderName",
+  "createdAt",
+  "updatedAt",
 ];
 
 export function isDefaultSort(sort: BankAccountsSort): boolean {
@@ -77,45 +74,30 @@ export function hasActiveFilter(filter: BankAccountsFilter): boolean {
   return Boolean(filter.holderName.trim()) || hasActivePanelFilter(filter);
 }
 
-export type FilterChipKey = "holderName" | "alias" | "bank" | "sort";
+/** One active filter or sort, as facts: the words are the surface's, in the reader's language. */
+export type FilterChipDescriptor =
+  | { readonly key: "holderName" | "alias" | "bank"; readonly value: string }
+  | { readonly key: "sort"; readonly sort: BankAccountsSort };
 
-export interface FilterChipDescriptor {
-  key: FilterChipKey;
-  /** Human label rendered inside the chip, e.g. `Holder: Acme`. */
-  label: string;
-}
-
-const SORT_ARROW: Record<SortDirection, string> = {
-  [SortDirection.ASC]: "↑",
-  [SortDirection.DESC]: "↓",
-};
+export type FilterChipKey = FilterChipDescriptor["key"];
 
 /**
  * Descriptors for the always-visible active-filter chip bar. The holder search
  * lives in the toolbar but still earns a chip so the bar is a complete summary.
  * The sort chip appears for any drift from {@link DEFAULT_SORT}, including the
- * explicit "None" (`null`), which reads as "Unsorted".
+ * explicit "None" (`null`).
  */
 export function buildActiveFilterChips(
   filter: BankAccountsFilter,
   sort: BankAccountsSort,
 ): FilterChipDescriptor[] {
   const chips: FilterChipDescriptor[] = [];
-  if (filter.holderName.trim())
-    chips.push({ key: "holderName", label: `Holder: ${filter.holderName.trim()}` });
-  if (filter.alias.trim()) chips.push({ key: "alias", label: `Alias: ${filter.alias.trim()}` });
-  if (filter.bank.trim()) chips.push({ key: "bank", label: `Bank: ${filter.bank.trim()}` });
-
-  if (!isDefaultSort(sort)) {
-    if (sort) {
-      const column = BANK_ACCOUNTS_SORTABLE_COLUMNS.find((c) => c.id === sort.columnId);
-      chips.push({
-        key: "sort",
-        label: `Sorted: ${column?.label ?? sort.columnId} ${SORT_ARROW[sort.direction]}`,
-      });
-    } else {
-      chips.push({ key: "sort", label: "Unsorted" });
-    }
-  }
+  const holderName = filter.holderName.trim();
+  const alias = filter.alias.trim();
+  const bank = filter.bank.trim();
+  if (holderName) chips.push({ key: "holderName", value: holderName });
+  if (alias) chips.push({ key: "alias", value: alias });
+  if (bank) chips.push({ key: "bank", value: bank });
+  if (!isDefaultSort(sort)) chips.push({ key: "sort", sort });
   return chips;
 }

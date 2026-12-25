@@ -1,6 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { problemLanguage } from "@/context/shared/error/domain/problemLanguage";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { isUnexpectedProblem } from "@/context/shared/error/domain/unexpectedProblem";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
   NETWORK_ERROR,
@@ -19,14 +20,19 @@ interface ProblemText {
  * What a problem says to the reader, and the language each part is in, which a surface has to declare because it
  * may sit on a page written in another one.
  *
- * A problem the API worded is shown as received, in the language its answer stated. The three this application mints
+ * A problem the API worded is shown as received, in the language its answer stated. The ones this application mints
  * never reached the API: their words are the catalogue's, except the detail of an unexpected envelope, which names
- * the endpoint for whoever investigates it, in English like every diagnostic.
+ * the endpoint for whoever investigates it, in English like every diagnostic. A failure of the page itself is one of
+ * them, unless whoever minted it gave it a detail of its own.
  *
- * `writtenIn` is for a surface that replaced the title of a problem that may be one of those three with its own
- * sentence, which then stands whatever the type. Any other rewritten problem already declares English.
+ * `writtenIn` is for a surface that replaced the words with its own, which then stand whatever the type; `detailLang`
+ * goes with it when the surface kept the detail it was given.
  */
-export function useProblemText(problem: ProblemDetails, writtenIn?: Locale): ProblemText {
+export function useProblemText(
+  problem: ProblemDetails,
+  writtenIn?: Locale,
+  detailLang?: Locale,
+): ProblemText {
   const t = useTranslations("errors");
   const locale = useLocale();
   const asReceived = (lang: Locale): ProblemText => ({
@@ -36,7 +42,18 @@ export function useProblemText(problem: ProblemDetails, writtenIn?: Locale): Pro
     detailLang: lang,
   });
 
-  if (writtenIn !== undefined) return asReceived(writtenIn);
+  if (writtenIn !== undefined) {
+    return { ...asReceived(writtenIn), detailLang: detailLang ?? writtenIn };
+  }
+
+  if (isUnexpectedProblem(problem) && problem.detail === undefined) {
+    return {
+      title: t("pageFailure.title"),
+      titleLang: locale,
+      detail: t("pageFailure.detail"),
+      detailLang: locale,
+    };
+  }
 
   switch (problem.type) {
     case NETWORK_ERROR:

@@ -1,6 +1,8 @@
 "use client";
 
+import type { FieldError, FieldErrors } from "react-hook-form";
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -11,11 +13,19 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   BANK_NAME_MAX_LENGTH,
+  BANK_SHORT_NAME_MAX_LENGTH,
   BankSchema,
   type BankFormValues,
 } from "@/context/backoffice/bank/application/schemas/BankSchema";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
-import { FormField, MutationError, SingleLineTextarea, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  SERVER_ISSUE,
+  SingleLineTextarea,
+  Spinner,
+  serverViolationError,
+} from "@/components/erpify";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
@@ -56,7 +66,39 @@ function isBankFieldName(value: string): value is BankFieldName {
   return (BANK_FIELD_NAMES as readonly string[]).includes(value);
 }
 
+type ShownFieldError = string | FieldError | undefined;
+
+/** A violation the server sent as it wrote it; the sentence for a broken rule of the schema otherwise. */
+function shownFieldError(
+  issue: FieldError | undefined,
+  tooLong: string,
+  required: string,
+): ShownFieldError {
+  if (issue === undefined || issue.type === SERVER_ISSUE) return issue;
+  return issue.type === "too_big" ? tooLong : required;
+}
+
+/** The schema says which rule a value broke; the sentence is this form's, in the reader's language. */
+function useBankFieldErrors(
+  errors: FieldErrors<BankFormValues>,
+): Readonly<Record<BankFieldName, ShownFieldError>> {
+  const t = useTranslations("banks");
+  return {
+    name: shownFieldError(
+      errors.name,
+      t("form.nameTooLong", { max: BANK_NAME_MAX_LENGTH }),
+      t("form.nameRequired"),
+    ),
+    shortName: shownFieldError(
+      errors.shortName,
+      t("form.codeTooLong", { max: BANK_SHORT_NAME_MAX_LENGTH }),
+      t("form.codeRequired"),
+    ),
+  };
+}
+
 export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>) {
+  const t = useTranslations("banks");
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
 
@@ -82,6 +124,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
     },
   });
 
+  const fieldErrors = useBankFieldErrors(errors);
   const submitting = isSubmitting;
   const nameLength = (watch("name") ?? "").length;
 
@@ -97,7 +140,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
     let unmappedExist = false;
     for (const violation of err.problem.violations) {
       if (isBankFieldName(violation.field)) {
-        setError(violation.field, { type: "server", message: violation.message });
+        setError(violation.field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -121,7 +164,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         const useCase = container.get<CreateBank>("BackOfficeCreateBank");
         const created = await useCase.run(values);
         setProblem(null);
-        toastNotifier.success("Bank created", { description: created.name });
+        toastNotifier.success(t("form.created"), { description: created.name });
         router.push(safeHref(bankRoutes.detail(created.id)));
         router.refresh();
         return;
@@ -134,7 +177,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
       const useCase = container.get<UpdateBank>("BackOfficeUpdateBank");
       const updated = await useCase.run(initial.id, values);
       setProblem(null);
-      toastNotifier.success("Changes saved", { description: updated.name });
+      toastNotifier.success(t("form.saved"), { description: updated.name });
       router.push(safeHref(bankRoutes.detail(updated.id)));
       router.refresh();
     } catch (err) {
@@ -150,7 +193,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
   );
 
   const isCreating = mode === PersistenceAction.CREATING;
-  const submitLabelIdle = isCreating ? "Create bank" : "Save changes";
+  const submitLabelIdle = isCreating ? t("form.create") : t("form.save");
 
   // Typed recovery lives here (bank-specific component): a stale 404 on an edit
   // heals by re-running the page load via `onStaleBank`. Create mode never
@@ -162,11 +205,11 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         variant="outline"
         size="sm"
         onClick={onStaleBank}
-        aria-label="Refresh"
-        title="Refresh this bank"
+        aria-label={t("actions.refresh")}
+        title={t("actions.refreshHint")}
         data-testid="bank-form__mutation-error-refresh"
       >
-        Refresh
+        {t("actions.refresh")}
       </Button>
     ) : undefined;
 
@@ -189,12 +232,10 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
 
       <FormField
         name="name"
-        label="Name"
+        label={t("fields.name")}
         required
-        error={errors.name?.message}
-        helper={
-          'Must be unique. Casing and accents are ignored — e.g. "BBVA" collides with "bbva", and "Sociedad Anónima" collides with "Sociedad Anonima".'
-        }
+        error={fieldErrors.name}
+        helper={t("form.nameHelper")}
       >
         <SingleLineTextarea
           {...register("name")}
@@ -222,10 +263,10 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
 
       <FormField
         name="shortName"
-        label="Code"
+        label={t("fields.code")}
         required
-        error={errors.shortName?.message}
-        helper={'Saved in upper-case ASCII without accents — e.g. "bbva" → "BBVA", "GLÉ" → "GLE".'}
+        error={fieldErrors.shortName}
+        helper={t("form.codeHelper")}
       >
         <Input
           {...register("shortName")}
@@ -239,16 +280,8 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         <Link
           href={cancelHref}
           aria-disabled={submitting || undefined}
-          aria-label={
-            mode === PersistenceAction.CREATING
-              ? "Cancel and go back"
-              : "Cancel and go back to bank"
-          }
-          title={
-            mode === PersistenceAction.CREATING
-              ? "Cancel and go back"
-              : "Cancel and go back to bank"
-          }
+          aria-label={isCreating ? t("form.cancelNew") : t("form.cancelEdit")}
+          title={isCreating ? t("form.cancelNew") : t("form.cancelEdit")}
           tabIndex={submitting ? -1 : undefined}
           onClick={(event) => {
             if (submitting) event.preventDefault();
@@ -259,22 +292,22 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
             submitting && "pointer-events-none opacity-50",
           )}
         >
-          Cancel
+          {t("form.cancel")}
         </Link>
         <Button
           type="submit"
           size="sm"
           disabled={submitting}
           data-icon={submitting ? "inline-start" : undefined}
-          aria-label={mode === PersistenceAction.CREATING ? "Create bank" : "Save bank changes"}
-          title={mode === PersistenceAction.CREATING ? "Create bank" : "Save bank changes"}
+          aria-label={isCreating ? t("form.create") : t("form.saveName")}
+          title={isCreating ? t("form.create") : t("form.saveName")}
           className="w-full sm:w-auto"
           data-testid="bank-form__submit"
         >
           {submitting ? (
             <>
               <Spinner className="size-3.5" testId="bank-form__submit-spinner" />
-              Saving…
+              {t("form.saving")}
             </>
           ) : (
             submitLabelIdle

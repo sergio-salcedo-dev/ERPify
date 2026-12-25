@@ -64,6 +64,20 @@ describe("MutationError", () => {
     expect(screen.getByTestId("mutation-error")).toHaveFocus();
   });
 
+  it("leaves the focus where it is when only the words of the failure change", () => {
+    const { rerender } = renderWithIntl(
+      <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
+    );
+    const dismiss = screen.getByTestId("mutation-error__dismiss");
+    dismiss.focus();
+
+    const reworded = { ...IN_USE_PROBLEM, title: "No se puede eliminar el banco" };
+    rerender(<MutationError problem={reworded} onDismiss={vi.fn()} testId="mutation-error" />);
+
+    expect(screen.getByText("No se puede eliminar el banco")).toBeInTheDocument();
+    expect(dismiss).toHaveFocus();
+  });
+
   it("calls onDismiss from the × control", () => {
     const onDismiss = vi.fn();
     renderWithIntl(
