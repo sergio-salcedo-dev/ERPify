@@ -43,6 +43,10 @@ PROD_MEM_KNOBS=(PHP_MEM_LIMIT PWA_MEM_LIMIT DB_MEM_LIMIT WORKER_MEM_LIMIT SCHEDU
 # which otherwise fire only at send time.
 PROD_UNDELIVERABLE_DOMAINS=(test example invalid localhost local)
 
+# The shortest APP_SECRET a deployment may run under: what `openssl rand -hex 16` yields. The container
+# entrypoint refuses the same floor at start, and ApplicationSecretGuardGateTest holds the two equal.
+PROD_APP_SECRET_FLOOR=32
+
 PROD_ENV_KEY_PREFIX='^[[:space:]]*(export[[:space:]]+)?'
 PROD_ENV_KEY_SEPARATOR='[[:space:]]*[=:]'
 
@@ -243,7 +247,7 @@ prod_mem_limit_error() {
 }
 
 prod_env_check() {
-  local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes
+  local file="$1" root="${2:-$PROD_ENV_ROOT_DEFAULT}" keys key value missing=() duplicated interpolated kek_bytes secret_chars
   local sender domain pw tmo dsn dsn_options dsn_timeout dsn_reason sentry_env bad_mem=""
   local -a overlays=()
   [[ "$(prod_tls_profile "$file")" == internal ]] && overlays=("$PROD_COMPOSE_REHEARSAL")
@@ -275,6 +279,17 @@ prod_env_check() {
     printf '    - %s\n' "${missing[@]}"
     echo "  Edit $file and replace every CHANGE_ME value (see .env.prod.example)."
     return 1
+  fi
+
+  # The same floor the container entrypoint refuses to start under (api/frankenphp/docker-entrypoint.sh):
+  # failing here names the key before anything is built or stopped.
+  if [[ " ${keys//$'\n'/ } " == *" APP_SECRET "* ]]; then
+    secret_chars="$(prod_env_value APP_SECRET "$file" | tr -d '\n' | wc -c)"
+    if [[ "$secret_chars" -lt "$PROD_APP_SECRET_FLOOR" ]]; then
+      echo "✗ APP_SECRET must be at least $PROD_APP_SECRET_FLOOR characters — got $secret_chars."
+      echo "  Generate with: openssl rand -hex 16"
+      return 1
+    fi
   fi
 
   kek_bytes="$(prod_env_value AUDIT_KEK "$file" | tr -d '\n' | wc -c)"

@@ -104,6 +104,34 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
     }
 
     #[Test]
+    #[DataProvider('provideARequiredApplicationSecretMustReachTheFloorCases')]
+    public function aRequiredApplicationSecretMustReachTheFloor(string $secret, bool $passes): void
+    {
+        $this->writeComposeFixtures();
+        \file_put_contents($this->scratch . '/compose.prod.yaml', "v: \${APP_SECRET:?a}\n", FILE_APPEND);
+        $file = "S=real\nMAILER_SECURITY_FROM=security@erpify.dev\nPOSTGRES_PASSWORD=abc123\n"
+            . "SENTRY_ENVIRONMENT=rehearsal\nAUDIT_KEK=" . self::VALID_KEK . "\nAPP_SECRET=" . $secret . "\n";
+
+        $result = ProdEnvScript::run($this->root(), ['check', $this->envFile($file), $this->scratch]);
+
+        $this->assertSame($passes ? 0 : 1, $result['exit'], $result['stdout']);
+
+        if (!$passes) {
+            $this->assertStringContainsString('APP_SECRET must be at least 32 characters', $result['stdout']);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideARequiredApplicationSecretMustReachTheFloorCases(): iterable
+    {
+        yield 'what openssl rand -hex 16 yields' => [\str_repeat('ab', 16), true];
+        yield 'one character short' => [\str_repeat('a', 31), false];
+        yield 'quoted, read without its quotes' => ['"' . \str_repeat('a', 31) . '"', false];
+    }
+
+    #[Test]
     #[DataProvider('provideTheCheckRefusesABadValueOfARequiredKeyCases')]
     public function theCheckRefusesABadValueOfARequiredKey(string $key, string $value, string $reason): void
     {

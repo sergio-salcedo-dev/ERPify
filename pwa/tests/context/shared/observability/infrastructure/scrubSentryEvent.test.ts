@@ -103,6 +103,18 @@ describe("scrubSentryEvent", () => {
     );
   });
 
+  it("redacts a keyset cursor the list request carries", () => {
+    const event = {
+      request: {
+        url: "https://app.example/api/v1/backoffice/users?sort=email&after=b3BhcXVl&limit=25",
+      },
+    } as unknown as ErrorEvent;
+
+    expect(scrubSentryEvent(event).request?.url).toBe(
+      "https://app.example/api/v1/backoffice/users?sort=email&after=REDACTED&limit=25",
+    );
+  });
+
   it("redacts an identifier carried inside a value, not just under a known name", () => {
     const event = {
       request: {

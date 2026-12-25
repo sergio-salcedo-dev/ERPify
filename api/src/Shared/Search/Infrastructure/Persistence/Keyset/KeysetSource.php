@@ -33,7 +33,7 @@ interface KeysetSource
      */
     public function boundaryColumns(): array;
 
-    /** The binding every cursor of this query is signed under and verified against. */
+    /** The binding every cursor of this query is sealed with and verified against. */
     public function fingerprint(): string;
 
     /** The settled page size, at least 1 — the policy-clamped value the fingerprint was derived from. */

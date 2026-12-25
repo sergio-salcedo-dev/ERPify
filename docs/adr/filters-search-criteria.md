@@ -53,7 +53,7 @@ sobre el seam + Parallel Change (expand–migrate–contract) en fases 0→3, un
 
 - **Pureza de dominio**: 0 dependencias nuevas en `Domain/`; sin `lambdish/phunctional`.
 - **Seguridad**: allow-list impuesta por la firma del applier (no opcional); parámetros Doctrine
-  siempre bindeados; escape de `%`/`_` antes del LIKE de CONTAINS; cursor HMAC opaco intacto.
+  siempre bindeados; escape de `%`/`_` antes del LIKE de CONTAINS; cursor opaco intacto.
 - **Contrato de errores (NFR26)**: todo error de entrada → 4xx RFC 9457; marker nuevo exige fila
   en `docs/api-error-contract.md` + `make php.lint.error-contract` verde.
 - **Rendimiento**: `Paginator` keyset y modos LIGHT/DETAILED intactos; todo campo expuesto en un

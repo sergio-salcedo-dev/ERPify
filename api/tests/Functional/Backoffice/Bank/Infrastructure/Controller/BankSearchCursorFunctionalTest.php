@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Infrastructure\Controller\BankSearchController;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankRepository;
+use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use JsonException;
@@ -140,6 +141,23 @@ final class BankSearchCursorFunctionalTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $this->assertSame('invalid-cursor', $this->type($body));
+    }
+
+    /**
+     * The mapping holds the cap the codec mints under, so a longer token never reaches the codec: it is a
+     * validation failure of the request, and a token of exactly the cap is read (and refused as a cursor).
+     *
+     * @throws JsonException
+     */
+    public function testACursorPastTheCapIsAValidationFailureAtMapping(): void
+    {
+        $atTheCap = $this->get(self::ENDPOINT . '?after=' . \str_repeat('A', SearchQuery::MAX_CURSOR_LENGTH));
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame('invalid-cursor', $this->type($atTheCap));
+
+        $pastTheCap = $this->get(self::ENDPOINT . '?after=' . \str_repeat('A', SearchQuery::MAX_CURSOR_LENGTH + 1));
+        self::assertResponseStatusCodeSame(422);
+        $this->assertSame('validation-failed', $this->type($pastTheCap));
     }
 
     /**
