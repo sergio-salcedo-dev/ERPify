@@ -89,16 +89,17 @@
 - id: "i18n-9"
   title: Translate identity, audit and shared components
   description: >-
-    Move users, profile, the remaining auth routes, audit, the error pages and the shared erpify
-    primitives' built-in copy to catalogues in both languages (CAP-1).
+    Move users, profile, the remaining auth routes, audit and the shared erpify primitives' built-in copy
+    to catalogues in both languages (CAP-1). The error pages and the profile settings moved in i18n-2.
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-9). Own namespace files only. Copy that names a step is asserted
     reachable per locale. Translate against glossary.md.
 - id: "i18n-10"
   title: Translate the remaining production surfaces
   description: >-
-    Move the dashboard, organization, health, settings, planned-module pages and landing page to catalogues, and
-    declare lang="en" on the dev-only surfaces that stay English (CAP-1).
+    Move organization, health, the roadmap prose the planned-module pages show and the landing page to
+    catalogues (the dashboard, settings and the planned page's own copy moved in i18n-2), and declare
+    lang="en" on the dev-only surfaces that stay English (CAP-1).
   done_checkpoint: true
   invoke_dev_with: >-
     Acceptance in story-plan.md (i18n-10). The pause after this story is for the owner to confirm or
@@ -117,5 +118,5 @@
     Set the hardcoded-copy ceiling to zero as an absolute rule, add the two-locale end-to-end walk,
     and bring the roadmap status and the docs to the final state (CAP-1, CAP-8).
   invoke_dev_with: >-
-    Acceptance in story-plan.md (i18n-12). This is the only story that edits roadmap.ts statuses and
-    docs/product-roadmap.md.
+    Acceptance in story-plan.md (i18n-12). It marks the last 0.6 submodules done; every earlier story
+    corrects the roadmap status and notes its own change makes false.

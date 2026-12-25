@@ -2,7 +2,7 @@
 title: 'i18n-2: language switcher, back-office shell, route titles and glossary'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: '04ef3795'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -32,29 +32,38 @@ is announced once; a title is distinct in every locale; an English page inside t
 
 | # | Acceptance | Evidence |
 |---|---|---|
-| 1 | Switcher on the auth pages, shell and profile settings; survives reload and a new tab | `tests/e2e/shared/language-switcher.spec.ts`. Sign-in cases run locally against the production build; the back-office and mobile cases need the API, so CI. `LanguageSwitcher.test.tsx` |
-| 2 | Only an allowlisted token reaches the cookie | `tests/context/shared/i18n/writeLocaleCookie.test.ts`; reddened by removing the allowlist |
-| 3 | Shell, menu, palette, planned page and error pages from catalogues; ceiling drops | `hardcoded-copy.test.ts` 1212 → 1109; `i18n-catalogue-parity.test.ts`; the Spanish cases of the shell tests |
-| 4 | Title gate reads catalogue keys, distinct per locale; `generateMetadata` | `backoffice-route-titles.test.ts`, one run per locale |
+| 1 | Switcher on the auth pages, shell and profile settings; survives reload and a new tab | `tests/e2e/shared/language-switcher.spec.ts`. Every case ran in CI at 0697cb4d (212 passed). The two-tab and offline cases ran locally against the production build, the back-office ones with a mocked API. `LanguageSwitcher.test.tsx`, `LocaleTabSync.test.tsx` |
+| 2 | Only an allowlisted token reaches the cookie | `tests/context/shared/i18n/localeCookie.test.ts`; reddened by removing the allowlist |
+| 3 | Shell, menu, palette, planned page and error pages from catalogues; ceiling drops | `hardcoded-copy.test.ts` 1212 → 1109; `i18n-catalogue-parity.test.ts`; `errorScreensInSpanish.test.tsx` (seven screens) and the Spanish cases of the shell tests |
+| 4 | Title gate reads catalogue keys, distinct per locale; `generateMetadata` | `backoffice-route-titles.test.ts`, one run per locale; a title it cannot read is refused |
 | 5 | `glossary.md` in `companions:` | `glossary.md`, `SPEC.md` |
 
 ## Verification
 
-On the tree merged with `main` at a3fea3e3, Node 24:
+On the tree merged with `main` at 494a508a, Node 24:
 
 - `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check` -- exit 0 each.
-- `npx vitest run` -- exit 0, 372 files, 3404 passed, 1 skipped.
+- `npx vitest run` -- exit 0, 375 files, 3480 passed, 1 skipped.
 - `npm run build` -- exit 0.
-- Playwright through an ad-hoc config against `node .next/standalone/server.js` (Chromium): both sign-in cases of
-  `language-switcher.spec.ts` and 11 cases of `error-pages.spec.ts` passed. Three `/dev-throw` cases failed there: that
-  fixture answers 404 in a production build, so they belong to CI's dev stack.
-- Not run here: the back-office and mobile cases against the real API, anything behind Caddy, the PHP suites.
+- Playwright through an ad-hoc config against `node .next/standalone/server.js` (Chromium): every case of
+  `language-switcher.spec.ts` passed, the back-office ones with a mocked API, and so did `error-pages.spec.ts` except
+  its three `/dev-throw` cases, whose fixture answers 404 in a production build and so belongs to CI's dev stack.
+- CI at 0697cb4d, before the review patches: green, 212 end-to-end cases passed, the six of this story among them.
+- Not run here: the patched back-office cases against the real API and anything behind Caddy (CI), the PHP suites (no
+  PHP file changed).
 
 Gate falsifications, each red and then restored: a Spanish-only title collision; one across trees; a key missing in
 `es`; a literal in `generateMetadata`; a static literal title on a production route; a title on the back-office segment
 layout; a title on a Client Component page; an English page without `lang="en"`; one added literal; an unfollowed
-`next-intl` import; a computed key; an unused key; the cookie writer without its allowlist.
+`next-intl` import; a computed key; an unused key; the cookie writer without its allowlist. After the review: a title
+returned from a branch; a computed or template title on a page, on a layout, over a titled layout and at the group root;
+`lang="en"` removed from each of the four English parts of the shell; `lang="en"` left only in a comment or on a small
+span.
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run on this story.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on 2026-12-25 over the pull request at 0697cb4d. None found a
+GRAVE; together they found three distinct MAJOR: a tab that could not recover after another one switched, a title gate
+that read "cannot read" as "absent", and English parts of the shell no test held to `lang="en"`. Every finding is
+patched in the same pull request, except these residuals, recorded in `docs/adr/i18n.md` (D5, D12): the seven-day cap
+Safari puts on the cookie, and the form lost when a refresh fails while the browser believes it is online.

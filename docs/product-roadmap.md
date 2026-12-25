@@ -76,8 +76,10 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
-  el servidor y catálogos `en`/`es`, que solo usa el formulario de acceso; sin
-  selector de idioma, traducciones en la API ni formatos por idioma), preferencias
+  el servidor, selector de idioma y catálogos `en`/`es`, que usan el formulario de
+  acceso, la estructura del backoffice, los ajustes del perfil, las páginas de error
+  y los títulos; el resto de páginas sigue en inglés, sin traducciones en la API ni
+  formatos por idioma), preferencias
   de usuario (el tema se guarda en la cuenta; idioma y notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -351,7 +353,8 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
   obra.
 - **i18n (es/en) desde el inicio** — términos del dominio traducidos
   (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy
-  solo el formulario de acceso está traducido y el resto sigue en inglés — es
+  están traducidos el acceso, la estructura del backoffice, los ajustes del perfil y
+  las páginas de error; el contenido de las demás páginas sigue en inglés — es
   trabajo transversal (módulo 0.6).
 - **Accesibilidad WCAG 2.1 AA** — `aria-label`/`role`/contraste; hoy parcial vía
   jsx-a11y + Sonar; elevar a objetivo explícito y verificar con axe/Lighthouse.
@@ -388,8 +391,8 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Actualización del 2026-12-25:** 54 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
+- **Actualización del 2026-12-25:** 55 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
   código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
-  (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos y consumidores de
-  imágenes. No es el muestreo de arriba, que sigue pendiente.
+  (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos, consumidores de
+  imágenes y selección de idioma. No es el muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.
