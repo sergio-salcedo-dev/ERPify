@@ -70,6 +70,7 @@ export function SessionExpiryCurtain({ children }: Readonly<{ children: ReactNod
     <main
       ref={curtain}
       tabIndex={-1}
+      lang="en"
       data-testid="session-expiry__curtain"
       className="session-expiry__curtain fixed inset-0 z-[2147483647] bg-background text-foreground flex flex-col items-center justify-center gap-3 p-6 text-center"
     >

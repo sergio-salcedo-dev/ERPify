@@ -12,14 +12,16 @@ export default function AcceptInvitationPage() {
   // Next 16 requires to sit under a Suspense boundary. AuthLayout (the (auth)
   // segment layout) supplies the centered card and the noindex robots tag.
   return (
-    <Suspense
-      fallback={
-        <div className="flex justify-center py-4" data-testid="accept-invitation-page__loading">
-          <Spinner className="size-6" />
-        </div>
-      }
-    >
-      <TokenActionScreen />
-    </Suspense>
+    <div lang="en">
+      <Suspense
+        fallback={
+          <div className="flex justify-center py-4" data-testid="accept-invitation-page__loading">
+            <Spinner className="size-6" />
+          </div>
+        }
+      >
+        <TokenActionScreen />
+      </Suspense>
+    </div>
   );
 }

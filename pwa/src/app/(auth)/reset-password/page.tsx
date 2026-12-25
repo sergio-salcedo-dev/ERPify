@@ -11,14 +11,16 @@ export default function ResetPasswordPage() {
   // ResetPasswordForm reads the reset token via useSearchParams, which Next 16
   // requires to sit under a Suspense boundary.
   return (
-    <Suspense
-      fallback={
-        <div className="flex justify-center py-4" data-testid="reset-password-page__loading">
-          <Spinner className="size-6" />
-        </div>
-      }
-    >
-      <ResetPasswordForm />
-    </Suspense>
+    <div lang="en">
+      <Suspense
+        fallback={
+          <div className="flex justify-center py-4" data-testid="reset-password-page__loading">
+            <Spinner className="size-6" />
+          </div>
+        }
+      >
+        <ResetPasswordForm />
+      </Suspense>
+    </div>
   );
 }

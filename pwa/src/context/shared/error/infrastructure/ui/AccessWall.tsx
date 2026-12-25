@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CircleSlash, Link2Off, PauseCircle, type LucideIcon } from "lucide-react";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
+import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 
@@ -118,6 +119,15 @@ const COPY: Record<AccessWallVariant, AccessWallCopy> = {
   },
 };
 
+interface AccessWallProps {
+  variant: AccessWallVariant;
+  /**
+   * What "Sign in" does when the wall already stands on the sign-in route: a link to that route changes nothing
+   * there, so the owner puts its form back instead. Without it the action links to the sign-in page.
+   */
+  onSignIn?: () => void;
+}
+
 /**
  * Card-content shown in place of a form when the API answers 403 for a suspended or
  * deactivated account on a path the person has proved themselves on (a reset or
@@ -129,7 +139,7 @@ const COPY: Record<AccessWallVariant, AccessWallCopy> = {
  * error. Each variant declares its own action stack: the first action is the
  * filled primary CTA, any others render as secondary (outline).
  */
-export function AccessWall({ variant }: Readonly<{ variant: AccessWallVariant }>) {
+export function AccessWall({ variant, onSignIn }: Readonly<AccessWallProps>) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -138,7 +148,11 @@ export function AccessWall({ variant }: Readonly<{ variant: AccessWallVariant }>
   const { icon: Icon, status, title, description, actions } = COPY[variant];
 
   return (
-    <div className="access-wall space-y-4 text-center" data-testid={`access-wall--${variant}`}>
+    <div
+      lang="en"
+      className="access-wall space-y-4 text-center"
+      data-testid={`access-wall--${variant}`}
+    >
       <div className="access-wall__icon-wrap bg-muted mx-auto flex size-12 items-center justify-center rounded-full">
         <Icon className="access-wall__icon text-muted-foreground size-6" aria-hidden="true" />
       </div>
@@ -160,21 +174,38 @@ export function AccessWall({ variant }: Readonly<{ variant: AccessWallVariant }>
       </p>
 
       <div className="access-wall__actions space-y-2">
-        {actions.map((action, index) => (
-          <Link
-            key={action.testId}
-            href={safeHref(action.href)}
-            aria-label={action.label}
-            title={action.title}
-            className={cn(
-              buttonVariants({ variant: index === 0 ? "default" : "outline" }),
-              "w-full",
-            )}
-            data-testid={`access-wall__${action.testId}--${variant}`}
-          >
-            {action.label}
-          </Link>
-        ))}
+        {actions.map((action, index) => {
+          const control = {
+            "aria-label": action.label,
+            title: action.title,
+            "data-testid": `access-wall__${action.testId}--${variant}`,
+          };
+          const emphasis = index === 0 ? "default" : "outline";
+          if (action === SIGN_IN_ACTION && onSignIn) {
+            return (
+              <Button
+                key={action.testId}
+                type="button"
+                variant={emphasis}
+                className="w-full"
+                onClick={onSignIn}
+                {...control}
+              >
+                {action.label}
+              </Button>
+            );
+          }
+          return (
+            <Link
+              key={action.testId}
+              href={safeHref(action.href)}
+              className={cn(buttonVariants({ variant: emphasis }), "w-full")}
+              {...control}
+            >
+              {action.label}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

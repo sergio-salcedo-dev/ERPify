@@ -170,8 +170,8 @@ function EnrolmentStep({
 
       <div className="recovery-enrolment__signout border-border flex flex-col gap-2 border-t pt-4">
         <p className="text-muted-foreground text-sm leading-relaxed">
-          Don&apos;t remember your password? Sign out, use Forgot password on the sign-in page, then
-          sign in again and create your secret.
+          Don&apos;t remember your password? Sign out, reset your password from the sign-in page,
+          then sign in again and create your secret.
         </p>
         <div>
           <Button
