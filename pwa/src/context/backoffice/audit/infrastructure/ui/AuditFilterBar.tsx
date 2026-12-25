@@ -98,7 +98,11 @@ export function AuditFilterBar({
   }
 
   const debounced = useDebouncedValue(draft, FILTER_DEBOUNCE_MS);
+  // A value whose delay has just elapsed can still be waiting to render when Reset clears the boxes.
+  // Only what the boxes still show is committed, or the cleared text would come back.
+  const settled = debounced === draft;
   useEffect(() => {
+    if (!settled) return;
     const patch: Partial<AuditFilter> = {};
     for (const key of Object.keys(debounced) as Array<keyof TextDraft>) {
       if (debounced[key] !== filter[key]) patch[key] = debounced[key];
@@ -106,7 +110,7 @@ export function AuditFilterBar({
     if (Object.keys(patch).length > 0) onPatch(patch);
     // Only the debounced value drives this; `filter`/`onPatch` are read as the latest closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced]);
+  }, [debounced, settled]);
 
   const setText = (field: keyof TextDraft, value: string): void =>
     setDraft((prev) => ({ ...prev, [field]: value }));

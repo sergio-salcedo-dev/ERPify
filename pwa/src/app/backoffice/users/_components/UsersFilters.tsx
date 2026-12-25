@@ -60,13 +60,16 @@ export function UsersFilters({
     setEmailInput(filter.email);
   }
   const debouncedEmail = useDebouncedValue(emailInput, FILTER_DEBOUNCE_MS);
+  // A value whose delay has just elapsed can still be waiting to render when Reset clears the box.
+  // Only what the box still shows is committed, or the cleared text would come back.
+  const settled = debouncedEmail === emailInput;
 
   useEffect(() => {
-    if (debouncedEmail === filter.email) return;
+    if (!settled || debouncedEmail === filter.email) return;
     onFilterChange({ ...filter, email: debouncedEmail });
     // Only react to the debounced value; `filter` is read fresh each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedEmail]);
+  }, [debouncedEmail, settled]);
 
   useSlashFocus(searchRef);
 

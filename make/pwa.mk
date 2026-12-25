@@ -191,7 +191,7 @@ pwa.test.e2e: pwa.install.if-missing ## Run end-to-end tests with Playwright; CI
 		&& echo "[e2e] suspendable member seeded (ACTIVE, VIEWER)." \
 		|| echo "[e2e] suspendable seed non-zero: check the stack if the change-status/change-roles specs then fail."
 	@if [ -n "$(CI_SHARD)" ] && [ -n "$(CI_TOTAL_SHARDS)" ]; then \
-		$(call pwa_cmd,npm run test:e2e -- --shard=$(CI_SHARD)/$(CI_TOTAL_SHARDS) $(c)); \
+		$(call pwa_cmd,npm run test:e2e:shard -- $(CI_SHARD)/$(CI_TOTAL_SHARDS) $(c)); \
 	else \
 		$(call pwa_cmd,npm run test:e2e -- $(c)); \
 	fi

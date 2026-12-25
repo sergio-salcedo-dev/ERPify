@@ -84,8 +84,13 @@ export function BankAccountsFilters({
   const debouncedHolder = useDebouncedValue(holderInput, FILTER_DEBOUNCE_MS);
   const debouncedAlias = useDebouncedValue(aliasInput, FILTER_DEBOUNCE_MS);
   const debouncedBank = useDebouncedValue(bankInput, FILTER_DEBOUNCE_MS);
+  // A value whose delay has just elapsed can still be waiting to render when Reset or a chip clears the box.
+  // Only what the box still shows is committed, or the cleared text would come back.
+  const settled =
+    debouncedHolder === holderInput && debouncedAlias === aliasInput && debouncedBank === bankInput;
 
   useEffect(() => {
+    if (!settled) return;
     if (
       debouncedHolder === filter.holderName &&
       debouncedAlias === filter.alias &&
@@ -101,7 +106,7 @@ export function BankAccountsFilters({
     // Only react to the debounced values; `filter` is read as the latest closure
     // value each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedHolder, debouncedAlias, debouncedBank]);
+  }, [debouncedHolder, debouncedAlias, debouncedBank, settled]);
 
   useSlashFocus(searchRef);
 

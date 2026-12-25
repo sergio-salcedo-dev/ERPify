@@ -6,12 +6,10 @@ namespace Erpify\Organization\Organization\Infrastructure\Controller;
 
 use Erpify\Organization\Organization\Application\OrganizationProfileFinder;
 use Erpify\Organization\Organization\Infrastructure\Http\OrganizationResourceMapper;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -31,7 +29,7 @@ final readonly class OrganizationGetController
         private OrganizationProfileFinder $profileFinder,
         private OrganizationResourceMapper $resourceMapper,
         private ResourceResponder $resourceResponder,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
     ) {
     }
 
@@ -40,15 +38,11 @@ final readonly class OrganizationGetController
      */
     public function __invoke(): Response
     {
-        $actor = $this->actorContext->current();
-
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
+        $actorId = $this->caller->userId();
 
         return $this->resourceResponder->respond(
             $this->resourceMapper->toResource(
-                $this->profileFinder->ofMember($actor->actorId),
+                $this->profileFinder->ofMember($actorId),
             ),
         );
     }

@@ -152,6 +152,9 @@ function Harness({ rowFocusTestIds }: Readonly<{ rowFocusTestIds?: (id: string) 
         >
           retry
         </button>
+        <button type="button" data-testid="silent-reload" onClick={() => list.silentReload()}>
+          silent reload
+        </button>
         {list.selectedIds.size > 0 ? (
           <button type="button" data-testid={BULK_DELETE}>
             bulk delete
@@ -205,6 +208,34 @@ describe("useResourceList — previous page", () => {
 
     await waitFor(() => expect(text("ids")).toBe("g"));
     expect(follow.mock.calls.map(([link]) => link)).toEqual(["L2", "L3"]);
+  });
+});
+
+describe("useResourceList — navigation during a silent refresh", () => {
+  it("follows a next click, and the refresh that lands late does not bring the first page back", async () => {
+    await renderReady();
+    let finishRefresh: (result: ResourceSearchPage<Row>) => void = () => undefined;
+    search.mockImplementationOnce(() => new Promise((resolve) => (finishRefresh = resolve)));
+    fireEvent.click(screen.getByTestId("silent-reload"));
+    expect(text("state")).toBe("ready");
+
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(text("ids")).toBe("d,e,f"));
+
+    await act(async () => finishRefresh(FIRST));
+    expect(text("ids")).toBe("d,e,f");
+  });
+
+  it("follows a prev click", async () => {
+    await renderReady();
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(text("ids")).toBe("d,e,f"));
+    follow.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByTestId("silent-reload"));
+
+    fireEvent.click(screen.getByTestId("prev"));
+
+    await waitFor(() => expect(text("ids")).toBe("a,b,c"));
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
 import { AuditFilterBar } from "@/context/backoffice/audit/infrastructure/ui/AuditFilterBar";
 import { EMPTY_AUDIT_FILTER, type AuditFilter } from "@/app/backoffice/audit/_lib/auditFilter";
@@ -113,5 +113,24 @@ describe("AuditFilterBar", () => {
     expect(screen.getByTestId("audit-filter-bar__toggle")).toHaveClass(
       "any-pointer-coarse:min-h-11",
     );
+  });
+
+  it("Clear filters wins over a typed action whose debounce elapsed just before the click", () => {
+    vi.useFakeTimers();
+    try {
+      const { onPatch } = renderBar({ level: "security" });
+      fireEvent.change(screen.getByTestId("audit-filter-bar__action"), {
+        target: { value: "BANK" },
+      });
+
+      act(() => {
+        vi.advanceTimersByTime(300);
+        fireEvent.click(screen.getByTestId("audit-filter-bar__reset"));
+      });
+
+      expect(onPatch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

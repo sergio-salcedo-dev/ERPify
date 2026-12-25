@@ -7,15 +7,13 @@ namespace Erpify\Organization\Membership\Infrastructure\Controller;
 use Erpify\Organization\Membership\Application\OrganizationMemberSearcher;
 use Erpify\Organization\Membership\Application\Query\SearchOrganizationMembersQuery;
 use Erpify\Organization\Membership\Infrastructure\Http\OrganizationMemberResourceMapper;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
 use JsonException;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -35,7 +33,7 @@ final readonly class OrganizationMemberSearchController
         private OrganizationMemberSearcher $memberSearcher,
         private OrganizationMemberResourceMapper $memberResourceMapper,
         private SearchResponder $searchResponder,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
     ) {
     }
 
@@ -47,16 +45,12 @@ final readonly class OrganizationMemberSearchController
         #[MapQueryString]
         SearchQuery $query = new SearchQuery(),
     ): Response {
-        $actor = $this->actorContext->current();
-
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
+        $actorId = $this->caller->userId();
 
         return $this->searchResponder->respond(
             $this->memberResourceMapper->toPage(
                 $this->memberSearcher->search(
-                    new SearchOrganizationMembersQuery($actor->actorId, $query->toCriteria()),
+                    new SearchOrganizationMembersQuery($actorId, $query->toCriteria()),
                 ),
             ),
             $query,

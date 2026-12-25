@@ -66,6 +66,21 @@ describe("UsersFilters — email search", () => {
     expect(onFilterChange).toHaveBeenCalledWith({ email: "ada@", status: UserStatus.ACTIVE });
   });
 
+  it("Reset wins over a typed email whose debounce elapsed just before the click", () => {
+    const { onFilterChange } = renderFilters({
+      filter: { ...EMPTY_FILTER, status: UserStatus.ACTIVE },
+      defaultOpen: true,
+    });
+    fireEvent.change(emailInput(), { target: { value: "ada@" } });
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+      fireEvent.click(screen.getByTestId("users-filters__reset"));
+    });
+
+    expect(onFilterChange).not.toHaveBeenCalled();
+  });
+
   it("syncs the input down when the parent changes the email, without pushing it back up", () => {
     const { rerender, props, onFilterChange } = renderFilters({
       filter: { ...EMPTY_FILTER, email: "old@example.com" },

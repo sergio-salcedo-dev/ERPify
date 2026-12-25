@@ -37,13 +37,16 @@ function banner(page: Page) {
  * on (the reset that clears it) — 7 on a fresh stack, 9 at worst. With CI's two retries every spender except this
  * spec and the second-factor spec may run three times, and a proof is spent even by an attempt that then fails, so
  * the theoretical worst is 2 + 3 + 3 + 3 + 2 + 2 (this spec's restore) + 2 = 17. The spenders are skipped on
- * `--repeat-each` repetitions, and this spec and the second-factor spec on retries, so repetition adds nothing.
+ * `--repeat-each` repetitions, and this spec and the second-factor spec are never retried, so repetition adds nothing.
  *
  * A 429 between this spec's revoke and its restore leaves the shared administrator without a secret until the
  * 15-minute window slides; it heals itself and costs time, not data.
  */
 test.describe("BackOffice - Recovery enrolment wall (real API)", () => {
   test.use({ viewport: VIEWPORT_DESKTOP });
+  // No retry: it would spend the password-proof budget again, and one that skips instead would turn a failure
+  // into a pass.
+  test.describe.configure({ retries: 0 });
 
   let api: APIRequestContext;
   // Only the worker that revoked restores. A skipped repetition restoring too would read the
@@ -68,8 +71,8 @@ test.describe("BackOffice - Recovery enrolment wall (real API)", () => {
     page,
   }, testInfo) => {
     testInfo.skip(
-      testInfo.repeatEachIndex > 0 || testInfo.retry > 0,
-      "revoke + mint (+ restore) spend up to 4 of the 10 password-proof attempts per 15 minutes; repeating or retrying would lock out the run",
+      testInfo.repeatEachIndex > 0,
+      "revoke + mint (+ restore) spend up to 4 of the 10 password-proof attempts per 15 minutes; repeating would lock out the run",
     );
 
     revoked = true;

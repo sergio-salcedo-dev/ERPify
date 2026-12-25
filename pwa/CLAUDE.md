@@ -57,7 +57,7 @@ The one foundational helper `ui` needs — `cn` — lives at `@/components/cn` (
 - `make pwa.production.build` — production build.
 - `make pwa.test` = `pwa.test.unit` (Vitest) + `pwa.test.e2e` (Playwright).
   - Single file: `make pwa.test.unit c='path/to/file.test.ts'`. Watch: `make pwa.test.unit.watch`. Report viewer: `make pwa.test.e2e.reports`.
-  - E2E sharding: `CI_SHARD=N CI_TOTAL_SHARDS=M make pwa.test.e2e`.
+  - E2E sharding: `CI_SHARD=N CI_TOTAL_SHARDS=M make pwa.test.e2e`. It goes through `scripts/e2e-shard.mjs`, because Playwright never divides a project another one depends on: a Playwright project added to `playwright.config.ts` is added to that plan too (`tests/scripts/e2e-shard.test.ts` reds otherwise), and a shard that selects no test fails.
 - `make pwa.quality` — API-contract freshness + ESLint + dependency-cruiser + Prettier + `tsc`. Fixers: `pwa.lint` (ESLint --fix), `pwa.format` (Prettier --write).
 - `make pwa.contract` — regenerate `src/context/shared/http-client/infrastructure/apiContract.generated.ts` from `api/openapi.json`; `pwa.contract.dry-run` (in `pwa.quality`) fails when it is stale.
 - `make pwa.lint.graph` — dependency-cruiser boundary gate over `pwa/src` (check-only; see "Component-layer boundary" below).

@@ -25,6 +25,7 @@ use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Application\Keystore;
@@ -222,7 +223,7 @@ final class EraseDocumentControllerTest extends TestCase
                 new RequestStack(),
             ),
             $this->documents,
-            new FixedActorContextFactory($actor ?? ActorContext::forUser(UserMother::DEFAULT_ID)),
+            new Caller(new FixedActorContextFactory($actor ?? ActorContext::forUser(UserMother::DEFAULT_ID))),
             new UploadResourceMapper(),
             ResourceResponderBuilder::wired(),
         );
