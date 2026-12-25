@@ -17,6 +17,7 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 |-------|---------|
 | DW-79 | Fixed here |
 | E2E shard 2/2 runs zero tests | Fixed here; it had no ledger entry |
+| Three E2E cases that passed only on retry | Fixed here: one was the test, two are product races |
 | DW-7 | Stays open: `BankAccount.alias` is still the only nullable `#[PersonalData]` field of an audited entity |
 | DW-14 | Stays open: `event_store` has no erasure flag and no person aggregate is event-sourced |
 | DW-49 | Stays open: no deployment, so no real row count to measure against |
@@ -45,6 +46,11 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 - **DW-78 gets no retry and no other port.** The CI overlay already publishes on 127.0.0.1, which the runner's listener
   does not hold. The retry now prints the host's listeners, which is what the four logs lacked.
 
+- **The filter bars commit only what the box still shows.** The race is in all four that debounce (banks, bank accounts,
+  users, audit), so all four are fixed. Discarded: changing `useDebouncedValue`, which cannot know that a box was cleared.
+- **A silent refresh no longer blocks prev and next.** The request token already discards the refresh once a navigation
+  starts. The block stays for a load that replaces the rows, where a second click would race the first.
+
 ## Acceptance criteria and tests
 
 | # | Criterion | Test |
@@ -56,7 +62,9 @@ that reported success over zero tests (reported by the i18n-2 implementer, added
 | 5 | The wall runs once, alone and last | `e2e-shard.test.ts` |
 | 6 | A shard that selects no test fails, and no other verdict changes | `refuse-empty-run.test.ts`, and a real run |
 | 7 | A failure in a real-API spec that may not run twice is never reported as a pass | `retries: 0` in both specs; `e2e-shard.test.ts` refuses a spec that reads its retry; measured on a scratch suite, test body and `beforeAll` |
-| 8 | Both runs' exit codes count and both blob reports survive a merge | Measured on a seven-test scratch suite; CI on the real one |
+| 8 | Reset is not undone by a typed value whose debounce has just elapsed | The four filter bars' debounce tests, red before |
+| 9 | Prev and next answer during a silent refresh, and its late result is discarded | `useResourceListInteractions.test.tsx`, red before |
+| 10 | Both runs' exit codes count and both blob reports survive a merge | Measured on a seven-test scratch suite; CI on the real one |
 
 ## Verification
 
@@ -65,4 +73,5 @@ See the pull request body for the checks and their exit codes.
 ## Where the review layers ran
 
 All three on 2026-12-25, at 3c82d24b: Blind Hunter, Edge Case Hunter and Acceptance Auditor. No GRAVE, two MAJOR (DW-78
-wrongly closed; two real-API specs that failed, skipped the retry and were reported as passing). Every patch is applied.
+wrongly closed; two real-API specs that failed, skipped the retry and were reported as passing). Every patch is applied. The
+fixes for the three retried E2E cases came after those reviews, so no layer has read them.
