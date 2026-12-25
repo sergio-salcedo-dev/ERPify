@@ -2,7 +2,7 @@
 title: 'i18n-3: the language stored in UserPreferences, across devices'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'f500fcaf'
 route: 'dispatch'
 review_loop_iteration: 1

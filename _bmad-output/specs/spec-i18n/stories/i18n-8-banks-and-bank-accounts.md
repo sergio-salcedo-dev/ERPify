@@ -2,7 +2,7 @@
 title: 'i18n-8: banks and bank accounts in English and Spanish'
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: '3b9cc531'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -10,7 +10,7 @@ context:
   - '{project-root}/_bmad-output/specs/spec-i18n/SPEC.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/catalogues-and-gates.md'
   - '{project-root}/_bmad-output/specs/spec-i18n/story-plan.md'
-  - '{project-root}/_bmad-output/specs/spec-i18n/glossary.md'
+  - '{project-root}/docs/rules/spanish-glossary.md'
 ---
 
 ## Intent

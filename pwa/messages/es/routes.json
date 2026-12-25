@@ -88,6 +88,10 @@
     "title": "Demasiadas solicitudes · Erpify",
     "description": "Has alcanzado el límite de solicitudes. Espera y vuelve a intentarlo."
   },
+  "notFound": {
+    "title": "Página no encontrada · Erpify",
+    "description": "Esta página no existe o se ha movido."
+  },
   "unauthenticated": {
     "title": "Inicio de sesión necesario · Erpify",
     "description": "Tienes que iniciar sesión para acceder a este recurso."

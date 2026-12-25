@@ -14,7 +14,7 @@ export const SHOWN_DATA: Readonly<Record<string, readonly string[]>> = {
   "src/context/backoffice/audit/infrastructure/ui/RedactedValue.tsx": ["[REDACTED]"],
 };
 
-/** What of these literals of a file is copy: the exemption is this text in this file, and nothing else. */
+/** What of these literals of a file is copy: the exemption is this text wherever this file shows it. */
 export function withoutData(file: string, texts: readonly string[]): string[] {
   const data = SHOWN_DATA[file] ?? [];
   return texts.filter((text) => !data.includes(text));

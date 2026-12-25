@@ -287,7 +287,7 @@
         },
         "coverage": {
           "name": "Translation coverage in CI (missing keys fail)",
-          "note": "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. A validation message with no Spanish, or an email phrase missing in either language, fails as well"
+          "note": "A difference between the catalogues, or text written into a component, fails CI; an API problem type with no Spanish title fails too. A validation message with no Spanish, or an email phrase missing in either language, fails as well"
         }
       }
     },

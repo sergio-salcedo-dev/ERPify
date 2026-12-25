@@ -5,7 +5,7 @@
 # address the reader as "usted", or name something in other words than the rest of the application.
 #
 # An entry names the rule and never the value it refused, and takes exactly the placeholders of its English; a `|`
-# separates the singular from the plural. Voice and terms: `_bmad-output/specs/spec-i18n/glossary.md`.
+# separates the singular from the plural. Voice and terms: `docs/rules/spanish-glossary.md`.
 # Gates: `make php.lint.translation-coverage`, `ConstraintMessageValueGateTest`.
 
 # Banks and bank accounts
@@ -73,7 +73,7 @@
 'This field is not part of this request.': 'Este campo no forma parte de esta solicitud.'
 'This attribute was not expected.': 'Este campo no se esperaba.'
 'This value was of an unexpected type.': 'Este valor es de un tipo que no se esperaba.'
-'Send this file as an upload; a request body cannot describe one.': 'Envía este archivo como una subida; el cuerpo de la petición no puede describirlo.'
+'Send this file as an upload; a request body cannot describe one.': 'Sube este archivo por separado; el cuerpo de la solicitud no puede describirlo.'
 'The data must be one of the following values: {{ choices }}': 'El valor debe ser uno de los siguientes: {{ choices }}'
 
 # Reworded from the validator's own Spanish

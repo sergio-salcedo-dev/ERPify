@@ -89,6 +89,17 @@ describe("BackOfficeLayoutClient wayfinding", () => {
     );
   });
 
+  it("marks one entry current when a page's path extends another entry's", () => {
+    nav.pathname = `${Routes.BACKOFFICE}/docs/flow`;
+    renderLayout();
+
+    const current = within(sidebar())
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent);
+    expect(current).toEqual(["How ERPify Works"]);
+  });
+
   it("speaks Spanish to a Spanish reader, from the menu to the controls of the top bar", () => {
     nav.pathname = `${Routes.BACKOFFICE}/banks`;
     renderLayout(Locale.ES);
@@ -156,6 +167,19 @@ describe("BackOfficeLayoutClient wayfinding", () => {
     expect(
       within(drawer).getByRole("link", { name: "Invoicing, coming soon" }),
     ).toBeInTheDocument();
+  });
+
+  it("marks the parent current in the drawer when its leaves are not listed there", async () => {
+    nav.pathname = `${Routes.BACKOFFICE}/quotes`;
+    renderLayout();
+
+    fireEvent.click(screen.getByLabelText("Open navigation menu"));
+    const drawer = await screen.findByRole("dialog", { name: "Navigation menu" });
+
+    const current = within(drawer)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current).toEqual([within(drawer).getByRole("link", { name: "Sales, coming soon" })]);
   });
 
   it("keeps the drawer short by not listing the leaves of a parent that is entirely planned", async () => {

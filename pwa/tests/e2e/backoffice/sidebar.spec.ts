@@ -25,6 +25,20 @@ test.describe("BackOffice - Sidebar Navigation", () => {
       await expect(aside.getByTestId("bo-layout__sidebar-profile")).toBeVisible();
     });
 
+    test("scrolls its own menu, and never lengthens the page or squeezes the logo bar", async ({
+      page,
+    }) => {
+      // Shorter than the menu, so the sidebar has something to scroll.
+      await page.setViewportSize({ width: 1280, height: 700 });
+      await expect(page.locator(".bo-layout__sidebar-header")).toHaveCSS("height", "64px");
+
+      const beyondTheContent = await page.evaluate(() => {
+        const main = document.querySelector("main")?.getBoundingClientRect().bottom ?? 0;
+        return document.documentElement.scrollHeight - Math.max(main, window.innerHeight);
+      });
+      expect(beyondTheContent).toBeLessThanOrEqual(1);
+    });
+
     test("reaches the profile page from the Account group", async ({ page }) => {
       const aside = page.getByTestId("bo-layout__sidebar");
       await clickUntilVisible(

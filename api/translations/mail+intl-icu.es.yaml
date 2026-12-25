@@ -1,5 +1,5 @@
 # The Spanish of every mail: the keys and ICU arguments of `mail+intl-icu.en.yaml`, whose header states the rules.
-# Voice and terms: `_bmad-output/specs/spec-i18n/glossary.md`. Gate: `make php.lint.translation-coverage`.
+# Voice and terms: `docs/rules/spanish-glossary.md`. Gate: `make php.lint.translation-coverage`.
 link:
     fallback: 'Si el botón no funciona, copia esta dirección y pégala en tu navegador:'
 

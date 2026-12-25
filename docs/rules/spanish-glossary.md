@@ -1,8 +1,9 @@
 # Glossary — Spanish terms
 
-The Spanish of `pwa/messages/es/` for the navigation and the domain words in it. Later stories translate against this
-list. A source names the section that uses the word. **OQ-5 is open:** the owner approves or corrects it. Correcting a
-term means changing the catalogue and this file together.
+The Spanish words of the application: `pwa/messages/es/` and `api/translations/*.es.yaml`. New copy uses the term this
+list gives; a term it lacks joins it in the same change. Correcting one means changing the catalogues and this file
+together. A source names the section that uses the word. **Not approved yet:** the owner approves or corrects this list
+([`adr/i18n.md`](../adr/i18n.md), "Open, the owner's"); until then every row without a source is a proposal.
 
 Voice: informal second person (**tú**), "back office" untranslated and in two words in both languages, both as
 `messages/es/auth.json` already reads.
@@ -36,8 +37,8 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Users | Usuarios | `docs/product-roadmap.md`, Estado de partida |
 | Notifications | Notificaciones | `docs/product-roadmap.md`, Buckets de complejidad |
 | Settings (of a person) | Ajustes | `docs/product-roadmap.md`, Buckets de complejidad ("perfil/ajustes") |
-| Public tender | Licitación pública | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
-| Certification | Certificación | `docs/product-roadmap.md`, UX & transversal; not on screen yet |
+| Public tender | Licitación pública | `docs/product-roadmap.md`, UX & transversal |
+| Certification | Certificación | `docs/product-roadmap.md`, UX & transversal |
 | Holder (of an account) | Titular | `docs/adr/bank-bankaccount-modeling.md`, the persistence-strategy guide |
 | Identifier | Identificador | `docs/product-roadmap.md`, Estrategia de implementación (Etapa 1) |
 | Evidence (of an account) | Documentos justificativos | `docs/product-roadmap.md`, Estado de partida ("cuentas bancarias, con documentos justificativos") |
@@ -90,7 +91,7 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Idempotency key | Clave de idempotencia | |
 | Required, too long (a rule) | "X es obligatorio", "X no puede superar los N caracteres" | The same wording in the PWA's forms and in the API's violations |
 
-### Identity, security and audit (added by i18n-9)
+### Identity, security and audit
 
 The documentation names these concepts in English or in ADR prose. `docs/adr/audit-activity-log.md`, written in Spanish,
 uses "auditoría", "actor" and "recurso", which are taken from there; the rest is proposed.
@@ -115,7 +116,7 @@ uses "auditoría", "actor" and "recurso", which are taken from there; the rest i
 | Member | Miembro | A user, in the sentences of an administrative act |
 | Evidence (of a bank account) | Documento justificativo | In the audit action names; the bank-account pages use the same words |
 
-### Public pages, system status and planned modules (added by i18n-10)
+### Public pages, system status and planned modules
 
 From the documentation: "licitación", "partida", "centro de coste", "imputar", "parte de trabajo", "subcontrata", "mano de
 obra", "desviación", "cuello de botella", "hito" and "lead" (untranslated) are the words of `docs/bounded-contexts.md`.
@@ -139,7 +140,7 @@ The rest is proposed.
 | Feature flags | Activación de funciones | |
 | Advanced analytics | Análisis avanzado | |
 
-### Roadmap, documentation and about (added by i18n-11)
+### Roadmap, documentation and about
 
 From the documentation: `docs/bounded-contexts.md` and `docs/product-roadmap.md` give "lenguaje ubicuo", "emite",
 "consume", "obra", "licitación", "certificación (a origen)", "medición", "parte de trabajo", "imputación de costes",

@@ -63,7 +63,7 @@ no file but must not share a migration window. i18n-12 is last.
    ceiling drops by the migrated count.
 4. `tests/backoffice-route-titles.test.ts` reads catalogue keys and asserts distinct titles per locale; the migrated
    routes declare `generateMetadata`.
-5. `glossary.md` added to this folder (OQ-5) and listed in `companions:`.
+5. The Spanish glossary written (OQ-5) and listed in `companions:`; it lives in `docs/rules/spanish-glossary.md`.
 
 ### i18n-3 — Language in `UserPreferences`, cross-device (AP)
 
@@ -171,7 +171,7 @@ i18n-9 translated them and dropped every declaration, the wrappers and the Engli
 
 ### i18n-12 — Close
 
-1. The ceiling is zero and `tests/hardcoded-copy.test.ts` is an absolute rule.
+1. `tests/hardcoded-copy.test.ts` is an absolute rule: no count, every literal named.
 2. One e2e walks sign-in, banks and profile under `es` and under `en`.
 3. The remaining roadmap module 0.6 submodules are marked done (each story keeps the status and the notes it makes
    false up to date); `docs/product-roadmap.md`, `docs/architecture-pwa.md`,
