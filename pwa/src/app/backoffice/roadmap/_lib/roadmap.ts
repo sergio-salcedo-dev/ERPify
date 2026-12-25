@@ -63,14 +63,8 @@ import {
  * from its submodules ({@link moduleStatus}), so a module can never look more
  * advanced than the work inside it.
  *
- * Language: the roadmap page is English, as the `lang` its layout declares, and so is every sentence written
- * here. What a page in the reader's language shows of a module (its name and its `userNeeds`) is held by the
- * `roadmap` catalogue instead and absent here; `roadmapWords` answers for both, so no sentence is stated
- * twice. A Spanish string in this file is a defect: Spanish lives in the catalogues.
- *
- * `objective` is the engineering "definition of done"; `userNeeds` is the
- * complementary user-facing view — the jobs a user expects ERPify to solve for
- * them. Foundation/ops modules frame the need from the operator/admin's seat.
+ * No sentence is written here: a phase, a module and a submodule are named by the `roadmap` catalogue, in
+ * each language, and `roadmapWords` finds their words by the `code` or `id` below.
  */
 export type RoadmapStatus = "done" | "in-progress" | "planned";
 
@@ -89,555 +83,237 @@ export type RoadmapPriority = "critical" | "high" | "medium" | "low";
 export type RoadmapComplexity = "low" | "medium" | "high";
 
 export interface RoadmapSubmodule {
-  name: string;
+  /** Stable within its module; the segment its words sit under in the `roadmap` catalogue. */
+  id: string;
   /** Defaults to `planned` when omitted — progress is always opt-in. */
   status?: RoadmapStatus;
-  /** Short clarifier shown as a muted note. */
-  note?: string;
 }
 
-/**
- * What a module is called and the needs it covers. Written here only while the `roadmap` catalogue does not
- * hold them: a module states both, or neither.
- */
-type ModuleWordsWrittenHere =
-  | {
-      name: string;
-      /** What a user expects ERPify to solve here — the needs this module covers. */
-      userNeeds: string[];
-    }
-  | { name?: undefined; userNeeds?: undefined };
-
-export type RoadmapModule = ModuleWordsWrittenHere & {
+export interface RoadmapModule {
   /** Stable dotted code used for cross-references and test ids, e.g. "0.1". */
   code: string;
   icon: LucideIcon;
   priority: RoadmapPriority;
   /** How hard it is to build — see {@link RoadmapComplexity}. */
   complexity: RoadmapComplexity;
-  /** What "done" means for this module, one line (engineering view). */
-  objective: string;
   /** Bounded context this module lives in, when decided. */
   boundedContext?: string;
   /** Module codes this one depends on. */
   dependsOn?: string[];
   submodules: RoadmapSubmodule[];
-};
+}
 
 export interface RoadmapPhase {
   /** Single-digit phase code, e.g. "0". */
   code: string;
-  label: string;
-  summary: string;
   modules: RoadmapModule[];
 }
 
 export const roadmapPhases: RoadmapPhase[] = [
   {
     code: "0",
-    label: "Platform foundation",
-    summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher, every mail and the messages of a refused form. What is missing is the translation of those three pages, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
-        name: "Event-Driven Backbone",
         icon: Workflow,
         priority: "critical",
         complexity: "high",
-        objective: "The whole system reacts to internal events without coupling.",
-        userNeeds: [
-          "That my actions trigger automatic effects (alerts, tasks) with no waiting.",
-          "That nothing is lost even if a process fails along the way.",
-          "That the app stays responsive even as the volume of work grows.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "Command Bus / Query Bus (CQRS light)",
-            note: "Use cases are plain handlers today; no bus yet",
-          },
-          {
-            name: "Domain Event Dispatcher",
-            status: "done",
-            note: "SymfonyMessengerEventBus; ADR event-store-and-projections",
-          },
-          {
-            name: "Async Job Pipeline (Messenger transports)",
-            status: "done",
-            note: "Doctrine transport with a dedicated worker",
-          },
-          {
-            name: "Retry / failure strategy (DLQ)",
-            status: "done",
-            note: "Failed transport plus backlog report; ADR dead-letter-observability",
-          },
-          { name: "Idempotency layer", status: "done", note: "critical for an ERP" },
-          {
-            name: "Event versioning strategy",
-            note: "eventVersion() exists; the upcaster chain is empty",
-          },
-          { name: "Integration Events vs Domain Events" },
-          {
-            name: "Dead-letter and queue maintenance jobs",
-            status: "done",
-            note: "ADRs dead-letter-observability and maintenance-job-execution-contract",
-          },
-          {
-            name: "Event store replay + projection rebuild",
-            status: "done",
-            note: "RebuildProjectionCommand; ADR event-store-and-projections",
-          },
+          { id: "buses" },
+          { id: "dispatcher", status: "done" },
+          { id: "asyncJobs", status: "done" },
+          { id: "retry", status: "done" },
+          { id: "idempotency", status: "done" },
+          { id: "versioning" },
+          { id: "integrationEvents" },
+          { id: "queueMaintenance", status: "done" },
+          { id: "replay", status: "done" },
         ],
       },
       {
         code: "0.2",
-        name: "Transactional Outbox System",
         icon: Inbox,
         priority: "critical",
         complexity: "high",
-        objective: "Strong consistency between the database and the events published.",
-        userNeeds: [
-          "That a saved change is never left half-done with respect to its alerts or integrations.",
-          "That I do not get duplicate notifications for one and the same fact.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.1"],
         submodules: [
-          {
-            name: "Outbox table schema",
-            status: "done",
-            note: "Implemented as event_store plus the Messenger Doctrine transport (ADR event-store-and-projections)",
-          },
-          {
-            name: "Outbox writer (persistence decorator)",
-            status: "done",
-            note: "PersistDomainEventMiddleware",
-          },
-          { name: "Outbox publisher worker (Messenger consumer)", status: "done" },
-          {
-            name: "Retry + backoff strategy",
-            status: "done",
-            note: "messenger.yaml retry_strategy",
-          },
-          {
-            name: "Deduplication / idempotency keys",
-            status: "done",
-            note: "handled_domain_event; ADR domain-event-handler-idempotency",
-          },
-          { name: "Event serialization registry", status: "done", note: "DomainEventMapper" },
+          { id: "schema", status: "done" },
+          { id: "writer", status: "done" },
+          { id: "publisher", status: "done" },
+          { id: "backoff", status: "done" },
+          { id: "deduplication", status: "done" },
+          { id: "serialization", status: "done" },
         ],
       },
       {
         code: "0.3",
-        name: "API & Query Infrastructure",
         icon: Database,
         priority: "critical",
         complexity: "medium",
-        objective: "Standardise data access in a composable way.",
-        userNeeds: [
-          "Search, filter and sort any list instantly.",
-          "Work with large lists without the screen freezing.",
-          "Get clear, understandable errors rather than technical dumps.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "Criteria Query System (composable filters)",
-            status: "done",
-            note: "ADR filters-search-criteria",
-          },
-          {
-            name: "Pagination (keyset cursors)",
-            status: "done",
-            note: "Keyset only, by design: no offset fallback (ADR keyset-pagination)",
-          },
-          {
-            name: "Sorting DSL",
-            status: "done",
-            note: "SortFieldMap; ADR filters-search-criteria",
-          },
-          {
-            name: "API Response Standard (RFC 9457)",
-            status: "done",
-            note: "docs/api-error-contract.md",
-          },
-          {
-            name: "DTO mapping layer (never expose entities)",
-            status: "done",
-            note: "ADR api-resource-dtos",
-          },
-          {
-            name: "Read model separation (future CQRS)",
-            note: "One reference projection (BankCount) and a rebuild command",
-          },
+          { id: "criteria", status: "done" },
+          { id: "pagination", status: "done" },
+          { id: "sorting", status: "done" },
+          { id: "responses", status: "done" },
+          { id: "dto", status: "done" },
+          { id: "readModels" },
         ],
       },
       {
         code: "0.4",
-        name: "Security & Multi-Tenant Core",
         icon: ShieldCheck,
         priority: "critical",
         complexity: "high",
-        objective: "Enterprise SaaS base: per-tenant isolation and authorization.",
-        userNeeds: [
-          "Sign in securely with my account.",
-          "That each organization can only see and touch its own data.",
-          "Permissions by role: each person sees and does exactly what they should.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "Tenant Context Resolver",
-            note: "The session carries organizationId; no business table is tenant-scoped yet (see docs/saas-production-roadmap.md, Phase H)",
-          },
-          {
-            name: "RBAC engine (roles + permissions)",
-            status: "done",
-            note: "ADR rbac-authorization-model",
-          },
-          { name: "Future ABAC hooks (policies)" },
-          {
-            name: "Authentication (session firewall)",
-            status: "done",
-            note: "Session-cookie firewall, not JWT (ADR auth-rbac-subsystem)",
-          },
-          {
-            name: "Session / device tracking",
-            status: "done",
-            note: "Iam/Session and the profile sessions page",
-          },
-          {
-            name: "Audit log base system",
-            status: "done",
-            note: "audit_log plus event_store (ADR regulatory-audit-trail)",
-          },
+          { id: "tenantContext" },
+          { id: "rbac", status: "done" },
+          { id: "abac" },
+          { id: "authentication", status: "done" },
+          { id: "sessions", status: "done" },
+          { id: "auditLog", status: "done" },
         ],
       },
       {
         code: "0.5",
-        name: "Observability Foundation",
         icon: Activity,
         priority: "high",
         complexity: "medium",
-        objective: "A system observable from day one.",
-        userNeeds: [
-          "That if something breaks it is detected before it affects me.",
-          "That support can trace my specific incident by an identifier.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "Structured logging standard",
-            status: "done",
-            note: "JSON observability channel with redaction processors",
-          },
-          {
-            name: "Correlation ID propagation",
-            status: "done",
-            note: "One id from the request through queued messages, retries and the failed queue; on audit_log, event_store, log records and Sentry",
-          },
-          { name: "Sentry integration (backend + frontend)", status: "done" },
-          { name: "Metrics hooks (future Prometheus)" },
-          { name: "Event tracing hooks (domain → async)" },
+          { id: "logging", status: "done" },
+          { id: "correlation", status: "done" },
+          { id: "sentry", status: "done" },
+          { id: "metrics" },
+          { id: "tracing" },
         ],
       },
       {
         code: "0.6",
-        name: "Internationalization (i18n)",
         icon: Languages,
         priority: "high",
         complexity: "medium",
-        objective:
-          "The whole app available in English and Spanish, with language as a user preference.",
-        userNeeds: [
-          "Use the whole application in my language (Spanish or English).",
-          "That dates, numbers and currency are shown in my local format.",
-          "Receive emails and error messages in my language too.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "PWA translation catalogues (next-intl)",
-            status: "in-progress",
-            note: "English and Spanish catalogues exist; every page reads them except the roadmap, documentation and about pages, which are English only (ADR i18n)",
-          },
-          {
-            name: "Locale detection + switching (EN/ES)",
-            status: "done",
-            note: "The server resolves cookie, Accept-Language and the installation default; the language switcher writes the cookie",
-          },
-          {
-            name: "Language selector + persistence (user preference)",
-            status: "done",
-            note: "The choice is stored in the account and follows the person across devices; signed out it stays in the browser",
-          },
-          {
-            name: "Backend translations (Symfony Translation: validation, emails)",
-            status: "done",
-            note: "Every email is written in the language its recipient stored, else the installation's, and a validation message in the language the request asked for",
-          },
-          {
-            name: "Localised RFC 9457 error messages",
-            status: "done",
-            note: "The API words the title of a problem and the messages of its refused fields in the language asked for",
-          },
-          {
-            name: "Date/number/currency formatting per locale",
-            status: "done",
-            note: "Dates, numbers, percentages and money are written in the language of the page they are on; no page shows an amount yet",
-          },
-          {
-            name: "Translation coverage in CI (missing keys fail)",
-            status: "in-progress",
-            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. A validation message with no Spanish, or an email phrase missing in either language, fails as well",
-          },
+          { id: "catalogues", status: "done" },
+          { id: "detection", status: "done" },
+          { id: "preference", status: "done" },
+          { id: "backend", status: "done" },
+          { id: "problems", status: "done" },
+          { id: "formatting", status: "done" },
+          { id: "coverage", status: "in-progress" },
         ],
       },
       {
         code: "0.7",
-        name: "Audit & Activity Trail",
         icon: ScrollText,
         priority: "high",
         complexity: "medium",
-        objective: "Full traceability: who changed what and when, queryable and exportable.",
-        userNeeds: [
-          "Know who changed what and when on any record.",
-          "Recover the full change history of a piece of data.",
-          "Export the activity trail for an audit or a client.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.4"],
         submodules: [
-          { name: "Audit table schema (audit_log)", status: "done" },
-          { name: "Audit log viewer (UI /backoffice/audit)", status: "done" },
-          { name: "Filter + search by entity / user / action", status: "done" },
-          {
-            name: "Per-entity change history (timeline)",
-            status: "done",
-            note: "RecordHistory on the bank and bank account detail pages, the audited records that have one",
-          },
-          { name: "Tenant-scoped audit queries" },
-          {
-            name: "Retention + archiving policy",
-            note: "Retention floor shipped (ADR regulatory-audit-trail); archiving not started",
-          },
-          { name: "Export (CSV / PDF)" },
-          {
-            name: "Tamper-evidence / log integrity",
-            note: "Hash-chain or WORM storage is only a revisit trigger in the ADR",
-          },
+          { id: "schema", status: "done" },
+          { id: "viewer", status: "done" },
+          { id: "filter", status: "done" },
+          { id: "timeline", status: "done" },
+          { id: "tenantScope" },
+          { id: "retention" },
+          { id: "export" },
+          { id: "integrity" },
         ],
       },
       {
         code: "0.8",
-        name: "Media & Document System",
         icon: FolderArchive,
         priority: "high",
         complexity: "high",
-        objective:
-          "Centralise file handling (images, PDFs, spreadsheets…) decoupled from the business domain. A cross-cutting core, not just another module.",
-        userNeeds: [
-          "Attach and retrieve files (logos, site photos, PDFs, invoices) from any module.",
-          "Reuse one and the same file across several entities without duplicating it.",
-          "Have my site documents versioned, with states (draft/approved/archived) and history.",
-          "Fast, secure downloads (temporary links) without depending on whoever uploaded them.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "F0 · Model design (MediaFile, StorageProviderInterface, MIME)",
-            status: "done",
-            note: "Delivered as CanonicalImage (Shared/Images) and the Document aggregate; ADR images-vs-documents-conservation-contract",
-          },
-          {
-            name: "F1 · Local storage + per-tenant upload/download",
-            status: "in-progress",
-            note: "Images: done. Documents: ingest, scan, audited read and page previews built, with ingest and read switched off in production. Not tenant-scoped",
-          },
-          { name: "F2 · Generic Media Library (reuse, no duplication, tags)" },
-          {
-            name: "F3 · Document System (Document aggregate, versioning, types, states)",
-            status: "in-progress",
-            note: "Custody log, scan, audited read, erasure, versioning (API only), page previews and bank account evidence shipped (ADR documents-custody-log). No types, draft/approved states, documents screen or version UI yet",
-          },
-          {
-            name: "F4 · Storage abstraction (S3/MinIO, swappable by config)",
-            note: "Flysystem abstraction is in place; only local adapters are configured",
-          },
-          {
-            name: "F5 · SaaS optimisation (signed URLs, CDN, thumbnails, OCR)",
-            note: "PDF page previews exist (F3); OCR and search are deferred until something needs them",
-          },
+          { id: "model", status: "done" },
+          { id: "localStorage", status: "in-progress" },
+          { id: "library" },
+          { id: "documents", status: "in-progress" },
+          { id: "abstraction" },
+          { id: "optimisation" },
         ],
       },
       {
         code: "0.9",
-        name: "Frontend Platform (PWA)",
         icon: LayoutTemplate,
         priority: "high",
         complexity: "medium",
-        objective:
-          "A reusable frontend platform: design system, API client layer, state and per-module loading, with offline-first foundations.",
-        userNeeds: [
-          "That the whole app looks and behaves the same, screen after screen.",
-          "That the app loads fast even as the number of modules grows.",
-          "Be able to keep working with intermittent connectivity (the basis for site work).",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "Design system (tokens, composites, patterns)",
-            note: "Primitives and composites exist (pwa/DESIGN.md); tokens unverified",
-          },
-          {
-            name: "API client layer (HTTP port + adapters)",
-            status: "done",
-            note: "HttpClient port with fetch and mock adapters",
-          },
-          {
-            name: "State management (preferences, list caching)",
-            note: "Resource hooks exist; the theme and the language are stored in the account, every other preference in localStorage only",
-          },
-          { name: "Offline-first foundations (service worker, sync queue)" },
-          { name: "Lazy loading / code splitting per module" },
+          { id: "designSystem" },
+          { id: "apiClient", status: "done" },
+          { id: "state" },
+          { id: "offline" },
+          { id: "lazyLoading" },
         ],
       },
       {
         code: "0.10",
-        name: "Privacy & Data Protection (GDPR)",
         icon: EyeOff,
         priority: "high",
         complexity: "high",
-        objective:
-          "Personal data can be erased on request and stays out of durable logs, with guarantees the test suite executes.",
-        userNeeds: [
-          "That a person's data can be erased when they ask, without breaking the audit trail.",
-          "That personal data never lingers in logs or audit diffs where no erasure can reach it.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.7"],
         submodules: [
-          {
-            name: "Crypto-shredding keystore for PII-safe audit diffs",
-            status: "done",
-            note: "Shared/Crypto and Shared/Privacy; ADR regulatory-audit-trail",
-          },
-          {
-            name: "Executable erasure guarantees (actor trail, identity subject, person references)",
-            status: "done",
-            note: "Epic gdpr-hardening",
-          },
-          { name: "Data-subject access export" },
+          { id: "cryptoShredding", status: "done" },
+          { id: "guarantees", status: "done" },
+          { id: "access" },
         ],
       },
       {
         code: "0.11",
-        name: "Authentication Hardening & Recovery",
         icon: KeyRound,
         priority: "high",
         complexity: "medium",
-        objective:
-          "Onboarding, sign-in and account recovery that resist abuse and can be proven ready before they are needed.",
-        userNeeds: [
-          "Join through an invitation and recover my account without contacting an administrator for every slip.",
-          "That repeated wrong passwords or abusive requests cannot lock the whole team out or let someone in.",
-        ],
         boundedContext: "iam",
         dependsOn: ["0.4"],
         submodules: [
-          {
-            name: "Invitation-first onboarding lifecycle",
-            status: "done",
-            note: "ADR identity-invitation-lifecycle",
-          },
-          { name: "Login lockout and rate limiting", status: "done" },
-          {
-            name: "Password reset and recovery secret",
-            status: "done",
-            note: "ADR administrative-recovery-channel",
-          },
-          {
-            name: "Recovery readiness checks",
-            status: "done",
-            note: "An administrator with no live recovery secret is made to create one, or warned if it lapsed; epic recovery-readiness closed",
-          },
-          {
-            name: "Optional two-step verification (TOTP and recovery codes)",
-            status: "done",
-            note: "Off by default for everyone; administrator reset included (ADR two-step-verification)",
-          },
+          { id: "onboarding", status: "done" },
+          { id: "lockout", status: "done" },
+          { id: "reset", status: "done" },
+          { id: "readiness", status: "done" },
+          { id: "twoStep", status: "done" },
         ],
       },
       {
         code: "0.12",
-        name: "Shared Images",
         icon: Images,
         priority: "medium",
         complexity: "medium",
-        objective:
-          "One upload, serving and deletion seam for images, reused by every entity that shows a logo or picture.",
-        userNeeds: [
-          "Attach a logo or a picture to a record and see it everywhere that record appears.",
-          "That removing a record removes its images too.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.8"],
         submodules: [
-          {
-            name: "Canonical image upload and serving",
-            status: "done",
-            note: "Shared/Images; ADRs image-read-route-contract and image-read-failure-signal-bound",
-          },
-          {
-            name: "Deletion signal transport",
-            status: "done",
-            note: "ADR image-deletion-signal-transport",
-          },
-          { name: "Shared upload control and display (PWA)", status: "done" },
-          {
-            name: "Consumers: bank logo, user avatar",
-            status: "done",
-            note: "The logo is managed from the bank edit page, the avatar from the user detail page",
-          },
+          { id: "canonical", status: "done" },
+          { id: "deletion", status: "done" },
+          { id: "control", status: "done" },
+          { id: "consumers", status: "done" },
         ],
       },
     ],
   },
   {
     code: "1",
-    label: "Operational ERP core",
-    summary:
-      "Where the real business value starts. Banks is the reference vertical already delivered.",
     modules: [
       {
         code: "1.1",
         icon: UsersRound,
         priority: "high",
         complexity: "medium",
-        objective: "Users, organizations (the multi-tenant boundary) and teams.",
         boundedContext: "organization",
         dependsOn: ["0.4"],
         submodules: [
-          {
-            name: "Users",
-            status: "done",
-            note: "Invite, status, roles and erasure from the admin console",
-          },
-          {
-            name: "Organizations (multi-tenant boundary)",
-            note: "Read-only profile and member list; no editing and a single organization yet",
-          },
-          { name: "Teams" },
-          {
-            name: "Roles & Permissions (UI layer)",
-            note: "Roles can be assigned; there is no permission editor (the policy is static)",
-          },
-          {
-            name: "User profile & preferences",
-            status: "in-progress",
-            note: "Password, two-step verification, recovery secret, sessions, avatar, theme and language are real; the notifications page is a placeholder",
-          },
+          { id: "users", status: "done" },
+          { id: "organizations" },
+          { id: "teams" },
+          { id: "roles" },
+          { id: "profile", status: "in-progress" },
         ],
       },
       {
@@ -645,45 +321,35 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: HeartHandshake,
         priority: "high",
         complexity: "medium",
-        objective:
-          "Prospecting, the private-sales funnel and the history of the client relationship (domain language, not a generic 'CRM').",
         boundedContext: "commercial",
         dependsOn: ["1.1"],
         submodules: [
-          { name: "Leads ingestion (LeadSource)" },
-          { name: "Contacts & Accounts (a Party's commercial role)" },
-          { name: "Pipeline (configurable stages)" },
-          { name: "Opportunities (deals)" },
-          { name: "Campaigns (marketing) + lead attribution" },
-          { name: "Activities / interactions (calls, meetings, emails)" },
-          { name: "Notes & attachments" },
-          { name: "Commercial documents", note: "on top of core 0.8" },
-          { name: "Lead scoring" },
-          { name: "Basic automation triggers (event-driven)" },
+          { id: "leads" },
+          { id: "contacts" },
+          { id: "pipeline" },
+          { id: "opportunities" },
+          { id: "campaigns" },
+          { id: "activities" },
+          { id: "notes" },
+          { id: "documents" },
+          { id: "scoring" },
+          { id: "triggers" },
         ],
       },
       {
         code: "1.2b",
-        name: "TenderManagement (public tenders)",
         icon: Gavel,
         priority: "high",
         complexity: "medium",
-        objective:
-          "Tracking of public tenders through their own cycle: call → study → proposal → award.",
-        userNeeds: [
-          "Never miss a submission deadline.",
-          "Manage the specifications and documentation of each tender.",
-          "Decide bid / no-bid and follow the award.",
-        ],
         boundedContext: "tender",
         dependsOn: ["1.2"],
         submodules: [
-          { name: "Public tenders registry" },
-          { name: "Submission deadlines + alerts (72h)" },
-          { name: "Tender documents (specifications)" },
-          { name: "Bid / no-bid decision" },
-          { name: "Award tracking (won/lost/unawarded)" },
-          { name: "Kanban board (call → award)" },
+          { id: "registry" },
+          { id: "deadlines" },
+          { id: "documents" },
+          { id: "decision" },
+          { id: "award" },
+          { id: "kanban" },
         ],
       },
       {
@@ -691,15 +357,13 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: FileSignature,
         priority: "medium",
         complexity: "medium",
-        objective:
-          "The client-facing technical and commercial offer, with a validity period, derived from the internal budget (Budgeting).",
         boundedContext: "proposal",
         dependsOn: ["1.2", "1.4"],
         submodules: [
-          { name: "Proposal documents (technical + commercial)" },
-          { name: "Cost estimate (client-facing, from a Budget)" },
-          { name: "Validity period + lifecycle (issued/accepted/rejected)" },
-          { name: "Accept → project creation trigger", note: "proposal.accepted event" },
+          { id: "documents" },
+          { id: "estimate" },
+          { id: "lifecycle" },
+          { id: "accept" },
         ],
       },
       {
@@ -707,46 +371,34 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: HardHat,
         priority: "high",
         complexity: "high",
-        objective: "CORE vertical: managing a site from beginning to end.",
         boundedContext: "operations",
         dependsOn: ["1.1"],
         submodules: [
-          { name: "Projects (the site)" },
-          { name: "Phases / milestones" },
-          { name: "Chapter structure (WBS)" },
-          { name: "Tasks & assignments" },
-          { name: "Planning (tasks, Gantt)" },
-          { name: "Progress tracking" },
-          { name: "Project status lifecycle" },
-          { name: "Resource allocation hooks" },
+          { id: "projects" },
+          { id: "phases" },
+          { id: "chapters" },
+          { id: "tasks" },
+          { id: "planning" },
+          { id: "progress" },
+          { id: "status" },
+          { id: "resources" },
         ],
       },
       {
         code: "1.3b",
-        name: "SiteOperations (site execution)",
         icon: Construction,
         priority: "high",
         complexity: "high",
-        objective:
-          "The day to day of the site in the field: diary, measurements, certifications (to date), incidents, quality and safety.",
-        userNeeds: [
-          "Keep the site diary day by day.",
-          "Certify progress so it can be invoiced to date.",
-          "Record measurements, incidents, quality checks and safety.",
-        ],
         boundedContext: "site-operations",
         dependsOn: ["1.3"],
         submodules: [
-          { name: "Site diary (daily report)" },
-          { name: "Measurements" },
-          {
-            name: "Certifications (to date)",
-            note: "measurement → certification → invoice (2.3)",
-          },
-          { name: "Incidents" },
-          { name: "Quality checks" },
-          { name: "Safety / PRL records" },
-          { name: "Site planning" },
+          { id: "diary" },
+          { id: "measurements" },
+          { id: "certifications" },
+          { id: "incidents" },
+          { id: "quality" },
+          { id: "safety" },
+          { id: "planning" },
         ],
       },
       {
@@ -754,20 +406,16 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Calculator,
         priority: "high",
         complexity: "medium",
-        objective: "Per-project budgets with a cost structure and versioning.",
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
-          { name: "Budget creation per project" },
-          { name: "Line-item cost structure" },
-          { name: "Estimation templates" },
-          { name: "Versioning of budgets" },
-          { name: "Margin calculation" },
-          { name: "Forecast vs actual structure" },
-          {
-            name: "Pre-bid cost study",
-            note: "draft budget for a tender, before any award",
-          },
+          { id: "creation" },
+          { id: "lines" },
+          { id: "templates" },
+          { id: "versions" },
+          { id: "margin" },
+          { id: "forecast" },
+          { id: "preBid" },
         ],
       },
       {
@@ -775,17 +423,16 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: PackageSearch,
         priority: "high",
         complexity: "medium",
-        objective: "Suppliers, purchasing and per-project stock control.",
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
-          { name: "Suppliers" },
-          { name: "Purchase orders" },
-          { name: "Material catalog" },
-          { name: "Stock locations" },
-          { name: "Stock movements (in/out/transfer)" },
-          { name: "Reservation system per project" },
-          { name: "Reorder logic (future automation)" },
+          { id: "suppliers" },
+          { id: "orders" },
+          { id: "materials" },
+          { id: "locations" },
+          { id: "movements" },
+          { id: "reservations" },
+          { id: "reorder" },
         ],
       },
       {
@@ -793,66 +440,52 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Layers,
         priority: "medium",
         complexity: "high",
-        objective:
-          "A visual layer-based configurator (pavements as the first vertical) that computes cost and price and generates budget line items.",
         boundedContext: "operations",
         dependsOn: ["1.4"],
         submodules: [
-          { name: "Visual layer/structure configurator (pavements)" },
-          { name: "Component & layer catalog (materials per layer)" },
-          { name: "Cost computation (material + labour + transport)" },
-          { name: "Productivity ratios" },
-          { name: "Dynamic pricing rules engine" },
-          { name: "Output → budget line generation", note: "feeds 1.4" },
+          { id: "layers" },
+          { id: "components" },
+          { id: "cost" },
+          { id: "productivity" },
+          { id: "pricing" },
+          { id: "output" },
         ],
       },
     ],
   },
   {
     code: "2",
-    label: "Advanced operations",
-    summary:
-      "Operational capabilities that leverage the core: people, documents, the financial core, cost allocation, external-party portals and commissions.",
     modules: [
       {
         code: "2.1",
         icon: Clock,
         priority: "medium",
         complexity: "medium",
-        objective: "Staff, subcontractors and work logs with an hourly cost.",
         boundedContext: "operations",
         dependsOn: ["1.3"],
         submodules: [
-          { name: "Employees" },
-          { name: "Subcontractors" },
-          { name: "Work logs" },
-          { name: "Time tracking (hours per task/project)" },
-          { name: "Scheduling / workload planning" },
-          { name: "Cost per labor unit" },
+          { id: "employees" },
+          { id: "subcontractors" },
+          { id: "logs" },
+          { id: "time" },
+          { id: "scheduling" },
+          { id: "cost" },
         ],
       },
       {
         code: "2.2",
-        name: "Document Management System (DMS)",
         icon: FileStack,
         priority: "medium",
         complexity: "medium",
-        objective:
-          "The document business layer on top of the Media core (0.8): per-project documents, templates and permissions. Storage and versioning come from 0.8 — they are not duplicated here.",
-        userNeeds: [
-          "Keep all the documents of a site together and find them fast.",
-          "Always reach the latest version of each document.",
-          "Control who may view or edit each document.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.4", "0.8"],
         submodules: [
-          { name: "Project-linked documents" },
-          { name: "Templates (contracts, reports)" },
-          { name: "Permissions per document" },
-          { name: "Electronic signatures" },
-          { name: "Site licences and permits (compliance)" },
-          { name: "Document audit trail", note: "on top of 0.7" },
+          { id: "linked" },
+          { id: "templates" },
+          { id: "permissions" },
+          { id: "signatures" },
+          { id: "licences" },
+          { id: "audit" },
         ],
       },
       {
@@ -860,47 +493,34 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Banknote,
         priority: "high",
         complexity: "high",
-        objective: "Invoicing, payments and per-project cost aggregation.",
         boundedContext: "backoffice",
         dependsOn: ["1.4"],
         submodules: [
-          {
-            name: "Banks / Treasury (the reference vertical)",
-            status: "done",
-            note: "Bank and BankAccount (ADR bank-bankaccount-modeling)",
-          },
-          { name: "Invoices (client/supplier)" },
-          { name: "Payments tracking" },
-          { name: "Certification-based invoicing (progress billing)", note: "from 1.3" },
-          { name: "Bank reconciliation (automatic matching)" },
-          { name: "Automatic journal entries (operation → accounting)" },
-          { name: "Cashflow view" },
-          { name: "Cost aggregation per project" },
-          { name: "Tax abstraction layer (future-proof)" },
-          { name: "Financial reporting engine" },
+          { id: "banks", status: "done" },
+          { id: "invoices" },
+          { id: "payments" },
+          { id: "certifications" },
+          { id: "reconciliation" },
+          { id: "journal" },
+          { id: "cashFlow" },
+          { id: "costs" },
+          { id: "tax" },
+          { id: "reporting" },
         ],
       },
       {
         code: "2.4",
-        name: "Mobile Field Operations",
         icon: Smartphone,
         priority: "high",
         complexity: "high",
-        objective:
-          "The site as a real-time data source: capture work logs, photos and incidents from a phone, with or without connectivity.",
-        userNeeds: [
-          "Record work logs from the site, without going back to the office.",
-          "Attach geolocated photos of progress and incidents to the project.",
-          "That whatever is captured offline syncs by itself once connectivity returns.",
-        ],
         boundedContext: "operations",
         dependsOn: ["0.9", "1.3"],
         submodules: [
-          { name: "Work-log capture on site" },
-          { name: "Geolocated photos and incidents" },
-          { name: "Offline mode + synchronisation" },
-          { name: "Approvals from a phone" },
-          { name: "Field measurements → certification", note: "feeds 1.3 and 2.3" },
+          { id: "logs" },
+          { id: "photos" },
+          { id: "offline" },
+          { id: "approvals" },
+          { id: "measurements" },
         ],
       },
       {
@@ -908,23 +528,15 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Scale,
         priority: "high",
         complexity: "high",
-        objective:
-          "Cost centres and auditable allocation rules that spread real costs (hours, purchases, overheads) across sites and cost objects.",
         boundedContext: "cost-allocation",
         dependsOn: ["1.3", "2.3"],
         submodules: [
-          { name: "Cost centers (hierarchical)" },
-          {
-            name: "Cost drivers registry (event-driven)",
-            note: "time.logged, goods.received, cost-accrued",
-          },
-          {
-            name: "Allocation rules engine",
-            note: "direct / indirect / % / volume / hours / consumption / formula",
-          },
-          { name: "Allocation runs (on-event + batch)" },
-          { name: "Overhead / indirect cost distribution" },
-          { name: "Auditable allocation trail" },
+          { id: "centres" },
+          { id: "drivers" },
+          { id: "rules" },
+          { id: "runs" },
+          { id: "overhead" },
+          { id: "trail" },
         ],
       },
       {
@@ -932,20 +544,15 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: DoorOpen,
         priority: "high",
         complexity: "high",
-        objective:
-          "Self-service surfaces per type of party (client, supplier, subcontractor, employee); each exposes only its own data and flows through RBAC + ABAC.",
         boundedContext: "portals",
         dependsOn: ["0.4", "1.2", "2.1", "2.3"],
         submodules: [
-          {
-            name: "Portal shell + ABAC gating",
-            note: "BusinessContext: employeeStatus / customerStatus",
-          },
-          { name: "Client Portal (projects, certifications, invoices, approvals)" },
-          { name: "Provider Portal (orders, delivery notes, invoices)" },
-          { name: "Subcontractor Portal (work logs, certifications)" },
-          { name: "Employee Portal (work logs, hours, documents)" },
-          { name: "Portal invitations & scoped sessions" },
+          { id: "shell" },
+          { id: "client" },
+          { id: "supplier" },
+          { id: "subcontractor" },
+          { id: "employee" },
+          { id: "invitations" },
         ],
       },
       {
@@ -953,83 +560,55 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Percent,
         priority: "medium",
         complexity: "high",
-        objective:
-          "Per-beneficiary commission plans (client, supplier, employee, company) with event-driven accrual and settlement.",
         boundedContext: "commissions",
         dependsOn: ["1.2", "2.3"],
         submodules: [
-          { name: "Commission plans", note: "% / fixed / volume-tiered" },
-          { name: "Beneficiaries (clients / suppliers / employees / companies)" },
-          { name: "Trigger events", note: "opportunity.won, invoice.paid" },
-          { name: "Accrual & settlement" },
-          { name: "Commission statements (settlements)" },
+          { id: "plans" },
+          { id: "beneficiaries" },
+          { id: "triggers" },
+          { id: "accrual" },
+          { id: "statements" },
         ],
       },
       {
         code: "2.8",
-        name: "Resources (Plant & Equipment)",
         icon: Truck,
         priority: "medium",
         complexity: "medium",
-        objective:
-          "Plant and vehicles as assets: assignment to a site, internal cost and maintenance.",
-        userNeeds: [
-          "Know what plant and vehicles I have and where they are.",
-          "Assign assets to a site and know their real cost.",
-          "Control maintenance and availability.",
-        ],
         boundedContext: "resources",
         dependsOn: ["1.3"],
         submodules: [
-          { name: "Machinery registry" },
-          { name: "Vehicles registry" },
-          { name: "Assignments to project/task" },
-          { name: "Internal cost rate (hour/day)" },
-          { name: "Maintenance log + alerts" },
+          { id: "machinery" },
+          { id: "vehicles" },
+          { id: "assignments" },
+          { id: "rate" },
+          { id: "maintenance" },
         ],
       },
     ],
   },
   {
     code: "3",
-    label: "Automation & Intelligence",
-    summary: "The product differentiator: automation engine, notifications and feature flags.",
     modules: [
       {
         code: "3.1",
-        name: "Automation Engine",
         icon: Cog,
         priority: "high",
         complexity: "high",
-        objective: "A rules and workflow engine reacting to domain events.",
-        userNeeds: [
-          "Automate repetitive tasks with 'if X happens, do Y' rules.",
-          "Design my own workflows without programming.",
-          "That the system creates tasks and sends alerts for me, on its own.",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.1"],
         submodules: [
-          { name: "Event trigger registry" },
-          { name: "Rules engine (IF/THEN)" },
-          { name: "Workflow engine (state machine + DAG)" },
-          { name: "Action system (email, update entity, create task)" },
-          { name: "Retry + compensation (sagas light)" },
-          { name: "Visual workflow builder (key UI)" },
-          {
-            name: "Automatic document generation",
-            note: "budgets, certifications, invoices, purchase orders from templates + rules",
-          },
-          {
-            name: "State synchronisation between modules",
-            note: "sale won → project + budget + planning, with no manual handovers",
-          },
-          { name: "Automatic data capture (OCR / email ingestion)" },
-          { name: "Threshold-based purchasing", note: "with optional approval" },
-          {
-            name: "Per-project autopilot",
-            note: "automatic within limits; alerts only on exceptions",
-          },
+          { id: "triggers" },
+          { id: "rules" },
+          { id: "workflows" },
+          { id: "actions" },
+          { id: "compensation" },
+          { id: "builder" },
+          { id: "generation" },
+          { id: "synchronisation" },
+          { id: "capture" },
+          { id: "purchasing" },
+          { id: "autopilot" },
         ],
       },
       {
@@ -1037,26 +616,15 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Bell,
         priority: "medium",
         complexity: "medium",
-        objective: "An in-app, email and push notification centre with per-user preferences.",
         boundedContext: "shared",
         dependsOn: ["0.1"],
         submodules: [
-          {
-            name: "Notification center (in-app)",
-            note: "toasts + Mercure realtime",
-          },
-          {
-            name: "Email notifications",
-            note: "Account emails (invitation, password, lockout, second step) and one business handler (BankChanged)",
-          },
-          { name: "Event subscriptions per user/role" },
-          { name: "Notification preferences engine" },
-          { name: "Push notifications (PWA)" },
-          {
-            name: "Realtime list refresh (Mercure)",
-            status: "done",
-            note: "Bank topics refresh the open list",
-          },
+          { id: "centre" },
+          { id: "email" },
+          { id: "subscriptions" },
+          { id: "preferences" },
+          { id: "push" },
+          { id: "realtime", status: "done" },
         ],
       },
       {
@@ -1064,45 +632,34 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: Flag,
         priority: "low",
         complexity: "medium",
-        objective: "Per-tenant/user activation and gradual rollout.",
         boundedContext: "shared",
         dependsOn: ["0.4"],
         submodules: [
-          { name: "Feature flag registry" },
-          { name: "Tenant-based enablement" },
-          { name: "User-based targeting" },
-          { name: "Gradual rollout system" },
-          { name: "A/B testing foundation" },
+          { id: "registry" },
+          { id: "tenant" },
+          { id: "user" },
+          { id: "rollout" },
+          { id: "abTesting" },
         ],
       },
     ],
   },
   {
     code: "4",
-    label: "Analytics & Decision Layer",
-    summary:
-      "Turns operational data into decisions: configurable reporting and advanced analytics.",
     modules: [
       {
         code: "4.1",
-        name: "Reporting Engine",
         icon: BarChart3,
         priority: "medium",
         complexity: "high",
-        objective: "Configurable KPIs and project/financial dashboards with export.",
-        userNeeds: [
-          "See site and financial dashboards at a glance.",
-          "Build my own KPIs without depending on anyone.",
-          "Export reports to PDF or Excel to share them.",
-        ],
         boundedContext: "backoffice",
         dependsOn: ["2.3"],
         submodules: [
-          { name: "KPI builder (configurable)" },
-          { name: "Project dashboards" },
-          { name: "Financial dashboards" },
-          { name: "Export engine (PDF/Excel)" },
-          { name: "Query aggregation layer (read models)" },
+          { id: "kpis" },
+          { id: "projectDashboards" },
+          { id: "financialDashboards" },
+          { id: "export" },
+          { id: "aggregation" },
         ],
       },
       {
@@ -1110,185 +667,104 @@ export const roadmapPhases: RoadmapPhase[] = [
         icon: TrendingUp,
         priority: "low",
         complexity: "high",
-        objective: "Cost variance, profitability and bottleneck detection.",
         boundedContext: "backoffice",
         dependsOn: ["4.1"],
         submodules: [
-          { name: "Cost deviation analysis" },
-          { name: "Project profitability tracking" },
-          { name: "Forecasting engine (rule-based at first)" },
-          { name: "Cost-overrun and delay prediction (site history)" },
-          { name: "Bottleneck detection (workflow + time analysis)" },
+          { id: "deviation" },
+          { id: "profitability" },
+          { id: "forecasting" },
+          { id: "prediction" },
+          { id: "bottlenecks" },
         ],
       },
     ],
   },
   {
     code: "5",
-    label: "Integration & Platform Extension",
-    summary: "Opens the platform outwards: webhooks, connectors and an extension system.",
     modules: [
       {
         code: "5.1",
-        name: "Integration Layer",
         icon: Webhook,
         priority: "low",
         complexity: "high",
-        objective: "Webhooks, an external API gateway and import/export pipelines.",
-        userNeeds: [
-          "Connect ERPify to my accounting, my bank or other tools.",
-          "Import and export data without typing it by hand.",
-          "Receive and send events to external systems (webhooks).",
-        ],
         boundedContext: "shared",
         dependsOn: ["0.1"],
         submodules: [
-          { name: "Webhooks system (incoming/outgoing)" },
-          { name: "External API gateway" },
-          { name: "ERP connectors (accounting, banks…)" },
-          { name: "Import/export pipelines" },
-          { name: "Integration event bus separation" },
+          { id: "webhooks" },
+          { id: "gateway" },
+          { id: "connectors" },
+          { id: "pipelines" },
+          { id: "eventBus" },
         ],
       },
       {
         code: "5.2",
-        name: "Plugin / Extension System",
         icon: Puzzle,
         priority: "low",
         complexity: "high",
-        objective: "A registry of per-tenant activatable modules with extension hooks.",
-        userNeeds: [
-          "Add or remove modules according to what my organization needs.",
-          "Pay only for the capabilities I actually use.",
-        ],
         boundedContext: "shared",
         dependsOn: ["3.3"],
-        submodules: [
-          { name: "Module registry system" },
-          { name: "Dynamic module enable/disable per tenant" },
-          { name: "Extension hooks on domain events" },
-          { name: "API extension points" },
-        ],
+        submodules: [{ id: "registry" }, { id: "toggle" }, { id: "hooks" }, { id: "api" }],
       },
     ],
   },
   {
     code: "6",
-    label: "Platform Ops (CI/CD + Delivery)",
-    summary:
-      "The delivery pipeline and its safety nets. Delivery is detailed in docs/saas-production-roadmap.md (phases A–H); this is the summary.",
     modules: [
       {
         code: "6.1",
-        name: "CI/CD Pipeline System",
         icon: Rocket,
         priority: "high",
         complexity: "medium",
-        objective: "Build pipeline, environment promotion and automatic rollback.",
-        userNeeds: [
-          "That new features and fixes arrive fast and without breaking anything.",
-          "That it can be rolled back instantly if a deploy goes wrong.",
-        ],
         boundedContext: "shared",
         submodules: [
-          {
-            name: "GitHub Actions pipelines",
-            status: "done",
-            note: "Quality and tests on push/PR, CodeQL and the accepted-risk check",
-          },
-          { name: "Environment promotion (dev → staging → prod)" },
-          {
-            name: "Migration automation strategy",
-            note: "deploy.sh runs migrations; no pre-deploy backup in the flow yet",
-          },
-          { name: "Rollback system" },
-          { name: "Build artifacts versioning" },
+          { id: "actions", status: "done" },
+          { id: "promotion" },
+          { id: "migrations" },
+          { id: "rollback" },
+          { id: "artifacts" },
         ],
       },
       {
         code: "6.2",
-        name: "Quality & Testing Infrastructure",
         icon: FlaskConical,
         priority: "high",
         complexity: "medium",
-        objective: "BDD coverage, contract testing and event-driven test utilities.",
-        userNeeds: [
-          "Trust that every release is tested before it reaches me.",
-          "Suffer fewer bugs and regressions in production.",
-        ],
         boundedContext: "shared",
         submodules: [
-          { name: "Behat BDD layer", status: "done" },
-          {
-            name: "Contract testing (API)",
-            status: "in-progress",
-            note: "OpenAPI document and PWA types generated from the code, drift fails CI (ADR api-contract-openapi); some operations are still untyped and most PWA adapters do not use the types yet",
-          },
-          { name: "Integration test harness", status: "done" },
-          {
-            name: "Event-driven test utilities",
-            status: "done",
-            note: "Behat contexts for event store, outbox, consumer and Mercure",
-          },
-          {
-            name: "Test data factories (DDD aligned)",
-            note: "Fixture factories for identity, session, invitation and membership",
-          },
+          { id: "behat", status: "done" },
+          { id: "contract", status: "in-progress" },
+          { id: "integration", status: "done" },
+          { id: "eventTesting", status: "done" },
+          { id: "factories" },
         ],
       },
       {
         code: "6.3",
-        name: "Deployment Infrastructure",
         icon: Container,
         priority: "medium",
         complexity: "medium",
-        objective: "Compose environments, blue/green deploy and worker scaling.",
-        userNeeds: [
-          "That the app stays available without downtime during updates.",
-          "That performance holds up even as load increases.",
-        ],
         boundedContext: "shared",
         submodules: [
-          { name: "Docker Compose environments", status: "done" },
-          { name: "Infrastructure as code (future)" },
-          { name: "Blue/green or rolling deploy" },
-          {
-            name: "Background worker scaling (Messenger consumers)",
-            note: "One worker service; scaling not exercised",
-          },
+          { id: "compose", status: "done" },
+          { id: "iac" },
+          { id: "blueGreen" },
+          { id: "workers" },
         ],
       },
       {
         code: "6.4",
-        name: "Security Assurance & Disaster Recovery",
         icon: ShieldAlert,
         priority: "high",
         complexity: "medium",
-        objective:
-          "Security checks that run on every change, accepted risks that are written down and re-checked, and backups proven by restoring them.",
-        userNeeds: [
-          "That known vulnerabilities in dependencies are caught before they reach me.",
-          "That my data can be restored after a failure, and that this has been tried.",
-        ],
         boundedContext: "shared",
         submodules: [
-          { name: "Dependency updates (Dependabot + batched bumps)", status: "done" },
-          { name: "Static analysis (CodeQL, Semgrep repository rules, SonarQube)", status: "done" },
-          { name: "Architecture gate tests", status: "done", note: "api/tests/Unit/Gate" },
-          {
-            name: "Accepted-risk register with a live-state check",
-            status: "done",
-            note: "PRODUCTION_SECURITY_CHECKLIST.md section 7",
-          },
-          {
-            name: "Backup, restore drill and off-site hook",
-            status: "done",
-            note: "scripts/deploy backup and restore; docs/vps-deployment.md",
-          },
-          {
-            name: "Image scan, secret scan, SBOM and signing in CI",
-            note: "docs/saas-production-roadmap.md, Phase A",
-          },
+          { id: "dependencies", status: "done" },
+          { id: "staticAnalysis", status: "done" },
+          { id: "gates", status: "done" },
+          { id: "risks", status: "done" },
+          { id: "backup", status: "done" },
+          { id: "images" },
         ],
       },
     ],

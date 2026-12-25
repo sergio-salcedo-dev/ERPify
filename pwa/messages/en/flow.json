@@ -1,0 +1,100 @@
+{
+  "page": {
+    "title": "How ERPify works",
+    "intro": "How ERPify is built on the inside, with the real pieces under their real names, explained so anyone can follow it. Every step carries a «behind the scenes» note with the exact technology, in case you want to go deeper.",
+    "map": "Flow map: {title}",
+    "goToStep": "Go to step {number}: {title}",
+    "step": "Step {number}",
+    "behindTheScenes": "Behind the scenes:",
+    "legend": {
+      "request": "Your request's path (there and back)",
+      "background": "In the background (asynchronous)"
+    }
+  },
+  "request": {
+    "title": "The journey of a request",
+    "intro": "Every time you do something in ERPify (save, search, edit), your action travels through the system end to end and comes back. This is the real route, piece by piece and by their real names.",
+    "diagram": {
+      "title": "Diagram of a request's journey: the synchronous path runs from the browser to the database and back; the asynchronous path branches off the API towards the queue, the worker and Mercure.",
+      "nodes": {
+        "browser": {
+          "label": "Browser",
+          "role": "you"
+        },
+        "pwa": {
+          "role": "the interface"
+        },
+        "proxy": {
+          "role": "routes every request"
+        },
+        "api": {
+          "role": "validates and applies rules"
+        },
+        "db": {
+          "role": "permanent data"
+        },
+        "event": {
+          "label": "Domain event",
+          "role": "“something happened”"
+        },
+        "worker": {
+          "role": "emails, notifications, retries"
+        },
+        "mercure": {
+          "role": "real time to the browser"
+        }
+      },
+      "edges": {
+        "queue": "queue",
+        "publishes": "publishes"
+      }
+    },
+    "steps": {
+      "browserAction": {
+        "title": "Action in the browser",
+        "plain": "You press “Save” in the interface. The browser does not store anything by itself: its job is to capture your action and prepare it for the server, which is where the data lives.",
+        "tech": "A UI event in the PWA (Next.js / React)."
+      },
+      "httpRequest": {
+        "title": "HTTP request",
+        "plain": "The application turns your action into an HTTP request: a structured message saying what you want to do and with which data. Everything you see in any web app travels this way.",
+        "tech": "The PWA calls the API with fetch; the data travels as JSON."
+      },
+      "serverRouting": {
+        "title": "Routing on the server",
+        "plain": "On the server there is a single entry point that looks at every request and directs it: those starting with /api/* go to the API (the logic); everything else goes to the interface. One door, well guarded.",
+        "tech": "FrankenPHP (with Caddy embedded) acts as a reverse proxy."
+      },
+      "apiRules": {
+        "title": "The API applies the rules",
+        "plain": "The API checks that the data is valid and that the operation is allowed, and only then runs the business logic. Nothing touches the data without going through the rules.",
+        "tech": "A Symfony controller delegates to a use case (application layer)."
+      },
+      "database": {
+        "title": "Database",
+        "plain": "Data is written to or read from the database: a structured, permanent store. Saving there is what makes your change survive shutdowns, failures and restarts.",
+        "tech": "PostgreSQL through Doctrine, inside a transaction."
+      },
+      "domainEvent": {
+        "title": "Domain event",
+        "plain": "Beyond saving, the system records the fact under a name: “a bank has been created”. Other pieces can react to that event without knowing about each other — that is how the system grows without tangling.",
+        "tech": "The domain event is recorded and persisted (audit / outbox)."
+      },
+      "queueWorker": {
+        "title": "Queue and worker",
+        "plain": "Whatever can wait (sending an email, notifying other systems) is put on a queue and processed by a worker: a separate process running in the background. Your request answers quickly, and if something fails along the way it is retried.",
+        "tech": "Symfony Messenger delivers the event to an asynchronous worker."
+      },
+      "realtime": {
+        "title": "Real time",
+        "plain": "The server publishes the change and every subscribed browser receives it instantly over a connection that stays open. That is why someone else sees your change without reloading the page.",
+        "tech": "Mercure (server-sent events); the PWA refreshes the view on receipt."
+      },
+      "response": {
+        "title": "Response",
+        "plain": "The API answers with the result and the interface reflects it. If something goes wrong you get an error in a standard format that explains what happened and makes it traceable.",
+        "tech": "JSON response; errors follow RFC 9457 (Problem Details)."
+      }
+    }
+  }
+}

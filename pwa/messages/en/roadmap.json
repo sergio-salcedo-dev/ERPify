@@ -1,128 +1,1324 @@
 {
+  "page": {
+    "intro": "A living product + engineering backlog, by phase and module. Status is marked task by task, as each piece is closed and verified:",
+    "status": {
+      "done": "Done",
+      "inProgress": "In progress",
+      "planned": "Planned"
+    },
+    "statusMeaning": {
+      "done": "{status} = delivered and verified",
+      "inProgress": "{status} = being worked on",
+      "planned": "{status} = not started"
+    },
+    "complexityIntro": "Complexity measures how easy something is to implement, not how important it is:",
+    "complexity": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "complexityMeaning": {
+      "low": "{level} = CRUD with no DB relations (trace the Banks template)",
+      "medium": "{level} = DB relations + business rules",
+      "high": "{level} = engines, integrations or interactive UI"
+    },
+    "priority": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "nextTask": "To pick the next task: high priority + low complexity first. Source of truth: {file}.",
+    "overall": {
+      "title": "Overall progress",
+      "done": "{count, plural, one {# done} other {# done}}",
+      "inProgress": "{count} in progress",
+      "planned": "{count, plural, one {# planned} other {# planned}}",
+      "total": "of {total} submodules"
+    },
+    "phase": "Phase {code}",
+    "phaseProgress": "Phase {code} progress: {name}",
+    "needs": "Needs it covers",
+    "chips": {
+      "priority": "Priority: {level}",
+      "complexity": "Complexity: {level}",
+      "context": "Context: {name}",
+      "dependsOn": "Depends on: {codes}"
+    }
+  },
+  "phases": {
+    "platform": {
+      "label": "Platform foundation",
+      "summary": "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page, with a language switcher, every mail and the messages of a refused form. What is missing is tenant scoping of business data, offline support, metrics and a documents screen."
+    },
+    "core": {
+      "label": "Operational ERP core",
+      "summary": "Where the real business value starts. Banks is the reference vertical already delivered."
+    },
+    "operations": {
+      "label": "Advanced operations",
+      "summary": "Operational capabilities that leverage the core: people, documents, the financial core, cost allocation, external-party portals and commissions."
+    },
+    "automation": {
+      "label": "Automation & Intelligence",
+      "summary": "The product differentiator: automation engine, notifications and feature flags."
+    },
+    "analytics": {
+      "label": "Analytics & Decision Layer",
+      "summary": "Turns operational data into decisions: configurable reporting and advanced analytics."
+    },
+    "integration": {
+      "label": "Integration & Platform Extension",
+      "summary": "Opens the platform outwards: webhooks, connectors and an extension system."
+    },
+    "delivery": {
+      "label": "Platform Ops (CI/CD + Delivery)",
+      "summary": "The delivery pipeline and its safety nets. Delivery is detailed in docs/saas-production-roadmap.md (phases A–H); this is the summary."
+    }
+  },
   "modules": {
+    "events": {
+      "name": "Event-Driven Backbone",
+      "objective": "The whole system reacts to internal events without coupling.",
+      "needs": {
+        "effects": "That my actions trigger automatic effects (alerts, tasks) with no waiting.",
+        "nothingLost": "That nothing is lost even if a process fails along the way.",
+        "responsive": "That the app stays responsive even as the volume of work grows."
+      },
+      "submodules": {
+        "buses": {
+          "name": "Command Bus / Query Bus (CQRS light)",
+          "note": "Use cases are plain handlers today; no bus yet"
+        },
+        "dispatcher": {
+          "name": "Domain Event Dispatcher",
+          "note": "SymfonyMessengerEventBus; ADR event-store-and-projections"
+        },
+        "asyncJobs": {
+          "name": "Async Job Pipeline (Messenger transports)",
+          "note": "Doctrine transport with a dedicated worker"
+        },
+        "retry": {
+          "name": "Retry / failure strategy (DLQ)",
+          "note": "Failed transport plus backlog report; ADR dead-letter-observability"
+        },
+        "idempotency": {
+          "name": "Idempotency layer",
+          "note": "critical for an ERP"
+        },
+        "versioning": {
+          "name": "Event versioning strategy",
+          "note": "eventVersion() exists; the upcaster chain is empty"
+        },
+        "integrationEvents": {
+          "name": "Integration Events vs Domain Events"
+        },
+        "queueMaintenance": {
+          "name": "Dead-letter and queue maintenance jobs",
+          "note": "ADRs dead-letter-observability and maintenance-job-execution-contract"
+        },
+        "replay": {
+          "name": "Event store replay + projection rebuild",
+          "note": "RebuildProjectionCommand; ADR event-store-and-projections"
+        }
+      }
+    },
+    "outbox": {
+      "name": "Transactional Outbox System",
+      "objective": "Strong consistency between the database and the events published.",
+      "needs": {
+        "consistent": "That a saved change is never left half-done with respect to its alerts or integrations.",
+        "noDuplicates": "That I do not get duplicate notifications for one and the same fact."
+      },
+      "submodules": {
+        "schema": {
+          "name": "Outbox table schema",
+          "note": "Implemented as event_store plus the Messenger Doctrine transport (ADR event-store-and-projections)"
+        },
+        "writer": {
+          "name": "Outbox writer (persistence decorator)",
+          "note": "PersistDomainEventMiddleware"
+        },
+        "publisher": {
+          "name": "Outbox publisher worker (Messenger consumer)"
+        },
+        "backoff": {
+          "name": "Retry + backoff strategy",
+          "note": "messenger.yaml retry_strategy"
+        },
+        "deduplication": {
+          "name": "Deduplication / idempotency keys",
+          "note": "handled_domain_event; ADR domain-event-handler-idempotency"
+        },
+        "serialization": {
+          "name": "Event serialization registry",
+          "note": "DomainEventMapper"
+        }
+      }
+    },
+    "api": {
+      "name": "API & Query Infrastructure",
+      "objective": "Standardise data access in a composable way.",
+      "needs": {
+        "search": "Search, filter and sort any list instantly.",
+        "largeLists": "Work with large lists without the screen freezing.",
+        "errors": "Get clear, understandable errors rather than technical dumps."
+      },
+      "submodules": {
+        "criteria": {
+          "name": "Criteria Query System (composable filters)",
+          "note": "ADR filters-search-criteria"
+        },
+        "pagination": {
+          "name": "Pagination (keyset cursors)",
+          "note": "Keyset only, by design: no offset fallback (ADR keyset-pagination)"
+        },
+        "sorting": {
+          "name": "Sorting DSL",
+          "note": "SortFieldMap; ADR filters-search-criteria"
+        },
+        "responses": {
+          "name": "API Response Standard (RFC 9457)",
+          "note": "docs/api-error-contract.md"
+        },
+        "dto": {
+          "name": "DTO mapping layer (never expose entities)",
+          "note": "ADR api-resource-dtos"
+        },
+        "readModels": {
+          "name": "Read model separation (future CQRS)",
+          "note": "One reference projection (BankCount) and a rebuild command"
+        }
+      }
+    },
+    "security": {
+      "name": "Security & Multi-Tenant Core",
+      "objective": "Enterprise SaaS base: per-tenant isolation and authorization.",
+      "needs": {
+        "signIn": "Sign in securely with my account.",
+        "isolation": "That each organization can only see and touch its own data.",
+        "roles": "Permissions by role: each person sees and does exactly what they should."
+      },
+      "submodules": {
+        "tenantContext": {
+          "name": "Tenant Context Resolver",
+          "note": "The session carries organizationId; no business table is tenant-scoped yet (see docs/saas-production-roadmap.md, Phase H)"
+        },
+        "rbac": {
+          "name": "RBAC engine (roles + permissions)",
+          "note": "ADR rbac-authorization-model"
+        },
+        "abac": {
+          "name": "Future ABAC hooks (policies)"
+        },
+        "authentication": {
+          "name": "Authentication (session firewall)",
+          "note": "Session-cookie firewall, not JWT (ADR auth-rbac-subsystem)"
+        },
+        "sessions": {
+          "name": "Session / device tracking",
+          "note": "Iam/Session and the profile sessions page"
+        },
+        "auditLog": {
+          "name": "Audit log base system",
+          "note": "audit_log plus event_store (ADR regulatory-audit-trail)"
+        }
+      }
+    },
+    "observability": {
+      "name": "Observability Foundation",
+      "objective": "A system observable from day one.",
+      "needs": {
+        "detected": "That if something breaks it is detected before it affects me.",
+        "traceable": "That support can trace my specific incident by an identifier."
+      },
+      "submodules": {
+        "logging": {
+          "name": "Structured logging standard",
+          "note": "JSON observability channel with redaction processors"
+        },
+        "correlation": {
+          "name": "Correlation ID propagation",
+          "note": "One id from the request through queued messages, retries and the failed queue; on audit_log, event_store, log records and Sentry"
+        },
+        "sentry": {
+          "name": "Sentry integration (backend + frontend)"
+        },
+        "metrics": {
+          "name": "Metrics hooks (future Prometheus)"
+        },
+        "tracing": {
+          "name": "Event tracing hooks (domain → async)"
+        }
+      }
+    },
+    "i18n": {
+      "name": "Internationalization (i18n)",
+      "objective": "The whole app available in English and Spanish, with language as a user preference.",
+      "needs": {
+        "language": "Use the whole application in my language (Spanish or English).",
+        "formats": "That dates, numbers and currency are shown in my local format.",
+        "messages": "Receive emails and error messages in my language too."
+      },
+      "submodules": {
+        "catalogues": {
+          "name": "PWA translation catalogues (next-intl)",
+          "note": "Every page of the product reads its copy from the English and Spanish catalogues; the developer tools stay English (ADR i18n)"
+        },
+        "detection": {
+          "name": "Locale detection + switching (EN/ES)",
+          "note": "The server resolves cookie, Accept-Language and the installation default; the language switcher writes the cookie"
+        },
+        "preference": {
+          "name": "Language selector + persistence (user preference)",
+          "note": "The choice is stored in the account and follows the person across devices; signed out it stays in the browser"
+        },
+        "backend": {
+          "name": "Backend translations (Symfony Translation: validation, emails)",
+          "note": "Every email is written in the language its recipient stored, else the installation's, and a validation message in the language the request asked for"
+        },
+        "problems": {
+          "name": "Localised RFC 9457 error messages",
+          "note": "The API words the title of a problem and the messages of its refused fields in the language asked for"
+        },
+        "formatting": {
+          "name": "Date/number/currency formatting per locale",
+          "note": "Dates, numbers, percentages and money are written in the language of the page they are on; no page shows an amount yet"
+        },
+        "coverage": {
+          "name": "Translation coverage in CI (missing keys fail)",
+          "note": "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. A validation message with no Spanish, or an email phrase missing in either language, fails as well"
+        }
+      }
+    },
+    "audit": {
+      "name": "Audit & Activity Trail",
+      "objective": "Full traceability: who changed what and when, queryable and exportable.",
+      "needs": {
+        "who": "Know who changed what and when on any record.",
+        "history": "Recover the full change history of a piece of data.",
+        "export": "Export the activity trail for an audit or a client."
+      },
+      "submodules": {
+        "schema": {
+          "name": "Audit table schema (audit_log)"
+        },
+        "viewer": {
+          "name": "Audit log viewer (UI /backoffice/audit)"
+        },
+        "filter": {
+          "name": "Filter + search by entity / user / action"
+        },
+        "timeline": {
+          "name": "Per-entity change history (timeline)",
+          "note": "RecordHistory on the bank and bank account detail pages, the audited records that have one"
+        },
+        "tenantScope": {
+          "name": "Tenant-scoped audit queries"
+        },
+        "retention": {
+          "name": "Retention + archiving policy",
+          "note": "Retention floor shipped (ADR regulatory-audit-trail); archiving not started"
+        },
+        "export": {
+          "name": "Export (CSV / PDF)"
+        },
+        "integrity": {
+          "name": "Tamper-evidence / log integrity",
+          "note": "Hash-chain or WORM storage is only a revisit trigger in the ADR"
+        }
+      }
+    },
+    "media": {
+      "name": "Media & Document System",
+      "objective": "Centralise file handling (images, PDFs, spreadsheets…) decoupled from the business domain. A cross-cutting core, not just another module.",
+      "needs": {
+        "attach": "Attach and retrieve files (logos, site photos, PDFs, invoices) from any module.",
+        "reuse": "Reuse one and the same file across several entities without duplicating it.",
+        "versions": "Have my site documents versioned, with states (draft/approved/archived) and history.",
+        "download": "Fast, secure downloads (temporary links) without depending on whoever uploaded them."
+      },
+      "submodules": {
+        "model": {
+          "name": "F0 · Model design (MediaFile, StorageProviderInterface, MIME)",
+          "note": "Delivered as CanonicalImage (Shared/Images) and the Document aggregate; ADR images-vs-documents-conservation-contract"
+        },
+        "localStorage": {
+          "name": "F1 · Local storage + per-tenant upload/download",
+          "note": "Images: done. Documents: ingest, scan, audited read and page previews built, with ingest and read switched off in production. Not tenant-scoped"
+        },
+        "library": {
+          "name": "F2 · Generic Media Library (reuse, no duplication, tags)"
+        },
+        "documents": {
+          "name": "F3 · Document System (Document aggregate, versioning, types, states)",
+          "note": "Custody log, scan, audited read, erasure, versioning (API only), page previews and bank account evidence shipped (ADR documents-custody-log). No types, draft/approved states, documents screen or version UI yet"
+        },
+        "abstraction": {
+          "name": "F4 · Storage abstraction (S3/MinIO, swappable by config)",
+          "note": "Flysystem abstraction is in place; only local adapters are configured"
+        },
+        "optimisation": {
+          "name": "F5 · SaaS optimisation (signed URLs, CDN, thumbnails, OCR)",
+          "note": "PDF page previews exist (F3); OCR and search are deferred until something needs them"
+        }
+      }
+    },
+    "frontend": {
+      "name": "Frontend Platform (PWA)",
+      "objective": "A reusable frontend platform: design system, API client layer, state and per-module loading, with offline-first foundations.",
+      "needs": {
+        "consistent": "That the whole app looks and behaves the same, screen after screen.",
+        "fast": "That the app loads fast even as the number of modules grows.",
+        "offline": "Be able to keep working with intermittent connectivity (the basis for site work)."
+      },
+      "submodules": {
+        "designSystem": {
+          "name": "Design system (tokens, composites, patterns)",
+          "note": "Primitives and composites exist (pwa/DESIGN.md); tokens unverified"
+        },
+        "apiClient": {
+          "name": "API client layer (HTTP port + adapters)",
+          "note": "HttpClient port with fetch and mock adapters"
+        },
+        "state": {
+          "name": "State management (preferences, list caching)",
+          "note": "Resource hooks exist; the theme and the language are stored in the account, every other preference in localStorage only"
+        },
+        "offline": {
+          "name": "Offline-first foundations (service worker, sync queue)"
+        },
+        "lazyLoading": {
+          "name": "Lazy loading / code splitting per module"
+        }
+      }
+    },
+    "privacy": {
+      "name": "Privacy & Data Protection (GDPR)",
+      "objective": "Personal data can be erased on request and stays out of durable logs, with guarantees the test suite executes.",
+      "needs": {
+        "erase": "That a person's data can be erased when they ask, without breaking the audit trail.",
+        "noLeftovers": "That personal data never lingers in logs or audit diffs where no erasure can reach it."
+      },
+      "submodules": {
+        "cryptoShredding": {
+          "name": "Crypto-shredding keystore for PII-safe audit diffs",
+          "note": "Shared/Crypto and Shared/Privacy; ADR regulatory-audit-trail"
+        },
+        "guarantees": {
+          "name": "Executable erasure guarantees (actor trail, identity subject, person references)",
+          "note": "Epic gdpr-hardening"
+        },
+        "access": {
+          "name": "Data-subject access export"
+        }
+      }
+    },
+    "authentication": {
+      "name": "Authentication Hardening & Recovery",
+      "objective": "Onboarding, sign-in and account recovery that resist abuse and can be proven ready before they are needed.",
+      "needs": {
+        "recover": "Join through an invitation and recover my account without contacting an administrator for every slip.",
+        "abuse": "That repeated wrong passwords or abusive requests cannot lock the whole team out or let someone in."
+      },
+      "submodules": {
+        "onboarding": {
+          "name": "Invitation-first onboarding lifecycle",
+          "note": "ADR identity-invitation-lifecycle"
+        },
+        "lockout": {
+          "name": "Login lockout and rate limiting"
+        },
+        "reset": {
+          "name": "Password reset and recovery secret",
+          "note": "ADR administrative-recovery-channel"
+        },
+        "readiness": {
+          "name": "Recovery readiness checks",
+          "note": "An administrator with no live recovery secret is made to create one, or warned if it lapsed; epic recovery-readiness closed"
+        },
+        "twoStep": {
+          "name": "Optional two-step verification (TOTP and recovery codes)",
+          "note": "Off by default for everyone; administrator reset included (ADR two-step-verification)"
+        }
+      }
+    },
+    "images": {
+      "name": "Shared Images",
+      "objective": "One upload, serving and deletion seam for images, reused by every entity that shows a logo or picture.",
+      "needs": {
+        "attach": "Attach a logo or a picture to a record and see it everywhere that record appears.",
+        "remove": "That removing a record removes its images too."
+      },
+      "submodules": {
+        "canonical": {
+          "name": "Canonical image upload and serving",
+          "note": "Shared/Images; ADRs image-read-route-contract and image-read-failure-signal-bound"
+        },
+        "deletion": {
+          "name": "Deletion signal transport",
+          "note": "ADR image-deletion-signal-transport"
+        },
+        "control": {
+          "name": "Shared upload control and display (PWA)"
+        },
+        "consumers": {
+          "name": "Consumers: bank logo, user avatar",
+          "note": "The logo is managed from the bank edit page, the avatar from the user detail page"
+        }
+      }
+    },
     "identity": {
       "name": "Identity & Organization",
+      "objective": "Users, organizations (the multi-tenant boundary) and teams.",
       "needs": {
         "manage": "Manage my organization's users and teams.",
         "invite": "Invite people and give them the right role and permissions.",
         "profile": "Edit my profile, my password and my preferences."
+      },
+      "submodules": {
+        "users": {
+          "name": "Users",
+          "note": "Invite, status, roles and erasure from the admin console"
+        },
+        "organizations": {
+          "name": "Organizations (multi-tenant boundary)",
+          "note": "Read-only profile and member list; no editing and a single organization yet"
+        },
+        "teams": {
+          "name": "Teams"
+        },
+        "roles": {
+          "name": "Roles & Permissions (UI layer)",
+          "note": "Roles can be assigned; there is no permission editor (the policy is static)"
+        },
+        "profile": {
+          "name": "User profile & preferences",
+          "note": "Password, two-step verification, recovery secret, sessions, avatar, theme and language are real; the notifications page is a placeholder"
+        }
       }
     },
     "commercial": {
       "name": "Commercial (Sales & Prospecting)",
+      "objective": "Prospecting, the private-sales funnel and the history of the client relationship (domain language, not a generic 'CRM').",
       "needs": {
         "singlePlace": "Have all my clients, contacts and opportunities in a single place.",
         "stages": "Follow each opportunity through its stages until it closes.",
         "log": "Log calls, tasks, emails and notes without losing the thread.",
         "followUp": "Never forget a commercial follow-up.",
         "campaigns": "Launch campaigns and attribute the leads they generate."
+      },
+      "submodules": {
+        "leads": {
+          "name": "Leads ingestion (LeadSource)"
+        },
+        "contacts": {
+          "name": "Contacts & Accounts (a Party's commercial role)"
+        },
+        "pipeline": {
+          "name": "Pipeline (configurable stages)"
+        },
+        "opportunities": {
+          "name": "Opportunities (deals)"
+        },
+        "campaigns": {
+          "name": "Campaigns (marketing) + lead attribution"
+        },
+        "activities": {
+          "name": "Activities / interactions (calls, meetings, emails)"
+        },
+        "notes": {
+          "name": "Notes & attachments"
+        },
+        "documents": {
+          "name": "Commercial documents",
+          "note": "on top of core 0.8"
+        },
+        "scoring": {
+          "name": "Lead scoring"
+        },
+        "triggers": {
+          "name": "Basic automation triggers (event-driven)"
+        }
+      }
+    },
+    "tenders": {
+      "name": "TenderManagement (public tenders)",
+      "objective": "Tracking of public tenders through their own cycle: call → study → proposal → award.",
+      "needs": {
+        "deadline": "Never miss a submission deadline.",
+        "documentation": "Manage the specifications and documentation of each tender.",
+        "decision": "Decide bid / no-bid and follow the award."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Public tenders registry"
+        },
+        "deadlines": {
+          "name": "Submission deadlines + alerts (72h)"
+        },
+        "documents": {
+          "name": "Tender documents (specifications)"
+        },
+        "decision": {
+          "name": "Bid / no-bid decision"
+        },
+        "award": {
+          "name": "Award tracking (won/lost/unawarded)"
+        },
+        "kanban": {
+          "name": "Kanban board (call → award)"
+        }
       }
     },
     "proposal": {
       "name": "CommercialProposal (offers)",
+      "objective": "The client-facing technical and commercial offer, with a validity period, derived from the internal budget (Budgeting).",
       "needs": {
         "offer": "Send a professional offer tied to the cost study.",
         "validity": "Control the validity and status of every proposal.",
         "site": "That accepting a proposal creates the site automatically."
+      },
+      "submodules": {
+        "documents": {
+          "name": "Proposal documents (technical + commercial)"
+        },
+        "estimate": {
+          "name": "Cost estimate (client-facing, from a Budget)"
+        },
+        "lifecycle": {
+          "name": "Validity period + lifecycle (issued/accepted/rejected)"
+        },
+        "accept": {
+          "name": "Accept → project creation trigger",
+          "note": "proposal.accepted event"
+        }
       }
     },
     "projects": {
       "name": "Projects / Construction Management",
+      "objective": "CORE vertical: managing a site from beginning to end.",
       "needs": {
         "control": "Control every site from beginning to end in one place.",
         "progress": "See real progress by phase and milestone in real time.",
         "who": "Know who is doing which task and when."
+      },
+      "submodules": {
+        "projects": {
+          "name": "Projects (the site)"
+        },
+        "phases": {
+          "name": "Phases / milestones"
+        },
+        "chapters": {
+          "name": "Chapter structure (WBS)"
+        },
+        "tasks": {
+          "name": "Tasks & assignments"
+        },
+        "planning": {
+          "name": "Planning (tasks, Gantt)"
+        },
+        "progress": {
+          "name": "Progress tracking"
+        },
+        "status": {
+          "name": "Project status lifecycle"
+        },
+        "resources": {
+          "name": "Resource allocation hooks"
+        }
+      }
+    },
+    "siteOperations": {
+      "name": "SiteOperations (site execution)",
+      "objective": "The day to day of the site in the field: diary, measurements, certifications (to date), incidents, quality and safety.",
+      "needs": {
+        "diary": "Keep the site diary day by day.",
+        "certify": "Certify progress so it can be invoiced to date.",
+        "records": "Record measurements, incidents, quality checks and safety."
+      },
+      "submodules": {
+        "diary": {
+          "name": "Site diary (daily report)"
+        },
+        "measurements": {
+          "name": "Measurements"
+        },
+        "certifications": {
+          "name": "Certifications (to date)",
+          "note": "measurement → certification → invoice (2.3)"
+        },
+        "incidents": {
+          "name": "Incidents"
+        },
+        "quality": {
+          "name": "Quality checks"
+        },
+        "safety": {
+          "name": "Safety / PRL records"
+        },
+        "planning": {
+          "name": "Site planning"
+        }
       }
     },
     "budgeting": {
       "name": "Budgeting & Estimation Engine",
+      "objective": "Per-project budgets with a cost structure and versioning.",
       "needs": {
         "lines": "Budget each site with its own cost line items.",
         "templates": "Reuse templates instead of starting from scratch every time.",
         "margin": "Compare planned against actual and see the margin.",
         "tender": "Study the financial viability of a tender before bidding for it."
+      },
+      "submodules": {
+        "creation": {
+          "name": "Budget creation per project"
+        },
+        "lines": {
+          "name": "Line-item cost structure"
+        },
+        "templates": {
+          "name": "Estimation templates"
+        },
+        "versions": {
+          "name": "Versioning of budgets"
+        },
+        "margin": {
+          "name": "Margin calculation"
+        },
+        "forecast": {
+          "name": "Forecast vs actual structure"
+        },
+        "preBid": {
+          "name": "Pre-bid cost study",
+          "note": "draft budget for a tender, before any award"
+        }
       }
     },
     "procurement": {
       "name": "Procurement & Inventory (warehouse)",
+      "objective": "Suppliers, purchasing and per-project stock control.",
       "needs": {
         "where": "Know what material I have and which warehouse it is in.",
         "orders": "Raise and track purchase orders with suppliers.",
         "reserve": "Reserve material for one specific site.",
         "lowStock": "Be warned before I run out of stock."
+      },
+      "submodules": {
+        "suppliers": {
+          "name": "Suppliers"
+        },
+        "orders": {
+          "name": "Purchase orders"
+        },
+        "materials": {
+          "name": "Material catalog"
+        },
+        "locations": {
+          "name": "Stock locations"
+        },
+        "movements": {
+          "name": "Stock movements (in/out/transfer)"
+        },
+        "reservations": {
+          "name": "Reservation system per project"
+        },
+        "reorder": {
+          "name": "Reorder logic (future automation)"
+        }
       }
     },
     "configurator": {
       "name": "Configurator & Dynamic Pricing",
+      "objective": "A visual layer-based configurator (pavements as the first vertical) that computes cost and price and generates budget line items.",
       "needs": {
         "layers": "Configure a layered structure and see its material, labour and transport cost instantly.",
         "reuse": "Reuse standard configurations and adjust prices by rules rather than by hand.",
         "budget": "Push the configuration straight into a budget without recalculating anything."
+      },
+      "submodules": {
+        "layers": {
+          "name": "Visual layer/structure configurator (pavements)"
+        },
+        "components": {
+          "name": "Component & layer catalog (materials per layer)"
+        },
+        "cost": {
+          "name": "Cost computation (material + labour + transport)"
+        },
+        "productivity": {
+          "name": "Productivity ratios"
+        },
+        "pricing": {
+          "name": "Dynamic pricing rules engine"
+        },
+        "output": {
+          "name": "Output → budget line generation",
+          "note": "feeds 1.4"
+        }
       }
     },
     "workforce": {
       "name": "Workforce & Time Tracking",
+      "objective": "Staff, subcontractors and work logs with an hourly cost.",
       "needs": {
         "hours": "Record the hours worked per task and per site.",
         "logs": "Keep the work logs of employees and subcontractors.",
         "cost": "Know the real labour cost of every project.",
         "workload": "Plan the team's workload."
+      },
+      "submodules": {
+        "employees": {
+          "name": "Employees"
+        },
+        "subcontractors": {
+          "name": "Subcontractors"
+        },
+        "logs": {
+          "name": "Work logs"
+        },
+        "time": {
+          "name": "Time tracking (hours per task/project)"
+        },
+        "scheduling": {
+          "name": "Scheduling / workload planning"
+        },
+        "cost": {
+          "name": "Cost per labor unit"
+        }
+      }
+    },
+    "documents": {
+      "name": "Document Management System (DMS)",
+      "objective": "The document business layer on top of the Media core (0.8): per-project documents, templates and permissions. Storage and versioning come from 0.8 — they are not duplicated here.",
+      "needs": {
+        "together": "Keep all the documents of a site together and find them fast.",
+        "latest": "Always reach the latest version of each document.",
+        "control": "Control who may view or edit each document."
+      },
+      "submodules": {
+        "linked": {
+          "name": "Project-linked documents"
+        },
+        "templates": {
+          "name": "Templates (contracts, reports)"
+        },
+        "permissions": {
+          "name": "Permissions per document"
+        },
+        "signatures": {
+          "name": "Electronic signatures"
+        },
+        "licences": {
+          "name": "Site licences and permits (compliance)"
+        },
+        "audit": {
+          "name": "Document audit trail",
+          "note": "on top of 0.7"
+        }
       }
     },
     "finance": {
       "name": "Finance Layer (ERP Financial Core)",
+      "objective": "Invoicing, payments and per-project cost aggregation.",
       "needs": {
         "invoices": "Issue and control client and supplier invoices.",
         "outstanding": "Track outstanding receipts and payments.",
         "treasury": "See cashflow and treasury at a glance.",
         "margin": "Know the real cost and margin of every project."
+      },
+      "submodules": {
+        "banks": {
+          "name": "Banks / Treasury (the reference vertical)",
+          "note": "Bank and BankAccount (ADR bank-bankaccount-modeling)"
+        },
+        "invoices": {
+          "name": "Invoices (client/supplier)"
+        },
+        "payments": {
+          "name": "Payments tracking"
+        },
+        "certifications": {
+          "name": "Certification-based invoicing (progress billing)",
+          "note": "from 1.3"
+        },
+        "reconciliation": {
+          "name": "Bank reconciliation (automatic matching)"
+        },
+        "journal": {
+          "name": "Automatic journal entries (operation → accounting)"
+        },
+        "cashFlow": {
+          "name": "Cashflow view"
+        },
+        "costs": {
+          "name": "Cost aggregation per project"
+        },
+        "tax": {
+          "name": "Tax abstraction layer (future-proof)"
+        },
+        "reporting": {
+          "name": "Financial reporting engine"
+        }
+      }
+    },
+    "mobile": {
+      "name": "Mobile Field Operations",
+      "objective": "The site as a real-time data source: capture work logs, photos and incidents from a phone, with or without connectivity.",
+      "needs": {
+        "logs": "Record work logs from the site, without going back to the office.",
+        "photos": "Attach geolocated photos of progress and incidents to the project.",
+        "sync": "That whatever is captured offline syncs by itself once connectivity returns."
+      },
+      "submodules": {
+        "logs": {
+          "name": "Work-log capture on site"
+        },
+        "photos": {
+          "name": "Geolocated photos and incidents"
+        },
+        "offline": {
+          "name": "Offline mode + synchronisation"
+        },
+        "approvals": {
+          "name": "Approvals from a phone"
+        },
+        "measurements": {
+          "name": "Field measurements → certification",
+          "note": "feeds 1.3 and 2.3"
+        }
       }
     },
     "costAllocation": {
       "name": "Cost Allocation Engine",
+      "objective": "Cost centres and auditable allocation rules that spread real costs (hours, purchases, overheads) across sites and cost objects.",
       "needs": {
         "centres": "Define cost centres and spread overheads by rules rather than by eye.",
         "charge": "Charge every hour, purchase and expense to the right site automatically.",
         "audit": "Audit how each allocation was computed, step by step."
+      },
+      "submodules": {
+        "centres": {
+          "name": "Cost centers (hierarchical)"
+        },
+        "drivers": {
+          "name": "Cost drivers registry (event-driven)",
+          "note": "time.logged, goods.received, cost-accrued"
+        },
+        "rules": {
+          "name": "Allocation rules engine",
+          "note": "direct / indirect / % / volume / hours / consumption / formula"
+        },
+        "runs": {
+          "name": "Allocation runs (on-event + batch)"
+        },
+        "overhead": {
+          "name": "Overhead / indirect cost distribution"
+        },
+        "trail": {
+          "name": "Auditable allocation trail"
+        }
       }
     },
     "portals": {
       "name": "External Portals",
+      "objective": "Self-service surfaces per type of party (client, supplier, subcontractor, employee); each exposes only its own data and flows through RBAC + ABAC.",
       "needs": {
         "client": "As a client, see my projects, certifications and invoices and approve what is mine to approve.",
         "supplier": "As a supplier or subcontractor, check orders and upload work logs or invoices without phoning the office.",
         "employee": "As an employee, record my hours and reach my documents through my own access."
+      },
+      "submodules": {
+        "shell": {
+          "name": "Portal shell + ABAC gating",
+          "note": "BusinessContext: employeeStatus / customerStatus"
+        },
+        "client": {
+          "name": "Client Portal (projects, certifications, invoices, approvals)"
+        },
+        "supplier": {
+          "name": "Provider Portal (orders, delivery notes, invoices)"
+        },
+        "subcontractor": {
+          "name": "Subcontractor Portal (work logs, certifications)"
+        },
+        "employee": {
+          "name": "Employee Portal (work logs, hours, documents)"
+        },
+        "invitations": {
+          "name": "Portal invitations & scoped sessions"
+        }
       }
     },
     "commissions": {
       "name": "Commission Engine",
+      "objective": "Per-beneficiary commission plans (client, supplier, employee, company) with event-driven accrual and settlement.",
       "needs": {
         "define": "Define commissions by percentage, fixed amount or volume tiers.",
         "computed": "That the commission is computed by itself when a sale is won or an invoice is paid.",
         "settle": "Settle commissions with a clear breakdown of how they were computed."
+      },
+      "submodules": {
+        "plans": {
+          "name": "Commission plans",
+          "note": "% / fixed / volume-tiered"
+        },
+        "beneficiaries": {
+          "name": "Beneficiaries (clients / suppliers / employees / companies)"
+        },
+        "triggers": {
+          "name": "Trigger events",
+          "note": "opportunity.won, invoice.paid"
+        },
+        "accrual": {
+          "name": "Accrual & settlement"
+        },
+        "statements": {
+          "name": "Commission statements (settlements)"
+        }
+      }
+    },
+    "resources": {
+      "name": "Resources (Plant & Equipment)",
+      "objective": "Plant and vehicles as assets: assignment to a site, internal cost and maintenance.",
+      "needs": {
+        "inventory": "Know what plant and vehicles I have and where they are.",
+        "assign": "Assign assets to a site and know their real cost.",
+        "maintenance": "Control maintenance and availability."
+      },
+      "submodules": {
+        "machinery": {
+          "name": "Machinery registry"
+        },
+        "vehicles": {
+          "name": "Vehicles registry"
+        },
+        "assignments": {
+          "name": "Assignments to project/task"
+        },
+        "rate": {
+          "name": "Internal cost rate (hour/day)"
+        },
+        "maintenance": {
+          "name": "Maintenance log + alerts"
+        }
+      }
+    },
+    "automation": {
+      "name": "Automation Engine",
+      "objective": "A rules and workflow engine reacting to domain events.",
+      "needs": {
+        "repetitive": "Automate repetitive tasks with 'if X happens, do Y' rules.",
+        "design": "Design my own workflows without programming.",
+        "onItsOwn": "That the system creates tasks and sends alerts for me, on its own."
+      },
+      "submodules": {
+        "triggers": {
+          "name": "Event trigger registry"
+        },
+        "rules": {
+          "name": "Rules engine (IF/THEN)"
+        },
+        "workflows": {
+          "name": "Workflow engine (state machine + DAG)"
+        },
+        "actions": {
+          "name": "Action system (email, update entity, create task)"
+        },
+        "compensation": {
+          "name": "Retry + compensation (sagas light)"
+        },
+        "builder": {
+          "name": "Visual workflow builder (key UI)"
+        },
+        "generation": {
+          "name": "Automatic document generation",
+          "note": "budgets, certifications, invoices, purchase orders from templates + rules"
+        },
+        "synchronisation": {
+          "name": "State synchronisation between modules",
+          "note": "sale won → project + budget + planning, with no manual handovers"
+        },
+        "capture": {
+          "name": "Automatic data capture (OCR / email ingestion)"
+        },
+        "purchasing": {
+          "name": "Threshold-based purchasing",
+          "note": "with optional approval"
+        },
+        "autopilot": {
+          "name": "Per-project autopilot",
+          "note": "automatic within limits; alerts only on exceptions"
+        }
       }
     },
     "notifications": {
       "name": "Notification System",
+      "objective": "An in-app, email and push notification centre with per-user preferences.",
       "needs": {
         "immediate": "Find out immediately about whatever affects me.",
         "choose": "Choose which alerts I want and through which channel (app, email or push).",
         "centre": "See my notifications in a single centre."
+      },
+      "submodules": {
+        "centre": {
+          "name": "Notification center (in-app)",
+          "note": "toasts + Mercure realtime"
+        },
+        "email": {
+          "name": "Email notifications",
+          "note": "Account emails (invitation, password, lockout, second step) and one business handler (BankChanged)"
+        },
+        "subscriptions": {
+          "name": "Event subscriptions per user/role"
+        },
+        "preferences": {
+          "name": "Notification preferences engine"
+        },
+        "push": {
+          "name": "Push notifications (PWA)"
+        },
+        "realtime": {
+          "name": "Realtime list refresh (Mercure)",
+          "note": "Bank topics refresh the open list"
+        }
       }
     },
     "featureFlags": {
       "name": "Feature Flags System",
+      "objective": "Per-tenant/user activation and gradual rollout.",
       "needs": {
         "toggle": "Turn features on or off for my organization without waiting for a deploy.",
         "trial": "Try new things with a small group before opening them to everyone."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Feature flag registry"
+        },
+        "tenant": {
+          "name": "Tenant-based enablement"
+        },
+        "user": {
+          "name": "User-based targeting"
+        },
+        "rollout": {
+          "name": "Gradual rollout system"
+        },
+        "abTesting": {
+          "name": "A/B testing foundation"
+        }
+      }
+    },
+    "reporting": {
+      "name": "Reporting Engine",
+      "objective": "Configurable KPIs and project/financial dashboards with export.",
+      "needs": {
+        "dashboards": "See site and financial dashboards at a glance.",
+        "kpis": "Build my own KPIs without depending on anyone.",
+        "share": "Export reports to PDF or Excel to share them."
+      },
+      "submodules": {
+        "kpis": {
+          "name": "KPI builder (configurable)"
+        },
+        "projectDashboards": {
+          "name": "Project dashboards"
+        },
+        "financialDashboards": {
+          "name": "Financial dashboards"
+        },
+        "export": {
+          "name": "Export engine (PDF/Excel)"
+        },
+        "aggregation": {
+          "name": "Query aggregation layer (read models)"
+        }
       }
     },
     "analytics": {
       "name": "Advanced Analytics",
+      "objective": "Cost variance, profitability and bottleneck detection.",
       "needs": {
         "variance": "Spot cost variances in time, not once it is too late.",
         "profitable": "Know which projects are genuinely profitable.",
         "bottlenecks": "Anticipate bottlenecks before they slow the site down."
+      },
+      "submodules": {
+        "deviation": {
+          "name": "Cost deviation analysis"
+        },
+        "profitability": {
+          "name": "Project profitability tracking"
+        },
+        "forecasting": {
+          "name": "Forecasting engine (rule-based at first)"
+        },
+        "prediction": {
+          "name": "Cost-overrun and delay prediction (site history)"
+        },
+        "bottlenecks": {
+          "name": "Bottleneck detection (workflow + time analysis)"
+        }
+      }
+    },
+    "integration": {
+      "name": "Integration Layer",
+      "objective": "Webhooks, an external API gateway and import/export pipelines.",
+      "needs": {
+        "connect": "Connect ERPify to my accounting, my bank or other tools.",
+        "transfer": "Import and export data without typing it by hand.",
+        "events": "Receive and send events to external systems (webhooks)."
+      },
+      "submodules": {
+        "webhooks": {
+          "name": "Webhooks system (incoming/outgoing)"
+        },
+        "gateway": {
+          "name": "External API gateway"
+        },
+        "connectors": {
+          "name": "ERP connectors (accounting, banks…)"
+        },
+        "pipelines": {
+          "name": "Import/export pipelines"
+        },
+        "eventBus": {
+          "name": "Integration event bus separation"
+        }
+      }
+    },
+    "extensions": {
+      "name": "Plugin / Extension System",
+      "objective": "A registry of per-tenant activatable modules with extension hooks.",
+      "needs": {
+        "modules": "Add or remove modules according to what my organization needs.",
+        "pay": "Pay only for the capabilities I actually use."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Module registry system"
+        },
+        "toggle": {
+          "name": "Dynamic module enable/disable per tenant"
+        },
+        "hooks": {
+          "name": "Extension hooks on domain events"
+        },
+        "api": {
+          "name": "API extension points"
+        }
+      }
+    },
+    "delivery": {
+      "name": "CI/CD Pipeline System",
+      "objective": "Build pipeline, environment promotion and automatic rollback.",
+      "needs": {
+        "fast": "That new features and fixes arrive fast and without breaking anything.",
+        "rollback": "That it can be rolled back instantly if a deploy goes wrong."
+      },
+      "submodules": {
+        "actions": {
+          "name": "GitHub Actions pipelines",
+          "note": "Quality and tests on push/PR, CodeQL and the accepted-risk check"
+        },
+        "promotion": {
+          "name": "Environment promotion (dev → staging → prod)"
+        },
+        "migrations": {
+          "name": "Migration automation strategy",
+          "note": "deploy.sh runs migrations; no pre-deploy backup in the flow yet"
+        },
+        "rollback": {
+          "name": "Rollback system"
+        },
+        "artifacts": {
+          "name": "Build artifacts versioning"
+        }
+      }
+    },
+    "quality": {
+      "name": "Quality & Testing Infrastructure",
+      "objective": "BDD coverage, contract testing and event-driven test utilities.",
+      "needs": {
+        "tested": "Trust that every release is tested before it reaches me.",
+        "regressions": "Suffer fewer bugs and regressions in production."
+      },
+      "submodules": {
+        "behat": {
+          "name": "Behat BDD layer"
+        },
+        "contract": {
+          "name": "Contract testing (API)",
+          "note": "OpenAPI document and PWA types generated from the code, drift fails CI (ADR api-contract-openapi); some operations are still untyped and most PWA adapters do not use the types yet"
+        },
+        "integration": {
+          "name": "Integration test harness"
+        },
+        "eventTesting": {
+          "name": "Event-driven test utilities",
+          "note": "Behat contexts for event store, outbox, consumer and Mercure"
+        },
+        "factories": {
+          "name": "Test data factories (DDD aligned)",
+          "note": "Fixture factories for identity, session, invitation and membership"
+        }
+      }
+    },
+    "deployment": {
+      "name": "Deployment Infrastructure",
+      "objective": "Compose environments, blue/green deploy and worker scaling.",
+      "needs": {
+        "available": "That the app stays available without downtime during updates.",
+        "performance": "That performance holds up even as load increases."
+      },
+      "submodules": {
+        "compose": {
+          "name": "Docker Compose environments"
+        },
+        "iac": {
+          "name": "Infrastructure as code (future)"
+        },
+        "blueGreen": {
+          "name": "Blue/green or rolling deploy"
+        },
+        "workers": {
+          "name": "Background worker scaling (Messenger consumers)",
+          "note": "One worker service; scaling not exercised"
+        }
+      }
+    },
+    "assurance": {
+      "name": "Security Assurance & Disaster Recovery",
+      "objective": "Security checks that run on every change, accepted risks that are written down and re-checked, and backups proven by restoring them.",
+      "needs": {
+        "vulnerabilities": "That known vulnerabilities in dependencies are caught before they reach me.",
+        "restore": "That my data can be restored after a failure, and that this has been tried."
+      },
+      "submodules": {
+        "dependencies": {
+          "name": "Dependency updates (Dependabot + batched bumps)"
+        },
+        "staticAnalysis": {
+          "name": "Static analysis (CodeQL, Semgrep repository rules, SonarQube)"
+        },
+        "gates": {
+          "name": "Architecture gate tests",
+          "note": "api/tests/Unit/Gate"
+        },
+        "risks": {
+          "name": "Accepted-risk register with a live-state check",
+          "note": "PRODUCTION_SECURITY_CHECKLIST.md section 7"
+        },
+        "backup": {
+          "name": "Backup, restore drill and off-site hook",
+          "note": "scripts/deploy backup and restore; docs/vps-deployment.md"
+        },
+        "images": {
+          "name": "Image scan, secret scan, SBOM and signing in CI",
+          "note": "docs/saas-production-roadmap.md, Phase A"
+        }
       }
     }
   }

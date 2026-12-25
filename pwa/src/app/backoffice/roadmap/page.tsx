@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Check } from "lucide-react";
-import { StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
+import { SLOT, SlottedMessage, StatusBadge, type StatusBadgeVariant } from "@/components/erpify";
 import { cn } from "@/components/cn";
-import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { Percentage } from "@/context/shared/number-formatter/infrastructure/ui/Percentage";
 import {
   roadmapPhases,
@@ -17,21 +16,43 @@ import {
   type RoadmapPriority,
   type RoadmapStatus,
 } from "./_lib/roadmap";
-import { roadmapWords, type RoadmapModuleWords } from "./_lib/roadmapWords";
+import { roadmapWords, submoduleWords, type RoadmapWords } from "./_lib/roadmapWords";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("routes");
+  const routes = await getTranslations("routes");
   return {
-    title: t("roadmap.title"),
-    description: t("roadmap.description"),
+    title: routes("roadmap.title"),
+    description: routes("roadmap.description"),
   };
 }
 
-const STATUS_LABEL: Record<RoadmapStatus, string> = {
-  done: "Done",
-  "in-progress": "In progress",
-  planned: "Planned",
-};
+interface RoadmapLabels {
+  status: Record<RoadmapStatus, string>;
+  priority: Record<RoadmapPriority, string>;
+  complexity: Record<RoadmapComplexity, string>;
+}
+
+async function roadmapLabels(): Promise<RoadmapLabels> {
+  const t = await getTranslations("roadmap");
+  return {
+    status: {
+      done: t("page.status.done"),
+      "in-progress": t("page.status.inProgress"),
+      planned: t("page.status.planned"),
+    },
+    priority: {
+      critical: t("page.priority.critical"),
+      high: t("page.priority.high"),
+      medium: t("page.priority.medium"),
+      low: t("page.priority.low"),
+    },
+    complexity: {
+      low: t("page.complexity.low"),
+      medium: t("page.complexity.medium"),
+      high: t("page.complexity.high"),
+    },
+  };
+}
 
 const STATUS_VARIANT: Record<RoadmapStatus, StatusBadgeVariant> = {
   done: "success",
@@ -43,19 +64,6 @@ const STATUS_DOT: Record<RoadmapStatus, string> = {
   done: "bg-status-dot-success",
   "in-progress": "bg-status-dot-warning",
   planned: "bg-text-subtle",
-};
-
-const PRIORITY_LABEL: Record<RoadmapPriority, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-};
-
-const COMPLEXITY_LABEL: Record<RoadmapComplexity, string> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
 };
 
 function Chip({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -82,10 +90,18 @@ function ProgressBar({
   );
 }
 
-function ModuleCard({
+interface SpokenRoadmap {
+  words: RoadmapWords;
+  labels: RoadmapLabels;
+}
+
+async function ModuleCard({
   module,
-  words,
-}: Readonly<{ module: RoadmapModule; words: RoadmapModuleWords }>) {
+  words: roadmap,
+  labels,
+}: Readonly<{ module: RoadmapModule } & SpokenRoadmap>) {
+  const t = await getTranslations("roadmap");
+  const words = roadmap.module(module);
   const Icon = module.icon;
   const status = moduleStatus(module);
   return (
@@ -104,16 +120,16 @@ function ModuleCard({
           </p>
           <h3 className="text-foreground text-sm font-semibold tracking-tight">{words.name}</h3>
         </div>
-        <StatusBadge variant={STATUS_VARIANT[status]} label={STATUS_LABEL[status]} />
+        <StatusBadge variant={STATUS_VARIANT[status]} label={labels.status[status]} />
       </header>
 
       <p className="roadmap__module-objective text-muted-foreground text-xs leading-relaxed">
-        {module.objective}
+        {words.objective}
       </p>
 
       <div className="roadmap__needs bg-muted/40 border-border flex flex-col gap-1.5 rounded-lg border p-3">
         <p className="roadmap__needs-title text-foreground text-2xs font-semibold tracking-wider uppercase">
-          Needs it covers
+          {t("page.needs")}
         </p>
         <ul className="roadmap__needs-list flex flex-col gap-1">
           {words.userNeeds.map((need) => (
@@ -129,17 +145,22 @@ function ModuleCard({
       </div>
 
       <div className="roadmap__module-meta flex flex-wrap items-center gap-1.5">
-        <Chip>Priority: {PRIORITY_LABEL[module.priority]}</Chip>
-        <Chip>Complexity: {COMPLEXITY_LABEL[module.complexity]}</Chip>
-        {module.boundedContext ? <Chip>Context: {module.boundedContext}</Chip> : null}
-        {module.dependsOn?.length ? <Chip>Depends on: {module.dependsOn.join(", ")}</Chip> : null}
+        <Chip>{t("page.chips.priority", { level: labels.priority[module.priority] })}</Chip>
+        <Chip>{t("page.chips.complexity", { level: labels.complexity[module.complexity] })}</Chip>
+        {module.boundedContext ? (
+          <Chip>{t("page.chips.context", { name: module.boundedContext })}</Chip>
+        ) : null}
+        {module.dependsOn?.length ? (
+          <Chip>{t("page.chips.dependsOn", { codes: module.dependsOn.join(", ") })}</Chip>
+        ) : null}
       </div>
 
       <ul className="roadmap__submodules flex flex-col gap-1.5 pt-1">
         {module.submodules.map((submodule) => {
           const status = submoduleStatus(submodule);
+          const { name, note } = submoduleWords(words, submodule.id);
           return (
-            <li key={submodule.name} className="roadmap__submodule flex items-start gap-2 text-xs">
+            <li key={submodule.id} className="roadmap__submodule flex items-start gap-2 text-xs">
               <span
                 className={cn(
                   "roadmap__submodule-dot mt-1 size-1.5 flex-none rounded-full",
@@ -154,12 +175,10 @@ function ModuleCard({
                     status === "done" && "text-muted-foreground line-through",
                   )}
                 >
-                  {submodule.name}
+                  {name}
                 </span>
-                {submodule.note ? (
-                  <span className="text-muted-foreground"> — {submodule.note}</span>
-                ) : null}
-                <span className="sr-only"> ({STATUS_LABEL[status]})</span>
+                {note ? <span className="text-muted-foreground"> — {note}</span> : null}
+                <span className="sr-only"> ({labels.status[status]})</span>
               </span>
             </li>
           );
@@ -169,10 +188,13 @@ function ModuleCard({
   );
 }
 
-function PhaseSection({
+async function PhaseSection({
   phase,
-  wordsOf,
-}: Readonly<{ phase: RoadmapPhase; wordsOf: (module: RoadmapModule) => RoadmapModuleWords }>) {
+  words,
+  labels,
+}: Readonly<{ phase: RoadmapPhase } & SpokenRoadmap>) {
+  const t = await getTranslations("roadmap");
+  const { label, summary } = words.phase(phase);
   const progress = computeRoadmapProgress([phase]);
   return (
     <section
@@ -182,15 +204,15 @@ function PhaseSection({
       <header className="roadmap__phase-head flex flex-col gap-2">
         <div className="flex items-baseline gap-2">
           <span className="text-muted-foreground text-sm font-semibold tracking-wider">
-            Phase {phase.code}
+            {t("page.phase", { code: phase.code })}
           </span>
-          <h2 className="text-foreground text-lg font-semibold tracking-tight">{phase.label}</h2>
+          <h2 className="text-foreground text-lg font-semibold tracking-tight">{label}</h2>
         </div>
-        <p className="text-muted-foreground text-sm leading-relaxed">{phase.summary}</p>
+        <p className="text-muted-foreground text-sm leading-relaxed">{summary}</p>
         <div className="roadmap__phase-progress flex items-center gap-3">
           <ProgressBar
             percent={progress.donePercent}
-            label={`Phase ${phase.code} progress: ${phase.label}`}
+            label={t("page.phaseProgress", { code: phase.code, name: label })}
           />
           <span className="text-muted-foreground text-2xs font-medium whitespace-nowrap">
             {progress.done}/{progress.total} (<Percentage points={progress.donePercent} />)
@@ -200,7 +222,7 @@ function PhaseSection({
 
       <div className="roadmap__module-grid grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {phase.modules.map((module) => (
-          <ModuleCard key={module.code} module={module} words={wordsOf(module)} />
+          <ModuleCard key={module.code} module={module} words={words} labels={labels} />
         ))}
       </div>
     </section>
@@ -208,7 +230,10 @@ function PhaseSection({
 }
 
 export default async function RoadmapPage() {
-  const wordsOf = await roadmapWords(Locale.EN);
+  const t = await getTranslations("roadmap");
+  const routes = await getTranslations("routes");
+  const words = await roadmapWords(await getLocale());
+  const labels = await roadmapLabels();
   const overall = computeRoadmapProgress();
   return (
     <div className="roadmap flex flex-col gap-8">
@@ -218,43 +243,52 @@ export default async function RoadmapPage() {
             className="text-foreground text-2xl font-semibold tracking-tight"
             data-testid="roadmap__title"
           >
-            Product Roadmap
+            {routes("roadmap.title")}
           </h1>
           <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-            A living product + engineering backlog, by phase and module. Status is marked task by
-            task, as each piece is closed and verified:
+            {t("page.intro")}
           </p>
           <ul className="roadmap__status-legend text-muted-foreground max-w-3xl text-sm leading-relaxed">
             <li>
-              <span className="text-foreground font-medium">Done</span> = delivered and verified
+              <SlottedMessage message={t("page.statusMeaning.done", { status: SLOT })}>
+                <span className="text-foreground font-medium">{labels.status.done}</span>
+              </SlottedMessage>
             </li>
             <li>
-              <span className="text-foreground font-medium">In progress</span> = being worked on
+              <SlottedMessage message={t("page.statusMeaning.inProgress", { status: SLOT })}>
+                <span className="text-foreground font-medium">{labels.status["in-progress"]}</span>
+              </SlottedMessage>
             </li>
             <li>
-              <span className="text-foreground font-medium">Planned</span> = not started
+              <SlottedMessage message={t("page.statusMeaning.planned", { status: SLOT })}>
+                <span className="text-foreground font-medium">{labels.status.planned}</span>
+              </SlottedMessage>
             </li>
           </ul>
           <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-            Complexity measures how easy something is to implement, not how important it is:
+            {t("page.complexityIntro")}
           </p>
           <ul className="roadmap__complexity-legend text-muted-foreground max-w-3xl text-sm leading-relaxed">
             <li>
-              <span className="text-foreground font-medium">Low</span> = CRUD with no DB relations
-              (trace the Banks template)
+              <SlottedMessage message={t("page.complexityMeaning.low", { level: SLOT })}>
+                <span className="text-foreground font-medium">{labels.complexity.low}</span>
+              </SlottedMessage>
             </li>
             <li>
-              <span className="text-foreground font-medium">Medium</span> = DB relations + business
-              rules
+              <SlottedMessage message={t("page.complexityMeaning.medium", { level: SLOT })}>
+                <span className="text-foreground font-medium">{labels.complexity.medium}</span>
+              </SlottedMessage>
             </li>
             <li>
-              <span className="text-foreground font-medium">High</span> = engines, integrations or
-              interactive UI
+              <SlottedMessage message={t("page.complexityMeaning.high", { level: SLOT })}>
+                <span className="text-foreground font-medium">{labels.complexity.high}</span>
+              </SlottedMessage>
             </li>
           </ul>
           <p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-            To pick the next task: high priority + low complexity first. Source of truth:{" "}
-            <code className="text-foreground">roadmap.ts</code>.
+            <SlottedMessage message={t("page.nextTask", { file: SLOT })}>
+              <code className="text-foreground">roadmap.ts</code>
+            </SlottedMessage>
           </p>
         </div>
 
@@ -263,16 +297,27 @@ export default async function RoadmapPage() {
           data-testid="roadmap__overall"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-foreground text-sm font-semibold">Overall progress</span>
-            <StatusBadge variant="success" label={`${overall.done} done`} />
-            <StatusBadge variant="warning" label={`${overall.inProgress} in progress`} />
-            <StatusBadge variant="neutral" label={`${overall.planned} planned`} />
-            <span className="text-muted-foreground text-xs">of {overall.total} submodules</span>
+            <span className="text-foreground text-sm font-semibold">{t("page.overall.title")}</span>
+            <StatusBadge
+              variant="success"
+              label={t("page.overall.done", { count: overall.done })}
+            />
+            <StatusBadge
+              variant="warning"
+              label={t("page.overall.inProgress", { count: overall.inProgress })}
+            />
+            <StatusBadge
+              variant="neutral"
+              label={t("page.overall.planned", { count: overall.planned })}
+            />
+            <span className="text-muted-foreground text-xs">
+              {t("page.overall.total", { total: overall.total })}
+            </span>
           </div>
           <div className="flex items-center gap-3">
             <ProgressBar
               percent={overall.donePercent}
-              label="Overall progress"
+              label={t("page.overall.title")}
               testId="roadmap__overall-progress"
             />
             <span className="text-muted-foreground text-2xs font-medium whitespace-nowrap">
@@ -284,7 +329,7 @@ export default async function RoadmapPage() {
 
       <div className="roadmap__phases flex flex-col gap-10">
         {roadmapPhases.map((phase) => (
-          <PhaseSection key={phase.code} phase={phase} wordsOf={wordsOf} />
+          <PhaseSection key={phase.code} phase={phase} words={words} labels={labels} />
         ))}
       </div>
     </div>

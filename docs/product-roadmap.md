@@ -19,13 +19,13 @@ una sola fuente de verdad**, siguiendo el patrón que el repo ya usa para la
 navegación (`backofficeMenu.ts` alimenta la sidebar):
 
 1. **`roadmap.ts`** — dato tipado (`RoadmapPhase` → `RoadmapModule` →
-   `RoadmapSubmodule` con `status`/`priority`/`dependsOn`/`boundedContext`).
-   Cada módulo declara además su `objective` (la "definición de hecho" de
-   ingeniería) y `userNeeds` (qué espera el usuario que ERPify le resuelva ahí).
-   Es
-   el backlog vivo, importable, portable (un futuro seed de API/DB o un export a
-   GitHub Projects consume la misma forma) y **sin drift** posible respecto a la
-   UI.
+   `RoadmapSubmodule` con `id`/`status`/`priority`/`dependsOn`/`boundedContext`),
+   sin ninguna frase. Los textos están en `pwa/messages/{en,es}/roadmap.json`: el
+   nombre de cada pieza, el `objective` de cada módulo (la "definición de hecho" de
+   ingeniería), sus `needs` (qué espera el usuario que ERPify le resuelva ahí) y la
+   `note` de cada submódulo. `_lib/words/phase<N>.ts` une cada texto con su código o
+   su `id`. Es el backlog vivo, importable, y **sin drift** posible respecto a la
+   UI; quien lo exporte necesita el dato y un catálogo.
 2. **Página `/backoffice/roadmap`** — renderiza ese dato (fases → módulos →
    submódulos, con barras de progreso y badges de estado). Realiza el
    "UI tipo backlog vivo".
@@ -77,10 +77,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
   el servidor, selector de idioma y catálogos `en`/`es`, que usan
-  todas las páginas menos la hoja de ruta, la documentación y «Acerca de», formatos de
+  todas las páginas del producto, formatos de
   fecha y número en el idioma de cada página, títulos de error y mensajes de validación
-  de la API en el idioma pedido y correos en el idioma de quien los recibe; solo esas tres
-  páginas siguen en inglés), preferencias
+  de la API en el idioma pedido y correos en el idioma de quien los recibe), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -103,7 +102,7 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de tres páginas, tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan tenant en datos de negocio, offline y métricas) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |
@@ -354,8 +353,8 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
   obra.
 - **i18n (es/en) desde el inicio** — términos del dominio traducidos
   (`PublicTender` → "Licitación pública", `Certification` → "Certificación"); hoy
-  están traducidas todas las páginas menos la hoja de ruta, la documentación y
-  «Acerca de» — es trabajo transversal (módulo 0.6).
+  todas las páginas del producto, los mensajes de error de la API y todos los correos
+  están en los dos idiomas (módulo 0.6).
 - **Accesibilidad WCAG 2.1 AA** — `aria-label`/`role`/contraste; hoy parcial vía
   jsx-a11y + Sonar; elevar a objetivo explícito y verificar con axe/Lighthouse.
 - **Regresión visual** — Storybook + Chromatic sobre componentes clave
@@ -370,10 +369,13 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
 
 - El backlog (estado, prioridad, dependencias) se edita **solo en `roadmap.ts`**;
   la página in-app y cualquier consumidor futuro derivan de ahí.
+- Las frases se editan en `pwa/messages/en/roadmap.json` y `pwa/messages/es/roadmap.json`,
+  siempre en los dos. Un submódulo nuevo es una entrada en `roadmap.ts`, sus claves en
+  ambos catálogos y su línea en `_lib/words/phase<N>.ts`; un test falla si falta una.
 - El PR que cierra un submódulo cambia su `status` a `done` en `roadmap.ts` **en
-  ese mismo PR**, con la evidencia en su `note` (un roadmap que nadie actualiza al
-  cerrar trabajo deja de ser verdad: llegó a tener 207 submódulos sin ninguno
-  marcado); al empezarlo, márcalo `in-progress`. Un submódulo sin `status` cuenta como
+  ese mismo PR**, con la evidencia en su `note`, en los dos catálogos (un roadmap
+  que nadie actualiza al cerrar trabajo deja de ser verdad: llegó a tener 207
+  submódulos sin ninguno marcado); al empezarlo, márcalo `in-progress`. Un submódulo sin `status` cuenta como
   `planned`, y el estado del módulo se deriva solo — la barra de progreso se
   recalcula sola (`computeRoadmapProgress`).
 - Actualiza la narrativa de fases / buckets de este doc solo cuando cambie la
@@ -391,8 +393,9 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Actualización del 2026-12-25:** 55 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
+- **Actualización del 2026-12-25:** 60 `done` y 5 `in-progress`. Las marcas nuevas se contrastaron con el
   código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
   (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos, consumidores de
-  imágenes y selección de idioma. No es el muestreo de arriba, que sigue pendiente.
+  imágenes, selección de idioma, catálogos de la PWA y textos de la API en el idioma pedido. No es el
+  muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.

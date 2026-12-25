@@ -1,0 +1,100 @@
+{
+  "page": {
+    "title": "Cómo funciona ERPify",
+    "intro": "Cómo está construido ERPify por dentro, con las piezas reales y sus nombres reales, explicado para que cualquiera pueda seguirlo. Cada paso lleva una nota «entre bastidores» con la tecnología exacta, por si quieres profundizar.",
+    "map": "Mapa del flujo: {title}",
+    "goToStep": "Ir al paso {number}: {title}",
+    "step": "Paso {number}",
+    "behindTheScenes": "Entre bastidores:",
+    "legend": {
+      "request": "El camino de tu petición (ida y vuelta)",
+      "background": "En segundo plano (asíncrono)"
+    }
+  },
+  "request": {
+    "title": "El viaje de una petición",
+    "intro": "Cada vez que haces algo en ERPify (guardar, buscar, editar), tu acción recorre el sistema de punta a punta y vuelve. Este es el recorrido real, pieza a pieza y con sus nombres reales.",
+    "diagram": {
+      "title": "Diagrama del viaje de una petición: el camino síncrono va del navegador a la base de datos y vuelve; el camino asíncrono se bifurca en la API hacia la cola, el worker y Mercure.",
+      "nodes": {
+        "browser": {
+          "label": "Navegador",
+          "role": "tú"
+        },
+        "pwa": {
+          "role": "la interfaz"
+        },
+        "proxy": {
+          "role": "enruta cada petición"
+        },
+        "api": {
+          "role": "valida y aplica las reglas"
+        },
+        "db": {
+          "role": "datos permanentes"
+        },
+        "event": {
+          "label": "Evento de dominio",
+          "role": "«ha pasado algo»"
+        },
+        "worker": {
+          "role": "correos, avisos, reintentos"
+        },
+        "mercure": {
+          "role": "tiempo real al navegador"
+        }
+      },
+      "edges": {
+        "queue": "cola",
+        "publishes": "publica"
+      }
+    },
+    "steps": {
+      "browserAction": {
+        "title": "Acción en el navegador",
+        "plain": "Pulsas «Guardar» en la interfaz. El navegador no guarda nada por sí mismo: su trabajo es capturar tu acción y prepararla para el servidor, que es donde viven los datos.",
+        "tech": "Un evento de la interfaz en la PWA (Next.js / React)."
+      },
+      "httpRequest": {
+        "title": "Petición HTTP",
+        "plain": "La aplicación convierte tu acción en una petición HTTP: un mensaje estructurado que dice qué quieres hacer y con qué datos. Todo lo que ves en cualquier aplicación web viaja así.",
+        "tech": "La PWA llama a la API con fetch; los datos viajan como JSON."
+      },
+      "serverRouting": {
+        "title": "Enrutado en el servidor",
+        "plain": "En el servidor hay un único punto de entrada que mira cada petición y la dirige: las que empiezan por /api/* van a la API (la lógica); todo lo demás va a la interfaz. Una sola puerta, bien vigilada.",
+        "tech": "FrankenPHP (con Caddy integrado) actúa como proxy inverso."
+      },
+      "apiRules": {
+        "title": "La API aplica las reglas",
+        "plain": "La API comprueba que los datos son válidos y que la operación está permitida, y solo entonces ejecuta la lógica de negocio. Nada toca los datos sin pasar por las reglas.",
+        "tech": "Un controlador de Symfony delega en un caso de uso (capa de aplicación)."
+      },
+      "database": {
+        "title": "Base de datos",
+        "plain": "Los datos se escriben en la base de datos o se leen de ella: un almacén estructurado y permanente. Guardar ahí es lo que hace que tu cambio sobreviva a cierres, fallos y reinicios.",
+        "tech": "PostgreSQL a través de Doctrine, dentro de una transacción."
+      },
+      "domainEvent": {
+        "title": "Evento de dominio",
+        "plain": "Además de guardar, el sistema deja constancia del hecho con un nombre: «se ha creado un banco». Otras piezas pueden reaccionar a ese evento sin conocerse entre sí: así es como el sistema crece sin enredarse.",
+        "tech": "El evento de dominio se registra y se persiste (auditoría / outbox)."
+      },
+      "queueWorker": {
+        "title": "Cola y worker",
+        "plain": "Lo que puede esperar (enviar un correo, avisar a otros sistemas) se pone en una cola y lo procesa un worker: un proceso aparte que trabaja en segundo plano. Tu petición se responde rápido y, si algo falla por el camino, se reintenta.",
+        "tech": "Symfony Messenger entrega el evento a un worker asíncrono."
+      },
+      "realtime": {
+        "title": "Tiempo real",
+        "plain": "El servidor publica el cambio y todos los navegadores suscritos lo reciben al instante por una conexión que se queda abierta. Por eso otra persona ve tu cambio sin recargar la página.",
+        "tech": "Mercure (server-sent events); la PWA actualiza la vista al recibirlo."
+      },
+      "response": {
+        "title": "Respuesta",
+        "plain": "La API responde con el resultado y la interfaz lo refleja. Si algo va mal, recibes un error en un formato estándar que explica qué ha pasado y permite rastrearlo.",
+        "tech": "Respuesta JSON; los errores siguen RFC 9457 (Problem Details)."
+      }
+    }
+  }
+}

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { relativeToPwa } from "./_catalogues";
 import { declaresAtRoot, undeclaredLiterals } from "./_englishParts";
+import { withoutData } from "./_shownData";
 
 /**
  * The back-office shell speaks the reader's language, so whatever inside it still writes English in its
@@ -15,6 +17,9 @@ import { declaresAtRoot, undeclaredLiterals } from "./_englishParts";
  *   has to sit inside a `lang="en"` of its own file.
  *
  * Both are read from the AST, so a declaration in a comment or on a small part beside the copy is none.
+ * A datum shown as the machine writes it ({@link withoutData}) is no English: a file name is the same in every
+ * language, and the list the hardcoded-copy gate exempts is the one read here.
+ *
  * An attribute on a component counts as reaching the document: whether the component forwards it is not
  * something this reads.
  *
@@ -50,8 +55,13 @@ function ownFiles(page: string): string[] {
 
 const read = (file: string): string => readFileSync(file, "utf8");
 
+/** The English a file writes without declaring it. A datum shown as written speaks no language. */
+function undeclaredIn(file: string, source = read(file)): string[] {
+  return withoutData(relativeToPwa(file), undeclaredLiterals(source));
+}
+
 function writesEnglish(page: string): boolean {
-  return ownFiles(page).some((file) => undeclaredLiterals(read(file)).length > 0);
+  return ownFiles(page).some((file) => undeclaredIn(file).length > 0);
 }
 
 function declaresEnglish(page: string): boolean {
@@ -124,7 +134,7 @@ describe("a declaration of language is read where it applies", () => {
 
 describe("the back office declares the language each part is written in", () => {
   it("reads every kind of file, so no claim below holds over nothing", () => {
-    expect(PAGES.filter(writesEnglish).length).toBeGreaterThan(2);
+    expect(named(PAGES.filter(writesEnglish))).toContain("dev-tools/error-gallery/page.tsx");
     expect(PAGES.filter((page) => !writesEnglish(page)).length).toBeGreaterThan(30);
     expect(named(SHELL)).toContain("BackOfficeLayoutClient.tsx");
     expect(named(SHELL)).toContain("_components/RecoveryEnrolmentGate.tsx");
@@ -150,9 +160,19 @@ describe("the back office declares the language each part is written in", () => 
     expect(named(idle)).toEqual([]);
   });
 
+  it("takes a file name for data in the page that names it, and nothing beside it", () => {
+    const roadmap = path.join(BACKOFFICE, "roadmap/page.tsx");
+    const about = path.join(BACKOFFICE, "about/page.tsx");
+    const page = "const P = () => <p><code>roadmap.ts</code> is the source</p>;";
+
+    expect(undeclaredIn(roadmap)).toEqual([]);
+    expect(undeclaredIn(roadmap, page)).toEqual(["is the source"]);
+    expect(undeclaredIn(about, page)).toEqual(["roadmap.ts", "is the source"]);
+  });
+
   it("marks every English part of the shell as English", () => {
     const silent = SHELL.flatMap((file) =>
-      undeclaredLiterals(read(file)).map((text) => `${path.relative(BACKOFFICE, file)}: ${text}`),
+      undeclaredIn(file).map((text) => `${path.relative(BACKOFFICE, file)}: ${text}`),
     );
     expect(silent).toEqual([]);
   });

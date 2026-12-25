@@ -138,3 +138,26 @@ The rest is proposed.
 | Commission Engine | Motor de comisiones | |
 | Feature flags | Activación de funciones | |
 | Advanced analytics | Análisis avanzado | |
+
+### Roadmap, documentation and about (added by i18n-11)
+
+From the documentation: `docs/bounded-contexts.md` and `docs/product-roadmap.md` give "lenguaje ubicuo", "emite",
+"consume", "obra", "licitación", "certificación (a origen)", "medición", "parte de trabajo", "imputación de costes",
+"embudo", "subcontrata", "autónomo" and "hoja de ruta"; module and screen names are those of the menu. The names of contexts, terms,
+aggregates, events and payloads are identifiers and stay as the model writes them. The rest is proposed.
+
+| English | Spanish proposed | What to decide |
+| --- | --- | --- |
+| Done, In progress, Planned (a roadmap submodule) | Hecho, En curso, Pendiente | Not "Planificado", which promises a date |
+| Critical, High, Medium, Low | Crítica, Alta, Media, Baja | They qualify "prioridad" and "complejidad" |
+| Needs it covers | Necesidades que cubre | |
+| Bounded context | Contexto delimitado | |
+| Strategic north | Norte estratégico | |
+| Behind the scenes | Entre bastidores | |
+| Queue, worker | Cola, worker | "Worker" untranslated and explained where it first appears |
+| Domain event, Integration event | Evento de dominio, Evento de integración | |
+| Anti-Corruption Layer | Capa anticorrupción (Anti-Corruption Layer) | |
+| Civil engineer, Sales manager, Finance manager, Developer | Ingeniero de caminos, Gestor comercial, Gestor financiero, Desarrollador | Masculine as a role name, like the user roles above |
+| Site (the area of the about page) | Obra | |
+| tenant, rollout, outbox, keyset, backend | tenant, despliegue, outbox, keyset, backend | Technical words a developer reads on these pages |
+| Build (of software) | Compilación | "Construcción" is the sector's own word and would mislead here |

@@ -34,7 +34,7 @@ export async function PlannedModulePage({
 }: Readonly<PlannedModulePageProps>) {
   const t = await getTranslations("shell");
   const roadmap = module.roadmapCode === undefined ? undefined : roadmapModule(module.roadmapCode);
-  const words = roadmap ? (await roadmapWords(await getLocale()))(roadmap) : undefined;
+  const words = roadmap ? (await roadmapWords(await getLocale())).module(roadmap) : undefined;
 
   return (
     <div className="planned-module flex max-w-3xl flex-col gap-6" data-testid="planned-module">

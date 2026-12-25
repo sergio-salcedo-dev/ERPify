@@ -1,128 +1,1324 @@
 {
+  "page": {
+    "intro": "El plan vivo de producto e ingeniería, por fase y módulo. El estado se marca tarea a tarea, a medida que cada pieza se cierra y se verifica:",
+    "status": {
+      "done": "Hecho",
+      "inProgress": "En curso",
+      "planned": "Pendiente"
+    },
+    "statusMeaning": {
+      "done": "{status} = entregado y verificado",
+      "inProgress": "{status} = se está trabajando en ello",
+      "planned": "{status} = sin empezar"
+    },
+    "complexityIntro": "La complejidad mide lo fácil que es implementar algo, no lo importante que es:",
+    "complexity": {
+      "low": "Baja",
+      "medium": "Media",
+      "high": "Alta"
+    },
+    "complexityMeaning": {
+      "low": "{level} = CRUD sin relaciones en la base de datos (se calca de la plantilla de Bancos)",
+      "medium": "{level} = relaciones en la base de datos y reglas de negocio",
+      "high": "{level} = motores, integraciones o interfaz interactiva"
+    },
+    "priority": {
+      "critical": "Crítica",
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja"
+    },
+    "nextTask": "Para elegir la siguiente tarea: primero, prioridad alta y complejidad baja. Fuente de verdad: {file}.",
+    "overall": {
+      "title": "Progreso global",
+      "done": "{count, plural, one {# hecho} other {# hechos}}",
+      "inProgress": "{count} en curso",
+      "planned": "{count, plural, one {# pendiente} other {# pendientes}}",
+      "total": "de {total} submódulos"
+    },
+    "phase": "Fase {code}",
+    "phaseProgress": "Progreso de la fase {code}: {name}",
+    "needs": "Necesidades que cubre",
+    "chips": {
+      "priority": "Prioridad: {level}",
+      "complexity": "Complejidad: {level}",
+      "context": "Contexto: {name}",
+      "dependsOn": "Depende de: {codes}"
+    }
+  },
+  "phases": {
+    "platform": {
+      "label": "Fundación de la plataforma",
+      "summary": "La base de nivel empresarial sobre la que se apoya todo lo demás. La infraestructura de eventos, la autenticación, RBAC, el registro de auditoría, las garantías de privacidad, las imágenes y el backend de documentos están entregados, y los documentos tienen su primer consumidor, los documentos justificativos de las cuentas bancarias; la i18n cubre todas las páginas, con un selector de idioma, todos los correos y los mensajes de un formulario rechazado. Falta acotar los datos de negocio por tenant, el funcionamiento sin conexión, las métricas y una pantalla de documentos."
+    },
+    "core": {
+      "label": "Núcleo operativo del ERP",
+      "summary": "Donde empieza el valor de negocio real. Bancos es la vertical de referencia ya entregada."
+    },
+    "operations": {
+      "label": "Operaciones avanzadas",
+      "summary": "Capacidades operativas que aprovechan el núcleo: personas, documentos, el núcleo financiero, la imputación de costes, los portales de actores externos y las comisiones."
+    },
+    "automation": {
+      "label": "Automatización e inteligencia",
+      "summary": "Lo que diferencia al producto: motor de automatización, notificaciones y activación de funciones."
+    },
+    "analytics": {
+      "label": "Capa de análisis y decisión",
+      "summary": "Convierte los datos operativos en decisiones: informes configurables y análisis avanzado."
+    },
+    "integration": {
+      "label": "Integración y extensión de la plataforma",
+      "summary": "Abre la plataforma al exterior: webhooks, conectores y un sistema de extensiones."
+    },
+    "delivery": {
+      "label": "Operaciones de la plataforma (CI/CD y entrega)",
+      "summary": "El proceso de entrega y sus redes de seguridad. La entrega se detalla en docs/saas-production-roadmap.md (fases A–H); esto es el resumen."
+    }
+  },
   "modules": {
+    "events": {
+      "name": "Infraestructura de eventos",
+      "objective": "Todo el sistema reacciona a los eventos internos sin acoplamiento.",
+      "needs": {
+        "effects": "Que mis acciones disparen efectos automáticos (avisos, tareas) sin esperar.",
+        "nothingLost": "Que nada se pierda aunque un proceso falle por el camino.",
+        "responsive": "Que la aplicación siga ágil aunque crezca el volumen de trabajo."
+      },
+      "submodules": {
+        "buses": {
+          "name": "Command Bus / Query Bus (CQRS ligero)",
+          "note": "Hoy los casos de uso son handlers corrientes; aún no hay bus"
+        },
+        "dispatcher": {
+          "name": "Despachador de eventos de dominio",
+          "note": "SymfonyMessengerEventBus; ADR event-store-and-projections"
+        },
+        "asyncJobs": {
+          "name": "Trabajos asíncronos (transportes de Messenger)",
+          "note": "Transporte de Doctrine con un worker dedicado"
+        },
+        "retry": {
+          "name": "Estrategia de reintentos y fallos (DLQ)",
+          "note": "Transporte de fallidos más informe de mensajes acumulados; ADR dead-letter-observability"
+        },
+        "idempotency": {
+          "name": "Capa de idempotencia",
+          "note": "crítica para un ERP"
+        },
+        "versioning": {
+          "name": "Estrategia de versionado de eventos",
+          "note": "Existe eventVersion(); la cadena de upcasters está vacía"
+        },
+        "integrationEvents": {
+          "name": "Eventos de integración frente a eventos de dominio"
+        },
+        "queueMaintenance": {
+          "name": "Tareas de mantenimiento de colas y mensajes fallidos",
+          "note": "ADR dead-letter-observability y maintenance-job-execution-contract"
+        },
+        "replay": {
+          "name": "Reproducción del almacén de eventos y reconstrucción de proyecciones",
+          "note": "RebuildProjectionCommand; ADR event-store-and-projections"
+        }
+      }
+    },
+    "outbox": {
+      "name": "Sistema de outbox transaccional",
+      "objective": "Consistencia fuerte entre la base de datos y los eventos publicados.",
+      "needs": {
+        "consistent": "Que un cambio guardado nunca quede a medias respecto a sus avisos o integraciones.",
+        "noDuplicates": "Que no me lleguen notificaciones duplicadas por un mismo hecho."
+      },
+      "submodules": {
+        "schema": {
+          "name": "Esquema de la tabla de outbox",
+          "note": "Implementado como event_store más el transporte Doctrine de Messenger (ADR event-store-and-projections)"
+        },
+        "writer": {
+          "name": "Escritura en el outbox (decorador de persistencia)",
+          "note": "PersistDomainEventMiddleware"
+        },
+        "publisher": {
+          "name": "Worker que publica el outbox (consumidor de Messenger)"
+        },
+        "backoff": {
+          "name": "Estrategia de reintentos con espera creciente",
+          "note": "retry_strategy en messenger.yaml"
+        },
+        "deduplication": {
+          "name": "Deduplicación y claves de idempotencia",
+          "note": "handled_domain_event; ADR domain-event-handler-idempotency"
+        },
+        "serialization": {
+          "name": "Registro de serialización de eventos",
+          "note": "DomainEventMapper"
+        }
+      }
+    },
+    "api": {
+      "name": "Infraestructura de API y consultas",
+      "objective": "Estandarizar el acceso a los datos de forma componible.",
+      "needs": {
+        "search": "Buscar, filtrar y ordenar cualquier listado al instante.",
+        "largeLists": "Trabajar con listas grandes sin que la pantalla se congele.",
+        "errors": "Recibir errores claros y comprensibles, no volcados técnicos."
+      },
+      "submodules": {
+        "criteria": {
+          "name": "Sistema de consultas por criterios (filtros componibles)",
+          "note": "ADR filters-search-criteria"
+        },
+        "pagination": {
+          "name": "Paginación (cursores keyset)",
+          "note": "Solo keyset, por diseño: sin alternativa por offset (ADR keyset-pagination)"
+        },
+        "sorting": {
+          "name": "DSL de ordenación",
+          "note": "SortFieldMap; ADR filters-search-criteria"
+        },
+        "responses": {
+          "name": "Estándar de respuestas de la API (RFC 9457)",
+          "note": "docs/api-error-contract.md"
+        },
+        "dto": {
+          "name": "Capa de mapeo a DTO (nunca se exponen entidades)",
+          "note": "ADR api-resource-dtos"
+        },
+        "readModels": {
+          "name": "Separación de modelos de lectura (CQRS futuro)",
+          "note": "Una proyección de referencia (BankCount) y un comando de reconstrucción"
+        }
+      }
+    },
+    "security": {
+      "name": "Seguridad y núcleo multi-tenant",
+      "objective": "Base SaaS empresarial: aislamiento por tenant y autorización.",
+      "needs": {
+        "signIn": "Iniciar sesión de forma segura con mi cuenta.",
+        "isolation": "Que cada organización solo pueda ver y tocar sus propios datos.",
+        "roles": "Permisos por rol: cada persona ve y hace exactamente lo que le corresponde."
+      },
+      "submodules": {
+        "tenantContext": {
+          "name": "Resolución del contexto de tenant",
+          "note": "La sesión lleva organizationId; ninguna tabla de negocio está acotada por tenant todavía (consulta docs/saas-production-roadmap.md, Fase H)"
+        },
+        "rbac": {
+          "name": "Motor RBAC (roles y permisos)",
+          "note": "ADR rbac-authorization-model"
+        },
+        "abac": {
+          "name": "Puntos de extensión ABAC futuros (políticas)"
+        },
+        "authentication": {
+          "name": "Autenticación (firewall de sesión)",
+          "note": "Firewall con cookie de sesión, no JWT (ADR auth-rbac-subsystem)"
+        },
+        "sessions": {
+          "name": "Seguimiento de sesiones y dispositivos",
+          "note": "Iam/Session y la página de sesiones del perfil"
+        },
+        "auditLog": {
+          "name": "Sistema base del registro de auditoría",
+          "note": "audit_log más event_store (ADR regulatory-audit-trail)"
+        }
+      }
+    },
+    "observability": {
+      "name": "Base de observabilidad",
+      "objective": "Un sistema observable desde el primer día.",
+      "needs": {
+        "detected": "Que si algo se rompe se detecte antes de que me afecte.",
+        "traceable": "Que soporte pueda rastrear mi incidencia concreta por un identificador."
+      },
+      "submodules": {
+        "logging": {
+          "name": "Estándar de logs estructurados",
+          "note": "Canal JSON observability con procesadores de redacción"
+        },
+        "correlation": {
+          "name": "Propagación del ID de correlación",
+          "note": "Un solo ID desde la petición hasta los mensajes en cola, los reintentos y la cola de fallidos; en audit_log, event_store, los registros de log y Sentry"
+        },
+        "sentry": {
+          "name": "Integración con Sentry (backend y frontend)"
+        },
+        "metrics": {
+          "name": "Puntos de extensión para métricas (Prometheus futuro)"
+        },
+        "tracing": {
+          "name": "Puntos de extensión para trazar eventos (dominio → asíncrono)"
+        }
+      }
+    },
+    "i18n": {
+      "name": "Internacionalización (i18n)",
+      "objective": "Toda la aplicación disponible en inglés y español, con el idioma como preferencia del usuario.",
+      "needs": {
+        "language": "Usar toda la aplicación en mi idioma (español o inglés).",
+        "formats": "Que las fechas, los números y la moneda se muestren en mi formato local.",
+        "messages": "Recibir también en mi idioma los correos y los mensajes de error."
+      },
+      "submodules": {
+        "catalogues": {
+          "name": "Catálogos de traducción de la PWA (next-intl)",
+          "note": "Todas las páginas del producto leen su texto de los catálogos en inglés y español; las herramientas de desarrollo siguen en inglés (ADR i18n)"
+        },
+        "detection": {
+          "name": "Detección y cambio de idioma (EN/ES)",
+          "note": "El servidor resuelve la cookie, Accept-Language y el valor predeterminado de la instalación; el selector de idioma escribe la cookie"
+        },
+        "preference": {
+          "name": "Selector de idioma y persistencia (preferencia del usuario)",
+          "note": "La elección se guarda en la cuenta y sigue a la persona en todos sus dispositivos; sin sesión iniciada se queda en el navegador"
+        },
+        "backend": {
+          "name": "Traducciones del backend (Symfony Translation: validación, correos)",
+          "note": "Cada correo se escribe en el idioma que guardó quien lo recibe o, si no guardó ninguno, en el de la instalación, y cada mensaje de validación, en el idioma pedido"
+        },
+        "problems": {
+          "name": "Mensajes de error RFC 9457 localizados",
+          "note": "La API redacta en el idioma pedido el título de un problema y los mensajes de sus campos rechazados"
+        },
+        "formatting": {
+          "name": "Formato de fechas, números y moneda según el idioma",
+          "note": "Las fechas, los números, los porcentajes y los importes se escriben en el idioma de la página en la que están; ninguna página muestra importes todavía"
+        },
+        "coverage": {
+          "name": "Cobertura de traducción en CI (una clave que falta hace fallar)",
+          "note": "La paridad de los catálogos hace fallar CI y un contador vigila el texto sin traducir; un tipo de problema de la API sin título en español también falla. Un mensaje de validación sin español, o una frase de un correo que falte en cualquiera de los dos idiomas, también lo hace fallar"
+        }
+      }
+    },
+    "audit": {
+      "name": "Auditoría y registro de actividad",
+      "objective": "Trazabilidad completa: quién cambió qué y cuándo, consultable y exportable.",
+      "needs": {
+        "who": "Saber quién cambió qué y cuándo en cualquier registro.",
+        "history": "Recuperar el historial completo de cambios de un dato.",
+        "export": "Exportar el registro de actividad para una auditoría o un cliente."
+      },
+      "submodules": {
+        "schema": {
+          "name": "Esquema de la tabla de auditoría (audit_log)"
+        },
+        "viewer": {
+          "name": "Visor del registro de auditoría (interfaz /backoffice/audit)"
+        },
+        "filter": {
+          "name": "Filtro y búsqueda por entidad, usuario y acción"
+        },
+        "timeline": {
+          "name": "Historial de cambios por entidad (cronología)",
+          "note": "RecordHistory en las páginas de detalle de banco y de cuenta bancaria, los registros auditados que la tienen"
+        },
+        "tenantScope": {
+          "name": "Consultas de auditoría acotadas por tenant"
+        },
+        "retention": {
+          "name": "Política de retención y archivado",
+          "note": "Plazo mínimo de retención entregado (ADR regulatory-audit-trail); archivado sin empezar"
+        },
+        "export": {
+          "name": "Exportación (CSV / PDF)"
+        },
+        "integrity": {
+          "name": "Detección de manipulación e integridad del registro",
+          "note": "El encadenado de hashes o el almacenamiento WORM son solo un motivo de revisión en el ADR"
+        }
+      }
+    },
+    "media": {
+      "name": "Sistema de medios y documentos",
+      "objective": "Centralizar la gestión de archivos (imágenes, PDF, hojas de cálculo…) desacoplada del dominio de negocio. Un núcleo transversal, no un módulo más.",
+      "needs": {
+        "attach": "Adjuntar y recuperar archivos (logotipos, fotos de obra, PDF, facturas) desde cualquier módulo.",
+        "reuse": "Reutilizar un mismo archivo en varias entidades sin duplicarlo.",
+        "versions": "Tener mis documentos de obra versionados, con estados (borrador/aprobado/archivado) e historial.",
+        "download": "Descargas rápidas y seguras (enlaces temporales) sin depender de quien los subió."
+      },
+      "submodules": {
+        "model": {
+          "name": "F0 · Diseño del modelo (MediaFile, StorageProviderInterface, MIME)",
+          "note": "Entregado como CanonicalImage (Shared/Images) y el agregado Document; ADR images-vs-documents-conservation-contract"
+        },
+        "localStorage": {
+          "name": "F1 · Almacenamiento local y subida/descarga por tenant",
+          "note": "Imágenes: hecho. Documentos: ingesta, análisis, lectura auditada y vistas previas de página construidas, con la ingesta y la lectura apagadas en producción. Sin acotar por tenant"
+        },
+        "library": {
+          "name": "F2 · Biblioteca de medios genérica (reutilización, sin duplicados, etiquetas)"
+        },
+        "documents": {
+          "name": "F3 · Sistema documental (agregado Document, versionado, tipos, estados)",
+          "note": "Registro de custodia, análisis, lectura auditada, borrado, versionado (solo API), vistas previas de página y documentos justificativos de cuentas bancarias entregados (ADR documents-custody-log). Aún sin tipos, estados borrador/aprobado, pantalla de documentos ni interfaz de versiones"
+        },
+        "abstraction": {
+          "name": "F4 · Abstracción del almacenamiento (S3/MinIO, intercambiable por configuración)",
+          "note": "La abstracción Flysystem ya está; solo hay adaptadores locales configurados"
+        },
+        "optimisation": {
+          "name": "F5 · Optimización SaaS (URL firmadas, CDN, miniaturas, OCR)",
+          "note": "Existen vistas previas de páginas PDF (F3); el OCR y la búsqueda se aplazan hasta que algo los necesite"
+        }
+      }
+    },
+    "frontend": {
+      "name": "Plataforma de frontend (PWA)",
+      "objective": "Una plataforma de frontend reutilizable: sistema de diseño, capa de cliente de la API, estado y carga por módulo, con una base offline-first.",
+      "needs": {
+        "consistent": "Que toda la aplicación se vea y se comporte igual, pantalla a pantalla.",
+        "fast": "Que la aplicación cargue rápido aunque crezca el número de módulos.",
+        "offline": "Poder seguir trabajando con cobertura intermitente (la base para el trabajo en obra)."
+      },
+      "submodules": {
+        "designSystem": {
+          "name": "Sistema de diseño (tokens, componentes compuestos, patrones)",
+          "note": "Existen los primitivos y los compuestos (pwa/DESIGN.md); tokens sin verificar"
+        },
+        "apiClient": {
+          "name": "Capa de cliente de la API (puerto HTTP y adaptadores)",
+          "note": "Puerto HttpClient con adaptadores fetch y mock"
+        },
+        "state": {
+          "name": "Gestión del estado (preferencias, caché de listados)",
+          "note": "Existen los hooks de recursos; el tema y el idioma se guardan en la cuenta, el resto de las preferencias solo en localStorage"
+        },
+        "offline": {
+          "name": "Base offline-first (service worker, cola de sincronización)"
+        },
+        "lazyLoading": {
+          "name": "Carga diferida y división del código por módulo"
+        }
+      }
+    },
+    "privacy": {
+      "name": "Privacidad y protección de datos (RGPD)",
+      "objective": "Los datos personales se pueden suprimir a petición y quedan fuera de los registros duraderos, con garantías que la suite de pruebas ejecuta.",
+      "needs": {
+        "erase": "Que los datos de una persona se puedan suprimir cuando lo pida, sin romper el registro de auditoría.",
+        "noLeftovers": "Que los datos personales nunca se queden en logs ni en diffs de auditoría donde ninguna supresión pueda alcanzarlos."
+      },
+      "submodules": {
+        "cryptoShredding": {
+          "name": "Almacén de claves con crypto-shredding para diffs de auditoría sin datos personales legibles",
+          "note": "Shared/Crypto y Shared/Privacy; ADR regulatory-audit-trail"
+        },
+        "guarantees": {
+          "name": "Garantías de supresión ejecutables (rastro del actor, sujeto de identidad, referencias a personas)",
+          "note": "Épica gdpr-hardening"
+        },
+        "access": {
+          "name": "Exportación para el derecho de acceso del interesado"
+        }
+      }
+    },
+    "authentication": {
+      "name": "Refuerzo de la autenticación y recuperación",
+      "objective": "Alta, inicio de sesión y recuperación de la cuenta que resisten el abuso y cuya preparación se puede demostrar antes de necesitarlos.",
+      "needs": {
+        "recover": "Darme de alta con una invitación y recuperar mi cuenta sin acudir a un administrador por cada descuido.",
+        "abuse": "Que las contraseñas erróneas repetidas o las peticiones abusivas no puedan dejar fuera a todo el equipo ni dejar entrar a nadie."
+      },
+      "submodules": {
+        "onboarding": {
+          "name": "Ciclo de alta por invitación",
+          "note": "ADR identity-invitation-lifecycle"
+        },
+        "lockout": {
+          "name": "Bloqueo del inicio de sesión y límite de peticiones"
+        },
+        "reset": {
+          "name": "Restablecimiento de contraseña y secreto de recuperación",
+          "note": "ADR administrative-recovery-channel"
+        },
+        "readiness": {
+          "name": "Comprobaciones de preparación para la recuperación",
+          "note": "A un administrador sin un secreto de recuperación vigente se le obliga a crear uno, o se le avisa si caducó; épica recovery-readiness cerrada"
+        },
+        "twoStep": {
+          "name": "Verificación en dos pasos opcional (TOTP y códigos de recuperación)",
+          "note": "Desactivada por defecto para todos; incluye el restablecimiento por un administrador (ADR two-step-verification)"
+        }
+      }
+    },
+    "images": {
+      "name": "Imágenes compartidas",
+      "objective": "Un único punto de subida, entrega y borrado de imágenes, reutilizado por todas las entidades que muestran un logotipo o una foto.",
+      "needs": {
+        "attach": "Adjuntar un logotipo o una foto a un registro y verlo en todos los sitios donde aparece ese registro.",
+        "remove": "Que al eliminar un registro se eliminen también sus imágenes."
+      },
+      "submodules": {
+        "canonical": {
+          "name": "Subida y entrega de la imagen canónica",
+          "note": "Shared/Images; ADR image-read-route-contract e image-read-failure-signal-bound"
+        },
+        "deletion": {
+          "name": "Transporte de la señal de borrado",
+          "note": "ADR image-deletion-signal-transport"
+        },
+        "control": {
+          "name": "Control de subida y visualización compartidos (PWA)"
+        },
+        "consumers": {
+          "name": "Consumidores: logotipo del banco, avatar del usuario",
+          "note": "El logotipo se gestiona desde la página de edición del banco; el avatar, desde la página de detalle del usuario"
+        }
+      }
+    },
     "identity": {
       "name": "Identidad y organización",
+      "objective": "Usuarios, organizaciones (la frontera multi-tenant) y equipos.",
       "needs": {
         "manage": "Gestionar los usuarios y los equipos de mi organización.",
         "invite": "Invitar a personas y darles el rol y los permisos adecuados.",
         "profile": "Editar mi perfil, mi contraseña y mis preferencias."
+      },
+      "submodules": {
+        "users": {
+          "name": "Usuarios",
+          "note": "Invitación, estado, roles y supresión desde la consola de administración"
+        },
+        "organizations": {
+          "name": "Organizaciones (frontera multi-tenant)",
+          "note": "Perfil y lista de miembros de solo lectura; aún sin edición y con una sola organización"
+        },
+        "teams": {
+          "name": "Equipos"
+        },
+        "roles": {
+          "name": "Roles y permisos (interfaz)",
+          "note": "Se pueden asignar roles; no hay editor de permisos (la política es estática)"
+        },
+        "profile": {
+          "name": "Perfil y preferencias del usuario",
+          "note": "La contraseña, la verificación en dos pasos, el secreto de recuperación, las sesiones, el avatar, el tema y el idioma son reales; la página de notificaciones es provisional"
+        }
       }
     },
     "commercial": {
       "name": "Comercial (ventas y prospección)",
+      "objective": "Prospección, embudo de venta privada e historial de la relación con el cliente (lenguaje del dominio, no un «CRM» genérico).",
       "needs": {
         "singlePlace": "Tener todos mis clientes, contactos y oportunidades en un solo sitio.",
         "stages": "Seguir cada oportunidad por sus fases hasta que se cierra.",
         "log": "Registrar llamadas, tareas, correos y notas sin perder el hilo.",
         "followUp": "No olvidar nunca un seguimiento comercial.",
         "campaigns": "Lanzar campañas y atribuirles los leads que generan."
+      },
+      "submodules": {
+        "leads": {
+          "name": "Entrada de leads (LeadSource)"
+        },
+        "contacts": {
+          "name": "Contactos y cuentas (el rol comercial de una Party)"
+        },
+        "pipeline": {
+          "name": "Embudo (fases configurables)"
+        },
+        "opportunities": {
+          "name": "Oportunidades"
+        },
+        "campaigns": {
+          "name": "Campañas (marketing) y atribución de leads"
+        },
+        "activities": {
+          "name": "Actividades e interacciones (llamadas, reuniones, correos)"
+        },
+        "notes": {
+          "name": "Notas y adjuntos"
+        },
+        "documents": {
+          "name": "Documentos comerciales",
+          "note": "sobre el núcleo 0.8"
+        },
+        "scoring": {
+          "name": "Puntuación de leads"
+        },
+        "triggers": {
+          "name": "Automatismos básicos (basados en eventos)"
+        }
+      }
+    },
+    "tenders": {
+      "name": "Gestión de licitaciones públicas",
+      "objective": "Seguimiento de las licitaciones públicas por su propio ciclo: convocatoria → estudio → propuesta → adjudicación.",
+      "needs": {
+        "deadline": "No perder nunca un plazo de presentación.",
+        "documentation": "Gestionar los pliegos y la documentación de cada licitación.",
+        "decision": "Decidir si presentarse o no y seguir la adjudicación."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Registro de licitaciones públicas"
+        },
+        "deadlines": {
+          "name": "Plazos de presentación y avisos (72 h)"
+        },
+        "documents": {
+          "name": "Documentos de la licitación (pliegos)"
+        },
+        "decision": {
+          "name": "Decisión de presentarse o no"
+        },
+        "award": {
+          "name": "Seguimiento de la adjudicación (ganada/perdida/desierta)"
+        },
+        "kanban": {
+          "name": "Tablero kanban (convocatoria → adjudicación)"
+        }
       }
     },
     "proposal": {
       "name": "Propuesta comercial (ofertas)",
+      "objective": "La oferta técnica y económica para el cliente, con un plazo de validez, derivada del presupuesto interno (Budgeting).",
       "needs": {
         "offer": "Enviar una oferta profesional ligada al estudio de costes.",
         "validity": "Controlar la validez y el estado de cada propuesta.",
         "site": "Que al aceptarse una propuesta se cree la obra automáticamente."
+      },
+      "submodules": {
+        "documents": {
+          "name": "Documentos de la propuesta (técnica y económica)"
+        },
+        "estimate": {
+          "name": "Estimación de costes (para el cliente, a partir de un Budget)"
+        },
+        "lifecycle": {
+          "name": "Plazo de validez y ciclo de vida (emitida/aceptada/rechazada)"
+        },
+        "accept": {
+          "name": "Aceptación → creación de la obra",
+          "note": "evento proposal.accepted"
+        }
       }
     },
     "projects": {
       "name": "Obras / Gestión de la construcción",
+      "objective": "Vertical principal: gestión de una obra de principio a fin.",
       "needs": {
         "control": "Controlar cada obra de principio a fin en un solo sitio.",
         "progress": "Ver el avance real por fase e hito en tiempo real.",
         "who": "Saber quién está haciendo qué tarea y cuándo."
+      },
+      "submodules": {
+        "projects": {
+          "name": "Obras"
+        },
+        "phases": {
+          "name": "Fases e hitos"
+        },
+        "chapters": {
+          "name": "Estructura de capítulos (WBS)"
+        },
+        "tasks": {
+          "name": "Tareas y asignaciones"
+        },
+        "planning": {
+          "name": "Planificación (tareas, Gantt)"
+        },
+        "progress": {
+          "name": "Seguimiento del avance"
+        },
+        "status": {
+          "name": "Ciclo de vida de la obra"
+        },
+        "resources": {
+          "name": "Puntos de extensión para asignar recursos"
+        }
+      }
+    },
+    "siteOperations": {
+      "name": "Ejecución de obra",
+      "objective": "El día a día de la obra en campo: diario, mediciones, certificaciones (a origen), incidencias, calidad y seguridad.",
+      "needs": {
+        "diary": "Llevar el diario de obra día a día.",
+        "certify": "Certificar el avance para poder facturarlo a origen.",
+        "records": "Registrar mediciones, incidencias, controles de calidad y seguridad."
+      },
+      "submodules": {
+        "diary": {
+          "name": "Diario de obra (parte diario)"
+        },
+        "measurements": {
+          "name": "Mediciones"
+        },
+        "certifications": {
+          "name": "Certificaciones (a origen)",
+          "note": "medición → certificación → factura (2.3)"
+        },
+        "incidents": {
+          "name": "Incidencias"
+        },
+        "quality": {
+          "name": "Controles de calidad"
+        },
+        "safety": {
+          "name": "Registros de seguridad (PRL)"
+        },
+        "planning": {
+          "name": "Planificación de la obra"
+        }
       }
     },
     "budgeting": {
       "name": "Motor de presupuestos y estimación",
+      "objective": "Presupuestos por obra con estructura de costes y versionado.",
       "needs": {
         "lines": "Presupuestar cada obra con sus propias partidas de coste.",
         "templates": "Reutilizar plantillas en lugar de empezar de cero cada vez.",
         "margin": "Comparar lo previsto con lo real y ver el margen.",
         "tender": "Estudiar la viabilidad económica de una licitación antes de presentarme a ella."
+      },
+      "submodules": {
+        "creation": {
+          "name": "Creación de presupuestos por obra"
+        },
+        "lines": {
+          "name": "Estructura de costes por partidas"
+        },
+        "templates": {
+          "name": "Plantillas de estimación"
+        },
+        "versions": {
+          "name": "Versionado de presupuestos"
+        },
+        "margin": {
+          "name": "Cálculo del margen"
+        },
+        "forecast": {
+          "name": "Estructura de previsto frente a real"
+        },
+        "preBid": {
+          "name": "Estudio de costes previo a la licitación",
+          "note": "presupuesto en borrador para una licitación, antes de cualquier adjudicación"
+        }
       }
     },
     "procurement": {
       "name": "Compras e inventario (almacén)",
+      "objective": "Proveedores, compras y control de stock por obra.",
       "needs": {
         "where": "Saber qué material tengo y en qué almacén está.",
         "orders": "Hacer pedidos de compra a los proveedores y seguirlos.",
         "reserve": "Reservar material para una obra concreta.",
         "lowStock": "Recibir un aviso antes de quedarme sin stock."
+      },
+      "submodules": {
+        "suppliers": {
+          "name": "Proveedores"
+        },
+        "orders": {
+          "name": "Pedidos de compra"
+        },
+        "materials": {
+          "name": "Catálogo de materiales"
+        },
+        "locations": {
+          "name": "Ubicaciones de stock"
+        },
+        "movements": {
+          "name": "Movimientos de stock (entrada/salida/traspaso)"
+        },
+        "reservations": {
+          "name": "Sistema de reservas por obra"
+        },
+        "reorder": {
+          "name": "Reaprovisionamiento (automatización futura)"
+        }
       }
     },
     "configurator": {
       "name": "Configurador y precios dinámicos",
+      "objective": "Un configurador visual por capas (pavimentos como primera vertical) que calcula el coste y el precio y genera partidas de presupuesto.",
       "needs": {
         "layers": "Configurar una estructura por capas y ver al instante su coste de material, mano de obra y transporte.",
         "reuse": "Reutilizar configuraciones estándar y ajustar los precios con reglas en lugar de a mano.",
         "budget": "Llevar la configuración directamente a un presupuesto sin recalcular nada."
+      },
+      "submodules": {
+        "layers": {
+          "name": "Configurador visual de capas y estructuras (pavimentos)"
+        },
+        "components": {
+          "name": "Catálogo de componentes y capas (materiales por capa)"
+        },
+        "cost": {
+          "name": "Cálculo de costes (material, mano de obra y transporte)"
+        },
+        "productivity": {
+          "name": "Ratios de productividad"
+        },
+        "pricing": {
+          "name": "Motor de reglas de precios dinámicos"
+        },
+        "output": {
+          "name": "Resultado → generación de partidas de presupuesto",
+          "note": "alimenta 1.4"
+        }
       }
     },
     "workforce": {
       "name": "Personal y control de horas",
+      "objective": "Personal, subcontratas y partes de trabajo con coste por hora.",
       "needs": {
         "hours": "Registrar las horas trabajadas por tarea y por obra.",
         "logs": "Llevar los partes de trabajo de empleados y subcontratas.",
         "cost": "Saber el coste real de la mano de obra de cada obra.",
         "workload": "Planificar la carga de trabajo del equipo."
+      },
+      "submodules": {
+        "employees": {
+          "name": "Empleados"
+        },
+        "subcontractors": {
+          "name": "Subcontratas"
+        },
+        "logs": {
+          "name": "Partes de trabajo"
+        },
+        "time": {
+          "name": "Control de horas (por tarea y por obra)"
+        },
+        "scheduling": {
+          "name": "Programación y planificación de la carga de trabajo"
+        },
+        "cost": {
+          "name": "Coste por unidad de mano de obra"
+        }
+      }
+    },
+    "documents": {
+      "name": "Sistema de gestión documental (DMS)",
+      "objective": "La capa de negocio documental sobre el núcleo de medios (0.8): documentos por obra, plantillas y permisos. El almacenamiento y el versionado vienen de 0.8: aquí no se duplican.",
+      "needs": {
+        "together": "Guardar juntos todos los documentos de una obra y encontrarlos rápido.",
+        "latest": "Llegar siempre a la última versión de cada documento.",
+        "control": "Controlar quién puede ver o editar cada documento."
+      },
+      "submodules": {
+        "linked": {
+          "name": "Documentos vinculados a la obra"
+        },
+        "templates": {
+          "name": "Plantillas (contratos, informes)"
+        },
+        "permissions": {
+          "name": "Permisos por documento"
+        },
+        "signatures": {
+          "name": "Firmas electrónicas"
+        },
+        "licences": {
+          "name": "Licencias y permisos de obra (cumplimiento)"
+        },
+        "audit": {
+          "name": "Registro de auditoría de los documentos",
+          "note": "sobre 0.7"
+        }
       }
     },
     "finance": {
       "name": "Capa financiera (núcleo financiero del ERP)",
+      "objective": "Facturación, pagos y suma de costes por obra.",
       "needs": {
         "invoices": "Emitir y controlar las facturas de clientes y proveedores.",
         "outstanding": "Seguir los cobros y los pagos pendientes.",
         "treasury": "Ver el flujo de caja y la tesorería de un vistazo.",
         "margin": "Saber el coste y el margen reales de cada obra."
+      },
+      "submodules": {
+        "banks": {
+          "name": "Bancos y tesorería (la vertical de referencia)",
+          "note": "Bank y BankAccount (ADR bank-bankaccount-modeling)"
+        },
+        "invoices": {
+          "name": "Facturas (cliente/proveedor)"
+        },
+        "payments": {
+          "name": "Seguimiento de pagos"
+        },
+        "certifications": {
+          "name": "Facturación por certificaciones (según el avance)",
+          "note": "desde 1.3"
+        },
+        "reconciliation": {
+          "name": "Conciliación bancaria (casado automático)"
+        },
+        "journal": {
+          "name": "Asientos automáticos (operación → contabilidad)"
+        },
+        "cashFlow": {
+          "name": "Vista del flujo de caja"
+        },
+        "costs": {
+          "name": "Suma de costes por obra"
+        },
+        "tax": {
+          "name": "Capa de abstracción fiscal (preparada para cambios)"
+        },
+        "reporting": {
+          "name": "Motor de informes financieros"
+        }
+      }
+    },
+    "mobile": {
+      "name": "Operaciones móviles en obra",
+      "objective": "La obra como fuente de datos en tiempo real: capturar partes de trabajo, fotos e incidencias desde el móvil, con o sin cobertura.",
+      "needs": {
+        "logs": "Registrar partes de trabajo desde la obra, sin volver a la oficina.",
+        "photos": "Adjuntar a la obra fotos geolocalizadas de avances e incidencias.",
+        "sync": "Que lo capturado sin cobertura se sincronice solo cuando vuelva la conexión."
+      },
+      "submodules": {
+        "logs": {
+          "name": "Captura de partes de trabajo en obra"
+        },
+        "photos": {
+          "name": "Fotos e incidencias geolocalizadas"
+        },
+        "offline": {
+          "name": "Modo sin conexión y sincronización"
+        },
+        "approvals": {
+          "name": "Aprobaciones desde el móvil"
+        },
+        "measurements": {
+          "name": "Mediciones en campo → certificación",
+          "note": "alimenta 1.3 y 2.3"
+        }
       }
     },
     "costAllocation": {
       "name": "Motor de imputación de costes",
+      "objective": "Centros de coste y reglas de imputación auditables que reparten los costes reales (horas, compras, costes indirectos) entre obras y objetos de coste.",
       "needs": {
         "centres": "Definir centros de coste y repartir los costes indirectos con reglas, no a ojo.",
         "charge": "Imputar automáticamente cada hora, compra y gasto a la obra que corresponde.",
         "audit": "Auditar paso a paso cómo se calculó cada imputación."
+      },
+      "submodules": {
+        "centres": {
+          "name": "Centros de coste (jerárquicos)"
+        },
+        "drivers": {
+          "name": "Registro de inductores de coste (basado en eventos)",
+          "note": "time.logged, goods.received, cost-accrued"
+        },
+        "rules": {
+          "name": "Motor de reglas de imputación",
+          "note": "directa / indirecta / % / volumen / horas / consumo / fórmula"
+        },
+        "runs": {
+          "name": "Ejecuciones de imputación (por evento y por lotes)"
+        },
+        "overhead": {
+          "name": "Reparto de costes indirectos y generales"
+        },
+        "trail": {
+          "name": "Rastro auditable de la imputación"
+        }
       }
     },
     "portals": {
       "name": "Portales externos",
+      "objective": "Superficies de autoservicio por tipo de actor (cliente, proveedor, subcontrata, empleado); cada una expone solo sus propios datos y flujos mediante RBAC + ABAC.",
       "needs": {
         "client": "Como cliente, ver mis obras, certificaciones y facturas y aprobar lo que me toca aprobar.",
         "supplier": "Como proveedor o subcontrata, consultar pedidos y subir partes de trabajo o facturas sin llamar a la oficina.",
         "employee": "Como empleado, registrar mis horas y llegar a mis documentos con mi propio acceso."
+      },
+      "submodules": {
+        "shell": {
+          "name": "Estructura del portal y control de acceso ABAC",
+          "note": "BusinessContext: employeeStatus / customerStatus"
+        },
+        "client": {
+          "name": "Portal del cliente (obras, certificaciones, facturas, aprobaciones)"
+        },
+        "supplier": {
+          "name": "Portal del proveedor (pedidos, albaranes, facturas)"
+        },
+        "subcontractor": {
+          "name": "Portal de la subcontrata (partes de trabajo, certificaciones)"
+        },
+        "employee": {
+          "name": "Portal del empleado (partes de trabajo, horas, documentos)"
+        },
+        "invitations": {
+          "name": "Invitaciones al portal y sesiones acotadas"
+        }
       }
     },
     "commissions": {
       "name": "Motor de comisiones",
+      "objective": "Planes de comisión por beneficiario (cliente, proveedor, empleado, empresa) con devengo por evento y liquidación.",
       "needs": {
         "define": "Definir comisiones por porcentaje, importe fijo o tramos de volumen.",
         "computed": "Que la comisión se calcule sola cuando se gana una venta o se cobra una factura.",
         "settle": "Liquidar las comisiones con un desglose claro de cómo se han calculado."
+      },
+      "submodules": {
+        "plans": {
+          "name": "Planes de comisión",
+          "note": "% / fijo / por tramos de volumen"
+        },
+        "beneficiaries": {
+          "name": "Beneficiarios (clientes / proveedores / empleados / empresas)"
+        },
+        "triggers": {
+          "name": "Eventos desencadenantes",
+          "note": "opportunity.won, invoice.paid"
+        },
+        "accrual": {
+          "name": "Devengo y liquidación"
+        },
+        "statements": {
+          "name": "Extractos de comisiones (liquidaciones)"
+        }
+      }
+    },
+    "resources": {
+      "name": "Recursos (maquinaria y equipos)",
+      "objective": "Maquinaria y vehículos como activos: asignación a una obra, coste interno y mantenimiento.",
+      "needs": {
+        "inventory": "Saber qué maquinaria y vehículos tengo y dónde están.",
+        "assign": "Asignar activos a una obra y conocer su coste real.",
+        "maintenance": "Controlar el mantenimiento y la disponibilidad."
+      },
+      "submodules": {
+        "machinery": {
+          "name": "Registro de maquinaria"
+        },
+        "vehicles": {
+          "name": "Registro de vehículos"
+        },
+        "assignments": {
+          "name": "Asignaciones a obra o tarea"
+        },
+        "rate": {
+          "name": "Tarifa de coste interno (hora/día)"
+        },
+        "maintenance": {
+          "name": "Registro de mantenimiento y avisos"
+        }
+      }
+    },
+    "automation": {
+      "name": "Motor de automatización",
+      "objective": "Un motor de reglas y flujos de trabajo que reacciona a los eventos de dominio.",
+      "needs": {
+        "repetitive": "Automatizar tareas repetitivas con reglas del tipo «si pasa X, haz Y».",
+        "design": "Diseñar mis propios flujos de trabajo sin programar.",
+        "onItsOwn": "Que el sistema cree tareas y envíe avisos por mí, él solo."
+      },
+      "submodules": {
+        "triggers": {
+          "name": "Registro de eventos desencadenantes"
+        },
+        "rules": {
+          "name": "Motor de reglas (SI/ENTONCES)"
+        },
+        "workflows": {
+          "name": "Motor de flujos de trabajo (máquina de estados y DAG)"
+        },
+        "actions": {
+          "name": "Sistema de acciones (enviar un correo, actualizar una entidad, crear una tarea)"
+        },
+        "compensation": {
+          "name": "Reintentos y compensación (sagas ligeras)"
+        },
+        "builder": {
+          "name": "Editor visual de flujos de trabajo (interfaz clave)"
+        },
+        "generation": {
+          "name": "Generación automática de documentos",
+          "note": "presupuestos, certificaciones, facturas y pedidos de compra a partir de plantillas y reglas"
+        },
+        "synchronisation": {
+          "name": "Sincronización de estados entre módulos",
+          "note": "venta ganada → obra, presupuesto y planificación, sin traspasos manuales"
+        },
+        "capture": {
+          "name": "Captura automática de datos (OCR / entrada por correo)"
+        },
+        "purchasing": {
+          "name": "Compras por umbral",
+          "note": "con aprobación opcional"
+        },
+        "autopilot": {
+          "name": "Piloto automático por obra",
+          "note": "automático dentro de unos límites; avisos solo en las excepciones"
+        }
       }
     },
     "notifications": {
       "name": "Sistema de notificaciones",
+      "objective": "Un centro de notificaciones en la aplicación, por correo y push, con preferencias por usuario.",
       "needs": {
         "immediate": "Enterarme al momento de lo que me afecta.",
         "choose": "Elegir qué avisos quiero y por qué canal (aplicación, correo o push).",
         "centre": "Ver mis notificaciones en un único centro."
+      },
+      "submodules": {
+        "centre": {
+          "name": "Centro de notificaciones (en la aplicación)",
+          "note": "mensajes emergentes y tiempo real con Mercure"
+        },
+        "email": {
+          "name": "Notificaciones por correo",
+          "note": "Correos de la cuenta (invitación, contraseña, bloqueo, segundo paso) y un handler de negocio (BankChanged)"
+        },
+        "subscriptions": {
+          "name": "Suscripciones a eventos por usuario y por rol"
+        },
+        "preferences": {
+          "name": "Motor de preferencias de notificación"
+        },
+        "push": {
+          "name": "Notificaciones push (PWA)"
+        },
+        "realtime": {
+          "name": "Actualización de listados en tiempo real (Mercure)",
+          "note": "Los topics de bancos actualizan el listado abierto"
+        }
       }
     },
     "featureFlags": {
       "name": "Sistema de activación de funciones",
+      "objective": "Activación por tenant y por usuario y despliegue gradual.",
       "needs": {
         "toggle": "Activar o desactivar funciones para mi organización sin esperar a un despliegue.",
         "trial": "Probar novedades con un grupo pequeño antes de abrirlas a todos."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Registro de funciones activables"
+        },
+        "tenant": {
+          "name": "Activación por tenant"
+        },
+        "user": {
+          "name": "Segmentación por usuario"
+        },
+        "rollout": {
+          "name": "Sistema de despliegue gradual"
+        },
+        "abTesting": {
+          "name": "Base para pruebas A/B"
+        }
+      }
+    },
+    "reporting": {
+      "name": "Motor de informes",
+      "objective": "KPI configurables y paneles de obra y financieros con exportación.",
+      "needs": {
+        "dashboards": "Ver paneles de obra y financieros de un vistazo.",
+        "kpis": "Crear mis propios KPI sin depender de nadie.",
+        "share": "Exportar informes a PDF o Excel para compartirlos."
+      },
+      "submodules": {
+        "kpis": {
+          "name": "Creador de KPI (configurable)"
+        },
+        "projectDashboards": {
+          "name": "Paneles de obra"
+        },
+        "financialDashboards": {
+          "name": "Paneles financieros"
+        },
+        "export": {
+          "name": "Motor de exportación (PDF/Excel)"
+        },
+        "aggregation": {
+          "name": "Capa de agregación de consultas (modelos de lectura)"
+        }
       }
     },
     "analytics": {
       "name": "Análisis avanzado",
+      "objective": "Desviación de costes, rentabilidad y detección de cuellos de botella.",
       "needs": {
         "variance": "Detectar las desviaciones de coste a tiempo, no cuando ya es tarde.",
         "profitable": "Saber qué obras son realmente rentables.",
         "bottlenecks": "Anticipar los cuellos de botella antes de que frenen la obra."
+      },
+      "submodules": {
+        "deviation": {
+          "name": "Análisis de desviaciones de coste"
+        },
+        "profitability": {
+          "name": "Seguimiento de la rentabilidad de las obras"
+        },
+        "forecasting": {
+          "name": "Motor de previsión (al principio, basado en reglas)"
+        },
+        "prediction": {
+          "name": "Predicción de sobrecostes y retrasos (histórico de obras)"
+        },
+        "bottlenecks": {
+          "name": "Detección de cuellos de botella (análisis de flujos y tiempos)"
+        }
+      }
+    },
+    "integration": {
+      "name": "Capa de integración",
+      "objective": "Webhooks, una pasarela de API externa y procesos de importación y exportación.",
+      "needs": {
+        "connect": "Conectar ERPify con mi contabilidad, mi banco u otras herramientas.",
+        "transfer": "Importar y exportar datos sin teclearlos a mano.",
+        "events": "Recibir y enviar eventos a sistemas externos (webhooks)."
+      },
+      "submodules": {
+        "webhooks": {
+          "name": "Sistema de webhooks (entrantes/salientes)"
+        },
+        "gateway": {
+          "name": "Pasarela de API externa"
+        },
+        "connectors": {
+          "name": "Conectores del ERP (contabilidad, bancos…)"
+        },
+        "pipelines": {
+          "name": "Procesos de importación y exportación"
+        },
+        "eventBus": {
+          "name": "Separación del bus de eventos de integración"
+        }
+      }
+    },
+    "extensions": {
+      "name": "Sistema de complementos y extensiones",
+      "objective": "Un registro de módulos activables por tenant con puntos de extensión.",
+      "needs": {
+        "modules": "Añadir o quitar módulos según lo que necesite mi organización.",
+        "pay": "Pagar solo por las capacidades que uso de verdad."
+      },
+      "submodules": {
+        "registry": {
+          "name": "Sistema de registro de módulos"
+        },
+        "toggle": {
+          "name": "Activación y desactivación dinámica de módulos por tenant"
+        },
+        "hooks": {
+          "name": "Puntos de extensión en los eventos de dominio"
+        },
+        "api": {
+          "name": "Puntos de extensión de la API"
+        }
+      }
+    },
+    "delivery": {
+      "name": "Sistema de integración y entrega continuas (CI/CD)",
+      "objective": "Proceso de compilación, promoción entre entornos y vuelta atrás automática.",
+      "needs": {
+        "fast": "Que las novedades y las correcciones lleguen rápido y sin romper nada.",
+        "rollback": "Que se pueda volver atrás al instante si un despliegue sale mal."
+      },
+      "submodules": {
+        "actions": {
+          "name": "Procesos de GitHub Actions",
+          "note": "Calidad y pruebas en cada push y PR, CodeQL y la comprobación de riesgos aceptados"
+        },
+        "promotion": {
+          "name": "Promoción entre entornos (dev → staging → prod)"
+        },
+        "migrations": {
+          "name": "Estrategia de automatización de migraciones",
+          "note": "deploy.sh ejecuta las migraciones; aún no hay copia de seguridad previa al despliegue en el proceso"
+        },
+        "rollback": {
+          "name": "Sistema de vuelta atrás"
+        },
+        "artifacts": {
+          "name": "Versionado de los artefactos de compilación"
+        }
+      }
+    },
+    "quality": {
+      "name": "Infraestructura de calidad y pruebas",
+      "objective": "Cobertura BDD, pruebas de contrato y utilidades de prueba para eventos.",
+      "needs": {
+        "tested": "Confiar en que cada versión se prueba antes de llegar a mí.",
+        "regressions": "Sufrir menos errores y regresiones en producción."
+      },
+      "submodules": {
+        "behat": {
+          "name": "Capa BDD con Behat"
+        },
+        "contract": {
+          "name": "Pruebas de contrato (API)",
+          "note": "Documento OpenAPI y tipos de la PWA generados del código; una divergencia hace fallar CI (ADR api-contract-openapi); algunas operaciones siguen sin tipar y la mayoría de los adaptadores de la PWA aún no usan los tipos"
+        },
+        "integration": {
+          "name": "Entorno de pruebas de integración"
+        },
+        "eventTesting": {
+          "name": "Utilidades de prueba para eventos",
+          "note": "Contextos de Behat para el almacén de eventos, el outbox, el consumidor y Mercure"
+        },
+        "factories": {
+          "name": "Factorías de datos de prueba (alineadas con DDD)",
+          "note": "Factorías de identidad, sesión, invitación y pertenencia para las fixtures"
+        }
+      }
+    },
+    "deployment": {
+      "name": "Infraestructura de despliegue",
+      "objective": "Entornos con Compose, despliegue blue/green y escalado de workers.",
+      "needs": {
+        "available": "Que la aplicación siga disponible, sin cortes, durante las actualizaciones.",
+        "performance": "Que el rendimiento se mantenga aunque aumente la carga."
+      },
+      "submodules": {
+        "compose": {
+          "name": "Entornos con Docker Compose"
+        },
+        "iac": {
+          "name": "Infraestructura como código (futuro)"
+        },
+        "blueGreen": {
+          "name": "Despliegue blue/green o progresivo"
+        },
+        "workers": {
+          "name": "Escalado de workers en segundo plano (consumidores de Messenger)",
+          "note": "Un solo servicio de worker; el escalado no se ha probado"
+        }
+      }
+    },
+    "assurance": {
+      "name": "Garantías de seguridad y recuperación ante desastres",
+      "objective": "Comprobaciones de seguridad en cada cambio, riesgos aceptados que se escriben y se vuelven a revisar, y copias de seguridad demostradas restaurándolas.",
+      "needs": {
+        "vulnerabilities": "Que las vulnerabilidades conocidas de las dependencias se detecten antes de llegar a mí.",
+        "restore": "Que mis datos se puedan restaurar tras un fallo, y que se haya probado."
+      },
+      "submodules": {
+        "dependencies": {
+          "name": "Actualización de dependencias (Dependabot y subidas agrupadas)"
+        },
+        "staticAnalysis": {
+          "name": "Análisis estático (CodeQL, reglas de Semgrep del repositorio, SonarQube)"
+        },
+        "gates": {
+          "name": "Pruebas de arquitectura (gates)",
+          "note": "api/tests/Unit/Gate"
+        },
+        "risks": {
+          "name": "Registro de riesgos aceptados con comprobación de su estado real",
+          "note": "PRODUCTION_SECURITY_CHECKLIST.md, sección 7"
+        },
+        "backup": {
+          "name": "Copia de seguridad, simulacro de restauración y envío a otra ubicación",
+          "note": "backup y restore de scripts/deploy; docs/vps-deployment.md"
+        },
+        "images": {
+          "name": "Análisis de imágenes, detección de secretos, SBOM y firma en CI",
+          "note": "docs/saas-production-roadmap.md, Fase A"
+        }
       }
     }
   }

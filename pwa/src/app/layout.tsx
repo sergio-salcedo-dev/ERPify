@@ -16,6 +16,7 @@ import { SymfonyDebugToolbar } from "@/context/shared/dev-tools/infrastructure/u
 import { LocaleTabSync } from "@/context/shared/i18n/infrastructure/ui/LocaleTabSync";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
+import { browserMessages } from "@/context/shared/i18n/infrastructure/browserMessages";
 import { getLocale, getTranslations } from "next-intl/server";
 import Script from "next/script";
 
@@ -86,7 +87,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               never unmounts with the guarded subtree — including under <SessionExpiryCurtain>,
               which clears any stale toast itself (`dismissAll()`) the instant it engages,
               rather than relying on an incidental unmount to hide one. */}
-          <NextIntlClientProvider>
+          <NextIntlClientProvider messages={browserMessages(locale)}>
             <Suspense>
               <LocaleTabSync />
             </Suspense>

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { relativeToPwa, sourceFiles, SRC_ROOT } from "./_catalogues";
 import { declaresAtRoot, undeclaredLiterals } from "./_englishParts";
 import { renderedLiterals } from "./_renderedLiterals";
+import { SHOWN_DATA, withoutData } from "./_shownData";
 
 /**
  * Copy written into a component is copy no catalogue holds, so it is rendered in one language whatever
@@ -18,15 +19,14 @@ import { renderedLiterals } from "./_renderedLiterals";
  * that each lower it to the same value merge without a conflict and red `main`, where the constant is then
  * re-measured.
  *
- * What is left is the long-form pages ({@link LONG_FORM}), and the count says so: a literal anywhere else is
- * refused by name. Two things are outside it:
+ * Nothing is left, so any literal is refused, by file. Two things are outside the count:
  *
  * - a **dev-only surface** ({@link isDevOnly}), which nobody using the product reads and which stays English:
  *   the folder of a page that answers 404 when the dev tools are not available, and the components of
  *   {@link DEV_ONLY_COMPONENTS}, each mounted only by such a page or behind the same check. Every page of such
  *   a folder has to hide itself, nothing outside may import from it, and each surface has to declare its
  *   English;
- * - a **datum** ({@link DATA}): text shown exactly as the machine writes it, which no language translates.
+ * - a **datum** ({@link SHOWN_DATA}): text shown exactly as the machine writes it, which no language translates.
  *
  * **What is counted** ({@link renderedLiterals}), read from the TypeScript AST of every `.tsx` under
  * `src/`:
@@ -50,32 +50,15 @@ import { renderedLiterals } from "./_renderedLiterals";
  * - a prop whose name carries none of the suffixes above;
  * - a string built by concatenation.
  *
- * So zero here will not mean "nothing left to translate": it means no literal sits in rendered position.
+ * So zero here does not mean "nothing left to translate": it means no literal sits in rendered position.
  * A surface is migrated when its copy comes from a catalogue, which is a claim about the surface, checked
  * by reading it in the other language.
  */
-const CEILING = 58;
+const CEILING = 0;
 
 const TSX = new Set([".tsx"]);
 /** The walk must be reading the application, not a narrowed corner of it. */
 const FILE_FLOOR = 200;
-
-/** Pages of prose, still written in English and declaring it. */
-const LONG_FORM = [
-  "src/app/backoffice/about/",
-  "src/app/backoffice/docs/flow/",
-  "src/app/backoffice/roadmap/",
-];
-
-/** Literals that are the datum itself, by the file showing them. Exactly these, so none outlives its use. */
-const DATA: Readonly<Record<string, readonly string[]>> = {
-  // The member names of the API's `debug` block, which only a development build receives.
-  "src/components/erpify/ProblemDisplay.tsx": ["exception", "message", "file", "chain"],
-  // The product's name.
-  "src/components/erpify/Logo.tsx": ["Erpify"],
-  // The sentinel the API writes over an erased value.
-  "src/context/backoffice/audit/infrastructure/ui/RedactedValue.tsx": ["[REDACTED]"],
-};
 
 /** Dev-only components that live outside a dev-only page's folder. */
 const DEV_ONLY_COMPONENTS: Readonly<Record<string, string>> = {
@@ -150,10 +133,10 @@ function isDevOnly(file: string): boolean {
 }
 
 function copyIn({ file, source }: SourceEntry): string[] {
-  const data = DATA[file] ?? [];
-  return renderedLiterals(file, source)
-    .map(({ text }) => text)
-    .filter((text) => !data.includes(text));
+  return withoutData(
+    file,
+    renderedLiterals(file, source).map(({ text }) => text),
+  );
 }
 
 const perFile = files
@@ -187,20 +170,8 @@ describe("copy still written into components", () => {
     });
   });
 
-  it("is left in the long-form pages alone", () => {
-    const elsewhere = perFile.filter(
-      ({ file }) => !LONG_FORM.some((folder) => file.startsWith(folder)),
-    );
-    expect(elsewhere).toEqual([]);
-
-    const finished = LONG_FORM.filter(
-      (folder) => !perFile.some(({ file }) => file.startsWith(folder)),
-    );
-    expect(finished).toEqual([]);
-  });
-
   it("exempts only data that is still shown", () => {
-    for (const [file, data] of Object.entries(DATA)) {
+    for (const [file, data] of Object.entries(SHOWN_DATA)) {
       const shown = renderedLiterals(file, sourceOf(file) ?? "").map(({ text }) => text);
       expect(
         data.filter((text) => !shown.includes(text)),
