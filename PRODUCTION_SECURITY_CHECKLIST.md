@@ -2750,7 +2750,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       rather than padded to, so it hid nothing. Now `RequestPasswordResetController` does the same in-band work
       for every address (budget claim, `PreIdentityTimingFloor`, one request attribute) and
       `PasswordResetRequestListener` runs the whole use case on `kernel.terminate`, after the response — the
-      route the recovery-throttle audit projection already took. The plaintext token is still minted and mailed
+      route the recovery-throttle audit projection already took. The recipient's language is read there too, only for a mail that
+      is about to be sent, so it adds nothing before the response on either branch
+      (`RequestPasswordResetControllerTest`). The plaintext token is still minted and mailed
       in one process and never dispatched: `SendEmailMessage` stays unrouted. **Residuals:** (a) a request
       that dies before its terminate phase loses the reset, indistinguishable from a refused mail — the
       requester re-asks; (b) the work still occupies the worker after the response, so a requester who can

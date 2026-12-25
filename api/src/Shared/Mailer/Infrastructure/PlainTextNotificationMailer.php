@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Mailer\Infrastructure;
 
+use DateTimeImmutable;
+use DateTimeZone;
+use Erpify\Shared\I18n\Domain\Locale;
+use Erpify\Shared\Mailer\Application\MailLocale;
+use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Application\MailWording;
+use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
+use IntlDateFormatter;
 use Override;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Throwable;
 
 /**
  * {@link NotificationMailer} using plain text plus an HTML body wrapped in a `pre` element (Symfony Mailer).
@@ -20,29 +29,40 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
         private RedactingMailer $mailer,
         #[Autowire(env: 'MAILER_FROM')]
         private string $mailFrom,
+        private BulletproofEmailChrome $chrome,
+        private MailWording $wording,
+        private MailLocale $locale,
     ) {
     }
 
     /**
-     * @param array<string, mixed> $fields
+     * @param list<NotificationField> $fields
      */
     #[Override]
     public function send(
         #[SensitiveParameter]
         string $to,
-        string $subject,
+        MailPhrase $subject,
         array $fields,
         ?string $correlationLabel = null,
     ): void {
-        $lines = [];
+        $phrases = ['subject' => $subject, 'event' => new MailPhrase('notification.event')];
 
-        if (null !== $correlationLabel && '' !== $correlationLabel) {
-            $lines[] = 'Event: ' . $correlationLabel;
-            $lines[] = '';
+        foreach ($fields as $position => $field) {
+            $phrases['field_' . $position] = $field->label;
         }
 
-        foreach ($fields as $key => $value) {
-            $lines[] = \sprintf('%s: %s', $key, $this->renderFieldValue($value));
+        $mail = $this->wording->word($phrases, $this->locale->forInstallation());
+        $lines = null === $correlationLabel || '' === $correlationLabel
+            ? []
+            : [\sprintf('%s: %s', $mail->text('event'), $correlationLabel), ''];
+
+        foreach ($fields as $position => $field) {
+            $lines[] = \sprintf(
+                '%s: %s',
+                $mail->text('field_' . $position),
+                $this->renderValue($field->value, $mail->locale),
+            );
         }
 
         $body = \implode("\n", $lines);
@@ -50,32 +70,35 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
         $this->mailer->send(
             from: $this->mailFrom,
             recipientEmail: $to,
-            subject: $subject,
+            subject: $mail->text('subject'),
             text: $body,
-            html: '<pre>' . \htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre>',
+            html: $this->chrome->render('<pre>' . $this->chrome->escape($body) . '</pre>', $mail->locale),
         );
     }
 
     /**
-     * Renders a field value as a stable, non-empty string. A boolean is a scalar, so `false` would
-     * otherwise vanish through `%s`; `null` is not scalar and must not be conflated with an encode
-     * failure; and a genuine `json_encode()` failure (resource, invalid UTF-8) stays visibly marked
-     * rather than silently dropping the field.
+     * A date keeps the offset it was handed over with, and names it. It is passed as an offset, never by the name it
+     * came under: ICU does not know `Z` or `CEST`. A date it still refuses is printed as ISO 8601, because a line
+     * nobody can word is no reason to lose the mail.
      */
-    private function renderFieldValue(mixed $value): string
+    private function renderValue(DateTimeImmutable|string $value, Locale $locale): string
     {
-        return match (true) {
-            \is_bool($value) => $value ? 'true' : 'false',
-            null === $value => 'null',
-            \is_scalar($value) => (string) $value,
-            default => $this->encodedOrMarked($value),
-        };
-    }
+        if (\is_string($value)) {
+            return $value;
+        }
 
-    private function encodedOrMarked(mixed $value): string
-    {
-        $encoded = \json_encode($value);
+        try {
+            $formatter = new IntlDateFormatter(
+                $locale->region(),
+                IntlDateFormatter::LONG,
+                IntlDateFormatter::LONG,
+                new DateTimeZone($value->format('P')),
+            );
+            $written = $formatter->format($value);
+        } catch (Throwable) {
+            $written = false;
+        }
 
-        return false === $encoded ? '[unserializable]' : $encoded;
+        return \is_string($written) ? $written : $value->format(DateTimeImmutable::ATOM);
     }
 }

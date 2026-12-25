@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Preferences\Domain;
 
 use Erpify\Iam\Preferences\Domain\Entity\UserPreferences;
-use Erpify\Iam\Preferences\Domain\Enum\Language;
 use Erpify\Iam\Preferences\Domain\Enum\Theme;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
@@ -96,9 +96,9 @@ final class UserPreferencesTest extends TestCase
         $later = SystemClock::now()->modify('+1 hour');
         SystemClock::set(new FixedClock($later));
 
-        $preferences->chooseLanguage(Language::SPANISH);
+        $preferences->chooseLanguage(Locale::ES);
 
-        $this->assertSame(Language::SPANISH, $preferences->language());
+        $this->assertSame(Locale::ES, $preferences->language());
         $this->assertNull($preferences->theme(), 'choosing a language says nothing about the theme');
         $this->assertFalse($preferences->isUndecided());
         $this->assertSame($later, $preferences->getUpdatedAt());
@@ -107,12 +107,12 @@ final class UserPreferencesTest extends TestCase
     public function testChoosingTheLanguageAlreadyHeldLeavesTheRowUntouched(): void
     {
         $preferences = UserPreferences::undecided(Uuid::generate(), Uuid::generate());
-        $preferences->chooseLanguage(Language::ENGLISH);
+        $preferences->chooseLanguage(Locale::EN);
 
         $held = $preferences->getUpdatedAt();
         SystemClock::set(new FixedClock($held->modify('+1 hour')));
 
-        $preferences->chooseLanguage(Language::ENGLISH);
+        $preferences->chooseLanguage(Locale::EN);
 
         $this->assertSame($held, $preferences->getUpdatedAt());
     }

@@ -78,6 +78,7 @@ final class ChangeMyPasswordTest extends TestCase
         $this->assertSame('erpify.iam.identity.password-changed', $eventBus->publishedEvents[0]::eventName());
         $this->assertSame([UserMother::DEFAULT_ID], $sessions->revokeAllCalls);
         $this->assertSame([UserMother::DEFAULT_EMAIL], $emails->sentTo);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($emails->recipients, 'userId'));
     }
 
     /**

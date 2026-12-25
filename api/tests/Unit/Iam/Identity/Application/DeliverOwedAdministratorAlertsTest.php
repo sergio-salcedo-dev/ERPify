@@ -12,6 +12,7 @@ use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -78,6 +79,10 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
         $this->deliver($alerts, Role::ADMIN);
 
         $this->assertSame(['alert ' . self::FIRST_ADMIN, 'alert ' . self::SECOND_ADMIN], $this->emails->sent);
+        $this->assertSame(
+            [self::FIRST_ADMIN_ID, self::SECOND_ADMIN_ID],
+            \array_column($this->emails->recipients, 'userId'),
+        );
         $this->assertSame([], $alerts->all(), 'the delivered alert was not discharged');
         $this->assertSame(['SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED'], $this->actions());
         $this->assertSame([[]], \array_column($this->audit->records, 'metadata'), 'who was told is not recorded');
@@ -316,7 +321,10 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             new PoisonedAdministratorAddressBook(
                 self::POISON_ID,
                 self::POISON_MESSAGE,
-                [self::FIRST_ADMIN, self::SECOND_ADMIN],
+                [
+                    new MailRecipient(self::FIRST_ADMIN_ID, self::FIRST_ADMIN),
+                    new MailRecipient(self::SECOND_ADMIN_ID, self::SECOND_ADMIN),
+                ],
             ),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),

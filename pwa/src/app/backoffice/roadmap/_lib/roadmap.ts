@@ -137,7 +137,7 @@ export const roadmapPhases: RoadmapPhase[] = [
     code: "0",
     label: "Platform foundation",
     summary:
-      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher. What is missing is their translation and that of the mails and the validation messages, tenant scoping of business data, offline support, metrics and a documents screen.",
+      "The enterprise-grade base everything else rests on. The event backbone, authentication, RBAC, audit trail, privacy guarantees, images and the documents backend are delivered, and documents have their first consumer, bank account evidence; i18n covers every page but the roadmap, the documentation and the about page, with a language switcher, every mail and the messages of a refused form. What is missing is the translation of those three pages, tenant scoping of business data, offline support, metrics and a documents screen.",
     modules: [
       {
         code: "0.1",
@@ -372,11 +372,15 @@ export const roadmapPhases: RoadmapPhase[] = [
             status: "done",
             note: "The choice is stored in the account and follows the person across devices; signed out it stays in the browser",
           },
-          { name: "Backend translations (Symfony Translation: validation, emails)" },
+          {
+            name: "Backend translations (Symfony Translation: validation, emails)",
+            status: "done",
+            note: "Every email is written in the language its recipient stored, else the installation's, and a validation message in the language the request asked for",
+          },
           {
             name: "Localised RFC 9457 error messages",
-            status: "in-progress",
-            note: "The API words the title of a problem in the language asked for; the messages of refused fields are English only",
+            status: "done",
+            note: "The API words the title of a problem and the messages of its refused fields in the language asked for",
           },
           {
             name: "Date/number/currency formatting per locale",
@@ -386,7 +390,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "Translation coverage in CI (missing keys fail)",
             status: "in-progress",
-            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. Validation messages and emails have no catalogue yet",
+            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. A validation message with no Spanish, or an email phrase missing in either language, fails as well",
           },
         ],
       },

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Tests\Support\ApiSourceFiles;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -34,11 +35,11 @@ use Throwable;
  * answer this repository already reached for `SchedulerCheckpointDurabilityGateTest`.
  *
  * What a green proves: the deployed ini declares the argument-stripping default; and every parameter named
- * `recipientEmail` under `api/src` is exactly this set, each carrying the attribute.
+ * `recipientEmail` or typed `MailRecipient` under `api/src` is exactly this set, each carrying the attribute.
  *
  * What it does not prove, and why no `php.lint.*` rule was written instead:
- * - It keys on the parameter NAME. An address carried under another name is invisible, and roughly twenty
- *   deployed parameters hold one right now — `RequestPasswordReset::request(string $email)` and
+ * - It keys on the parameter NAME and on one TYPE. An address carried under another name is invisible, and roughly
+ *   twenty deployed parameters hold one right now — `RequestPasswordReset::request(string $email)` and
  *   `SendInvitation::invite(string $email, …)` are the direct CALLERS of two sites pinned here. That axis is
  *   issue #769; a rule covering it needs a definition of "carries a person's address" that a gate can evaluate.
  * - Anonymous classes, closures and plain functions are unreachable: the walk derives a type from a file path.
@@ -57,6 +58,9 @@ final class SensitiveRecipientAddressGateTest extends TestCase
     /** The parameter this gate governs, matched case-insensitively so a re-spelling cannot slip the net. */
     private const string GOVERNED_PARAMETER = 'recipientEmail';
 
+    /** The type that carries the address together with the identity it belongs to, whatever the parameter is called. */
+    private const array GOVERNED_TYPES = [MailRecipient::class, '?' . MailRecipient::class];
+
     /** The ini that strips every frame argument, and the value that does it. */
     private const string ARGUMENT_STRIPPING_INI = '/frankenphp/conf.d/10-app.ini';
 
@@ -67,84 +71,80 @@ final class SensitiveRecipientAddressGateTest extends TestCase
      * @var list<string>
      */
     private const array GOVERNED_SITES = [
-        \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::sendAdministratorAlert($recipientEmail)',
-        \Erpify\Iam\Identity\Application\PasswordChangedEmailSender::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Application\PasswordResetEmailSender::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondFactorEnabledEmailSender::class . '::send($recipientEmail)',
+        \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\AccountLockedEmailSender::class . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\DeliverOwedAdministratorAlerts::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\NotifySecondStepNotices::class . '::tellOwnerOfTheLock($owner)',
+        \Erpify\Iam\Identity\Application\PasswordChangedEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\PasswordResetEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\SecondFactorEnabledEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendClearedFailuresNotice($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendFactorDisabledNotice($recipient)',
         \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendAdministratorAlert($recipientEmail)',
+            . '::sendFactorResetAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendFactorResetNotice($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendLiftedLockNotice($recipient)',
+        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendLockNotice($recipient)',
         \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendClearedFailuresNotice($recipientEmail)',
+            . '::sendRecoveryCodeUsedNotice($recipient)',
         \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendFactorDisabledNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendFactorResetAdministratorAlert($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendFactorResetNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendLiftedLockNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class . '::sendLockNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SecondStepNoticeEmailSender::class
-            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class . '::send($recipientEmail)',
+            . '::sendRecoveryCodesReplacedNotice($recipient)',
+        \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort::class
-            . '::sendAdministratorAlert($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SendPasswordResetEmailBestEffort::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort::class . '::send($recipientEmail)',
+            . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\SendPasswordResetEmailBestEffort::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort::class . '::send($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendAdministratorAlert($recipientEmail)',
+            . '::sendAdministratorAlert($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendClearedFailuresNotice($recipientEmail)',
+            . '::sendClearedFailuresNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendFactorDisabledNotice($recipientEmail)',
+            . '::sendFactorDisabledNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendFactorResetAdministratorAlert($recipientEmail)',
+            . '::sendFactorResetAdministratorAlert($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendFactorResetNotice($recipientEmail)',
+            . '::sendFactorResetNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendLiftedLockNotice($recipientEmail)',
+            . '::sendLiftedLockNotice($recipient)',
+        \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class . '::sendLockNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendLockNotice($recipientEmail)',
+            . '::sendRecoveryCodeUsedNotice($recipient)',
         \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort::class
-            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class . '::send($recipientEmail)',
+            . '::sendRecoveryCodesReplacedNotice($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class . '::send($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyAccountLockedEmailSender::class
-            . '::sendAdministratorAlert($recipientEmail)',
-        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordChangedEmailSender::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender::class . '::send($recipientEmail)',
-        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondFactorEnabledEmailSender::class
-            . '::send($recipientEmail)',
+            . '::sendAdministratorAlert($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordChangedEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonyPasswordResetEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondFactorEnabledEmailSender::class . '::send($recipient)',
+        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class . '::deliver($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::deliver($recipientEmail)',
+            . '::sendAdministratorAlert($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendAdministratorAlert($recipientEmail)',
+            . '::sendClearedFailuresNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendClearedFailuresNotice($recipientEmail)',
+            . '::sendFactorDisabledNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendFactorDisabledNotice($recipientEmail)',
+            . '::sendFactorResetAdministratorAlert($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendFactorResetAdministratorAlert($recipientEmail)',
+            . '::sendFactorResetNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendFactorResetNotice($recipientEmail)',
+            . '::sendLiftedLockNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendLiftedLockNotice($recipientEmail)',
+            . '::sendLockNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendLockNotice($recipientEmail)',
+            . '::sendRecoveryCodeUsedNotice($recipient)',
         \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendRecoveryCodeUsedNotice($recipientEmail)',
-        \Erpify\Iam\Identity\Infrastructure\Mail\SymfonySecondStepNoticeEmailSender::class
-            . '::sendRecoveryCodesReplacedNotice($recipientEmail)',
+            . '::sendRecoveryCodesReplacedNotice($recipient)',
         \Erpify\Iam\Invitation\Application\InvitationEmailSender::class . '::send($recipientEmail)',
         \Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort::class . '::send($recipientEmail)',
         \Erpify\Iam\Invitation\Infrastructure\Mail\CurrentTokenInvitationEmailSender::class . '::send($recipientEmail)',
         \Erpify\Iam\Invitation\Infrastructure\Mail\SymfonyInvitationEmailSender::class . '::send($recipientEmail)',
         \Erpify\Shared\Mailer\Infrastructure\RedactingMailer::class . '::send($recipientEmail)',
         \Erpify\Shared\Mailer\Infrastructure\SecurityLinkMailer::class . '::send($recipientEmail)',
+        \Erpify\Shared\Mailer\Infrastructure\SecurityNoticeMailer::class . '::send($recipientEmail)',
     ];
 
     #[Test]
@@ -195,7 +195,8 @@ final class SensitiveRecipientAddressGateTest extends TestCase
     }
 
     /**
-     * Every `$recipientEmail` parameter declared under `api/src`, mapped to whether it carries the attribute.
+     * Every `$recipientEmail` or {@see MailRecipient} parameter declared under `api/src`, mapped to whether it
+     * carries the attribute.
      *
      * @return array<string, bool>
      */
@@ -266,7 +267,10 @@ final class SensitiveRecipientAddressGateTest extends TestCase
         $sites = [];
 
         foreach ($method->getParameters() as $reflectionParameter) {
-            if (0 !== \strcasecmp(self::GOVERNED_PARAMETER, $reflectionParameter->getName())) {
+            if (
+                0 !== \strcasecmp(self::GOVERNED_PARAMETER, $reflectionParameter->getName())
+                && !\in_array((string) $reflectionParameter->getType(), self::GOVERNED_TYPES, true)
+            ) {
                 continue;
             }
 

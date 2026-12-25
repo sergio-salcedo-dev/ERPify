@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
+use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\RecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -97,7 +98,7 @@ final readonly class GenerateRecoveryCodes
             throw new SecondFactorNotEnrolled();
         }
 
-        [$ownerEmail, $codes] = $this->transactionManager->transactional(
+        [$owner, $codes] = $this->transactionManager->transactional(
             function () use ($userId): array {
                 $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
                 $user->ensureActive();
@@ -113,11 +114,11 @@ final readonly class GenerateRecoveryCodes
                 $this->factors->save($factor);
                 $this->auditGenerated($userId);
 
-                return [$user->email(), $issued->codes];
+                return [new MailRecipient($userId, $user->email()), $issued->codes];
             },
         );
 
-        $this->notices->sendRecoveryCodesReplacedNotice($ownerEmail);
+        $this->notices->sendRecoveryCodesReplacedNotice($owner);
 
         return $codes;
     }

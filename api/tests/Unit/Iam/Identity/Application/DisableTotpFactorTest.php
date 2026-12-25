@@ -77,6 +77,7 @@ final class DisableTotpFactorTest extends TestCase
         ;
 
         $this->assertSame(['disabled ' . UserMother::DEFAULT_EMAIL], $this->emails->sent);
+        $this->assertSame([UserMother::DEFAULT_ID], \array_column($this->emails->recipients, 'userId'));
         $this->assertSame([true], $committedFirst, 'the notice leaves after the commit, never inside it');
         $this->assertSame(
             [[1, TotpFactor::CLEARED_FAILURES_NOTICE_THRESHOLD, false]],

@@ -379,7 +379,8 @@ prod_env_check() {
     fi
   fi
 
-  # Mirrors the PWA's Locale allowlist, which passes over any other value and speaks Spanish without a word in a log.
+  # Mirrors the two allowlists that read it, the PWA's Locale for pages and the API's Shared/I18n Locale for mail. Both
+  # pass over any other value and speak Spanish without a word in a log.
   locale="$(prod_env_value APP_DEFAULT_LOCALE "$file" 2>/dev/null || true)"
   if [[ -n "$locale" && "$locale" != es && "$locale" != en ]]; then
     echo "✗ APP_DEFAULT_LOCALE='$locale': the installation's language is exactly 'es' or 'en' (unset means es)."
