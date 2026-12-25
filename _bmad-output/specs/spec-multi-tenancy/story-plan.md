@@ -1,0 +1,201 @@
+# Story plan
+
+Fifteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; fourteen of fifteen do, because the epic is
+authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
+
+## Order, dependencies, blocks
+
+| Id | Title | Size | AP | Needs | Blocked on |
+| --- | --- | --- | --- | --- | --- |
+| mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | OQ-1 |
+| mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | OQ-1 |
+| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | OQ-2, OQ-5 |
+| mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | OQ-2 |
+| mt-5 | Bank accounts and their evidence | M | yes | mt-4 | OQ-5 |
+| mt-6 | Documents | L | yes | mt-4 | none |
+| mt-7 | Images | M | yes | mt-4 | OQ-3 (avatar only) |
+| mt-8 | Identity plane, invitations and administrator invariants per organization | L | yes | mt-4, PR #1417 | none |
+| mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | OQ-7 |
+| mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
+| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-8 | OQ-8 |
+| mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | OQ-3, OQ-4 |
+| mt-13 | Organization switcher in the PWA | M | no | mt-12 | OQ-3 |
+| mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | OQ-6 |
+| mt-15 | Closure: nothing left unscoped | S | yes | all | none |
+
+**Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
+mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after mt-8.
+mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. If OQ-2 answers without row-level security,
+mt-4 is dropped and mt-5 to mt-9 need mt-3 only.
+
+**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1 and its routes
+the same in G3; both lists only shrink. With one organization per installation, an unscoped context leaks
+nothing, so `main` is safe at every step. mt-11, which makes a second organization possible outside tests,
+refuses to provision one while either list is non-empty.
+
+## Acceptance per story
+
+### mt-1. Tenancy ADR, tenant context, registries
+
+- `docs/adr/tenancy-model.md` records the owner's answers to OQ-1 to OQ-8 with discarded alternatives, linked
+  from `identity-invitation-lifecycle` D2 and `docs/index.md`.
+- `TenantContext` port in `Shared`; set from the admitted session row on each request, from `--organization`
+  in a console command, from a stamp on a consumed message; cleared at the end of each. Test: two consecutive
+  requests and two consecutive messages in one process, the second without a tenant, see none.
+- A message dispatched under an organization is handled under it; a tenant-bound handler receiving no stamp
+  fails to the failure transport. Test names: `TenantStampPropagationFunctionalTest`.
+- G1 and G4 exist with every one of the 29 tables and every command, handler and schedule message classified;
+  `make php.lint.tenancy` is in `php.quality` and `php.quality.dry-run`; each direction is falsified on the
+  tree and the falsifications are listed in the story file.
+- The organization id travels in the log context beside the correlation id.
+- No table changes.
+
+### mt-2. Isolation harness
+
+- G3 registry holds all 69 routes; completeness and staleness against `api/.route-manifest.json` are red on a
+  planted route and on a removed one.
+- Two organizations are seeded through domain factories with sentinel rows.
+- Probes 1 to 5 run from data providers; UUID body properties are derived from `api/openapi.json`.
+- Falsification: with Bank unscoped, the bank probes are demonstrated red when their lines are flipped to
+  `tenant-scoped`, and that output is recorded; the lines then return to `unscoped until mt-3`.
+- A second organization exists only in tests; no production path can create one yet.
+
+### mt-3. Bank
+
+- One reversible migration: `bank.organization_id` as in `cross-cutting.md`, uniques on
+  `(organization_id, name_normalized)` and `(organization_id, short_name)`, tenant-led variants of the two
+  keyset indexes; `bank_count` keyed by organization.
+- `Bank::create()` takes the organization; the repository loads by `(organizationId, id)`; search, sort and
+  the base query bind `:organizationId`; `KeysetBaseQueryRequestInvarianceGateTest` and `KeysetBaseQueryScopeTest` stay green.
+- `event_store.tenant_id` is written for bank events; the stream uniqueness, now armed, is handled; the banks
+  projector totals per organization and `event:projection:rebuild` reproduces it.
+- `TENANT_SLOT` is the session organization; a cursor of A is refused under B.
+- The bank-changed mail goes to administrators of the row's organization only.
+- G2 exists and covers Bank; G3's ten bank routes read `tenant-scoped` and pass all five probes.
+- Plan test over a seeded, `ANALYZE`d two-organization population shows the tenant-led index in use.
+- `api/.person-reference-policy`, `docs/architecture-api.md`, `docs/rules/database.md` updated.
+
+### mt-4. Runtime role and row-level security
+
+- An owner role runs migrations; the application, both workers and both test lanes connect as a runtime role
+  that is neither superuser nor `BYPASSRLS`; compose (dev, prod, rehearsal), CI and `docs/deployment-guide.md`
+  carry it; `PRODUCTION_SECURITY_CHECKLIST.md` gains the role and its rotation.
+- A DBAL middleware sets the organization on the connection from `TenantContext` and clears it with the
+  context.
+- Policy on `bank` and `bank_count` with forced row security. G5 presence, efficacy and reset are green; the
+  reset test runs through the running Caddy on a single worker.
+- Platform sweeps use a second, named connection on a bypass role; every service holding it is listed in
+  `api/.tenant-bypass-allowlist` and nothing reachable from a controller is.
+- `make db.test.prepare`, `make db.test.reset` and `FixturesContext` work under the split.
+- Stop condition: if the reset cannot be made reliable, record it and continue the epic on the explicit
+  predicate alone.
+
+### mt-5. Bank accounts and evidence
+
+- `bank_account` and `bank_account_evidence` carry the organization; IBAN unique per organization; an account
+  cannot name a bank, nor evidence a document, of another organization (G3 probe 4).
+- `bank-account:gdpr:erase-subject` takes `--organization`; the encryption scope is unchanged.
+- Ten routes pass G3; policies added; plan test for the trigram and keyset indexes.
+
+### mt-6. Documents
+
+- `document`, `document_series`, `document_custody`, `upload_intent` carry the organization, set on insert and
+  never updated; idempotency keys unique per organization.
+- Declare, content upload, read, preview, versions, erase and series routes (11) pass G3, including a content
+  `PUT` against another organization's intent and a version filed on another organization's series.
+- The scan sweep, reaper, completion sweep, ledger replay and storage probe are `platform` in G4 with their
+  bypass lines; `make php.lint.document-custody`, `php.lint.documents-ingest`, `php.lint.replay-erasure` and
+  `php.lint.crypto-read-boundary` stay green with no new sanctioned mutation.
+- Storage keys unchanged; `docs/adr/documents-custody-log.md` gains the tenancy decision.
+
+### mt-7. Images
+
+- `image.organization_id`; `GET /images/{imageId}` answers an image of another organization as absent;
+  `docs/adr/image-read-route-contract.md` D1 amended; the bank logo and avatar write paths stamp it.
+- Avatar visibility across organizations is specified under the checkpoint, after OQ-3.
+- The through-Caddy probes (`BankLogoThroughCaddyTest`, `UserAvatarThroughCaddyTest`) still own only their rows.
+
+### mt-8. Identity plane and invitations
+
+- The twelve `/backoffice/users` routes list and act only on identities with a membership in the caller's
+  organization; another organization's user id is absent (G3).
+- Invitations: creation, resend, revoke and the three CLIs act within one organization; inviting an address
+  that belongs to another organization's member answers exactly as a fresh address does.
+- The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
+  administrator alerts go to the administrators of the locked person's organization.
+- `make php.lint.credential-proof` stays green; the concurrency test that drains an organization to zero
+  administrators is repeated with two organizations.
+
+### mt-9. Audit trail
+
+- `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
+  backfilled from the sole organization by the migration.
+- Timeline, record history and every filter are tenant-scoped; both audit routes pass G3; a row with no
+  organization is returned to no organization.
+- Tenant-led indexes with a plan test; `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
+  `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
+
+### mt-10. Realtime
+
+- Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
+  only; the publisher reads the organization from the event.
+- Test: a subscriber of A receives nothing when B's bank changes (hub-level, not a mock).
+- PWA subscriptions use the topic the API returns; `make pwa.quality` green.
+
+### mt-11. Provisioning and operations
+
+- `organization:provision` creates a further organization and refuses while G1 or G3 lists anything
+  `unscoped`; `organization:administrator:create --organization`.
+- Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
+- `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
+  per-organization restore or export, installation-wide erasure ledger.
+
+### mt-12. Several memberships, roles per membership
+
+- `membership` unique on `(user_id, organization_id)`; `Membership` is the role authority; the session names
+  the active membership; `POST /api/v1/sessions/switch-organization` mints a new session row and is classified
+  in `api/.credential-proof-policy`.
+- Sign-in with several memberships resolves deterministically (last used, else a chooser).
+- User administration is split into membership acts and identity acts as specified under the checkpoint;
+  `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.
+- G3 gains a third seed: one person in both organizations.
+
+### mt-13. PWA switcher
+
+- `/me` lists the person's organizations and the active one; the switcher appears only with more than one;
+  switching reloads data and realtime subscriptions; route titles, the copy-language gate and the generated
+  API types stay green.
+
+### mt-14. Removal from one organization
+
+- A use case removes the membership and anonymises the person's references in that organization's rows;
+  `PersonReferenceSource` and `identity:gdpr:reconcile-subject-references` take the organization axis.
+- Acceptance: a person in A and B is removed from A; no row of A names them; B's rows, their sign-in and their
+  second factor are intact; the reconciler reports zero for both.
+- `api/.person-reference-policy`, `api/.audit-resource-types` and the audit ADR updated; the route is
+  `credential-affecting`.
+
+### mt-15. Closure
+
+- G1 and G3 hold no `unscoped` line; the suffix is removed from both grammars so it cannot return.
+- The 14 limiters and every `cache_items` consumer are classified; `TENANT_SLOT` and the single-organization
+  backfill guard are gone.
+- `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the
+  roadmap page state the delivered status.
+
+## Risks
+
+| Risk | Where it bites | Mitigation |
+| --- | --- | --- |
+| A connection setting survives into the next request on a worker | mt-4 | Reset test through Caddy; fail-closed application check independent of the database |
+| The bypass connection becomes the leak | mt-4, mt-6, mt-9 | Allowlist checked for liveness; nothing reachable from a controller may hold it |
+| The source gate reads text and Documents assembles SQL | mt-6 | G3 and G5 are the controls there; the story states which statements G2 cannot see |
+| Arming the event stream uniqueness surfaces a violation nobody translates | mt-3 | Handled and tested in the story that writes the first tenant |
+| Role split breaks the test lanes or CI | mt-4 | Done on one table first; stop condition stated |
+| Registry conflicts between parallel stories | mt-5 to mt-9 | One line per table or route; rebase, never a shared edit |
+| A global identity lets one organization's administrator act on another's member | mt-8, mt-12 | Membership acts split from identity acts under a checkpoint |
+| An invitation or a 409 reveals another organization's data | mt-3, mt-5, mt-8 | G3 probe 5 and the invitation test |
+| Tenancy is built and the owner later prefers a stack per customer | all | OQ-1 is asked first and blocks every story |
+| Modules added while the epic runs arrive unscoped | all | From mt-1 a new table or route cannot merge unclassified |

@@ -346,7 +346,7 @@ describe("RecordHistory — load more", () => {
 
     more.resolve(pageOf([entry("e2"), entry("e3")]));
     await screen.findByTestId("banks-history__entry-e3");
-    await waitFor(() => expect(screen.getByTestId("banks-history__toggle-e2")).toHaveFocus());
+    expect(screen.getByTestId("banks-history__toggle-e2")).toHaveFocus();
   });
 
   it("keeps the entries and the control, focused, when the API refuses a continuation", async () => {
@@ -358,8 +358,8 @@ describe("RecordHistory — load more", () => {
 
     expect(await screen.findByRole("alert")).toHaveAttribute("data-problem-status", "503");
     expect(screen.getByTestId("banks-history__entry-e1")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("banks-history__load-more")).toBeEnabled());
-    await waitFor(() => expect(screen.getByTestId("banks-history__load-more")).toHaveFocus());
+    expect(screen.getByTestId("banks-history__load-more")).toBeEnabled();
+    expect(screen.getByTestId("banks-history__load-more")).toHaveFocus();
   });
 
   it("stops offering a continuation whose link was refused, without showing why in internal words", async () => {
@@ -374,7 +374,7 @@ describe("RecordHistory — load more", () => {
     expect(screen.getByTestId("banks-history__audit-link")).toBeInTheDocument();
     expect(screen.queryByTestId("banks-history__load-more")).toBeNull();
     expect(screen.queryByText(/Refusing to follow/)).toBeNull();
-    await waitFor(() => expect(screen.getByTestId("banks-history__toggle")).toHaveFocus());
+    expect(screen.getByTestId("banks-history__toggle")).toHaveFocus();
   });
 
   it("never claims the list is complete when a page says more exists and names no link", async () => {

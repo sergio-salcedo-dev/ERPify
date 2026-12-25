@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener;
 
+use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\ErrorContract\Application\ProblemDetails;
 use Erpify\Shared\ErrorContract\Application\RedactionDenylist;
 use Erpify\Shared\ErrorContract\Application\RequestUriRedaction;
@@ -11,7 +12,6 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Error;
 use LogicException;
 use Psr\Log\LoggerInterface;
@@ -30,10 +30,10 @@ use Throwable;
 
 /**
  * Converts uncaught `/api/*` exceptions into RFC 9457 Problem Details responses by minting a
- * per-error `instance` UUIDv7, reading the per-request `correlation-id` from the
- * {@see CorrelationIdListener::ATTRIBUTE_KEY} request attribute (defense-in-depth: re-validates
- * against the strict lowercase UUIDv7 regex; mints a fresh UUIDv7 if the attribute is missing
- * or malformed), delegating marker→status resolution to {@see ProblemDetailsFactory} and
+ * per-error `instance` UUIDv7, taking the per-request `correlation-id` from
+ * {@see CorrelationContext} — the one reader every record of the request shares, so the body, the
+ * log line and the record's own `extra` cannot name two ids — delegating marker→status resolution
+ * to {@see ProblemDetailsFactory} and
  * wire-envelope construction to {@see ProblemDetailsResponder}.
  *
  * Emits exactly one structured PSR-3 log line per error at a tiered level:
@@ -104,10 +104,8 @@ use Throwable;
  *
  * `instance` and `correlation-id` are different concerns: per-error vs per-request. The
  * body's `correlation-id`, the response header `X-Correlation-Id`, and the log's
- * `correlation_id` ALL reference the SAME per-request UUIDv7 for the canonical main-request
- * happy path. The regex constant is a deliberate copy of
- * {@see CorrelationIdListener::UUIDV7_PATTERN} (still private there) — duplication is
- * preferred to widening that constant's visibility for a single cross-class consumer.
+ * `correlation_id` ALL reference the SAME per-request UUIDv7, and an exception raised in a
+ * sub-request reports its main request's.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -127,16 +125,6 @@ final readonly class ExceptionResponder
      * listener has already set the error response).
      */
     public const int PRIORITY = 16;
-
-    private const string UUIDV7_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/';
-
-    /**
-     * Length of an RFC 4122 UUIDv7 string — short-circuit the regex on values that cannot
-     * possibly match (Edge #10: `_correlation_id` request attribute set by a custom upstream
-     * listener could in principle be megabytes long; pre-check makes the validator scan zero
-     * bytes for any non-36-char input).
-     */
-    private const int UUIDV7_LENGTH = 36;
 
     /**
      * Caps on what a validation failure may contribute to one log line. A property path can be
@@ -172,6 +160,7 @@ final readonly class ExceptionResponder
         private ProblemDetailsResponder $problemDetailsResponder,
         private LoggerInterface $logger,
         private ApiRequestMatcher $apiRequestMatcher,
+        private CorrelationContext $correlation,
         private ?HubInterface $errorTracker = null,
     ) {
     }
@@ -191,13 +180,8 @@ final readonly class ExceptionResponder
         // Hoisted out of the inner try so the last-resort log can still report the
         // correlation pair when the factory / responder / logger throws — without these
         // locals, an operator grepping by `correlation_id` cannot reach the failed request
-        // from the CRITICAL line. Mint defensively: a corrupted attribute or a fresh request.
-        $stored = $request->attributes->get(CorrelationIdListener::ATTRIBUTE_KEY);
-
-        $correlationId = (\is_string($stored) && self::UUIDV7_LENGTH === \strlen($stored)
-            && 1 === \preg_match(self::UUIDV7_PATTERN, $stored))
-            ? $stored
-            : Uuid::v7()->toRfc4122();
+        // from the CRITICAL line.
+        $correlationId = $this->correlation->current();
 
         $instance = Uuid::v7()->toRfc4122();
         $throwable = $event->getThrowable();
