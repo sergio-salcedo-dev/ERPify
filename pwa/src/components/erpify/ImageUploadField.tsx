@@ -21,6 +21,7 @@ import { ImageDisplay, type ImageState } from "./ImageDisplay";
 import { announce } from "./liveAnnouncer";
 import { MutationError } from "./MutationError";
 import { Spinner } from "./Spinner";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 interface ImageUploadFieldProps {
   /**
@@ -246,6 +247,7 @@ export function ImageUploadField({
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
+          writtenIn={Locale.EN}
           onDismiss={() => setFailure(null)}
           action={
             <Button

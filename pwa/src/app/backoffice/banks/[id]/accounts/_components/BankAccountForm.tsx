@@ -23,7 +23,14 @@ import {
   type BankAccountFormValues,
 } from "@/context/backoffice/bankaccount/application/schemas/BankAccountSchema";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
-import { FormField, MutationError, SingleLineTextarea, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  SingleLineTextarea,
+  Spinner,
+  SERVER_ISSUE,
+  serverViolationError,
+} from "@/components/erpify";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -67,9 +74,6 @@ interface BankAccountFormProps {
 
 const SELECT_CLASS =
   "border-border bg-background text-foreground focus-visible:ring-ring h-9 any-pointer-coarse:h-11 w-full rounded-md border px-2 text-sm focus-visible:ring-2 focus-visible:outline-none";
-
-/** The kind of a field error the server sent, whose message is shown as sent. */
-const SERVER_ISSUE = "server";
 
 const ACCOUNT_FIELD_NAMES = ["holderName", "iban", "bic", "alias", "currency"] as const;
 type AccountFieldName = (typeof ACCOUNT_FIELD_NAMES)[number];
@@ -121,10 +125,8 @@ export function BankAccountForm({
   const errorOf = (
     error: FieldError | undefined,
     sentence: (type: FieldError["type"]) => string | undefined,
-  ): string | undefined => {
-    if (error === undefined) return undefined;
-    return error.type === SERVER_ISSUE ? error.message : sentence(error.type);
-  };
+  ): string | FieldError | undefined =>
+    error === undefined || error.type === SERVER_ISSUE ? error : sentence(error.type);
   const holderError = errorOf(errors.holderName, (type) =>
     type === "too_big"
       ? t("form.holderTooLong", { max: HOLDER_NAME_MAX_LENGTH })
@@ -157,7 +159,7 @@ export function BankAccountForm({
     let unmappedExist = false;
     for (const violation of err.problem.violations) {
       if (isAccountFieldName(violation.field)) {
-        setError(violation.field, { type: SERVER_ISSUE, message: violation.message });
+        setError(violation.field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -261,7 +263,6 @@ export function BankAccountForm({
         label={t("form.holder")}
         required
         error={holderError}
-        errorLang={errors.holderName?.type === SERVER_ISSUE ? "en" : undefined}
         helper={t("form.holderHelper")}
       >
         <SingleLineTextarea
@@ -285,7 +286,6 @@ export function BankAccountForm({
         label={t("fields.iban")}
         required
         error={ibanError}
-        errorLang={errors.iban?.type === SERVER_ISSUE ? "en" : undefined}
         helper={t("form.ibanHelper")}
       >
         <Input
@@ -296,13 +296,7 @@ export function BankAccountForm({
         />
       </FormField>
 
-      <FormField
-        name="bic"
-        label={t("fields.bic")}
-        error={bicError}
-        errorLang={errors.bic?.type === SERVER_ISSUE ? "en" : undefined}
-        helper={t("form.bicHelper")}
-      >
+      <FormField name="bic" label={t("fields.bic")} error={bicError} helper={t("form.bicHelper")}>
         <Input
           {...register("bic")}
           autoComplete="off"
@@ -315,19 +309,12 @@ export function BankAccountForm({
         name="alias"
         label={t("fields.alias")}
         error={aliasError}
-        errorLang={errors.alias?.type === SERVER_ISSUE ? "en" : undefined}
         helper={t("form.aliasHelper")}
       >
         <Input {...register("alias")} autoComplete="off" data-testid="bank-account-form__alias" />
       </FormField>
 
-      <FormField
-        name="currency"
-        label={t("fields.currency")}
-        required
-        error={currencyError}
-        errorLang={errors.currency?.type === SERVER_ISSUE ? "en" : undefined}
-      >
+      <FormField name="currency" label={t("fields.currency")} required error={currencyError}>
         <select
           className={SELECT_CLASS}
           {...register("currency")}

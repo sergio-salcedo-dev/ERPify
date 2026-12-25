@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { AsyncBoundary } from "@/components/erpify/AsyncBoundary";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 
@@ -13,7 +14,7 @@ const problem: ProblemDetails = {
 
 describe("AsyncBoundary", () => {
   it("renders the loading skeleton with aria-busy when state=loading", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <AsyncBoundary state="loading">{() => <div>data</div>}</AsyncBoundary>,
     );
     const wrapper = container.querySelector('[data-async-state="loading"]');
@@ -22,7 +23,7 @@ describe("AsyncBoundary", () => {
   });
 
   it("renders the empty state when state=empty", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary
         state="empty"
         emptyVariant="filtered-to-zero"
@@ -36,7 +37,7 @@ describe("AsyncBoundary", () => {
   });
 
   it("renders ProblemDisplay when state=error and an error is provided", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary state="error" error={problem}>
         {() => <div>data</div>}
       </AsyncBoundary>,
@@ -45,7 +46,7 @@ describe("AsyncBoundary", () => {
   });
 
   it("invokes children with data when state=ready", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary state="ready" data={{ ok: true }}>
         {(d) => <div>{d.ok ? "yes" : "no"}</div>}
       </AsyncBoundary>,
@@ -54,12 +55,14 @@ describe("AsyncBoundary", () => {
   });
 
   it("renders nothing when state=ready but no data is supplied", () => {
-    const { container } = render(<AsyncBoundary state="ready">{() => <div>x</div>}</AsyncBoundary>);
+    const { container } = renderWithIntl(
+      <AsyncBoundary state="ready">{() => <div>x</div>}</AsyncBoundary>,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
   it("renders custom idle slot when supplied", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary state="idle" idle={<span>waiting…</span>}>
         {() => <div>data</div>}
       </AsyncBoundary>,

@@ -29,6 +29,22 @@ final readonly class ProblemDetails
     }
 
     /**
+     * The same problem under another wording of its title; every machine-readable member is kept.
+     */
+    public function withTitle(string $title): self
+    {
+        return new self(
+            type: $this->type,
+            title: $title,
+            status: $this->status,
+            detail: $this->detail,
+            instance: $this->instance,
+            correlationId: $this->correlationId,
+            extensions: $this->extensions,
+        );
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(): array

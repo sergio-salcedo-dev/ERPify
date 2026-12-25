@@ -26,7 +26,7 @@ final class LastActiveAdministratorProtectedTest extends TestCase
 
         $this->assertSame('last-active-administrator-protected', $exception->type());
         $this->assertSame(
-            'Cannot suspend or deactivate the last active administrator of the organization.',
+            'The organization cannot be left without its last active administrator.',
             $exception->title(),
         );
         $this->assertSame(['userId' => self::USER_ID], $exception->context());

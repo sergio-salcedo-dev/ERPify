@@ -14,10 +14,11 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
-import { Locale } from "@/context/shared/i18n/domain/Locale";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
+import { useProblemText } from "./useProblemText";
 
 /**
  * Visual tone driven by the HTTP status code. 5xx (and the synthetic 0 the client
@@ -84,14 +85,11 @@ const problemVariants = cva("text-foreground rounded-md border", {
 });
 
 interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
-  /** RFC 9457 envelope from the API. Rendered verbatim — never paraphrased. */
+  /** RFC 9457 envelope, worded by {@link useProblemText}. */
   problem: ProblemDetails;
-  /**
-   * The language the title and the detail are written in: the API's, unless the owner rewrote them in the
-   * language of its surface. The violations are always the API's, whatever the title says.
-   */
-  problemLang?: Locale;
-  /** The language of `detail` where the owner rewrote the title alone. */
+  /** The language of a title and a detail the surface wrote itself. Absent, the problem speaks for itself. */
+  writtenIn?: Locale;
+  /** The language of `detail` where the surface rewrote the title alone. */
   detailLang?: Locale;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
@@ -226,12 +224,13 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 
 export function ProblemDisplay({
   problem,
+  writtenIn,
   variant = "inline",
-  problemLang = Locale.EN,
-  detailLang = problemLang,
+  detailLang,
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
+  const text = useProblemText(problem, writtenIn, detailLang);
   const violations = problem.violations ?? [];
   const tone = TONE_CLASSES[toneForStatus(problem.status)];
   const statusIcon = iconForStatus(problem.status, violations.length > 0);
@@ -287,18 +286,18 @@ export function ProblemDisplay({
           </div>
           <h3
             className="problem-display__title text-foreground mt-1.5 text-sm leading-tight font-semibold break-words sm:text-base"
-            lang={problemLang}
             data-testid="problem-display__title"
+            lang={text.titleLang}
           >
-            {problem.title}
+            {text.title}
           </h3>
-          {problem.detail ? (
+          {text.detail ? (
             <p
               className="problem-display__detail text-muted-foreground mt-1 text-xs break-words sm:text-sm"
-              lang={detailLang}
               data-testid="problem-display__detail"
+              lang={text.detailLang}
             >
-              {problem.detail}
+              {text.detail}
             </p>
           ) : null}
         </div>

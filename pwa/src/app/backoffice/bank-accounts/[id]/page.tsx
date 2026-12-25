@@ -19,7 +19,6 @@ import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -70,7 +69,6 @@ export default function BankAccountDetailPage() {
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [account, setAccount] = useState<BankAccount | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-  const worded = useWordedProblem(problem);
   const [revealed, setRevealed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   // Set once a remote delete lands: suppress the detail UI (so the now-deleted id
@@ -230,11 +228,7 @@ export default function BankAccountDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="bank-accounts-detail__error">
-          <ProblemDisplay
-            problem={worded.problem ?? problem}
-            problemLang={worded.lang}
-            variant="panel"
-          />
+          <ProblemDisplay problem={problem} variant="panel" />
         </div>
       ) : null}
 
@@ -370,7 +364,7 @@ function BankAccountDetailReady({
       {deleteRefusal ? (
         <MutationError
           problem={deleteRefusal.problem}
-          problemLang={deleteRefusal.lang}
+          writtenIn={deleteRefusal.writtenIn}
           onDismiss={() => setDeleteProblem(null)}
           testId="bank-accounts-detail__delete-error"
         />

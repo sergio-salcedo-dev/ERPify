@@ -12,7 +12,6 @@ import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemTyp
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import {
   CopyButton,
   CorrelationIdChip,
@@ -59,7 +58,6 @@ export default function BankDetailPage() {
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [bank, setBank] = useState<Bank | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-  const worded = useWordedProblem(problem);
   // Persistent error of the delete mutation (the dialog closes itself on
   // failure; the problem lands here, under the H1).
   const [deleteProblem, setDeleteProblem] = useState<ProblemDetails | null>(null);
@@ -219,11 +217,7 @@ export default function BankDetailPage() {
 
       {!redirecting && state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-detail__error">
-          <ProblemDisplay
-            problem={worded.problem ?? problem}
-            problemLang={worded.lang}
-            variant="panel"
-          />
+          <ProblemDisplay problem={problem} variant="panel" />
         </div>
       ) : null}
 

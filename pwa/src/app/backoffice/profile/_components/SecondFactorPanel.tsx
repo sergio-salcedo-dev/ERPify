@@ -2,7 +2,13 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
-import { CopyButton, MutationError, Spinner, StatusBadge } from "@/components/erpify";
+import {
+  CopyButton,
+  MutationError,
+  Spinner,
+  StatusBadge,
+  serverFieldError,
+} from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -398,11 +404,7 @@ function EnrolmentStep({
         return;
       }
       if (error.problem.type === SecondFactorProblemType.INVALID_CODE) {
-        setError(
-          "code",
-          { type: "server", message: error.problem.detail ?? error.problem.title },
-          { shouldFocus: true },
-        );
+        setError("code", serverFieldError(error.problem), { shouldFocus: true });
         return;
       }
       onProblem(error.problem);
@@ -463,7 +465,7 @@ function EnrolmentStep({
         <SecondFactorCodeField
           label="Code from your authenticator app"
           helper="The 6-digit code your app shows for this account."
-          error={errors.code?.message}
+          error={errors.code}
           testId="second-factor__confirm-code"
           {...register("code")}
         />

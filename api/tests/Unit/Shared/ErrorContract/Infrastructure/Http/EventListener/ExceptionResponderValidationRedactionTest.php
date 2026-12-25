@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\ErrorContract\Infrastructure\Http\EventListener;
 
+use Erpify\Shared\ErrorContract\Application\ProblemLocaliser;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\EventListener\ExceptionResponder;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
+use Erpify\Shared\I18n\Infrastructure\Http\PreferredLocale;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
+use Erpify\Tests\Double\I18n\InMemoryMessageCatalogue;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -209,7 +212,10 @@ final class ExceptionResponderValidationRedactionTest extends TestCase
         $bufferingLogger = new BufferingLogger();
         $exceptionResponder = new ExceptionResponder(
             new ProblemDetailsFactory('test', new NullLogger()),
-            new ProblemDetailsResponder(),
+            new ProblemDetailsResponder(
+                new ProblemLocaliser(new InMemoryMessageCatalogue(), new NullLogger()),
+                new PreferredLocale(),
+            ),
             $bufferingLogger,
             new ApiRequestMatcher(),
             new FixedCorrelationContext(),

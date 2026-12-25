@@ -60,6 +60,6 @@ Never taken from the triggering request, never carried in an event or a message 
 
 | Rendered text | Translated at | Stays English |
 |---|---|---|
-| Problem `title`, `detail`, `violations[].message` | the step that renders `ProblemDetails` | the thrown exception, the per-error log line, Sentry |
+| Problem `title`, `violations[].message` (a problem with a `detail` is answered whole in English, (decision by director under the owner's delegation)) | the step that renders `ProblemDetails` | the thrown exception, the per-error log line, Sentry |
 | Mail subject and bodies | the sender, before `RedactingMailer` | `MailDeliveryFailed` diagnostics |
 | PWA copy, route titles, formats | the component / `generateMetadata` | `data-testid`, dev-only surfaces |

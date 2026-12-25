@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const changeRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -84,7 +85,7 @@ function user(roles: Role[] = [Role.VIEWER], status: UserStatus = UserStatus.ACT
 function problem(): ProblemDetails {
   return {
     type: "last-active-administrator-protected",
-    title: "Cannot demote the last active administrator.",
+    title: "The organization cannot be left without its last active administrator.",
     status: 409,
     instance: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b60",
     "correlation-id": "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b61",
@@ -127,7 +128,7 @@ async function saveAndConfirm(password: string = PASSWORD): Promise<void> {
 }
 
 function renderControl(target: User, onChanged: (u: User) => void = vi.fn()) {
-  return render(
+  return renderWithIntl(
     <AuthProvider>
       <SessionProbe />
       <UserRolesControl user={target} onChanged={onChanged} />

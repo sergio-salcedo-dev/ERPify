@@ -73,11 +73,13 @@ describe("FetchHttpClient.putRaw with upload progress", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    document.documentElement.removeAttribute("lang");
     fetchSpy.mockRestore();
     vi.useRealTimers();
   });
 
   it("sends the File itself over XHR with the caller's headers and reports progress", async () => {
+    document.documentElement.lang = "es";
     const onUploadProgress = vi.fn();
     const pending = new FetchHttpClient().putRaw(URL, file, guard, {
       headers: { "Content-Type": "application/octet-stream" },
@@ -90,6 +92,7 @@ describe("FetchHttpClient.putRaw with upload progress", () => {
     expect(xhr.body).toBe(file);
     expect(xhr.headers["content-type"]).toBe("application/octet-stream");
     expect(xhr.headers.accept).toBe("application/json");
+    expect(xhr.headers["accept-language"]).toBe("es");
 
     xhr.progress(1, 3);
     xhr.progress(3, 3);

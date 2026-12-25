@@ -15,7 +15,7 @@ import {
   ChangePasswordSchema,
   type ChangePasswordFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/ChangePasswordSchema";
-import { FormField, MutationError, Spinner } from "@/components/erpify";
+import { FormField, MutationError, Spinner, serverFieldError } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -106,11 +106,7 @@ export function ChangePasswordForm() {
   });
 
   const failField = (field: ChangePasswordFieldName, problemDetails: ProblemDetails): void => {
-    setError(
-      field,
-      { type: "server", message: problemDetails.detail ?? problemDetails.title },
-      { shouldFocus: true },
-    );
+    setError(field, serverFieldError(problemDetails), { shouldFocus: true });
     setProblem(null);
   };
 
@@ -265,7 +261,7 @@ export function ChangePasswordForm() {
         name="currentPassword"
         label="Current password"
         required
-        error={errors.currentPassword?.message}
+        error={errors.currentPassword}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -280,7 +276,7 @@ export function ChangePasswordForm() {
         name="newPassword"
         label="New password"
         required
-        error={errors.newPassword?.message}
+        error={errors.newPassword}
         helper="Between 8 and 128 characters, and different from your current password."
       >
         <PasswordInput
@@ -294,7 +290,7 @@ export function ChangePasswordForm() {
 
       {asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code?.message}
+          error={errors.code}
           testId="change-password-form__code"
           {...register("code")}
         />

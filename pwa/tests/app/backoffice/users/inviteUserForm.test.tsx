@@ -1,5 +1,7 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const mocks = vi.hoisted(() => ({
   inviteRun: vi.fn(),
@@ -89,7 +91,7 @@ function SessionProbe() {
 }
 
 function renderForm() {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <SessionProbe />
       <InviteUserForm />
@@ -402,13 +404,15 @@ describe("InviteUserForm current-password proof", () => {
 
   it("answers a wrong password on the field, as a proof failure rather than a denial", async () => {
     mocks.inviteRun.mockRejectedValue(
-      new HttpError({
-        type: "invalid-current-password",
-        title: "The current password is incorrect.",
-        status: HttpStatus.FORBIDDEN,
-        instance: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
-        "correlation-id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c",
-      }),
+      answeredInSpanish(
+        new HttpError({
+          type: "invalid-current-password",
+          title: "The current password is incorrect.",
+          status: HttpStatus.FORBIDDEN,
+          instance: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+          "correlation-id": "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c",
+        }),
+      ),
     );
     renderForm();
     expect(await screen.findByText(GRANTER.email)).toBeInTheDocument();
@@ -419,7 +423,10 @@ describe("InviteUserForm current-password proof", () => {
     });
     fireEvent.submit(screen.getByTestId("invite-user-form"));
 
-    expect(await screen.findByText("The current password is incorrect.")).toBeInTheDocument();
+    expect(await screen.findByText("The current password is incorrect.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     expect(screen.queryByTestId("invite-user-form__mutation-error")).not.toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
   });

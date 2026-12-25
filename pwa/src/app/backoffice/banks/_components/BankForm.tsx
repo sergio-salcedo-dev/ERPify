@@ -18,7 +18,14 @@ import {
   type BankFormValues,
 } from "@/context/backoffice/bank/application/schemas/BankSchema";
 import { PersistenceAction } from "@/context/shared/view-state/domain/ViewState";
-import { FormField, MutationError, SingleLineTextarea, Spinner } from "@/components/erpify";
+import {
+  FormField,
+  MutationError,
+  SERVER_ISSUE,
+  SingleLineTextarea,
+  Spinner,
+  serverViolationError,
+} from "@/components/erpify";
 import { BankProblemType } from "@/context/backoffice/bank/domain/BankProblemType";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import { Button } from "@/components/ui/button";
@@ -52,9 +59,6 @@ interface BankFormProps {
 /** The n/255 counter appears once the name reaches 80% of the limit. */
 const NAME_COUNTER_THRESHOLD = Math.floor(BANK_NAME_MAX_LENGTH * 0.8);
 
-/** Marks a field error the server sent, whose sentence is its own. */
-const SERVER_ISSUE = "server";
-
 const BANK_FIELD_NAMES = ["name", "shortName"] as const;
 type BankFieldName = (typeof BANK_FIELD_NAMES)[number];
 
@@ -62,10 +66,7 @@ function isBankFieldName(value: string): value is BankFieldName {
   return (BANK_FIELD_NAMES as readonly string[]).includes(value);
 }
 
-interface ShownFieldError {
-  readonly error?: string;
-  readonly errorLang?: "en";
-}
+type ShownFieldError = string | FieldError | undefined;
 
 /** A violation the server sent as it wrote it; the sentence for a broken rule of the schema otherwise. */
 function shownFieldError(
@@ -73,9 +74,8 @@ function shownFieldError(
   tooLong: string,
   required: string,
 ): ShownFieldError {
-  if (issue === undefined) return {};
-  if (issue.type === SERVER_ISSUE) return { error: issue.message, errorLang: "en" };
-  return { error: issue.type === "too_big" ? tooLong : required };
+  if (issue === undefined || issue.type === SERVER_ISSUE) return issue;
+  return issue.type === "too_big" ? tooLong : required;
 }
 
 /** The schema says which rule a value broke; the sentence is this form's, in the reader's language. */
@@ -140,7 +140,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
     let unmappedExist = false;
     for (const violation of err.problem.violations) {
       if (isBankFieldName(violation.field)) {
-        setError(violation.field, { type: SERVER_ISSUE, message: violation.message });
+        setError(violation.field, serverViolationError(violation));
         mappedAny = true;
       } else {
         unmappedExist = true;
@@ -234,7 +234,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         name="name"
         label={t("fields.name")}
         required
-        {...fieldErrors.name}
+        error={fieldErrors.name}
         helper={t("form.nameHelper")}
       >
         <SingleLineTextarea
@@ -265,7 +265,7 @@ export function BankForm({ mode, initial, onStaleBank }: Readonly<BankFormProps>
         name="shortName"
         label={t("fields.code")}
         required
-        {...fieldErrors.shortName}
+        error={fieldErrors.shortName}
         helper={t("form.codeHelper")}
       >
         <Input

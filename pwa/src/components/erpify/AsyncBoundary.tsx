@@ -27,8 +27,8 @@ interface AsyncBoundaryProps<TData> {
   state: AsyncBoundaryState;
   data?: TData;
   error?: ProblemDetails;
-  /** The language of the problem's own words; see `<ProblemDisplay>`. */
-  problemLang?: Locale;
+  /** The language of a title and a detail the surface wrote itself; see `<ProblemDisplay>`. */
+  writtenIn?: Locale;
   /** Variant for the empty state. Defaults to "first-run". */
   emptyVariant?: "first-run" | "filtered-to-zero" | "permission-denied";
   emptyHeading?: string;
@@ -46,7 +46,7 @@ export function AsyncBoundary<TData>({
   state,
   data,
   error,
-  problemLang,
+  writtenIn,
   emptyVariant = "first-run",
   emptyHeading = "Nothing here yet",
   emptyDescription = "There is nothing to show.",
@@ -79,7 +79,7 @@ export function AsyncBoundary<TData>({
   if (state === ViewStatus.ERROR && error) {
     return (
       <div className="async-boundary__error space-y-4">
-        <ProblemDisplay problem={error} problemLang={problemLang} variant="panel" />
+        <ProblemDisplay problem={error} writtenIn={writtenIn} variant="panel" />
         {errorAction ? (
           <div className="async-boundary__error-action flex justify-center">{errorAction}</div>
         ) : null}

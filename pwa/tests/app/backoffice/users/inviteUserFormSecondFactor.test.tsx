@@ -1,3 +1,4 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
@@ -102,7 +103,9 @@ describe("InviteUserForm — the inviter's second factor on an ADMIN grant", () 
   it("shows the code field when the server demands one, keeps the refusal on it and empties it", async () => {
     mocks.inviteRun
       .mockRejectedValueOnce(
-        refusal("invalid-second-factor-code", 403, "The verification code is not valid."),
+        answeredInSpanish(
+          refusal("invalid-second-factor-code", 403, "The verification code is not valid."),
+        ),
       )
       .mockResolvedValueOnce(undefined);
     renderForm(GRANTER);
@@ -112,7 +115,10 @@ describe("InviteUserForm — the inviter's second factor on an ADMIN grant", () 
     fireEvent.click(screen.getByTestId("invite-user-form__submit"));
 
     const code = await screen.findByTestId("invite-user-form__code");
-    expect(await screen.findByText("The verification code is not valid.")).toBeInTheDocument();
+    expect(await screen.findByText("The verification code is not valid.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     await waitFor(() => expect(code).toHaveFocus());
 
     fireEvent.change(code, { target: { value: "654321" } });

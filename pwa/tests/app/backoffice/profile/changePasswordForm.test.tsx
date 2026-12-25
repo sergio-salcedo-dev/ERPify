@@ -1,6 +1,8 @@
+import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Component, type ReactNode } from "react";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type {
@@ -75,7 +77,7 @@ beforeEach(() => {
 
 describe("<ChangePasswordForm>", () => {
   it("tells the user to sign the other devices out before changing the password, and links there", () => {
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
 
     const hint = screen.getByTestId("change-password-form__evict-first-hint");
     expect(hint).toHaveTextContent(
@@ -92,7 +94,7 @@ describe("<ChangePasswordForm>", () => {
   it("posts both passwords and swaps the form for the success signal", async () => {
     changePassword.mockResolvedValue(undefined);
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     await waitFor(() =>
@@ -112,7 +114,7 @@ describe("<ChangePasswordForm>", () => {
   it("returns to an empty form when the user chooses to change the password again", async () => {
     changePassword.mockResolvedValue(undefined);
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     fireEvent.click(await screen.findByTestId("change-password-form__change-again"));
@@ -129,7 +131,7 @@ describe("<ChangePasswordForm>", () => {
       new HttpError(problem(HttpStatus.INTERNAL_SERVER_ERROR, "server-error")),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     const banner = await screen.findByTestId("change-password-form__mutation-error");
@@ -150,14 +152,14 @@ describe("<ChangePasswordForm>", () => {
       new HttpError(problem(HttpStatus.FORBIDDEN, "invalid-current-password")),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(await screen.findByText("invalid-current-password")).toBeInTheDocument();
   });
 
   it("rejects a too-short new password before reaching the port", async () => {
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit("old-password", "short");
 
     expect(
@@ -167,7 +169,7 @@ describe("<ChangePasswordForm>", () => {
   });
 
   it("requires the current password before reaching the port", async () => {
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit("", "new-password-1");
 
     expect(await screen.findByText("Enter your current password.")).toBeInTheDocument();
@@ -178,36 +180,43 @@ describe("<ChangePasswordForm>", () => {
   // the banner and never as a sign-out.
   it("hangs a 403 invalid-current-password on the current-password field", async () => {
     changePassword.mockRejectedValue(
-      new HttpError(
-        problem(HttpStatus.FORBIDDEN, "invalid-current-password", {
-          detail: "The current password is not correct.",
-        }),
+      answeredInSpanish(
+        new HttpError(
+          problem(HttpStatus.FORBIDDEN, "invalid-current-password", {
+            detail: "The current password is not correct.",
+          }),
+        ),
       ),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
-    expect(await screen.findByText("The current password is not correct.")).toBeInTheDocument();
+    expect(await screen.findByText("The current password is not correct.")).toHaveAttribute(
+      "lang",
+      "es",
+    );
     expect(screen.queryByTestId("change-password-form__mutation-error")).not.toBeInTheDocument();
     expect(screen.queryByTestId("change-password-form__success")).not.toBeInTheDocument();
   });
 
   it("hangs a 422 new-password-must-differ on the new-password field", async () => {
     changePassword.mockRejectedValue(
-      new HttpError(
-        problem(HttpStatus.UNPROCESSABLE_ENTITY, "new-password-must-differ", {
-          detail: "The new password must differ from the current one.",
-        }),
+      answeredInSpanish(
+        new HttpError(
+          problem(HttpStatus.UNPROCESSABLE_ENTITY, "new-password-must-differ", {
+            detail: "The new password must differ from the current one.",
+          }),
+        ),
       ),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(
       await screen.findByText("The new password must differ from the current one."),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("lang", "es");
     expect(screen.queryByTestId("change-password-form__mutation-error")).not.toBeInTheDocument();
   });
 
@@ -223,7 +232,7 @@ describe("<ChangePasswordForm>", () => {
       ),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(await screen.findByText("This value is too long.")).toBeInTheDocument();
@@ -239,7 +248,7 @@ describe("<ChangePasswordForm>", () => {
       ),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(await screen.findByTestId("change-password-form__mutation-error")).toBeInTheDocument();
@@ -260,7 +269,7 @@ describe("<ChangePasswordForm>", () => {
       ),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(await screen.findByTestId("change-password-form__mutation-error")).toBeInTheDocument();
@@ -278,7 +287,7 @@ describe("<ChangePasswordForm>", () => {
       new HttpError(problem(HttpStatus.INTERNAL_SERVER_ERROR, "server-error")),
     );
 
-    render(<ChangePasswordForm />);
+    renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
 
     expect(await screen.findByTestId("change-password-form__mutation-error")).toBeInTheDocument();
@@ -291,7 +300,7 @@ describe("<ChangePasswordForm>", () => {
     // not swallow it either — the submit button appearing inert is a failure mode nobody chose.
     changePassword.mockRejectedValue(new Error("the container is broken"));
 
-    render(
+    renderWithIntl(
       <CatchingBoundary>
         <ChangePasswordForm />
       </CatchingBoundary>,

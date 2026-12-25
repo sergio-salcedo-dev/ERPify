@@ -8,7 +8,7 @@ import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 /**
  * The problem to show for whatever a page caught: the server's own, or one minted here for a failure
  * that never became an HTTP answer. The cause of the second goes to telemetry and its message is not
- * put on the problem, because it is written for a developer. `useWordedProblem` gives it its words.
+ * put on the problem, because it is written for a developer. `useProblemText` gives it its words.
  */
 export function problemOf(error: unknown): ProblemDetails {
   if (error instanceof HttpError) return error.problem;

@@ -11,7 +11,6 @@ import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
-import { useWordedProblem } from "@/context/shared/error/infrastructure/ui/useWordedProblem";
 import { CorrelationIdChip, EmptyState, ProblemDisplay } from "@/components/erpify";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
@@ -35,7 +34,6 @@ export default function EditBankPage() {
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [bank, setBank] = useState<Bank | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-  const worded = useWordedProblem(problem);
   // The logo id the screen holds. Seeded from the loaded bank and then set from the write's own
   // answer, never from a refetch, so a read that lands late cannot restore the id just replaced.
   const [logoImageId, setLogoImageId] = useState<string | null>(null);
@@ -152,11 +150,7 @@ export default function EditBankPage() {
 
       {state === ViewStatus.ERROR && problem ? (
         <div data-testid="banks-edit__error">
-          <ProblemDisplay
-            problem={worded.problem ?? problem}
-            problemLang={worded.lang}
-            variant="panel"
-          />
+          <ProblemDisplay problem={problem} variant="panel" />
         </div>
       ) : null}
 
