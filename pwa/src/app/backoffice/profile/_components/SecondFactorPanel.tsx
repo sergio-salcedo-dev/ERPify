@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { ShieldCheck } from "lucide-react";
 import { CopyButton, MutationError, Spinner, StatusBadge } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
   type SecondFactorRepository,
 } from "@/context/shared/access/domain/SecondFactorRepository";
 import { SecondFactorCodeField } from "@/context/shared/access/infrastructure/ui/SecondFactorCodeField";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   SecondStepCodeSchema,
@@ -39,53 +41,42 @@ const ProofAct = {
 } as const;
 type ProofAct = (typeof ProofAct)[keyof typeof ProofAct];
 
-const PROOF_DIALOG: Record<
-  ProofAct,
-  {
-    title: string;
-    description: string;
-    confirmLabel: string;
-    helper: string;
-    tone: "default" | "destructive";
+/** The words of the proof dialog for one act. */
+function useProofDialog(act: ProofAct): Readonly<{
+  title: string;
+  description: string;
+  confirmLabel: string;
+  helper: string;
+  tone: "default" | "destructive";
+}> {
+  const t = useTranslations("profile");
+  switch (act) {
+    case ProofAct.ENROL:
+      return {
+        title: t("factor.enrol.title"),
+        description: t("factor.enrol.body"),
+        confirmLabel: t("factor.enrol.confirm"),
+        helper: t("factor.enrol.passwordHint"),
+        tone: "default",
+      };
+    case ProofAct.REGENERATE:
+      return {
+        title: t("factor.renew.title"),
+        description: t("factor.renew.body"),
+        confirmLabel: t("factor.renew.confirm"),
+        helper: t("factor.renew.passwordHint"),
+        tone: "default",
+      };
+    case ProofAct.DISABLE:
+      return {
+        title: t("factor.disable.title"),
+        description: t("factor.disable.body"),
+        confirmLabel: t("factor.disable.action"),
+        helper: t("factor.disable.passwordHint"),
+        tone: "destructive",
+      };
   }
-> = {
-  [ProofAct.ENROL]: {
-    title: "Set up two-step verification",
-    description:
-      "Enter your password to start. You will then add this account to an authenticator app and confirm it with a code.",
-    confirmLabel: "Continue",
-    helper:
-      "Setting up a second factor asks for your password, so a borrowed session cannot add one.",
-    tone: "default",
-  },
-  [ProofAct.REGENERATE]: {
-    title: "Generate new recovery codes",
-    description:
-      "Your current recovery codes stop working the moment the new ones are issued. Keep the new ones somewhere safe.",
-    confirmLabel: "Generate codes",
-    helper:
-      "Issuing recovery codes asks for your password and a code, so a borrowed session cannot read them.",
-    tone: "default",
-  },
-  [ProofAct.DISABLE]: {
-    title: "Turn off two-step verification",
-    description:
-      "Your password alone will sign you in again, and your recovery codes stop working. You can turn it back on at any time.",
-    confirmLabel: "Turn off",
-    helper:
-      "Turning it off asks for your password and a code, so a borrowed session cannot remove it.",
-    tone: "destructive",
-  },
-};
-
-const CODES_SHOWN_ONCE =
-  "Save your recovery codes now — this is the only time they are shown. Each one signs you in once if you lose your authenticator.";
-
-const ACTIVATION_UNREADABLE =
-  "Two-step verification is very likely on now, but its recovery codes could not be shown. Issue new recovery codes now, so you are not left without a way back in.";
-
-const ENROLMENT_CLOSED =
-  "That setup is no longer open: it closes ten minutes after it starts or after five wrong codes. Start again to get a new secret.";
+}
 
 function secondFactors(): SecondFactorRepository {
   return container.get<SecondFactorRepository>(SECOND_FACTOR_REPOSITORY_KEY);
@@ -107,6 +98,7 @@ function secondFactors(): SecondFactorRepository {
  * other re-proving forms ask for a code from then on.
  */
 export function SecondFactorPanel() {
+  const t = useTranslations("profile");
   const { session, override } = useSession();
   const enabled = session?.user.secondFactorEnabled === true;
   const [act, setAct] = useState<ProofAct | null>(null);
@@ -154,12 +146,12 @@ export function SecondFactorPanel() {
       } else if (act === ProofAct.REGENERATE) {
         setRecoveryCodes(await secondFactors().regenerateRecoveryCodes(proof));
         setActivationUnreadable(false);
-        toastNotifier.success("New recovery codes issued");
+        toastNotifier.success(t("factor.renew.done"));
       } else if (act === ProofAct.DISABLE) {
         await secondFactors().disable(proof);
         markEnabled(false);
         setRecoveryCodes(null);
-        toastNotifier.success("Two-step verification turned off");
+        toastNotifier.success(t("factor.disable.done"));
       }
       setProblem(null);
       setEnrolmentClosed(false);
@@ -176,7 +168,7 @@ export function SecondFactorPanel() {
     clearNotices();
     setRecoveryCodes(codes);
     markEnabled(true);
-    toastNotifier.success("Two-step verification is on");
+    toastNotifier.success(t("factor.enrol.done"));
   };
 
   const handleActivationUnreadable = (): void => {
@@ -231,22 +223,22 @@ export function SecondFactorPanel() {
             variant="outline"
             size="sm"
             onClick={() => open(ProofAct.REGENERATE)}
-            aria-label="Generate new recovery codes"
-            title="Generate new recovery codes"
+            aria-label={t("factor.renew.title")}
+            title={t("factor.renew.title")}
             data-testid="second-factor__regenerate"
           >
-            New recovery codes
+            {t("factor.renew.action")}
           </Button>
           <Button
             type="button"
             variant="destructive"
             size="sm"
             onClick={() => open(ProofAct.DISABLE)}
-            aria-label="Turn off two-step verification"
-            title="Turn off two-step verification"
+            aria-label={t("factor.disable.title")}
+            title={t("factor.disable.title")}
             data-testid="second-factor__disable"
           >
-            Turn off
+            {t("factor.disable.action")}
           </Button>
         </div>
       );
@@ -254,26 +246,25 @@ export function SecondFactorPanel() {
     return (
       <div className="second-factor__off flex flex-col gap-3">
         <p className="text-foreground text-sm leading-relaxed" data-testid="second-factor__off">
-          Signing in asks for your password only. Turn on two-step verification so that a stolen
-          password is not enough to get into this account.
+          {t("factor.invite")}
         </p>
         <div>
           <Button
             type="button"
             size="sm"
             onClick={() => open(ProofAct.ENROL)}
-            aria-label="Set up two-step verification"
-            title="Set up two-step verification"
+            aria-label={t("factor.enrol.title")}
+            title={t("factor.enrol.title")}
             data-testid="second-factor__enable"
           >
-            Set up
+            {t("factor.enrol.action")}
           </Button>
         </div>
       </div>
     );
   };
 
-  const dialog = PROOF_DIALOG[act ?? shownAct];
+  const dialog = useProofDialog(act ?? shownAct);
 
   return (
     <section
@@ -289,16 +280,15 @@ export function SecondFactorPanel() {
         data-testid="second-factor__title"
       >
         <ShieldCheck className="size-4" aria-hidden="true" />
-        Two-step verification
+        {t("factor.title")}
       </h2>
       <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-        A code from an authenticator app on your phone, asked for after your password every time you
-        sign in and whenever you change a credential or an administrator&apos;s authority.
+        {t("factor.purpose")}
       </p>
       <div>
         <StatusBadge
           variant={enabled ? "success" : "neutral"}
-          label={enabled ? "On" : "Off"}
+          label={enabled ? t("factor.on") : t("factor.off")}
           testId="second-factor__state"
         />
       </div>
@@ -309,7 +299,7 @@ export function SecondFactorPanel() {
           className="text-warning-strong text-sm leading-relaxed"
           data-testid="second-factor__activation-unreadable"
         >
-          {ACTIVATION_UNREADABLE}
+          {t("factor.unreadable")}
         </p>
       ) : null}
       {enrolmentClosed ? (
@@ -317,7 +307,7 @@ export function SecondFactorPanel() {
           className="text-foreground text-sm leading-relaxed"
           data-testid="second-factor__enrolment-closed"
         >
-          {ENROLMENT_CLOSED}
+          {t("factor.closed")}
         </p>
       ) : null}
       {problem ? (
@@ -370,6 +360,8 @@ function EnrolmentStep({
   onProblem: (problem: ProblemDetails) => void;
   onCancel: () => void;
 }>) {
+  const t = useTranslations("profile");
+  const fieldError = useFieldError();
   const [fatal, setFatal] = useState<unknown>(null);
   // In-flight latch: a second Enter would present the same code twice, and the replay is a refusal the pending
   // enrolment counts toward its five-code cap.
@@ -428,31 +420,28 @@ function EnrolmentStep({
       data-testid="second-factor__enrolment"
     >
       <ol className="text-foreground list-decimal space-y-1 pl-5 text-sm leading-relaxed">
-        <li>Open your authenticator app and add an account.</li>
-        <li>Type the setup key below, or paste the setup link if your app accepts one.</li>
-        <li>Enter the 6-digit code the app shows to turn two-step verification on.</li>
+        <li>{t("factor.setup.open")}</li>
+        <li>{t("factor.setup.type")}</li>
+        <li>{t("factor.setup.enter")}</li>
       </ol>
 
       <SecretRow
-        label="Setup key"
+        label={t("factor.setup.key")}
         value={enrolment.secret}
-        copyLabel="Copy key"
-        copiedLabel="Key copied"
-        copyTitle="Copy the setup key to the clipboard"
+        copyLabel={t("factor.setup.keyCopy")}
+        copiedLabel={t("factor.setup.keyCopied")}
+        copyTitle={t("factor.setup.keyHint")}
         testId="second-factor__secret"
       />
       <SecretRow
-        label="Setup link"
+        label={t("factor.setup.link")}
         value={enrolment.provisioningUri}
-        copyLabel="Copy link"
-        copiedLabel="Link copied"
-        copyTitle="Copy the setup link to the clipboard"
+        copyLabel={t("factor.setup.linkCopy")}
+        copiedLabel={t("factor.setup.linkCopied")}
+        copyTitle={t("factor.setup.linkHint")}
         testId="second-factor__uri"
       />
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        Both are the secret your app uses to make codes: keep them to yourself. They are shown only
-        while you set up, and this setup closes after ten minutes.
-      </p>
+      <p className="text-muted-foreground text-sm leading-relaxed">{t("factor.setup.secrecy")}</p>
 
       <form
         onSubmit={onSubmit}
@@ -461,9 +450,9 @@ function EnrolmentStep({
         data-testid="second-factor__confirm-form"
       >
         <SecondFactorCodeField
-          label="Code from your authenticator app"
-          helper="The 6-digit code your app shows for this account."
-          error={errors.code?.message}
+          label={t("factor.setup.code")}
+          helper={t("factor.setup.codeHint")}
+          {...fieldError(errors.code?.message)}
           testId="second-factor__confirm-code"
           {...register("code")}
         />
@@ -474,28 +463,28 @@ function EnrolmentStep({
             size="sm"
             disabled={isSubmitting}
             onClick={onCancel}
-            aria-label="Cancel the setup"
-            title="Cancel the setup"
+            aria-label={t("factor.setup.cancelLabel")}
+            title={t("factor.setup.cancelLabel")}
             data-testid="second-factor__cancel-enrolment"
           >
-            Cancel
+            {t("factor.setup.cancel")}
           </Button>
           <Button
             type="submit"
             size="sm"
             disabled={isSubmitting}
             data-icon={isSubmitting ? "inline-start" : undefined}
-            aria-label="Turn on two-step verification"
-            title="Turn on two-step verification"
+            aria-label={t("factor.setup.confirmLabel")}
+            title={t("factor.setup.confirmLabel")}
             data-testid="second-factor__confirm-submit"
           >
             {isSubmitting ? (
               <>
                 <Spinner className="size-3.5" testId="second-factor__confirm-spinner" />
-                Turning on…
+                {t("factor.setup.confirming")}
               </>
             ) : (
-              "Turn on"
+              t("factor.setup.confirm")
             )}
           </Button>
         </div>
@@ -549,6 +538,7 @@ function RecoveryCodesNotice({
   codes,
   onAcknowledge,
 }: Readonly<{ codes: readonly string[]; onAcknowledge: () => void }>) {
+  const t = useTranslations("profile");
   // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
   // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
   // one — held until they are acknowledged — and leaving the page asks first.
@@ -574,7 +564,7 @@ function RecoveryCodesNotice({
           className="second-factor__codes-dot bg-success size-2 shrink-0 rounded-full"
           aria-hidden="true"
         />
-        {CODES_SHOWN_ONCE}
+        {t("factor.codes.once")}
       </output>
       <ol
         className="second-factor__codes-list grid grid-cols-1 gap-1 sm:grid-cols-2"
@@ -589,9 +579,9 @@ function RecoveryCodesNotice({
       <div className="flex flex-wrap gap-2">
         <CopyButton
           value={codes.join("\n")}
-          label="Copy codes"
-          copiedLabel="Codes copied"
-          title="Copy every recovery code to the clipboard"
+          label={t("factor.codes.copy")}
+          copiedLabel={t("factor.codes.copied")}
+          title={t("factor.codes.copyHint")}
           testId="second-factor__codes-copy"
         />
         <Button
@@ -599,17 +589,14 @@ function RecoveryCodesNotice({
           variant="outline"
           size="sm"
           onClick={onAcknowledge}
-          aria-label="I have saved my recovery codes"
-          title="Hide the recovery codes"
+          aria-label={t("factor.codes.savedLabel")}
+          title={t("factor.codes.savedHint")}
           data-testid="second-factor__codes-acknowledge"
         >
-          I have saved them
+          {t("factor.codes.saved")}
         </Button>
       </div>
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        Keep them in a password manager, or on paper somewhere only you can reach. Only their
-        fingerprints are stored, so nobody can show them to you again.
-      </p>
+      <p className="text-muted-foreground text-sm leading-relaxed">{t("factor.codes.keep")}</p>
     </div>
   );
 }

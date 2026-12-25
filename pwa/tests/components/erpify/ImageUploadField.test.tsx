@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { ImageUploadField } from "@/components/erpify";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -26,7 +27,7 @@ function setup(overrides: Partial<Parameters<typeof ImageUploadField>[0]> = {}) 
   const onUpload = vi.fn().mockResolvedValue({ imageId: "img-new" });
   const onRemove = vi.fn().mockResolvedValue(undefined);
   const onImageChange = vi.fn();
-  const view = render(
+  const view = renderWithIntl(
     <ImageUploadField
       imageId={null}
       onImageChange={onImageChange}
@@ -298,7 +299,7 @@ describe("ImageUploadField", () => {
       label: "Bank logo",
       testIdPrefix: PREFIX,
     };
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <>
         <button type="button" data-testid="elsewhere">
           elsewhere

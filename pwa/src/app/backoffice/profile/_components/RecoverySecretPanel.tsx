@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { LifeBuoy, TriangleAlert } from "lucide-react";
 import {
   AsyncBoundary,
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useRecoverySecret } from "@/context/shared/access/application/useRecoverySecret";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   RevokeRecoverySecretSchema,
@@ -45,9 +47,6 @@ import { MintRecoverySecretForm } from "./MintRecoverySecretForm";
 /** An account holds at most one secret; a second mint is refused with this problem type. */
 const RECOVERY_SECRET_ALREADY_EXISTS = "recovery-secret-already-exists";
 
-const NEVER_SHOWN_AGAIN =
-  "Recovery secret created. Copy it now — this is the only time it will ever be shown.";
-
 /**
  * The signed-in account's recovery secret: whether one exists, when it was minted, when it
  * expires, and the two actions that change that. It is the only way back in if the account is
@@ -58,6 +57,7 @@ const NEVER_SHOWN_AGAIN =
  * why the view says so before the user can leave it.
  */
 export function RecoverySecretPanel() {
+  const t = useTranslations("profile");
   const {
     state,
     status,
@@ -104,7 +104,7 @@ export function RecoverySecretPanel() {
     return (
       <div className="recovery-secret__empty flex flex-col gap-3">
         <p className="text-foreground text-sm leading-relaxed" data-testid="recovery-secret__empty">
-          You don&apos;t have a recovery secret yet. Create one now, while you can still sign in.
+          {t("secret.none")}
         </p>
         <MintRecoverySecretForm onMinted={handleMinted} onProblem={handleMintProblem} />
       </div>
@@ -123,11 +123,10 @@ export function RecoverySecretPanel() {
         data-testid="recovery-secret__title"
       >
         <LifeBuoy className="size-4" aria-hidden="true" />
-        Recovery secret
+        {t("secret.title")}
       </h2>
       <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-        A second credential you keep somewhere safe. If you are ever locked out of this account, it
-        is what gets you back in — so store it away from the device you sign in with.
+        {t("secret.purpose")}
       </p>
 
       {mintProblem?.type === RECOVERY_SECRET_ALREADY_EXISTS ? (
@@ -135,7 +134,7 @@ export function RecoverySecretPanel() {
           className="text-foreground text-sm leading-relaxed"
           data-testid="recovery-secret__already-exists"
         >
-          You already have a recovery secret. To replace it, revoke it first.
+          {t("secret.exists")}
         </p>
       ) : null}
       {mintProblem ? (
@@ -164,11 +163,11 @@ export function RecoverySecretPanel() {
             variant="outline"
             size="sm"
             onClick={reload}
-            aria-label="Retry loading the recovery secret"
-            title="Retry loading the recovery secret"
+            aria-label={t("secret.retryHint")}
+            title={t("secret.retryHint")}
             data-testid="recovery-secret__retry"
           >
-            Try again
+            {t("secret.retry")}
           </Button>
         }
       >
@@ -190,6 +189,7 @@ export function MintedSecretNotice({
   minted,
   onAcknowledge,
 }: Readonly<{ minted: MintedRecoverySecret; onAcknowledge: () => void }>) {
+  const t = useTranslations("profile");
   return (
     <div
       className="recovery-secret__minted border-border bg-card space-y-3 rounded-lg border p-4"
@@ -200,7 +200,7 @@ export function MintedSecretNotice({
           className="recovery-secret__minted-dot bg-success size-2 shrink-0 rounded-full"
           aria-hidden="true"
         />
-        {NEVER_SHOWN_AGAIN}
+        {t("secret.minted.once")}
       </output>
 
       <div className="recovery-secret__value-row flex flex-wrap items-center gap-2">
@@ -212,17 +212,14 @@ export function MintedSecretNotice({
         </code>
         <CopyButton
           value={minted.secret}
-          label="Copy secret"
-          copiedLabel="Secret copied"
-          title="Copy the recovery secret to the clipboard"
+          label={t("secret.minted.copy")}
+          copiedLabel={t("secret.minted.copied")}
+          title={t("secret.minted.copyHint")}
           testId="recovery-secret__copy"
         />
       </div>
 
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        Keep it in a password manager, or on paper somewhere only you can reach. It is not stored
-        anywhere you can read it back, and nobody can recover it for you.
-      </p>
+      <p className="text-muted-foreground text-sm leading-relaxed">{t("secret.minted.keep")}</p>
 
       <SecretInstants mintedAt={minted.mintedAt} expiresAt={minted.expiresAt} />
 
@@ -231,11 +228,11 @@ export function MintedSecretNotice({
         variant="outline"
         size="sm"
         onClick={onAcknowledge}
-        aria-label="I have saved my recovery secret"
-        title="Hide the recovery secret"
+        aria-label={t("secret.minted.savedLabel")}
+        title={t("secret.minted.savedHint")}
         data-testid="recovery-secret__acknowledge"
       >
-        I have saved it
+        {t("secret.minted.saved")}
       </Button>
     </div>
   );
@@ -264,6 +261,7 @@ function ExistingSecret({
   revoking: boolean;
   onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
 }>) {
+  const t = useTranslations("profile");
   return (
     <div
       className="recovery-secret__existing border-border bg-card space-y-3 rounded-lg border p-4"
@@ -271,14 +269,12 @@ function ExistingSecret({
     >
       <StatusBadge
         variant={live ? "success" : "danger"}
-        label={live ? "Active" : "Expired"}
+        label={live ? t("secret.state.live") : t("secret.state.expired")}
         testId="recovery-secret__state"
       />
       <SecretInstants mintedAt={mintedAt} expiresAt={expiresAt} />
       <p className="text-muted-foreground text-sm leading-relaxed">
-        {live
-          ? "An account holds one recovery secret at a time. To replace this one, revoke it first and then create another."
-          : "This recovery secret has expired and no longer signs you in. Revoke it, then create a new one. An account holds one secret at a time."}
+        {live ? t("secret.live") : t("secret.expired")}
       </p>
       <RevokeRecoverySecretDialog revoking={revoking} onRevoke={onRevoke} />
     </div>
@@ -294,12 +290,13 @@ function SecretInstants({
   mintedAt,
   expiresAt,
 }: Readonly<{ mintedAt: string; expiresAt: string }>) {
+  const t = useTranslations("profile");
   const dates = useDateTimeProvider();
   return (
     <dl className="recovery-secret__instants grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
       <div className="recovery-secret__instant">
         <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-          Created
+          {t("secret.createdAt")}
         </dt>
         <dd className="text-foreground mt-1" data-testid="recovery-secret__minted-at">
           {dates.formatIsoToLocalDateTime(mintedAt)}
@@ -307,7 +304,7 @@ function SecretInstants({
       </div>
       <div className="recovery-secret__instant">
         <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-          Expires
+          {t("secret.expiresAt")}
         </dt>
         <dd className="text-foreground mt-1" data-testid="recovery-secret__expires-at">
           {dates.formatIsoToLocalDateTime(expiresAt)}
@@ -340,6 +337,8 @@ function RevokeRecoverySecretDialog({
   revoking: boolean;
   onRevoke: (proof: PasswordProof) => Promise<ProblemDetails | null>;
 }>) {
+  const t = useTranslations("profile");
+  const fieldError = useFieldError();
   const [open, setOpen] = useState(false);
   const { asksForCode, demandCode } = useSecondFactorProof();
 
@@ -386,11 +385,11 @@ function RevokeRecoverySecretDialog({
             type="button"
             variant="destructive"
             size="sm"
-            aria-label="Revoke recovery secret"
-            title="Revoke recovery secret"
+            aria-label={t("secret.revoke.name")}
+            title={t("secret.revoke.name")}
             data-testid="recovery-secret__revoke"
           >
-            Revoke
+            {t("secret.revoke.action")}
           </Button>
         }
       />
@@ -407,10 +406,9 @@ function RevokeRecoverySecretDialog({
                 <TriangleAlert className="size-5" />
               </span>
               <div className="flex flex-1 flex-col gap-2">
-                <DialogTitle className="text-lg">Revoke recovery secret</DialogTitle>
+                <DialogTitle className="text-lg">{t("secret.revoke.name")}</DialogTitle>
                 <DialogDescription className="text-base leading-relaxed">
-                  The secret you saved stops working immediately, and this account keeps no other
-                  way back in until you create a new one. This cannot be undone.
+                  {t("secret.revoke.consequence")}
                 </DialogDescription>
               </div>
             </div>
@@ -418,10 +416,10 @@ function RevokeRecoverySecretDialog({
 
           <FormField
             name="currentPassword"
-            label="Current password"
+            label={t("password.current")}
             required
-            error={errors.currentPassword?.message}
-            helper="Revoking asks for your password, so a borrowed session cannot destroy the way back into this account."
+            {...fieldError(errors.currentPassword?.message)}
+            helper={t("secret.revoke.passwordHint")}
           >
             <PasswordInput
               autoComplete="current-password"
@@ -434,7 +432,7 @@ function RevokeRecoverySecretDialog({
 
           {asksForCode ? (
             <SecondFactorCodeField
-              error={errors.code?.message}
+              {...fieldError(errors.code?.message)}
               testId="recovery-secret__revoke-code"
               {...register("code")}
             />
@@ -447,10 +445,10 @@ function RevokeRecoverySecretDialog({
                   type="button"
                   variant="ghost"
                   disabled={busy}
-                  aria-label="Keep the recovery secret"
-                  title="Keep the recovery secret"
+                  aria-label={t("secret.revoke.cancelLabel")}
+                  title={t("secret.revoke.cancelLabel")}
                 >
-                  Cancel
+                  {t("secret.revoke.cancel")}
                 </Button>
               }
             />
@@ -458,11 +456,11 @@ function RevokeRecoverySecretDialog({
               type="submit"
               variant="destructive"
               disabled={busy}
-              aria-label="Revoke it"
-              title="Revoke it"
+              aria-label={t("secret.revoke.confirm")}
+              title={t("secret.revoke.confirm")}
               data-testid="recovery-secret__revoke-confirm"
             >
-              Revoke it
+              {t("secret.revoke.confirm")}
             </Button>
           </DialogFooter>
         </form>

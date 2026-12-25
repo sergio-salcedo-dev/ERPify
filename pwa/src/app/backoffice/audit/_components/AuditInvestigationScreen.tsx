@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   AsyncBoundary,
@@ -49,6 +50,7 @@ function buildGroups(
  * outside the loaded page silently no-ops (the slim row is resolved from the page, not refetched).
  */
 export function AuditInvestigationScreen() {
+  const t = useTranslations("audit");
   const dates = useDateTimeProvider();
   const url = useAuditUrlState();
   const [density, setDensity] = useStoredPreference(
@@ -99,10 +101,10 @@ export function AuditInvestigationScreen() {
   return (
     <div className="audit-investigation flex flex-col gap-4">
       <header className="audit-investigation__header flex flex-col gap-1">
-        <h1 className="text-foreground text-2xl font-semibold tracking-tight">Audit</h1>
-        <p className="text-muted-foreground text-sm">
-          Investigate the recorded activity and security events.
-        </p>
+        <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+          {t("screen.heading")}
+        </h1>
+        <p className="text-muted-foreground text-sm">{t("screen.subtitle")}</p>
       </header>
 
       <AuditFilterBar
@@ -122,11 +124,11 @@ export function AuditInvestigationScreen() {
           <AuditTimelineSkeleton rows={Math.min(pageSize, 8)} testId="audit-timeline-skeleton" />
         }
         emptyVariant="first-run"
-        emptyHeading="No activity recorded"
-        emptyDescription="There are no entries in the audit trail yet."
+        emptyHeading={t("screen.emptyHeading")}
+        emptyDescription={t("screen.emptyDescription")}
         errorAction={
           <Button type="button" variant="outline" size="sm" onClick={() => reload()}>
-            Retry
+            {t("screen.retry")}
           </Button>
         }
       >
@@ -134,11 +136,11 @@ export function AuditInvestigationScreen() {
           rows.length === 0 ? (
             <EmptyState
               variant="filtered-to-zero"
-              heading="No results"
-              description="No entry matches these filters."
+              heading={t("screen.noMatchHeading")}
+              description={t("screen.noMatchDescription")}
               action={
                 <Button type="button" variant="outline" size="sm" onClick={url.reset}>
-                  Clear filters
+                  {t("filter.clear")}
                 </Button>
               }
             />

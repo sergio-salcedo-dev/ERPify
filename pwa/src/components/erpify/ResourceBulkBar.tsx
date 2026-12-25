@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 
 interface ResourceBulkBarProps {
@@ -54,6 +55,7 @@ export function ResourceBulkBar({
   deleteTestId,
 }: Readonly<ResourceBulkBarProps>) {
   const [open, setOpen] = useState(false);
+  const t = useSurfaceTranslations("components");
   const numbers = useNumberFormatter();
   if (count === 0) return null;
   const total = numbers.formatNumber(count);
@@ -69,14 +71,14 @@ export function ResourceBulkBar({
   return (
     <section
       className="resource-bulk-bar border-border bg-card shadow-elevation-4 sticky bottom-6 z-30 mx-auto flex w-max max-w-[calc(100vw-2rem)] flex-wrap items-center gap-3 rounded-xl border px-4 py-2 sm:flex-nowrap"
-      aria-label="Bulk actions"
+      aria-label={t("bulk.label")}
       data-testid={`${testIdPrefix}__bulk-bar`}
     >
       <span
         className="text-foreground text-sm font-medium"
         data-testid={`${testIdPrefix}__bulk-count`}
       >
-        {total} selected
+        {t("bulk.selected", { total })}
       </span>
       <div className="ml-auto flex items-center gap-2">
         <Button
@@ -84,11 +86,11 @@ export function ResourceBulkBar({
           variant="ghost"
           size="sm"
           onClick={onClear}
-          aria-label="Clear selection"
-          title="Clear selection"
+          aria-label={t("bulk.clearHint")}
+          title={t("bulk.clearHint")}
           data-testid={`${testIdPrefix}__bulk-clear`}
         >
-          Clear
+          {t("bulk.clear")}
         </Button>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger
@@ -98,12 +100,12 @@ export function ResourceBulkBar({
                 variant="destructive"
                 size="sm"
                 data-icon="inline-start"
-                aria-label={`Delete ${total} ${noun}`}
-                title={`Delete ${total} ${noun}`}
+                aria-label={t("bulk.deleteCount", { total, noun })}
+                title={t("bulk.deleteCount", { total, noun })}
                 data-testid={deleteTestId}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
-                Delete
+                {t("bulk.delete")}
               </Button>
             }
           />
@@ -121,10 +123,10 @@ export function ResourceBulkBar({
                 </span>
                 <div className="flex flex-1 flex-col gap-2">
                   <DialogTitle className="text-lg">
-                    Delete {total} {noun}
+                    {t("bulk.deleteCount", { total, noun })}
                   </DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
-                    Are you sure you want to delete {total} selected {noun}? This cannot be undone.
+                    {t("bulk.question", { total, noun })}
                   </DialogDescription>
                 </div>
               </div>
@@ -140,7 +142,9 @@ export function ResourceBulkBar({
                   </li>
                 ))}
                 {remaining > 0 ? (
-                  <li className="text-xs">+{numbers.formatNumber(remaining)} more</li>
+                  <li className="text-xs">
+                    {t("bulk.more", { total: numbers.formatNumber(remaining) })}
+                  </li>
                 ) : null}
               </ul>
             ) : null}
@@ -149,10 +153,10 @@ export function ResourceBulkBar({
                 render={
                   <Button
                     variant="ghost"
-                    aria-label="Cancel bulk delete"
-                    title="Cancel bulk delete"
+                    aria-label={t("bulk.cancelHint")}
+                    title={t("bulk.cancelHint")}
                   >
-                    Cancel
+                    {t("bulk.cancel")}
                   </Button>
                 }
               />
@@ -160,11 +164,11 @@ export function ResourceBulkBar({
                 type="button"
                 variant="destructive"
                 onClick={handleConfirm}
-                aria-label={`Confirm delete of ${total} ${noun}`}
-                title={`Confirm delete of ${total} ${noun}`}
+                aria-label={t("bulk.confirmHint", { total, noun })}
+                title={t("bulk.confirmHint", { total, noun })}
                 data-testid={`${testIdPrefix}__bulk-delete-confirm`}
               >
-                Delete
+                {t("bulk.delete")}
               </Button>
             </DialogFooter>
           </DialogContent>

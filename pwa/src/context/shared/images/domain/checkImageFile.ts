@@ -1,9 +1,4 @@
-import {
-  ACCEPTED_IMAGE_TYPES,
-  MAX_IMAGE_BYTES,
-  MAX_IMAGE_MEGABYTES,
-  type AcceptedImageType,
-} from "./imageLimits";
+import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, type AcceptedImageType } from "./imageLimits";
 
 export const ImageFileRefusal = {
   EMPTY: "empty",
@@ -14,21 +9,14 @@ export const ImageFileRefusal = {
 export type ImageFileRefusal = (typeof ImageFileRefusal)[keyof typeof ImageFileRefusal];
 
 export type ImageFileCheck =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: ImageFileRefusal; readonly message: string };
-
-const REFUSAL_MESSAGE: Record<ImageFileRefusal, string> = {
-  [ImageFileRefusal.EMPTY]: "This file is empty. Choose an image.",
-  [ImageFileRefusal.UNSUPPORTED_TYPE]: "This file is not a JPEG, PNG, WebP or GIF image.",
-  [ImageFileRefusal.TOO_LARGE]: `This image is larger than ${MAX_IMAGE_MEGABYTES} MB. Choose a smaller one.`,
-};
+  { readonly ok: true } | { readonly ok: false; readonly reason: ImageFileRefusal };
 
 function isAcceptedType(type: string): type is AcceptedImageType {
   return (ACCEPTED_IMAGE_TYPES as readonly string[]).includes(type);
 }
 
 function refuse(reason: ImageFileRefusal): ImageFileCheck {
-  return { ok: false, reason, message: REFUSAL_MESSAGE[reason] };
+  return { ok: false, reason };
 }
 
 /**

@@ -25,7 +25,6 @@ describe("checkImageFile", () => {
     const check = checkImageFile({ size: MAX_IMAGE_BYTES + 1, type: "image/png" });
 
     expect(check).toMatchObject({ ok: false, reason: ImageFileRefusal.TOO_LARGE });
-    expect(check.ok === false && check.message).toContain("20 MB");
   });
 
   it.each([

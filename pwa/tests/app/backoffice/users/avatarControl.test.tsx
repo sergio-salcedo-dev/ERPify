@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { AvatarControl } from "@/app/backoffice/_components/AvatarControl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 
@@ -27,7 +28,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 const PNG = () => new File([new Uint8Array([137, 80, 78, 71])], "me.png", { type: "image/png" });
 
 function renderControl(hasAvatar?: boolean, onHoldsChange?: (holds: boolean) => void) {
-  return render(
+  return renderWithIntl(
     <AvatarControl
       userId={USER_ID}
       email="ada.lovelace@erpify.test"

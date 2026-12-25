@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { CorrelationIdChip } from "@/components/erpify/CorrelationIdChip";
 
 describe("CorrelationIdChip", () => {
@@ -8,7 +9,7 @@ describe("CorrelationIdChip", () => {
   });
 
   it("exposes the full ID via the accessible name and the visible chip", () => {
-    render(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
+    renderWithIntl(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
     expect(screen.getByRole("button")).toHaveAccessibleName(
       /Copy correlation ID 01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6/,
     );
@@ -21,7 +22,7 @@ describe("CorrelationIdChip", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
+    renderWithIntl(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -37,7 +38,7 @@ describe("CorrelationIdChip", () => {
     const writeText = vi.fn().mockRejectedValue(new Error("denied"));
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
+    renderWithIntl(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -53,7 +54,9 @@ describe("CorrelationIdChip", () => {
   });
 
   it("names the token the same way in its tooltip as in its accessible name", () => {
-    render(<CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" label="Error ID:" />);
+    renderWithIntl(
+      <CorrelationIdChip id="01926e7e-7b8a-7c4e-9f31-a2b7d1e4f5c6" label="Error ID:" />,
+    );
     const button = screen.getByRole("button");
     expect(button).toHaveAttribute(
       "title",
@@ -63,7 +66,7 @@ describe("CorrelationIdChip", () => {
   });
 
   it("renders the optional label prefix when supplied", () => {
-    render(<CorrelationIdChip id="abcdef0123456789" label="Error ID:" />);
+    renderWithIntl(<CorrelationIdChip id="abcdef0123456789" label="Error ID:" />);
     // The label reads as muted prose alongside — not inside — the copy token,
     // so the copy control's accessible name stays the id alone.
     expect(screen.getByText("Error ID:")).toBeInTheDocument();
@@ -71,7 +74,7 @@ describe("CorrelationIdChip", () => {
   });
 
   it("does not truncate when the ID is short enough", () => {
-    render(<CorrelationIdChip id="short-id" />);
+    renderWithIntl(<CorrelationIdChip id="short-id" />);
     expect(screen.getByTestId("correlation-id-display")).toHaveTextContent("short-id");
   });
 });

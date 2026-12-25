@@ -1,3 +1,6 @@
+"use client";
+
+import { useTranslations } from "next-intl";
 import { cva } from "class-variance-authority";
 import { cn } from "@/components/cn";
 import { AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
@@ -29,11 +32,19 @@ const dotVariants = cva("size-1.5 flex-none rounded-full", {
   defaultVariants: { tone: "activity" },
 });
 
-const KNOWN_LABEL: Readonly<Record<string, string>> = {
-  [AuditLevel.Activity]: "Activity",
-  [AuditLevel.Security]: "Security",
-  [AuditLevel.Change]: "Change",
-};
+function useLevelLabel(level: string): string {
+  const t = useTranslations("audit");
+  switch (level) {
+    case AuditLevel.Activity:
+      return t("level.activity");
+    case AuditLevel.Security:
+      return t("level.security");
+    case AuditLevel.Change:
+      return t("level.change");
+    default:
+      return level;
+  }
+}
 
 function toneFor(level: string): "activity" | "security" | "change" {
   if (level === AuditLevel.Security) return "security";
@@ -49,7 +60,7 @@ interface AuditLevelBadgeProps {
 
 export function AuditLevelBadge({ level, className, testId }: Readonly<AuditLevelBadgeProps>) {
   const tone = toneFor(level);
-  const label = KNOWN_LABEL[level] ?? level;
+  const label = useLevelLabel(level);
   return (
     <span
       className={cn(

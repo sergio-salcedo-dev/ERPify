@@ -14,6 +14,7 @@ import {
 import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 interface FormFieldContextValue {
   id: string;
@@ -47,6 +48,8 @@ interface FormFieldProps {
   helper?: string;
   /** Direct error message — typically from RHF formState.errors[name]?.message. */
   error?: string;
+  /** The language `error` is written in where it is not the surface's, e.g. text the API wrote. */
+  errorLang?: string;
   /** RFC 9457 violations — the entry where field === name is used as fallback. */
   violations?: ProblemViolation[];
   /** Layout direction. */
@@ -61,10 +64,12 @@ export function FormField({
   required,
   helper,
   error,
+  errorLang,
   violations,
   layout = "stacked",
   className,
 }: Readonly<FormFieldProps>) {
+  const t = useSurfaceTranslations("components");
   const baseId = useId();
   const id = `field-${name}-${baseId}`;
   const helperId = helper ? `${id}-helper` : undefined;
@@ -116,11 +121,7 @@ export function FormField({
               *
             </span>
           ) : null}
-          {required ? (
-            <span className="sr-only" lang="en">
-              {" (required)"}
-            </span>
-          ) : null}
+          {required ? <span className="sr-only"> {t("requiredMark")}</span> : null}
         </Label>
         <div className={layout === "inline" ? "flex-1" : undefined}>
           {child}
@@ -132,6 +133,7 @@ export function FormField({
           {resolvedError ? (
             <p
               id={errorId}
+              lang={errorLang}
               role="alert"
               aria-live="polite"
               className="text-destructive mt-1 text-xs"

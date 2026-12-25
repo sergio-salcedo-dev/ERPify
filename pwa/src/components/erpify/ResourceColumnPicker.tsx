@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
+
 interface ResourceColumnPickerProps<K extends string> {
   /** Currently visible column keys. */
   visible: K[];
@@ -42,6 +44,7 @@ export function ResourceColumnPicker<K extends string>({
   itemTestIdPrefix,
   testId,
 }: Readonly<ResourceColumnPickerProps<K>>) {
+  const t = useSurfaceTranslations("components");
   const toggle = (key: K): void =>
     onChange(visible.includes(key) ? visible.filter((k) => k !== key) : [...visible, key]);
 
@@ -52,26 +55,26 @@ export function ResourceColumnPicker<K extends string>({
           <Button
             variant="outline"
             size="sm"
-            aria-label="Choose columns"
-            title="Choose visible columns"
+            aria-label={t("columns.name")}
+            title={t("columns.hint")}
             data-testid={testId}
             data-icon="inline-start"
           >
             <Columns3 className="size-3.5" aria-hidden="true" />
-            Columns
+            {t("columns.open")}
           </Button>
         }
       />
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("columns.heading")}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {pinned.map((k) => (
             <DropdownMenuCheckboxItem
               key={k}
               checked
               disabled
-              aria-label={`${labels[k]} (always shown)`}
+              aria-label={t("columns.pinned", { column: labels[k] })}
             >
               {labels[k]}
             </DropdownMenuCheckboxItem>

@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import type { IdentityRepository } from "@/context/shared/access/domain/IdentityRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -15,7 +16,12 @@ import {
   ChangePasswordSchema,
   type ChangePasswordFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/ChangePasswordSchema";
-import { FormField, MutationError, Spinner } from "@/components/erpify";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from "@/context/backoffice/user/application/schemas/auth/passwordPolicy";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
+import { FormField, MutationError, SLOT, SlottedMessage, Spinner } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Routes } from "@/context/shared/routing/domain/Routes";
@@ -36,12 +42,6 @@ const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
 // Evict first, rotate second: until the change commits, a stolen session that is still signed in can keep acting
 // on the account and drain the per-identity proof budget this form spends, so it is signed out before, not after.
 const ACTIVE_SESSIONS_PATH = `${Routes.PROFILE}/sessions`;
-
-// The sign-out of the other sessions is requested best-effort and the 204 carries no word on whether it
-// landed, so the copy states the request and points at the surface that shows the truth — the same reason
-// the notification email declines to claim the sessions were closed.
-const PASSWORD_CHANGED_TITLE =
-  "Password updated. We've also asked your other sessions to sign out — check Active sessions if a device still looks open.";
 
 /** Problem types the API hangs on a single field instead of a `violations[]` entry. */
 const INVALID_CURRENT_PASSWORD = "invalid-current-password";
@@ -75,6 +75,8 @@ const emptySubscribe = () => () => {};
  * missing or refused one is `invalid-second-factor-code`, hung on the code field.
  */
 export function ChangePasswordForm() {
+  const t = useTranslations("profile");
+  const fieldError = useFieldError();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [changed, setChanged] = useState(false);
   // A failure that is not an `HttpError` is not this form's to explain — a broken container binding is not a
@@ -200,6 +202,10 @@ export function ChangePasswordForm() {
   // Deliberately not `<SecuritySignal>`: that card owns an `<h1>` it moves focus to and a
   // "Enter the dashboard" link, both of which belong to the token-action screens it was
   // built for. Here the surface already has its heading, and the user is already inside.
+  //
+  // The sign-out of the other sessions is requested best-effort and the 204 carries no word on whether it
+  // landed, so the copy states the request and points at the surface that shows the truth — the same reason
+  // the notification email declines to claim the sessions were closed.
   if (changed) {
     return (
       <div
@@ -211,21 +217,21 @@ export function ChangePasswordForm() {
             className="change-password-form__success-dot bg-success size-2 shrink-0 rounded-full"
             aria-hidden="true"
           />
-          {PASSWORD_CHANGED_TITLE}
+          {t("password.changed")}
         </output>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          title="Change your password again"
-          aria-label="Change password again"
+          title={t("password.againHint")}
+          aria-label={t("password.again")}
           data-testid="change-password-form__change-again"
           onClick={() => {
             reset();
             setChanged(false);
           }}
         >
-          Change password again
+          {t("password.again")}
         </Button>
       </div>
     );
@@ -243,15 +249,15 @@ export function ChangePasswordForm() {
         className="change-password-form__evict-first-hint text-muted-foreground text-sm"
         data-testid="change-password-form__evict-first-hint"
       >
-        Think someone else is signed in? Sign out other devices first in{" "}
-        <Link
-          href={safeHref(ACTIVE_SESSIONS_PATH)}
-          className="change-password-form__sessions-link text-foreground font-medium underline underline-offset-4"
-          data-testid="change-password-form__sessions-link"
-        >
-          Active sessions
-        </Link>
-        , then change your password here.
+        <SlottedMessage message={t("password.evictFirst", { link: SLOT })}>
+          <Link
+            href={safeHref(ACTIVE_SESSIONS_PATH)}
+            className="change-password-form__sessions-link text-foreground font-medium underline underline-offset-4"
+            data-testid="change-password-form__sessions-link"
+          >
+            {t("sessions.active")}
+          </Link>
+        </SlottedMessage>
       </p>
       {problem ? (
         <MutationError
@@ -263,9 +269,9 @@ export function ChangePasswordForm() {
 
       <FormField
         name="currentPassword"
-        label="Current password"
+        label={t("password.current")}
         required
-        error={errors.currentPassword?.message}
+        {...fieldError(errors.currentPassword?.message)}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -278,10 +284,10 @@ export function ChangePasswordForm() {
 
       <FormField
         name="newPassword"
-        label="New password"
+        label={t("password.new")}
         required
-        error={errors.newPassword?.message}
-        helper="Between 8 and 128 characters, and different from your current password."
+        {...fieldError(errors.newPassword?.message)}
+        helper={t("password.newHint", { min: PASSWORD_MIN_LENGTH, max: PASSWORD_MAX_LENGTH })}
       >
         <PasswordInput
           autoComplete="new-password"
@@ -294,7 +300,7 @@ export function ChangePasswordForm() {
 
       {asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code?.message}
+          {...fieldError(errors.code?.message)}
           testId="change-password-form__code"
           {...register("code")}
         />
@@ -306,18 +312,18 @@ export function ChangePasswordForm() {
           size="sm"
           disabled={isSubmitting || !hydrated}
           data-icon={isSubmitting ? "inline-start" : undefined}
-          aria-label="Update password"
-          title="Update password"
+          aria-label={t("password.submit")}
+          title={t("password.submit")}
           className="w-full sm:w-auto"
           data-testid="change-password-form__submit"
         >
           {isSubmitting ? (
             <>
               <Spinner className="size-3.5" testId="change-password-form__submit-spinner" />
-              Updating…
+              {t("password.updating")}
             </>
           ) : (
-            "Update password"
+            t("password.submit")
           )}
         </Button>
       </footer>

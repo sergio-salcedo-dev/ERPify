@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   AcceptInvitationSchema,
@@ -13,6 +14,7 @@ import {
   AcceptInvitationOutcomeKind,
   type AcceptInvitationOutcome,
 } from "@/context/backoffice/user/domain/AcceptInvitationOutcome";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { FormField } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
@@ -35,6 +37,8 @@ const PASSWORD_FIELD = "password";
  * {@link SecuritySignal} success surface.
  */
 export function TokenActionScreen() {
+  const t = useTranslations("auth");
+  const fieldError = useFieldError();
   const searchParams = useSearchParams();
   // Captured in state so the token outlives the URL strip below.
   const [token] = useState(() => searchParams.get("token"));
@@ -123,9 +127,9 @@ export function TokenActionScreen() {
       aria-describedby={purposeId}
       data-testid="accept-invitation-form"
     >
-      <h1 className="text-foreground text-xl font-semibold">Create your password</h1>
+      <h1 className="text-foreground text-xl font-semibold">{t("accept.title")}</h1>
       <p id={purposeId} className="text-muted-foreground text-sm">
-        Choose a password to activate your account and get started.
+        {t("accept.purpose")}
       </p>
       {requestFailed ? (
         <p
@@ -133,10 +137,15 @@ export function TokenActionScreen() {
           className="text-danger-strong text-sm"
           data-testid="accept-invitation-form__error"
         >
-          Something went wrong. Please try again.
+          {t("common.requestFailed")}
         </p>
       ) : null}
-      <FormField name={PASSWORD_FIELD} label="Password" required error={errors.password?.message}>
+      <FormField
+        name={PASSWORD_FIELD}
+        label={t("accept.password")}
+        required
+        {...fieldError(errors.password?.message)}
+      >
         <PasswordInput
           autoComplete="new-password"
           defaultRevealed
@@ -151,7 +160,7 @@ export function TokenActionScreen() {
         disabled={!online}
         testId="accept-invitation-form__submit"
       >
-        Activate account
+        {t("accept.submit")}
       </ConnectivityButton>
     </form>
   );

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const resetRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -61,7 +62,7 @@ function refusal(type: string, status: number): HttpError {
 }
 
 function renderControl(user: User, onChanged = vi.fn()) {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <UserSecondFactorControl user={user} onChanged={onChanged} />
     </AuthProvider>,
@@ -83,7 +84,7 @@ describe("UserSecondFactorControl", () => {
   });
 
   it("offers nothing for a user without an enabled factor", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserSecondFactorControl user={target({ enabled: false })} onChanged={vi.fn()} />
         <span data-testid="probe">ready</span>
@@ -231,7 +232,7 @@ describe("UserSecondFactorControl", () => {
 
   it("is hidden from a session without users.resetSecondFactor", async () => {
     me.mockResolvedValue({ ...ADMIN, permissions: [Permission.USERS_READ] });
-    render(
+    renderWithIntl(
       <AuthProvider>
         <UserSecondFactorControl user={target({ enabled: true })} onChanged={vi.fn()} />
         <span data-testid="probe">ready</span>

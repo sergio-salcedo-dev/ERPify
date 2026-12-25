@@ -1,5 +1,8 @@
+"use client";
+
 import { EyeOff } from "lucide-react";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 interface ErasedResourceProps {
   resourceType: string | null;
@@ -17,6 +20,7 @@ interface ErasedResourceProps {
  * drift apart.
  */
 export function ErasedResource({ resourceType, className }: Readonly<ErasedResourceProps>) {
+  const t = useSurfaceTranslations("history");
   return (
     <span
       className={cn("text-text-muted inline-flex items-center gap-1.5", className)}
@@ -25,7 +29,7 @@ export function ErasedResource({ resourceType, className }: Readonly<ErasedResou
       <EyeOff className="text-text-subtle size-3.5 flex-none" aria-hidden="true" />
       {resourceType ? <span>{resourceType}</span> : null}
       {resourceType ? <span className="text-text-subtle">·</span> : null}
-      <span>anonymized (GDPR)</span>
+      <span>{t("actor.anonymized")}</span>
     </span>
   );
 }

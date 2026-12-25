@@ -1,0 +1,163 @@
+{
+  "title": "Mi perfil",
+  "purpose": "Tu cuenta tal como la ve el servidor y el lugar donde guardas las credenciales con las que entras en ella.",
+  "avatar": "Avatar",
+  "email": "Correo electrónico",
+  "roles": {
+    "label": "Roles",
+    "empty": "Sin roles asignados"
+  },
+  "permissions": {
+    "label": "Permisos",
+    "empty": "Sin permisos concedidos"
+  },
+  "id": {
+    "label": "Identificador",
+    "copy": "Copiar ID",
+    "copied": "ID copiado",
+    "failed": "No se ha podido copiar",
+    "hint": "Copiar el ID de la cuenta {id}"
+  },
+  "security": {
+    "title": "Seguridad",
+    "purpose": "Al cambiar tu contraseña se cierra la sesión en todos los demás dispositivos. En este sigue abierta."
+  },
+  "password": {
+    "current": "Contraseña actual",
+    "new": "Contraseña nueva",
+    "newHint": "Entre {min, number} y {max, number} caracteres, y distinta de tu contraseña actual.",
+    "submit": "Actualizar contraseña",
+    "updating": "Actualizando…",
+    "changed": "Contraseña actualizada. También hemos pedido que se cierren tus otras sesiones: revisa Sesiones activas si algún dispositivo parece seguir abierto.",
+    "again": "Cambiar la contraseña otra vez",
+    "againHint": "Cambiar tu contraseña otra vez",
+    "evictFirst": "¿Crees que alguien más ha iniciado sesión? Cierra primero la sesión de los demás dispositivos en {link} y después cambia aquí tu contraseña."
+  },
+  "sessions": {
+    "heading": "Sesiones",
+    "purpose": "Los dispositivos con la sesión iniciada en tu cuenta. Cierra la sesión de los demás si no reconoces alguno.",
+    "active": "Sesiones activas",
+    "revoke": "Cerrar sesión en los demás",
+    "revokeHint": "Cerrar la sesión en todos los demás dispositivos y mantenerla en este",
+    "empty": "No hay sesiones activas",
+    "emptyHint": "No hay sesiones activas que mostrar.",
+    "signedIn": "Sesión iniciada {when}",
+    "current": "Este dispositivo"
+  },
+  "secret": {
+    "title": "Secreto de recuperación",
+    "purpose": "Una segunda credencial que guardas en un lugar seguro. Si alguna vez te quedas sin acceso a esta cuenta, es lo que te permite volver a entrar, así que guárdala lejos del dispositivo con el que inicias sesión.",
+    "none": "Aún no tienes un secreto de recuperación. Crea uno ahora, mientras todavía puedes iniciar sesión.",
+    "exists": "Ya tienes un secreto de recuperación. Para sustituirlo, revócalo primero.",
+    "retry": "Reintentar",
+    "retryHint": "Reintentar la carga del secreto de recuperación",
+    "passwordHint": "Crear un secreto de recuperación requiere tu contraseña, para que una sesión prestada no pueda crear uno.",
+    "create": "Crear secreto de recuperación",
+    "creating": "Creando…",
+    "minted": {
+      "once": "Secreto de recuperación creado. Cópialo ahora: esta es la única vez que se mostrará.",
+      "copy": "Copiar secreto",
+      "copied": "Secreto copiado",
+      "copyHint": "Copiar el secreto de recuperación al portapapeles",
+      "keep": "Guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. No queda guardado en ningún sitio donde puedas volver a leerlo, y nadie puede recuperarlo por ti.",
+      "saved": "Lo he guardado",
+      "savedLabel": "Lo he guardado (secreto de recuperación)",
+      "savedHint": "Ocultar el secreto de recuperación"
+    },
+    "state": {
+      "live": "Activo",
+      "expired": "Caducado"
+    },
+    "live": "Una cuenta tiene un solo secreto de recuperación a la vez. Para sustituir este, revócalo primero y después crea otro.",
+    "expired": "Este secreto de recuperación ha caducado y ya no te permite iniciar sesión. Revócalo y después crea uno nuevo. Una cuenta tiene un solo secreto a la vez.",
+    "createdAt": "Creado",
+    "expiresAt": "Caduca",
+    "revoke": {
+      "action": "Revocar",
+      "name": "Revocar el secreto de recuperación",
+      "consequence": "El secreto que guardaste deja de funcionar de inmediato, y esta cuenta no conserva ninguna otra forma de volver a entrar hasta que crees uno nuevo. Esta acción no se puede deshacer.",
+      "passwordHint": "Revocar pide tu contraseña, para que una sesión prestada no pueda destruir la forma de volver a entrar en esta cuenta.",
+      "cancel": "Cancelar",
+      "cancelLabel": "Cancelar y conservar el secreto de recuperación",
+      "confirm": "Revocarlo"
+    }
+  },
+  "enrolment": {
+    "title": "Crea tu secreto de recuperación para continuar",
+    "ready": "Tu secreto de recuperación está listo",
+    "why": "Tu cuenta no tiene un secreto de recuperación. Como administrador, puede que seas la única persona que puede abrir este back office, así que si alguna vez te quedas sin acceso (una contraseña olvidada, una cuenta bloqueada), nada más te permitirá volver a entrar y nadie podrá recuperar la cuenta por ti.",
+    "how": "Crea el secreto ahora, mientras todavía puedes iniciar sesión. Se muestra una sola vez: guárdalo en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. Para crearlo se pide tu contraseña actual.",
+    "forgotten": "¿No recuerdas tu contraseña? Cierra la sesión, restablece tu contraseña desde la página de inicio de sesión, vuelve a iniciar sesión y crea tu secreto.",
+    "signOut": "Cerrar sesión",
+    "signingOut": "Cerrando sesión…"
+  },
+  "redeemed": {
+    "label": "Siguientes pasos tras la recuperación",
+    "next": "Ahora define una contraseña nueva (usa {link} si ya no recuerdas la actual) y después crea un secreto de recuperación nuevo. El que has usado ya no sirve.",
+    "forgot": "Restablecer contraseña",
+    "profile": "Abrir tu perfil"
+  },
+  "factor": {
+    "title": "Verificación en dos pasos",
+    "purpose": "Un código de una aplicación de autenticación de tu teléfono, que se pide después de tu contraseña cada vez que inicias sesión y siempre que cambias una credencial o la autoridad de un administrador.",
+    "on": "Activada",
+    "off": "Desactivada",
+    "invite": "Al iniciar sesión solo se pide tu contraseña. Activa la verificación en dos pasos para que una contraseña robada no baste para entrar en esta cuenta.",
+    "unreadable": "Es muy probable que la verificación en dos pasos ya esté activada, pero sus códigos de recuperación no se han podido mostrar. Genera códigos de recuperación nuevos ahora, para no quedarte sin forma de volver a entrar.",
+    "closed": "Esa configuración ya no está abierta: se cierra a los diez minutos de empezar o tras cinco códigos incorrectos. Empieza de nuevo para obtener un secreto nuevo.",
+    "enrol": {
+      "action": "Configurar",
+      "title": "Configurar la verificación en dos pasos",
+      "body": "Introduce tu contraseña para empezar. Después añadirás esta cuenta a una aplicación de autenticación y la confirmarás con un código.",
+      "confirm": "Continuar",
+      "passwordHint": "Configurar un segundo factor pide tu contraseña, para que una sesión prestada no pueda añadir uno.",
+      "done": "La verificación en dos pasos está activada"
+    },
+    "renew": {
+      "action": "Códigos de recuperación nuevos",
+      "title": "Generar códigos de recuperación nuevos",
+      "body": "Tus códigos de recuperación actuales dejan de funcionar en cuanto se generan los nuevos. Guarda los nuevos en un lugar seguro.",
+      "confirm": "Generar códigos",
+      "passwordHint": "Generar códigos de recuperación pide tu contraseña y un código, para que una sesión prestada no pueda leerlos.",
+      "done": "Códigos de recuperación nuevos generados"
+    },
+    "disable": {
+      "action": "Desactivar",
+      "title": "Desactivar la verificación en dos pasos",
+      "body": "Tu contraseña volverá a bastar por sí sola para iniciar sesión, y tus códigos de recuperación dejan de funcionar. Puedes volver a activarla en cualquier momento.",
+      "passwordHint": "Desactivarla pide tu contraseña y un código, para que una sesión prestada no pueda quitarla.",
+      "done": "Verificación en dos pasos desactivada"
+    },
+    "setup": {
+      "open": "Abre tu aplicación de autenticación y añade una cuenta.",
+      "type": "Escribe la clave de configuración que aparece abajo, o pega el enlace de configuración si tu aplicación lo admite.",
+      "enter": "Introduce el código de 6 dígitos que muestra la aplicación para activar la verificación en dos pasos.",
+      "key": "Clave de configuración",
+      "keyCopy": "Copiar clave",
+      "keyCopied": "Clave copiada",
+      "keyHint": "Copiar la clave de configuración al portapapeles",
+      "link": "Enlace de configuración",
+      "linkCopy": "Copiar enlace",
+      "linkCopied": "Enlace copiado",
+      "linkHint": "Copiar el enlace de configuración al portapapeles",
+      "secrecy": "Ambos son el secreto que usa tu aplicación para generar códigos: no los compartas con nadie. Solo se muestran durante la configuración, que se cierra a los diez minutos.",
+      "code": "Código de tu aplicación de autenticación",
+      "codeHint": "El código de 6 dígitos que muestra tu aplicación para esta cuenta.",
+      "cancel": "Cancelar",
+      "cancelLabel": "Cancelar la configuración",
+      "confirm": "Activar",
+      "confirmLabel": "Activar la verificación en dos pasos",
+      "confirming": "Activando…"
+    },
+    "codes": {
+      "once": "Guarda ahora tus códigos de recuperación: esta es la única vez que se muestran. Cada uno te permite iniciar sesión una vez si pierdes tu autenticador.",
+      "copy": "Copiar códigos",
+      "copied": "Códigos copiados",
+      "copyHint": "Copiar todos los códigos de recuperación al portapapeles",
+      "saved": "Los he guardado",
+      "savedLabel": "Los he guardado (códigos de recuperación)",
+      "savedHint": "Ocultar los códigos de recuperación",
+      "keep": "Guárdalos en un gestor de contraseñas, o en papel en un lugar al que solo llegues tú. Solo se almacenan sus huellas, así que nadie puede volver a mostrártelos."
+    }
+  }
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { MutationError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserRoles } from "@/context/backoffice/user/application/ChangeUserRoles";
@@ -20,7 +22,7 @@ import {
   ChangeUserRolesSchema,
   type ChangeUserRolesFormValues,
 } from "@/context/backoffice/user/application/schemas/ChangeUserRolesSchema";
-import { ROLE_LABEL } from "../_lib/userLabels";
+import { useUserLabels } from "../_lib/useUserLabels";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
 import {
   CurrentPasswordDialog,
@@ -53,6 +55,9 @@ interface UserRolesControlProps {
  * section states that another administrator makes it instead of presenting checkboxes that can only fail.
  */
 export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlProps>) {
+  const t = useTranslations("users");
+  const labels = useUserLabels();
+  const fieldError = useFieldError();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   // The validated target set waits here while the operator proves who they are in the dialog.
   const [pendingRoles, setPendingRoles] = useState<Role[] | null>(null);
@@ -108,7 +113,9 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
       const useCase = container.get<ChangeUserRoles>("BackOfficeChangeUserRoles");
       const updated = await useCase.run(user.id, [...pendingRoles, ...unrenderableRoles], proof);
       setProblem(null);
-      toastNotifier.success("Roles updated", { description: updated.roles.join(", ") });
+      toastNotifier.success(t("roles.done"), {
+        description: updated.roles.map(labels.role).join(", "),
+      });
       onChanged(updated);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -121,14 +128,16 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
     return (
       <Can permission={Permission.USERS_CHANGE_ROLES}>
         <section className="user-roles border-border space-y-1 rounded-md border p-4">
-          <h2 className="text-foreground text-base font-semibold">Roles</h2>
+          <h2 className="text-foreground text-base font-semibold">{t("field.roles")}</h2>
           <p className="text-muted-foreground text-sm" data-testid="user-roles__self">
-            You cannot change your own roles. Another administrator has to make this change.
+            {t("roles.self")}
           </p>
         </section>
       </Can>
     );
   }
+
+  const rolesError = fieldError(errors.roles?.message);
 
   return (
     <Can permission={Permission.USERS_CHANGE_ROLES}>
@@ -141,11 +150,8 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
         noValidate
       >
         <div className="space-y-1">
-          <h2 className="text-foreground text-base font-semibold">Roles</h2>
-          <p className="text-muted-foreground text-sm">
-            Grant what this member may do. Saving replaces their whole role set and signs the member
-            out of every device, so they sign back in with the new roles.
-          </p>
+          <h2 className="text-foreground text-base font-semibold">{t("field.roles")}</h2>
+          <p className="text-muted-foreground text-sm">{t("roles.purpose")}</p>
         </div>
 
         {problem ? (
@@ -161,7 +167,7 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
           aria-describedby={errors.roles ? "user-roles__field-error" : undefined}
         >
           <legend className="text-foreground text-sm font-medium">
-            Roles <span className="text-destructive">*</span>
+            {t("field.roles")} <span className="text-destructive">*</span>
           </legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {offeredRoles.map((role) => (
@@ -177,18 +183,19 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
                   className="border-input size-4 rounded"
                   data-testid={`user-roles__role-${role}`}
                 />
-                {ROLE_LABEL[role]}
+                {labels.role(role)}
               </label>
             ))}
           </div>
           {errors.roles ? (
             <p
               id="user-roles__field-error"
+              lang={rolesError.errorLang}
               role="alert"
               className="text-destructive text-sm"
               data-testid="user-roles__field-error"
             >
-              {errors.roles.message}
+              {rolesError.error}
             </p>
           ) : null}
         </fieldset>
@@ -197,11 +204,11 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
           type="submit"
           className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
           disabled={isSubmitting}
-          title={`Change ${user.email} roles`}
-          aria-label="Change roles"
+          title={t("roles.saveHint", { email: user.email })}
+          aria-label={t("roles.save")}
           data-testid="user-roles__save"
         >
-          {isSubmitting ? "Saving…" : "Change roles"}
+          {isSubmitting ? t("roles.saving") : t("roles.save")}
         </button>
       </form>
       <CurrentPasswordDialog
@@ -209,9 +216,9 @@ export function UserRolesControl({ user, onChanged }: Readonly<UserRolesControlP
         onOpenChange={(open) => {
           if (!open) setPendingRoles(null);
         }}
-        title="Confirm role change"
-        description={`Saving replaces the whole role set of ${user.email} and signs them out of every device. Enter your password to confirm.`}
-        confirmLabel="Change roles"
+        title={t("roles.proofTitle")}
+        description={t("roles.proofBody", { email: user.email })}
+        confirmLabel={t("roles.save")}
         testIdPrefix="user-roles"
         onConfirm={confirm}
       />

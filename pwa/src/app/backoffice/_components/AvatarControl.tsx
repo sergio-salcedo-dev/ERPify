@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { ImageUploadField, type ImageState } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
@@ -10,7 +11,6 @@ import {
 } from "@/context/shared/images/domain/ImageUploader";
 import { userAvatarUrl } from "../_lib/userAvatarUrl";
 import { UserMonogram } from "./UserAvatar";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 interface AvatarControlProps {
   userId: string;
@@ -38,6 +38,7 @@ export function AvatarControl({
   onHoldsChange,
   testIdPrefix,
 }: Readonly<AvatarControlProps>) {
+  const t = useTranslations("profile");
   const [holds, setHolds] = useState<boolean | null>(hasAvatar ?? null);
   const [revision, setRevision] = useState(0);
 
@@ -49,24 +50,22 @@ export function AvatarControl({
   }
 
   return (
-    <SurfaceLanguage lang="en" className="contents">
-      <ImageUploadField
-        imageId={holds === true ? PRESENT : null}
-        src={holds === false ? null : userAvatarUrl(userId, revision)}
-        placeholder={<UserMonogram email={email} />}
-        onPreviewStateChange={settleFromPreview}
-        onImageChange={(next) => {
-          setHolds(next !== null);
-          onHoldsChange?.(next !== null);
-          if (next !== null) setRevision((current) => current + 1);
-        }}
-        onUpload={(file) =>
-          uploader().upload(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_SET(userId), file)
-        }
-        onRemove={() => uploader().remove(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_REMOVE(userId))}
-        label="Avatar"
-        testIdPrefix={testIdPrefix}
-      />
-    </SurfaceLanguage>
+    <ImageUploadField
+      imageId={holds === true ? PRESENT : null}
+      src={holds === false ? null : userAvatarUrl(userId, revision)}
+      placeholder={<UserMonogram email={email} />}
+      onPreviewStateChange={settleFromPreview}
+      onImageChange={(next) => {
+        setHolds(next !== null);
+        onHoldsChange?.(next !== null);
+        if (next !== null) setRevision((current) => current + 1);
+      }}
+      onUpload={(file) =>
+        uploader().upload(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_SET(userId), file)
+      }
+      onRemove={() => uploader().remove(API_ENDPOINTS.BACKOFFICE.USERS.AVATAR_REMOVE(userId))}
+      label={t("avatar")}
+      testIdPrefix={testIdPrefix}
+    />
   );
 }

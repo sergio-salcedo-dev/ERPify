@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { AsyncBoundary, MutationError, StatusBadge } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
@@ -25,6 +26,7 @@ export function MySessions() {
     revokeOthers,
     dismissRevokeProblem,
   } = useMySessions();
+  const t = useTranslations("profile");
 
   return (
     <section
@@ -37,7 +39,7 @@ export function MySessions() {
           id="my-sessions__title"
           className="my-sessions__title text-foreground text-lg font-semibold"
         >
-          Active sessions
+          {t("sessions.active")}
         </h2>
         <Button
           type="button"
@@ -47,11 +49,11 @@ export function MySessions() {
           onClick={() => {
             void revokeOthers();
           }}
-          title="Sign out every other device, keeping this one signed in"
-          aria-label="Sign out other devices"
+          title={t("sessions.revokeHint")}
+          aria-label={t("sessions.revoke")}
           data-testid="my-sessions__revoke-others"
         >
-          Sign out other devices
+          {t("sessions.revoke")}
         </Button>
       </div>
 
@@ -67,8 +69,8 @@ export function MySessions() {
         state={state}
         data={sessions}
         error={problem ?? undefined}
-        emptyHeading="No active sessions"
-        emptyDescription="There are no active sessions to show."
+        emptyHeading={t("sessions.empty")}
+        emptyDescription={t("sessions.emptyHint")}
       >
         {(rows) => (
           <ul className="my-sessions__list space-y-2" data-testid="my-sessions__list">
@@ -83,6 +85,7 @@ export function MySessions() {
 }
 
 function SessionRow({ session }: Readonly<{ session: SessionSummary }>) {
+  const t = useTranslations("profile");
   const dates = useDateTimeProvider();
   return (
     <li
@@ -97,13 +100,13 @@ function SessionRow({ session }: Readonly<{ session: SessionSummary }>) {
           className="my-sessions__created text-muted-foreground text-xs"
           title={dates.formatIsoToLocalDateTime(session.createdAt)}
         >
-          Signed in {dates.formatIsoToRelative(session.createdAt)}
+          {t("sessions.signedIn", { when: dates.formatIsoToRelative(session.createdAt) })}
         </p>
       </div>
       {session.current ? (
         <StatusBadge
           variant="success"
-          label="This device"
+          label={t("sessions.current")}
           testId={`my-sessions__current-${session.id}`}
         />
       ) : null}

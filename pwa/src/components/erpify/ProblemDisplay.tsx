@@ -1,3 +1,5 @@
+"use client";
+
 import { createElement, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -13,6 +15,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
@@ -84,6 +88,11 @@ const problemVariants = cva("text-foreground rounded-md border", {
 interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope from the API. Rendered verbatim — never paraphrased. */
   problem: ProblemDetails;
+  /**
+   * The language the envelope's own words (title, detail, violations) are written in: the API's, unless the
+   * owner rewrote them in the language of its surface.
+   */
+  problemLang?: Locale;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
   className?: string;
@@ -114,10 +123,6 @@ function isProblemDebug(value: unknown): value is ProblemDebug {
   );
 }
 
-/** The pill for a client-minted problem, which carries no status of its own to print. */
-const NO_RESPONSE_LABEL = "No response";
-const TIMED_OUT_LABEL = "Timed out";
-
 /**
  * The status pill. A non-zero status prints itself; status 0 is the sentinel the transport mints
  * when no response ever arrived, and there the pill has to read `type` to stay true.
@@ -131,9 +136,10 @@ const TIMED_OUT_LABEL = "Timed out";
  * component has never seen still renders correctly — which is what keeps the status-keyed design
  * above intact rather than quietly turning this into a type switch.
  */
-function labelForProblem(problem: ProblemDetails): string {
+function useLabelForProblem(problem: ProblemDetails): string {
+  const t = useSurfaceTranslations("components");
   if (problem.status > 0) return `HTTP ${problem.status}`;
-  return problem.type === REQUEST_TIMEOUT ? TIMED_OUT_LABEL : NO_RESPONSE_LABEL;
+  return problem.type === REQUEST_TIMEOUT ? t("problem.timedOut") : t("problem.noResponse");
 }
 
 export const isProductionEnv = (): boolean => process.env.NODE_ENV === NodeEnv.PRODUCTION;
@@ -146,7 +152,8 @@ interface DebugSectionProps {
 }
 
 function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
-  const heading = depth === 0 ? "Debug details" : `Caused by (chain depth ${depth})`;
+  const t = useSurfaceTranslations("components");
+  const heading = depth === 0 ? t("problem.debug") : t("problem.causedBy", { depth });
   const previous = debug.previous_chain ?? [];
 
   const content = (
@@ -216,17 +223,19 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 
 export function ProblemDisplay({
   problem,
+  problemLang = Locale.EN,
   variant = "inline",
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
+  const t = useSurfaceTranslations("components");
   const violations = problem.violations ?? [];
   const tone = TONE_CLASSES[toneForStatus(problem.status)];
   const statusIcon = iconForStatus(problem.status, violations.length > 0);
   const isUrgent = problem.status === 0 || problem.status >= HttpStatus.INTERNAL_SERVER_ERROR;
   const debugCandidate = (problem as { debug?: unknown }).debug;
   const debug = !isProductionEnv() && isProblemDebug(debugCandidate) ? debugCandidate : undefined;
-  const statusLabel = labelForProblem(problem);
+  const statusLabel = useLabelForProblem(problem);
 
   return (
     <section
@@ -273,6 +282,7 @@ export function ProblemDisplay({
             </span>
           </div>
           <h3
+            lang={problemLang}
             className="problem-display__title text-foreground mt-1.5 text-sm leading-tight font-semibold break-words sm:text-base"
             data-testid="problem-display__title"
           >
@@ -280,6 +290,7 @@ export function ProblemDisplay({
           </h3>
           {problem.detail ? (
             <p
+              lang={problemLang}
               className="problem-display__detail text-muted-foreground mt-1 text-xs break-words sm:text-sm"
               data-testid="problem-display__detail"
             >
@@ -296,7 +307,8 @@ export function ProblemDisplay({
         >
           {violations.map((v, i) => (
             <li key={`${v.field}-${i}`} className="break-words">
-              <span className="text-foreground font-medium">{v.field}</span>: {v.message}
+              <span className="text-foreground font-medium">{v.field}</span>:{" "}
+              <span lang={problemLang}>{v.message}</span>
             </li>
           ))}
         </ul>
@@ -305,7 +317,11 @@ export function ProblemDisplay({
       {debug ? <DebugSection debug={debug} rule={tone.rule} /> : null}
 
       <footer className="problem-display__footer flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center">
-        <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" className="min-w-0" />
+        <CorrelationIdChip
+          id={problem["correlation-id"]}
+          label={t("problem.errorId")}
+          className="min-w-0"
+        />
         {action ? <div className="problem-display__action shrink-0">{action}</div> : null}
       </footer>
     </section>

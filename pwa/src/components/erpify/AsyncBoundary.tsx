@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { ApiStatus, ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import { EmptyState } from "./EmptyState";
 import { ProblemDisplay } from "./ProblemDisplay";
@@ -44,14 +45,15 @@ export function AsyncBoundary<TData>({
   data,
   error,
   emptyVariant = "first-run",
-  emptyHeading = "Nothing here yet",
-  emptyDescription = "There is nothing to show.",
+  emptyHeading,
+  emptyDescription,
   emptyAction,
   errorAction,
   idle,
   loading,
   children,
 }: Readonly<AsyncBoundaryProps<TData>>) {
+  const t = useSurfaceTranslations("components");
   if (state === ApiStatus.IDLE || state === ViewStatus.LOADING) {
     return (
       <div role="status" aria-live="polite" aria-busy="true" data-async-state={state}>
@@ -65,8 +67,8 @@ export function AsyncBoundary<TData>({
     return (
       <EmptyState
         variant={emptyVariant}
-        heading={emptyHeading}
-        description={emptyDescription}
+        heading={emptyHeading ?? t("empty.heading")}
+        description={emptyDescription ?? t("empty.description")}
         action={emptyAction}
       />
     );

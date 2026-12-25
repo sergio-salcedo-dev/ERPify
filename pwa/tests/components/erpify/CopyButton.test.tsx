@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { CopyButton } from "@/components/erpify/CopyButton";
 
 describe("CopyButton", () => {
@@ -8,7 +9,7 @@ describe("CopyButton", () => {
   });
 
   it("renders the default label, idle status, and tooltip", () => {
-    render(<CopyButton value="hello" />);
+    renderWithIntl(<CopyButton value="hello" />);
     const btn = screen.getByRole("button");
     expect(btn).toHaveAttribute("data-copy-status", "idle");
     expect(btn).toHaveAttribute("title", "Copy");
@@ -19,7 +20,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="bank-id-123" label="Copy bank ID" />);
+    renderWithIntl(<CopyButton value="bank-id-123" label="Copy bank ID" />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -35,7 +36,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="x" feedbackTimeoutMs={50} />);
+    renderWithIntl(<CopyButton value="x" feedbackTimeoutMs={50} />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -54,7 +55,7 @@ describe("CopyButton", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     const onCopyResult = vi.fn();
 
-    render(<CopyButton value="x" onCopyResult={onCopyResult} feedbackTimeoutMs={5000} />);
+    renderWithIntl(<CopyButton value="x" onCopyResult={onCopyResult} feedbackTimeoutMs={5000} />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -78,7 +79,9 @@ describe("CopyButton", () => {
       const onCopyResult = vi.fn();
 
       try {
-        render(<CopyButton value="x" onCopyResult={onCopyResult} feedbackTimeoutMs={5000} />);
+        renderWithIntl(
+          <CopyButton value="x" onCopyResult={onCopyResult} feedbackTimeoutMs={5000} />,
+        );
         fireEvent.click(screen.getByRole("button"));
 
         await waitFor(() => {
@@ -105,7 +108,7 @@ describe("CopyButton", () => {
     const onCopyResult = vi.fn();
     const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
 
-    const { unmount } = render(<CopyButton value="x" onCopyResult={onCopyResult} />);
+    const { unmount } = renderWithIntl(<CopyButton value="x" onCopyResult={onCopyResult} />);
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() => {
       expect(writeText).toHaveBeenCalled();
@@ -125,7 +128,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="x" iconOnly label="Copy bank ID" copiedLabel="ID copied" />);
+    renderWithIntl(<CopyButton value="x" iconOnly label="Copy bank ID" copiedLabel="ID copied" />);
     const button = screen.getByRole("button");
     fireEvent.click(button);
 
@@ -141,7 +144,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockRejectedValue(new Error("denied"));
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="x" errorLabel="IBAN not copied" />);
+    renderWithIntl(<CopyButton value="x" errorLabel="IBAN not copied" />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -153,7 +156,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="x" copiedLabel={<strong>Done</strong>} />);
+    renderWithIntl(<CopyButton value="x" copiedLabel={<strong>Done</strong>} />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -165,7 +168,7 @@ describe("CopyButton", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
 
-    render(<CopyButton value="x" label="Copy message" copiedLabel="Message copied" />);
+    renderWithIntl(<CopyButton value="x" label="Copy message" copiedLabel="Message copied" />);
     fireEvent.click(screen.getByRole("button"));
 
     await waitFor(() => {
@@ -175,12 +178,14 @@ describe("CopyButton", () => {
   });
 
   it("creates the announcer when it mounts, before any copy", () => {
-    render(<CopyButton value="x" />);
+    renderWithIntl(<CopyButton value="x" />);
     expect(document.querySelector("[data-live-announcer]")).not.toBeNull();
   });
 
   it("uses sr-only text in icon-only mode and still announces the label", () => {
-    render(<CopyButton value="x" iconOnly label="Copy bank ID" testId="banks-detail__copy-id" />);
+    renderWithIntl(
+      <CopyButton value="x" iconOnly label="Copy bank ID" testId="banks-detail__copy-id" />,
+    );
     const btn = screen.getByTestId("banks-detail__copy-id");
     expect(btn).toHaveAccessibleName("Copy bank ID");
     expect(btn).toHaveAttribute("title", "Copy bank ID");

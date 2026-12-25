@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
+import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
-import { Spinner } from "@/components/erpify";
+import { SLOT, SlottedMessage, Spinner } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -56,6 +57,7 @@ export function RevokeInvitationButton({
   onError,
   focusOnRevoked,
 }: Readonly<RevokeInvitationButtonProps>) {
+  const t = useTranslations("users");
   const [revoking, setRevoking] = useState(false);
   // Read once, when the closing dialog restores focus — a ref, not state, because the value is consulted
   // after the render that closed the dialog has already committed.
@@ -68,14 +70,14 @@ export function RevokeInvitationButton({
       await container.get<RevokeInvitation>("BackOfficeRevokeInvitation").run(userId);
       revokedRef.current = true;
       onOpenChange(false);
-      toastNotifier.success("Invitation revoked", { description: email });
+      toastNotifier.success(t("revoke.done"), { description: email });
       onRevoked();
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
       revokedRef.current = false;
       onOpenChange(false);
       onError(err.problem);
-      toastNotifier.error("Couldn't revoke the invitation — see error details");
+      toastNotifier.error(t("revoke.failed"));
     } finally {
       setRevoking(false);
     }
@@ -97,12 +99,11 @@ export function RevokeInvitationButton({
               <TriangleAlert className="size-5" />
             </span>
             <div className="flex flex-1 flex-col gap-2">
-              <DialogTitle className="text-lg">Revoke invitation</DialogTitle>
+              <DialogTitle className="text-lg">{t("revoke.action")}</DialogTitle>
               <DialogDescription className="text-base leading-relaxed">
-                The emailed link stops working immediately and{" "}
-                <span className="text-foreground font-semibold break-words">{email}</span> is
-                withdrawn as Revoked — they can never sign in with it. This cannot be undone, and
-                the address stays taken: re-inviting it is refused until the revoked user is erased.
+                <SlottedMessage message={t("revoke.body", { email: SLOT })}>
+                  <span className="text-foreground font-semibold break-words">{email}</span>
+                </SlottedMessage>
               </DialogDescription>
             </div>
           </div>
@@ -114,11 +115,11 @@ export function RevokeInvitationButton({
               <Button
                 variant="ghost"
                 disabled={revoking}
-                aria-label="Cancel revocation"
-                title="Cancel revocation"
+                aria-label={t("revoke.cancelLabel")}
+                title={t("revoke.cancelLabel")}
                 data-testid="user-revoke-invitation__cancel"
               >
-                Cancel
+                {t("revoke.cancel")}
               </Button>
             }
           />
@@ -127,17 +128,17 @@ export function RevokeInvitationButton({
             onClick={() => void onConfirm()}
             disabled={revoking}
             data-icon={revoking ? "inline-start" : undefined}
-            aria-label="Confirm revocation"
-            title={`Confirm revocation of the invitation of ${email}`}
+            aria-label={t("revoke.confirmLabel")}
+            title={t("revoke.confirmHint", { email })}
             data-testid="user-revoke-invitation__confirm"
           >
             {revoking ? (
               <>
                 <Spinner className="size-4" testId="user-revoke-invitation__spinner" />
-                Revoking…
+                {t("revoke.revoking")}
               </>
             ) : (
-              "Revoke invitation"
+              t("revoke.action")
             )}
           </Button>
         </DialogFooter>

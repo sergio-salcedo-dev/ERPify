@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
 import { KeyboardKey } from "@/context/shared/keyboard/domain/KeyboardKey";
 import type { ListDensity } from "./DensityToggle";
@@ -219,11 +220,12 @@ function SelectionCell({
   isSelected,
   onRowSelect,
 }: Readonly<SelectionCellProps>) {
+  const t = useSurfaceTranslations("components");
   return (
     <td className="px-3">
       <input
         type={selectionMode === SelectionMode.SINGLE ? "radio" : "checkbox"}
-        aria-label={`Select row ${rowId}`}
+        aria-label={t("table.selectRow", { row: rowId })}
         checked={isSelected}
         onChange={() => onRowSelect(rowId)}
         onClick={(e) => e.stopPropagation()}
@@ -595,6 +597,7 @@ function SelectAllCheckbox({
   someSelected,
   onChange,
 }: Readonly<SelectAllCheckboxProps>) {
+  const t = useSurfaceTranslations("components");
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -607,7 +610,7 @@ function SelectAllCheckbox({
     <input
       ref={ref}
       type="checkbox"
-      aria-label="Select all rows"
+      aria-label={t("table.selectAll")}
       checked={allSelected}
       onChange={onChange}
       className="border-border accent-primary size-4 cursor-pointer rounded"

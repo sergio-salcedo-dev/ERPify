@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { IbanCell, maskIban } from "@/app/backoffice/banks/[id]/accounts/_components/IbanCell";
 
 const IBAN = "ES9121000418450200051332";
@@ -26,7 +27,7 @@ describe("IbanCell", () => {
   });
 
   it("shows the mask by default and never the full IBAN", () => {
-    render(<IbanCell iban={IBAN} revealed={false} onReveal={() => {}} onHide={() => {}} />);
+    renderWithIntl(<IbanCell iban={IBAN} revealed={false} onReveal={() => {}} onHide={() => {}} />);
     expect(screen.getByText("ES•• ···· 1332")).toBeInTheDocument();
     expect(screen.queryByText(IBAN)).toBeNull();
     const toggle = screen.getByRole("button", { name: "Show IBAN" });
@@ -34,7 +35,7 @@ describe("IbanCell", () => {
   });
 
   it("reveals the full IBAN when controlled to revealed and flips the toggle", () => {
-    render(<IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={() => {}} />);
+    renderWithIntl(<IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={() => {}} />);
     expect(screen.getByText(IBAN)).toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Hide IBAN" });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -43,7 +44,7 @@ describe("IbanCell", () => {
   it("calls onReveal from masked state and onHide from revealed state", () => {
     const onReveal = vi.fn();
     const onHide = vi.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <IbanCell iban={IBAN} revealed={false} onReveal={onReveal} onHide={onHide} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Show IBAN" }));
@@ -58,7 +59,7 @@ describe("IbanCell", () => {
     vi.useFakeTimers();
     try {
       const onHide = vi.fn();
-      render(<IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={onHide} />);
+      renderWithIntl(<IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={onHide} />);
       expect(onHide).not.toHaveBeenCalled();
       vi.advanceTimersByTime(10_000);
       expect(onHide).toHaveBeenCalledTimes(1);
@@ -69,7 +70,7 @@ describe("IbanCell", () => {
 
   it("re-hides when the pointer leaves the cell while revealed", () => {
     const onHide = vi.fn();
-    render(
+    renderWithIntl(
       <IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={onHide} testId="iban-cell" />,
     );
     fireEvent.mouseLeave(screen.getByTestId("iban-cell"));
@@ -78,7 +79,7 @@ describe("IbanCell", () => {
 
   it("re-hides when focus leaves the cell while revealed", () => {
     const onHide = vi.fn();
-    render(
+    renderWithIntl(
       <IbanCell iban={IBAN} revealed onReveal={() => {}} onHide={onHide} testId="iban-cell" />,
     );
     // Focus leaves to an element outside the cell.
@@ -87,7 +88,7 @@ describe("IbanCell", () => {
   });
 
   it("exposes the reveal toggle as a focusable native button (Enter/Space operable)", () => {
-    render(<IbanCell iban={IBAN} revealed={false} onReveal={() => {}} onHide={() => {}} />);
+    renderWithIntl(<IbanCell iban={IBAN} revealed={false} onReveal={() => {}} onHide={() => {}} />);
     const toggle = screen.getByRole("button", { name: "Show IBAN" });
     // A native <button type="button"> is keyboard-activatable via Enter/Space by
     // construction (the spec's "Enter/Space nativo"); assert that contract rather
@@ -103,7 +104,7 @@ describe("IbanCell", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     const setItem = vi.spyOn(Storage.prototype, "setItem");
 
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <IbanCell
         iban={IBAN}
         revealed={false}
@@ -132,7 +133,7 @@ describe("IbanCell", () => {
       vi.spyOn(console, m).mockImplementation(() => {}),
     );
 
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <IbanCell
         iban={IBAN}
         revealed={false}

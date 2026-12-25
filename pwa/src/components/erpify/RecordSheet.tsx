@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePrimitiveCopy } from "@/components/ui/primitive-copy";
 import { cn } from "@/components/cn";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 interface RecordSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title: string;
+  title: ReactNode;
   subtitle?: ReactNode;
   /** drawer (default, slides from right) or dialog (centered modal). */
   variant?: "drawer" | "dialog";
@@ -33,14 +35,16 @@ export function RecordSheet({
   children,
   footer,
   dirty = false,
-  confirmCloseMessage = "Discard unsaved changes?",
+  confirmCloseMessage,
   testId,
   className,
 }: Readonly<RecordSheetProps>) {
+  const t = useSurfaceTranslations("components");
+  const copy = usePrimitiveCopy();
   function handleOpenChange(next: boolean): void {
     if (!next && dirty) {
-      const ok =
-        globalThis.window === undefined ? true : globalThis.window.confirm(confirmCloseMessage);
+      const question = confirmCloseMessage ?? t("sheet.discard");
+      const ok = globalThis.window === undefined ? true : globalThis.window.confirm(question);
       if (!ok) return;
     }
     onOpenChange(next);
@@ -57,6 +61,7 @@ export function RecordSheet({
         <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-black/40 supports-backdrop-filter:backdrop-blur-xs" />
         <BaseDialog.Popup
           data-slot="record-sheet"
+          lang={copy.lang}
           data-variant={variant}
           data-side={variant === "drawer" ? "right" : undefined}
           data-testid={testId}
@@ -75,7 +80,7 @@ export function RecordSheet({
             </div>
             <BaseDialog.Close
               render={
-                <Button variant="ghost" size="icon-sm" aria-label="Close">
+                <Button variant="ghost" size="icon-sm" aria-label={copy.close}>
                   <XIcon className="size-4" />
                 </Button>
               }

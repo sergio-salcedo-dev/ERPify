@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { User } from "@/context/backoffice/user/domain/User";
 import { DataTable, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
@@ -10,6 +11,7 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
 import { userRoutes } from "../_lib/userRoutes";
 import type { UserColumnKey } from "../_lib/userColumns";
+import { useUserColumnLabels } from "../_lib/useUserLabels";
 import { UserStatusBadge } from "./UserStatusBadge";
 import { RolesBadges } from "./RolesBadges";
 import { UserRowActions } from "./UserRowActions";
@@ -61,6 +63,7 @@ const renderUpdatedAtCell = (row: User) => (
 );
 
 function buildUsersColumns(
+  headers: Readonly<Record<UserColumnKey | "actions", string>>,
   visible: UserColumnKey[],
   onInvitationChanged: () => void,
   onInvitationActionFailed: (problem: ProblemDetails) => void,
@@ -82,7 +85,7 @@ function buildUsersColumns(
   const columns: DataTableColumn<User>[] = [
     {
       id: "email",
-      header: "Email",
+      header: headers.email,
       sortable: true,
       cell: renderEmailCell,
       className: "min-w-0",
@@ -91,7 +94,7 @@ function buildUsersColumns(
   if (shown.has("roles")) {
     columns.push({
       id: "roles",
-      header: "Roles",
+      header: headers.roles,
       cell: renderRolesCell,
       className: "whitespace-nowrap",
       colClassName: "w-48",
@@ -100,7 +103,7 @@ function buildUsersColumns(
   if (shown.has("status")) {
     columns.push({
       id: "status",
-      header: "Status",
+      header: headers.status,
       sortable: true,
       cell: renderStatusCell,
       className: "whitespace-nowrap",
@@ -110,7 +113,7 @@ function buildUsersColumns(
   if (shown.has("createdAt")) {
     columns.push({
       id: "createdAt",
-      header: "Created",
+      header: headers.createdAt,
       sortable: true,
       cell: renderCreatedAtCell,
       className: "users-table__col--lg hidden lg:table-cell",
@@ -120,7 +123,7 @@ function buildUsersColumns(
   if (shown.has("updatedAt")) {
     columns.push({
       id: "updatedAt",
-      header: "Updated",
+      header: headers.updatedAt,
       sortable: true,
       cell: renderUpdatedAtCell,
       className: "users-table__col--xl hidden xl:table-cell",
@@ -129,7 +132,7 @@ function buildUsersColumns(
   }
   columns.push({
     id: "actions",
-    header: "Actions",
+    header: headers.actions,
     align: "right",
     className: "users-table__col--actions",
     colClassName: "w-28",
@@ -149,13 +152,20 @@ export function UsersTable({
   onInvitationChanged,
   onInvitationActionFailed,
 }: Readonly<UsersTableProps>) {
+  const t = useTranslations("users");
+  const columnLabels = useUserColumnLabels();
   const router = useRouter();
 
   // Built per render, deliberately unmemoized. The row actions are callbacks the owner recreates every render,
   // so any dependency array containing them never matches twice — and the compiler-backed hook lint rejects
   // the `useCallback` spelling that would stabilise them, because the dependencies it infers are not the ones
   // that keep the closure fresh. What is left is six column descriptors, which `<DataTable>` only iterates.
-  const columns = buildUsersColumns(visible, onInvitationChanged, onInvitationActionFailed);
+  const columns = buildUsersColumns(
+    { ...columnLabels, actions: t("field.actions") },
+    visible,
+    onInvitationChanged,
+    onInvitationActionFailed,
+  );
 
   return (
     <div
@@ -166,7 +176,7 @@ export function UsersTable({
         columns={columns}
         data={users}
         rowKey={(row) => row.id}
-        caption="Backoffice users"
+        caption={t("list.caption")}
         density={density}
         sort={sort ?? undefined}
         onSortChange={onSortChange}

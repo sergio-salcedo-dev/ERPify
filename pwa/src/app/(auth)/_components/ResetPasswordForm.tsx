@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   ResetPasswordSchema,
@@ -13,6 +14,7 @@ import {
   ResetPasswordOutcomeKind,
   type ResetPasswordOutcome,
 } from "@/context/backoffice/user/domain/ResetPasswordOutcome";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { FormField } from "@/components/erpify";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccessWall, AccessWallVariant } from "@/context/shared/error/infrastructure/ui";
@@ -25,7 +27,6 @@ import { SecondStepCodeForm } from "./SecondStepCodeForm";
 
 const RESET_REPOSITORY_KEY = "BackOfficeResetPasswordRepository";
 const PASSWORD_FIELD = "password";
-const PASSWORD_CHANGED_TITLE = "Password updated. We've signed out your other open sessions.";
 
 /**
  * Sets a new credential from the emailed reset link. The opaque token is read
@@ -44,6 +45,8 @@ const PASSWORD_CHANGED_TITLE = "Password updated. We've signed out your other op
  * with it. The new password waits in this component's state for that step only.
  */
 export function ResetPasswordForm() {
+  const t = useTranslations("auth");
+  const fieldError = useFieldError();
   const searchParams = useSearchParams();
   // Captured in state so the token outlives the URL strip below.
   const [token] = useState(() => searchParams.get("token"));
@@ -202,26 +205,25 @@ export function ResetPasswordForm() {
   }
 
   if (reset) {
-    return <SecuritySignal title={PASSWORD_CHANGED_TITLE} testId="reset-password__success" />;
+    return <SecuritySignal title={t("reset.done")} testId="reset-password__success" />;
   }
 
   if (sessionUnconfirmed) {
     return (
       <div className="space-y-4" data-testid="reset-password-form__unconfirmed">
-        <h1 className="text-foreground text-xl font-semibold">Password updated</h1>
+        <h1 className="text-foreground text-xl font-semibold">{t("reset.unconfirmed.title")}</h1>
         <p role="alert" className="text-warning-strong text-sm">
-          Your password was changed, but we could not confirm the session. Do not use the link again
-          — it only works once. Continue instead.
+          {t("reset.unconfirmed.body")}
         </p>
         <button
           type="button"
           className="text-sm underline underline-offset-2"
           onClick={() => void confirmSession()}
-          aria-label="Continue"
-          title="Continue"
+          aria-label={t("reset.unconfirmed.continue")}
+          title={t("reset.unconfirmed.continue")}
           data-testid="reset-password-form__continue"
         >
-          Continue
+          {t("reset.unconfirmed.continue")}
         </button>
       </div>
     );
@@ -231,14 +233,14 @@ export function ResetPasswordForm() {
     return (
       <SecondStepCodeForm
         testIdPrefix="reset-password-form"
-        description="Your account uses two-step verification, so the link alone cannot change your password. Enter the code from your authenticator app, or one of your recovery codes."
-        submitLabel="Verify and update password"
+        description={t("reset.secondStep.description")}
+        submitLabel={t("reset.secondStep.submit")}
         refused={codeRefused}
         rateLimited={rateLimited}
         requestFailed={requestFailed}
         onSubmit={submitCode}
         onCancel={leaveSecondStep}
-        cancelLabel="Back"
+        cancelLabel={t("common.back")}
       />
     );
   }
@@ -251,9 +253,9 @@ export function ResetPasswordForm() {
       aria-describedby={purposeId}
       data-testid="reset-password-form"
     >
-      <h1 className="text-foreground text-xl font-semibold">Choose a new password</h1>
+      <h1 className="text-foreground text-xl font-semibold">{t("reset.title")}</h1>
       <p id={purposeId} className="text-muted-foreground text-sm">
-        Create a new password to regain access to your account.
+        {t("reset.purpose")}
       </p>
       {requestFailed ? (
         <p
@@ -261,7 +263,7 @@ export function ResetPasswordForm() {
           className="text-danger-strong text-sm"
           data-testid="reset-password-form__error"
         >
-          Something went wrong. Please try again.
+          {t("common.requestFailed")}
         </p>
       ) : null}
       {rateLimited ? (
@@ -270,14 +272,14 @@ export function ResetPasswordForm() {
           className="text-warning-strong text-sm"
           data-testid="reset-password-form__rate-limited"
         >
-          Too many attempts. Wait a few minutes, then try again.
+          {t("common.rateLimited")}
         </p>
       ) : null}
       <FormField
         name={PASSWORD_FIELD}
-        label="New password"
+        label={t("reset.password")}
         required
-        error={errors.password?.message}
+        {...fieldError(errors.password?.message)}
       >
         <PasswordInput
           autoComplete="new-password"
@@ -293,7 +295,7 @@ export function ResetPasswordForm() {
         disabled={!online}
         testId="reset-password-form__submit"
       >
-        Update password
+        {t("reset.submit")}
       </ConnectivityButton>
     </form>
   );

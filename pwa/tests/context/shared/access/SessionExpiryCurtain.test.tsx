@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { SessionExpiryCurtain } from "@/context/shared/access/infrastructure/ui/SessionExpiryCurtain";
 import {
   claimDeparture,
@@ -43,7 +44,7 @@ describe("SessionExpiryCurtain", () => {
   });
 
   it("is not there until a bounce starts", () => {
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,
@@ -54,7 +55,7 @@ describe("SessionExpiryCurtain", () => {
   });
 
   it("replaces the application once the document is leaving", () => {
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,
@@ -89,7 +90,7 @@ describe("SessionExpiryCurtain", () => {
   });
 
   it("gives the application back when the navigation never committed", () => {
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,
@@ -133,7 +134,7 @@ describe("SessionExpiryCurtain", () => {
       ),
     );
 
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,
@@ -165,7 +166,7 @@ describe("SessionExpiryCurtain", () => {
     vi.stubGlobal("location", { pathname: "/backoffice/banks", search: "", replace: vi.fn() });
     hardNavigate(Routes.HOME, vi.fn());
 
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,
@@ -185,7 +186,7 @@ describe("SessionExpiryCurtain", () => {
   // layout owns that interaction's feedback, and "your session expired" is the one thing it did
   // not do. Before the claim carried a reason there was nothing here to tell the two apart.
   it("stays down while the departure is a sign-out", () => {
-    render(
+    renderWithIntl(
       <SessionExpiryCurtain>
         <p data-testid={CHILD}>Section content</p>
       </SessionExpiryCurtain>,

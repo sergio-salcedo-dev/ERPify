@@ -117,8 +117,8 @@ describe("BackOfficeLayoutClient — recovery readiness notice", () => {
   });
 
   it.each([
-    ["none", "Crea uno en Mi perfil → Recovery secret"],
-    ["expired", "Ir a Mi perfil → Recovery secret"],
+    ["none", "Crea uno en Mi perfil → Secreto de recuperación"],
+    ["expired", "Ir a Mi perfil → Secreto de recuperación"],
   ] as const)("leads a Spanish reader to the same place (%s)", (reason, link) => {
     markSessionRedeemed();
     shell.readiness = { kind: "not-live", reason };
@@ -130,7 +130,6 @@ describe("BackOfficeLayoutClient — recovery readiness notice", () => {
   it.each(Object.values(Locale))(
     "names the panel and the button by the words the profile shows (%s)",
     (locale) => {
-      // The profile is written in one language, so the copy that points at it quotes that language.
       renderWithIntl(<RecoverySecretPanel />, locale);
       const panel = screen.getByTestId("recovery-secret__title").textContent ?? "";
       const revoke = screen.getByTestId("recovery-secret__revoke").textContent ?? "";

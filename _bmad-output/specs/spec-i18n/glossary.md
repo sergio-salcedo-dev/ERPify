@@ -73,4 +73,29 @@ Voice: informal second person (**tú**), "back office" untranslated and in two w
 | Dashboard | Panel de control | |
 | Roadmap | Hoja de ruta | |
 | Coming soon, Soon | Próximamente, Pronto | |
-| Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the English label of the profile panel until that panel is translated |
+| Recovery secret | Secreto de recuperación | As `messages/es/auth.json` reads. The shell's notice quotes the label of the profile panel, and a test ties the two |
+
+### Identity, security and audit (added by i18n-9)
+
+The documentation names these concepts in English or in ADR prose. `docs/adr/audit-activity-log.md`, written in Spanish,
+uses "auditoría", "actor", "recurso" and "anonimizar", which are taken from there; the rest is proposed.
+
+| English | Spanish proposed | What to decide |
+| --- | --- | --- |
+| Audit, Audit trail, Audit timeline | Auditoría, Registro de auditoría, Cronología de auditoría | |
+| Actor, Resource, Correlation | Actor, Recurso, Correlación | |
+| Anonymous, System, API key (actor types) | Anónimo, Sistema, Clave de API | |
+| Erase, erasure (GDPR) | Suprimir, supresión (RGPD) | The RGPD's own word, kept apart from "eliminar", which is any other deletion |
+| De-identify | Anonimizar | The ADR's word; an erased actor cannot be re-identified |
+| Two-step verification | Verificación en dos pasos | |
+| Second factor | Segundo factor | |
+| Authenticator app, Authentication code | Aplicación de autenticación, Código de autenticación | |
+| Recovery codes | Códigos de recuperación | Not the recovery secret, which is one credential |
+| Setup key, Setup link | Clave de configuración, Enlace de configuración | |
+| Borrowed session | Sesión prestada | The English is itself an image |
+| Revoke (a secret, an invitation) | Revocar | |
+| Sign out of other devices | Cerrar la sesión en los demás dispositivos | |
+| Viewer, Editor, Manager, Admin, Audit Reader | Lector, Editor, Gestor, Administrador, Lector de auditoría | Role names |
+| Invited, Active, Suspended, Deactivated, Revoked | Invitado, Activo, Suspendido, Desactivado, Revocado | User statuses |
+| Member | Miembro | A user, in the sentences of an administrative act |
+| Evidence (of a bank account) | Documento justificativo | In the audit action names; the bank-account pages use the same words |

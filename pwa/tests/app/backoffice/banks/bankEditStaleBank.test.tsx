@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import EditBankPage from "@/app/backoffice/banks/[id]/edit/page";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -59,7 +60,7 @@ describe("EditBankPage — stale bank recovery", () => {
 
   it("PUT 404 → Refresh → not-found empty state with focus on the back-to-list CTA", async () => {
     updateRun.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(
+    renderWithIntl(
       <WithSession session={BANK_READER}>
         <EditBankPage />
       </WithSession>,
@@ -88,7 +89,7 @@ describe("EditBankPage — stale bank recovery", () => {
 
   it("Refresh landing on a load error focuses the page container, never <body>", async () => {
     updateRun.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(
+    renderWithIntl(
       <WithSession session={BANK_READER}>
         <EditBankPage />
       </WithSession>,
@@ -110,7 +111,7 @@ describe("EditBankPage — stale bank recovery", () => {
 
   it("a logo write answering 404 reloads onto the not-found state, as the form's Refresh does", async () => {
     upload.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(
+    renderWithIntl(
       <WithSession session={BANK_WRITER}>
         <EditBankPage />
       </WithSession>,

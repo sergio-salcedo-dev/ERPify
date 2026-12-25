@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { UserPlus } from "lucide-react";
 import type { User } from "@/context/backoffice/user/domain/User";
 import type { UserInput } from "@/context/backoffice/user/domain/UserRepository";
@@ -72,6 +73,7 @@ function isUsersView(value: unknown): value is UsersView {
  * enforced by the API on the endpoint, and that remains the only control.
  */
 export function UsersListView() {
+  const t = useTranslations("users");
   const dates = useDateTimeProvider();
   const query = useQueryState<UsersFilter>({
     emptyFilter: EMPTY_FILTER,
@@ -212,10 +214,10 @@ export function UsersListView() {
             className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
             data-testid="users-list__title"
           >
-            Users
+            {t("title")}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm" data-testid="users-list__subtitle">
-            Manage the users and their access in the back office.
+            {t("purpose")}
           </p>
         </div>
 
@@ -223,12 +225,12 @@ export function UsersListView() {
           <Link
             href={safeHref(userRoutes.invite)}
             className={cn(buttonVariants({ size: "sm" }), "shrink-0")}
-            aria-label="Invite user"
-            title="Invite a new user"
+            aria-label={t("invite.action")}
+            title={t("invite.actionHint")}
             data-testid="users-list__invite-button"
           >
             <UserPlus className="size-4" aria-hidden="true" />
-            Invite user
+            {t("invite.action")}
           </Link>
         </Can>
       </header>
@@ -282,16 +284,16 @@ export function UsersListView() {
             onClick={() => {
               reload();
             }}
-            title="Retry loading users"
-            aria-label="Retry loading users"
+            title={t("list.retryHint")}
+            aria-label={t("list.retryHint")}
             data-testid="users-list__retry"
           >
-            Retry
+            {t("list.retry")}
           </Button>
         }
         emptyVariant="first-run"
-        emptyHeading="No users yet"
-        emptyDescription="Users appear here once they are invited."
+        emptyHeading={t("list.empty")}
+        emptyDescription={t("list.emptyHint")}
       >
         {() =>
           items.length === 0 ? (
@@ -356,41 +358,51 @@ export function UsersListView() {
             <Link
               href={safeHref(userRoutes.detail(peekUser.id))}
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              aria-label="Open detail"
-              title={`Open ${peekUser.email}`}
+              aria-label={t("list.openDetail")}
+              title={t("list.openHint", { email: peekUser.email })}
               data-testid="users-peek__detail-link"
             >
-              Open detail
+              {t("list.openDetail")}
             </Link>
           }
         >
           <dl className="users-peek space-y-3 text-sm">
             <div className="users-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Id</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("field.id")}
+              </dt>
               <dd className="mt-0.5 font-mono text-xs break-all" data-testid="users-peek__id">
                 {peekUser.id}
               </dd>
             </div>
             <div className="users-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Email</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("field.email")}
+              </dt>
               <dd className="mt-0.5" data-testid="users-peek__email">
                 {peekUser.email}
               </dd>
             </div>
             <div className="users-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Roles</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("field.roles")}
+              </dt>
               <dd className="mt-0.5">
                 <RolesBadges roles={peekUser.roles} testId="users-peek__roles" />
               </dd>
             </div>
             <div className="users-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Status</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("field.status")}
+              </dt>
               <dd className="mt-0.5">
                 <UserStatusBadge status={peekUser.status} testId="users-peek__status" />
               </dd>
             </div>
             <div className="users-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("field.created")}
+              </dt>
               <dd className="mt-0.5" data-testid="users-peek__created-at">
                 {dates.formatIsoToLocalDateTime(peekUser.createdAt)}
               </dd>

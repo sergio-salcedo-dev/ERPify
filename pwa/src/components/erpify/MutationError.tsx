@@ -3,6 +3,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
@@ -11,6 +13,8 @@ import { ProblemDisplay, isProductionEnv } from "./ProblemDisplay";
 interface MutationErrorProps {
   /** RFC 9457 envelope from the failed mutation. Rendered verbatim. */
   problem: ProblemDetails;
+  /** The language of the envelope's own words; see `<ProblemDisplay>`. */
+  problemLang?: Locale;
   onDismiss: () => void;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
@@ -38,12 +42,14 @@ interface MutationErrorProps {
  */
 export function MutationError({
   problem,
+  problemLang,
   onDismiss,
   action,
   focusOnMount = true,
   testId,
   className,
 }: Readonly<MutationErrorProps>) {
+  const t = useSurfaceTranslations("components");
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,6 +66,7 @@ export function MutationError({
     >
       <ProblemDisplay
         problem={problem}
+        problemLang={problemLang}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={
@@ -75,18 +82,19 @@ export function MutationError({
         size="icon-sm"
         onClick={onDismiss}
         className="mutation-error__dismiss absolute top-2 right-2"
-        aria-label="Dismiss"
-        title="Dismiss error"
+        aria-label={t("problem.dismiss")}
+        title={t("problem.dismissHint")}
         data-testid={`${testId}__dismiss`}
       >
         <X className="size-3.5" aria-hidden="true" />
-        <span className="sr-only">Dismiss</span>
+        <span className="sr-only">{t("problem.dismiss")}</span>
       </Button>
     </div>
   );
 }
 
 function CopyToolbar({ problem, testId }: Readonly<{ problem: ProblemDetails; testId: string }>) {
+  const t = useSurfaceTranslations("components");
   const message = [problem.title, problem.detail].filter(Boolean).join("\n");
   const code = `${problem.type} · ${problem.status}`;
 
@@ -95,25 +103,25 @@ function CopyToolbar({ problem, testId }: Readonly<{ problem: ProblemDetails; te
       <CopyButton
         value={message}
         variant="ghost"
-        label="Copy message"
-        copiedLabel="Message copied"
-        title="Copy the error message"
+        label={t("problem.copyMessage")}
+        copiedLabel={t("problem.messageCopied")}
+        title={t("problem.copyMessageHint")}
         testId={`${testId}__copy-message`}
       />
       <CopyButton
         value={code}
         variant="ghost"
-        label="Copy code"
-        copiedLabel="Code copied"
-        title={`Copy the error code (${code})`}
+        label={t("problem.copyCode")}
+        copiedLabel={t("problem.codeCopied")}
+        title={t("problem.copyCodeHint", { code })}
         testId={`${testId}__copy-code`}
       />
       <CopyButton
         value={JSON.stringify(copyableProblem(problem), null, 2)}
         variant="ghost"
-        label="Copy JSON"
-        copiedLabel="JSON copied"
-        title="Copy the full error payload as JSON"
+        label={t("problem.copyJson")}
+        copiedLabel={t("problem.jsonCopied")}
+        title={t("problem.copyJsonHint")}
         testId={`${testId}__copy-json`}
       />
     </>

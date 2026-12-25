@@ -1,0 +1,163 @@
+{
+  "title": "My profile",
+  "purpose": "Your account as the server sees it, and where you keep the credentials that get you into it.",
+  "avatar": "Avatar",
+  "email": "Email",
+  "roles": {
+    "label": "Roles",
+    "empty": "No roles assigned"
+  },
+  "permissions": {
+    "label": "Permissions",
+    "empty": "No permissions granted"
+  },
+  "id": {
+    "label": "Identifier",
+    "copy": "Copy ID",
+    "copied": "ID copied",
+    "failed": "Copy failed",
+    "hint": "Copy account ID {id}"
+  },
+  "security": {
+    "title": "Security",
+    "purpose": "Changing your password signs out every other device. This one stays signed in."
+  },
+  "password": {
+    "current": "Current password",
+    "new": "New password",
+    "newHint": "Between {min, number} and {max, number} characters, and different from your current password.",
+    "submit": "Update password",
+    "updating": "Updating…",
+    "changed": "Password updated. We've also asked your other sessions to sign out — check Active sessions if a device still looks open.",
+    "again": "Change password again",
+    "againHint": "Change your password again",
+    "evictFirst": "Think someone else is signed in? Sign out other devices first in {link}, then change your password here."
+  },
+  "sessions": {
+    "heading": "Sessions",
+    "purpose": "The devices currently signed in to your account. Sign out the others if you don't recognise one.",
+    "active": "Active sessions",
+    "revoke": "Sign out other devices",
+    "revokeHint": "Sign out every other device, keeping this one signed in",
+    "empty": "No active sessions",
+    "emptyHint": "There are no active sessions to show.",
+    "signedIn": "Signed in {when}",
+    "current": "This device"
+  },
+  "secret": {
+    "title": "Recovery secret",
+    "purpose": "A second credential you keep somewhere safe. If you are ever locked out of this account, it is what gets you back in — so store it away from the device you sign in with.",
+    "none": "You don't have a recovery secret yet. Create one now, while you can still sign in.",
+    "exists": "You already have a recovery secret. To replace it, revoke it first.",
+    "retry": "Try again",
+    "retryHint": "Retry loading the recovery secret",
+    "passwordHint": "Minting a recovery secret requires your password, so a borrowed session cannot create one.",
+    "create": "Create recovery secret",
+    "creating": "Creating…",
+    "minted": {
+      "once": "Recovery secret created. Copy it now — this is the only time it will ever be shown.",
+      "copy": "Copy secret",
+      "copied": "Secret copied",
+      "copyHint": "Copy the recovery secret to the clipboard",
+      "keep": "Keep it in a password manager, or on paper somewhere only you can reach. It is not stored anywhere you can read it back, and nobody can recover it for you.",
+      "saved": "I have saved it",
+      "savedLabel": "I have saved my recovery secret",
+      "savedHint": "Hide the recovery secret"
+    },
+    "state": {
+      "live": "Active",
+      "expired": "Expired"
+    },
+    "live": "An account holds one recovery secret at a time. To replace this one, revoke it first and then create another.",
+    "expired": "This recovery secret has expired and no longer signs you in. Revoke it, then create a new one. An account holds one secret at a time.",
+    "createdAt": "Created",
+    "expiresAt": "Expires",
+    "revoke": {
+      "action": "Revoke",
+      "name": "Revoke recovery secret",
+      "consequence": "The secret you saved stops working immediately, and this account keeps no other way back in until you create a new one. This cannot be undone.",
+      "passwordHint": "Revoking asks for your password, so a borrowed session cannot destroy the way back into this account.",
+      "cancel": "Cancel",
+      "cancelLabel": "Keep the recovery secret",
+      "confirm": "Revoke it"
+    }
+  },
+  "enrolment": {
+    "title": "Create your recovery secret to continue",
+    "ready": "Your recovery secret is ready",
+    "why": "Your account has no recovery secret. As an administrator you may be the only person who can open this back office, so if you are ever locked out — a forgotten password, a locked account — nothing else can get you back in, and nobody can recover the account for you.",
+    "how": "Create the secret now, while you can still sign in. It is shown once: keep it in a password manager, or on paper somewhere only you can reach. Creating it asks for your current password.",
+    "forgotten": "Don't remember your password? Sign out, reset your password from the sign-in page, then sign in again and create your secret.",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…"
+  },
+  "redeemed": {
+    "label": "Next steps after recovery",
+    "next": "Next: set a new password — use {link} if you no longer know it — then create a new recovery secret. The one you used is spent.",
+    "forgot": "Forgot password",
+    "profile": "Open your profile"
+  },
+  "factor": {
+    "title": "Two-step verification",
+    "purpose": "A code from an authenticator app on your phone, asked for after your password every time you sign in and whenever you change a credential or an administrator's authority.",
+    "on": "On",
+    "off": "Off",
+    "invite": "Signing in asks for your password only. Turn on two-step verification so that a stolen password is not enough to get into this account.",
+    "unreadable": "Two-step verification is very likely on now, but its recovery codes could not be shown. Issue new recovery codes now, so you are not left without a way back in.",
+    "closed": "That setup is no longer open: it closes ten minutes after it starts or after five wrong codes. Start again to get a new secret.",
+    "enrol": {
+      "action": "Set up",
+      "title": "Set up two-step verification",
+      "body": "Enter your password to start. You will then add this account to an authenticator app and confirm it with a code.",
+      "confirm": "Continue",
+      "passwordHint": "Setting up a second factor asks for your password, so a borrowed session cannot add one.",
+      "done": "Two-step verification is on"
+    },
+    "renew": {
+      "action": "New recovery codes",
+      "title": "Generate new recovery codes",
+      "body": "Your current recovery codes stop working the moment the new ones are issued. Keep the new ones somewhere safe.",
+      "confirm": "Generate codes",
+      "passwordHint": "Issuing recovery codes asks for your password and a code, so a borrowed session cannot read them.",
+      "done": "New recovery codes issued"
+    },
+    "disable": {
+      "action": "Turn off",
+      "title": "Turn off two-step verification",
+      "body": "Your password alone will sign you in again, and your recovery codes stop working. You can turn it back on at any time.",
+      "passwordHint": "Turning it off asks for your password and a code, so a borrowed session cannot remove it.",
+      "done": "Two-step verification turned off"
+    },
+    "setup": {
+      "open": "Open your authenticator app and add an account.",
+      "type": "Type the setup key below, or paste the setup link if your app accepts one.",
+      "enter": "Enter the 6-digit code the app shows to turn two-step verification on.",
+      "key": "Setup key",
+      "keyCopy": "Copy key",
+      "keyCopied": "Key copied",
+      "keyHint": "Copy the setup key to the clipboard",
+      "link": "Setup link",
+      "linkCopy": "Copy link",
+      "linkCopied": "Link copied",
+      "linkHint": "Copy the setup link to the clipboard",
+      "secrecy": "Both are the secret your app uses to make codes: keep them to yourself. They are shown only while you set up, and this setup closes after ten minutes.",
+      "code": "Code from your authenticator app",
+      "codeHint": "The 6-digit code your app shows for this account.",
+      "cancel": "Cancel",
+      "cancelLabel": "Cancel the setup",
+      "confirm": "Turn on",
+      "confirmLabel": "Turn on two-step verification",
+      "confirming": "Turning on…"
+    },
+    "codes": {
+      "once": "Save your recovery codes now — this is the only time they are shown. Each one signs you in once if you lose your authenticator.",
+      "copy": "Copy codes",
+      "copied": "Codes copied",
+      "copyHint": "Copy every recovery code to the clipboard",
+      "saved": "I have saved them",
+      "savedLabel": "I have saved my recovery codes",
+      "savedHint": "Hide the recovery codes",
+      "keep": "Keep them in a password manager, or on paper somewhere only you can reach. Only their fingerprints are stored, so nobody can show them to you again."
+    }
+  }
+}

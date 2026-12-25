@@ -1,8 +1,11 @@
+"use client";
+
 import { ProblemDisplay } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { AuditEventDetail } from "@/context/backoffice/audit/domain/AuditChange";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { AuditChangeDiff } from "./AuditChangeDiff";
 
 interface AuditChangesBodyProps {
@@ -17,13 +20,14 @@ interface AuditChangesBodyProps {
  * recorded" would claim the write changed nothing, which neither case shows.
  */
 export function AuditChangesBody({ detail, testId }: Readonly<AuditChangesBodyProps>) {
+  const t = useSurfaceTranslations("history");
   if (detail.changesUnreadable) {
     return <UnreadableAuditChanges testId={`${testId}--unreadable`} />;
   }
   if (detail.metadata.changes === undefined) {
     return (
       <p className="text-muted-foreground text-xs" data-testid={`${testId}--absent`}>
-        {"No change record was stored with this entry."}
+        {t("changes.absent")}
       </p>
     );
   }
@@ -41,9 +45,10 @@ export function AuditChangesBody({ detail, testId }: Readonly<AuditChangesBodyPr
  * metadata, so on any level the only trace of it is this notice.
  */
 export function UnreadableAuditChanges({ testId }: Readonly<{ testId: string }>) {
+  const t = useSurfaceTranslations("history");
   return (
     <p className="text-muted-foreground text-xs" data-testid={testId}>
-      {"Diff unavailable — this change record cannot be shown."}
+      {t("changes.unreadable")}
     </p>
   );
 }
@@ -66,10 +71,11 @@ export function AuditChangesFailure({
   onRetry,
   testId,
 }: Readonly<AuditChangesFailureProps>) {
+  const t = useSurfaceTranslations("history");
   if (problem.status === HttpStatus.NOT_FOUND) {
     return (
       <p className="text-muted-foreground text-xs" data-testid={`${testId}--gone`}>
-        {"This change is no longer available."}
+        {t("changes.gone")}
       </p>
     );
   }
@@ -84,11 +90,11 @@ export function AuditChangesFailure({
               variant="outline"
               size="sm"
               onClick={onRetry}
-              aria-label="Retry"
-              title="Load these changes again"
+              aria-label={t("changes.retry")}
+              title={t("changes.retryHint")}
               data-testid={`${testId}-retry`}
             >
-              Retry
+              {t("changes.retry")}
             </Button>
           )
         }

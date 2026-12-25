@@ -4,7 +4,9 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { Ban, TriangleAlert, Trash2 } from "lucide-react";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
+import { SLOT, SlottedMessage } from "./SlottedMessage";
 import { Spinner } from "./Spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +42,7 @@ export interface DeleteResourceButtonProps {
   id: string;
   /** Human label shown in the confirm copy and accessible names (e.g. a bank name or user email). */
   resourceLabel: string;
-  /** Singular noun for the dialog title and toast (e.g. "bank"). */
+  /** Singular noun for the dialog title and toast, in the language of the surface (e.g. "bank"). */
   entityNoun: string;
   /** BEM/testid prefix scoping this instance (e.g. "banks-detail"). */
   testIdPrefix: string;
@@ -91,6 +93,7 @@ export function DeleteResourceButton({
   open: openProp,
   onOpenChange,
 }: Readonly<DeleteResourceButtonProps>) {
+  const t = useSurfaceTranslations("components");
   const isControlled = openProp !== undefined;
   const [internalOpen, setInternalOpen] = useState(false);
   const open = isControlled ? openProp : internalOpen;
@@ -119,7 +122,7 @@ export function DeleteResourceButton({
       if (err instanceof HttpError) {
         setOpen(false);
         onError(err.problem);
-        toastNotifier.error(`Couldn't delete ${entityNoun} — see error details`);
+        toastNotifier.error(t("delete.failed", { noun: entityNoun }));
         return;
       }
       throw err;
@@ -134,11 +137,11 @@ export function DeleteResourceButton({
       size="sm"
       data-icon="inline-start"
       data-testid={triggerTestId}
-      aria-label={`Delete ${entityNoun} ${resourceLabel}`}
-      title={`Delete ${entityNoun} ${resourceLabel}`}
+      aria-label={t("delete.name", { noun: entityNoun, name: resourceLabel })}
+      title={t("delete.name", { noun: entityNoun, name: resourceLabel })}
     >
       <Trash2 className="size-3.5" aria-hidden="true" />
-      Delete
+      {t("delete.action")}
     </Button>
   );
 
@@ -171,8 +174,12 @@ export function DeleteResourceButton({
             <DialogFooter>
               <DialogClose
                 render={
-                  <Button variant="ghost" aria-label="Close" title="Close">
-                    Close
+                  <Button
+                    variant="ghost"
+                    aria-label={t("primitives.close")}
+                    title={t("primitives.close")}
+                  >
+                    {t("primitives.close")}
                   </Button>
                 }
               />
@@ -190,13 +197,15 @@ export function DeleteResourceButton({
                   <TriangleAlert className="size-5" />
                 </span>
                 <div className="flex flex-1 flex-col gap-2">
-                  <DialogTitle className="text-lg">Delete {entityNoun}</DialogTitle>
+                  <DialogTitle className="text-lg">
+                    {t("delete.title", { noun: entityNoun })}
+                  </DialogTitle>
                   <DialogDescription className="text-base leading-relaxed">
-                    Are you sure you want to delete{" "}
-                    <span className="text-foreground font-semibold break-words">
-                      {resourceLabel}
-                    </span>
-                    {"? This cannot be undone."}
+                    <SlottedMessage message={t("delete.question", { name: SLOT })}>
+                      <span className="text-foreground font-semibold break-words">
+                        {resourceLabel}
+                      </span>
+                    </SlottedMessage>
                   </DialogDescription>
                 </div>
               </div>
@@ -208,10 +217,10 @@ export function DeleteResourceButton({
                   <Button
                     variant="ghost"
                     disabled={submitting}
-                    aria-label="Cancel deletion"
-                    title="Cancel deletion"
+                    aria-label={t("delete.cancelHint")}
+                    title={t("delete.cancelHint")}
                   >
-                    Cancel
+                    {t("delete.cancel")}
                   </Button>
                 }
               />
@@ -220,17 +229,17 @@ export function DeleteResourceButton({
                 onClick={handleConfirm}
                 disabled={submitting}
                 data-icon={submitting ? "inline-start" : undefined}
-                aria-label={`Confirm delete of ${entityNoun} ${resourceLabel}`}
-                title={`Confirm delete of ${entityNoun} ${resourceLabel}`}
+                aria-label={t("delete.confirmHint", { noun: entityNoun, name: resourceLabel })}
+                title={t("delete.confirmHint", { noun: entityNoun, name: resourceLabel })}
                 data-testid={`${testIdPrefix}__delete-confirm`}
               >
                 {submitting ? (
                   <>
                     <Spinner className="size-4" testId={`${testIdPrefix}__delete-spinner`} />
-                    Deleting…
+                    {t("delete.deleting")}
                   </>
                 ) : (
-                  "Delete"
+                  t("delete.action")
                 )}
               </Button>
             </DialogFooter>

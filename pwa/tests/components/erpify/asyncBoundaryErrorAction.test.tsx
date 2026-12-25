@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { AsyncBoundary } from "@/components/erpify";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -15,7 +16,7 @@ const problem: ProblemDetails = {
 
 describe("AsyncBoundary — errorAction", () => {
   it("renders the errorAction node in the error state", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary
         state={ViewStatus.ERROR}
         data={[]}
@@ -29,7 +30,7 @@ describe("AsyncBoundary — errorAction", () => {
   });
 
   it("renders nothing extra in the error state when no errorAction is given", () => {
-    render(
+    renderWithIntl(
       <AsyncBoundary state={ViewStatus.ERROR} data={[]} error={problem}>
         {() => <div>data</div>}
       </AsyncBoundary>,

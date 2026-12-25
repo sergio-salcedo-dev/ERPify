@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { UsersFilters } from "@/app/backoffice/users/_components/UsersFilters";
 import {
   DEFAULT_SORT,
@@ -31,7 +32,7 @@ function renderFilters(options: RenderOptions = {}) {
     defaultOpen: options.defaultOpen,
     leading: options.leading,
   };
-  const utils = render(<UsersFilters {...props} />);
+  const utils = renderWithIntl(<UsersFilters {...props} />);
   return { ...utils, props, onFilterChange, onSortChange, onReset };
 }
 

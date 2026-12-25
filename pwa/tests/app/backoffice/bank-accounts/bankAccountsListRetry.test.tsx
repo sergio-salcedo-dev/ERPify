@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import { ACME_CHECKING, resourcePage } from "./_fixtures";
 
@@ -30,7 +31,7 @@ describe("BankAccountsListPage — retry on error", () => {
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING]));
 
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
 
     const retry = await screen.findByTestId("bank-accounts-list__retry");
     expect(search).toHaveBeenCalledTimes(1);

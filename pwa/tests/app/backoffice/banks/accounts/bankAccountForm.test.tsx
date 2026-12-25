@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { BankAccountForm } from "@/app/backoffice/banks/[id]/accounts/_components/BankAccountForm";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -79,7 +80,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
 
   it("shows MutationError on a 500 and takes focus", async () => {
     createRun.mockRejectedValue(new HttpError(problem()));
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
@@ -94,7 +95,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
     createRun.mockRejectedValue(
       new HttpError(problem({ status: 0, title: "Network request failed." })),
     );
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
@@ -113,7 +114,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
         }),
       ),
     );
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
@@ -138,19 +139,20 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
         }),
       ),
     );
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
 
-    expect(await screen.findByText("The BIC does not match the IBAN country.")).toBeInTheDocument();
+    // Once under its field, once in the list the surface keeps.
+    expect(await screen.findAllByText("The BIC does not match the IBAN country.")).toHaveLength(2);
     const surface = await screen.findByTestId("bank-account-form__mutation-error");
     expect(within(surface).getByText("Validation failed.")).toBeInTheDocument();
   });
 
   it("navigates and toasts on success, clearing any prior surface", async () => {
     createRun.mockRejectedValueOnce(new HttpError(problem()));
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
@@ -167,7 +169,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
     createRun.mockRejectedValue(
       new HttpError(problem({ status: 404, type: "bank-account-not-found", title: "Not found." })),
     );
-    render(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
+    renderWithIntl(<BankAccountForm mode={PersistenceAction.CREATING} bankId={BANK_ID} />);
 
     fillValid();
     submit();
@@ -185,7 +187,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
         problem({ status: 404, type: "bank-account-not-found", title: "Account not found." }),
       ),
     );
-    render(
+    renderWithIntl(
       <BankAccountForm
         mode={PersistenceAction.UPDATING}
         bankId={BANK_ID}
@@ -206,7 +208,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
 
   it("sends a canonicalised IBAN on a successful edit and never a status (that is its own control)", async () => {
     updateRun.mockResolvedValueOnce(undefined);
-    render(
+    renderWithIntl(
       <BankAccountForm mode={PersistenceAction.UPDATING} bankId={BANK_ID} initial={INITIAL} />,
     );
 
@@ -227,7 +229,7 @@ describe("BankAccountForm — persistent mutation-error surface", () => {
 
   it("sends a canonicalised BIC and a filled alias, and collapses either back to null when cleared", async () => {
     updateRun.mockResolvedValue(undefined);
-    render(
+    renderWithIntl(
       <BankAccountForm mode={PersistenceAction.UPDATING} bankId={BANK_ID} initial={INITIAL} />,
     );
 

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { BanksColumnPicker } from "@/app/backoffice/banks/_components/BanksColumnPicker";
 
 describe("BanksColumnPicker", () => {
   it("opens without throwing and lists the toggleable columns", () => {
-    render(
+    renderWithIntl(
       <BanksColumnPicker
         visible={["shortName", "name", "status"]}
         onChange={vi.fn()}
@@ -22,7 +23,7 @@ describe("BanksColumnPicker", () => {
 
   it("toggles a column off when an active checkbox item is selected", () => {
     const onChange = vi.fn();
-    render(
+    renderWithIntl(
       <BanksColumnPicker
         visible={["shortName", "name", "status"]}
         onChange={onChange}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { MutationError } from "@/components/erpify";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ChangeUserStatus } from "@/context/backoffice/user/application/ChangeUserStatus";
@@ -14,6 +15,7 @@ import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { isOwnIdentity } from "../_lib/isOwnIdentity";
+import { useUserLabels } from "../_lib/useUserLabels";
 import {
   CurrentPasswordDialog,
   isRefusedPasswordProof,
@@ -21,12 +23,6 @@ import {
 
 /** The two legal transitions out of ACTIVE — the identity lifecycle is unidirectional, so there is no reinstate. */
 type TransitionTarget = typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;
-
-/** Exhaustive over the targets, so a label lookup cannot miss for any selectable transition. */
-const TRANSITION_LABEL: Record<TransitionTarget, string> = {
-  [UserStatus.SUSPENDED]: "Suspend",
-  [UserStatus.DEACTIVATED]: "Deactivate",
-};
 
 const TRANSITIONS: readonly TransitionTarget[] = [UserStatus.SUSPENDED, UserStatus.DEACTIVATED];
 
@@ -53,6 +49,8 @@ interface UserStatusControlProps {
  * the section says another administrator makes it.
  */
 export function UserStatusControl({ user, onChanged }: Readonly<UserStatusControlProps>) {
+  const t = useTranslations("users");
+  const labels = useUserLabels();
   const [selected, setSelected] = useState<TransitionTarget>(UserStatus.SUSPENDED);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -66,10 +64,9 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
     return (
       <Can permission={Permission.USERS_CHANGE_STATUS}>
         <section className="user-status border-border space-y-1 rounded-md border p-4">
-          <h2 className="text-foreground text-base font-semibold">Status</h2>
+          <h2 className="text-foreground text-base font-semibold">{t("field.status")}</h2>
           <p className="text-muted-foreground text-sm" data-testid="user-status__self">
-            You cannot suspend or deactivate your own account. Another administrator has to make
-            this change.
+            {t("transition.self")}
           </p>
         </section>
       </Can>
@@ -83,7 +80,9 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
       const useCase = container.get<ChangeUserStatus>("BackOfficeChangeUserStatus");
       const updated = await useCase.run(user.id, selected, proof);
       setProblem(null);
-      toastNotifier.success("Status updated", { description: updated.status });
+      toastNotifier.success(t("transition.done"), {
+        description: labels.status(updated.status),
+      });
       onChanged(updated);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -92,7 +91,19 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
     }
   };
 
-  const targetLabel = TRANSITION_LABEL[selected];
+  /** Exhaustive over the targets, so no selectable transition is left without its words. */
+  const words: Record<TransitionTarget, { name: string; title: string; body: string }> = {
+    [UserStatus.SUSPENDED]: {
+      name: t("transition.suspend.name"),
+      title: t("transition.suspend.title"),
+      body: t("transition.suspend.body", { email: user.email }),
+    },
+    [UserStatus.DEACTIVATED]: {
+      name: t("transition.deactivate.name"),
+      title: t("transition.deactivate.title"),
+      body: t("transition.deactivate.body", { email: user.email }),
+    },
+  };
 
   return (
     <Can permission={Permission.USERS_CHANGE_STATUS}>
@@ -101,11 +112,8 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
         data-testid="user-status"
       >
         <div className="space-y-1">
-          <h2 className="text-foreground text-base font-semibold">Status</h2>
-          <p className="text-muted-foreground text-sm">
-            Block this member&apos;s access while preserving their history. Suspend is reversible
-            policy; deactivate retires the account. Neither can be undone from here.
-          </p>
+          <h2 className="text-foreground text-base font-semibold">{t("field.status")}</h2>
+          <p className="text-muted-foreground text-sm">{t("transition.purpose")}</p>
         </div>
 
         {problem ? (
@@ -118,7 +126,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <label htmlFor="user-status__select" className="sr-only">
-            Status transition
+            {t("transition.label")}
           </label>
           <select
             id="user-status__select"
@@ -129,7 +137,7 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
           >
             {TRANSITIONS.map((transition) => (
               <option key={transition} value={transition}>
-                {TRANSITION_LABEL[transition]}
+                {words[transition].name}
               </option>
             ))}
           </select>
@@ -137,20 +145,20 @@ export function UserStatusControl({ user, onChanged }: Readonly<UserStatusContro
             type="button"
             className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-9 any-pointer-coarse:h-11 items-center justify-center rounded-md px-4 text-sm font-medium disabled:pointer-events-none disabled:opacity-50"
             onClick={() => setConfirming(true)}
-            title={`Change ${user.email} status`}
-            aria-label="Change status"
+            title={t("transition.saveHint", { email: user.email })}
+            aria-label={t("transition.save")}
             data-testid="user-status__save"
           >
-            Change status
+            {t("transition.save")}
           </button>
         </div>
       </section>
       <CurrentPasswordDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={`${targetLabel} this member`}
-        description={`Enter your password to ${targetLabel.toLowerCase()} ${user.email}. This cannot be undone from here.`}
-        confirmLabel="Change status"
+        title={words[selected].title}
+        description={words[selected].body}
+        confirmLabel={t("transition.save")}
         testIdPrefix="user-status"
         onConfirm={confirm}
       />

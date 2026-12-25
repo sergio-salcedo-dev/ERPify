@@ -7,11 +7,10 @@ import { cn } from "@/components/cn";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { useSurfaceLocale } from "@/context/shared/i18n/infrastructure/ui/surfaceLocale";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 import { checkImageFile } from "@/context/shared/images/domain/checkImageFile";
-import {
-  ImageAction,
-  imageProblemMessage,
-} from "@/context/shared/images/domain/imageProblemMessage";
+import { ImageAction } from "@/context/shared/images/domain/imageProblemReason";
 import {
   IMAGE_ACCEPT_ATTRIBUTE,
   MAX_IMAGE_MEGABYTES,
@@ -21,6 +20,7 @@ import { ImageDisplay, type ImageState } from "./ImageDisplay";
 import { announce } from "./liveAnnouncer";
 import { MutationError } from "./MutationError";
 import { Spinner } from "./Spinner";
+import { useImageCopy } from "./useImageCopy";
 
 interface ImageUploadFieldProps {
   /**
@@ -73,24 +73,33 @@ function outcomeIsUnknown(problem: ProblemDetails): boolean {
   return problem.type === NETWORK_ERROR || problem.type === REQUEST_TIMEOUT;
 }
 
-function failureDetail({ problem, attempt }: Failure): string {
-  if (attempt.kind === "upload") {
-    return outcomeIsUnknown(problem)
-      ? `It is not known whether "${attempt.file.name}" was uploaded. Reload to see the image on file; the file is kept so you can try again.`
-      : `"${attempt.file.name}" was not uploaded. It is kept so you can try again; the image on file is unchanged.`;
-  }
-  return outcomeIsUnknown(problem)
-    ? "It is not known whether the image was removed. Reload to see the image on file."
-    : "The image was not removed. The image on file is unchanged.";
-}
+/** The failure as the field words it, rebuilt only when the failure or the language changes. */
+function useFailureProblem(failure: Failure | null): ProblemDetails | null {
+  const t = useSurfaceTranslations("components");
+  const copy = useImageCopy();
 
-function describeFailure(failure: Failure): ProblemDetails {
-  const action = failure.attempt.kind === "upload" ? ImageAction.SAVE : ImageAction.REMOVE;
-  return {
-    ...failure.problem,
-    title: imageProblemMessage(failure.problem, action),
-    detail: failureDetail(failure),
-  };
+  // Stable per failure: MutationError re-focuses its container whenever `problem` changes identity,
+  // so a fresh object on every render would pull focus back on any unrelated re-render.
+  return useMemo(() => {
+    if (failure === null) return null;
+    const { problem, attempt } = failure;
+    const unknown = outcomeIsUnknown(problem);
+    if (attempt.kind === "remove") {
+      return {
+        ...problem,
+        title: copy.problem(problem, ImageAction.REMOVE),
+        detail: unknown ? t("image.failure.removeUnknown") : t("image.failure.remove"),
+      };
+    }
+    const file = attempt.file.name;
+    return {
+      ...problem,
+      title: copy.problem(problem, ImageAction.SAVE),
+      detail: unknown
+        ? t("image.failure.uploadUnknown", { file })
+        : t("image.failure.upload", { file }),
+    };
+  }, [failure, copy, t]);
 }
 
 /**
@@ -100,8 +109,8 @@ function describeFailure(failure: Failure): ProblemDetails {
  * It owns the interaction and not the transport: it receives async callbacks, because no
  * `components/erpify` piece reaches the container. A file is checked before any byte is sent
  * (empty, outside the allowlist, over the cap) and a refusal is an inline message with the field
- * still usable. A server refusal is a persistent `<MutationError>` in the English of the
- * problem's `type`, naming the file kept, with a retry. A second pick while one is in flight is
+ * still usable. A server refusal is a persistent `<MutationError>` worded by the problem's
+ * `type`, naming the file kept, with a retry. A second pick while one is in flight is
  * ignored and the control reads busy.
  */
 export function ImageUploadField({
@@ -117,18 +126,17 @@ export function ImageUploadField({
   className,
   testIdPrefix,
 }: Readonly<ImageUploadFieldProps>) {
+  const t = useSurfaceTranslations("components");
+  const copy = useImageCopy();
+  const locale = useSurfaceLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  // Stable per failure: MutationError re-focuses its container whenever `problem` changes identity,
-  // so a fresh object on every render would pull focus back on any unrelated re-render.
-  const failureProblem = useMemo(
-    () => (failure === null ? null : describeFailure(failure)),
-    [failure],
-  );
+  const failureProblem = useFailureProblem(failure);
+  const name = label.toLowerCase();
 
   const holdsImage = typeof imageId === "string" && imageId !== "";
 
@@ -142,11 +150,11 @@ export function ImageUploadField({
       if (attempt.kind === "upload") {
         const uploaded = await onUpload(attempt.file);
         onImageChange(uploaded.imageId);
-        announce(`${label} saved.`);
+        announce(t("image.saved", { name: label }));
       } else {
         await onRemove();
         onImageChange(null);
-        announce(`${label} removed.`);
+        announce(t("image.removed", { name: label }));
       }
     } catch (error) {
       setFailure({ problem: asProblem(error), attempt });
@@ -164,7 +172,7 @@ export function ImageUploadField({
     const check = checkImageFile(file);
     if (!check.ok) {
       setFailure(null);
-      setRefusal(check.message);
+      setRefusal(copy.refusal(check.reason));
       return;
     }
     void run({ kind: "upload", file });
@@ -202,13 +210,13 @@ export function ImageUploadField({
           variant="outline"
           size="sm"
           disabled={inactive}
-          aria-label={holdsImage ? "Replace" : "Upload"}
-          title={`${holdsImage ? "Replace" : "Upload"} ${label.toLowerCase()}`}
+          aria-label={holdsImage ? t("image.replace") : t("image.upload")}
+          title={holdsImage ? t("image.replaceNamed", { name }) : t("image.uploadNamed", { name })}
           onClick={() => inputRef.current?.click()}
           data-testid={`${testIdPrefix}__pick`}
         >
           {busy === "upload" ? <Spinner /> : <ImagePlus className="size-4" aria-hidden="true" />}
-          {holdsImage ? `Replace ${label.toLowerCase()}` : `Upload ${label.toLowerCase()}`}
+          {holdsImage ? t("image.replaceNamed", { name }) : t("image.uploadNamed", { name })}
         </Button>
         {holdsImage ? (
           <Button
@@ -216,23 +224,23 @@ export function ImageUploadField({
             variant="ghost"
             size="sm"
             disabled={inactive}
-            aria-label="Remove"
-            title={`Remove ${label.toLowerCase()}`}
+            aria-label={t("image.remove")}
+            title={t("image.removeNamed", { name })}
             onClick={() => void run({ kind: "remove" })}
             data-testid={`${testIdPrefix}__remove`}
           >
             {busy === "remove" ? <Spinner /> : <Trash2 className="size-4" aria-hidden="true" />}
-            {`Remove ${label.toLowerCase()}`}
+            {t("image.removeNamed", { name })}
           </Button>
         ) : null}
         {busy !== null ? (
           <span className="text-muted-foreground text-sm" data-testid={`${testIdPrefix}__busy`}>
-            {busy === "upload" ? "Uploading…" : "Removing…"}
+            {busy === "upload" ? t("image.uploading") : t("image.removing")}
           </span>
         ) : null}
       </div>
       <p className="text-muted-foreground text-xs">
-        {`JPEG, PNG, WebP or GIF, up to ${MAX_IMAGE_MEGABYTES} MB.`}
+        {t("image.formats", { megabytes: MAX_IMAGE_MEGABYTES })}
       </p>
       {refusal === null ? null : (
         <p
@@ -246,6 +254,7 @@ export function ImageUploadField({
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
+          problemLang={locale}
           onDismiss={() => setFailure(null)}
           action={
             <Button
@@ -253,12 +262,12 @@ export function ImageUploadField({
               variant="outline"
               size="sm"
               disabled={inactive}
-              aria-label="Try again"
-              title={`Try again: ${label.toLowerCase()}`}
+              aria-label={t("image.retry")}
+              title={t("image.retryHint", { name })}
               onClick={() => void run(failure.attempt)}
               data-testid={`${testIdPrefix}__retry`}
             >
-              Try again
+              {t("image.retry")}
             </Button>
           }
           testId={`${testIdPrefix}__error`}

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, type RefObject } from "react";
+import { useTranslations } from "next-intl";
 import { Send } from "lucide-react";
-import { Spinner } from "@/components/erpify";
+import { SLOT, SlottedMessage, Spinner } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -60,6 +61,7 @@ export function ResendInvitationButton({
   onError,
   focusOnResent,
 }: Readonly<ResendInvitationButtonProps>) {
+  const t = useTranslations("users");
   const [resending, setResending] = useState(false);
   // Read once, when the closing dialog restores focus — a ref, not state, because the value is consulted
   // after the render that closed the dialog has already committed.
@@ -77,14 +79,14 @@ export function ResendInvitationButton({
       await container.get<ResendInvitation>("BackOfficeResendInvitation").run(userId);
       resentRef.current = true;
       onOpenChange(false);
-      toastNotifier.success("Invitation resent", { description: email });
+      toastNotifier.success(t("resend.done"), { description: email });
       onResent();
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
       resentRef.current = false;
       onOpenChange(false);
       onError(err.problem);
-      toastNotifier.error("Couldn't resend the invitation — see error details");
+      toastNotifier.error(t("resend.failed"));
     } finally {
       inFlightRef.current = false;
       setResending(false);
@@ -107,11 +109,11 @@ export function ResendInvitationButton({
               <Send className="size-5" />
             </span>
             <div className="flex flex-1 flex-col gap-2">
-              <DialogTitle className="text-lg">Resend invitation</DialogTitle>
+              <DialogTitle className="text-lg">{t("resend.action")}</DialogTitle>
               <DialogDescription className="text-base leading-relaxed">
-                A new invitation link is emailed to{" "}
-                <span className="text-foreground font-semibold break-words">{email}</span>. The link
-                they already received stops working immediately.
+                <SlottedMessage message={t("resend.body", { email: SLOT })}>
+                  <span className="text-foreground font-semibold break-words">{email}</span>
+                </SlottedMessage>
               </DialogDescription>
             </div>
           </div>
@@ -123,11 +125,11 @@ export function ResendInvitationButton({
               <Button
                 variant="ghost"
                 disabled={resending}
-                aria-label="Cancel resend"
-                title="Cancel resend"
+                aria-label={t("resend.cancelLabel")}
+                title={t("resend.cancelLabel")}
                 data-testid="user-resend-invitation__cancel"
               >
-                Cancel
+                {t("resend.cancel")}
               </Button>
             }
           />
@@ -135,17 +137,17 @@ export function ResendInvitationButton({
             onClick={() => void onConfirm()}
             disabled={resending}
             data-icon={resending ? "inline-start" : undefined}
-            aria-label="Resend invitation"
-            title={`Confirm resending the invitation of ${email}`}
+            aria-label={t("resend.action")}
+            title={t("resend.confirmHint", { email })}
             data-testid="user-resend-invitation__confirm"
           >
             {resending ? (
               <>
                 <Spinner className="size-4" testId="user-resend-invitation__spinner" />
-                Resending…
+                {t("resend.sending")}
               </>
             ) : (
-              "Resend invitation"
+              t("resend.action")
             )}
           </Button>
         </DialogFooter>

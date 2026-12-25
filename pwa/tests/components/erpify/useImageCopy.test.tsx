@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NETWORK_ERROR, REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
-import {
-  ImageAction,
-  imageProblemMessage,
-} from "@/context/shared/images/domain/imageProblemMessage";
+import { useImageCopy } from "@/components/erpify/useImageCopy";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { ImageFileRefusal } from "@/context/shared/images/domain/checkImageFile";
+import { ImageAction } from "@/context/shared/images/domain/imageProblemReason";
 import { ImageProblemType } from "@/context/shared/images/domain/ImageProblemType";
+import { renderHookWithIntl } from "../../_intl";
+
+const copyIn = (locale: Locale) => renderHookWithIntl(() => useImageCopy(), locale).result.current;
+
+function imageProblemMessage(failure: ProblemDetails, action?: ImageAction): string {
+  return copyIn(Locale.EN).problem(failure, action);
+}
 
 function problem(
   type: string,
@@ -22,7 +29,7 @@ function problem(
   };
 }
 
-describe("imageProblemMessage", () => {
+describe("the words of a failed image write", () => {
   const cases: Array<[string, ProblemDetails]> = [
     ["image-length-required", problem(ImageProblemType.LENGTH_REQUIRED, 411)],
     ["image-too-large", problem(ImageProblemType.TOO_LARGE, 413)],
@@ -39,10 +46,13 @@ describe("imageProblemMessage", () => {
   ];
 
   it("gives every case of the wire contract its own message", () => {
-    const messages = cases.map(([, p]) => imageProblemMessage(p));
+    for (const locale of Object.values(Locale)) {
+      const copy = copyIn(locale);
+      const messages = cases.map(([, p]) => copy.problem(p));
 
-    expect(new Set(messages).size).toBe(cases.length);
-    for (const message of messages) expect(message).not.toBe("");
+      expect(new Set(messages).size).toBe(cases.length);
+      for (const message of messages) expect(message).not.toBe("");
+    }
   });
 
   it.each(cases)("maps %s to English copy, never the server's title", (_label, p) => {
@@ -125,5 +135,15 @@ describe("imageProblemMessage", () => {
 
     expect(message).toContain("does not match its file type");
     expect(message).toContain("JPEG, PNG, WebP or GIF");
+  });
+});
+
+describe("the words of a refused file", () => {
+  it("names the cap a file went over, in the language of the surface", () => {
+    expect(copyIn(Locale.EN).refusal(ImageFileRefusal.TOO_LARGE)).toContain("20 MB");
+    expect(copyIn(Locale.ES).refusal(ImageFileRefusal.TOO_LARGE)).toContain("20 MB");
+    expect(
+      copyIn(Locale.ES).problem(problem("rate-limited", 429, { retryAfterSeconds: 1 })),
+    ).toMatch(/\b1 segundo\b/);
   });
 });

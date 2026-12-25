@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { renderToString } from "react-dom/server";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderToStringWithIntl, renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -35,7 +35,7 @@ function problem(status: number, type: string, detail: string): ProblemDetails {
 }
 
 function renderForm() {
-  return render(<MintRecoverySecretForm onMinted={onMinted} onProblem={onProblem} />);
+  return renderWithIntl(<MintRecoverySecretForm onMinted={onMinted} onProblem={onProblem} />);
 }
 
 function typePassword(value: string): void {
@@ -64,7 +64,7 @@ beforeEach(() => {
  */
 describe("MintRecoverySecretForm — server render, before hydration", () => {
   const html = (): string =>
-    renderToString(<MintRecoverySecretForm onMinted={onMinted} onProblem={onProblem} />);
+    renderToStringWithIntl(<MintRecoverySecretForm onMinted={onMinted} onProblem={onProblem} />);
 
   it("ships the submit disabled, so no unhydrated submit can present the password", () => {
     const button = html().match(/<button[^>]*data-testid="mint-recovery-secret__submit"[^>]*>/);

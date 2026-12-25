@@ -45,8 +45,7 @@
   },
   "navigation": {
     "open": "Open navigation menu",
-    "title": "Navigation menu",
-    "close": "Close"
+    "title": "Navigation menu"
   },
   "sidebar": {
     "expand": "Expand sidebar",

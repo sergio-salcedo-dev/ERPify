@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountsCards } from "@/app/backoffice/bank-accounts/_components/BankAccountsCards";
 import { ACME_CHECKING, BETA_RESERVE } from "./_fixtures";
 
@@ -11,7 +12,7 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", async 
 
 describe("BankAccountsCards", () => {
   it("renders one card per account with holder, bank, alias and currency", () => {
-    render(
+    renderWithIntl(
       <BankAccountsCards
         accounts={[ACME_CHECKING, BETA_RESERVE]}
         onAccountDeleteFailed={vi.fn()}
@@ -31,7 +32,7 @@ describe("BankAccountsCards", () => {
 
   it("wires the selection checkbox to onToggleSelect when selection is enabled", () => {
     const onToggleSelect = vi.fn();
-    render(
+    renderWithIntl(
       <BankAccountsCards
         accounts={[ACME_CHECKING]}
         onAccountDeleteFailed={vi.fn()}
@@ -46,7 +47,9 @@ describe("BankAccountsCards", () => {
   });
 
   it("omits the selection checkbox when selection is not enabled", () => {
-    render(<BankAccountsCards accounts={[ACME_CHECKING]} onAccountDeleteFailed={vi.fn()} />);
+    renderWithIntl(
+      <BankAccountsCards accounts={[ACME_CHECKING]} onAccountDeleteFailed={vi.fn()} />,
+    );
 
     expect(screen.queryByTestId(`bank-accounts-cards__select-${ACME_CHECKING.id}`)).toBeNull();
   });

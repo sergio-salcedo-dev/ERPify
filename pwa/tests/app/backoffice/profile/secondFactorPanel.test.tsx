@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const me = vi.hoisted(() => vi.fn());
 const factors = vi.hoisted(() => ({
@@ -59,7 +60,7 @@ function refusal(type: string, status: number): HttpError {
 }
 
 function renderPanel(): void {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <SecondFactorPanel />
     </AuthProvider>,

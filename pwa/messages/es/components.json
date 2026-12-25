@@ -19,5 +19,137 @@
   "toasts": {
     "region": "Notificaciones",
     "close": "Cerrar la notificación"
+  },
+  "primitives": {
+    "close": "Cerrar",
+    "togglePassword": "Mostrar u ocultar la contraseña"
+  },
+  "requiredMark": "(obligatorio)",
+  "copy": {
+    "idle": "Copiar",
+    "copied": "Copiado",
+    "failed": "No se ha podido copiar",
+    "correlationId": "Copiar el ID de correlación {id}"
+  },
+  "empty": {
+    "heading": "Aún no hay nada aquí",
+    "description": "No hay nada que mostrar."
+  },
+  "table": {
+    "selectRow": "Seleccionar la fila {row}",
+    "selectAll": "Seleccionar todas las filas"
+  },
+  "density": {
+    "label": "Densidad de la lista",
+    "compact": "Densidad compacta",
+    "comfortable": "Densidad amplia"
+  },
+  "view": {
+    "table": "Vista de tabla",
+    "cards": "Vista de tarjetas"
+  },
+  "columns": {
+    "open": "Columnas",
+    "name": "Elegir columnas",
+    "hint": "Elegir las columnas visibles",
+    "heading": "Columnas visibles",
+    "pinned": "{column} (siempre visible)"
+  },
+  "problem": {
+    "errorId": "ID del error:",
+    "noResponse": "Sin respuesta",
+    "timedOut": "Tiempo agotado",
+    "debug": "Detalles de depuración",
+    "causedBy": "Causado por (nivel {depth} de la cadena)",
+    "dismiss": "Descartar",
+    "dismissHint": "Descartar el error",
+    "copyMessage": "Copiar mensaje",
+    "copyMessageHint": "Copiar el mensaje de error",
+    "messageCopied": "Mensaje copiado",
+    "copyCode": "Copiar código",
+    "copyCodeHint": "Copiar el código del error ({code})",
+    "codeCopied": "Código copiado",
+    "copyJson": "Copiar JSON",
+    "copyJsonHint": "Copiar los datos completos del error en JSON",
+    "jsonCopied": "JSON copiado"
+  },
+  "sheet": {
+    "discard": "¿Descartar los cambios sin guardar?"
+  },
+  "delete": {
+    "action": "Eliminar",
+    "name": "Eliminar {noun} {name}",
+    "title": "Eliminar {noun}",
+    "question": "¿Seguro que quieres eliminar {name}? Esta acción no se puede deshacer.",
+    "cancel": "Cancelar",
+    "cancelHint": "Cancelar la eliminación",
+    "confirmHint": "Confirmar la eliminación: {noun} {name}",
+    "deleting": "Eliminando…",
+    "failed": "Error al eliminar {noun}: consulta los detalles"
+  },
+  "bulk": {
+    "label": "Acciones en lote",
+    "selected": "Selección: {total}",
+    "clear": "Limpiar",
+    "clearHint": "Limpiar la selección",
+    "delete": "Eliminar",
+    "deleteCount": "Eliminar {total} {noun}",
+    "question": "¿Seguro que quieres eliminar {total} {noun} de la selección? Esta acción no se puede deshacer.",
+    "more": "+{total} más",
+    "cancel": "Cancelar",
+    "cancelHint": "Cancelar la eliminación en lote",
+    "confirmHint": "Confirmar la eliminación de {total} {noun}"
+  },
+  "image": {
+    "unavailable": "{name} (no disponible)",
+    "formats": "JPEG, PNG, WebP o GIF, de hasta {megabytes} MB.",
+    "upload": "Subir",
+    "uploadNamed": "Subir {name}",
+    "replace": "Reemplazar",
+    "replaceNamed": "Reemplazar {name}",
+    "remove": "Quitar",
+    "removeNamed": "Quitar {name}",
+    "uploading": "Subiendo…",
+    "removing": "Quitando…",
+    "saved": "Cambio guardado: {name}.",
+    "removed": "Imagen quitada: {name}.",
+    "retry": "Reintentar",
+    "retryHint": "Reintentar: {name}",
+    "refusal": {
+      "empty": "Este archivo está vacío. Elige una imagen.",
+      "unsupportedType": "Este archivo no es una imagen JPEG, PNG, WebP o GIF.",
+      "tooLarge": "Esta imagen supera los {megabytes} MB. Elige una más pequeña."
+    },
+    "failure": {
+      "uploadUnknown": "No se sabe si «{file}» se ha subido. Recarga la página para ver la imagen guardada; el archivo se conserva para que puedas reintentarlo.",
+      "upload": "«{file}» no se ha subido. Se conserva para que puedas reintentarlo; la imagen guardada no ha cambiado.",
+      "removeUnknown": "No se sabe si la imagen se ha quitado. Recarga la página para ver la imagen guardada.",
+      "remove": "La imagen no se ha quitado. La imagen guardada no ha cambiado."
+    },
+    "problem": {
+      "lengthRequired": "La subida se ha interrumpido o no se ha podido confirmar su tamaño, así que no se ha guardado nada. Inténtalo de nuevo.",
+      "tooLarge": "Esta imagen es demasiado grande. Elige una de menos de {megabytes} MB y con dimensiones más pequeñas.",
+      "unsupportedType": "Este archivo no tiene un formato de imagen admitido o no coincide con su tipo de archivo. Usa una imagen JPEG, PNG, WebP o GIF auténtica.",
+      "invalid": "Este archivo no se ha podido leer como imagen. Elige otra imagen.",
+      "network": "No se ha podido contactar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+      "timeout": "El servidor no ha respondido a tiempo, así que puede que el cambio no se haya guardado. Inténtalo de nuevo.",
+      "unidentified": "No se ha podido identificar el elemento al que pertenece esta imagen. Recarga la página.",
+      "signedOut": "Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.",
+      "forbidden": "No tienes permiso para cambiar esta imagen.",
+      "gone": "El elemento al que pertenece esta imagen ya no existe. Recarga la página.",
+      "throttled": "Demasiados cambios de imagen en poco tiempo. Espera un momento e inténtalo de nuevo.",
+      "throttledFor": "Demasiados cambios de imagen en poco tiempo. Espera {seconds, plural, one {# segundo} other {# segundos}} e inténtalo de nuevo.",
+      "notSaved": "La imagen no se ha podido guardar. Inténtalo de nuevo.",
+      "notRemoved": "La imagen no se ha podido quitar. Inténtalo de nuevo."
+    }
+  },
+  "proof": {
+    "password": "Tu contraseña actual",
+    "passwordHint": "Este cambio pide tu contraseña, para que una sesión prestada no pueda hacerlo.",
+    "code": "Código de autenticación",
+    "codeHint": "El código de 6 dígitos de tu aplicación de autenticación o uno de tus códigos de recuperación. Un código de recuperación funciona una sola vez.",
+    "ownCodeHint": "El código de tu propia aplicación de autenticación o uno de tus códigos de recuperación.",
+    "cancel": "Cancelar",
+    "working": "Procesando…"
   }
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 // The provider hydrates from `/me` via the DI container; mock that boundary so the session is a real
 // (de-mocked) identity carrying exactly the permissions the endpoint derived for it.
@@ -30,7 +31,7 @@ beforeEach(() => {
 
 describe("<Can>", () => {
   it("renders children for a role the hydrated session holds", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <Can role={Role.ADMIN}>
           <button>manage</button>
@@ -42,7 +43,7 @@ describe("<Can>", () => {
   });
 
   it("renders permission-gated children once the hydrated session carries that permission", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <Can permission={Permission.USERS_READ}>
           <button>list</button>
@@ -54,7 +55,7 @@ describe("<Can>", () => {
   });
 
   it("hides children gated on a permission the session does not hold", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <Can role={Role.ADMIN}>
           <span>shell</span>
@@ -72,7 +73,7 @@ describe("<Can>", () => {
   });
 
   it("shows the fallback instead of the children when the permission is missing", async () => {
-    render(
+    renderWithIntl(
       <AuthProvider>
         <Can permission={Permission.USERS_ERASE} fallback={<span>denied</span>}>
           <button>erase</button>

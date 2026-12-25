@@ -1,8 +1,12 @@
+"use client";
+
 import { Cog, Eye, EyeOff, KeyRound, User, UserCog } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/components/cn";
 import { CopyButton } from "@/components/erpify";
 import { ActorType } from "@/context/backoffice/audit/domain/AuditEntry";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
+import { useAuditLabels } from "./useAuditLabels";
 
 const ACTOR_ICON: Readonly<Record<string, LucideIcon>> = {
   [ActorType.User]: User,
@@ -43,6 +47,8 @@ export function ActorChip({
   className,
   testId,
 }: Readonly<ActorChipProps>) {
+  const t = useSurfaceTranslations("history");
+  const labels = useAuditLabels();
   if (actorErased) {
     return (
       <span
@@ -54,13 +60,14 @@ export function ActorChip({
         data-anonymized="true"
       >
         <EyeOff className="text-text-subtle size-3.5 flex-none" aria-hidden="true" />
-        <span>anonymized (GDPR)</span>
-        <span>· not identifiable</span>
+        <span>{t("actor.anonymized")}</span>
+        <span>· {t("actor.notIdentifiable")}</span>
       </span>
     );
   }
 
   const Icon = ACTOR_ICON[actorType] ?? UserCog;
+  const type = labels.actorType(actorType);
   const showId = actorId !== null && actorId !== "" && !ID_LESS_ACTORS.has(actorType);
 
   return (
@@ -72,7 +79,9 @@ export function ActorChip({
       data-testid={testId}
     >
       <Icon className="text-text-subtle size-3.5 flex-none" aria-hidden="true" />
-      <span className="actor-chip__type">{actorType}</span>
+      <span className="actor-chip__type" lang={type.lang}>
+        {type.text}
+      </span>
       {showId && actorId ? (
         <span className="actor-chip__id inline-flex items-center gap-1">
           <code className="text-text-muted font-mono" title={actorId}>
@@ -83,8 +92,8 @@ export function ActorChip({
             iconOnly
             size="sm"
             variant="ghost"
-            label="Copy actor id"
-            title="Copy actor id"
+            label={t("actor.copyId")}
+            title={t("actor.copyId")}
             testId={testId ? `${testId}-copy` : undefined}
           />
         </span>

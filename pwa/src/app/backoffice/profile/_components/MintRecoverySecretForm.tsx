@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
+import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import {
   RECOVERY_SECRET_REPOSITORY_KEY,
@@ -56,6 +58,8 @@ export function MintRecoverySecretForm({
   onMinted,
   onProblem,
 }: Readonly<MintRecoverySecretFormProps>) {
+  const t = useTranslations("profile");
+  const fieldError = useFieldError();
   // A failure that is not an `HttpError` is not this form's to explain — a broken container
   // binding is not a rejected password. Parking it here and re-throwing during render hands it
   // to the segment error boundary, the surface this application already built for "something
@@ -165,10 +169,10 @@ export function MintRecoverySecretForm({
     >
       <FormField
         name="currentPassword"
-        label="Current password"
+        label={t("password.current")}
         required
-        error={errors.currentPassword?.message}
-        helper="Minting a recovery secret requires your password, so a borrowed session cannot create one."
+        {...fieldError(errors.currentPassword?.message)}
+        helper={t("secret.passwordHint")}
       >
         <PasswordInput
           autoComplete="current-password"
@@ -181,7 +185,7 @@ export function MintRecoverySecretForm({
 
       {asksForCode ? (
         <SecondFactorCodeField
-          error={errors.code?.message}
+          {...fieldError(errors.code?.message)}
           testId="mint-recovery-secret__code"
           {...register("code")}
         />
@@ -193,18 +197,18 @@ export function MintRecoverySecretForm({
           size="sm"
           disabled={isSubmitting || !hydrated}
           data-icon={isSubmitting ? "inline-start" : undefined}
-          aria-label="Create recovery secret"
-          title="Create recovery secret"
+          aria-label={t("secret.create")}
+          title={t("secret.create")}
           className="w-full sm:w-auto"
           data-testid="mint-recovery-secret__submit"
         >
           {isSubmitting ? (
             <>
               <Spinner className="size-3.5" testId="mint-recovery-secret__submit-spinner" />
-              Creating…
+              {t("secret.creating")}
             </>
           ) : (
-            "Create recovery secret"
+            t("secret.create")
           )}
         </Button>
       </footer>

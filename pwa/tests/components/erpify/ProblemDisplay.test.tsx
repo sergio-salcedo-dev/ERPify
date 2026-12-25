@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { ProblemDisplay } from "@/components/erpify/ProblemDisplay";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
@@ -30,7 +31,7 @@ const SENSITIVE_DEBUG = {
 
 describe("ProblemDisplay", () => {
   it("renders title and detail verbatim from the API envelope", () => {
-    render(<ProblemDisplay problem={baseProblem} />);
+    renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     expect(screen.getByTestId("problem-display__title")).toHaveTextContent("Bank not found");
     expect(screen.getByTestId("problem-display__detail")).toHaveTextContent(
       "No bank exists with that identifier.",
@@ -38,13 +39,13 @@ describe("ProblemDisplay", () => {
   });
 
   it("renders a status pill and the opaque problem type label", () => {
-    render(<ProblemDisplay problem={baseProblem} />);
+    renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     expect(screen.getByTestId("problem-display__status")).toHaveTextContent("HTTP 404");
     expect(screen.getByTestId("problem-display__type")).toHaveTextContent("bank-not-found");
   });
 
   it("falls back to a textual status when the synthetic 0 sentinel is used", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay problem={{ ...baseProblem, status: 0, title: "Network unreachable" }} />,
     );
     expect(screen.getByTestId("problem-display__status")).toHaveTextContent("No response");
@@ -54,7 +55,7 @@ describe("ProblemDisplay", () => {
   // received and applied, which is the entire distinction `request-timeout` exists to draw. The
   // pill was contradicting the type printed beside it.
   it("says a request was given up on rather than unanswered, for a timeout", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay
         problem={{
           ...baseProblem,
@@ -68,7 +69,7 @@ describe("ProblemDisplay", () => {
   });
 
   it("keeps the no-response pill for the transport failure that earned it", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay
         problem={{
           ...baseProblem,
@@ -84,12 +85,14 @@ describe("ProblemDisplay", () => {
   // Only status 0 consults the type, which is what keeps this component status-keyed: a problem
   // type it has never seen still prints its own code.
   it("prints the numeric code for a type it has never heard of", () => {
-    render(<ProblemDisplay problem={{ ...baseProblem, type: "some-future-type", status: 409 }} />);
+    renderWithIntl(
+      <ProblemDisplay problem={{ ...baseProblem, type: "some-future-type", status: 409 }} />,
+    );
     expect(screen.getByTestId("problem-display__status")).toHaveTextContent("HTTP 409");
   });
 
   it("renders the correlation ID as a copyable chip", () => {
-    render(<ProblemDisplay problem={baseProblem} />);
+    renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     expect(screen.getByRole("button", { name: /Copy correlation ID/ })).toBeInTheDocument();
   });
 
@@ -98,7 +101,7 @@ describe("ProblemDisplay", () => {
       { field: "name", message: "must not be blank", code: "NotBlank" },
       { field: "iban", message: "invalid format", code: "Iban" },
     ];
-    render(<ProblemDisplay problem={{ ...baseProblem, status: 422, violations }} />);
+    renderWithIntl(<ProblemDisplay problem={{ ...baseProblem, status: 422, violations }} />);
     const list = screen.getByTestId("problem-display__violations");
     expect(list).toHaveTextContent("name");
     expect(list).toHaveTextContent("must not be blank");
@@ -107,26 +110,26 @@ describe("ProblemDisplay", () => {
   });
 
   it("uses aria-live='assertive' for 5xx errors", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <ProblemDisplay problem={{ ...baseProblem, status: 500, title: "Internal server error" }} />,
     );
     expect(container.querySelector('[role="alert"]')).toHaveAttribute("aria-live", "assertive");
   });
 
   it("uses aria-live='assertive' for the synthetic 0 sentinel (transport error)", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <ProblemDisplay problem={{ ...baseProblem, status: 0, title: "Network unreachable" }} />,
     );
     expect(container.querySelector('[role="alert"]')).toHaveAttribute("aria-live", "assertive");
   });
 
   it("uses aria-live='polite' for 4xx errors", () => {
-    const { container } = render(<ProblemDisplay problem={baseProblem} />);
+    const { container } = renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     expect(container.querySelector('[role="alert"]')).toHaveAttribute("aria-live", "polite");
   });
 
   it("exposes the problem type and status via data attributes for routing/styling hooks", () => {
-    const { container } = render(<ProblemDisplay problem={baseProblem} />);
+    const { container } = renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     const root = container.querySelector('[data-problem-type="bank-not-found"]');
     expect(root).toBeTruthy();
     expect(root).toHaveAttribute("data-problem-status", "404");
@@ -143,7 +146,7 @@ describe("ProblemDisplay — debug rendering (development / test)", () => {
   });
 
   it("renders the API debug block with exception, file:line and the previous chain", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay
         problem={{ ...baseProblem, status: 500, title: "Server error", debug: SENSITIVE_DEBUG }}
       />,
@@ -157,7 +160,7 @@ describe("ProblemDisplay — debug rendering (development / test)", () => {
   });
 
   it("hides the debug block when the API envelope has no `debug` extension", () => {
-    render(<ProblemDisplay problem={baseProblem} />);
+    renderWithIntl(<ProblemDisplay problem={baseProblem} />);
     expect(screen.queryByTestId("problem-display__debug")).toBeNull();
   });
 });
@@ -172,7 +175,7 @@ describe("ProblemDisplay — production redaction (only generic messages)", () =
   });
 
   it("never renders the debug block, even when the API leaks one", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay
         problem={{ ...baseProblem, status: 500, title: "Server error", debug: SENSITIVE_DEBUG }}
       />,
@@ -181,7 +184,7 @@ describe("ProblemDisplay — production redaction (only generic messages)", () =
   });
 
   it("never leaks framework class names, file paths, line numbers or secrets", () => {
-    const { container } = render(
+    const { container } = renderWithIntl(
       <ProblemDisplay
         problem={{
           ...baseProblem,
@@ -203,7 +206,7 @@ describe("ProblemDisplay — production redaction (only generic messages)", () =
   });
 
   it("still renders the API-provided generic title and detail (safe for end users)", () => {
-    render(
+    renderWithIntl(
       <ProblemDisplay
         problem={{
           ...baseProblem,

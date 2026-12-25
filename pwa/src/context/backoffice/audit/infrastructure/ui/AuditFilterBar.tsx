@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/components/cn";
@@ -7,13 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { CorrelationIdChip, DateField, FormField } from "@/components/erpify";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
-import { ActorType } from "@/context/backoffice/audit/domain/AuditEntry";
+import { ActorType, AuditLevel } from "@/context/backoffice/audit/domain/AuditEntry";
 import {
-  AUDIT_LEVEL_SEGMENTS,
+  AUDIT_LEVEL_VALUES,
   countPanelFilters,
   hasActiveAuditFilter,
   type AuditFilter,
 } from "@/app/backoffice/audit/_lib/auditFilter";
+import { useAuditLabels } from "./useAuditLabels";
 
 const FILTER_DEBOUNCE_MS = 250;
 
@@ -23,9 +25,20 @@ const FILTER_DEBOUNCE_MS = 250;
  * answers it: the correlation axis has no panel control (the row pivot is its only entry point), so a
  * name derived from the panel count alone announces a filtered list as a plain "Filters".
  */
-function filterToggleLabel(panelCount: number, filtering: boolean): string {
-  if (panelCount > 0) return `Filters, ${panelCount} active`;
-  return filtering ? "Filters, active" : "Filters";
+function useFilterToggleLabel(panelCount: number, filtering: boolean): string {
+  const t = useTranslations("audit");
+  if (panelCount > 0) return t("filter.openCount", { count: panelCount });
+  return filtering ? t("filter.openActive") : t("filter.open");
+}
+
+function useLevelSegments(): ReadonlyArray<{ value: string; label: string }> {
+  const t = useTranslations("audit");
+  const labels: Record<string, string> = {
+    [AuditLevel.Activity]: t("level.activity"),
+    [AuditLevel.Security]: t("level.security"),
+    [AuditLevel.Change]: t("level.change"),
+  };
+  return AUDIT_LEVEL_VALUES.map((value) => ({ value, label: labels[value] ?? t("level.all") }));
 }
 
 /** The debounced text axes (id/text inputs); level and actorType push immediately (click/select). */
@@ -38,12 +51,11 @@ interface TextDraft {
   action: string;
 }
 
-const ACTOR_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "", label: "Any" },
-  { value: ActorType.User, label: "user" },
-  { value: ActorType.ApiKey, label: "api_key" },
-  { value: ActorType.System, label: "system" },
-  { value: ActorType.Anonymous, label: "anonymous" },
+const ACTOR_TYPES: ReadonlyArray<string> = [
+  ActorType.User,
+  ActorType.ApiKey,
+  ActorType.System,
+  ActorType.Anonymous,
 ];
 
 const SELECT_CLASS =
@@ -82,6 +94,9 @@ export function AuditFilterBar({
   onReset,
   leading,
 }: Readonly<AuditFilterBarProps>) {
+  const t = useTranslations("audit");
+  const labels = useAuditLabels();
+  const levelSegments = useLevelSegments();
   const panelId = useId();
   const panelCount = countPanelFilters(filter);
   const [open, setOpen] = useState<boolean>(panelCount > 0);
@@ -131,10 +146,14 @@ export function AuditFilterBar({
   };
 
   const canReset = hasActiveAuditFilter(filter);
-  const toggleLabel = filterToggleLabel(panelCount, canReset);
+  const toggleLabel = useFilterToggleLabel(panelCount, canReset);
 
   return (
-    <section className="audit-filter-bar" aria-label="Audit filters" data-testid="audit-filter-bar">
+    <section
+      className="audit-filter-bar"
+      aria-label={t("filter.name")}
+      data-testid="audit-filter-bar"
+    >
       <div className="audit-filter-bar__toolbar flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         {leading ? (
           <div className="audit-filter-bar__leading flex items-center">{leading}</div>
@@ -142,11 +161,11 @@ export function AuditFilterBar({
 
         <div
           role="radiogroup"
-          aria-label="Level"
+          aria-label={t("level.name")}
           className="audit-filter-bar__level border-border inline-flex rounded-md border p-0.5"
           data-testid="audit-filter-bar__level"
         >
-          {AUDIT_LEVEL_SEGMENTS.map((segment) => {
+          {levelSegments.map((segment) => {
             const active = filter.level === segment.value;
             return (
               <button
@@ -172,7 +191,7 @@ export function AuditFilterBar({
         <div className="audit-filter-bar__dates flex items-end gap-2">
           <DateField
             name="audit-filter-from"
-            label="From"
+            label={t("filter.from")}
             value={draft.from}
             onChange={(next) => setText("from", next)}
             testId="audit-filter-bar__from"
@@ -180,7 +199,7 @@ export function AuditFilterBar({
           />
           <DateField
             name="audit-filter-to"
-            label="To"
+            label={t("filter.to")}
             value={draft.to}
             onChange={(next) => setText("to", next)}
             testId="audit-filter-bar__to"
@@ -201,7 +220,7 @@ export function AuditFilterBar({
           data-testid="audit-filter-bar__toggle"
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          <span>Filters</span>
+          <span>{t("filter.open")}</span>
           {panelCount > 0 ? (
             <span
               className="bg-primary text-primary-foreground ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium"
@@ -218,15 +237,15 @@ export function AuditFilterBar({
             className="audit-filter-bar__correlation inline-flex items-center gap-1.5"
             data-testid="audit-filter-bar__correlation"
           >
-            <span className="text-text-subtle text-xs">Correlation</span>
+            <span className="text-text-subtle text-xs">{t("filter.correlation")}</span>
             <CorrelationIdChip id={filter.correlationId} />
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={() => onPatch({ correlationId: "" })}
-              aria-label="Clear the correlation filter"
-              title="Clear the correlation filter"
+              aria-label={t("filter.clearCorrelation")}
+              title={t("filter.clearCorrelation")}
               data-testid="audit-filter-bar__correlation-clear"
             >
               <X className="size-3.5" aria-hidden="true" />
@@ -242,16 +261,16 @@ export function AuditFilterBar({
             onClick={handleReset}
             className="audit-filter-bar__reset"
             data-testid="audit-filter-bar__reset"
-            title="Clear filters"
+            title={t("filter.clear")}
           >
-            Clear filters
+            {t("filter.clear")}
           </Button>
         ) : null}
       </div>
 
       <section
         id={panelId}
-        aria-label="Advanced audit filters"
+        aria-label={t("filter.panel")}
         aria-hidden={!open}
         inert={open ? undefined : true}
         className="audit-filter-bar__panel grid transition-[grid-template-rows] duration-200 ease-out"
@@ -260,54 +279,55 @@ export function AuditFilterBar({
       >
         <div className="overflow-hidden">
           <div className="border-border bg-muted/20 mt-3 grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-3">
-            <FormField name="audit-filter-actor-type" label="Actor type">
+            <FormField name="audit-filter-actor-type" label={t("filter.actorType")}>
               <select
                 className={SELECT_CLASS}
                 value={filter.actorType}
                 onChange={(event) => onPatch({ actorType: event.target.value })}
-                aria-label="Actor type"
+                aria-label={t("filter.actorType")}
                 data-testid="audit-filter-bar__actor-type"
               >
-                {ACTOR_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value || "any"} value={option.value}>
-                    {option.label}
+                <option value="">{t("filter.anyActor")}</option>
+                {ACTOR_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {labels.actorType(type).text}
                   </option>
                 ))}
               </select>
             </FormField>
-            <FormField name="audit-filter-actor-id" label="Actor id">
+            <FormField name="audit-filter-actor-id" label={t("filter.actorId")}>
               <Input
                 type="text"
                 value={draft.actorId}
                 onChange={(event) => setText("actorId", event.target.value)}
-                placeholder="Actor UUID"
+                placeholder={t("filter.actorIdExample")}
                 data-testid="audit-filter-bar__actor-id"
               />
             </FormField>
-            <FormField name="audit-filter-action" label="Action">
+            <FormField name="audit-filter-action" label={t("filter.action")}>
               <Input
                 type="text"
                 value={draft.action}
                 onChange={(event) => setText("action", event.target.value)}
-                placeholder="e.g. ACCESS_DENIED"
+                placeholder={t("filter.actionExample")}
                 data-testid="audit-filter-bar__action"
               />
             </FormField>
-            <FormField name="audit-filter-resource-type" label="Resource type">
+            <FormField name="audit-filter-resource-type" label={t("filter.resourceType")}>
               <Input
                 type="text"
                 value={draft.resourceType}
                 onChange={(event) => setText("resourceType", event.target.value)}
-                placeholder="e.g. BankAccount"
+                placeholder={t("filter.resourceTypeExample")}
                 data-testid="audit-filter-bar__resource-type"
               />
             </FormField>
-            <FormField name="audit-filter-resource-id" label="Resource id">
+            <FormField name="audit-filter-resource-id" label={t("filter.resourceId")}>
               <Input
                 type="text"
                 value={draft.resourceId}
                 onChange={(event) => setText("resourceId", event.target.value)}
-                placeholder="Resource UUID"
+                placeholder={t("filter.resourceIdExample")}
                 data-testid="audit-filter-bar__resource-id"
               />
             </FormField>

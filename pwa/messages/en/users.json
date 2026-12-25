@@ -1,0 +1,199 @@
+{
+  "title": "Users",
+  "purpose": "Manage the users and their access in the back office.",
+  "back": "Back to users",
+  "denied": {
+    "title": "Access denied",
+    "view": "You don't have permission to view users.",
+    "invite": "You don't have permission to invite users."
+  },
+  "role": {
+    "viewer": "Viewer",
+    "editor": "Editor",
+    "manager": "Manager",
+    "admin": "Admin",
+    "auditReader": "Audit Reader"
+  },
+  "status": {
+    "invited": "Invited",
+    "active": "Active",
+    "suspended": "Suspended",
+    "deactivated": "Deactivated",
+    "revoked": "Revoked"
+  },
+  "field": {
+    "id": "Id",
+    "identifier": "Identifier",
+    "email": "Email",
+    "roles": "Roles",
+    "status": "Status",
+    "created": "Created",
+    "updated": "Updated",
+    "actions": "Actions"
+  },
+  "list": {
+    "caption": "Backoffice users",
+    "select": "Select user {email}",
+    "retry": "Retry",
+    "retryHint": "Retry loading users",
+    "empty": "No users yet",
+    "emptyHint": "Users appear here once they are invited.",
+    "noMatch": "No users match your filters",
+    "noMatchHint": "Adjust the filters or clear them to see the full list.",
+    "view": "Users view",
+    "openDetail": "Open detail",
+    "openHint": "Open {email}"
+  },
+  "pages": {
+    "label": "Users pagination",
+    "size": "Items per page",
+    "prev": "Prev",
+    "prevHint": "Previous page",
+    "next": "Next",
+    "nextHint": "Next page"
+  },
+  "filters": {
+    "label": "User filters and sort",
+    "fields": "User filter fields",
+    "toggle": "Filters",
+    "toggleActive": "Filters, {total, number} in this panel",
+    "search": "Search by email…",
+    "searchName": "Search users by email",
+    "searchHint": "Search users by email (press / to focus)",
+    "byStatus": "Filter by status",
+    "allStatuses": "All statuses",
+    "sortBy": "Sort by",
+    "none": "None",
+    "direction": "Direction",
+    "sortDirection": "Sort direction",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "clear": "Clear all",
+    "clearHint": "Clear all filters and sort"
+  },
+  "copyId": {
+    "label": "Copy ID",
+    "copied": "ID copied",
+    "failed": "Copy failed",
+    "rowHint": "Copy user {email} ID",
+    "hint": "Copy user ID {id}"
+  },
+  "more": {
+    "label": "More actions",
+    "hint": "More actions for user {email}"
+  },
+  "detail": {
+    "loading": "Loading user…",
+    "retryHint": "Retry loading this user",
+    "missing": "User not found",
+    "missingHint": "We could not find a user with that id. It may have been deleted.",
+    "failed": "We couldn't load this user",
+    "failedHint": "The request did not complete. The user has not been changed.",
+    "avatar": "Avatar"
+  },
+  "invite": {
+    "title": "Invite user",
+    "action": "Invite user",
+    "actionHint": "Invite a new user",
+    "purpose": "Invite a new member by email and assign their roles. Sign-up is by invitation — they set their own password from the emailed link.",
+    "emailHint": "The invited person receives an email to set their password and sign in.",
+    "emailTaken": "That email was just taken by another request. Try sending it again.",
+    "rolesHint": "Choose at least one role for the new member.",
+    "password": "Your current password",
+    "passwordHint": "Inviting an administrator asks for your password, so a borrowed session cannot create one.",
+    "codeHint": "The code from your own authenticator app, or one of your recovery codes.",
+    "retry": "Try again",
+    "retryHint": "Send the invitation again",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel and go back to users",
+    "submit": "Send invitation",
+    "sending": "Sending…",
+    "sent": "Invitation sent"
+  },
+  "resend": {
+    "action": "Resend invitation",
+    "body": "A new invitation link is emailed to {email}. The link they already received stops working immediately.",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel resend",
+    "confirmHint": "Confirm resending the invitation of {email}",
+    "sending": "Resending…",
+    "done": "Invitation resent",
+    "failed": "Couldn't resend the invitation — see error details"
+  },
+  "revoke": {
+    "action": "Revoke invitation",
+    "body": "The emailed link stops working immediately and {email} is withdrawn as Revoked — they can never sign in with it. This cannot be undone, and the address stays taken: re-inviting it is refused until the revoked user is erased.",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel revocation",
+    "confirmLabel": "Confirm revocation",
+    "confirmHint": "Confirm revocation of the invitation of {email}",
+    "revoking": "Revoking…",
+    "done": "Invitation revoked",
+    "failed": "Couldn't revoke the invitation — see error details"
+  },
+  "erase": {
+    "title": "Erase (GDPR)",
+    "self": "You cannot erase your own identity. Another administrator has to perform the erasure.",
+    "purpose": "Permanently erase this identity to honour a right-to-erasure request. This hard-deletes the account and de-identifies every audit record they authored. It cannot be undone.",
+    "action": "Erase user",
+    "actionHint": "Erase {email}",
+    "question": "Erase this identity",
+    "consequence": "This permanently erases {email} and de-identifies every audit record they authored. It cannot be undone.",
+    "type": "Type {email} to confirm.",
+    "cancel": "Cancel",
+    "cancelLabel": "Cancel erasure",
+    "continue": "Continue",
+    "continueLabel": "Continue to erase",
+    "continueHint": "Continue to erase {email}",
+    "proofTitle": "Confirm with your password",
+    "proofBody": "Enter your password to permanently erase {email}. This cannot be undone.",
+    "confirm": "Erase permanently",
+    "done": "User erased",
+    "failed": "Couldn't erase user — see error details"
+  },
+  "roles": {
+    "self": "You cannot change your own roles. Another administrator has to make this change.",
+    "purpose": "Grant what this member may do. Saving replaces their whole role set and signs the member out of every device, so they sign back in with the new roles.",
+    "save": "Change roles",
+    "saveHint": "Change {email} roles",
+    "saving": "Saving…",
+    "proofTitle": "Confirm role change",
+    "proofBody": "Saving replaces the whole role set of {email} and signs them out of every device. Enter your password to confirm.",
+    "done": "Roles updated"
+  },
+  "transition": {
+    "self": "You cannot suspend or deactivate your own account. Another administrator has to make this change.",
+    "purpose": "Block this member's access while preserving their history. Suspend is reversible policy; deactivate retires the account. Neither can be undone from here.",
+    "label": "Status transition",
+    "save": "Change status",
+    "saveHint": "Change {email} status",
+    "done": "Status updated",
+    "suspend": {
+      "name": "Suspend",
+      "title": "Suspend this member",
+      "body": "Enter your password to suspend {email}. This cannot be undone from here."
+    },
+    "deactivate": {
+      "name": "Deactivate",
+      "title": "Deactivate this member",
+      "body": "Enter your password to deactivate {email}. This cannot be undone from here."
+    }
+  },
+  "factor": {
+    "title": "Two-step verification",
+    "self": "You cannot reset your own second factor here. Turn it off from your profile, with a code from your authenticator app or one of your recovery codes.",
+    "purpose": "This member has two-step verification on. If they lost both their authenticator app and their recovery codes, reset it: they will sign in with their password alone and can set it up again. Every session they have open is ended, and they are told by email.",
+    "locked": "Their second step is locked after ten wrong codes.",
+    "lockedWhy": "Whoever entered those codes knew the password, so somebody else very likely knows it. Resetting leaves the account protected by that password alone until they change it; they are told to change it now.",
+    "acknowledge": "I understand, and I have confirmed with this member that they lost access to their authenticator.",
+    "reload": "Reload user",
+    "reloadLabel": "Reload this user",
+    "reset": "Reset second factor",
+    "resetHint": "Reset the second factor of {email}",
+    "proofTitle": "Reset this member's second factor",
+    "proofBody": "Enter your password to reset the second factor of {email}. Their recovery codes stop working and every session they have open is ended.",
+    "passwordHint": "Resetting another member's second factor asks for your password, so a borrowed session cannot do it.",
+    "done": "Second factor reset",
+    "failed": "Couldn't reset the second factor — see error details"
+  }
+}

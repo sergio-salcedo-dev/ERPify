@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import {
   AcceptInvitationOutcomeKind,
   type AcceptInvitationOutcome,
@@ -54,14 +55,14 @@ beforeEach(() => {
 describe("TokenActionScreen — token gate", () => {
   it("shows the neutral invalid-link wall and no form when no token is present", () => {
     window.history.replaceState(null, "", "/accept-invitation");
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
 
     expect(screen.getByTestId("access-wall--invalid-link")).toBeInTheDocument();
     expect(screen.queryByTestId("accept-invitation-form")).not.toBeInTheDocument();
   });
 
   it("renders the form for a present token without ever rendering the token itself", () => {
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
 
     expect(screen.getByTestId("accept-invitation-form")).toBeInTheDocument();
     expect(screen.queryByDisplayValue(TOKEN)).not.toBeInTheDocument();
@@ -69,7 +70,7 @@ describe("TokenActionScreen — token gate", () => {
   });
 
   it("strips the token from the URL on mount while the submit keeps sending it", async () => {
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
 
     expect(window.location.search).toBe("");
     expect(window.location.pathname).toBe("/accept-invitation");
@@ -83,7 +84,7 @@ describe("TokenActionScreen — token gate", () => {
 
   it("keeps the captured token across re-renders after the URL strip", async () => {
     repoAccept.mockRejectedValueOnce(new Error("network down"));
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     expect(window.location.search).toBe("");
 
     submitWithPassword("a-strong-password");
@@ -97,7 +98,7 @@ describe("TokenActionScreen — token gate", () => {
 
 describe("TokenActionScreen — accept outcomes", () => {
   it("logs in and shows the success surface on a 204 accept", async () => {
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("accept-invitation__success")).toBeInTheDocument();
@@ -108,7 +109,7 @@ describe("TokenActionScreen — accept outcomes", () => {
 
   it("replaces the form with the invalid-link wall on a dead token", async () => {
     outcome = { kind: AcceptInvitationOutcomeKind.INVALID_LINK };
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("access-wall--invalid-link")).toBeInTheDocument();
@@ -121,7 +122,7 @@ describe("TokenActionScreen — accept outcomes", () => {
       { field: "password", message: "La contraseña es demasiado débil.", code: "weak" },
     ];
     outcome = { kind: AcceptInvitationOutcomeKind.VALIDATION_ERROR, violations };
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByText("La contraseña es demasiado débil.")).toBeInTheDocument();
@@ -131,7 +132,7 @@ describe("TokenActionScreen — accept outcomes", () => {
 
   it("surfaces a neutral retryable error when the request throws (transport failure)", async () => {
     repoAccept.mockRejectedValueOnce(new Error("network down"));
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("accept-invitation-form__error")).toBeInTheDocument();
@@ -144,7 +145,7 @@ describe("TokenActionScreen — the session probe decides whether the sign-in ha
     // The success surface offers a CTA into the ERP. Showing it on an unconfirmed probe hands
     // the user a door that bounces them, and hides the retry that would have worked.
     login.mockResolvedValue(null);
-    render(<TokenActionScreen />);
+    renderWithIntl(<TokenActionScreen />);
     submitWithPassword("a-strong-password");
 
     expect(await screen.findByTestId("accept-invitation-form__error")).toBeInTheDocument();

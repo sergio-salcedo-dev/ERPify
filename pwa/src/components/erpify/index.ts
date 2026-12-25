@@ -1,4 +1,3 @@
-export { AppShell } from "./AppShell";
 export { AsyncBoundary } from "./AsyncBoundary";
 export type { AsyncBoundaryState } from "./AsyncBoundary";
 export { CopyButton } from "./CopyButton";
@@ -41,6 +40,7 @@ export { ResourceBulkBar } from "./ResourceBulkBar";
 export { ResourceColumnPicker } from "./ResourceColumnPicker";
 export { ResourceViewToggle } from "./ResourceViewToggle";
 export type { ResourceView } from "./ResourceViewToggle";
+export { SLOT, SlottedMessage } from "./SlottedMessage";
 export { SoonMarker } from "./SoonMarker";
 export { Spinner } from "./Spinner";
 export { StatusBadge } from "./StatusBadge";

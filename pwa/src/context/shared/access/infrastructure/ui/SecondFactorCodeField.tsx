@@ -2,17 +2,15 @@
 
 import type { ComponentProps } from "react";
 import { FormField, OneTimeCodeInput } from "@/components/erpify";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
-
-const DEFAULT_LABEL = "Authentication code";
-const DEFAULT_HELPER =
-  "The 6-digit code from your authenticator app, or one of your recovery codes. A recovery code works once.";
+import { useSurfaceTranslations } from "@/context/shared/i18n/infrastructure/ui/useSurfaceTranslations";
 
 type CodeInputProps = Omit<ComponentProps<typeof OneTimeCodeInput>, "id">;
 
 interface SecondFactorCodeFieldProps extends CodeInputProps {
   /** The RHF error message for the field, shown under it and kept until the next submit. */
   error?: string;
+  /** The language `error` is written in where it is not the surface's. */
+  errorLang?: string;
   label?: string;
   helper?: string;
   /** The field's QA address; the consumer owns the surface. */
@@ -26,16 +24,23 @@ interface SecondFactorCodeFieldProps extends CodeInputProps {
  */
 export function SecondFactorCodeField({
   error,
-  label = DEFAULT_LABEL,
-  helper = DEFAULT_HELPER,
+  errorLang,
+  label,
+  helper,
   testId,
   ...inputProps
 }: Readonly<SecondFactorCodeFieldProps>) {
+  const t = useSurfaceTranslations("components");
   return (
-    <SurfaceLanguage lang="en">
-      <FormField name="code" label={label} required error={error} helper={helper}>
-        <OneTimeCodeInput {...inputProps} data-testid={testId} />
-      </FormField>
-    </SurfaceLanguage>
+    <FormField
+      name="code"
+      label={label ?? t("proof.code")}
+      required
+      error={error}
+      errorLang={errorLang}
+      helper={helper ?? t("proof.codeHint")}
+    >
+      <OneTimeCodeInput {...inputProps} data-testid={testId} />
+    </FormField>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { LifeBuoy } from "lucide-react";
 import { MutationError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,6 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { isSessionRedeemed } from "@/context/shared/access/infrastructure/redeemedSession";
 import { MintRecoverySecretForm } from "../profile/_components/MintRecoverySecretForm";
 import { MintedSecretNotice } from "../profile/_components/RecoverySecretPanel";
-import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 /** An account holds at most one secret; a second mint is refused with this problem type. */
 const RECOVERY_SECRET_ALREADY_EXISTS = "recovery-secret-already-exists";
@@ -81,9 +81,7 @@ function EnrolmentFrame({
   }, []);
 
   return (
-    <SurfaceLanguage
-      as="section"
-      lang="en"
+    <section
       className="recovery-enrolment mx-auto flex max-w-xl flex-col gap-4 p-4 md:p-8"
       aria-labelledby="recovery-enrolment__title"
       data-testid="recovery-enrolment"
@@ -98,7 +96,7 @@ function EnrolmentFrame({
         {heading}
       </h1>
       {children}
-    </SurfaceLanguage>
+    </section>
   );
 }
 
@@ -106,8 +104,9 @@ function MintedReveal({
   minted,
   onAcknowledge,
 }: Readonly<{ minted: MintedRecoverySecret; onAcknowledge: () => void }>) {
+  const t = useTranslations("profile");
   return (
-    <EnrolmentFrame heading="Your recovery secret is ready">
+    <EnrolmentFrame heading={t("enrolment.ready")}>
       <MintedSecretNotice minted={minted} onAcknowledge={onAcknowledge} />
     </EnrolmentFrame>
   );
@@ -122,6 +121,7 @@ function EnrolmentStep({
   onSignOut: () => void;
   signingOut: boolean;
 }>) {
+  const t = useTranslations("profile");
   const { applyMinted, reload } = useRecoverySecret();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
 
@@ -146,20 +146,12 @@ function EnrolmentStep({
       heading={
         <>
           <LifeBuoy className="size-5" aria-hidden="true" />
-          Create your recovery secret to continue
+          {t("enrolment.title")}
         </>
       }
     >
-      <p className="text-foreground text-sm leading-relaxed">
-        Your account has no recovery secret. As an administrator you may be the only person who can
-        open this back office, so if you are ever locked out — a forgotten password, a locked
-        account — nothing else can get you back in, and nobody can recover the account for you.
-      </p>
-      <p className="text-muted-foreground text-sm leading-relaxed">
-        Create the secret now, while you can still sign in. It is shown once: keep it in a password
-        manager, or on paper somewhere only you can reach. Creating it asks for your current
-        password.
-      </p>
+      <p className="text-foreground text-sm leading-relaxed">{t("enrolment.why")}</p>
+      <p className="text-muted-foreground text-sm leading-relaxed">{t("enrolment.how")}</p>
 
       {problem ? (
         <MutationError
@@ -172,10 +164,7 @@ function EnrolmentStep({
       <MintRecoverySecretForm onMinted={handleMinted} onProblem={handleProblem} />
 
       <div className="recovery-enrolment__signout border-border flex flex-col gap-2 border-t pt-4">
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          Don&apos;t remember your password? Sign out, reset your password from the sign-in page,
-          then sign in again and create your secret.
-        </p>
+        <p className="text-muted-foreground text-sm leading-relaxed">{t("enrolment.forgotten")}</p>
         <div>
           <Button
             type="button"
@@ -183,11 +172,11 @@ function EnrolmentStep({
             size="sm"
             disabled={signingOut}
             onClick={onSignOut}
-            aria-label="Sign out"
-            title="Sign out"
+            aria-label={t("enrolment.signOut")}
+            title={t("enrolment.signOut")}
             data-testid="recovery-enrolment__signout"
           >
-            {signingOut ? "Signing out…" : "Sign out"}
+            {signingOut ? t("enrolment.signingOut") : t("enrolment.signOut")}
           </Button>
         </div>
       </div>

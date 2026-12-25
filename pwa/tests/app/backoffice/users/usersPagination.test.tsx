@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { UsersPagination } from "@/app/backoffice/users/_components/UsersPagination";
 
 function renderPagination(overrides: Partial<Parameters<typeof UsersPagination>[0]> = {}) {
@@ -12,7 +13,7 @@ function renderPagination(overrides: Partial<Parameters<typeof UsersPagination>[
     onPageSizeChange: vi.fn(),
     ...overrides,
   };
-  render(<UsersPagination {...props} />);
+  renderWithIntl(<UsersPagination {...props} />);
   return props;
 }
 

@@ -1,3 +1,6 @@
+"use client";
+
+import { useTranslations } from "next-intl";
 import { cn } from "@/components/cn";
 import { CopyButton } from "@/components/erpify";
 
@@ -24,10 +27,11 @@ interface MetadataBlockProps {
  * grows in the backend, not here.
  */
 export function MetadataBlock({ value, className, testId }: Readonly<MetadataBlockProps>) {
+  const t = useTranslations("audit");
   if (isEmptyMetadata(value)) {
     return (
       <p className={cn("text-text-subtle text-xs", className)} data-testid={testId}>
-        No metadata
+        {t("metadata.none")}
       </p>
     );
   }
@@ -44,19 +48,15 @@ export function MetadataBlock({ value, className, testId }: Readonly<MetadataBlo
           iconOnly
           size="sm"
           variant="ghost"
-          label="Copy metadata"
-          title="Copy metadata JSON"
+          label={t("metadata.copy")}
+          title={t("metadata.copyHint")}
           testId={testId ? `${testId}-copy` : undefined}
         />
       </div>
       <pre className="bg-bg-subtle text-foreground overflow-x-auto rounded-md p-2 font-mono text-xs break-words whitespace-pre-wrap">
         {shown}
       </pre>
-      {truncated ? (
-        <p className="text-text-subtle text-2xs">
-          Metadata truncated — use the copy button for the full JSON.
-        </p>
-      ) : null}
+      {truncated ? <p className="text-text-subtle text-2xs">{t("metadata.truncated")}</p> : null}
     </div>
   );
 }

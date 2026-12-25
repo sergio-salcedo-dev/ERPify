@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { MutationError } from "@/components/erpify/MutationError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
@@ -28,7 +29,9 @@ describe("MutationError", () => {
   });
 
   it("renders the problem verbatim through ProblemDisplay and takes focus on mount", () => {
-    render(<MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />);
+    renderWithIntl(
+      <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
+    );
 
     expect(screen.getByTestId("problem-display__title")).toHaveTextContent(IN_USE_PROBLEM.title);
     expect(screen.getByTestId("problem-display__status")).toHaveTextContent("HTTP 409");
@@ -37,7 +40,7 @@ describe("MutationError", () => {
   });
 
   it("does not steal focus when focusOnMount is disabled (showcase surfaces)", () => {
-    render(
+    renderWithIntl(
       <MutationError
         problem={IN_USE_PROBLEM}
         onDismiss={vi.fn()}
@@ -49,7 +52,7 @@ describe("MutationError", () => {
   });
 
   it("re-focuses the surface when a retry replaces the problem", () => {
-    const { rerender } = render(
+    const { rerender } = renderWithIntl(
       <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
     );
     screen.getByTestId("mutation-error__dismiss").focus();
@@ -62,7 +65,7 @@ describe("MutationError", () => {
 
   it("calls onDismiss from the × control", () => {
     const onDismiss = vi.fn();
-    render(
+    renderWithIntl(
       <MutationError problem={IN_USE_PROBLEM} onDismiss={onDismiss} testId="mutation-error" />,
     );
 
@@ -72,7 +75,7 @@ describe("MutationError", () => {
   });
 
   it("renders the typed recovery action in the action slot", () => {
-    render(
+    renderWithIntl(
       <MutationError
         problem={IN_USE_PROBLEM}
         onDismiss={vi.fn()}
@@ -85,7 +88,9 @@ describe("MutationError", () => {
 
   it("copies the human message (title + detail) verbatim", async () => {
     const writeText = mockClipboard();
-    render(<MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />);
+    renderWithIntl(
+      <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
+    );
 
     fireEvent.click(screen.getByTestId("mutation-error__copy-message"));
 
@@ -98,7 +103,9 @@ describe("MutationError", () => {
 
   it("copies the error code as `type · status`", async () => {
     const writeText = mockClipboard();
-    render(<MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />);
+    renderWithIntl(
+      <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
+    );
 
     fireEvent.click(screen.getByTestId("mutation-error__copy-code"));
 
@@ -109,7 +116,9 @@ describe("MutationError", () => {
 
   it("copies the full payload as received, extensions included", async () => {
     const writeText = mockClipboard();
-    render(<MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />);
+    renderWithIntl(
+      <MutationError problem={IN_USE_PROBLEM} onDismiss={vi.fn()} testId="mutation-error" />,
+    );
 
     fireEvent.click(screen.getByTestId("mutation-error__copy-json"));
 
@@ -128,7 +137,7 @@ describe("MutationError", () => {
       ...IN_USE_PROBLEM,
       debug: { exception_class: "RuntimeException", message: "secret stack" },
     };
-    render(<MutationError problem={leaked} onDismiss={vi.fn()} testId="mutation-error" />);
+    renderWithIntl(<MutationError problem={leaked} onDismiss={vi.fn()} testId="mutation-error" />);
 
     fireEvent.click(screen.getByTestId("mutation-error__copy-json"));
 
