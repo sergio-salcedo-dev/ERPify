@@ -91,6 +91,12 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
         yield 'bare memory limit' => ["PWA_MEM_LIMIT=512\n", false, 'PWA_MEM_LIMIT'];
         yield 'rehearsal mailpit limit' => ["REHEARSAL_MAILPIT_MEM_LIMIT=1k\n", false, 'REHEARSAL_MAILPIT_MEM_LIMIT'];
         yield 'memory knob below the Docker minimum' => ["PHP_MEM_LIMIT=5m\n", false, 'below Docker'];
+        yield 'installation language Spanish' => ["APP_DEFAULT_LOCALE=es\n", true, ''];
+        yield 'installation language English, quoted' => ["APP_DEFAULT_LOCALE=\"en\"\n", true, ''];
+        yield 'installation language empty is the default' => ["APP_DEFAULT_LOCALE=\n", true, ''];
+        yield 'installation language misspelled' => ["APP_DEFAULT_LOCALE=eng\n", false, 'APP_DEFAULT_LOCALE'];
+        yield 'installation language in upper case' => ["APP_DEFAULT_LOCALE=EN\n", false, 'APP_DEFAULT_LOCALE'];
+        yield 'installation language with a region' => ["APP_DEFAULT_LOCALE=es-ES\n", false, 'APP_DEFAULT_LOCALE'];
         yield 'timeout below one second' => ["MAILER_SMTP_TIMEOUT=0.5\n", false, 'between 1 and 300'];
         yield 'timeout above five minutes' => ["MAILER_SMTP_TIMEOUT=301\n", false, 'between 1 and 300'];
         yield 'any key declared twice' => ["HTTP_PORT=80\nHTTP_PORT=8080\n", false, 'HTTP_PORT'];

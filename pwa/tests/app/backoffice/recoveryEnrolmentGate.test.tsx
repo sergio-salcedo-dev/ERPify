@@ -166,6 +166,14 @@ describe("<RecoveryEnrolmentGate> — what it blocks", () => {
     expect(step).toHaveTextContent("Creating it asks for your current password.");
   });
 
+  it("names the way past a forgotten password by what it does, not by another screen's label", async () => {
+    renderGate(NOT_LIVE_NONE);
+
+    expect(await screen.findByTestId("recovery-enrolment")).toHaveTextContent(
+      "Sign out, reset your password from the sign-in page, then sign in again and create your secret.",
+    );
+  });
+
   it("holds the sign-out control while a sign-out is in flight", async () => {
     renderGate(NOT_LIVE_NONE, vi.fn(), true);
 

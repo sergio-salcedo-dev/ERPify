@@ -121,6 +121,10 @@ export default defineConfig({
     baseURL: playwrightBaseURL,
     trace: "on-first-retry",
     ignoreHTTPSErrors: true,
+    // The specs assert English copy. A page is answered in the language its browser asks for, and in the
+    // installation's (Spanish unless a deployment says otherwise) when it asks for none, so the language
+    // is stated here rather than left to the device descriptor's default.
+    locale: "en-US",
     // Marks every request as automated so the dev server skips the Symfony debug
     // toolbar (its profiler DOM would pollute document-wide locators). Header name
     // mirrors E2E_REQUEST_HEADER in context/shared/dev-tools/infrastructure/isAutomatedTestRequest.ts.

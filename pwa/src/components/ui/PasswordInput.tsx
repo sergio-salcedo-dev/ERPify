@@ -98,6 +98,7 @@ export function PasswordInput({
       />
       <button
         type="button"
+        lang="en"
         onClick={() => setRevealed((current) => !current)}
         aria-pressed={revealed}
         aria-label={TOGGLE_LABEL}

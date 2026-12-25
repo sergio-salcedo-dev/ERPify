@@ -30,8 +30,8 @@ import type { AddUnit, DateTimeProvider, DurationUnit } from "../domain/DateTime
 /**
  * `date-fns`-backed adapter for {@link DateTimeProvider}.
  *
- * - Display formatting is English throughout, matching the document's
- *   `lang="en"`: `en-GB` for the `Intl` formatters, which keeps the day-first
+ * - Display formatting is `en-GB` whatever language the document declares:
+ *   the `Intl` formatters are fixed to it, which keeps the day-first
  *   order and 24-hour time, rendered in the viewer's own local timezone (a UTC
  *   instant from the API is shown as Madrid time for a user in Spain, London
  *   time for a user in the UK, …).

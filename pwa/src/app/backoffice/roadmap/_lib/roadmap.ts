@@ -63,12 +63,12 @@ import {
  * from its submodules ({@link moduleStatus}), so a module can never look more
  * advanced than the work inside it.
  *
- * Language: the whole surface is English, matching the `lang` the root layout
- * declares. Module/submodule names are technical identifiers that also match
- * how the codebase and docs refer to them; narrative fields (`summary`,
- * `objective`, `userNeeds`, notes) are prose. Module 0.6 is what makes the
- * surface translatable — until it lands, English is the only locale, so a
- * Spanish string here is a defect rather than a placeholder.
+ * Language: the whole surface is English, as the `lang` its shell declares.
+ * Module/submodule names are technical identifiers that also match how the
+ * codebase and docs refer to them; narrative fields (`summary`, `objective`,
+ * `userNeeds`, notes) are prose. The application speaks Spanish too, but only
+ * from its message catalogues, so a Spanish string here is a defect rather than
+ * a placeholder.
  *
  * `objective` is the engineering "definition of done"; `userNeeds` is the
  * complementary user-facing view — the jobs a user expects ERPify to solve for

@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useZodForm } from "@/context/shared/validation/infrastructure";
 import {
   LoginSchema,
   type LoginFormValues,
 } from "@/context/backoffice/user/application/schemas/auth/LoginSchema";
+import { USER_EMAIL_MAX_LENGTH } from "@/context/backoffice/user/application/schemas/UserCreateSchema";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import type { LoginRepository } from "@/context/backoffice/user/domain/LoginRepository";
 import type { LoginCredentials } from "@/context/backoffice/user/domain/LoginCredentials";
@@ -30,8 +32,9 @@ interface PendingCredentials {
   password: string;
 }
 
-const SECOND_STEP_DESCRIPTION =
-  "Your account uses two-step verification. Enter the code from your authenticator app to finish signing in, or one of your recovery codes if you cannot reach it.";
+/** The schema issue codes the email field's copy tells apart; any other issue reads as a missing value. */
+const EMAIL_TOO_LONG = "too_big";
+const EMAIL_MALFORMED = "invalid_format";
 
 /**
  * The back-office sign-in. An identity holding an enabled second factor answers a correct password with
@@ -44,9 +47,12 @@ const SECOND_STEP_DESCRIPTION =
  * probe again, because re-posting would present a spent code (and, for a recovery code, one that is gone).
  */
 export function LoginForm() {
+  const t = useTranslations("auth");
   const router = useRouter();
   const { login } = useSession();
   const [wall, setWall] = useState<AccessWallVariant | null>(null);
+  // The wall was left through its own "Sign in": the control that did it is gone, so the form takes the focus.
+  const [returnedFromWall, setReturnedFromWall] = useState(false);
   const [credentialsError, setCredentialsError] = useState(false);
   const [requestFailed, setRequestFailed] = useState(false);
   const [rateLimited, setRateLimited] = useState(false);
@@ -61,6 +67,15 @@ export function LoginForm() {
     formState: { errors, isSubmitting },
   } = useZodForm<LoginFormValues>(LoginSchema, { defaultValues: { email: "", password: "" } });
 
+  // The schema says which rule a value broke; the sentence is this screen's, in the reader's language.
+  const emailError = (): string | undefined => {
+    const issue = errors.email?.type;
+    if (issue === undefined) return undefined;
+    if (issue === EMAIL_TOO_LONG) return t("login.email.tooLong", { max: USER_EMAIL_MAX_LENGTH });
+    if (issue === EMAIL_MALFORMED) return t("login.email.invalid");
+    return t("login.email.required");
+  };
+
   const clearNotices = (): void => {
     setCredentialsError(false);
     setRequestFailed(false);
@@ -72,6 +87,11 @@ export function LoginForm() {
   const leaveSecondStep = (): void => {
     setPending(null);
     clearNotices();
+  };
+
+  const leaveWall = (): void => {
+    setWall(null);
+    setReturnedFromWall(true);
   };
 
   const attempt = async (credentials: LoginCredentials): Promise<LoginOutcome | null> => {
@@ -98,7 +118,7 @@ export function LoginForm() {
       return;
     }
     setSessionUnconfirmed(false);
-    toastNotifier.success("Signed in");
+    toastNotifier.success(t("login.signedIn"));
     // Return to the deep link RequireAuth stashed in `?next=`, falling back to
     // the back-office root. safeInternalPath rejects any off-origin target.
     const next = new URLSearchParams(globalThis.location.search).get("next");
@@ -164,21 +184,21 @@ export function LoginForm() {
   };
 
   if (wall) {
-    return <AccessWall variant={wall} />;
+    return <AccessWall variant={wall} onSignIn={leaveWall} />;
   }
 
   if (pending) {
     return (
       <SecondStepCodeForm
         testIdPrefix="login-form"
-        description={SECOND_STEP_DESCRIPTION}
-        submitLabel="Verify and sign in"
+        description={t("login.secondStep.description")}
+        submitLabel={t("login.secondStep.submit")}
         refused={codeRefused}
         rateLimited={rateLimited}
         requestFailed={requestFailed}
         onSubmit={submitCode}
         onCancel={leaveSecondStep}
-        cancelLabel="Start over"
+        cancelLabel={t("login.secondStep.startOver")}
       />
     );
   }
@@ -186,20 +206,19 @@ export function LoginForm() {
   if (sessionUnconfirmed) {
     return (
       <div className="space-y-4" data-testid="login-form__unconfirmed">
-        <h1 className="text-foreground text-xl font-semibold">Almost there</h1>
+        <h1 className="text-foreground text-xl font-semibold">{t("login.unconfirmed.title")}</h1>
         <p role="alert" className="text-warning-strong text-sm">
-          You were signed in, but we could not confirm the session. Do not sign in again — continue
-          instead.
+          {t("login.unconfirmed.body")}
         </p>
         <Button
           type="button"
           className="w-full"
           onClick={() => void enter()}
-          aria-label="Continue to the back office"
-          title="Continue to the back office"
+          aria-label={t("login.unconfirmed.continueLabel")}
+          title={t("login.unconfirmed.continueLabel")}
           data-testid="login-form__continue"
         >
-          Continue
+          {t("login.unconfirmed.continue")}
         </Button>
       </div>
     );
@@ -207,11 +226,10 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate data-testid="login-form">
-      <h1 className="text-foreground text-xl font-semibold">Sign in</h1>
+      <h1 className="text-foreground text-xl font-semibold">{t("login.title")}</h1>
       {credentialsError ? (
         <p role="alert" className="text-danger-strong text-sm" data-testid="login-form__error">
-          Invalid email or password. If you are sure they are correct, check your email, use a
-          recovery secret or contact your administrator.
+          {t("login.invalidCredentials")}
         </p>
       ) : null}
       {requestFailed ? (
@@ -220,18 +238,25 @@ export function LoginForm() {
           className="text-danger-strong text-sm"
           data-testid="login-form__request-error"
         >
-          Something went wrong. Please try again.
+          {t("login.requestFailed")}
         </p>
       ) : null}
-      <FormField name="email" label="Email" required error={errors.email?.message}>
+      <FormField name="email" label={t("login.email.label")} required error={emailError()}>
         <Input
           type="email"
           autoComplete="email"
+          // eslint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={returnedFromWall}
           {...register("email")}
           data-testid="login-form__email"
         />
       </FormField>
-      <FormField name="password" label="Password" required error={errors.password?.message}>
+      <FormField
+        name="password"
+        label={t("login.password.label")}
+        required
+        error={errors.password ? t("login.password.required") : undefined}
+      >
         <PasswordInput
           autoComplete="current-password"
           defaultRevealed={false}
@@ -246,18 +271,18 @@ export function LoginForm() {
         className="w-full"
         data-testid="login-form__submit"
       >
-        Sign in
+        {t("login.submit")}
       </Button>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         <Link href={safeHref(Routes.FORGOT_PASSWORD)} className="text-brand">
-          Forgot password?
+          {t("login.forgotPassword")}
         </Link>
         <Link
           href={safeHref(Routes.RECOVERY)}
           className="text-brand"
           data-testid="login-form__recovery-link"
         >
-          Use a recovery secret
+          {t("login.useRecoverySecret")}
         </Link>
       </div>
     </form>

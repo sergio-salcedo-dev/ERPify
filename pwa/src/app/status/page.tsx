@@ -56,7 +56,7 @@ export default function StatusPage() {
   const view = deriveSystemStatus({ checking, failed, result });
 
   return (
-    <div className="status-page flex min-h-screen flex-col bg-background font-sans">
+    <div lang="en" className="status-page flex min-h-screen flex-col bg-background font-sans">
       <Navbar goToBackoffice={() => router.push(safeHref(Routes.BACKOFFICE))} />
 
       <main className="status-page__main flex-grow">

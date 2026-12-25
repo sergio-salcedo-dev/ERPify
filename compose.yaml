@@ -131,6 +131,9 @@ services:
         NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-dev}
     environment:
       SYMFONY_INTERNAL_URL: http://php:80
+      # The installation's language (es | en): what a page is answered in when the browser names no
+      # supported one. Read per request by the PWA server, so it is not a build argument.
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
     depends_on:
       php:
         condition: service_healthy
