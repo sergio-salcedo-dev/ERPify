@@ -12,6 +12,7 @@ use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBa
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountSearchRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentListingRepository;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
+use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineOrganizationMemberSearchRepository;
 use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
@@ -62,6 +63,7 @@ final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
         DoctrineBankAccountCollectionSearchRepository::class,
         DoctrineBankAccountSearchRepository::class,
         DoctrineDocumentListingRepository::class,
+        DoctrineOrganizationMemberSearchRepository::class,
         DoctrineUserSearchRepository::class,
     ];
 

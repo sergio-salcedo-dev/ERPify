@@ -820,3 +820,16 @@ severity: low
 **Para cerrarla:**
 - **Volver a medir:** desde #1145 el job de E2E arranca a partir del build. Comprobar en las ejecuciones recientes de `main` si el fallo se repite.
 - **Si se repite:** que la imagen de CI ya traiga `vendor/` (una capa de build con `composer install`) o restaurarlo desde caché, para que el entrypoint no descargue nada en tiempo de arranque. Como mínimo, reintentar `composer install` con backoff dentro del entrypoint.
+
+### DW-79: La guarda «el actor es un usuario con id, si no AccessDeniedException» está copiada en ocho controladores
+
+origin: revisión de #1417 (lectura de la organización y sus miembros), 2026-12-24
+location: api/src/Documents/Document/Infrastructure/Controller/{DeclareUploadController,DeclareVersionController,EraseDocumentController,EraseDocumentSeriesController,RescanDocumentController,UploadEvidenceController}.php, api/src/Organization/Organization/Infrastructure/Controller/OrganizationGetController.php, api/src/Organization/Membership/Infrastructure/Controller/OrganizationMemberSearchController.php
+reason: los ocho leen `ActorContextFactory::current()` y repiten `if (ActorType::USER !== $actor->type || null === $actor->actorId) { throw new AccessDeniedException(); }`. No se extrae en #1417 porque `make php.lint.credential-proof` lee el orden de los tokens dentro del cuerpo de la acción de los controladores `credential-affecting` (dos de los seis de Documents lo son): mover la guarda a un colaborador cambia lo que ese gate ve y hay que rehacerlo con él delante.
+status: open
+severity: low
+
+**Para cerrarla:**
+- Un único colaborador en `Shared` que devuelva el id del usuario que actúa o lance, usado por los ocho.
+- Comprobar antes que `CredentialProofPolicyGateTest` sigue viendo el gasto del presupuesto y la verificación en el orden que exige, y ajustar el gate si la guarda pasa a ser una llamada.
+

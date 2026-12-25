@@ -37,6 +37,11 @@ import { ApiBankAccountEvidenceRepository } from "../../../backoffice/bankaccoun
 import { ListBankAccountEvidence } from "../../../backoffice/bankaccount/application/ListBankAccountEvidence";
 import { AttachBankAccountEvidence } from "../../../backoffice/bankaccount/application/AttachBankAccountEvidence";
 import { ApiUserRepository } from "../../../backoffice/user/infrastructure/ApiUserRepository";
+import { ApiOrganizationRepository } from "../../../backoffice/organization/infrastructure/ApiOrganizationRepository";
+import {
+  ORGANIZATION_REPOSITORY_KEY,
+  type OrganizationRepository,
+} from "../../../backoffice/organization/domain/OrganizationRepository";
 import { ApiUserSearchNavigator } from "../../../backoffice/user/infrastructure/ApiUserSearchNavigator";
 import { ApiLoginRepository } from "../../../backoffice/user/infrastructure/ApiLoginRepository";
 import type { LoginRepository } from "../../../backoffice/user/domain/LoginRepository";
@@ -264,6 +269,12 @@ container
 // its cursor navigation read the same backend endpoint.
 container.bind("BackOfficeUserRepository").to(ApiUserRepository).inSingletonScope();
 container.bind("BackOfficeUserSearchNavigator").to(ApiUserSearchNavigator).inSingletonScope();
+
+// Organization read-side: the caller's organization profile and its member list, one stateless adapter.
+container
+  .bind<OrganizationRepository>(ORGANIZATION_REPOSITORY_KEY)
+  .to(ApiOrganizationRepository)
+  .inSingletonScope();
 
 // Identity write side: invitation is the alta, through a dedicated identity-shaped port — never the
 // generic CrudRepository.create(), which stays a typed no-op. The stateless adapter is a singleton; the use

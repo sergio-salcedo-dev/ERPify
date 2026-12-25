@@ -333,6 +333,20 @@ every session of the target is ended in the same transaction. Rationale: ADR
 Two `type`s are minted, `self-second-factor-reset-forbidden` and `second-factor-locked-confirmation-required`, both
 on the existing `Conflict` marker; no marker is added.
 
+### Organization read surface (`GET /api/v1/organization`, `GET /api/v1/organization/members`)
+
+Neither route takes an id — the organization is the caller's, resolved from its membership — so the only
+`NotFound` either can raise is about the caller itself, and both raise the same one.
+
+| Cause | Response | Why |
+| ----- | -------- | --- |
+| The caller holds the route's permission and has no membership (either route) | **404 `organization-not-found`** | [`CallerOrganizationNotFound`](../api/src/Organization/Membership/Domain/Exception/CallerOrganizationNotFound.php), `NotFound` marker, raised by the one resolver both reads go through. A session cannot be minted without a membership, so this is the window in which the membership went away under a live session. No `context`: the only id at hand is the caller's own, a person's. |
+| The caller resolves to more than one membership | **500 `membership-cardinality-violated`** | As on the login path — the read refuses rather than choosing an organization. |
+| The membership names an organization that does not exist | **500** (`LogicException`) | Unreachable through the schema (`membership.organization_id` is a foreign key); a broken invariant, never "the caller belongs to no organization". |
+| Any `filters[]` entry on the members route | **422 `unknown-search-field`** | The list publishes no filter. |
+| A `sort` other than `joinedAt` on the members route | **422 `unknown-sort-field`** | The join date is the only published order. |
+| A cursor minted on another route, or under another `limit`/`sort` | **422 `invalid-cursor`** | The shared keyset contract. |
+
 ### Users administration — refusals aimed at oneself (`/api/v1/backoffice/users/{id}` and below)
 
 Four administrative writes refuse a target that is the acting administrator's own identity, and erasure a

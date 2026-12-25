@@ -52,8 +52,8 @@ final class MeResourceMapperTest extends TestCase
     }
 
     /**
-     * A role the policy grants nothing for still maps — it simply holds nothing. `VIEWER` cannot reach the
-     * identity plane, so `/me` never advertises a `users.*` capability to it.
+     * `VIEWER` holds the read tier and nothing of the identity plane, so `/me` never advertises a `users.*`
+     * capability to it. The organization's profile is a tier read; the people in it are not.
      */
     public function testItMapsARoleThatHoldsNoIdentityPermissions(): void
     {
@@ -61,7 +61,7 @@ final class MeResourceMapperTest extends TestCase
 
         $resource = $this->mapper()->toResource($user);
 
-        $this->assertSame(['bank.read', 'bankAccount.read'], $resource->permissions);
+        $this->assertSame(['bank.read', 'bankAccount.read', 'organization.read'], $resource->permissions);
     }
 
     /**

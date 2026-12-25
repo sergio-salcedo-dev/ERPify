@@ -1,6 +1,6 @@
 # ADR — Authorization model boundaries: what will never be a `Role`, who may read the trail, and how identities are administered
 
-> **Status:** accepted · **Date:** 2026-07-23, D4 added 2026-09-25 · **Scope:** `api/src/Shared/Access`, `api/src/Iam/Identity` (security and the identity console), `pwa/src/app/backoffice/users`, `api/src/Backoffice/Audit`, `api/src/Organization` — and any future platform/tenancy work.
+> **Status:** accepted · **Date:** 2026-07-23, D4 added 2026-09-25, D5 added 2026-12-24 · **Scope:** `api/src/Shared/Access`, `api/src/Iam/Identity` (security and the identity console), `pwa/src/app/backoffice/users`, `api/src/Backoffice/Audit`, `api/src/Organization` — and any future platform/tenancy work.
 
 ## Context
 
@@ -252,6 +252,49 @@ erasure **de-identifies the identity and its trail as one unit** — an erase th
 irreversible action as cheap to grant as the reversible one. *Discarded:* read with field-level redaction of
 roles. `users.read` means access to the console as one unit; redacting a column per reader is a cost no reader
 yet justifies.
+
+## D5 — The organization's profile tiers; its member list is governed as the users register
+
+Decisions of 2026-12-24, taken by the director under the owner's delegation. The organization read surface is
+two routes under two permissions, because it exposes two kinds of fact.
+
+**`organization.read` is a tier verb with no declared row.** The profile is the organization's name, its id and
+when it was created — a fact about where the caller works, not about a person — so every role on the ladder
+(`VIEWER` and above) reads it, and a role outside the ladder (`AUDIT_READER` alone, or no role) does not. It costs
+one line in `PermissionCatalog` and none in `StaticAuthorizationPolicy`, and `/me` publishes it to every tier.
+*Discarded:* leaving the route ungated as `/me` is — `/me` returns the caller's own identity, while the
+organization is a resource a later tenancy model may want to withhold from a role. *Discarded:* opting
+`organization` out of tiering — nothing on the profile is sensitive, and an opt-out would make every future
+`organization.*` verb ADMIN-only by a default nobody chose for it.
+
+**The member list is governed by `users.read`, not by a permission of its own.** A row states a person's email,
+roles and lifecycle state: the same person data as the users register, read through a second door. A separate
+`organization.readMembers` would be a second name for one exposure, and two names can be granted apart — the day
+it reached a role that `users.read` does not, the register's ADMIN-only governance would be bypassed by a list.
+Reusing the permission makes that impossible by construction; the trade is that the list cannot be opened wider
+than the register without first deciding to split what a member row shows.
+
+**Neither route takes an organization id, and a caller with none answers one 404.** The organization is resolved
+from the caller's membership, the authoritative user↔organization link, through one resolver both reads share,
+so there is no identifier a caller could substitute and no object-level check to forget. The functional suite
+seeds a second organization to pin it: over a single one, a read that answered with "the installation's
+organization" is indistinguishable from a correct one. *Discarded:* a problem type per route — two names for one
+fact about the caller.
+
+**The list names no person in a URL.** It publishes no filter, and its only sort is the instant the membership
+was granted. *Discarded:* sorting by email for the reader's convenience: the address belongs to `Iam`, so
+ordering by it needs a JOIN across contexts. The sealed cursor keeps any sort value out of the links' query
+string, so it is not the reason.
+
+**Who is listed.** Every membership whose identity exists, whatever its lifecycle state — an invited, suspended
+or deactivated identity is shown with its status, as the register shows it. That includes a `REVOKED` invitee:
+revoking an invitation withdraws the identity and leaves its membership row, and removing the membership on
+revocation is not built (no lifecycle logic was added for it here). A membership whose identity is gone is not
+listed; it is an unreconciled erasure, which the privacy reconciler reports.
+
+How the list reads identity data across the context boundary is not an authorization decision; it is recorded
+with the rule it follows, in [`../rules/database.md`](../rules/database.md) ("Reading another context's data for
+a list").
 
 ## What this ADR does not decide
 

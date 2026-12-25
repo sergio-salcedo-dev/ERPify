@@ -41,7 +41,7 @@ import CatalogBrandsPage, {
 import CatalogStockPage, {
   metadata as catalogStockPageMeta,
 } from "@/app/backoffice/catalog/stock/page";
-import CompaniesPage, { metadata as companiesPageMeta } from "@/app/backoffice/companies/page";
+import { metadata as companiesPageMeta } from "@/app/backoffice/companies/page";
 import CompaniesEmployeesPage, {
   metadata as companiesEmployeesPageMeta,
 } from "@/app/backoffice/companies/employees/page";
@@ -165,7 +165,6 @@ const PAGES: ReadonlyArray<{
     Page: CatalogBrandsPage,
   },
   { title: "Stock Control", metadata: catalogStockPageMeta, Page: CatalogStockPage },
-  { title: "Companies", metadata: companiesPageMeta, Page: CompaniesPage },
   { title: "Employees", metadata: companiesEmployeesPageMeta, Page: CompaniesEmployeesPage },
   { title: "Technical Studies", metadata: pavementStudiesPageMeta, Page: PavementStudiesPage },
   { title: "Pavement Configurator", metadata: configuratorPageMeta, Page: ConfiguratorPage },
@@ -205,11 +204,12 @@ const PAGES: ReadonlyArray<{
 
 /**
  * Metadata-only: each page's own screen already has dedicated render coverage elsewhere
- * (`auditInvestigationScreen.test.tsx`), and rendering the thin `page.tsx` wrapper here would only
- * add a Next router mock this file otherwise has no reason to carry.
+ * (`auditInvestigationScreen.test.tsx`, `companies/organizationPage.test.tsx`), and rendering the thin
+ * `page.tsx` wrapper here would only add a router or session mock this file otherwise has no reason to carry.
  */
 const METADATA_ONLY_PAGES: ReadonlyArray<{ title: string; metadata: { title?: unknown } }> = [
   { title: "Audit Logs", metadata: auditPageMeta },
+  { title: "My organization", metadata: companiesPageMeta },
 ];
 
 describe("Back-office route metadata", () => {

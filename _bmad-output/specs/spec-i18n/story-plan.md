@@ -141,7 +141,7 @@ no file but must not share a migration window. i18n-12 is last.
 
 ### i18n-10 — Remaining production surfaces
 
-1. Dashboard, health, settings, the planned-module pages and the landing page render from catalogues.
+1. Dashboard, organization, health, settings, the planned-module pages and the landing page render from catalogues.
 2. Dev-only surfaces declare `lang="en"` on their root; the hardcoded-copy gate asserts it.
 3. The ceiling equals the count left in long-form pages only.
 

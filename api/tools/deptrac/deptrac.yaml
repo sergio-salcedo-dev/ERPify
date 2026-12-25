@@ -653,6 +653,11 @@ deptrac:
             - Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments
         Erpify\Organization\Membership\Application\GrantMembership:
             - Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
+        Erpify\Organization\Organization\Application\OrganizationProfileFinder:
+            - Erpify\Organization\Membership\Application\ResolveCallerOrganizationId
+        Erpify\Organization\Membership\Application\OrganizationMemberSearcher:
+            - Erpify\Iam\Identity\Application\Directory\IdentitySummaries
+            - Erpify\Iam\Identity\Application\Directory\IdentitySummary
         Erpify\Iam\Identity\Infrastructure\Cli\CreateInitialAdministratorCommand:
             - Erpify\Organization\Membership\Application\GrantMembership
         Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController:
