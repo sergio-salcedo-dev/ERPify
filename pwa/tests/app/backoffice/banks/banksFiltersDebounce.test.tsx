@@ -146,4 +146,56 @@ describe("BanksFilters — debounce", () => {
     expect(onFilterChange).toHaveBeenCalledTimes(1);
     expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ name: "acme" }));
   });
+
+  it("Clear all wins over a typed name whose debounce elapsed just before the click", () => {
+    const onFilterChange = vi.fn();
+    render(
+      <BanksFilters
+        filter={{ ...EMPTY_FILTER, shortName: "x" }}
+        onFilterChange={onFilterChange}
+        sort={DEFAULT_SORT}
+        onSortChange={vi.fn()}
+        onReset={vi.fn()}
+        defaultOpen
+      />,
+    );
+    fireEvent.change(screen.getByTestId("banks-filters__name"), { target: { value: "cosmos" } });
+
+    // One `act`: the click lands before React has rendered what the timer set.
+    act(() => {
+      vi.advanceTimersByTime(300);
+      fireEvent.click(screen.getByTestId("banks-filters__clear-all"));
+    });
+
+    expect(onFilterChange).not.toHaveBeenCalledWith(expect.objectContaining({ name: "cosmos" }));
+  });
+
+  it("still commits the name when the code typed after it goes back to what it was", () => {
+    const onFilterChange = vi.fn();
+    render(
+      <BanksFilters
+        filter={EMPTY_FILTER}
+        onFilterChange={onFilterChange}
+        sort={DEFAULT_SORT}
+        onSortChange={vi.fn()}
+        onReset={vi.fn()}
+        defaultOpen
+      />,
+    );
+    const code = screen.getByTestId("banks-filters__short-name");
+    fireEvent.change(screen.getByTestId("banks-filters__name"), { target: { value: "acme" } });
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    fireEvent.change(code, { target: { value: "a" } });
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    fireEvent.change(code, { target: { value: "" } });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(onFilterChange).toHaveBeenLastCalledWith({ ...EMPTY_FILTER, name: "acme" });
+  });
 });

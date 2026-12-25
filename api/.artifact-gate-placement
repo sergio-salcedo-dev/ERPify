@@ -141,6 +141,7 @@ tests/Unit/Gate/AuditMetadataVocabularyLivenessGateTest.php :: home
 tests/Unit/Gate/AuditPruneStatementGateTest.php :: home
 tests/Unit/Gate/AuditRedactionSentinelParityTest.php :: home
 tests/Unit/Gate/AuditWriteOperationParityTest.php :: home
+tests/Unit/Gate/BackupProdImagesGateTest.php :: home
 tests/Unit/Gate/BankLogoControllerOrderTest.php :: home
 tests/Unit/Gate/BehatStepVocabularyGateTest.php :: home
 tests/Unit/Gate/BehatCoverageScopeGateTest.php :: home
@@ -293,3 +294,5 @@ tests/Unit/Documents/Document/Domain/Erasure/DerivativeReleaseBoundsTest.php :: 
 tests/Unit/Gate/ConsoleFailureMessageGateTest.php :: home
 tests/Unit/Gate/ProdDebugPinGateTest.php :: home
 tests/Unit/Gate/PersonDataRedactionEnrolmentGateTest.php :: home
+tests/Unit/Gate/ProdVolumeBackupGateTest.php :: home
+tests/Unit/Gate/RestoreProdImagesGateTest.php :: home

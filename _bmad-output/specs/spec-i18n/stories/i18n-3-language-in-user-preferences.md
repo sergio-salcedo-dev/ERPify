@@ -57,6 +57,9 @@ On the final tree over `main` at f500fcaf:
 - `npm run build` -- exit 0. Playwright (Chromium, two workers) against that build behind the stack's Caddy and the real
   API: `language-real-api`, `language-switcher`, `theme`, `login-locale`, `login` and `logout`, 25 passed, three times.
 
+Again with `main` at be2aaa47 merged in: `make -k php.quality.dry-run`, `make php.unit` (7386 tests, 19 skipped), the five
+PWA checks and `npx vitest run` -- exit 0 each.
+
 Mutations, each red and then restored. API: either `COALESCE` replaced by the incoming value; the refresh hint; the
 language left out of the stamp's comparison; the "at least one" rule. PWA: the unclaimed marker ignored; an answer kept
 after another tab chose; an answer kept after the person changed; a claim not recorded; an outdated failure told; a

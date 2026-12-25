@@ -16,9 +16,10 @@ test.describe("FrontOffice - Landing theme toggle", () => {
 
   test.beforeEach(async ({ page }) => {
     await page.goto("/");
-    // next-themes applies the resolved theme class pre-hydration; waiting for
-    // it makes the toggle clicks below deterministic instead of racing it.
+    // The class comes from a script that runs before hydration, so it does not say that the toggle answers clicks.
+    // Its label does: it names the next theme only once hydrated.
     await expect(page.locator("html")).toHaveClass(/\blight\b/);
+    await expect(page.getByTestId("navbar__theme")).toHaveAccessibleName("Switch to light theme");
   });
 
   test("exposes the theme toggle in the navbar", async ({ page }) => {

@@ -13,14 +13,12 @@ use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -51,7 +49,7 @@ final readonly class EraseDocumentSeriesController
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
         private DocumentSeriesMapper $mapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -68,18 +66,14 @@ final readonly class EraseDocumentSeriesController
         // A malformed id is a request-target error (400 `invalid-uuid`), answered before any lookup.
         Uuid::ensure($seriesId);
 
-        $actor = $this->actorContext->current();
-
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
+        $actorId = $this->caller->userId();
 
         // Before the use case and so before any ledger write, as the single erasure: nothing here can be undone even
         // from a backup, and the shared per-identity budget is spent first.
-        $this->currentPasswordProofThrottle->ensureWithinBudget($actor->actorId);
+        $this->currentPasswordProofThrottle->ensureWithinBudget($actorId);
 
         $this->proveActorPassword->ensure(
-            $actor->actorId,
+            $actorId,
             fn (HashedPassword $stored): bool => $this->passwordHasher->verify(
                 $request->currentPassword,
                 $stored->toString(),
@@ -87,7 +81,7 @@ final readonly class EraseDocumentSeriesController
             $request->code,
         );
 
-        $erasure = $this->eraseDocument->eraseSeries($seriesId, $request->reason, $actor->actorId);
+        $erasure = $this->eraseDocument->eraseSeries($seriesId, $request->reason, $actorId);
 
         return $this->resourceResponder->respond($this->mapper->toErasureResource($erasure));
     }

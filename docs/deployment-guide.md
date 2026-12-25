@@ -525,12 +525,12 @@ process, never the operator.
 
   `down()` restores the column's **shape, not its content** — measured, `migrate prev` exits 0 and `Version20260819091752` re-adds `membership.roles` empty and `NOT NULL` with no default. So the order is `down()` **then** the old image, never the reverse, and the schema it leaves is again one only the old image can write to. That is enough here only because the dropped column had no reader in the previous image either (`Membership::hasRole()`/`roles()` had no caller in `api/src`); it was written and never consulted, which is why it was droppable at all. A drop whose column the old image genuinely read back is not recoverable this way — that one is the backup, not the migration.
 - **Drain the queues before rolling back past the release that stamps messages.** The transports serialise with `PhpSerializer`, so every envelope in `async` and in `failed` (kept 30 days) names the class `CorrelationIdStamp`. An image that predates that class cannot decode them: each is diverted to `failed`, the dead-letter alarm fires and the queue stalls. Nothing is lost — the bytes stay and decode again after rolling forward — but the old image handles none of it. Check `messenger:failed:status` and an empty `async` first. The same reason orders a rolling deploy: start the worker with, or before, the web container, never after it. And it freezes the class name: renaming or moving `CorrelationIdStamp` is a queue migration, not a refactor ([`event-driven-architecture.md`](adr/event-driven-architecture.md) D8).
-- Postgres holds all application state, so a restore is a single artifact: `STAMP=<stamp> make restore.prod` (runbook: [`vps-deployment.md`](./vps-deployment.md) § Backups).
+- A recovery point is one stamp: the Postgres dump and the archive of the stored images it names. `STAMP=<stamp> make restore.prod` restores both (runbook: [`vps-deployment.md`](./vps-deployment.md) § Backups).
 
 ## Operational notes
 
 - `make docker.down.clean-volumes` drops volumes and is **destructive** — never on prod without explicit confirmation. On prod that includes `database_data` (all application state) and `caddy_data` (ACME account key and issued certificates).
 - Do not run `db.reset` outside dev/ci.
 - DNS, CORS origins, and Mercure cookie/CORS config: see [`pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
-- Backups: `make backup.prod` takes a verified Postgres dump; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
+- Backups: `make backup.prod` takes a verified Postgres dump and a verified archive of the stored images; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
 - Xdebug must be disabled in prod images.

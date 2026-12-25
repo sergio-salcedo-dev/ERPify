@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Unit\Iam\Preferences\Infrastructure\Security;
+namespace Erpify\Tests\Unit\Shared\Access\Infrastructure;
 
-use Erpify\Iam\Preferences\Infrastructure\Security\Caller;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;

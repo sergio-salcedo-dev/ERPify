@@ -99,6 +99,9 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   }, []);
 
   const reloadingRef = useRef(false);
+  // True only while a load that replaces the rows with a skeleton runs. A silent refresh leaves the page and its
+  // prev/next controls on screen, so it must not make them deaf.
+  const loadingVisiblyRef = useRef(false);
   // The server-issued link that produced the current view, or null for the
   // first page (a plain query). State, not a ref: navigation re-runs the load
   // effect by changing it, and the query-change reset clears it during render.
@@ -133,6 +136,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
         setProblem(null);
       }
       reloadingRef.current = true;
+      loadingVisiblyRef.current = !options?.silent;
       try {
         const criteria = config.toCriteria(filter, sort, pageSize);
         // Two load paths: a fresh criteria search (first page of a query) or a
@@ -186,6 +190,7 @@ export function useResourceList<T extends { id: string }, F, TInput>(
 
         if (seq === seqRef.current) {
           reloadingRef.current = false;
+          loadingVisiblyRef.current = false;
           // One at most, and only after this load settled, so a burst of triggers collapses into a single
           // follow-up read instead of a queue of them.
           if (pendingSilentReload) {
@@ -211,7 +216,8 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   // replaces the envelope, `pagination` still holds the current page's links, so
   // a second click would re-follow the same cursor (skipping/repeating a page) or
   // race the empty-page recovery navigation. Ignoring clicks while loading keeps
-  // one step per settled page.
+  // one step per settled page. A silent refresh is not a reason to ignore one: the
+  // navigation takes a newer request token, so the refresh is discarded when it lands.
   // Gate the affordance on the link being present, not just the flag: a control
   // is enabled only when there is a cursor to follow. If the envelope ever
   // reports `hasNext` while `links.next` is null, the button would otherwise
@@ -220,12 +226,12 @@ export function useResourceList<T extends { id: string }, F, TInput>(
   const hasPrev = (pagination?.hasPrev ?? false) && pagination?.links.prev != null;
   const hasNext = (pagination?.hasNext ?? false) && pagination?.links.next != null;
   const goPrev = useCallback(() => {
-    if (reloadingRef.current) return;
+    if (loadingVisiblyRef.current) return;
     const link = pagination?.links.prev;
     if (link) navigateTo(link);
   }, [pagination, navigateTo]);
   const goNext = useCallback(() => {
-    if (reloadingRef.current) return;
+    if (loadingVisiblyRef.current) return;
     const link = pagination?.links.next;
     if (link) navigateTo(link);
   }, [pagination, navigateTo]);

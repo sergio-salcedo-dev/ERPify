@@ -128,4 +128,30 @@ describe("BankAccountsFilters — debounce", () => {
     });
     expect(onFilterChange).not.toHaveBeenCalled();
   });
+
+  it("Clear all wins over a typed holder whose debounce elapsed just before the click", () => {
+    const onFilterChange = vi.fn();
+    render(
+      <BankAccountsFilters
+        filter={{ ...EMPTY_FILTER, alias: "x" }}
+        onFilterChange={onFilterChange}
+        sort={DEFAULT_SORT}
+        onSortChange={vi.fn()}
+        onReset={vi.fn()}
+        defaultOpen
+      />,
+    );
+    fireEvent.change(screen.getByTestId("bank-accounts-filters__holder"), {
+      target: { value: "alice" },
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(300);
+      fireEvent.click(screen.getByTestId("bank-accounts-filters__clear-all"));
+    });
+
+    expect(onFilterChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ holderName: "alice" }),
+    );
+  });
 });

@@ -15,14 +15,12 @@ use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
-use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Domain\ActorType;
+use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\Exception\ExceptionInterface;
 
@@ -56,7 +54,7 @@ final readonly class EraseDocumentController
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
         private DocumentRepository $documents,
-        private ActorContextFactory $actorContext,
+        private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
     ) {
@@ -73,19 +71,15 @@ final readonly class EraseDocumentController
         // A malformed id is a request-target error (400 `invalid-uuid`), answered before any lookup.
         Uuid::ensure($id);
 
-        $actor = $this->actorContext->current();
-
-        if (ActorType::USER !== $actor->type || null === $actor->actorId) {
-            throw new AccessDeniedException();
-        }
+        $actorId = $this->caller->userId();
 
         // Before the use case and so before any ledger write: the erasure cannot be undone even from a backup, and a
         // stolen session must not be enough to perform it. The shared per-identity budget is spent first, so no wrong
         // password buys more guesses here than on the routes that change the credential itself.
-        $this->currentPasswordProofThrottle->ensureWithinBudget($actor->actorId);
+        $this->currentPasswordProofThrottle->ensureWithinBudget($actorId);
 
         $this->proveActorPassword->ensure(
-            $actor->actorId,
+            $actorId,
             fn (HashedPassword $stored): bool => $this->passwordHasher->verify(
                 $request->currentPassword,
                 $stored->toString(),
@@ -93,7 +87,7 @@ final readonly class EraseDocumentController
             $request->code,
         );
 
-        $this->eraseDocument->erase($id, $request->reason, $actor->actorId);
+        $this->eraseDocument->erase($id, $request->reason, $actorId);
 
         $document = $this->documents->findById($id) ?? throw DocumentNotFound::create();
 
