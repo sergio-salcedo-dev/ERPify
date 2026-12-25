@@ -80,7 +80,7 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   acceso, la estructura del backoffice, los ajustes del perfil, las páginas de error
   y los títulos, y formatos de fecha y número en el idioma de cada página; el resto
   de páginas sigue en inglés, sin traducciones en la API), preferencias
-  de usuario (el tema se guarda en la cuenta; idioma y notificaciones no), contrato
+  de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
   handler de negocio), retención de auditoría (suelo hecho, archivado no).

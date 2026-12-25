@@ -184,9 +184,9 @@ final class SchemaFactory
 
         $schema = ['type' => 'object', 'properties' => [] === $properties ? new stdClass() : $properties];
 
-        if ([] !== $required) {
-            $schema['required'] = $required;
-        }
+        $schema += [] === $required
+            ? PayloadConstraints::floorOf($class->getName())
+            : ['required' => $required];
 
         if (!$mode->admitsUnknownMembers()) {
             $schema['additionalProperties'] = false;

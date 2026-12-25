@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import "reflect-metadata";
 import type { Metadata } from "next";
 import "./globals.css";
@@ -6,7 +7,7 @@ import { fetchFrankenPhpHotReloadSubscribeUrl } from "@/context/shared/dev-tools
 import { cn } from "@/components/cn";
 import { ThemeProvider } from "@/context/shared/theme/infrastructure/ThemeProvider";
 import { Theme, THEME_STORAGE_KEY } from "@/context/shared/theme/domain/Theme";
-import { ThemePreferenceProvider } from "@/context/shared/preferences/infrastructure/ui/ThemePreferenceProvider";
+import { UserPreferencesProvider } from "@/context/shared/preferences/infrastructure/ui/UserPreferencesProvider";
 import { SonnerToaster } from "@/context/shared/notification/infrastructure/Toast/SonnerToaster";
 import { AuthProvider } from "@/context/shared/access/infrastructure/ui";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
@@ -86,9 +87,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               which clears any stale toast itself (`dismissAll()`) the instant it engages,
               rather than relying on an incidental unmount to hide one. */}
           <NextIntlClientProvider>
-            <LocaleTabSync />
+            <Suspense>
+              <LocaleTabSync />
+            </Suspense>
             <AuthProvider>
-              <ThemePreferenceProvider>{children}</ThemePreferenceProvider>
+              <UserPreferencesProvider>{children}</UserPreferencesProvider>
             </AuthProvider>
             <SonnerToaster />
           </NextIntlClientProvider>

@@ -6,14 +6,24 @@ import { installCookieJar, removeCookieJar } from "../../../_cookieJar";
 import { renderWithIntl } from "../../../_intl";
 
 const router = { refresh: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+let pathname = "/backoffice";
+let query = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(query),
+}));
 
 function visibility(state: DocumentVisibilityState): void {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
   fireEvent(document, new Event("visibilitychange"));
 }
 
-beforeEach(() => router.refresh.mockClear());
+beforeEach(() => {
+  router.refresh.mockClear();
+  pathname = "/backoffice";
+  query = "";
+});
 afterEach(() => {
   removeCookieJar();
   vi.restoreAllMocks();
@@ -47,16 +57,34 @@ describe("a tab follows the language chosen in another one", () => {
       },
     ],
   ])("and leaves the page alone when %s", (_case, held, act) => {
-    installCookieJar({ held });
+    const { hold } = installCookieJar();
     renderWithIntl(<LocaleTabSync />, Locale.EN);
+    hold(held);
     act();
     expect(router.refresh).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["a page", () => (pathname = "/backoffice/banks")],
+    ["only a new query", () => (query = "page=2")],
+  ])("when %s arrives whose refresh was dropped, once and not on every render", (_case, arrive) => {
+    const { hold } = installCookieJar({ held: "erpify-locale=en" });
+    const { rerender } = renderWithIntl(<LocaleTabSync />, Locale.EN);
+    hold("erpify-locale=es");
+    rerender(<LocaleTabSync />);
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    arrive();
+    rerender(<LocaleTabSync />);
+    rerender(<LocaleTabSync />);
+    expect(router.refresh).toHaveBeenCalledOnce();
+  });
+
   it("stops listening once it is gone", () => {
-    installCookieJar({ held: "erpify-locale=es" });
+    const { hold } = installCookieJar({ held: "erpify-locale=en" });
     const { unmount } = renderWithIntl(<LocaleTabSync />, Locale.EN);
     unmount();
+    hold("erpify-locale=es");
     fireEvent.focus(globalThis.window);
     expect(router.refresh).not.toHaveBeenCalled();
   });

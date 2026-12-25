@@ -17,15 +17,18 @@ server makes no session-authenticated call today, and the first paint would wait
 ## Switching
 
 The switcher writes the cookie and refreshes the route. Signed in, it also stores the preference through
-`PUT /api/v1/me/preferences`, with the write discipline the theme uses (`keepalive`, last write wins, a refused write
-restores the acknowledged value and raises a toast).
+`PUT /api/v1/me/preferences`, naming the language alone, with the write discipline the theme uses (`keepalive`, last
+write wins) except for a refused write: the page and the cookie stay in the chosen language and a toast says the
+account does not have it (`docs/adr/user-preferences.md` D15).
 
 ## Sign-in reconciliation
 
 | Stored language | Cookie | Result |
 |---|---|---|
-| `es` or `en` | anything | stored wins: cookie rewritten, route refreshed |
-| `null` | set through the switcher | cookie's language stored once |
+| `es` or `en` | anything | stored wins: cookie rewritten, route refreshed if it is in the other language |
+| anything | picked on this page just before signing in, and still held | the pick is stored and wins |
+| `null` | set through the switcher, signed out | cookie's language stored once |
+| `null` | left by another account | nothing stored |
 | `null` | absent or only negotiated | nothing stored |
 
 `null` means "never chose", never "chose the default" (`docs/adr/user-preferences.md` D9).
