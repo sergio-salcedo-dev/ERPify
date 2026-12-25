@@ -96,7 +96,7 @@ final readonly class WidgetController
         return $this->resourceResponder->respond($this->mapper->toEither());
     }
 
-    public function bare(): Response
+    public function bare(): JsonResponse
     {
         return $this->bareResourceResponder->respond($this->mapper->toResource());
     }

@@ -4,6 +4,7 @@ import type {
   ApiRequestBody,
   ApiResponseBody,
 } from "../../../shared/http-client/infrastructure/apiContract.generated";
+import type { Narrowed } from "../../../shared/http-client/infrastructure/Narrowed";
 import type { HttpClient } from "../../../shared/http-client/domain/HttpClient";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
 import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
@@ -28,14 +29,17 @@ import type {
 } from "../domain/BankAccountCollectionRow";
 
 /** The contract types both vocabularies as strings; the guards admit only the tokens the domain declares. */
-type Narrowed<Row extends { currency: string; status: string }> = Row &
-  Pick<BankAccountPrimitives, "currency" | "status">;
+type WithVocabularies<Row extends { currency: string; status: string }> = Narrowed<
+  Row,
+  { currency: string; status: string },
+  Pick<BankAccountPrimitives, "currency" | "status">
+>;
 
 type BankAccountSearchBody = ApiResponseBody<"backoffice_bank_account_search", 200>;
 type BankAccountCollectionBody = ApiResponseBody<"backoffice_bank_account_collection_search", 200>;
-type BankAccountListRow = Narrowed<BankAccountSearchBody["data"][number]>;
-type BankAccountCollectionWireRow = Narrowed<BankAccountCollectionBody["data"][number]>;
-type BankAccountDetail = Narrowed<
+type BankAccountListRow = WithVocabularies<BankAccountSearchBody["data"][number]>;
+type BankAccountCollectionWireRow = WithVocabularies<BankAccountCollectionBody["data"][number]>;
+type BankAccountDetail = WithVocabularies<
   (
     | ApiResponseBody<"backoffice_bank_account_get", 200>
     | ApiResponseBody<"backoffice_bank_account_create", 201>
@@ -57,7 +61,7 @@ interface BankAccountSingleResponse {
 }
 
 interface BankAccountCollectionRowResponse {
-  data: Narrowed<ApiResponseBody<"backoffice_bank_account_iban_lookup", 200>["data"]>;
+  data: WithVocabularies<ApiResponseBody<"backoffice_bank_account_iban_lookup", 200>["data"]>;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -134,6 +138,19 @@ function isBankAccountDetail(value: unknown): value is BankAccountDetail {
 
 export function isBankAccountSingleResponse(value: unknown): value is BankAccountSingleResponse {
   return isObjectRecord(value) && isBankAccountDetail(value.data);
+}
+
+/**
+ * `bankId` and the timestamps are optional in the domain, so they are read by name: passed along with the row, one
+ * the API renames would be left out without a word.
+ */
+function toBankAccount(row: BankAccountDetail): BankAccount {
+  return BankAccount.fromPrimitives({
+    ...row,
+    bankId: row.bankId,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
 }
 
 /**
@@ -304,7 +321,7 @@ export class ApiBankAccountRepository implements BankAccountRepository {
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.DETAILS(id),
       isBankAccountSingleResponse,
     );
-    return BankAccount.fromPrimitives(response.data);
+    return toBankAccount(response.data);
   }
 
   async findByIban(iban: string): Promise<BankAccountCollectionRow> {
@@ -335,7 +352,7 @@ export class ApiBankAccountRepository implements BankAccountRepository {
       body,
       isBankAccountSingleResponse,
     );
-    return BankAccount.fromPrimitives(response.data);
+    return toBankAccount(response.data);
   }
 
   async update(id: string, input: UpdateBankAccountInput): Promise<BankAccount> {
@@ -353,7 +370,7 @@ export class ApiBankAccountRepository implements BankAccountRepository {
       body,
       isBankAccountSingleResponse,
     );
-    return BankAccount.fromPrimitives(response.data);
+    return toBankAccount(response.data);
   }
 
   async changeStatus(id: string, status: BankAccountStatus): Promise<BankAccount> {
@@ -363,7 +380,7 @@ export class ApiBankAccountRepository implements BankAccountRepository {
       body,
       isBankAccountSingleResponse,
     );
-    return BankAccount.fromPrimitives(response.data);
+    return toBankAccount(response.data);
   }
 
   async delete(id: string): Promise<void> {

@@ -11,6 +11,7 @@ import type {
   AuditTimelinePage,
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
+import { readResourceErased } from "./resourceErasure";
 
 type AuditTimelineBody = ApiResponseBody<"backoffice_audit_timeline_search", 200>;
 
@@ -126,7 +127,7 @@ function toAuditEntry(row: AuditEntryWire): AuditEntry {
     resourceType: row.resourceType,
     resourceId: row.resourceId,
     actorErased: row.actorErased,
-    resourceErased: row.resourceErased ?? true,
+    resourceErased: readResourceErased(row.resourceErased),
   };
 }
 

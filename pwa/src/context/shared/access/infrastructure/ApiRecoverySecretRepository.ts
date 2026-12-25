@@ -4,6 +4,7 @@ import type {
   ApiRequestBody,
   ApiResponseBody,
 } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Narrowed } from "@/context/shared/http-client/infrastructure/Narrowed";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type { MintedRecoverySecret, RecoverySecretStatus } from "../domain/RecoverySecret";
 import type { RecoverySecretRepository } from "../domain/RecoverySecretRepository";
@@ -12,7 +13,11 @@ import { passwordProofBody } from "@/context/shared/access/infrastructure/passwo
 
 // The contract states the four members independently; the guard also proves how they go together.
 interface RecoverySecretStatusEnvelope {
-  data: ApiResponseBody<"iam_me_get_recovery_secret", 200>["data"] & RecoverySecretStatus;
+  data: Narrowed<
+    ApiResponseBody<"iam_me_get_recovery_secret", 200>["data"],
+    { exists: boolean; live: boolean; mintedAt: string | null; expiresAt: string | null },
+    RecoverySecretStatus
+  >;
 }
 
 type MintedRecoverySecretEnvelope = ApiResponseBody<"iam_me_mint_recovery_secret", 201>;

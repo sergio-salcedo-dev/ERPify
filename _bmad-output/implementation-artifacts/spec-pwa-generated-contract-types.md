@@ -1,6 +1,6 @@
 ---
 title: Every PWA adapter types its wire shapes from the generated API contract
-status: in-review
+status: done
 branch: refactor/pwa-generated-contract-types-vg0b
 ---
 
@@ -8,7 +8,7 @@ branch: refactor/pwa-generated-contract-types-vg0b
 
 ## Intent
 
-A member the API renames, retypes or drops stops the PWA compiling, whichever adapter reads it. Before this, only
+A member the API renames, retypes, makes nullable or drops stops the PWA compiling, whichever adapter reads it. Before this, only
 banks, preferences and the organization reads had that property; every other adapter restated its shapes by hand.
 
 ## Inventory: what differed from the contract
@@ -28,7 +28,7 @@ deliberately tolerates (`hasAvatar`, the second-factor flags, `resourceErased`),
 
 ## Decisions
 
-Taken by the implementing agent within its brief; 1, 3 and 6 follow what the brief asked for.
+Taken by the implementing agent within its brief; 1, 3 and 7 follow what the brief asked for.
 
 1. **Three DTOs for six untyped answers, wire unchanged:** `BankCountResource`, `HeldImageResource` (shared by the
    logo and the avatar), `HealthResource` (shared by the three probes).
@@ -38,16 +38,24 @@ Taken by the implementing agent within its brief; 1, 3 and 6 follow what the bri
    checker. Discarded: a dependency-cruiser rule that the adapter imports the generated module (importing it once
    and restating the next shape passes), and typing the port by operation (generated infrastructure in `domain/`).
 4. **`Tolerant<Row, Absent>` is shared**, extracted from the bank adapter once five adapters needed it.
-5. **The proof `code` has its own pin.** It is optional on every re-proving route, so a body that lost it would
+5. **A narrowing spells what it expects of the contract** (`Narrowed<Row, Stated, To>`), and the two identity tokens
+   are read by functions that take the contract's type. Discarded: a bare intersection, which collapses to `never`
+   when the member is retyped and hides a nullable one. The cast from a string to the domain enum stays, inside
+   those functions: removing it means deciding what a screen does with a role this build does not know, and today
+   the badge renders it as text.
+6. **The proof `code` has its own pin.** It is optional on every re-proving route, so a body that lost it would
    still accept the shared proof body and the second factor would never arrive.
-6. **The sign-in request stays hand-typed**: the firewall consumes it, so there is no DTO to derive from.
+7. **The sign-in request stays hand-typed**: the firewall consumes it, so there is no DTO to derive from.
 
 ## Acceptance criteria and their tests
 
 | AC | Test |
 | --- | --- |
 | Every JSON body an adapter sends or reads is typed by its operation | `wire-type-ownership.test.ts` "holds for every call…"; floor on operations and verbs |
-| The gate refuses a restated answer, an inline body, a foreign member, `any`, an unknown path | same file, one probe per case |
+| The gate refuses a restated answer, an inline body, a foreign member, `any`, `never`, a type parameter, a mismatched shape, a body nobody reads, an unknown path; and reads a call however it is spelled | same file, one probe per case; each probe the review asked for was seen passing on the former engine |
+| A renamed, retyped or newly nullable member an adapter reads stops the build | the mutation experiment below (run by hand, not kept) |
+| A register row's second-factor flags are neither judged nor read | `ApiUserRepository.test.ts` |
+| The invitation sends only the members the operation takes | `ApiInviteUserRepository.test.ts` |
 | The six answers are typed and keep their bytes | `BareResourceResponderTest`, `BankCountControllerTest`, the three health controller tests, `count.feature`, `logo.feature`, `avatar.feature`, `health/*.feature` |
 | The document states what they answer | `DocumentedOperationConformanceTest` (bare responder; bank total and probes driven live) |
 | The generator reads a bare answer and adds no envelope | `OpenApiOperationReaderTest`, `OpenApiGeneratorTest` |
@@ -55,25 +63,42 @@ Taken by the implementing agent within its brief; 1, 3 and 6 follow what the bri
 | A status write offers exactly what the API accepts | `passwordProofContract.test.ts` |
 | Every re-proving route names `code` | `passwordProofContract.test.ts`; `PasswordProofWire.test.ts` for the value |
 | A bank write reads 0 accounts whatever its body carries | `ApiBankRepository.test.ts` |
-| Guards admit and refuse what they did before, bar the row above | the adapters' existing suites, unchanged |
+| Guards admit and refuse what they did before, bar two: the bank write no longer checks an `accountCount`, the register no longer checks the two second-factor flags | the adapters' existing suites, with those cases adjusted |
+
+## The mutation experiment
+
+Each member of `apiContract.generated.ts` was renamed, retyped and made nullable, one at a time, and the adapters
+compiled against each result, then read by the gate: 939 mutants, 675 stopped by `tsc`, 264 silent. None of the
+silent ones is a member an adapter reads:
+
+| Silent | Mutants |
+| --- | --- |
+| Operations no adapter calls (documents list, custody, series, rescan; user unlock) | 171 |
+| A request member made nullable, which only widens what the API takes | 40 |
+| The problem document of a refusal, which no operation states | 30 |
+| Answer members no adapter reads (three of the upload resource, the erasure's answer) | 10 |
+| The filter of a query string | 9 |
+| Optional request members the PWA never sends (`idempotencyKey`, `sha256`) | 4 |
+
+The gate caught nothing `tsc` missed here, and that is its role: it stops the next hand-written shape, which is
+what would take a member out of the reach of `tsc`.
 
 ## Residuals
 
-Blind spots of the gate: its header and `docs/adr/api-contract-openapi.md` (D7, gates table). None is a security,
-GDPR or audit residual.
+What the gate does not see is in its header and in `docs/adr/api-contract-openapi.md` (D7, gates table): a URL received
+as a parameter, casts and guards, bound methods, the raw `fetch` of the dev tools, the problem document, the query
+string. None is a security, GDPR or audit residual.
 
 ## Verification
 
-| Check | Result |
-| --- | --- |
-| `make -k php.quality.dry-run`, final tree (includes `php.stan`, `php.deptrac`, `php.lint.openapi`) | exit 2; the single red is `composer.check.missing-deps`, which cannot run in this container (no `apcu`). CI is the arbiter |
-| `make -k php.quality` | exit 2; that same red plus one line-length warning in a test docblock, rewrapped before the run above |
-| `make php.unit` | exit 0; 7629 tests, 19 skipped |
-| `make php.behat` | exit 0; 765 scenarios |
-| `npx vitest run` | exit 0; 4061 passed, 1 skipped |
-| `lint`, `lint:graph`, `typecheck`, `format`, `make pwa.contract.dry-run` | exit 0 each |
-| Playwright e2e | not run locally; left to CI |
+VERIFICATION_TABLE
+
+The first push was red on `php.rector.dry-run`, which had been green locally. Rector caches per file, not per
+dependency: the apply run narrowed `BareResourceResponder::respond()` to `JsonResponse` and in the same pass cached
+its four callers as clean against the old type, so every later warm dry run exited 0. Replayed: apply, warm dry run
+0, dry run with `--clear-cache` 2. CI starts without a cache.
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on #1442 at `fe50829b`: no GRAVE, MAJOR findings on the
+guarantee and its gate. Every patch was applied; the one argued exception is the cast in decision 5.

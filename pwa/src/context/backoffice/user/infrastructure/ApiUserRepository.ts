@@ -13,8 +13,7 @@ import type {
   ResourceSearchCriteria,
   ResourceSearchPage,
 } from "@/context/shared/resource/domain/CrudRepository";
-import type { Role } from "@/context/shared/access/domain/Role";
-import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
+import { toRoles, toUserStatus } from "@/context/shared/access/infrastructure/identityTokens";
 import { User } from "../domain/User";
 import type { UserInput } from "../domain/UserRepository";
 import { UserProblemType } from "../domain/UserProblemType";
@@ -112,12 +111,23 @@ export function isUserSingleResponse(value: unknown): value is UserSingleRespons
   return isObjectRecord(value) && isUserDetail(value.data);
 }
 
-/** The one place the contract's `status` and `roles` strings are read as the enums the domain declares. */
-export function toUser(row: UserListRow | UserDetail): User {
+function toListedUser(row: UserListRow): User {
+  return User.fromPrimitives({
+    id: row.id,
+    email: row.email,
+    status: toUserStatus(row.status),
+    roles: toRoles(row.roles),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    hasAvatar: row.hasAvatar,
+  });
+}
+
+export function toUser(row: UserDetail): User {
   return User.fromPrimitives({
     ...row,
-    status: row.status as UserStatus,
-    roles: row.roles as Role[],
+    status: toUserStatus(row.status),
+    roles: toRoles(row.roles),
   });
 }
 
@@ -128,7 +138,7 @@ export function toUser(row: UserListRow | UserDetail): User {
  */
 export function toUserSearchPage(response: UserSearchResponse): ResourceSearchPage<User> {
   return {
-    items: response.data.map(toUser),
+    items: response.data.map(toListedUser),
     hasNext: response.pagination.hasNext,
     hasPrev: response.pagination.hasPrev,
     count: response.pagination.count,

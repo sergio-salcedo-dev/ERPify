@@ -5,6 +5,7 @@ import type {
   ApiRequestBody,
   ApiResponseBody,
 } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Narrowed } from "@/context/shared/http-client/infrastructure/Narrowed";
 import type {
   DocumentUploader,
   DocumentUploadObserver,
@@ -17,7 +18,7 @@ import { uploadBudgetMs } from "../domain/documentLimits";
 // guard below narrows it.
 type UploadDeclaration = ApiResponseBody<"documents_upload_declare", 200 | 201>["data"];
 interface DeclaredUpload {
-  data: Pick<UploadDeclaration, "id"> & { id: string };
+  data: Narrowed<Pick<UploadDeclaration, "id">, { id: string | null }, { id: string }>;
 }
 
 type FiledDocumentResponse = ApiResponseBody<"documents_upload_content", 200 | 201>;

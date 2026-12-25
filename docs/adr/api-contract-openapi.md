@@ -115,16 +115,18 @@ type. The runtime guards stay: a type is a claim about the API, a guard is the c
 
 Every adapter under `pwa/src/context` takes its request and response types from it. `wire-type-ownership.test.ts`
 holds that through the type checker rather than through a list: each call on the `HttpClient` port is resolved
-to its operation, every member its types name must exist in the contract there, a member holding a value must be
-*declared* by the generated module — `Pick`, `Omit`, `Partial` and an intersection keep that declaration, a
-restated interface has none — and the body must be assignable to the operation's, which nothing else checks
-because the port accepts any `TBody`. Discarded: **a dependency-cruiser rule** requiring an adapter to import the
+to its operation (both, for a conditional URL); every member its types name must exist in the contract there, with a
+value the contract's own type admits; a member holding a value must be *declared* by the generated module —
+`Pick`, `Omit`, `Partial` and an intersection keep that declaration, a restated interface has none — and the body
+must be assignable to the operation's, which nothing else checks because the port accepts any `TBody`. `any`,
+`never` and a type parameter are refused wherever they sit, and so is a body sent to an operation that reads none. Discarded: **a dependency-cruiser rule** requiring an adapter to import the
 generated module — an adapter that imports it for one operation and restates the next passes; and **typing the
 port itself** by operation, which would put a generated infrastructure type in `domain/HttpClient`.
 
 A guard may admit less or more than the contract, and the adapter says which: `Tolerant<Row, "member">` for a
-member whose absence is read as a default, an intersection with the domain's vocabulary for a string the guard
-narrows. The sign-in body stays hand-typed: the firewall consumes it, so the API does not type it.
+member whose absence is read as a default, `Narrowed<Row, Stated, To>` for one the guard holds to more than the
+contract states. `Stated` spells what the contract is expected to say, because a bare intersection hides a change:
+a retyped member collapses to `never` and a nullable one disappears. The sign-in body stays hand-typed: the firewall consumes it, so the API does not type it.
 
 ## Gates
 
@@ -136,14 +138,13 @@ narrows. The sign-in body stays hand-typed: the firewall consumes it, so the API
 | `DocumentedSchemaConformanceTest` | each schema describes what the serializer writes and the DTO accepts, on one instance | the `null` arm of a member, every enum case |
 | `DocumentedOperationConformanceTest` | the envelopes, and the operations it names end to end | the operations it does not name; any header |
 | `make pwa.contract.dry-run` (in `pwa.quality[.dry-run]`) | the committed PWA types are what the document yields | that an adapter uses them |
-| `wire-type-ownership.test.ts` (in `pwa.test.unit`) | every JSON body an adapter sends or reads is typed by the operation it calls | that a guard proves its type; which operation a URL held in a variable names; the query string |
-| `tsc` over a migrated adapter and its type assertions | a renamed, retyped or removed member no longer compiles | a renamed **optional** request member, except the proof `code` (`passwordProofContract.test.ts`) |
+| `wire-type-ownership.test.ts` (in `pwa.test.unit`) | every JSON body sent or read through the `HttpClient` port is typed by the operation it calls | that a guard proves its type or a cast is true; which operation a URL received as a parameter names (the page navigators, the organization's next page, the image uploader, the Mercure authorize path); a call through a bound method or an `any` receiver; the query string; a request that does not go through the port (the raw `fetch` of the dev hot reload and of the profiler toolbar); the problem document of a refusal |
+| `tsc` over a migrated adapter and its type assertions | a renamed, retyped or removed member no longer compiles | a renamed **optional** member that arrives through a spread or a whole variable; written or read by name it is an error, and the proof `code`, which is spread, has its own pin (`passwordProofContract.test.ts`) |
 
 What stays outside every gate: an answer produced by a helper the controller inherits or takes from a trait
 is refused, not read, and one returned through a collaborator's method is refused too — but a response a
 **listener** rewrites is invisible; so are a query parameter or header an action reads by hand off the
-`Request` (the upload route's filename parameter is one), the format of a path parameter, a renamed
-**optional** request member (the PWA simply stops sending it), and every error status. Full list:
+`Request` (the upload route's filename parameter is one), the format of a path parameter, and every error status. Full list:
 `api/tools/openapi/dump.sh`.
 
 ## Consequences

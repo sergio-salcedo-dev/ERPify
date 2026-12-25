@@ -71,7 +71,7 @@ api/src/
     ├── Event/          { Domain, Application, Infrastructure }   # event backbone: DomainEvent, EventBus, event store, projections
     ├── Images/         { Domain, Application, Infrastructure }   # canonicalization pipeline + byte storage (Flysystem) + Image row (a dependent one carries its origin and, for a page, `origin_part`) + the authenticated read route GET /api/v1/images/{imageId}, which never serves a dependent image; deletion is requested by the consumer, never decided here — adr/image-deletion-signal-transport.md
     ├── Mailer/         { Application, Infrastructure }           # every mail: notification port, security notices and link mails, wording from translations/mail+intl-icu.<locale>.yaml, the one message boundary
-    ├── Monitoring/     { Infrastructure }                        # Sentry before_send filter/scrubber
+    ├── Monitoring/     { Domain, Application, Infrastructure }   # Sentry before_send filter/scrubber + the resource the health probes answer
     ├── Search/         { Domain, Application, Infrastructure }   # filters + keyset engine + cursor envelope
     └── Validation/     { Application, Infrastructure }           # Validator helper + EnumType constraint
 ```

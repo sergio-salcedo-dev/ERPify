@@ -15,19 +15,45 @@ const METHOD_OF_VERB: Readonly<Record<string, string>> = {
 const HTTP_CLIENT = "src/context/shared/http-client/domain/HttpClient.ts";
 const GENERATED = "src/context/shared/http-client/infrastructure/apiContract.generated.ts";
 
+const ENDPOINTS = "src/context/shared/http-client/infrastructure/ApiEndpoints.ts";
+
+const OBJECT = ts.TypeFlags.Object | ts.TypeFlags.Intersection;
+
+/** A type that is only known once a generic is called: a parameter, an indexed access, an unresolved conditional. */
+const TYPE_PARAMETER =
+  ts.TypeFlags.TypeParameter | ts.TypeFlags.IndexedAccess | ts.TypeFlags.Conditional;
+
+const ALTERNATIVES: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+]);
+
 /** What stands in for a path parameter when an endpoint builder is called. */
 const PARAMETER = "x";
 
 export interface OpenApiPaths {
-  readonly paths: Readonly<Record<string, Readonly<Record<string, { operationId?: string }>>>>;
+  readonly paths: Readonly<Record<string, Readonly<Record<string, OpenApiOperation>>>>;
+}
+
+interface OpenApiOperation {
+  readonly operationId?: string;
+  /** Why the API types neither facet. A request reason that spells a JSON object is the only one with a body. */
+  readonly "x-untyped"?: { readonly request?: string };
+}
+
+interface Operation {
+  readonly requestBody: ts.Type;
+  readonly responses: ts.Type;
+  /** The API reads a JSON body it does not type, and its registered reason writes that body out. */
+  readonly describesJsonBody: boolean;
 }
 
 export interface WireCall {
   readonly file: string;
   readonly line: number;
   readonly verb: string;
-  /** The operation the URL names, or `null` when the URL reaches the call through a variable. */
-  readonly operationId: string | null;
+  /** The operations the URL may name; none when it reaches the call through a variable. */
+  readonly operationIds: readonly string[];
   readonly violations: readonly string[];
 }
 
@@ -40,7 +66,9 @@ export class WireTypes {
 
   private readonly program: ts.Program;
 
-  private readonly operations: ReadonlyMap<string, { requestBody: ts.Type; responses: ts.Type }>;
+  private readonly port: ts.InterfaceDeclaration;
+
+  private readonly operations: ReadonlyMap<string, Operation>;
 
   constructor(
     private readonly root: string,
@@ -74,6 +102,7 @@ export class WireTypes {
       host,
     );
     this.checker = this.program.getTypeChecker();
+    this.port = this.interfaceIn(HTTP_CLIENT, "HttpClient");
     this.operations = this.readOperations();
   }
 
@@ -94,49 +123,61 @@ export class WireTypes {
     return found;
   }
 
+  /** Every endpoint the URL may be is judged: a conditional one names two operations, and the types answer to both. */
   private read(source: ts.SourceFile, call: ts.CallExpression, verb: string): WireCall {
-    const endpoint = call.arguments[0] ? endpointIn(call.arguments[0]) : null;
-    const operationId = endpoint === null ? null : this.operationAt(endpoint, METHOD_OF_VERB[verb]);
-    const operation = operationId === null ? undefined : this.operations.get(operationId);
-    const violations: string[] = [];
+    const endpoints = call.arguments[0] ? this.endpointsIn(call.arguments[0]) : [null];
+    const operationIds: string[] = [];
+    const violations = new Set<string>();
 
-    if (endpoint !== null && operation === undefined) {
-      violations.push(`${verb} ${endpoint} is no operation of the generated contract`);
-    } else if (verb !== "delete") {
-      if (verb !== "get" && verb !== "putRaw") {
-        violations.push(...this.requestViolations(call, operation?.requestBody));
+    for (const endpoint of endpoints) {
+      const operationId =
+        endpoint === null ? null : this.operationAt(endpoint, METHOD_OF_VERB[verb]);
+      const operation = operationId === null ? undefined : this.operations.get(operationId);
+
+      if (endpoint !== null && (operation === undefined || operationId === null)) {
+        violations.add(`${verb} ${endpoint} is no operation of the generated contract`);
+        continue;
       }
-      violations.push(...this.responseViolations(call, operation?.responses));
+      if (operationId !== null) operationIds.push(operationId);
+      if (verb === "delete") continue;
+      const found = [
+        ...(verb === "get" || verb === "putRaw" ? [] : this.requestViolations(call, operation)),
+        ...this.responseViolations(call, operation?.responses),
+      ];
+      found.forEach((violation) => violations.add(violation));
     }
 
     return {
       file: path.relative(this.root, source.fileName),
       line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1,
       verb,
-      operationId,
-      violations,
+      operationIds,
+      violations: [...violations],
     };
   }
 
   /** The body's type is the call's own type argument: the port accepts any, so nothing else compares it. */
-  private requestViolations(call: ts.CallExpression, contract: ts.Type | undefined): string[] {
+  private requestViolations(call: ts.CallExpression, operation: Operation | undefined): string[] {
     const parameter = this.checker.getResolvedSignature(call)?.parameters[1];
     if (parameter === undefined) return ["the body's type could not be read"];
-    if (contract !== undefined && isUnstated(contract)) return [];
     const sent = this.checker.getTypeOfSymbolAtLocation(parameter, call);
+    const sendsNothing = (sent.flags & ts.TypeFlags.Undefined) !== 0;
 
-    if (contract === undefined) {
-      return sent.flags & ts.TypeFlags.Undefined
+    if (operation === undefined) {
+      return sendsNothing ? [] : this.shapeViolations(sent, null, "request");
+    }
+    if (isUnstated(operation.requestBody)) {
+      return sendsNothing || operation.describesJsonBody
         ? []
-        : this.memberViolations(sent, null, "request");
+        : ["request: a body, which the operation does not read"];
     }
 
-    const members = this.memberViolations(sent, [contract], "request");
-    if (members.length > 0) return members;
-    return this.checker.isTypeAssignableTo(sent, contract)
+    const found = this.shapeViolations(sent, [operation.requestBody], "request");
+    if (found.length > 0) return found;
+    return this.checker.isTypeAssignableTo(sent, operation.requestBody)
       ? []
       : [
-          `request: ${this.checker.typeToString(sent)} is not what the operation takes (${this.checker.typeToString(contract)})`,
+          `request: ${this.checker.typeToString(sent)} is not what the operation takes (${this.checker.typeToString(operation.requestBody)})`,
         ];
   }
 
@@ -146,79 +187,227 @@ export class WireTypes {
     if (answered.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Unknown)) {
       return [];
     }
-    if (responses === undefined) return this.memberViolations(answered, null, "response");
+    if (responses === undefined) return this.shapeViolations(answered, null, "response");
     if (isUnstated(responses)) return [];
 
     const bodies = this.checker
       .getPropertiesOfType(responses)
       .map((status) => this.checker.getTypeOfSymbol(status));
-    return this.memberViolations(answered, bodies, "response");
+    return this.shapeViolations(answered, bodies, "response");
   }
 
   /**
-   * Every member the adapter names must be one the contract states at that position, and a member holding a value
-   * — not one that only nests others, which an adapter may write to re-wrap a narrowed row — must be declared by
-   * the generated module. `Pick`, `Omit`, `Partial` and an intersection keep that declaration; a restated
-   * interface has none.
+   * What an adapter names at one position against what the contract states there (`null` when the operation is not
+   * known). An object is compared member by member, an array by its elements, and a value must be one the
+   * contract's own type admits — so neither `never`, which is what a narrowing leaves once the contract no longer
+   * overlaps it, nor a type parameter, which names nothing until somebody calls the helper around it.
    */
-  private memberViolations(
+  private shapeViolations(
     named: ts.Type,
     contract: readonly ts.Type[] | null,
-    where: string,
+    at: string,
   ): string[] {
-    if (named.flags & ts.TypeFlags.Any) return [`${where}: any, which states nothing`];
-    const stated = contract?.flatMap((type) => this.objectsIn(type)) ?? null;
-    if (stated?.some((type) => type.getStringIndexType() !== undefined)) return [];
-    const violations = new Set<string>();
+    if (named.flags & ts.TypeFlags.Any) return [`${at}: any, which states nothing`];
+    if (named.flags & ts.TypeFlags.Never) return [`${at}: never, which no answer satisfies`];
+    if (named.flags & TYPE_PARAMETER) {
+      return [`${at}: a type parameter, which states nothing at this call`];
+    }
 
-    for (const type of this.objectsIn(named)) {
-      for (const member of this.checker.getPropertiesOfType(type)) {
-        const at = `${where}.${member.name}`;
-        const memberType = this.checker.getTypeOfSymbol(member);
-        const nested = this.objectsIn(memberType).length > 0;
-        const counterparts = stated?.flatMap((shape) => shape.getProperty(member.name) ?? []);
+    const stated = contract?.flatMap((type) => (type.isUnion() ? type.types : [type])) ?? null;
+    if (stated?.some(isUnstated)) return [];
+    const parts = named.isUnion() ? named.types : [named];
+    return parts.flatMap((part) => {
+      const elements = this.elementsOf(part);
+      if (elements !== null) return this.arrayViolations(elements, stated, at);
+      if (part.flags & OBJECT) return this.objectViolations(part, stated, at);
+      return this.valueViolations(part, stated, at);
+    });
+  }
 
-        if (counterparts?.length === 0) {
-          violations.add(`${at}: not a member the operation states`);
-        } else if (nested) {
-          const deeper = counterparts?.map((symbol) => this.checker.getTypeOfSymbol(symbol));
-          this.memberViolations(memberType, deeper ?? null, at).forEach((found) =>
-            violations.add(found),
-          );
-        } else if (!isGenerated(member)) {
-          violations.add(`${at}: written by hand instead of taken from the generated contract`);
-        }
+  private arrayViolations(
+    elements: readonly ts.Type[],
+    stated: readonly ts.Type[] | null,
+    at: string,
+  ): string[] {
+    const lists = stated?.flatMap((type) => this.elementsOf(type) ?? []) ?? null;
+    if (lists?.length === 0) return [`${at}: a list, where the operation states none`];
+    return elements.flatMap((element) => this.shapeViolations(element, lists, `${at}[]`));
+  }
+
+  /** A member holding a value must also be DECLARED by the generated module; one that only nests others may not be. */
+  private objectViolations(
+    named: ts.Type,
+    stated: readonly ts.Type[] | null,
+    at: string,
+  ): string[] {
+    const shapes =
+      stated?.filter((type) => type.flags & OBJECT && this.elementsOf(type) === null) ?? null;
+    if (shapes?.length === 0) return [`${at}: an object, where the operation states none`];
+    const open = shapes?.flatMap((shape) => shape.getStringIndexType() ?? []) ?? [];
+    if (open.some(isUnstated)) return [];
+
+    const violations: string[] = [];
+    const index = named.getStringIndexType() ?? named.getNumberIndexType();
+    if (index !== undefined) {
+      violations.push(
+        ...(shapes !== null && open.length === 0
+          ? [`${at}: an index signature the operation does not state`]
+          : this.shapeViolations(index, shapes === null ? null : open, `${at}[*]`)),
+      );
+    }
+
+    for (const member of this.checker.getPropertiesOfType(named)) {
+      const where = `${at}.${member.name}`;
+      const type = this.checker.getTypeOfSymbol(member);
+      const counterparts = shapes?.flatMap((shape) => shape.getProperty(member.name) ?? []);
+
+      if (counterparts?.length === 0 && open.length === 0) {
+        violations.push(`${where}: not a member the operation states`);
+        continue;
       }
+      if (!this.nests(type) && !isGenerated(member)) {
+        violations.push(`${where}: written by hand instead of taken from the generated contract`);
+        continue;
+      }
+      const deeper = counterparts?.map((symbol) => this.checker.getTypeOfSymbol(symbol));
+      violations.push(
+        ...this.shapeViolations(type, deeper === undefined ? null : [...deeper, ...open], where),
+      );
     }
 
-    return [...violations];
+    return violations;
   }
 
-  /** The object shapes a type holds: through unions and array elements, leaving scalars out. */
-  private objectsIn(type: ts.Type): ts.Type[] {
-    if (type.isUnion()) return type.types.flatMap((part) => this.objectsIn(part));
-    if (this.checker.isArrayType(type) || this.checker.isTupleType(type)) {
-      return this.checker
-        .getTypeArguments(type as ts.TypeReference)
-        .flatMap((element) => this.objectsIn(element));
+  /** `undefined` is how an adapter says it tolerates an absence, which narrows nothing it reads. */
+  private valueViolations(named: ts.Type, stated: readonly ts.Type[] | null, at: string): string[] {
+    if (stated === null || named.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Unknown)) return [];
+    return stated.some((type) => this.checker.isTypeAssignableTo(named, type))
+      ? []
+      : [
+          `${at}: ${this.checker.typeToString(named)}, where the operation states ${stated.map((type) => this.checker.typeToString(type)).join(" | ")}`,
+        ];
+  }
+
+  /** What a list holds, or `null` for a type that is no list. An intersection of lists holds what each does. */
+  private elementsOf(type: ts.Type): readonly ts.Type[] | null {
+    if (type.isIntersection()) {
+      const lists = type.types.flatMap((part) => this.elementsOf(part) ?? []);
+      return lists.length > 0 ? lists : null;
     }
-    return type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection) ? [type] : [];
+    return this.checker.isArrayType(type) || this.checker.isTupleType(type)
+      ? this.checker.getTypeArguments(type as ts.TypeReference)
+      : null;
   }
 
+  /** Whether an object shape sits anywhere in a type, through unions and list elements. */
+  private nests(type: ts.Type): boolean {
+    if (type.isUnion()) return type.types.some((part) => this.nests(part));
+    const elements = this.elementsOf(type);
+    if (elements !== null) return elements.some((element) => this.nests(element));
+    return (type.flags & OBJECT) !== 0;
+  }
+
+  /**
+   * The transport verb a call reaches, however it is spelled: the callee is a method the port declares (through
+   * `Pick`, a destructured or an indexed member), or a member of a class that implements the port.
+   */
   private verbOf(call: ts.CallExpression): string | null {
-    if (!ts.isPropertyAccessExpression(call.expression)) return null;
-    const verb = call.expression.name.text;
-    if (!Object.hasOwn(METHOD_OF_VERB, verb)) return null;
-    const receiver = this.checker.getNonNullableType(
-      this.checker.getTypeAtLocation(call.expression.expression),
+    const callee = call.expression;
+    const declared = this.checker.getTypeAtLocation(callee).symbol;
+    if (declared?.declarations?.some((node) => node.parent === this.port)) {
+      return Object.hasOwn(METHOD_OF_VERB, declared.name) ? declared.name : null;
+    }
+
+    const verb = memberName(callee);
+    if (verb === null || !Object.hasOwn(METHOD_OF_VERB, verb)) return null;
+    const { expression } = callee as ts.PropertyAccessExpression | ts.ElementAccessExpression;
+    const receiver = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression));
+    if (receiver.flags & ts.TypeFlags.Any) return null;
+    return this.checker.isTypeAssignableTo(receiver, this.checker.getTypeAtLocation(this.port))
+      ? verb
+      : null;
+  }
+
+  /** The paths a URL expression may evaluate to; `null` stands for one that names no endpoint. */
+  private endpointsIn(url: ts.Node): (string | null)[] {
+    if (ts.isConditionalExpression(url)) {
+      return [...this.endpointsIn(url.whenTrue), ...this.endpointsIn(url.whenFalse)];
+    }
+    if (ts.isBinaryExpression(url) && ALTERNATIVES.has(url.operatorToken.kind)) {
+      return [...this.endpointsIn(url.left), ...this.endpointsIn(url.right)];
+    }
+
+    if (ts.isExpression(url)) {
+      const keys = this.endpointKeys(url);
+      if (keys !== null) {
+        const value = keys.reduce<unknown>(
+          (branch, key) => (branch as Record<string, unknown>)[key],
+          API_ENDPOINTS,
+        );
+        return [
+          typeof value === "function"
+            ? String((value as (...parameters: string[]) => string)(PARAMETER, PARAMETER))
+            : String(value),
+        ];
+      }
+      const initializer = ts.isIdentifier(url) ? this.constantOf(url)?.initializer : undefined;
+      if (initializer !== undefined) return this.endpointsIn(initializer);
+    }
+
+    return (
+      ts.forEachChild(url, (child) => {
+        const found = this.endpointsIn(child);
+        return found.some((endpoint) => endpoint !== null) ? found : undefined;
+      }) ?? [null]
     );
-    const isPort = receiver.symbol?.declarations?.some(
-      (declaration) =>
-        ts.isInterfaceDeclaration(declaration) &&
-        declaration.name.text === "HttpClient" &&
-        declaration.getSourceFile().fileName === path.join(this.root, HTTP_CLIENT),
-    );
-    return isPort ? verb : null;
+  }
+
+  /** The keys an expression reads off `API_ENDPOINTS`, through a destructuring or a constant holding a branch of it. */
+  private endpointKeys(node: ts.Expression): string[] | null {
+    const name = memberName(node);
+    if (name !== null) {
+      const { expression } = node as ts.PropertyAccessExpression | ts.ElementAccessExpression;
+      const branch = this.endpointKeys(expression);
+      return branch === null ? null : [...branch, name];
+    }
+    if (!ts.isIdentifier(node)) return null;
+
+    const symbol = this.checker.getSymbolAtLocation(node);
+    if (symbol === undefined) return null;
+    const original =
+      symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    if (
+      original.name === "API_ENDPOINTS" &&
+      original.valueDeclaration?.getSourceFile().fileName === path.join(this.root, ENDPOINTS)
+    ) {
+      return [];
+    }
+
+    const keys: string[] = [];
+    let declaration: ts.Node | undefined = original.valueDeclaration;
+    while (declaration !== undefined && ts.isBindingElement(declaration)) {
+      keys.unshift((declaration.propertyName ?? declaration.name).getText());
+      declaration = declaration.parent.parent;
+    }
+    if (
+      declaration === undefined ||
+      !ts.isVariableDeclaration(declaration) ||
+      !isConstant(declaration)
+    ) {
+      return null;
+    }
+    const branch =
+      declaration.initializer === undefined ? null : this.endpointKeys(declaration.initializer);
+    return branch === null ? null : [...branch, ...keys];
+  }
+
+  private constantOf(node: ts.Identifier): ts.VariableDeclaration | undefined {
+    const declaration = this.checker.getSymbolAtLocation(node)?.valueDeclaration;
+    return declaration !== undefined &&
+      ts.isVariableDeclaration(declaration) &&
+      isConstant(declaration)
+      ? declaration
+      : undefined;
   }
 
   private operationAt(url: string, method: string): string | null {
@@ -233,13 +422,25 @@ export class WireTypes {
     return (template === undefined ? undefined : paths[template][method]?.operationId) ?? null;
   }
 
-  private readOperations(): ReadonlyMap<string, { requestBody: ts.Type; responses: ts.Type }> {
-    const source = this.program.getSourceFile(path.join(this.root, GENERATED));
-    const declaration = source?.statements.find(
-      (statement): statement is ts.InterfaceDeclaration =>
-        ts.isInterfaceDeclaration(statement) && statement.name.text === "ApiOperations",
+  private interfaceIn(file: string, name: string): ts.InterfaceDeclaration {
+    const declaration = this.program
+      .getSourceFile(path.join(this.root, file))
+      ?.statements.find(
+        (statement): statement is ts.InterfaceDeclaration =>
+          ts.isInterfaceDeclaration(statement) && statement.name.text === name,
+      );
+    if (declaration === undefined) throw new Error(`${file} declares no ${name}`);
+    return declaration;
+  }
+
+  private readOperations(): ReadonlyMap<string, Operation> {
+    const declaration = this.interfaceIn(GENERATED, "ApiOperations");
+    const describingJson = new Set(
+      Object.values(this.document.paths)
+        .flatMap((methods) => Object.values(methods))
+        .filter((operation) => operation["x-untyped"]?.request?.startsWith("`{"))
+        .map(({ operationId }) => operationId),
     );
-    if (declaration === undefined) throw new Error(`${GENERATED} declares no ApiOperations`);
 
     return new Map(
       this.checker
@@ -253,7 +454,11 @@ export class WireTypes {
           };
           return [
             operation.name,
-            { requestBody: facet("requestBody"), responses: facet("responses") },
+            {
+              requestBody: facet("requestBody"),
+              responses: facet("responses"),
+              describesJsonBody: describingJson.has(operation.name),
+            },
           ];
         }),
     );
@@ -273,30 +478,14 @@ function isGenerated(member: ts.Symbol): boolean {
   );
 }
 
-/** The path the first `API_ENDPOINTS.…` read inside a URL expression evaluates to. */
-function endpointIn(url: ts.Expression): string | null {
-  const keys: string[] = [];
-  let node: ts.Expression = url;
-  while (ts.isPropertyAccessExpression(node)) {
-    keys.unshift(node.name.text);
-    node = node.expression;
-  }
+/** The member an access names, spelled with a dot or as a literal index. */
+function memberName(node: ts.Node): string | null {
+  if (ts.isPropertyAccessExpression(node)) return node.name.text;
+  return ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)
+    ? node.argumentExpression.text
+    : null;
+}
 
-  if (keys.length > 0 && ts.isIdentifier(node) && node.text === "API_ENDPOINTS") {
-    const value = keys.reduce<unknown>(
-      (branch, key) => (branch as Record<string, unknown>)[key],
-      API_ENDPOINTS,
-    );
-    return typeof value === "function"
-      ? String((value as (...parameters: string[]) => string)(PARAMETER, PARAMETER))
-      : String(value);
-  }
-
-  return (
-    ts.forEachChild(url, (child) =>
-      ts.isExpression(child) || ts.isTemplateSpan(child)
-        ? (endpointIn(child as ts.Expression) ?? undefined)
-        : undefined,
-    ) ?? null
-  );
+function isConstant(declaration: ts.VariableDeclaration): boolean {
+  return (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
 }
