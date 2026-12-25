@@ -13,7 +13,7 @@
       "title": "Catálogo de eventos de integración",
       "intro": "El contrato público con el que los contextos hablan entre sí. Cada consumidor traduce el evento ajeno a su propio modelo mediante una capa anticorrupción (Anti-Corruption Layer).",
       "event": "Evento",
-      "emitter": "Lo emite",
+      "emitter": "Emisor",
       "payload": "Payload (clave)",
       "consumers": "Consumidores",
       "any": "* (cualquiera)",

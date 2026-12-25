@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { roadmapPhases } from "@/app/backoffice/roadmap/_lib/roadmap";
 import { roadmapWords, submoduleWords } from "@/app/backoffice/roadmap/_lib/roadmapWords";
 import { Locale, SUPPORTED_LOCALES } from "@/context/shared/i18n/domain/Locale";
+import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
 
 vi.mock("next-intl/server", () => import("../../../_intlServer"));
 
@@ -41,6 +42,24 @@ describe("the words of the roadmap", () => {
       expect(Object.keys(words.module(each).submodules).sort(), each.code).toEqual(ids.sort());
     }
   });
+
+  it.each(SUPPORTED_LOCALES)(
+    "are the ones the catalogue holds under that id, in %s",
+    async (locale) => {
+      const words = await roadmapWords(locale);
+      const held = Object.values(CATALOGUES[locale].roadmap.modules);
+
+      expect(new Set(held.map(({ name }) => name)).size).toBe(held.length);
+      for (const each of MODULES) {
+        const spoken = words.module(each);
+        const catalogued = held.find(({ name }) => name === spoken.name);
+
+        expect(spoken.objective, each.code).toBe(catalogued?.objective);
+        expect(spoken.userNeeds, each.code).toEqual(Object.values(catalogued?.needs ?? {}));
+        expect(spoken.submodules, each.code).toEqual(catalogued?.submodules);
+      }
+    },
+  );
 
   it("are not English under another name", async () => {
     const english = await roadmapWords(Locale.EN);

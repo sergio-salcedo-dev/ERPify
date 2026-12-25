@@ -9,18 +9,20 @@ export const SPANISH = { name: "erpify-locale", value: "es" };
 
 /**
  * The page answers in Spanish, and nothing in its content still declares itself English: that declaration is
- * what a surface carries for as long as its copy is English.
+ * what a surface carries for as long as its copy is English. `names` selects what the page shows under the English
+ * name it has in every language.
  */
 export async function expectSpanishPage(
   page: Page,
   heading: string,
   loaded: Locator,
+  names?: string,
 ): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
   // A count of zero is also what a skeleton answers, so the content comes first.
   await expect(loaded).toBeVisible();
-  await expect(page.locator('main [lang="en"]')).toHaveCount(0);
+  await expect(page.locator(`main [lang="en"]${names ? `:not(${names})` : ""}`)).toHaveCount(0);
 }
 
 /** Polled: right after a resize the page still holds the layout of the previous width for a moment. */

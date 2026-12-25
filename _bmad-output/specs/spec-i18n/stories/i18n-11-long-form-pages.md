@@ -71,7 +71,8 @@ All by director under the owner's delegation.
 - The about page showed four labels in Spanish to an English reader: "Lenguaje ubicuo", "Emite", "Consume",
   "Referencias". They are "Ubiquitous language", "Emits", "Consumes", "References", and the language detector knows them.
 - The about page named the tenant `Company` and an event `organization.company.registered`. The model and the code say
-  `Organization` and `organization.provisioned`, with `organizationId` in the payload. Corrected in both languages.
+  `Organization`; `organization.provisioned`, with `organizationId` in its payload, is the design of
+  `docs/bounded-contexts.md` and nothing emits it yet. Corrected in both languages.
 - The roadmap's phase 0 summary and its note on the PWA catalogues said these pages were English; that submodule is done.
 - The two gates that read rendered literals share one list of data (`_shownData.ts`).
 
@@ -94,4 +95,7 @@ Node 24, on the branch with `main` at 56b4e71b merged:
 
 ## Where the review layers ran
 
-Not yet: they run on the pull request.
+All three on #1438 at f33af2ad: no GRAVE and no MAJOR. Every patch is applied in the commit "apply the review of the
+long-form pages" on the same branch: the English names of the model declare their language, the gate over withheld
+namespaces reads the hook's other spellings, a text bound to the wrong id and an English left in the Spanish
+catalogue red a test, two payloads match the model, and seven Spanish strings changed.

@@ -215,7 +215,7 @@ export const integrationEvents: IntegrationEvent[] = [
   {
     name: "commercial.opportunity.won",
     emitter: "Commercial",
-    payload: "opportunityId, partyId, amount",
+    payload: "opportunityId, partyId, amount, organizationId",
     consumers: "CommercialProposal, Projects, Finance, Commissions",
   },
   {
@@ -227,7 +227,7 @@ export const integrationEvents: IntegrationEvent[] = [
   {
     name: "proposal.accepted",
     emitter: "CommercialProposal",
-    payload: "proposalId, budgetId, total",
+    payload: "proposalId, opportunityId/tenderId, budgetId, total",
     consumers: "Projects, Finance",
   },
   {

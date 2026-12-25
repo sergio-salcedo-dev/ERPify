@@ -157,3 +157,4 @@ aggregates, events and payloads are identifiers and stay as the model writes the
 | Civil engineer, Sales manager, Finance manager, Developer | Ingeniero de caminos, Gestor comercial, Gestor financiero, Desarrollador | Masculine as a role name, like the user roles above |
 | Site (the area of the about page) | Obra | |
 | tenant, rollout, outbox, keyset, backend | tenant, despliegue, outbox, keyset, backend | Technical words a developer reads on these pages |
+| Build (of software) | Compilación | "Construcción" is the sector's own word and would mislead here |

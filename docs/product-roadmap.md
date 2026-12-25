@@ -19,13 +19,13 @@ una sola fuente de verdad**, siguiendo el patrón que el repo ya usa para la
 navegación (`backofficeMenu.ts` alimenta la sidebar):
 
 1. **`roadmap.ts`** — dato tipado (`RoadmapPhase` → `RoadmapModule` →
-   `RoadmapSubmodule` con `status`/`priority`/`dependsOn`/`boundedContext`).
-   Cada módulo declara además su `objective` (la "definición de hecho" de
-   ingeniería) y `userNeeds` (qué espera el usuario que ERPify le resuelva ahí).
-   Es
-   el backlog vivo, importable, portable (un futuro seed de API/DB o un export a
-   GitHub Projects consume la misma forma) y **sin drift** posible respecto a la
-   UI.
+   `RoadmapSubmodule` con `id`/`status`/`priority`/`dependsOn`/`boundedContext`),
+   sin ninguna frase. Los textos están en `pwa/messages/{en,es}/roadmap.json`: el
+   nombre de cada pieza, el `objective` de cada módulo (la "definición de hecho" de
+   ingeniería), sus `needs` (qué espera el usuario que ERPify le resuelva ahí) y la
+   `note` de cada submódulo. `_lib/words/phase<N>.ts` une cada texto con su código o
+   su `id`. Es el backlog vivo, importable, y **sin drift** posible respecto a la
+   UI; quien lo exporte necesita el dato y un catálogo.
 2. **Página `/backoffice/roadmap`** — renderiza ese dato (fases → módulos →
    submódulos, con barras de progreso y badges de estado). Realiza el
    "UI tipo backlog vivo".
@@ -370,10 +370,13 @@ fases, no como bloque aparte. Detalle de submódulos en `roadmap.ts` donde apliq
 
 - El backlog (estado, prioridad, dependencias) se edita **solo en `roadmap.ts`**;
   la página in-app y cualquier consumidor futuro derivan de ahí.
+- Las frases se editan en `pwa/messages/en/roadmap.json` y `pwa/messages/es/roadmap.json`,
+  siempre en los dos. Un submódulo nuevo es una entrada en `roadmap.ts`, sus claves en
+  ambos catálogos y su línea en `_lib/words/phase<N>.ts`; un test falla si falta una.
 - El PR que cierra un submódulo cambia su `status` a `done` en `roadmap.ts` **en
-  ese mismo PR**, con la evidencia en su `note` (un roadmap que nadie actualiza al
-  cerrar trabajo deja de ser verdad: llegó a tener 207 submódulos sin ninguno
-  marcado); al empezarlo, márcalo `in-progress`. Un submódulo sin `status` cuenta como
+  ese mismo PR**, con la evidencia en su `note`, en los dos catálogos (un roadmap
+  que nadie actualiza al cerrar trabajo deja de ser verdad: llegó a tener 207
+  submódulos sin ninguno marcado); al empezarlo, márcalo `in-progress`. Un submódulo sin `status` cuenta como
   `planned`, y el estado del módulo se deriva solo — la barra de progreso se
   recalcula sola (`computeRoadmapProgress`).
 - Actualiza la narrativa de fases / buckets de este doc solo cuando cambie la
@@ -391,8 +394,8 @@ una marca de más la infla.
 - **Pendiente:** revisar por muestreo (por ejemplo, una de cada tres) cada nota contra el ADR o la ruta
   que cita; lo que no aguante pasa a `planned` con su nota. Apuntar aquí cuántas se revisaron y el
   resultado.
-- **Actualización del 2026-12-25:** 55 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
+- **Actualización del 2026-12-25:** 58 `done` y 7 `in-progress`. Las marcas nuevas se contrastaron con el
   código y con el PR que las entregó: correlation-id en mensajes asíncronos (#1413) e historial por entidad
   (#1414, #1420), que estaban sin confirmar, más recuperación, verificación en dos pasos, consumidores de
-  imágenes y selección de idioma. No es el muestreo de arriba, que sigue pendiente.
+  imágenes, selección de idioma y catálogos de la PWA. No es el muestreo de arriba, que sigue pendiente.
 - Una pieza a medias nunca se marca `done`; si la revisión encuentra una, se corrige en el mismo PR.

@@ -100,7 +100,7 @@
         },
         "retry": {
           "name": "Estrategia de reintentos y fallos (DLQ)",
-          "note": "Transporte de fallidos más informe de pendientes; ADR dead-letter-observability"
+          "note": "Transporte de fallidos más informe de mensajes acumulados; ADR dead-letter-observability"
         },
         "idempotency": {
           "name": "Capa de idempotencia",
@@ -352,7 +352,7 @@
         },
         "documents": {
           "name": "F3 · Sistema documental (agregado Document, versionado, tipos, estados)",
-          "note": "Registro de custodia, análisis, lectura auditada, supresión, versionado (solo API), vistas previas de página y documentos justificativos de cuentas bancarias entregados (ADR documents-custody-log). Aún sin tipos, estados borrador/aprobado, pantalla de documentos ni interfaz de versiones"
+          "note": "Registro de custodia, análisis, lectura auditada, borrado, versionado (solo API), vistas previas de página y documentos justificativos de cuentas bancarias entregados (ADR documents-custody-log). Aún sin tipos, estados borrador/aprobado, pantalla de documentos ni interfaz de versiones"
         },
         "abstraction": {
           "name": "F4 · Abstracción del almacenamiento (S3/MinIO, intercambiable por configuración)",
@@ -448,7 +448,7 @@
       "objective": "Un único punto de subida, entrega y borrado de imágenes, reutilizado por todas las entidades que muestran un logotipo o una foto.",
       "needs": {
         "attach": "Adjuntar un logotipo o una foto a un registro y verlo en todos los sitios donde aparece ese registro.",
-        "remove": "Que al quitar un registro se quiten también sus imágenes."
+        "remove": "Que al eliminar un registro se eliminen también sus imágenes."
       },
       "submodules": {
         "canonical": {
@@ -783,7 +783,7 @@
           "name": "Control de horas (por tarea y por obra)"
         },
         "scheduling": {
-          "name": "Planificación de la carga de trabajo"
+          "name": "Programación y planificación de la carga de trabajo"
         },
         "cost": {
           "name": "Coste por unidad de mano de obra"
@@ -1213,7 +1213,7 @@
     },
     "delivery": {
       "name": "Sistema de integración y entrega continuas (CI/CD)",
-      "objective": "Proceso de construcción, promoción entre entornos y vuelta atrás automática.",
+      "objective": "Proceso de compilación, promoción entre entornos y vuelta atrás automática.",
       "needs": {
         "fast": "Que las novedades y las correcciones lleguen rápido y sin romper nada.",
         "rollback": "Que se pueda volver atrás al instante si un despliegue sale mal."
@@ -1234,7 +1234,7 @@
           "name": "Sistema de vuelta atrás"
         },
         "artifacts": {
-          "name": "Versionado de los artefactos de construcción"
+          "name": "Versionado de los artefactos de compilación"
         }
       }
     },

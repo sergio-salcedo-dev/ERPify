@@ -9,7 +9,7 @@ test.describe("The roadmap, the documentation and the about page in Spanish", ()
     await context.addCookies([{ ...SPANISH, url: baseURL }]);
   });
 
-  for (const { path, heading, loaded } of [
+  for (const { path, heading, loaded, names } of [
     {
       path: "/backoffice/roadmap",
       heading: "Hoja de ruta del producto",
@@ -24,11 +24,12 @@ test.describe("The roadmap, the documentation and the about page in Spanish", ()
       path: "/backoffice/about",
       heading: "Qué es ERPify",
       loaded: (page: Page) => page.getByRole("heading", { name: "Contextos delimitados" }),
+      names: ".about__model-name",
     },
   ]) {
     test(`${path} speaks Spanish and fits every width`, async ({ page }) => {
       await page.goto(path);
-      await expectSpanishPage(page, heading, loaded(page));
+      await expectSpanishPage(page, heading, loaded(page), names);
       await expectFitsEveryWidth(page);
     });
   }

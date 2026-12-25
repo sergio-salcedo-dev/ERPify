@@ -18,7 +18,8 @@ import { describe, expect, it } from "vitest";
  *   so the file that writes a declaration does not call them.
  *
  * Inside a bare declaration only words, HTML and primitives (a package's or `components/ui`'s) are admitted;
- * any other tag, any call but a `map`, and anything the enclosing function was given are refused.
+ * any other tag, any call but a `map`, and anything the enclosing function was given are refused, unless the
+ * function declares it a `string` in its own signature.
  *
  * A green does not see:
  * - a number rendered raw (`{count}`), or a unit glued on by hand (`${n}%`, `${n} €`);
@@ -98,13 +99,35 @@ function bindingNames(name: ts.BindingName): string[] {
   );
 }
 
-/** What the functions around an element were given: anything, a rendered component included. */
+/** What a destructured parameter declares a `string` in place, which no component can be. */
+function wordsAmong({ name, type }: ts.ParameterDeclaration): Set<string> {
+  const shape =
+    type && ts.isTypeReferenceNode(type) && type.typeName.getText() === "Readonly"
+      ? type.typeArguments?.[0]
+      : type;
+  if (!ts.isObjectBindingPattern(name) || !shape || !ts.isTypeLiteralNode(shape)) return new Set();
+  const strings = new Set(
+    shape.members.flatMap((member) =>
+      ts.isPropertySignature(member) && member.type?.kind === ts.SyntaxKind.StringKeyword
+        ? [member.name.getText()]
+        : [],
+    ),
+  );
+  return new Set(
+    name.elements
+      .filter((element) => strings.has((element.propertyName ?? element.name).getText()))
+      .flatMap((element) => bindingNames(element.name)),
+  );
+}
+
+/** What the functions around an element were given and may be anything, a rendered component included. */
 function parametersAround(element: ts.Node): Set<string> {
   const names = new Set<string>();
   for (let node: ts.Node = element; node.parent !== undefined; node = node.parent) {
     if (!ts.isFunctionLike(node.parent)) continue;
-    for (const { name } of node.parent.parameters) {
-      for (const bound of bindingNames(name)) names.add(bound);
+    for (const parameter of node.parent.parameters) {
+      const words = wordsAmong(parameter);
+      for (const bound of bindingNames(parameter.name)) if (!words.has(bound)) names.add(bound);
     }
   }
   return names;
@@ -295,6 +318,10 @@ describe("what the gate refuses", () => {
         ],
         ["given as a prop", `function A({ icon: Icon }) { return <p lang="en"><Icon /></p>; }`],
         ["in a slot", `function A({ footer }) { return <p lang="en">{footer}</p>; }`],
+        [
+          "in a slot beside a word",
+          `function A({ name, footer }: Readonly<{ name: string; footer: ReactNode }>) { return <p lang="en">{name}{footer}</p>; }`,
+        ],
         ["in a slot of the props", `function A(props) { return <p lang="en">{props.footer}</p>; }`],
         [
           "in a slot, sometimes",
@@ -332,6 +359,10 @@ describe("what the gate refuses", () => {
     [
       "a bare declaration around a primitive",
       `import { Button } from "@/components/ui/button"; const a = <p lang="en"><Button>Hi</Button></p>;`,
+    ],
+    [
+      "a bare declaration around a word it was given",
+      `function A({ name }: Readonly<{ name: string }>) { return <p lang="en">{name}</p>; }`,
     ],
     [
       "a bare declaration around a list of words",

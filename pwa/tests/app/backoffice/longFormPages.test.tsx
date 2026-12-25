@@ -7,8 +7,10 @@ import DocsFlowPage from "@/app/backoffice/docs/flow/page";
 import { flows } from "@/app/backoffice/docs/flow/_lib/flows";
 import RoadmapPage from "@/app/backoffice/roadmap/page";
 import { roadmapModuleAnchor, roadmapPhases } from "@/app/backoffice/roadmap/_lib/roadmap";
-import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { Locale, SUPPORTED_LOCALES } from "@/context/shared/i18n/domain/Locale";
+import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
 import { renderServerWithIntl } from "../../_intl";
+import { flatten } from "../../_catalogues";
 import { speak } from "../../_intlServer";
 import { misdeclaredWords } from "../../_spokenLanguage";
 
@@ -46,7 +48,7 @@ const PAGES = [
 ] as const;
 
 describe.each(PAGES)("%s", (_name, Page, english, spanish) => {
-  it("is headed in the reader's language and declares no other", async () => {
+  it("is headed in the reader's language", async () => {
     for (const [locale, heading] of [
       [Locale.EN, english],
       [Locale.ES, spanish],
@@ -54,7 +56,6 @@ describe.each(PAGES)("%s", (_name, Page, english, spanish) => {
       await open(Page, locale);
 
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(heading);
-      expect(document.querySelectorAll("[lang]")).toHaveLength(1);
     }
   });
 
@@ -66,6 +67,35 @@ describe.each(PAGES)("%s", (_name, Page, english, spanish) => {
     await open(Page, Locale.ES);
     expect(outline()).toEqual(inEnglish);
     expect(brokenFragments()).toEqual([]);
+  });
+});
+
+describe("the language of the parts", () => {
+  it.each([
+    ["the roadmap", RoadmapPage],
+    ["how ERPify works", DocsFlowPage],
+  ])("%s declares none but the reader's", async (_name, Page) => {
+    await open(Page, Locale.ES);
+
+    expect(document.querySelectorAll("[lang]")).toHaveLength(1);
+  });
+
+  it("the about page declares English the names of the model, and nothing else", async () => {
+    await open(AboutPage, Locale.ES);
+    const declared = [...document.querySelectorAll('[lang="en"]')].map((name) => name.textContent);
+    const names = [
+      ...domainContexts.flatMap(({ name, terms, aggregates }) => [
+        ...(name ? [name] : []),
+        ...terms,
+        ...aggregates,
+      ]),
+      ...integrationEvents.flatMap(({ emitter, consumers }) =>
+        [emitter, consumers].flatMap((name) => (name ? [name] : [])),
+      ),
+    ];
+
+    expect(names.length).toBeGreaterThan(100);
+    expect([...declared].sort()).toEqual([...names].sort());
   });
 });
 
@@ -141,19 +171,8 @@ describe("what ERPify is", () => {
   it("writes nothing in Spanish that is not Spanish or an identifier of the model", async () => {
     await open(AboutPage, Locale.ES);
     const identifiers = [
-      ...domainContexts.flatMap((context) => [
-        context.name ?? "",
-        ...context.terms,
-        ...context.aggregates,
-        ...context.emits,
-        ...context.consumes,
-      ]),
-      ...integrationEvents.flatMap(({ name, emitter, payload, consumers }) => [
-        name ?? "",
-        emitter ?? "",
-        payload,
-        consumers ?? "",
-      ]),
+      ...domainContexts.flatMap((context) => [...context.emits, ...context.consumes]),
+      ...integrationEvents.flatMap(({ name, payload }) => [name ?? "", payload]),
     ];
 
     expect(misdeclaredWords([...identifiers, "docs/bounded-contexts.md"])).toEqual([]);
@@ -191,10 +210,66 @@ describe("what ERPify is", () => {
     );
   });
 
+  it.each(SUPPORTED_LOCALES)("defines each term with its own words, in %s", async (locale) => {
+    speak(locale);
+    const words = await domainWords();
+    const held: Record<string, { responsibility: string; terms: Record<string, string> }> =
+      CATALOGUES[locale].about.contexts;
+
+    for (const { key, terms } of domainContexts) {
+      const spoken = words.context({ key });
+      const context = held[key.replaceAll(/-(\w)/g, (_, letter: string) => letter.toUpperCase())];
+
+      expect(spoken.responsibility, key).toBe(context?.responsibility);
+      expect(Object.keys(spoken.definitions).sort(), key).toEqual([...terms].sort());
+      for (const term of terms) {
+        const id = `${term.charAt(0).toLowerCase()}${term.slice(1)}`;
+        expect(definitionOf(spoken, term), `${key} ${term}`).toBe(context?.terms[id]);
+      }
+    }
+  });
+
   it("refuses a context or a term nobody described", async () => {
     const words = await domainWords();
 
     expect(() => words.context({ key: "unheard-of" })).toThrow("unheard-of");
     expect(() => definitionOf(words.context({ key: "commercial" }), "Unheard")).toThrow("Unheard");
+  });
+});
+
+/** Messages that are nothing but the name of a class, an ADR, an event or a path. */
+const SAME_IN_BOTH = [
+  "roadmap.modules.events.submodules.dispatcher.note",
+  "roadmap.modules.events.submodules.replay.note",
+  "roadmap.modules.outbox.submodules.writer.note",
+  "roadmap.modules.outbox.submodules.deduplication.note",
+  "roadmap.modules.outbox.submodules.serialization.note",
+  "roadmap.modules.api.submodules.criteria.note",
+  "roadmap.modules.api.submodules.sorting.note",
+  "roadmap.modules.api.submodules.responses.note",
+  "roadmap.modules.api.submodules.dto.note",
+  "roadmap.modules.security.submodules.rbac.note",
+  "roadmap.modules.authentication.submodules.onboarding.note",
+  "roadmap.modules.authentication.submodules.reset.note",
+  "roadmap.modules.images.submodules.deletion.note",
+  "roadmap.modules.costAllocation.submodules.drivers.note",
+  "roadmap.modules.portals.submodules.shell.note",
+  "roadmap.modules.commissions.submodules.triggers.note",
+  "roadmap.modules.assurance.submodules.gates.note",
+];
+
+describe("the Spanish of the long texts", () => {
+  it("is never the English left in place, but where the message is only a name", () => {
+    const messagesOf = (locale: Locale): Map<string, string> =>
+      new Map(
+        (["roadmap", "flow", "about"] as const).flatMap((namespace) => [
+          ...flatten(namespace, CATALOGUES[locale][namespace]).messages,
+        ]),
+      );
+    const [english, spanish] = [messagesOf(Locale.EN), messagesOf(Locale.ES)];
+    const same = [...english].filter(([key, text]) => spanish.get(key) === text);
+
+    expect(english.size).toBeGreaterThan(500);
+    expect(same.map(([key]) => key).sort()).toEqual([...SAME_IN_BOTH].sort());
   });
 });

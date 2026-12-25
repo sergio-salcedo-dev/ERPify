@@ -38,6 +38,15 @@ function Chip({ children }: Readonly<{ children: React.ReactNode }>) {
   );
 }
 
+/** A name the domain model gives in English, whatever language the page around it speaks. */
+function ModelName({ name }: Readonly<{ name: string }>) {
+  return (
+    <span className="about__model-name" lang="en">
+      {name}
+    </span>
+  );
+}
+
 function EventTag({ name, tone }: Readonly<{ name: string; tone: "emit" | "consume" }>) {
   return (
     <span
@@ -68,7 +77,7 @@ async function ContextCard({
     >
       <header className="about__context-head flex items-start justify-between gap-2">
         <h4 className="text-foreground text-sm font-semibold tracking-tight">
-          {context.name ?? words.name}
+          {context.name ? <ModelName name={context.name} /> : words.name}
         </h4>
         {context.roadmap ? <Chip>{t("page.roadmap", { codes: context.roadmap })}</Chip> : null}
       </header>
@@ -84,7 +93,9 @@ async function ContextCard({
         <dl className="about__lang-list flex flex-col gap-1">
           {context.terms.map((term) => (
             <div key={term} className="about__lang-entry flex flex-col text-xs">
-              <dt className="text-foreground font-mono font-medium">{term}</dt>
+              <dt className="text-foreground font-mono font-medium">
+                <ModelName name={term} />
+              </dt>
               <dd className="text-muted-foreground">{definitionOf(words, term)}</dd>
             </div>
           ))}
@@ -93,7 +104,9 @@ async function ContextCard({
 
       <div className="about__aggregates flex flex-wrap gap-1">
         {context.aggregates.map((aggregate) => (
-          <Chip key={aggregate}>{aggregate}</Chip>
+          <Chip key={aggregate}>
+            <ModelName name={aggregate} />
+          </Chip>
         ))}
       </div>
 
@@ -259,11 +272,19 @@ export default async function AboutPage() {
                     {event.name ?? t("page.events.any")}
                   </td>
                   <td className="text-muted-foreground px-3 py-2">
-                    {event.emitter ?? t("page.events.everyContext")}
+                    {event.emitter ? (
+                      <ModelName name={event.emitter} />
+                    ) : (
+                      t("page.events.everyContext")
+                    )}
                   </td>
                   <td className="text-muted-foreground px-3 py-2 font-mono">{event.payload}</td>
                   <td className="text-muted-foreground px-3 py-2">
-                    {event.consumers ?? t("page.events.everyTenantConsumer")}
+                    {event.consumers ? (
+                      <ModelName name={event.consumers} />
+                    ) : (
+                      t("page.events.everyTenantConsumer")
+                    )}
                   </td>
                 </tr>
               ))}
