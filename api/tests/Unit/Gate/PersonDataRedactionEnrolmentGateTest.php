@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Shared\Monitoring\Infrastructure\Monolog\PersonDataRedactionProcessor;
+use Erpify\Tests\Support\CompiledProductionContainer;
+use Erpify\Tests\Support\DumpedChannelLoggers;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Process\Process;
 
 /**
  * Every channel logger of the PRODUCTION container carries the person-data redaction rule on the logger itself.
@@ -16,12 +19,11 @@ use Symfony\Component\Process\Process;
  * The rule is enrolled by tag, so a channel logger the container builds without it writes the person's address
  * into a record `FingersCrossedHandler` buffers and flushes to `php://stderr`, the sink nothing erases. The test
  * container proves the behaviour (`PersonDataRedactionArrivalTest`); it cannot prove the production container, which
- * is a different compilation. That was recorded as "a reading, not a gate": 14 enrolments counted by hand with a
- * grep over a purged cache. This reads the dumped container instead.
+ * is a different compilation, so this reads the dumped one.
  *
- * It compiles the prod container by running the console in the `prod` environment (the way the documents proof
- * gates read the same container), then takes every `new \Monolog\Logger('<channel>')` of the dumped class and asks
- * whether the instructions that follow it, up to the end of that service's factory, push the rule.
+ * It compiles the prod container of this source tree ({@see CompiledProductionContainer}), then takes every
+ * `new \Monolog\Logger('<channel>')` of the dumped class and asks whether the instructions that follow it, up to the
+ * end of that service's factory, push the rule ({@see DumpedChannelLoggers}, falsified below on planted factories).
  *
  * What a green proves: each channel logger the dumper emitted is enrolled, `security` and `request` among them. What it
  * does not: that a logger built at run time (`new Logger()` in application code) carries the rule, that the processor
@@ -75,75 +77,86 @@ final class PersonDataRedactionEnrolmentGateTest extends TestCase
     }
 
     /**
+     * @param list<string>        $sources
+     * @param array<string, bool> $expected
+     */
+    #[Test]
+    #[DataProvider('provideAPlantedFactoryIsReadCases')]
+    public function aPlantedFactoryIsRead(array $sources, array $expected): void
+    {
+        $this->assertSame($expected, DumpedChannelLoggers::enrolledIn($sources, PersonDataRedactionProcessor::class));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, array<string, bool>}>
+     */
+    public static function provideAPlantedFactoryIsReadCases(): iterable
+    {
+        $rule = '$container->privates[\'' . \addcslashes(PersonDataRedactionProcessor::class, '\\') . "']";
+        $enrolled = static fn (string $name): string => self::factory("new \\Monolog\\Logger('{$name}')", $rule);
+        $bare = static fn (string $name): string => self::factory("new \\Monolog\\Logger('{$name}')", '$other');
+
+        yield 'enrolled' => [[$enrolled('app')], ['app' => true]];
+
+        yield 'not enrolled' => [[$bare('app')], ['app' => false]];
+
+        yield 'a name with digits, a hyphen and capitals' => [[$bare('Oauth2-server')], ['Oauth2-server' => false]];
+
+        yield 'one channel built twice, the first without the rule' => [
+            [$bare('app'), $enrolled('app')],
+            ['app' => false],
+        ];
+
+        yield 'the rule of the next factory in the file is not credited' => [
+            [$bare('app') . "\n" . $enrolled('request')],
+            ['app' => false, 'request' => true],
+        ];
+    }
+
+    #[Test]
+    public function aLoggerWhoseNameIsNotALiteralIsRefusedRatherThanSkipped(): void
+    {
+        $this->expectException(LogicException::class);
+
+        DumpedChannelLoggers::enrolledIn(
+            [self::factory('new \Monolog\Logger($name)', '$other')],
+            PersonDataRedactionProcessor::class,
+        );
+    }
+
+    /**
      * @return array<string, bool> channel => whether its logger pushes the rule
      */
     private function channelLoggers(): array
     {
-        $apiRoot = \dirname(__DIR__, 3);
-
-        // Compiles the container when the cache is absent, and reports where it put it. The child must not inherit the
-        // runner markers: `Kernel::getCacheDir()` moves its cache to `prod_phpunit` / `prod_behat` under them, which
-        // is neither the directory `php.lint.prod-container` clears and rebuilds nor the one a deploy ships.
-        $process = new Process(
-            ['php', 'bin/console', 'debug:container', '--parameters', '--format=json', '--no-interaction'],
-            $apiRoot,
-            ['APP_ENV' => 'prod', 'APP_DEBUG' => '0', 'PHPUNIT_RUNNING' => false, 'BEHAT_RUNNING' => false],
-        );
-        $process->mustRun();
-
-        $parameters = \json_decode($process->getOutput(), true);
-        $this->assertIsArray($parameters, 'the prod container parameters could not be read');
-        $cacheDir = $parameters['kernel.cache_dir'] ?? null;
-        $this->assertIsString($cacheDir, 'the prod container does not say where its cache is');
-
-        $loader = \file_get_contents($cacheDir . '/Erpify_KernelProdContainer.php');
+        $directory = CompiledProductionContainer::ofThisSource()->directory;
+        $loader = \file_get_contents($directory . '/Erpify_KernelProdContainer.php');
         $this->assertIsString($loader, 'the compiled prod container loader could not be read');
         $named = \preg_match('/\bContainer[A-Za-z0-9]{7}\b/', $loader, $match);
         $this->assertSame(1, $named, 'no container directory named');
 
-        $files = \glob($cacheDir . '/' . $match[0] . '/*.php');
+        $files = \glob($directory . '/' . $match[0] . '/*.php');
         $this->assertIsArray($files);
 
-        $loggers = [];
+        $sources = [];
 
         foreach ($files as $file) {
             $source = \file_get_contents($file);
             $this->assertIsString($source, $file . ' could not be read');
-
-            if (!\str_contains($source, 'new \Monolog\Logger(')) {
-                continue;
-            }
-
-            $matched = \preg_match_all(
-                '/new \\\Monolog\\\Logger\(\'([a-z_.]+)\'\)/',
-                $source,
-                $found,
-                PREG_SET_ORDER | PREG_OFFSET_CAPTURE,
-            );
-
-            if (!\is_int($matched) || [] === $found) {
-                continue;
-            }
-
-            foreach ($found as $index => $match) {
-                $channel = $match[1][0];
-                $start = $match[0][1];
-                $next = isset($found[$index + 1]) ? $found[$index + 1][0][1] : \strlen($source);
-                $returned = \strpos($source, "\n        return ", $start);
-                $end = false === $returned ? $next : \min($next, $returned);
-                $segment = \substr($source, $start, $end - $start);
-
-                $loggers[$channel] = 1 === \preg_match($this->enrolmentPattern(), $segment);
-            }
+            $sources[] = $source;
         }
 
-        return $loggers;
+        return DumpedChannelLoggers::enrolledIn($sources, PersonDataRedactionProcessor::class);
     }
 
-    private function enrolmentPattern(): string
+    private static function factory(string $logger, string $processor): string
     {
-        $class = \addcslashes(PersonDataRedactionProcessor::class, '\\');
+        return <<<PHP
+                    \$container->privates['logger'] = \$instance = {$logger};
 
-        return '/pushProcessor\([^\n]*' . \preg_quote($class, '/') . '/';
+                    \$instance->pushProcessor(({$processor}));
+
+                    return \$instance;
+            PHP;
     }
 }

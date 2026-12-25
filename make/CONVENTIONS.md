@@ -89,6 +89,12 @@ Each module in `make/` owns one domain. The active modules:
 | `super-lint.mk`  | GitHub SuperLinter (Docker)                                    |
 | `codeql.mk`      | CodeQL database build + analysis (`codeql.*`)                  |
 | `semgrep.mk`     | ERPify Semgrep taint rules — fixtures + scan (`semgrep.*`)      |
+| `shell.mk`       | shellcheck over every tracked shell script (`shell.*`)          |
+| `worktree.mk`    | Linked worktrees and their stacks (`worktree.*`)               |
+| `deploy.mk`      | Prod env check, local rehearsal, backup and restore            |
+| `agent.mk`       | Unattended coding agents (`agent.*`)                           |
+| `bmad.mk`        | BMAD status audit and skill sync (`bmad.*`)                    |
+| `cloud.mk`       | Cloud agent session bootstrap (`cloud.*`)                      |
 | `help.mk`        | `help` + `help-targets`                                        |
 
 ### Splitting a module
