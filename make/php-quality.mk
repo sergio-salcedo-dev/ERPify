@@ -298,8 +298,8 @@ php.lint.crypto-read-boundary: ## Encryption-port read-caller registration gate 
 #  - DocumentsIngestProofGateTest: production may open `documents.ingest_enabled` — any value but the literal
 #    false counts as opening it — only with a valid restore-proof record for the backup mechanism it declares
 #    (docs/runbooks/documents-restore-proof.md); the switch may be declared only in config/packages/documents.yaml,
-#    the value is also read from the compiled prod container (hence the prod-container prerequisite, which keeps
-#    var/cache/prod warm and unwritten under it), and DocumentsIngestGate must read exactly that parameter.
+#    the value is also read from a prod container compiled from this source for the run, and DocumentsIngestGate
+#    must read exactly that parameter.
 #  - DocumentsReadProofGateTest: the same rule for `documents.read_enabled`, with the stricter proof the read route
 #    owes — a valid `restore` record AND a valid `drill` record (which carries `ledger_replay_verified`), both for
 #    the declared mechanism — over the tracked file and the compiled prod container, and the read controller must
@@ -322,7 +322,7 @@ php.lint.crypto-read-boundary: ## Encryption-port read-caller registration gate 
 #  - UploadSpoolConfinementGateTest: upload_tmp_dir in 10-app.ini is a tmpfs in compose.yaml, prod's swap limit
 #    equals its memory limit, and the entrypoint refuses to start over a spool that is not a tmpfs.
 # All but the first two read root files through the read-only `./` bind mount at /app/repo, and FAIL without it.
-php.lint.documents-ingest: php.lint.prod-container ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, renderer, route path, spool)
+php.lint.documents-ingest: ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, renderer, route path, spool)
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsTransportBoundaryGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsNotAuditedGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsIngestProofGateTest
@@ -397,8 +397,12 @@ php.lint.schedule-consumption: ## Schedule transport-consumption gate
 # and it declares this target as a prerequisite so make orders the two rather than letting the -j4
 # fan-out race a clear against a boot. Everything else in the sweep runs under APP_ENV=test, and
 # PHPStan owns var/cache/phpstan.
+#
+# The directory is removed rather than cleared through the console: `cache:clear` boots the kernel first, a non-debug
+# kernel boots from the container already compiled there, and one compiled before a constructor changed dies on
+# ArgumentCountError without clearing anything, so the gate would red on a correct tree until someone deleted it.
 php.lint.prod-container: ## Prod service-container compile gate
-	@$(PHP_PROD) php bin/console cache:clear --env=prod --no-warmup
+	@$(PHP_PROD) rm -rf var/cache/prod
 	@$(PHP_PROD) php bin/console cache:warmup --env=prod
 
 ## —— Route-manifest freshness gate —————————————————————————————————————————
@@ -703,9 +707,9 @@ php.lint.gate-placement: ## Artifact-gate placement classification gate
 # levels each installed producer on those two channels activates at, so a framework bump that adds an
 # activating record — or puts a message PAYLOAD back into one — goes red instead of silently widening what
 # the sink holds.
-# The enrolment gate reads the DUMPED production container, which a prod kernel never revalidates: a cache from an earlier
-# configuration would answer for this one, so the compile target that clears and rebuilds it is a prerequisite.
-php.lint.log-carriers: php.lint.prod-container ## Buffered-log carrier gate (console argv redaction + channel amplification + messenger payload pin + redaction enrolment)
+# The enrolment gate reads the DUMPED production container, and compiles its own from this source for the run: a prod
+# kernel never revalidates a cached one, so a cache from an earlier configuration would answer for this one.
+php.lint.log-carriers: ## Buffered-log carrier gate (console argv redaction + channel amplification + messenger payload pin + redaction enrolment)
 	@$(PHP_TEST) bin/phpunit --filter=ConsoleCommandCarrierGateTest
 	@$(PHP_TEST) bin/phpunit --filter=BufferedChannelAmplificationGateTest
 	@$(PHP_TEST) bin/phpunit --filter=MessengerRecordPayloadGateTest
