@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
 import { useSlashFocus } from "@/context/shared/keyboard/infrastructure/useSlashFocus";
@@ -21,6 +22,7 @@ import {
   type BankAccountsSortableColumn,
   type FilterChipKey,
 } from "../_lib/bankAccountsFilterSort";
+import { useBankAccountSortLabels } from "../_lib/useBankAccountSortLabels";
 import { BankAccountsActiveFilters } from "./BankAccountsActiveFilters";
 
 interface BankAccountsFiltersProps {
@@ -58,6 +60,8 @@ export function BankAccountsFilters({
   defaultOpen,
   leading,
 }: Readonly<BankAccountsFiltersProps>) {
+  const t = useTranslations("bankAccounts");
+  const sortLabels = useBankAccountSortLabels();
   const panelId = useId();
   const [open, setOpen] = useState<boolean>(
     defaultOpen ?? (hasActivePanelFilter(filter) || !isDefaultSort(sort)),
@@ -188,7 +192,9 @@ export function BankAccountsFilters({
   // Reset clears the toolbar holder search too, so its visibility must track ALL
   // filters — not just the panel-only count behind the badge.
   const canReset = hasActiveFilter(filter) || sortDrift;
-  const toggleLabel = hasActive ? `Filters, ${activeCount} in this panel` : "Filters";
+  const toggleLabel = hasActive
+    ? t("filters.toggleActive", { count: activeCount })
+    : t("filters.toggle");
 
   useEffect(() => {
     if (!canReset && pendingToggleFocus.current) {
@@ -207,7 +213,7 @@ export function BankAccountsFilters({
   return (
     <section
       className="bank-accounts-filters"
-      aria-label="Bank account filters and sort"
+      aria-label={t("filters.label")}
       data-testid="bank-accounts-filters"
       data-open={open ? "true" : "false"}
     >
@@ -227,9 +233,9 @@ export function BankAccountsFilters({
             type="search"
             value={holderInput}
             onChange={(event) => setHolderInput(event.target.value)}
-            placeholder="Search by holder…"
-            aria-label="Search accounts by holder"
-            title="Search accounts by holder (press / to focus)"
+            placeholder={t("filters.searchPlaceholder")}
+            aria-label={t("filters.searchName")}
+            title={t("filters.searchHint")}
             className="bank-accounts-filters__search-input min-h-7 pl-8 any-pointer-coarse:min-h-11"
             data-testid="bank-accounts-filters__holder"
           />
@@ -249,7 +255,7 @@ export function BankAccountsFilters({
           data-icon="inline-start"
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          <span>Filters</span>
+          <span>{t("filters.toggle")}</span>
           {hasActive ? (
             <span
               className="bank-accounts-filters__count bg-primary text-primary-foreground ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium"
@@ -278,7 +284,7 @@ export function BankAccountsFilters({
       */}
       <section
         id={panelId}
-        aria-label="Bank account filter fields"
+        aria-label={t("filters.fields")}
         aria-hidden={!open}
         inert={open ? undefined : true}
         className="bank-accounts-filters__panel grid transition-[grid-template-rows] duration-200 ease-out"
@@ -288,21 +294,21 @@ export function BankAccountsFilters({
         <div className="bank-accounts-filters__panel-inner overflow-hidden">
           <div className="bank-accounts-filters__panel-fields border-border bg-muted/20 mt-3 rounded-md border p-3 sm:p-4">
             <div className="bank-accounts-filters__grid grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FormField name="bank-accounts-filters-alias" label="Alias">
+              <FormField name="bank-accounts-filters-alias" label={t("fields.alias")}>
                 <Input
                   type="text"
                   value={aliasInput}
                   onChange={(event) => setPanelInput("alias", event.target.value)}
-                  placeholder="e.g. Payroll"
+                  placeholder={t("filters.aliasPlaceholder")}
                   data-testid="bank-accounts-filters__alias"
                 />
               </FormField>
-              <FormField name="bank-accounts-filters-bank" label="Bank">
+              <FormField name="bank-accounts-filters-bank" label={t("fields.bank")}>
                 <Input
                   type="text"
                   value={bankInput}
                   onChange={(event) => setPanelInput("bank", event.target.value)}
-                  placeholder="Name or code, e.g. Acme or ACME"
+                  placeholder={t("filters.bankPlaceholder")}
                   autoComplete="off"
                   data-testid="bank-accounts-filters__bank"
                 />
@@ -313,35 +319,35 @@ export function BankAccountsFilters({
               className="bank-accounts-filters__sort mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"
               data-testid="bank-accounts-filters__sort"
             >
-              <FormField name="bank-accounts-filters-sort-by" label="Sort by">
+              <FormField name="bank-accounts-filters-sort-by" label={t("filters.sortBy")}>
                 <select
                   className={selectClassName}
                   value={sortColumnValue}
                   onChange={handleSortColumnChange}
-                  aria-label="Sort by"
-                  title="Sort by"
+                  aria-label={t("filters.sortBy")}
+                  title={t("filters.sortBy")}
                   data-testid="bank-accounts-filters__sort-by"
                 >
-                  <option value={NONE_SORT_VALUE}>None</option>
+                  <option value={NONE_SORT_VALUE}>{t("filters.sortNone")}</option>
                   {BANK_ACCOUNTS_SORTABLE_COLUMNS.map((column) => (
-                    <option key={column.id} value={column.id}>
-                      {column.label}
+                    <option key={column} value={column}>
+                      {sortLabels[column]}
                     </option>
                   ))}
                 </select>
               </FormField>
-              <FormField name="bank-accounts-filters-sort-direction" label="Direction">
+              <FormField name="bank-accounts-filters-sort-direction" label={t("filters.direction")}>
                 <select
                   className={selectClassName}
                   value={sortDirectionValue}
                   onChange={handleSortDirectionChange}
                   disabled={sortDirectionDisabled}
-                  aria-label="Sort direction"
-                  title="Sort direction"
+                  aria-label={t("filters.directionName")}
+                  title={t("filters.directionName")}
                   data-testid="bank-accounts-filters__sort-direction"
                 >
-                  <option value={SortDirection.ASC}>Ascending</option>
-                  <option value={SortDirection.DESC}>Descending</option>
+                  <option value={SortDirection.ASC}>{t("filters.ascending")}</option>
+                  <option value={SortDirection.DESC}>{t("filters.descending")}</option>
                 </select>
               </FormField>
             </div>

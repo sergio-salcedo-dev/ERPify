@@ -223,6 +223,7 @@ function SelectionCell({
     <td className="px-3">
       <input
         type={selectionMode === SelectionMode.SINGLE ? "radio" : "checkbox"}
+        lang="en"
         aria-label={`Select row ${rowId}`}
         checked={isSelected}
         onChange={() => onRowSelect(rowId)}
@@ -607,6 +608,7 @@ function SelectAllCheckbox({
     <input
       ref={ref}
       type="checkbox"
+      lang="en"
       aria-label="Select all rows"
       checked={allSelected}
       onChange={onChange}

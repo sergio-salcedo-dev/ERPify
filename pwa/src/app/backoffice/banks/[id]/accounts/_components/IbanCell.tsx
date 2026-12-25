@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useTranslations } from "next-intl";
 import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/erpify";
@@ -46,6 +47,8 @@ export function maskIban(iban: string): string {
  * logs/console/storage.
  */
 export function IbanCell({ iban, revealed, onReveal, onHide, testId }: Readonly<IbanCellProps>) {
+  const t = useTranslations("bankAccounts");
+  const toggleLabel = revealed ? t("iban.hide") : t("iban.show");
   useEffect(() => {
     if (!revealed) return;
     const timer = setTimeout(onHide, AUTO_HIDE_MS);
@@ -54,7 +57,7 @@ export function IbanCell({ iban, revealed, onReveal, onHide, testId }: Readonly<
 
   return (
     <fieldset
-      aria-label="IBAN"
+      aria-label={t("fields.iban")}
       className="iban-cell flex items-center gap-1.5"
       data-testid={testId}
       onMouseLeave={() => {
@@ -78,8 +81,8 @@ export function IbanCell({ iban, revealed, onReveal, onHide, testId }: Readonly<
         size="icon"
         className="iban-cell__toggle size-10"
         aria-pressed={revealed}
-        aria-label={revealed ? "Hide IBAN" : "Show IBAN"}
-        title={revealed ? "Hide IBAN" : "Show IBAN"}
+        aria-label={toggleLabel}
+        title={toggleLabel}
         onClick={() => (revealed ? onHide() : onReveal())}
       >
         {revealed ? (
@@ -87,14 +90,15 @@ export function IbanCell({ iban, revealed, onReveal, onHide, testId }: Readonly<
         ) : (
           <Eye className="size-3.5" aria-hidden="true" />
         )}
-        <span className="sr-only">{revealed ? "Hide IBAN" : "Show IBAN"}</span>
+        <span className="sr-only">{toggleLabel}</span>
       </Button>
       <CopyButton
         iconOnly
         variant="ghost"
         value={iban}
-        label="Copy IBAN"
-        copiedLabel="IBAN copied"
+        label={t("iban.copy")}
+        copiedLabel={t("iban.copied")}
+        errorLabel={t("iban.failed")}
         className="iban-cell__copy size-10"
         testId={testId ? `${testId}__copy` : undefined}
       />

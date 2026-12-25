@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { useDebouncedValue } from "@/context/shared/search/infrastructure/useDebouncedValue";
 import { useSlashFocus } from "@/context/shared/keyboard/infrastructure/useSlashFocus";
 import { Search, SlidersHorizontal } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   type BanksSortableColumn,
   type FilterChipKey,
 } from "../_lib/banksFilterSort";
+import { useBankColumnLabels } from "../_lib/useBankColumnLabels";
 import { BanksActiveFilters } from "./BanksActiveFilters";
 
 interface BanksFiltersProps {
@@ -59,6 +61,8 @@ export function BanksFilters({
   defaultOpen,
   leading,
 }: Readonly<BanksFiltersProps>) {
+  const t = useTranslations("banks");
+  const columnLabels = useBankColumnLabels();
   const dates = useDateTimeProvider();
   const panelId = useId();
   const [open, setOpen] = useState<boolean>(
@@ -196,7 +200,9 @@ export function BanksFilters({
   // Panel-scoped wording on purpose: the badge counts only panel-hosted filters
   // (the name search lives in the toolbar and is summarised by the chip bar), so
   // "in this panel" avoids reading as a grand total of every active filter.
-  const toggleLabel = hasActive ? `Filters, ${activeCount} in this panel` : "Filters";
+  const toggleLabel = hasActive
+    ? t("filters.toggleActive", { count: activeCount })
+    : t("filters.toggle");
 
   useEffect(() => {
     if (!canReset && pendingToggleFocus.current) {
@@ -215,7 +221,7 @@ export function BanksFilters({
   return (
     <section
       className="banks-filters"
-      aria-label="Bank filters and sort"
+      aria-label={t("filters.label")}
       data-testid="banks-filters"
       data-open={open ? "true" : "false"}
     >
@@ -238,9 +244,9 @@ export function BanksFilters({
             type="search"
             value={nameInput}
             onChange={updateText("name")}
-            placeholder="Search by name…"
-            aria-label="Search banks by name"
-            title="Search banks by name (press / to focus)"
+            placeholder={t("filters.searchPlaceholder")}
+            aria-label={t("filters.searchName")}
+            title={t("filters.searchHint")}
             className="banks-filters__search-input min-h-7 pl-8 any-pointer-coarse:min-h-11"
             data-testid="banks-filters__name"
           />
@@ -260,7 +266,7 @@ export function BanksFilters({
           data-icon="inline-start"
         >
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          <span>Filters</span>
+          <span>{t("filters.toggle")}</span>
           {hasActive ? (
             <span
               className="banks-filters__count bg-primary text-primary-foreground ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium"
@@ -285,7 +291,7 @@ export function BanksFilters({
       */}
       <section
         id={panelId}
-        aria-label="Bank filter fields"
+        aria-label={t("filters.fields")}
         aria-hidden={!open}
         inert={open ? undefined : true}
         className="banks-filters__panel grid transition-[grid-template-rows] duration-200 ease-out"
@@ -295,18 +301,18 @@ export function BanksFilters({
         <div className="banks-filters__panel-inner overflow-hidden">
           <div className="banks-filters__panel-fields border-border bg-muted/20 mt-3 rounded-md border p-3 sm:p-4">
             <div className="banks-filters__grid grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <FormField name="banks-filters-short-name" label="Code">
+              <FormField name="banks-filters-short-name" label={t("fields.code")}>
                 <Input
                   type="text"
                   value={shortNameInput}
                   onChange={updateText("shortName")}
-                  placeholder="e.g. ACM"
+                  placeholder={t("filters.codePlaceholder")}
                   data-testid="banks-filters__short-name"
                 />
               </FormField>
               <DatePickerField
                 name="banks-filters-created-from"
-                label="Created from"
+                label={t("filters.createdFrom")}
                 value={filter.createdFrom}
                 onChange={updateDate("createdFrom")}
                 max={filter.createdTo || undefined}
@@ -314,7 +320,7 @@ export function BanksFilters({
               />
               <DatePickerField
                 name="banks-filters-created-to"
-                label="Created to"
+                label={t("filters.createdTo")}
                 value={filter.createdTo}
                 onChange={updateDate("createdTo")}
                 min={filter.createdFrom || undefined}
@@ -326,35 +332,35 @@ export function BanksFilters({
               className="banks-filters__sort mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"
               data-testid="banks-filters__sort"
             >
-              <FormField name="banks-filters-sort-by" label="Sort by">
+              <FormField name="banks-filters-sort-by" label={t("filters.sortBy")}>
                 <select
                   className={selectClassName}
                   value={sortColumnValue}
                   onChange={handleSortColumnChange}
-                  aria-label="Sort by"
-                  title="Sort by"
+                  aria-label={t("filters.sortBy")}
+                  title={t("filters.sortBy")}
                   data-testid="banks-filters__sort-by"
                 >
-                  <option value={NONE_SORT_VALUE}>None</option>
+                  <option value={NONE_SORT_VALUE}>{t("filters.sortNone")}</option>
                   {BANKS_SORTABLE_COLUMNS.map((column) => (
-                    <option key={column.id} value={column.id}>
-                      {column.label}
+                    <option key={column} value={column}>
+                      {columnLabels[column]}
                     </option>
                   ))}
                 </select>
               </FormField>
-              <FormField name="banks-filters-sort-direction" label="Direction">
+              <FormField name="banks-filters-sort-direction" label={t("filters.direction")}>
                 <select
                   className={selectClassName}
                   value={sortDirectionValue}
                   onChange={handleSortDirectionChange}
                   disabled={sortDirectionDisabled}
-                  aria-label="Sort direction"
-                  title="Sort direction"
+                  aria-label={t("filters.directionName")}
+                  title={t("filters.directionName")}
                   data-testid="banks-filters__sort-direction"
                 >
-                  <option value={SortDirection.ASC}>Ascending</option>
-                  <option value={SortDirection.DESC}>Descending</option>
+                  <option value={SortDirection.ASC}>{t("filters.ascending")}</option>
+                  <option value={SortDirection.DESC}>{t("filters.descending")}</option>
                 </select>
               </FormField>
             </div>

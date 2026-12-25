@@ -12,9 +12,9 @@ import {
   type EvidenceKind,
 } from "../domain/BankAccountEvidence";
 import { BankAccountProblemType } from "../domain/BankAccountProblemType";
-import { EvidenceAttachStage } from "../domain/evidenceProblemMessage";
+import { EvidenceAttachStage } from "../domain/evidenceProblemReason";
 
-export { EvidenceAttachStage } from "../domain/evidenceProblemMessage";
+export { EvidenceAttachStage } from "../domain/evidenceProblemReason";
 
 /** What the filing is doing now, for a caller that shows it. */
 export const EvidenceProgressStage = {

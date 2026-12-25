@@ -1,0 +1,96 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "../fixtures/authenticatedTest";
+import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
+import { SAMPLE_BANK_A, mockBanksApi } from "../fixtures/banks-api";
+import { ACME_CHECKING, mockBankAccountsListApi } from "../fixtures/bank-accounts-list-api";
+
+const LOCALE_COOKIE = "erpify-locale";
+
+async function chooseSpanish(page: Page, baseURL: string | undefined): Promise<void> {
+  await page.context().addCookies([{ name: LOCALE_COOKIE, value: "es", url: baseURL ?? "" }]);
+}
+
+async function expectSpanishPage(page: Page, title: string): Promise<void> {
+  await expect(page).toHaveTitle(title);
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.locator("[lang=en] h1")).toHaveCount(0);
+  // A Spanish label is longer than the English one it stands for, so the page has to have room for it.
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** The row is a table row on a wide screen and a link on a narrow one; only one of the two is shown. */
+async function openRowOf(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole("main")
+    .getByText(name, { exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+}
+
+for (const [device, viewport] of [
+  ["a desktop", VIEWPORT_DESKTOP],
+  ["a phone", VIEWPORT_MOBILE],
+] as const) {
+  test.describe(`BackOffice - banks and bank accounts in Spanish on ${device}`, () => {
+    test.use({ viewport });
+
+    test.beforeEach(async ({ page, baseURL }) => {
+      await chooseSpanish(page, baseURL);
+    });
+
+    test("a bank is read and edited from the list", async ({ page }) => {
+      await mockBanksApi(page, { list: "happy", get: "happy", update: "happy" });
+      await page.goto("/backoffice/banks");
+
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Bancos");
+      await expect(page.getByRole("link", { name: "Nuevo banco" })).toBeVisible();
+      await expectSpanishPage(page, "Bancos");
+
+      await openRowOf(page, SAMPLE_BANK_A.name);
+      await expect(page).toHaveURL(new RegExp(`/backoffice/banks/${SAMPLE_BANK_A.id}$`));
+      await expect(page.getByTestId("banks-detail__name")).toHaveText(SAMPLE_BANK_A.name);
+      await expect(page.getByTestId("banks-detail__edit-button")).toHaveText("Editar");
+      await expectSpanishPage(page, "Detalle del banco");
+
+      await page.getByTestId("banks-detail__edit-button").click();
+      await expect(page).toHaveURL(new RegExp(`/backoffice/banks/${SAMPLE_BANK_A.id}/edit$`));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Editar banco");
+      await expect(page.getByTestId("bank-form")).toHaveAttribute("data-hydrated", "true");
+      await expectSpanishPage(page, "Editar banco");
+
+      await page.getByLabel("Nombre").fill("");
+      await page.getByTestId("bank-form__submit").click();
+      await expect(page.getByText("El nombre es obligatorio.")).toBeVisible();
+
+      await page.getByLabel("Nombre").fill("Acme Ahorros");
+      await expect(page.getByTestId("bank-form__submit")).toHaveText("Guardar cambios");
+      await page.getByTestId("bank-form__submit").click();
+      await expect(page.getByText("Cambios guardados")).toBeVisible();
+    });
+
+    test("a bank account is read and edited from the list", async ({ page }) => {
+      await mockBankAccountsListApi(page);
+      await page.goto("/backoffice/bank-accounts");
+
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cuentas bancarias");
+      await expectSpanishPage(page, "Cuentas bancarias");
+
+      await openRowOf(page, ACME_CHECKING.holderName);
+      await expect(page).toHaveURL(new RegExp(`/backoffice/bank-accounts/${ACME_CHECKING.id}$`));
+      await expect(page.getByTestId("bank-accounts-detail__status")).toHaveText("Activa");
+      await expectSpanishPage(page, "Detalle de la cuenta bancaria");
+
+      await page.getByTestId("bank-accounts-detail__edit-button").click();
+      await expect(page).toHaveURL(
+        new RegExp(`/backoffice/bank-accounts/${ACME_CHECKING.id}/edit$`),
+      );
+      await expect(page.getByLabel("Nombre del titular")).toHaveValue(ACME_CHECKING.holderName);
+      await expect(page.getByTestId("bank-account-status__save")).toHaveText("Cambiar estado");
+      await expectSpanishPage(page, "Editar cuenta bancaria");
+    });
+  });
+}

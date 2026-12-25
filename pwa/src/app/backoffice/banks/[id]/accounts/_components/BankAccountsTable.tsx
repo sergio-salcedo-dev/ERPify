@@ -1,38 +1,26 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   DataTable,
   StatusBadge,
   TruncatedText,
   type DataTableColumn,
   type ListDensity,
-  type StatusBadgeVariant,
 } from "@/components/erpify";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import type {
   BankAccount,
   BankAccountStatus,
 } from "@/context/backoffice/bankaccount/domain/BankAccount";
+import type { BankAccountColumnKey } from "../../../../bank-accounts/_lib/bankAccountColumns";
+import { BANK_ACCOUNT_STATUS_VARIANT } from "../../../../bank-accounts/_lib/bankAccountStatus";
+import { useBankAccountColumnLabels } from "../../../../bank-accounts/_lib/useBankAccountColumnLabels";
+import { useBankAccountStatusLabels } from "../../../../bank-accounts/_lib/useBankAccountStatusLabels";
 import { IbanCell } from "./IbanCell";
 import { BankAccountRowActions } from "./BankAccountRowActions";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
-
-const STATUS_VARIANT: Record<BankAccountStatus, StatusBadgeVariant> = {
-  ACTIVE: "success",
-  INACTIVE: "warning",
-  CLOSED: "neutral",
-};
-
-// Display text lives here, keyed by the wire identity value — the API sends the
-// enum identity (`ACTIVE`), never a label. Presentation is the PWA's responsibility:
-// the user never sees the raw wire code. Localization is a later concern; the
-// labels stay English for now.
-const STATUS_LABEL: Record<BankAccountStatus, string> = {
-  ACTIVE: "Active",
-  INACTIVE: "Inactive",
-  CLOSED: "Closed",
-};
 
 /**
  * Optional row-mutation hooks. When `bankId` + the delete callbacks are
@@ -52,6 +40,9 @@ interface BankAccountsTableProps {
 }
 
 interface ColumnContext {
+  labels: Readonly<Record<BankAccountColumnKey, string>>;
+  statusLabels: Readonly<Record<BankAccountStatus, string>>;
+  actionsLabel: string;
   revealedId: string | null;
   onReveal: (id: string) => void;
   onHide: () => void;
@@ -62,6 +53,9 @@ interface ColumnContext {
 // nested components on every render — the table's reveal state flows in as
 // `ColumnContext`.
 function buildColumns({
+  labels,
+  statusLabels,
+  actionsLabel,
   revealedId,
   onReveal,
   onHide,
@@ -70,13 +64,13 @@ function buildColumns({
   const columns: DataTableColumn<BankAccount>[] = [
     {
       id: "holder",
-      header: "Holder",
+      header: labels.holderName,
       colClassName: mutations ? "w-[24%]" : "w-[26%]",
       cell: (account) => <TruncatedText value={account.holderName} openOnRowFocus />,
     },
     {
       id: "iban",
-      header: "IBAN",
+      header: labels.iban,
       colClassName: mutations ? "w-[30%]" : "w-[34%]",
       cell: (account) => (
         <IbanCell
@@ -90,7 +84,7 @@ function buildColumns({
     },
     {
       id: "alias",
-      header: "Alias",
+      header: labels.alias,
       colClassName: mutations ? "w-[16%]" : "w-[18%]",
       cell: (account) =>
         account.alias ? (
@@ -101,18 +95,18 @@ function buildColumns({
     },
     {
       id: "currency",
-      header: "Currency",
+      header: labels.currency,
       colClassName: "w-[10%]",
       cell: (account) => <span className="font-mono">{account.currency}</span>,
     },
     {
       id: "status",
-      header: "Status",
+      header: labels.status,
       colClassName: mutations ? "w-[10%]" : "w-[12%]",
       cell: (account) => (
         <StatusBadge
-          variant={STATUS_VARIANT[account.status]}
-          label={STATUS_LABEL[account.status]}
+          variant={BANK_ACCOUNT_STATUS_VARIANT[account.status]}
+          label={statusLabels[account.status]}
         />
       ),
     },
@@ -121,7 +115,7 @@ function buildColumns({
   if (mutations) {
     columns.push({
       id: "actions",
-      header: "Actions",
+      header: actionsLabel,
       colClassName: "w-[10%]",
       cell: (account) => (
         <BankAccountRowActions
@@ -151,6 +145,9 @@ export function BankAccountsTable({
   density,
   mutations,
 }: Readonly<BankAccountsTableProps>) {
+  const t = useTranslations("bankAccounts");
+  const labels = useBankAccountColumnLabels();
+  const statusLabels = useBankAccountStatusLabels();
   const [revealedId, setRevealedId] = useState<string | null>(null);
 
   // A new page (or a reconcile) replaces the array — re-mask any revealed IBAN.
@@ -168,6 +165,9 @@ export function BankAccountsTable({
   const hideRevealed = useCallback(() => setRevealedId(null), []);
 
   const columns = buildColumns({
+    labels,
+    statusLabels,
+    actionsLabel: t("fields.actions"),
     revealedId,
     onReveal: setRevealedId,
     onHide: hideRevealed,
@@ -180,7 +180,7 @@ export function BankAccountsTable({
       data={accounts}
       rowKey={(account) => account.id}
       rowTestId={(account) => `bank-accounts-table__row-${account.id}`}
-      caption="Accounts associated with this bank"
+      caption={t("ofBank.caption")}
       density={density}
       layout="fixed"
       testId="bank-accounts-table"

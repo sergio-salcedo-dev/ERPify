@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
@@ -49,6 +50,7 @@ import {
 import { toBankFilters, toBankSort } from "./_lib/banksSearchCriteria";
 import { BANKS_PAGE_SIZE_DEFAULT, isBanksPageSize } from "./_lib/paginate";
 import { bankRoutes } from "./_lib/bankRoutes";
+import { useBanksListCopy } from "./_lib/useBanksListCopy";
 import {
   BANKS_COLUMNS_STORAGE_KEY,
   DEFAULT_VISIBLE_COLUMNS,
@@ -66,6 +68,9 @@ function isBanksView(value: unknown): value is BanksView {
 }
 
 export default function BanksListPage() {
+  const t = useTranslations("banks");
+  const tRoutes = useTranslations("routes");
+  const copy = useBanksListCopy();
   const dates = useDateTimeProvider();
   const numbers = useNumberFormatter();
   const query = useQueryState<BanksFilter>({
@@ -108,8 +113,7 @@ export default function BanksListPage() {
     }),
     hasActiveFilter,
     getLabel: (bank) => bank.name,
-    entitySingular: "bank",
-    entityPlural: "banks",
+    copy,
     rowFocusTestIds: (id) => [`banks-table__row-${id}`, `banks-stacked__row-${id}`],
     bulkDeleteTestId: BULK_DELETE_TESTID,
   });
@@ -207,11 +211,11 @@ export default function BanksListPage() {
               // Fire-and-forget: the handler resolves all errors internally.
               void handleDeleteErrorRefresh();
             }}
-            aria-label="Refresh list"
-            title="Refresh the banks list"
+            aria-label={t("list.refresh")}
+            title={t("list.refreshHint")}
             data-testid="banks-list__delete-error-refresh"
           >
-            Refresh list
+            {t("list.refresh")}
           </Button>
         );
       case BankProblemType.IN_USE:
@@ -219,18 +223,18 @@ export default function BanksListPage() {
           <Link
             href={safeHref(bankRoutes.accounts(deleteError.itemId))}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label="View associated accounts"
-            title="View the accounts associated with this bank"
+            aria-label={t("accounts.viewName")}
+            title={t("accounts.viewHint")}
             data-testid="banks-list__delete-error-view-accounts"
           >
-            View accounts
+            {t("accounts.view")}
           </Link>
         ) : (
           <span
             className="text-muted-foreground text-sm"
             data-testid="banks-list__delete-error-in-use-hint"
           >
-            Open each flagged bank below to view its accounts.
+            {t("list.inUseHint")}
           </span>
         );
       default:
@@ -271,10 +275,10 @@ export default function BanksListPage() {
             className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
             data-testid="banks-list__title"
           >
-            Banks
+            {tRoutes("banks")}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm" data-testid="banks-list__subtitle">
-            Manage the banks available in the back office.
+            {t("list.subtitle")}
           </p>
           {/* Omitted while the total is unknown (not yet resolved, or the auxiliary read failed):
               the header states a total or states nothing, never a placeholder number. */}
@@ -283,9 +287,10 @@ export default function BanksListPage() {
               className="banks-list__count text-muted-foreground mt-1 text-xs"
               data-testid="banks-list__count"
             >
-              {totalBanks === 1
-                ? "1 bank total"
-                : `${numbers.formatNumber(totalBanks)} banks total`}
+              {t("list.total", {
+                count: totalBanks,
+                total: numbers.formatNumber(totalBanks),
+              })}
             </p>
           ) : null}
         </div>
@@ -294,11 +299,11 @@ export default function BanksListPage() {
           className={cn(buttonVariants({ size: "sm" }), "banks-list__new-button w-full sm:w-auto")}
           data-icon="inline-start"
           data-testid="banks-list__new-button"
-          aria-label="Create a new bank"
-          title="Create a new bank"
+          aria-label={t("list.create")}
+          title={t("list.create")}
         >
           <Plus className="size-3.5" aria-hidden="true" />
-          New bank
+          {tRoutes("newBank")}
         </Link>
       </header>
 
@@ -352,24 +357,24 @@ export default function BanksListPage() {
             onClick={() => {
               reload();
             }}
-            title="Retry loading banks"
-            aria-label="Retry loading banks"
+            title={t("list.retryName")}
+            aria-label={t("list.retryName")}
             data-testid="banks-list__retry"
           >
-            Retry
+            {t("list.retry")}
           </Button>
         }
         emptyVariant="first-run"
-        emptyHeading="No banks yet"
-        emptyDescription="Create the first bank to get started."
+        emptyHeading={t("list.emptyHeading")}
+        emptyDescription={t("list.emptyDescription")}
         emptyAction={
           <Link
             href={bankRoutes.new}
             className={cn(buttonVariants())}
-            aria-label="Create your first bank"
-            title="Create your first bank"
+            aria-label={t("list.emptyAction")}
+            title={t("list.emptyAction")}
           >
-            Create your first bank
+            {t("list.emptyAction")}
           </Link>
         }
       >
@@ -454,41 +459,51 @@ export default function BanksListPage() {
             <Link
               href={safeHref(bankRoutes.detail(peekBank.id))}
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              aria-label="Open detail"
-              title={`Open ${peekBank.name}`}
+              aria-label={t("peek.open")}
+              title={t("peek.openHint", { name: peekBank.name })}
               data-testid="banks-peek__detail-link"
             >
-              Open detail
+              {t("peek.open")}
             </Link>
           }
         >
           <dl className="banks-peek space-y-3 text-sm">
             <div className="banks-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Id</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("fields.id")}
+              </dt>
               <dd className="mt-0.5 font-mono text-xs break-all" data-testid="banks-peek__id">
                 {peekBank.id}
               </dd>
             </div>
             <div className="banks-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Name</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("fields.name")}
+              </dt>
               <dd className="mt-0.5" data-testid="banks-peek__name">
                 {peekBank.name}
               </dd>
             </div>
             <div className="banks-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Code</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("fields.code")}
+              </dt>
               <dd className="mt-0.5 font-mono uppercase" data-testid="banks-peek__shortname">
                 {peekBank.shortName}
               </dd>
             </div>
             <div className="banks-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("fields.created")}
+              </dt>
               <dd className="mt-0.5" data-testid="banks-peek__created-at">
                 {dates.formatIsoToLocalDateTime(peekBank.createdAt)}
               </dd>
             </div>
             <div className="banks-peek__field">
-              <dt className="text-muted-foreground text-xs font-medium uppercase">Updated</dt>
+              <dt className="text-muted-foreground text-xs font-medium uppercase">
+                {t("fields.updated")}
+              </dt>
               <dd className="mt-0.5" data-testid="banks-peek__updated-at">
                 {dates.formatIsoToLocalDateTime(peekBank.updatedAt)}
               </dd>

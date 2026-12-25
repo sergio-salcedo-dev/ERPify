@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkOriginalFilename } from "@/context/shared/documents/domain/checkOriginalFilename";
+import { isKeepableFilename } from "@/context/shared/documents/domain/checkOriginalFilename";
 
-describe("checkOriginalFilename", () => {
+describe("isKeepableFilename", () => {
   it.each([
     "certificate.pdf",
     "Certificado de titularidad (copia).pdf",
@@ -10,7 +10,7 @@ describe("checkOriginalFilename", () => {
     "\u0915\u094D\u200Dष.pdf", // a zero-width joiner, which real scripts need
     "é".repeat(127) + "a", // 255 bytes exactly
   ])("admits %j", (name) => {
-    expect(checkOriginalFilename(name)).toEqual({ ok: true });
+    expect(isKeepableFilename(name)).toBe(true);
   });
 
   it.each([
@@ -26,6 +26,6 @@ describe("checkOriginalFilename", () => {
     ["a line separator", "a\u2028b.pdf"],
     ["a private-use character", "a\uE000.pdf"],
   ])("refuses %s", (_label, name) => {
-    expect(checkOriginalFilename(name)).toMatchObject({ ok: false });
+    expect(isKeepableFilename(name)).toBe(false);
   });
 });

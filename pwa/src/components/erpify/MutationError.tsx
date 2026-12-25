@@ -3,6 +3,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
@@ -12,6 +14,10 @@ interface MutationErrorProps {
   /** RFC 9457 envelope from the failed mutation. Rendered verbatim. */
   problem: ProblemDetails;
   onDismiss: () => void;
+  /** The language of the envelope's own words; see `<ProblemDisplay>`. */
+  problemLang?: Locale;
+  /** The language of `detail` where the owner rewrote the title alone. */
+  detailLang?: Locale;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
   /**
@@ -39,6 +45,8 @@ interface MutationErrorProps {
 export function MutationError({
   problem,
   onDismiss,
+  problemLang,
+  detailLang,
   action,
   focusOnMount = true,
   testId,
@@ -60,11 +68,15 @@ export function MutationError({
     >
       <ProblemDisplay
         problem={problem}
+        problemLang={problemLang}
+        detailLang={detailLang}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={
           <div className="mutation-error__actions flex flex-wrap items-center gap-1.5">
-            <CopyToolbar problem={problem} testId={testId} />
+            <SurfaceLanguage lang="en" className="contents">
+              <CopyToolbar problem={problem} testId={testId} />
+            </SurfaceLanguage>
             {action ? <span className="mutation-error__recovery">{action}</span> : null}
           </div>
         }
@@ -75,6 +87,7 @@ export function MutationError({
         size="icon-sm"
         onClick={onDismiss}
         className="mutation-error__dismiss absolute top-2 right-2"
+        lang="en"
         aria-label="Dismiss"
         title="Dismiss error"
         data-testid={`${testId}__dismiss`}

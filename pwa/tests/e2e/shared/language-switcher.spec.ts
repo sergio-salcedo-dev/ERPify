@@ -158,10 +158,10 @@ test.describe("Language switcher in the back office", () => {
   });
 
   test("a page still in English says so inside the Spanish shell", async ({ page }) => {
-    await page.goto("/backoffice/banks");
+    await page.goto("/backoffice/roadmap");
     await page.getByTestId("bo-layout__topbar-language--es").click();
     await expectLanguage(page, "es");
-    await expect(page).toHaveTitle("Bancos");
+    await expect(page).toHaveTitle("Hoja de ruta del producto");
 
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toBeVisible();

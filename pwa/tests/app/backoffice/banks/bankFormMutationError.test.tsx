@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankForm } from "@/app/backoffice/banks/_components/BankForm";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -48,7 +49,7 @@ describe("BankForm — persistent mutation-error surface", () => {
   describe("unmapped failures show the surface, focused on mount", () => {
     it("shows MutationError with the verbatim problem on a 500 and takes focus", async () => {
       createRun.mockRejectedValue(new HttpError(problem()));
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -66,7 +67,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       createRun.mockRejectedValue(
         new HttpError(problem({ status: 0, title: "Network request failed." })),
       );
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -79,7 +80,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       createRun.mockRejectedValue(
         new HttpError(problem({ status: 422, type: "validation-failed", title: "Unprocessable." })),
       );
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -90,7 +91,7 @@ describe("BankForm — persistent mutation-error surface", () => {
 
   it("dismisses the surface on × without altering the form", async () => {
     createRun.mockRejectedValue(new HttpError(problem()));
-    render(<BankForm mode={PersistenceAction.CREATING} />);
+    renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
     fillValidValues();
     submit();
@@ -111,7 +112,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       createRun.mockRejectedValueOnce(
         new HttpError(problem({ "correlation-id": "first", detail: "First failure." })),
       );
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -137,7 +138,7 @@ describe("BankForm — persistent mutation-error surface", () => {
 
     it("navigates and toasts on a successful retry after a previous failure", async () => {
       createRun.mockRejectedValueOnce(new HttpError(problem()));
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -156,7 +157,7 @@ describe("BankForm — persistent mutation-error surface", () => {
   describe("400 violations vs the surface", () => {
     it("clears a previous surface when every violation maps to a field", async () => {
       createRun.mockRejectedValueOnce(new HttpError(problem()));
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -193,7 +194,7 @@ describe("BankForm — persistent mutation-error surface", () => {
           }),
         ),
       );
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -210,7 +211,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       updateRun.mockRejectedValue(
         new HttpError(problem({ status: 404, type: "bank-not-found", title: "Bank not found." })),
       );
-      render(
+      renderWithIntl(
         <BankForm mode={PersistenceAction.UPDATING} initial={INITIAL} onStaleBank={onStaleBank} />,
       );
 
@@ -226,7 +227,7 @@ describe("BankForm — persistent mutation-error surface", () => {
       createRun.mockRejectedValue(
         new HttpError(problem({ status: 404, type: "bank-not-found", title: "Bank not found." })),
       );
-      render(<BankForm mode={PersistenceAction.CREATING} />);
+      renderWithIntl(<BankForm mode={PersistenceAction.CREATING} />);
 
       fillValidValues();
       submit();
@@ -237,7 +238,7 @@ describe("BankForm — persistent mutation-error surface", () => {
 
     it("renders no recovery action in edit mode for a non-404 type", async () => {
       updateRun.mockRejectedValue(new HttpError(problem()));
-      render(
+      renderWithIntl(
         <BankForm mode={PersistenceAction.UPDATING} initial={INITIAL} onStaleBank={vi.fn()} />,
       );
 

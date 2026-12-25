@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { BanksActiveFilters } from "@/app/backoffice/banks/_components/BanksActiveFilters";
@@ -39,7 +40,7 @@ it.each([
     "banks",
     <BanksActiveFilters
       key="b"
-      chips={[{ key: "name", label: "Name: Acme" }]}
+      chips={[{ key: "name", value: "Acme" }]}
       onRemove={vi.fn()}
       onClearAll={vi.fn()}
     />,
@@ -49,14 +50,14 @@ it.each([
     "bank accounts",
     <BankAccountsActiveFilters
       key="a"
-      chips={[{ key: "iban", label: "IBAN: ES" }] as never}
+      chips={[{ key: "holderName", value: "Alice" }]}
       onRemove={vi.fn()}
       onClearAll={vi.fn()}
     />,
-    "bank-accounts-filters__chip-iban",
+    "bank-accounts-filters__chip-holderName",
   ],
 ])("%s chip-remove is 24px (WCAG 2.5.8) and 44px on coarse pointers", (_n, ui, testId) => {
-  render(ui);
+  renderWithIntl(ui);
   expect(screen.getByTestId(testId)).toHaveClass("size-6", "any-pointer-coarse:size-11");
   expect(screen.getByTestId(testId)).not.toHaveClass("size-4");
 });

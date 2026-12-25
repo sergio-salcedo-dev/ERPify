@@ -1,6 +1,7 @@
 "use client";
 
 import { ResourceBulkBar } from "@/components/erpify";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 interface BankAccountsBulkBarProps {
   count: number;
@@ -20,15 +21,17 @@ export function BankAccountsBulkBar({
   onConfirmDelete,
 }: Readonly<BankAccountsBulkBarProps>) {
   return (
-    <ResourceBulkBar
-      count={count}
-      names={names}
-      onClear={onClear}
-      onConfirmDelete={onConfirmDelete}
-      entitySingular="account"
-      entityPlural="accounts"
-      testIdPrefix="bank-accounts-list"
-      deleteTestId={BULK_DELETE_TESTID}
-    />
+    <SurfaceLanguage lang="en" className="contents">
+      <ResourceBulkBar
+        count={count}
+        names={names}
+        onClear={onClear}
+        onConfirmDelete={onConfirmDelete}
+        entitySingular="account"
+        entityPlural="accounts"
+        testIdPrefix="bank-accounts-list"
+        deleteTestId={BULK_DELETE_TESTID}
+      />
+    </SurfaceLanguage>
   );
 }

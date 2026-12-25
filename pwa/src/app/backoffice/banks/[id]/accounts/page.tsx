@@ -2,6 +2,7 @@
 
 import { isDeadCursor } from "@/context/shared/search/application/isDeadCursor";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Plus } from "lucide-react";
@@ -48,19 +49,24 @@ function genericProblem(detail: string): ProblemDetails {
   };
 }
 
-/** Client-side guard problem: a malformed bank id never reaches the network. */
+const INVALID_BANK_ID = "invalid-uuid";
+
+/** Client-side guard problem: a malformed bank id never reaches the network. Its words are given where it is shown. */
 function invalidUuidProblem(): ProblemDetails {
   return {
-    type: "invalid-uuid",
-    title: "Invalid bank reference",
+    type: INVALID_BANK_ID,
+    title: "",
     status: HttpStatus.BAD_REQUEST,
-    detail: "The bank id in the URL is not a valid identifier.",
     instance: uuidV7(),
     "correlation-id": uuidV7(),
   };
 }
 
 export default function BankAccountsPage() {
+  const t = useTranslations("bankAccounts");
+  const routes = useTranslations("routes");
+  const banks = useTranslations("banks");
+  const locale = useLocale();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
 
@@ -187,12 +193,12 @@ export default function BankAccountsPage() {
       setDeleteError(null);
       const deleted = accounts.find((account) => account.id === deletedId);
       toastNotifier.success(
-        "Account deleted",
+        t("list.deleted"),
         deleted ? { description: deleted.holderName } : undefined,
       );
       loadAccounts({ silent: true });
     },
-    [accounts, loadAccounts],
+    [accounts, loadAccounts, t],
   );
 
   const handleAccountDeleteFailed = useCallback((itemId: string, failure: ProblemDetails) => {
@@ -223,11 +229,11 @@ export default function BankAccountsPage() {
             onClick={() => {
               loadAccounts();
             }}
-            aria-label="Refresh list"
-            title="Refresh the accounts list"
+            aria-label={t("list.refresh")}
+            title={t("list.refreshHint")}
             data-testid="bank-accounts__delete-error-refresh"
           >
-            Refresh list
+            {t("list.refresh")}
           </Button>
         );
       case BankAccountProblemType.NOT_CLOSED:
@@ -235,17 +241,25 @@ export default function BankAccountsPage() {
           <Link
             href={safeHref(bankAccountRoutes.edit(id, deleteError.itemId))}
             className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            aria-label="Edit account"
-            title="Edit this account to close it"
+            aria-label={t("actions.editAccount")}
+            title={t("actions.editToClose")}
             data-testid="bank-accounts__delete-error-edit"
           >
-            Edit account
+            {t("actions.editAccount")}
           </Link>
         );
       default:
         return undefined;
     }
   })();
+
+  // The malformed id is this page's own finding, so it is told in the reader's language; every other
+  // problem is shown as it was sent.
+  const isInvalidBankId = problem?.type === INVALID_BANK_ID && !isUuid(id);
+  const shownProblem =
+    problem !== null && isInvalidBankId
+      ? { ...problem, title: t("ofBank.invalidBank"), detail: t("ofBank.invalidBankDetail") }
+      : problem;
 
   // An empty result with no navigation affordance reads as first-run empty; an
   // empty page that still offers a step stays READY so the controls render.
@@ -270,11 +284,11 @@ export default function BankAccountsPage() {
           )}
           data-icon="inline-start"
           data-testid="bank-accounts__back"
-          aria-label="Back to bank"
-          title="Back to bank"
+          aria-label={t("ofBank.back")}
+          title={t("ofBank.back")}
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Back to bank
+          {t("ofBank.back")}
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="bank-accounts__heading min-w-0">
@@ -282,10 +296,10 @@ export default function BankAccountsPage() {
               className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
               data-testid="bank-accounts__title"
             >
-              Associated accounts
+              {banks("fields.associatedAccounts")}
             </h1>
             <p className="text-muted-foreground mt-1 text-sm" data-testid="bank-accounts__subtitle">
-              Accounts linked to this bank.
+              {t("ofBank.subtitle")}
             </p>
           </div>
           <Link
@@ -296,11 +310,11 @@ export default function BankAccountsPage() {
             )}
             data-icon="inline-start"
             data-testid="bank-accounts__new-button"
-            aria-label="Create a new account"
-            title="Create a new account"
+            aria-label={t("ofBank.create")}
+            title={t("ofBank.create")}
           >
             <Plus className="size-3.5" aria-hidden="true" />
-            New account
+            {routes("newAccount")}
           </Link>
         </div>
       </header>
@@ -317,7 +331,8 @@ export default function BankAccountsPage() {
       <AsyncBoundary
         state={boundaryState}
         data={accounts}
-        error={problem ?? undefined}
+        error={shownProblem ?? undefined}
+        problemLang={isInvalidBankId ? locale : undefined}
         loading={<BankAccountsListSkeleton rows={Math.min(pageSize, 8)} />}
         errorAction={
           <Button
@@ -327,16 +342,16 @@ export default function BankAccountsPage() {
             onClick={() => {
               loadAccounts();
             }}
-            title="Retry loading accounts"
-            aria-label="Retry loading accounts"
+            title={t("list.retryName")}
+            aria-label={t("list.retryName")}
             data-testid="bank-accounts__retry"
           >
-            Retry
+            {t("list.retry")}
           </Button>
         }
         emptyVariant="first-run"
-        emptyHeading="No associated accounts"
-        emptyDescription="This bank has no associated accounts."
+        emptyHeading={t("ofBank.emptyHeading")}
+        emptyDescription={t("ofBank.emptyDescription")}
       >
         {(data) => (
           <>

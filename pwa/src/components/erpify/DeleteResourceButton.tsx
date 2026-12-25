@@ -133,6 +133,7 @@ export function DeleteResourceButton({
       variant="destructive"
       size="sm"
       data-icon="inline-start"
+      lang="en"
       data-testid={triggerTestId}
       aria-label={`Delete ${entityNoun} ${resourceLabel}`}
       title={`Delete ${entityNoun} ${resourceLabel}`}
@@ -145,7 +146,12 @@ export function DeleteResourceButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {isControlled ? null : <DialogTrigger render={trigger ?? defaultTrigger} />}
-      <DialogContent className="sm:max-w-md" data-testid={`${testIdPrefix}__delete-dialog`}>
+      <DialogContent
+        className="sm:max-w-md"
+        // The guard's words are its owner's; the confirmation's are written here.
+        lang={guard?.active ? undefined : "en"}
+        data-testid={`${testIdPrefix}__delete-dialog`}
+      >
         {guard?.active ? (
           <>
             <DialogHeader>
@@ -171,7 +177,7 @@ export function DeleteResourceButton({
             <DialogFooter>
               <DialogClose
                 render={
-                  <Button variant="ghost" aria-label="Close" title="Close">
+                  <Button variant="ghost" lang="en" aria-label="Close" title="Close">
                     Close
                   </Button>
                 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -17,6 +18,7 @@ import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { FormField, MutationError } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useIbanError } from "../_lib/useIbanError";
 import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
 
 /**
@@ -32,6 +34,8 @@ import { bankAccountRoutes } from "../_lib/bankAccountRoutes";
  * for a genuine failure (validation the client missed, network, 5xx).
  */
 export function BankAccountIbanLookup() {
+  const t = useTranslations("bankAccounts");
+  const ibanError = useIbanError();
   const router = useRouter();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -88,13 +92,13 @@ export function BankAccountIbanLookup() {
       <div className="flex items-start gap-2">
         <FormField
           name="iban"
-          label="Find by IBAN"
-          error={errors.iban?.message}
+          label={t("lookup.label")}
+          error={ibanError(errors.iban)}
           className="min-w-56"
         >
           <Input
             {...register("iban")}
-            placeholder="e.g. DE89370400440532013000"
+            placeholder={t("lookup.placeholder")}
             autoComplete="off"
             disabled={isSubmitting}
             data-testid="bank-accounts-iban-lookup__input"
@@ -105,13 +109,13 @@ export function BankAccountIbanLookup() {
           variant="outline"
           size="icon"
           disabled={isSubmitting}
-          aria-label="Find account by IBAN"
-          title="Find account by IBAN"
+          aria-label={t("lookup.submit")}
+          title={t("lookup.submit")}
           className="mt-6"
           data-testid="bank-accounts-iban-lookup__submit"
         >
           <Search className="size-4" aria-hidden="true" />
-          <span className="sr-only">Find account by IBAN</span>
+          <span className="sr-only">{t("lookup.submit")}</span>
         </Button>
       </div>
 
@@ -120,7 +124,7 @@ export function BankAccountIbanLookup() {
           className="text-muted-foreground text-sm"
           data-testid="bank-accounts-iban-lookup__not-found"
         >
-          No account found for that IBAN.
+          {t("lookup.notFound")}
         </output>
       ) : null}
 

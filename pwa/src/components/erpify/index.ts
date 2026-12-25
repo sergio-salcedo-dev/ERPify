@@ -42,6 +42,7 @@ export { ResourceColumnPicker } from "./ResourceColumnPicker";
 export { ResourceViewToggle } from "./ResourceViewToggle";
 export type { ResourceView } from "./ResourceViewToggle";
 export { SoonMarker } from "./SoonMarker";
+export { SLOT, SlottedMessage } from "./SlottedMessage";
 export { Spinner } from "./Spinner";
 export { StatusBadge } from "./StatusBadge";
 export type { StatusBadgeVariant } from "./StatusBadge";

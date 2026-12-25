@@ -52,6 +52,7 @@ export function ResourceColumnPicker<K extends string>({
           <Button
             variant="outline"
             size="sm"
+            lang="en"
             aria-label="Choose columns"
             title="Choose visible columns"
             data-testid={testId}
@@ -64,7 +65,7 @@ export function ResourceColumnPicker<K extends string>({
       />
       <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Visible columns</DropdownMenuLabel>
+          <DropdownMenuLabel lang="en">Visible columns</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {pinned.map((k) => (
             <DropdownMenuCheckboxItem

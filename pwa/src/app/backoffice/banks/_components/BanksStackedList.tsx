@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -50,6 +51,7 @@ export function BanksStackedList({
   density = "compact",
   className,
 }: Readonly<BanksStackedListProps>) {
+  const t = useTranslations("banks");
   const dates = useDateTimeProvider();
   const { focusedRow, setFocusedRow, rowRefs, handleKeyDown } = useRowKeyboardNavigation<Bank>({
     items: banks,
@@ -66,7 +68,7 @@ export function BanksStackedList({
 
   return (
     <ul
-      aria-label="Banks"
+      aria-label={t("list.label")}
       className={cn("banks-stacked flex list-none flex-col gap-2 p-0", className)}
       data-testid="banks-stacked"
     >
@@ -85,7 +87,7 @@ export function BanksStackedList({
             {onToggleSelect ? (
               <input
                 type="checkbox"
-                aria-label={`Select bank ${bank.name}`}
+                aria-label={t("list.select", { name: bank.name })}
                 checked={selected}
                 onChange={() => onToggleSelect(bank.id)}
                 className="banks-stacked__select accent-primary border-border relative z-10 size-4 flex-none cursor-pointer rounded"
@@ -104,7 +106,7 @@ export function BanksStackedList({
                   {bank.shortName}
                 </span>
                 {recent ? (
-                  <StatusBadge variant="success" label="New" className="flex-none" />
+                  <StatusBadge variant="success" label={t("status.new")} className="flex-none" />
                 ) : null}
               </div>
               <Link

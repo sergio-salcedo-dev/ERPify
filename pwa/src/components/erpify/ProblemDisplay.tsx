@@ -14,6 +14,8 @@ import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetail
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { REQUEST_TIMEOUT } from "@/context/shared/http-client/domain/HttpClient";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { cn } from "@/components/cn";
 import { CorrelationIdChip } from "./CorrelationIdChip";
 
@@ -84,6 +86,13 @@ const problemVariants = cva("text-foreground rounded-md border", {
 interface ProblemDisplayProps extends VariantProps<typeof problemVariants> {
   /** RFC 9457 envelope from the API. Rendered verbatim — never paraphrased. */
   problem: ProblemDetails;
+  /**
+   * The language the envelope's own words (title, detail, violations) are written in: the API's, unless the
+   * owner rewrote them in the language of its surface.
+   */
+  problemLang?: Locale;
+  /** The language of `detail` where the owner rewrote the title alone. */
+  detailLang?: Locale;
   /** Optional recovery action (e.g. retry button). */
   action?: ReactNode;
   className?: string;
@@ -204,6 +213,7 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
   return (
     <details
       className={cn("problem-display__debug border-t pt-3", rule)}
+      lang="en"
       data-testid="problem-display__debug"
     >
       <summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium tracking-wider uppercase select-none">
@@ -217,6 +227,8 @@ function DebugSection({ debug, rule, depth = 0 }: Readonly<DebugSectionProps>) {
 export function ProblemDisplay({
   problem,
   variant = "inline",
+  problemLang = Locale.EN,
+  detailLang = problemLang,
   action,
   className,
 }: Readonly<ProblemDisplayProps>) {
@@ -260,6 +272,7 @@ export function ProblemDisplay({
                 "problem-display__status rounded px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider sm:text-xs",
                 tone.badge,
               )}
+              lang="en"
               data-testid="problem-display__status"
             >
               {statusLabel}
@@ -274,6 +287,7 @@ export function ProblemDisplay({
           </div>
           <h3
             className="problem-display__title text-foreground mt-1.5 text-sm leading-tight font-semibold break-words sm:text-base"
+            lang={problemLang}
             data-testid="problem-display__title"
           >
             {problem.title}
@@ -281,6 +295,7 @@ export function ProblemDisplay({
           {problem.detail ? (
             <p
               className="problem-display__detail text-muted-foreground mt-1 text-xs break-words sm:text-sm"
+              lang={detailLang}
               data-testid="problem-display__detail"
             >
               {problem.detail}
@@ -292,6 +307,7 @@ export function ProblemDisplay({
       {violations.length > 0 ? (
         <ul
           className="problem-display__violations text-muted-foreground ml-10 list-disc space-y-0.5 text-xs sm:text-sm"
+          lang={problemLang}
           data-testid="problem-display__violations"
         >
           {violations.map((v, i) => (
@@ -305,7 +321,9 @@ export function ProblemDisplay({
       {debug ? <DebugSection debug={debug} rule={tone.rule} /> : null}
 
       <footer className="problem-display__footer flex flex-col items-start justify-between gap-x-4 gap-y-2 sm:flex-row sm:items-center">
-        <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" className="min-w-0" />
+        <SurfaceLanguage lang="en" className="min-w-0">
+          <CorrelationIdChip id={problem["correlation-id"]} label="Error ID:" />
+        </SurfaceLanguage>
         {action ? <div className="problem-display__action shrink-0">{action}</div> : null}
       </footer>
     </section>
