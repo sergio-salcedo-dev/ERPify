@@ -47,7 +47,7 @@ context:
 | Members, ADMIN | `GET /api/v1/organization/members` | 200 keyset page of `{userId,email,status,roles,joinedAt}` + cursor-only envelope; two statements for the page | N/A |
 | Members, non-ADMIN | VIEWER/EDITOR/MANAGER/AUDIT_READER/role-less | 403 `forbidden` | pipeline |
 | Members, second organization seeded | ADMIN of org A | only org A's members | N/A |
-| Members, identity in any status | INVITED / SUSPENDED / DEACTIVATED / REVOKED | listed with its status | N/A |
+| Members, identity in any status | INVITED / SUSPENDED / DEACTIVATED | listed with its status; a REVOKED invitee holds no membership | N/A |
 | Members, membership whose identity is gone | unbacked `user_id` | omitted; 200; page may be shorter than `limit` with `hasNext` true | N/A |
 | Members, any filter | `filters[0][field]=email…` | 422 `unknown-search-field` | search pipeline |
 | Members, sort other than `joinedAt` | `sort=email` | 422 `unknown-sort-field` | search pipeline |
@@ -133,7 +133,7 @@ Pinned by `StaticAuthorizationPolicyOrganizationResourceTest`, `PermissionResolv
 - The caller's user id reaches the controllers through `Shared\Audit\Application\ActorContextFactory`, so `Organization` imports no `Iam` security type.
 - Seams (`api/.bounded-context-allowlist`, mirrored in deptrac): `OrganizationProfileFinder → Membership\Application\ResolveCallerOrganizationId` (intra-context), `OrganizationMemberSearcher → Iam\Identity\Application\Directory\IdentitySummaries` and `→ …\IdentitySummary`.
 - `pagination.count` (detailed mode) counts memberships, an unbacked one included: it is the membership page's navigation, not a head count.
-- A `REVOKED` invitee keeps its membership row (nothing removes it on revocation), so it is listed with that status; membership cleanup on revocation is not built and no lifecycle logic was added here.
+- A `REVOKED` invitee holds no membership, so it is not listed (`docs/adr/identity-invitation-lifecycle.md` D15).
 - Fixtures: `trent`, `victor` and `edith` gained a membership so the Behat lane can read the profile per tier; `leo` stays without one.
 - The page stays at `/backoffice/companies` under the label "My organization" — a cosmetic mismatch, accepted.
 - `RolesBadges` and `UserStatusBadge` are the users register's components: both now render an unknown token as text, and `RolesBadges` orders by privilege so `ADMIN` is never folded into "+N". The users register had the same flaw and gets the same fix.

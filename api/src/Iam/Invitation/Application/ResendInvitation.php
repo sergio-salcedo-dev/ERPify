@@ -32,7 +32,9 @@ use LogicException;
  *
  * Each resend records who resent the person's invitation through {@see RecordInvitationAudit}, the seam the
  * identity context publishes for it, inside this transaction and after the invitations are locked — the order
- * the erasure takes them in.
+ * the erasure takes them in. The identity is locked before anything is published: publishing takes the
+ * projections' checkpoint row and holds it to the commit, so a resend that published first would wait for a person
+ * whose holder is waiting for that checkpoint.
  *
  * The object coupling is the two entry points sharing one reissue: each adds the not-found answer its own
  * caller is owed, over the same token, mailer, event bus, audit and transaction collaborators.
@@ -65,7 +67,7 @@ final readonly class ResendInvitation
                 $invitation = $this->invitations->findByIdForUpdate($invitationId)
                     ?? throw new InvitationNotFound($invitationId);
 
-                $user = $this->users->findById($invitation->invitedUserId())
+                $user = $this->users->findByIdForUpdate($invitation->invitedUserId())
                     ?? throw InvitedIdentityUnavailable::missing();
 
                 // The invitation's own `SENT` guard is not sufficient: revoking one of several invitations
@@ -116,7 +118,7 @@ final readonly class ResendInvitation
                     throw new ResendableInvitationNotFound($userId);
                 }
 
-                $user = $this->users->findById($userId) ?? throw InvitedIdentityUnavailable::missing();
+                $user = $this->users->findByIdForUpdate($userId) ?? throw InvitedIdentityUnavailable::missing();
 
                 if (!$user->isInvited()) {
                     throw new ResendableInvitationNotFound($userId);

@@ -519,6 +519,12 @@ process, never the operator.
   ```
 
   A count that comes back after the repair with no old replica running is a defect in a statement or a writer, not a leftover ([`audit-activity-log.md`](adr/audit-activity-log.md) D4).
+- **An old image serving after `Version20261225223000` leaves memberships of people who never joined.** It revokes an invitation without removing the membership, so the member list shows that person again, and rolling forward does not run `up()` a second time. Rolling back with `down()` and forward again repairs it. Otherwise run the statement once, when no old replica is left:
+
+  ```sql
+  DELETE FROM membership m USING identity_user u WHERE u.id = m.user_id AND u.status = 'REVOKED';
+  ```
+
 - **Rolling back past a column drop means running `down()` first, and no `make` target does it.** `make/db.mk` exposes `db.migrate` and nothing that reverses it. Take the schema back one migration **before** starting the old image:
 
   ```bash

@@ -21,6 +21,7 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli\CapturingInvitationEmailSender;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -111,19 +112,34 @@ final class ResendInvitationTest extends TestCase
         $this->assertSame([], $this->auditLogger->records);
     }
 
+    /**
+     * The order the revocation and the accept hold too: publishing keeps the projections' checkpoint to the commit, so
+     * the person is locked before it.
+     */
     #[Test]
-    public function itTakesTheRowLockBeforeReissuing(): void
+    public function itLocksTheInvitationsThenTheIdentityBeforePublishing(): void
     {
-        [$invitation] = $this->sentInvitation();
-        $invitations = new InMemoryInvitationRepository($invitation);
-        $users = new InMemoryUserRepository(UserMother::invited(UserMother::DEFAULT_ID));
+        $entryPoints = ['resend' => self::INVITATION_ID, 'resendForInvitedUser' => UserMother::DEFAULT_ID];
 
-        $this->useCase($invitations, $users, new SpyInvitationEmailSender(), new RecordingEventBus())
-            ->resend(self::INVITATION_ID)
-        ;
+        foreach ($entryPoints as $entryPoint => $id) {
+            $journal = new LockOrderJournal();
+            [$invitation] = $this->sentInvitation();
+            $invitations = new InMemoryInvitationRepository($invitation);
+            $users = new InMemoryUserRepository(UserMother::invited(UserMother::DEFAULT_ID));
+            $eventBus = new RecordingEventBus();
+            $invitations->lockOrderJournal = $journal;
+            $users->lockOrderJournal = $journal;
+            $eventBus->lockOrderJournal = $journal;
 
-        $this->assertSame([self::INVITATION_ID], $invitations->lockedReads);
-        $this->assertSame([], $invitations->unlockedReads);
+            $this->useCase($invitations, $users, new SpyInvitationEmailSender(), $eventBus)->{$entryPoint}($id);
+
+            $this->assertSame(
+                [LockOrderJournal::IAM_INVITATION, LockOrderJournal::IDENTITY_USER, LockOrderJournal::EVENT_STORE],
+                \array_slice($journal->crossTableOrder(), 0, 3),
+                $entryPoint,
+            );
+            $this->assertSame([], $invitations->unlockedReads, $entryPoint);
+        }
     }
 
     #[Test]

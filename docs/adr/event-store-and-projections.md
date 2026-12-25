@@ -133,7 +133,7 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   (`SessionSubjectLock::holdForAdmission()`, que esa búsqueda léxica no ve; el `SessionRevoked` de una fila correlada de otra identidad
   lo precede el bloqueo de esa fila), así que hoy son 16, 1 y 8 (los siete casos de uso de `Bank`/`BankAccount` y `SendInvitation`) — y es una
   cota superior, porque una lectura con bloqueo no tiene por qué ser la del
-  agregado cuyo stream se anexa (`AcceptInvitation` anexa al del usuario bajo el lock de la invitación). Ni el
+  agregado cuyo stream se anexa. Ni el
   índice: `event_store_stream_version_uniq` incluye `tenant_id`, que hoy se escribe siempre `NULL`, y
   PostgreSQL trata los `NULL` como distintos (`NULLS DISTINCT`), así que no impone nada y dos *appends*
   concurrentes pueden registrar la misma versión. Por eso la versión es informativa: el escritor no captura la
@@ -440,10 +440,10 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
   los dos revokes masivos de sesión, así que un borrado los mueve **todos al mismo seudónimo**: comparten una
   sola secuencia de versiones —informativa, no garantizada por índice alguno (enmienda de 2026-09-28 en D4)—
   bajo un único `aggregate_id`, y separarlos dispersaría un stream coherente.
-- `AcceptInvitation` publica ahora eventos claveados por el usuario mientras sostiene el lock de la fila de
-  **invitación**, no el de la identidad. Es inocuo porque `aggregate_version` es informativo (enmienda de
-  2026-09-28 más arriba): ese UNIQUE es inerte con `tenant_id` siempre `NULL`, y el día que deje de serlo es
-  esa enmienda la que se retoma.
+- `AcceptInvitation` publica eventos claveados por el usuario mientras sostiene los locks de la fila de la
+  invitación y de la identidad. Aun así `aggregate_version` es informativo (enmienda de 2026-09-28 más arriba):
+  ese UNIQUE es inerte con `tenant_id` siempre `NULL`, y el día que deje de serlo es esa enmienda la que se
+  retoma.
 - **El radio de explosión de ese «falla ruidosamente», dicho antes de que alguien lo descubra.**
   `ProjectionRunner::project()` llama al deserializador **sin `catch`**, y `RunProjectionsOnDomainEvent` llama
   a `catchUpAll()` también sin `catch`, disparado por *todo* `DomainEvent` y —para los eventos de `Iam` sin

@@ -46,9 +46,9 @@ final readonly class AcceptInvitation
      * @param Closure(): HashedPassword $hashPassword defers the KDF of the submitted password; invoked only
      *                                                after every dead-token check has passed, so a garbage
      *                                                token never costs a KDF run. The hash therefore runs
-     *                                                while the invitation row lock is held — a few extra ms
-     *                                                serialising only concurrent accepts of the SAME token,
-     *                                                which is the very race the lock exists to serialise.
+     *                                                while the invitation and identity rows are locked: a few
+     *                                                extra ms for whoever else writes this invitation or this
+     *                                                person, which are the races the locks exist to serialise.
      *
      * @throws InvalidToken when the token is not eligible in any of the five cases
      */
@@ -71,7 +71,9 @@ final readonly class AcceptInvitation
                     throw new InvalidToken();
                 }
 
-                $user = $this->users->findById($invitation->invitedUserId()) ?? throw new InvalidToken();
+                // Locked: a revocation of ANOTHER invitation of the same person meets this accept on the identity row
+                // only, and an unlocked read would activate over the withdrawal it committed.
+                $user = $this->users->findByIdForUpdate($invitation->invitedUserId()) ?? throw new InvalidToken();
 
                 // A SENT invitation must point at an INVITED identity; any other status is a desync that would
                 // otherwise leak a distinguishable 409 from activate(), so it collapses to the opaque wall.
