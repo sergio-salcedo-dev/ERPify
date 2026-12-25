@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance;
 
+use Erpify\Shared\Audit\Application\CorrelatedErasureEntries;
 use Erpify\Shared\Audit\Application\SubjectErasureReconciler;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -11,8 +12,9 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Runs the GDPR subject-erasure reconciliation on the daily schedule and alarms when a destroyed key has no
- * `GDPR_SUBJECT_ERASED` evidence, so the integrity divergence surfaces in monitoring instead of staying
- * silent. It only reports — remediation (recording the missing entry) stays a human decision.
+ * `GDPR_SUBJECT_ERASED` evidence, or when an anonymised row or erasure evidence still carries a correlation id, so
+ * the divergence surfaces in monitoring instead of staying silent. It only reports — remediation stays a human
+ * decision. The two findings are separate lines because they are repaired differently, and neither hides the other.
  *
  * `error` and not `warning`, and the reason is no longer the buffered handler: this alarm goes to the
  * always-on `observability` channel, which `monolog.yaml` excludes from `fingers_crossed` by name, so it
@@ -32,6 +34,7 @@ final readonly class ReconcileSubjectErasuresHandler
 {
     public function __construct(
         private SubjectErasureReconciler $reconciler,
+        private CorrelatedErasureEntries $correlatedEntries,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -41,15 +44,22 @@ final readonly class ReconcileSubjectErasuresHandler
     {
         unset($message);
 
-        $unreconciled = $this->reconciler->unreconciledScopes();
+        $this->alarm(
+            'GDPR subject-erasure integrity divergence: {count} destroyed key(s) without a GDPR_SUBJECT_ERASED entry.',
+            \count($this->reconciler->unreconciledScopes()),
+        );
+        $this->alarm(
+            'GDPR erasure divergence: {count} anonymised or evidence audit row(s) still carry a correlation id.',
+            $this->correlatedEntries->count(),
+        );
+    }
 
-        if ([] === $unreconciled) {
+    private function alarm(string $message, int $count): void
+    {
+        if (0 === $count) {
             return;
         }
 
-        $this->logger->error(
-            'GDPR subject-erasure integrity divergence: {count} destroyed key(s) without a GDPR_SUBJECT_ERASED entry.',
-            ['count' => \count($unreconciled), 'inspectWith' => 'audit:gdpr:reconcile-erasures'],
-        );
+        $this->logger->error($message, ['count' => $count, 'inspectWith' => 'audit:gdpr:reconcile-erasures']);
     }
 }

@@ -71,7 +71,7 @@ final class AuditLogSchemaListener extends InjectedTableSchemaListener
                 $this->column('action', Types::STRING)->setLength(100)->create(),
                 $this->column('actor_type', Types::STRING)->setLength(16)->create(),
                 $this->column('actor_id', Types::GUID)->setNotNull(false)->create(),
-                $this->column('correlation_id', Types::GUID)->create(),
+                $this->column('correlation_id', Types::GUID)->setNotNull(false)->create(),
                 $this->column('resource_type', Types::STRING)->setLength(100)->setNotNull(false)->create(),
                 $this->column('resource_id', Types::GUID)->setNotNull(false)->create(),
                 $this->column('metadata', Types::JSONB)->create(),

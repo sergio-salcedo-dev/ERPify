@@ -15,10 +15,12 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 /**
  * {@link AuditActorAnonymiser} over the append-only `audit_log` via plain DBAL. The "forget me" erasure is
  * one parameterised UPDATE that overwrites a subject's `actor_id` with a single freshly minted UUIDv7,
- * redacts `ip`/`user_agent` to {@see AuditRedaction::SENTINEL} and raises the materialised `actor_erased`
- * flag — never a DELETE, so the security trail survives. It writes that sentinel unguarded, over a never
- * captured value as readily as over a real one, which is sound HERE and only here: every row it matches
- * was authored by the one person being forgotten, so nothing it overwrites belonged to anybody else.
+ * redacts `ip`/`user_agent` to {@see AuditRedaction::SENTINEL}, clears `correlation_id` and raises the
+ * materialised `actor_erased` flag — never a DELETE, so the security trail survives. The correlation id goes
+ * because it is also in the logs of the request that wrote the row, which no erasure rewrites and which may name
+ * the person. The sentinel is written unguarded, over a never captured value as readily as over a real one, which
+ * is sound HERE and only here: every row it matches was authored by the one person being forgotten, so nothing it
+ * overwrites belonged to anybody else.
  * The original
  * id is neither stored nor derivable from the pseudonym, so the link to the person is broken irreversibly
  * (effective anonymisation, not keyed pseudonymisation that a leaked key could reverse). The narrowing
@@ -74,7 +76,7 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
         $affectedRows = (int) $this->connection->executeStatement(
             'UPDATE audit_log '
             . 'SET actor_id = CAST(:pseudonym AS UUID), ip = :redacted, user_agent = :redacted, '
-            . 'actor_erased = TRUE '
+            . 'actor_erased = TRUE, correlation_id = NULL '
             . 'WHERE id IN ('
             . 'SELECT id FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID) ORDER BY id FOR UPDATE'
             . ')',

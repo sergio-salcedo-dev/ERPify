@@ -124,7 +124,7 @@ function AuditEntryDrawerBody({
             Follow this actor
           </Button>
         ) : null}
-        {onFollowCorrelation ? (
+        {onFollowCorrelation && entry.correlationId !== null ? (
           <Button
             type="button"
             variant="outline"
@@ -223,7 +223,7 @@ function AuditEntryDrawerBody({
 
       <Section title="Correlation">
         <Field label="Correlation">
-          <CorrelationIdChip id={entry.correlationId} />
+          <CorrelationValue id={entry.correlationId} />
         </Field>
       </Section>
 
@@ -289,6 +289,12 @@ function ResourceValue({ entry }: Readonly<{ entry: AuditEntry }>) {
       ) : null}
     </span>
   );
+}
+
+/** The id chip, or «—» for an entry stored without one: an erasure leaves no key into the request logs. */
+function CorrelationValue({ id }: Readonly<{ id: string | null }>) {
+  if (id === null) return <span className="text-text-subtle">—</span>;
+  return <CorrelationIdChip id={id} />;
 }
 
 /**

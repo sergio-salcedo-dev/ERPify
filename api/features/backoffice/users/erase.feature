@@ -47,10 +47,11 @@ Feature: Erase an identity (GDPR right to erasure)
     And there should have 0 records in SQL result
     And I execute the SQL query "SELECT id FROM audit_log WHERE id = '0190f200-0000-7000-8000-00000000ee21' AND actor_erased = TRUE"
     And there should have 1 records in SQL result
-    # The two compliance rows survive, attributed to the acting admin (0190…a66), never the subject.
-    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'GDPR_SUBJECT_ERASED' AND actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+    # The two compliance rows survive, attributed to the acting admin (0190…a66), never the subject. Each is found
+    # through the pseudonym it shares with the subject's anonymised row, which is this erasure and no other.
+    And I execute the SQL query "SELECT c.id FROM audit_log c JOIN audit_log t ON c.resource_id = t.actor_id WHERE t.id = '0190f200-0000-7000-8000-00000000ee21' AND c.action = 'GDPR_SUBJECT_ERASED' AND c.actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And there should have 1 records in SQL result
-    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'GDPR_ERASURE_EXECUTED' AND actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
+    And I execute the SQL query "SELECT c.id FROM audit_log c JOIN audit_log t ON c.metadata->>'anonymized_actor_id' = t.actor_id::text WHERE t.id = '0190f200-0000-7000-8000-00000000ee21' AND c.action = 'GDPR_ERASURE_EXECUTED' AND c.actor_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66'"
     And there should have 1 records in SQL result
     # The subject's real id survives in NO metadata of any row. Matched over the whole column as text, not by
     # key name: a key holding the id under a different name is the same defect. Matching the column as text
@@ -70,12 +71,10 @@ Feature: Erase an identity (GDPR right to erasure)
     And I execute the SQL query "SELECT a.id FROM audit_log a JOIN identity_user u ON a.metadata::text ILIKE '%' || u.id::text || '%'"
     And there should have 0 records in SQL result
     # …and the compliance row is still USABLE evidence: it names the subject as its resource, anonymised in
-    # place to the pseudonym, so the record survives the identifier. Scoped by correlation id like the two
-    # assertions above it: an exact count over the whole table is a claim about the suite's history rather
-    # than about this erasure, and goes red the day a second scenario erases anybody before this one runs.
+    # place to the pseudonym, so the record survives the identifier.
     # What the pseudonym buys is a LINK, not an attribution — `audit_log` does not answer WHICH person by
     # design (D4 bans the crosswalk), and the link itself is only as long-lived as the trail it points into.
-    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action = 'GDPR_SUBJECT_ERASED' AND resource_type = 'User' AND resource_erased = TRUE AND resource_id <> '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'"
+    And I execute the SQL query "SELECT c.id FROM audit_log c JOIN audit_log t ON c.resource_id = t.actor_id WHERE t.id = '0190f200-0000-7000-8000-00000000ee21' AND c.action = 'GDPR_SUBJECT_ERASED' AND c.resource_type = 'User' AND c.resource_erased = TRUE AND c.resource_id <> '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'"
     And there should have 1 records in SQL result
     # The evidence is LINKED to the trail it explains: the pseudonym on the compliance row is the same one the
     # subject's anonymised audit row carries. One person, one anonymous identity — which is what makes the
@@ -144,6 +143,31 @@ Feature: Erase an identity (GDPR right to erasure)
     # `identity_owed_administrator_alert` by `user_id`, a single statement whether it matches a row or none.
     # The preferences row is +1 on the same terms: one DQL DELETE of `iam_user_preferences` by `user_id`.
     And 35 requests got executed for doctrine connection "default"
+
+  Scenario: No row an erasure anonymises or writes keeps the id of a request
+    # An audit row the subject authored and a business event about them, both written by one request.
+    Given I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, actor_erased, resource_erased, occurred_on) VALUES ('0190f200-0000-7000-8000-00000000ec21', 'change', 'BANK_UPDATED', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63', '0190f200-0000-7000-8000-00000000ec31', 'Bank', '0190f200-0000-7000-8000-00000000ec41', '{}', false, false, '2026-03-01 12:00:00+00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, event_version, payload, metadata, tenant_id, occurred_on, recorded_on) VALUES ('0190f200-0000-7000-8000-00000000ec01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63', 'Iam.Identity', 1, 'erpify.iam.identity.suspended', 1, '{}', jsonb_build_object('correlation_id', '0190f200-0000-7000-8000-00000000ec31'), NULL, '2026-03-01 12:00:00+00', NOW())" on connection "seed"
+    And I am logged in as an administrator
+    When I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a63/erase" with body:
+    """
+    {
+      "currentPassword": "admin-password"
+    }
+    """
+    Then the response status code should be 204
+    # The id is also in the access log beside the request's path — the erase request's own path holds the subject's
+    # id — so a pseudonym stored next to it could be read back to the person from two sinks no erasure rewrites.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id IS NOT NULL AND (actor_erased OR resource_erased OR action IN ('GDPR_SUBJECT_ERASED', 'GDPR_ERASURE_EXECUTED'))"
+    And there should have 0 records in SQL result
+    And I execute the SQL query "SELECT id FROM audit_log WHERE id = '0190f200-0000-7000-8000-00000000ec21' AND actor_erased AND correlation_id IS NULL"
+    And there should have 1 records in SQL result
+    # …nor does any other row of the erase request carry its id, on either log.
+    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' UNION ALL SELECT event_id FROM event_store WHERE metadata->>'correlation_id' = '<correlationId>'"
+    And there should have 0 records in SQL result
+    # …nor does the business event, which is still there without it.
+    And I execute the SQL query "SELECT event_id FROM event_store WHERE event_id = '0190f200-0000-7000-8000-00000000ec01' AND NOT jsonb_exists(metadata, 'correlation_id')"
+    And there should have 1 records in SQL result
 
   Scenario: Erasure anonymises the subject's document references and never erases the document
     # A document the subject uploaded in the `Erased` state (the one a purge keyed on state would skip), holding
@@ -409,7 +433,9 @@ Feature: Erase an identity (GDPR right to erasure)
   # The proof comes first, so the answers below never depend on whether the target exists or is well-formed: a
   # caller who has not proved the password learns nothing about the id they named.
   Scenario: A wrong current password is refused before anything is erased
-    Given I am logged in as an administrator
+    # Evidence carries no correlation id to scope it by, so what the scenarios above left is removed first.
+    Given I execute the SQL query "DELETE FROM audit_log WHERE action IN ('GDPR_SUBJECT_ERASED', 'GDPR_ERASURE_EXECUTED')" on connection "seed"
+    And I am logged in as an administrator
     When I send a POST request to "/backoffice/users/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d/erase" with body:
     """
     {
@@ -420,7 +446,7 @@ Feature: Erase an identity (GDPR right to erasure)
     And the header "Content-Type" should contain "application/problem+json"
     And the JSON node "type" should be equal to "invalid-current-password"
     And there should have 1 "Erpify\Iam\Identity\Domain\Entity\User" entities found by "id=0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d"
-    And I execute the SQL query "SELECT id FROM audit_log WHERE correlation_id = '<correlationId>' AND action IN ('GDPR_SUBJECT_ERASED', 'GDPR_ERASURE_EXECUTED')"
+    And I execute the SQL query "SELECT id FROM audit_log WHERE action IN ('GDPR_SUBJECT_ERASED', 'GDPR_ERASURE_EXECUTED')"
     And there should have 0 records in SQL result
 
   Scenario: An erase that carries no current password is a 422, never an erasure

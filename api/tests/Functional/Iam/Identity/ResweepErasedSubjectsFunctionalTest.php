@@ -104,6 +104,16 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
         $this->assertSame(0, $this->rowsNamingTheSubject('event_store', 'aggregate_id'), 'business log');
         $this->assertSame(0, $this->rowsNamingTheSubject('iam_session', 'user_id'), 'session store');
 
+        $this->assertSame(
+            0,
+            $this->rowCount(
+                'SELECT COUNT(*) FROM audit_log WHERE correlation_id IS NOT NULL '
+                . "AND (actor_erased OR resource_erased OR action = 'GDPR_ERASURE_EXECUTED')",
+                [],
+            ),
+            'neither a row the tick anonymised nor its evidence joins to the logs of a request',
+        );
+
         // One pseudonym for the whole tick, read off the late row itself, and a compliance entry carrying it
         // (D4.1) — never the subject.
         $pseudonym = $this->connection->fetchOne(
@@ -123,7 +133,8 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
         $this->assertSame(
             1,
             $this->rowCount(
-                'SELECT COUNT(*) FROM event_store WHERE aggregate_id = CAST(:p AS UUID)',
+                'SELECT COUNT(*) FROM event_store WHERE aggregate_id = CAST(:p AS UUID) '
+                . "AND NOT jsonb_exists(metadata, 'correlation_id')",
                 ['p' => $pseudonym],
             ),
         );
@@ -313,9 +324,11 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
             'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on) '
             . 'VALUES (CAST(:event_id AS UUID), CAST(:aggregate_id AS UUID), :aggregate_type, 1, :event_name, '
-            . "1, CAST('{}' AS JSONB), CAST('{}' AS JSONB), NULL, :occurred_on, :occurred_on)",
+            . "1, CAST('{}' AS JSONB), jsonb_build_object('correlation_id', CAST(:correlation_id AS TEXT)), "
+            . 'NULL, :occurred_on, :occurred_on)',
             [
                 'event_id' => Uuid::generate(),
+                'correlation_id' => Uuid::generate(),
                 'aggregate_id' => $this->subjectId,
                 'aggregate_type' => 'Iam.Session',
                 'event_name' => 'erpify.session.revoked',

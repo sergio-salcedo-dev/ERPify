@@ -59,7 +59,7 @@ final class AuditTimelineResourceMapperTest extends TestCase
             'ROUTE_HEALTH',
             'anonymous',
             null,
-            '0190abcd-1234-7abc-8def-001122330000',
+            null,
             null,
             null,
             true,
@@ -67,6 +67,7 @@ final class AuditTimelineResourceMapperTest extends TestCase
         ));
 
         $this->assertNull($resource->actorId);
+        $this->assertNull($resource->correlationId, 'an erased row carries no key into the request logs');
         $this->assertNull($resource->resourceType);
         $this->assertNull($resource->resourceId);
         $this->assertTrue($resource->actorErased, 'an erased subject surfaces as such in the row');

@@ -26,7 +26,7 @@ export interface ApiSchemas {
     action: string;
     actorType: string;
     actorId: string | null;
-    correlationId: string;
+    correlationId: string | null;
     resourceType: string | null;
     resourceId: string | null;
     actorErased: boolean;
@@ -40,7 +40,7 @@ export interface ApiSchemas {
     action: string;
     actorType: string;
     actorId: string | null;
-    correlationId: string;
+    correlationId: string | null;
     resourceType: string | null;
     resourceId: string | null;
     actorErased: boolean;

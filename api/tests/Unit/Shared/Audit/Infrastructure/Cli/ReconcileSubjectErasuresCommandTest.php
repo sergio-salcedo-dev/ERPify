@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Audit\Infrastructure\Cli;
 
+use Erpify\Shared\Audit\Application\CorrelatedErasureEntries;
 use Erpify\Shared\Audit\Application\SubjectErasureReconciler;
 use Erpify\Shared\Audit\Infrastructure\Cli\ReconcileSubjectErasuresCommand;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -43,14 +44,31 @@ final class ReconcileSubjectErasuresCommandTest extends TestCase
         $this->assertStringContainsString($scope, $display);
     }
 
+    #[Test]
+    public function itFailsWhenAnErasedRowKeptItsCorrelationIdEvenIfEveryKeyHasEvidence(): void
+    {
+        $tester = $this->tester([], correlatedEntries: 2);
+
+        $tester->execute([]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString(
+            '2 anonymised or erasure-evidence audit row(s) still carry a correlation id',
+            (string) \preg_replace('/\s+/', ' ', $tester->getDisplay()),
+        );
+    }
+
     /**
      * @param list<string> $unreconciledScopes
      */
-    private function tester(array $unreconciledScopes): CommandTester
+    private function tester(array $unreconciledScopes, int $correlatedEntries = 0): CommandTester
     {
         $reconciler = $this->createStub(SubjectErasureReconciler::class);
         $reconciler->method('unreconciledScopes')->willReturn($unreconciledScopes);
 
-        return new CommandTester(new ReconcileSubjectErasuresCommand($reconciler));
+        $correlated = $this->createStub(CorrelatedErasureEntries::class);
+        $correlated->method('count')->willReturn($correlatedEntries);
+
+        return new CommandTester(new ReconcileSubjectErasuresCommand($reconciler, $correlated));
     }
 }

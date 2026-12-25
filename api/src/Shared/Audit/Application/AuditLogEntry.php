@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Audit\Application;
 
+use Erpify\Shared\Audit\Domain\AuditErasureEvidence;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditMetadataKey;
 use Erpify\Shared\Audit\Domain\AuditProvenance;
@@ -105,7 +106,7 @@ final readonly class AuditLogEntry
             $id ?? Uuid::generate(),
             $action,
             $level,
-            $provenance,
+            AuditErasureEvidence::covers($action) ? $provenance->uncorrelated() : $provenance,
             $resource,
             $metadata,
             $encryptionScopeId,
