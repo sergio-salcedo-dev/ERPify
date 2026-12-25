@@ -1,10 +1,8 @@
 {
   "actions": {
-    "backOffice": "Return to BackOffice",
-    "backOfficeLabel": "BackOffice",
+    "backOffice": "Return to the back office",
     "home": "Return home",
     "homeHint": "Return to home",
-    "homeLabel": "Home",
     "back": "Go back",
     "backHint": "Go back to the previous page",
     "retry": "Try again"
@@ -49,7 +47,7 @@
   "offline": {
     "status": "No connection",
     "title": "You're offline",
-    "description": "Erpify could not reach the network. Check your connection and try again — any work in progress was saved locally and will sync when you're back online."
+    "description": "Erpify could not reach the network. Check your connection and try again."
   },
   "rateLimited": {
     "status": "Error 429",

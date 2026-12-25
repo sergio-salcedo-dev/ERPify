@@ -59,7 +59,7 @@ export function MobileNavEntry({
         }`}
       >
         <Icon className="w-5 h-5 shrink-0" aria-hidden />
-        <span className="text-sm truncate">{name}</span>
+        <span className="text-sm line-clamp-2 text-left">{name}</span>
         {isPlanned ? <SoonMarker className="bo-layout__mobile-soon" /> : null}
       </NavEntryLink>
       {subItems && subItems.length > 0 && !isPlanned ? (
@@ -81,7 +81,7 @@ export function MobileNavEntry({
               }`}
             >
               {subItem.icon && <subItem.icon className="w-3.5 h-3.5 shrink-0" aria-hidden />}
-              <span className="truncate">{subItem.name}</span>
+              <span className="line-clamp-2 text-left">{subItem.name}</span>
               {subItem.isPlanned ? <SoonMarker className="bo-layout__mobile-soon" /> : null}
             </NavEntryLink>
           ))}

@@ -1,6 +1,6 @@
 import { expect, test as anonymous, type Page } from "@playwright/test";
 import { VIEWPORT_DESKTOP, VIEWPORT_MOBILE } from "../constants";
-import { test as authenticated } from "../fixtures/authenticatedTest";
+import { test } from "../fixtures/authenticatedTest";
 
 const LOCALE_COOKIE = "erpify-locale";
 
@@ -90,12 +90,60 @@ anonymous.describe("Language switcher on the sign-in page", () => {
       expect(others.every((said) => said === "Iniciar sesión")).toBe(true);
     },
   );
+
+  anonymous(
+    "a tab catches up with the language chosen in another one, and the last press wins",
+    async ({ page: first, context }) => {
+      await first.goto("/login");
+      await first.getByTestId("login-form__email").fill("ada@erpify.test");
+      const second = await context.newPage();
+      await second.goto("/login");
+      await second.getByTestId("auth-layout__language--es").click();
+      await expectLanguage(second, "es");
+
+      // Headless tabs are all shown and focused at once, so coming back to one is told to it here.
+      await first.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
+      await expectLanguage(first, "es");
+      await expect(first).toHaveTitle("Iniciar sesión");
+      await expect(first.getByTestId("login-form__email")).toHaveValue("ada@erpify.test");
+
+      // The second tab still shows Spanish as its own when it is pressed again, after the first left it.
+      await first.getByTestId("auth-layout__language--en").click();
+      await expectLanguage(first, "en");
+      await second.getByTestId("auth-layout__language--es").click();
+      await expect
+        .poll(
+          async () => (await context.cookies()).find(({ name }) => name === LOCALE_COOKIE)?.value,
+        )
+        .toBe("es");
+      await second.reload();
+      await expectLanguage(second, "es");
+    },
+  );
+
+  anonymous(
+    "offline, a switch is refused and says so, and the form stays",
+    async ({ page, context }) => {
+      await page.goto("/login");
+      await expect(page.getByRole("group", { name: "Language" })).toBeVisible();
+      await page.getByTestId("login-form__email").fill("ada@erpify.test");
+
+      await context.setOffline(true);
+      await page.getByTestId("auth-layout__language--es").click();
+
+      await expect(
+        page.getByText(/You are offline, so the language was not changed/),
+      ).toBeVisible();
+      await expectLanguage(page, "en");
+      await expect(page.getByTestId("login-form__email")).toHaveValue("ada@erpify.test");
+    },
+  );
 });
 
-authenticated.describe("Language switcher in the back office", () => {
-  authenticated.use({ viewport: VIEWPORT_DESKTOP });
+test.describe("Language switcher in the back office", () => {
+  test.use({ viewport: VIEWPORT_DESKTOP });
 
-  authenticated("the shell follows the choice across a reload", async ({ page }) => {
+  test("the shell follows the choice across a reload", async ({ page }) => {
     await page.goto("/backoffice/clients");
     await page.getByTestId("bo-layout__topbar-language--es").click();
 
@@ -109,7 +157,7 @@ authenticated.describe("Language switcher in the back office", () => {
     await expect(page.getByRole("button", { name: "Ir a una página" })).toBeVisible();
   });
 
-  authenticated("a page still in English says so inside the Spanish shell", async ({ page }) => {
+  test("a page still in English says so inside the Spanish shell", async ({ page }) => {
     await page.goto("/backoffice/banks");
     await page.getByTestId("bo-layout__topbar-language--es").click();
     await expectLanguage(page, "es");
@@ -122,7 +170,26 @@ authenticated.describe("Language switcher in the back office", () => {
     );
   });
 
-  authenticated("the profile settings offer it too", async ({ page }) => {
+  test("a page reached after another tab switched can be brought back to one language", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/backoffice");
+    const other = await context.newPage();
+    await other.goto("/backoffice");
+    await other.getByTestId("bo-layout__topbar-language--es").click();
+    await expectLanguage(other, "es");
+
+    // Reached without a page load, so the shell on screen is kept while the page arrives in Spanish.
+    await page.getByTestId("bo-layout__topbar-notifications").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notificaciones");
+    await page.getByTestId("bo-layout__topbar-language--en").click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notifications");
+    await expect(page).toHaveTitle("Notifications");
+    await expectLanguage(page, "en");
+  });
+
+  test("the profile settings offer it too", async ({ page }) => {
     await page.goto("/backoffice/profile/settings");
     await page.getByTestId("profile-settings__language-switcher--es").click();
 
@@ -131,10 +198,10 @@ authenticated.describe("Language switcher in the back office", () => {
   });
 });
 
-authenticated.describe("Language switcher in the mobile drawer", () => {
-  authenticated.use({ viewport: VIEWPORT_MOBILE });
+test.describe("Language switcher in the mobile drawer", () => {
+  test.use({ viewport: VIEWPORT_MOBILE });
 
-  authenticated("switches without closing the drawer", async ({ page }) => {
+  test("switches without closing the drawer", async ({ page }) => {
     await page.goto("/backoffice");
     await page.getByRole("button", { name: "Open navigation menu" }).click();
     await page.getByTestId("bo-layout__sidebar-mobile-language--es").click();

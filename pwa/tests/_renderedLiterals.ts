@@ -32,6 +32,8 @@ export function isCopyAttribute(name: string): boolean {
 
 export interface RenderedLiteral {
   line: number;
+  /** Offset of the literal in the source, for a caller that asks what encloses it. */
+  start: number;
   text: string;
 }
 
@@ -69,7 +71,7 @@ export function renderedLiterals(file: string, source: string): RenderedLiteral[
       const text = textOf(node).trim();
       if (LETTER.test(text.replace(ENTITY, ""))) {
         const { line } = tree.getLineAndCharacterOfPosition(node.getStart());
-        found.push({ line: line + 1, text });
+        found.push({ line: line + 1, start: node.getStart(), text });
       }
     }
   };

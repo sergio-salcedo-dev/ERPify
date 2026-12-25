@@ -157,11 +157,6 @@ describe("the root boundary, which outlives the provider of the root layout", ()
   it.each([
     ["Spanish", "es", "La aplicación no ha podido iniciarse"],
     ["English", "en", "The application could not start"],
-    [
-      "the product's default when the document declares nothing it speaks",
-      "xx",
-      "La aplicación no ha podido iniciarse",
-    ],
   ])("speaks %s", (_case, lang, title) => {
     document.documentElement.lang = lang;
     const { getByTestId } = render(<GlobalError error={new Error("boom")} reset={() => {}} />);

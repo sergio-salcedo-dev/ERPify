@@ -97,7 +97,7 @@ describe("RetryAfterOutageButton", () => {
     renderWithIntl(<RetryAfterOutageButton />);
 
     const button = screen.getByTestId("maintenance__retry-button");
-    expect(button.getAttribute("aria-label")).toBe("Try again");
+    expect(button).toHaveAccessibleName("Try again");
     expect(button.getAttribute("title")).toBeTruthy();
     expect(button.getAttribute("type")).toBe("button");
   });

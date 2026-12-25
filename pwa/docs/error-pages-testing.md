@@ -43,7 +43,7 @@ If you'd rather hit each surface directly:
 | Dev Tools hub                     | `https://localhost/dev-tools`                    | dev/test-only                                                                                                                                                                                                       |
 | QA gallery (all of ↑)             | `https://localhost/dev-tools/error-gallery`      | dev/test-only                                                                                                                                                                                                       |
 
-For the BackOffice context (primary CTA flips to `Return to BackOffice`),
+For the back-office context (primary CTA flips to `Return to the back office`),
 prefix the URL with `/backoffice` — e.g. `/backoffice/anything`.
 
 ## What lives where

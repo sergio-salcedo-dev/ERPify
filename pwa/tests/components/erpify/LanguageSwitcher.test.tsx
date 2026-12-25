@@ -5,18 +5,24 @@ import { LanguageSwitcher } from "@/components/erpify";
 import { resetAnnouncer } from "@/components/erpify/liveAnnouncer";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { CATALOGUES } from "@/context/shared/i18n/infrastructure/catalogues";
+import { installCookieJar, removeCookieJar } from "../../_cookieJar";
 
 const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-const write = vi.fn<(cookie: string) => void>();
+const { warning } = vi.hoisted(() => ({ warning: vi.fn() }));
+vi.mock("@/context/shared/notification/infrastructure/Toast", () => ({
+  toastNotifier: { warning },
+}));
+
+let write: ReturnType<typeof installCookieJar>["write"];
 
 /** The page as the server renders it in `locale`, holding two switchers as the back office can. */
-function page(locale: Locale) {
+function page(locale: Locale, withFirst = true) {
   return (
     <NextIntlClientProvider locale={locale} messages={CATALOGUES[locale]} timeZone="UTC">
       <input aria-label="Draft" defaultValue="" />
-      <LanguageSwitcher testId="first" />
+      {withFirst ? <LanguageSwitcher testId="first" /> : null}
       <LanguageSwitcher testId="second" />
     </NextIntlClientProvider>
   );
@@ -29,12 +35,13 @@ function spoken(): string {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  Object.defineProperty(document, "cookie", { configurable: true, get: () => "", set: write });
+  ({ write } = installCookieJar());
 });
 
 afterEach(() => {
   resetAnnouncer();
-  Reflect.deleteProperty(document, "cookie");
+  removeCookieJar();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -43,7 +50,7 @@ describe("LanguageSwitcher", () => {
     render(page(Locale.ES));
 
     const group = within(screen.getByTestId("first"));
-    expect(screen.getByTestId("first")).toHaveAccessibleName("Idioma");
+    expect(screen.getAllByRole("group", { name: "Idioma" })[0]).toBe(screen.getByTestId("first"));
     expect(group.getByRole("button", { name: "Español" })).toHaveAttribute("aria-pressed", "true");
     const english = group.getByRole("button", { name: "English" });
     expect(english).toHaveAttribute("aria-pressed", "false");
@@ -60,12 +67,61 @@ describe("LanguageSwitcher", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it("does nothing for the language already spoken", () => {
+  it("confirms the language already spoken: it is stored and the page is brought up to date", () => {
     render(page(Locale.ES));
     fireEvent.click(screen.getByTestId("first--es"));
 
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^erpify-locale=es;/));
+    expect(router.refresh).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(200));
+    expect(spoken()).toBe("");
+  });
+
+  it("lets the last press win while an earlier one is still arriving", () => {
+    render(page(Locale.ES));
+    fireEvent.click(screen.getByTestId("first--en"));
+    fireEvent.click(screen.getByTestId("first--es"));
+
+    expect(document.cookie).toBe("erpify-locale=es");
+    expect(router.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([Locale.EN, Locale.ES])(
+    "says so, and refreshes nothing, when the browser does not keep the choice (%s)",
+    (locale) => {
+      installCookieJar({ blocked: true });
+      render(page(locale));
+      fireEvent.click(screen.getByTestId("first--en"));
+
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledExactlyOnceWith(
+        CATALOGUES[locale].components.language.notStored,
+        expect.anything(),
+      );
+    },
+  );
+
+  it("refuses to switch offline, where a refresh would reload the page and drop its state", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    render(page(Locale.ES));
+    fireEvent.click(screen.getByTestId("first--en"));
+
     expect(write).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      CATALOGUES.es.components.language.offline,
+      expect.anything(),
+    );
+  });
+
+  it("announces the change even when the switcher that was pressed is gone by then", () => {
+    const { rerender } = render(page(Locale.ES));
+    fireEvent.click(screen.getByTestId("first--en"));
+    rerender(page(Locale.ES, false));
+    rerender(page(Locale.EN, false));
+    act(() => vi.advanceTimersByTime(200));
+
+    expect(spoken()).toBe("Language changed to English.");
   });
 
   it("keeps the focus and what was typed, and announces the change once, in the new language", () => {

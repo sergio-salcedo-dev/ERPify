@@ -12,7 +12,9 @@
   },
   "language": {
     "label": "Language",
-    "changed": "Language changed to English."
+    "changed": "Language changed to English.",
+    "notStored": "The language could not be changed: this browser did not save the choice. Allow cookies for this site and try again.",
+    "offline": "You are offline, so the language was not changed. Try again when you are back online."
   },
   "toasts": {
     "region": "Notifications",

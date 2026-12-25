@@ -81,7 +81,7 @@ describe("sectionTitleFor", () => {
   it.each([["/backoffice/unknown"], ["/something-else"]])(
     "falls back to Backoffice for the unknown path %s",
     (pathname) => {
-      expect(sectionTitleFor(pathname, TITLES)).toBe("Backoffice");
+      expect(sectionTitleFor(pathname, TITLES)).toBe("Back office");
     },
   );
 });

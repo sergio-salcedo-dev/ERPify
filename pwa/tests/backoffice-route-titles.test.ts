@@ -9,7 +9,7 @@ import { flatCatalogueOf, localesOnDisk } from "./_catalogues";
  *
  * Next's route announcer (`app-router-announcer.js`) reads `document.title` on every tree change
  * and speaks **only when it changes**. Its `<h1>` fallback runs when `document.title` is falsy,
- * and `app/layout.tsx` fixes a static one — so on this tree that fallback is dead code. A route
+ * and `app/layout.tsx` always sets one — so on this tree that fallback is dead code. A route
  * that declares no title of its own therefore inherits the root title, the title never changes
  * between routes, and the navigation is **never announced**. Whole trees were in that state —
  * the back office and every `(auth)` route — and nothing said so: no gate, no lint rule, no
@@ -28,8 +28,11 @@ import { flatCatalogueOf, localesOnDisk } from "./_catalogues";
  * A title is a catalogue message: `generateMetadata` awaits `getTranslations("<namespace>")` and
  * returns `title: t("<key>")`. The gate reads that shape and looks the key up on disk, so every
  * claim below holds in each locale rather than in one — two routes named apart in English and
- * alike in Spanish are silent for the Spanish reader. Any other way of building a title reads as
- * no title here, which fails closed. A literal title is one language for everybody, so it is left
+ * alike in Spanish are silent for the Spanish reader. A title built any other way is UNREADABLE,
+ * which is not the same as absent: an absent title is inherited from the layout above, and reading
+ * the two alike once let a page whose title this could not see borrow its layout's and pass over a
+ * live collision. So an unreadable one is refused wherever it stands, on a page or on a layout, and
+ * never falls through. A literal title is one language for everybody, so it is left
  * to the routes production does not serve.
  *
  * It is resolved from the page itself or from the nearest layout above it, which is how a Client
@@ -52,7 +55,7 @@ import { flatCatalogueOf, localesOnDisk } from "./_catalogues";
  * resolve: a `title` written as a shorthand property (`{ title }`, sourced from a local binding)
  * or reached only through a spread (`{ ...shared }` with no direct `title:` of its own) — both
  * need resolving an identifier's declaration elsewhere in the file, a bigger lift than this walk
- * takes on. Neither form is in use today.
+ * takes on. Both are refused as unreadable.
  *
  * A green proves each route resolves a distinct title within its own tree, in every locale, and
  * that no two trees hand the same title to routes a real transition can connect (a successful login lands
@@ -97,42 +100,83 @@ const ROUTE_GROUPS: readonly RouteGroup[] = [
 const LOCALES = localesOnDisk();
 const CATALOGUE = new Map(LOCALES.map((locale) => [locale, flatCatalogueOf(locale).messages]));
 
-/** What a file calls its route: a catalogue key, or a sentence written in the source. */
-type DeclaredTitle = { readonly key: string } | { readonly literal: string };
+/**
+ * What a file calls its route: a catalogue key, a sentence written in the source, nothing at all, or
+ * something it does declare and this walk cannot read.
+ */
+type Title =
+  | { readonly kind: "key"; readonly key: string }
+  | { readonly kind: "literal"; readonly literal: string }
+  | { readonly kind: "absent" }
+  | { readonly kind: "unreadable" };
+
+const ABSENT: Title = { kind: "absent" };
+const UNREADABLE: Title = { kind: "unreadable" };
 
 /** The title a file declares, read from the AST — not the source text. */
-function titleOf(file: string): DeclaredTitle | null {
-  return existsSync(file) ? titleIn(file, readFileSync(file, "utf8")) : null;
+function titleOf(file: string): Title {
+  return existsSync(file) ? titleIn(file, readFileSync(file, "utf8")) : ABSENT;
 }
 
-function titleIn(file: string, source: string): DeclaredTitle | null {
-  const metadataObject = metadataObjectLiteral(file, source);
-  if (metadataObject !== null) {
-    const literal = titlePropertyValue(metadataObject);
-    return literal === null ? null : { literal };
-  }
-  const key = generatedTitleKey(file, source);
-  return key === null ? null : { key };
-}
-
-/** The title in one language, or `null` when that language's catalogue does not hold it. */
-function titleText(title: DeclaredTitle, locale: string): string | null {
-  return "literal" in title ? title.literal : (CATALOGUE.get(locale)?.get(title.key) ?? null);
-}
-
-/** `namespace.key` of the title an exported `generateMetadata` returns, when it has the one shape read here. */
-function generatedTitleKey(file: string, source: string): string | null {
+function titleIn(file: string, source: string): Title {
   const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const generator = parsed.statements.find(
-    (statement): statement is ts.FunctionDeclaration =>
-      ts.isFunctionDeclaration(statement) &&
-      statement.name?.text === "generateMetadata" &&
-      (statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false),
+  const declared = exportsNamed(parsed, new Set(["metadata", "generateMetadata"]));
+  if (declared.length === 0) return ABSENT;
+  // Next refuses both at once, and a re-export names a value that lives in another file.
+  if (declared.length > 1) return UNREADABLE;
+  const [value] = declared;
+  if (value === null) return UNREADABLE;
+  if (ts.isObjectLiteralExpression(value)) return titleOfObject(value, literalTitle);
+  return ts.isFunctionLike(value) ? generatedTitle(value) : UNREADABLE;
+}
+
+/**
+ * What a module exports under any of `names`: the value itself, or `null` when it is exported by a road
+ * that does not lead to one here (`export { metadata }`, `export * from`, a destructuring).
+ */
+function exportsNamed(
+  parsed: ts.SourceFile,
+  names: ReadonlySet<string>,
+): ReadonlyArray<ts.Expression | ts.FunctionDeclaration | null> {
+  const isExported = (statement: ts.Statement): boolean =>
+    ts.canHaveModifiers(statement) &&
+    (ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false);
+
+  return parsed.statements.flatMap(
+    (statement): Array<ts.Expression | ts.FunctionDeclaration | null> => {
+      if (ts.isExportDeclaration(statement)) {
+        const clause = statement.exportClause;
+        if (statement.isTypeOnly) return [];
+        if (clause === undefined || ts.isNamespaceExport(clause)) return [null];
+        return clause.elements.filter(({ name }) => names.has(name.text)).map(() => null);
+      }
+      if (!isExported(statement)) return [];
+      if (ts.isFunctionDeclaration(statement)) {
+        return names.has(statement.name?.text ?? "") ? [statement] : [];
+      }
+      if (!ts.isVariableStatement(statement)) return [];
+      return statement.declarationList.declarations.flatMap(({ name, initializer }) => {
+        if (!ts.isIdentifier(name)) return [null];
+        if (!names.has(name.text)) return [];
+        return [initializer === undefined ? null : unwrapExpression(initializer)];
+      });
+    },
   );
-  const statements = generator?.body?.statements ?? [];
+}
+
+/** The title in one language, or `null` when there is none to read in it. */
+function titleText(title: Title, locale: string): string | null {
+  if (title.kind === "literal") return title.literal;
+  return title.kind === "key" ? (CATALOGUE.get(locale)?.get(title.key) ?? null) : null;
+}
+
+/** The title an exported `generateMetadata` returns, when it has the one shape read here. */
+function generatedTitle(generator: ts.SignatureDeclaration): Title {
+  const body = "body" in generator ? generator.body : undefined;
+  if (body === undefined || !ts.isBlock(body)) return UNREADABLE;
 
   const namespaces = new Map<string, string>();
-  for (const statement of statements) {
+  for (const statement of body.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     for (const { name, initializer } of statement.declarationList.declarations) {
       if (!ts.isIdentifier(name) || !initializer || !ts.isAwaitExpression(initializer)) continue;
@@ -142,18 +186,57 @@ function generatedTitleKey(file: string, source: string): string | null {
   }
 
   // Two returns are two titles, and which one a request gets is not something the source tells.
-  const returned = [...statements].filter(ts.isReturnStatement);
-  if (returned.length !== 1 || !returned[0].expression) return null;
+  const returned = returnsOf(body);
+  if (returned.length !== 1 || !returned[0].expression) return UNREADABLE;
   const metadata = unwrapExpression(returned[0].expression);
-  if (!ts.isObjectLiteralExpression(metadata)) return null;
-  for (const property of metadata.properties) {
-    if (!ts.isPropertyAssignment(property) || property.name.getText() !== "title") continue;
+  if (!ts.isObjectLiteralExpression(metadata)) return UNREADABLE;
+  return titleOfObject(metadata, (value) => {
     for (const [translator, namespace] of namespaces) {
-      const key = literalArgumentOf(property.initializer, translator);
-      if (key !== null) return `${namespace}.${key}`;
+      const key = literalArgumentOf(value, translator);
+      if (key !== null) return { kind: "key", key: `${namespace}.${key}` };
+    }
+    return UNREADABLE;
+  });
+}
+
+/** Every `return` of a body at any depth, leaving out the ones of functions declared inside it. */
+function returnsOf(body: ts.Block): ts.ReturnStatement[] {
+  const found: ts.ReturnStatement[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node)) found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(body, visit);
+  return found;
+}
+
+/** `title` as a direct (depth-1) property — never one belonging to a nested object literal. */
+function titleOfObject(
+  metadata: ts.ObjectLiteralExpression,
+  read: (value: ts.Expression) => Title,
+): Title {
+  let title = ABSENT;
+  for (const property of metadata.properties) {
+    if (ts.isSpreadAssignment(property)) return UNREADABLE;
+    if (ts.isComputedPropertyName(property.name)) return UNREADABLE;
+    if (property.name.text !== "title") continue;
+    title = ts.isPropertyAssignment(property) ? read(property.initializer) : UNREADABLE;
+  }
+  return title;
+}
+
+/** A plain string title, or the `default` of Next's `{ default, template }` object form. */
+function literalTitle(value: ts.Expression): Title {
+  if (ts.isStringLiteralLike(value)) return { kind: "literal", literal: value.text };
+  if (!ts.isObjectLiteralExpression(value)) return UNREADABLE;
+  for (const property of value.properties) {
+    if (!ts.isPropertyAssignment(property) || property.name.getText() !== "default") continue;
+    if (ts.isStringLiteralLike(property.initializer)) {
+      return { kind: "literal", literal: property.initializer.text };
     }
   }
-  return null;
+  return UNREADABLE;
 }
 
 /** `x` of `callee("x")`, and `null` for any other expression. */
@@ -177,61 +260,15 @@ function unwrapExpression(node: ts.Expression): ts.Expression {
   }
 }
 
-/** The top-level `export const metadata = {...}` object literal, if the file declares one. */
-function metadataObjectLiteral(file: string, source: string): ts.ObjectLiteralExpression | null {
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX,
-  );
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    const isExported =
-      statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-    if (!isExported) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (declaration.name.getText() !== "metadata") continue;
-      if (!declaration.initializer) continue;
-      const value = unwrapExpression(declaration.initializer);
-      if (ts.isObjectLiteralExpression(value)) return value;
-    }
-  }
-  return null;
-}
-
-/** `title` as a direct (depth-1) property — never one belonging to a nested object literal. */
-function titlePropertyValue(objectLiteral: ts.ObjectLiteralExpression): string | null {
-  for (const property of objectLiteral.properties) {
-    if (!ts.isPropertyAssignment(property)) continue;
-    if (property.name.getText() !== "title") continue;
-    return stringValueOf(property.initializer);
-  }
-  return null;
-}
-
-/** A plain string title, or the `default` of Next's `{ default, template }` object form. */
-function stringValueOf(node: ts.Expression): string | null {
-  if (ts.isStringLiteralLike(node)) return node.text;
-  if (!ts.isObjectLiteralExpression(node)) return null;
-  for (const property of node.properties) {
-    if (!ts.isPropertyAssignment(property)) continue;
-    if (property.name.getText() !== "default") continue;
-    if (ts.isStringLiteralLike(property.initializer)) return property.initializer.text;
-  }
-  return null;
-}
-
 function declaresTitle(file: string): boolean {
-  return titleOf(file) !== null;
+  return titleOf(file).kind !== "absent";
 }
 
 /** The title a route actually resolves in a language: its own, else the nearest layout's above it. */
 function resolvedTitle(page: string, group: RouteGroup, locale: string): string | null {
   for (const source of titleSources(page, group)) {
     const title = titleOf(source);
-    if (title !== null) return titleText(title, locale);
+    if (title.kind !== "absent") return titleText(title, locale);
   }
   return null;
 }
@@ -281,8 +318,8 @@ function routeOf(page: string, group: RouteGroup): string {
 describe("title extraction reads the AST, not the source text", () => {
   const titleFromSource = (source: string): string | null => {
     const title = titleIn("fixture.tsx", source);
-    if (title === null) return null;
-    return "literal" in title ? title.literal : title.key;
+    if (title.kind === "literal") return title.literal;
+    return title.kind === "key" ? title.key : null;
   };
 
   it("ignores a title: nested inside a sub-object of metadata, unlike a text-scanning regex", () => {
@@ -350,7 +387,7 @@ describe("a title built by generateMetadata is read as its catalogue key", () =>
     const source = generator(
       `${T}\nreturn { openGraph: { title: t("nested") }, title: t("banks"), description: t("d") };`,
     );
-    expect(titleIn("fixture.tsx", source)).toEqual({ key: "routes.banks" });
+    expect(titleIn("fixture.tsx", source)).toEqual({ kind: "key", key: "routes.banks" });
   });
 
   it.each([
@@ -358,23 +395,54 @@ describe("a title built by generateMetadata is read as its catalogue key", () =>
     ["a sentence", generator(`${T}\nreturn { title: "Banks" };`)],
     ["another function's answer", generator(`${T}\nreturn { title: name("banks") };`)],
     ["a translator bound to nothing", generator('return { title: t("banks") };')],
-    ["a nested title alone", generator(`${T}\nreturn { openGraph: { title: t("banks") } };`)],
     [
       "one of two returns",
       generator(`${T}\nreturn { title: t("banks") };\nreturn { title: t("users") };`),
     ],
     [
-      "a generator that is not exported",
-      generator(`${T}\nreturn { title: t("banks") };`).replace("export ", ""),
+      "a return inside a branch beside the one at the end",
+      generator(`${T}\nif (x) { return { title: "Banks" }; }\nreturn { title: t("banks") };`),
     ],
-  ])("reads %s as no title, so the route fails closed", (_case, source) => {
-    expect(titleIn("fixture.tsx", source)).toBeNull();
+    ["a template", generator(`${T}\nreturn { title: \`${"${"}t("banks")} · ERPify\` };`)],
+    ["a spread that may hold it", generator(`${T}\nreturn { ...shared };`)],
+    [
+      "a generator held in a constant that returns no block",
+      'export const generateMetadata = async () => ({ title: "Banks" });',
+    ],
+    ["a generator from another file", 'export { generateMetadata } from "./shared";'],
+    ["whatever another file exports", 'export * from "./shared";'],
+    ["a static title that is computed", "export const metadata = { title: name };"],
+    ["a static title that is a template", "export const metadata = { title: `${name} · ERPify` };"],
+    ["a static title in shorthand", "export const metadata = { title };"],
+    ["static metadata built by a call", "export const metadata = metadataFor(route);"],
+  ])("refuses %s as unreadable, never as absent", (_case, source) => {
+    expect(titleIn("fixture.tsx", source)).toEqual({ kind: "unreadable" });
+  });
+
+  it("reads a generator held in a constant as it reads a function", () => {
+    const source = `export const generateMetadata = async () => {\n${T}\nreturn { title: t("banks") };\n};`;
+    expect(titleIn("fixture.tsx", source)).toEqual({ kind: "key", key: "routes.banks" });
+  });
+
+  it("does not take the return of a function declared inside for the generator's own", () => {
+    const source = generator(
+      `${T}\nconst other = () => { return 1; };\nreturn { title: t("banks") };`,
+    );
+    expect(titleIn("fixture.tsx", source)).toEqual({ kind: "key", key: "routes.banks" });
+  });
+
+  it.each([
+    ["metadata without one", "export const metadata = { robots: { index: false } };"],
+    ["a nested one alone", generator(`${T}\nreturn { openGraph: { title: t("banks") } };`)],
+    ["a generator nobody exports", generator(`${T}\nreturn {};`).replace("export ", "")],
+  ])("reads %s as absent, so the layout above answers", (_case, source) => {
+    expect(titleIn("fixture.tsx", source)).toEqual({ kind: "absent" });
   });
 
   it("answers in the language asked for, and with nothing for a key a catalogue does not hold", () => {
-    expect(titleText({ key: "routes.banks" }, "en")).toBe("Banks");
-    expect(titleText({ key: "routes.banks" }, "es")).toBe("Bancos");
-    expect(titleText({ key: "routes.nowhere" }, "es")).toBeNull();
+    expect(titleText({ kind: "key", key: "routes.banks" }, "en")).toBe("Banks");
+    expect(titleText({ kind: "key", key: "routes.banks" }, "es")).toBe("Bancos");
+    expect(titleText({ kind: "key", key: "routes.nowhere" }, "es")).toBeNull();
   });
 });
 
@@ -395,6 +463,14 @@ describe.each(ROUTE_GROUPS)("$label route titles", (group) => {
       expect(unnamed).toEqual([]);
     },
   );
+
+  it("declares no title this gate cannot read, on any page or layout", () => {
+    const files = new Set(pages.flatMap((page) => titleSources(page, group)));
+    const unreadable = [...files]
+      .filter((file) => titleOf(file).kind === "unreadable")
+      .map((file) => path.relative(group.root, file));
+    expect(unreadable).toEqual([]);
+  });
 
   it("never puts the title on a Client Component page, where it is not applied", () => {
     // Both forms are server-only. Next fails the build on this, so the cost is a broken build
@@ -428,8 +504,8 @@ describe.each(ROUTE_GROUPS)("$label route titles", (group) => {
     const literal = pages
       .filter((page) => {
         const declaring = titleSources(page, group).find(declaresTitle);
-        const title = declaring === undefined ? null : titleOf(declaring);
-        return title !== null && "literal" in title && !isDevelopmentOnly(page);
+        const isLiteral = declaring !== undefined && titleOf(declaring).kind === "literal";
+        return isLiteral && !isDevelopmentOnly(page);
       })
       .map((page) => routeOf(page, group));
     expect(literal).toEqual([]);

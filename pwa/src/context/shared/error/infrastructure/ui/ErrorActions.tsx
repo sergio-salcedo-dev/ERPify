@@ -32,7 +32,7 @@ interface ErrorActionsProps {
  * Standard action row for every error / fallback screen in the PWA. Renders
  * exactly two buttons:
  *
- *  1. **Primary navigation** — `Return to BackOffice` when the failed URL
+ *  1. **Primary navigation** — `Return to the back office` when the failed URL
  *     was under {@link Routes.BACKOFFICE}, otherwise `Return home`.
  *  2. **Secondary navigation** — `Go back`, which calls `router.back()` when
  *     there is browser history to walk and otherwise falls back to the
@@ -73,7 +73,6 @@ export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps =
           className={primaryClasses}
           data-icon="inline-start"
           title={t("actions.backOffice")}
-          aria-label={t("actions.backOfficeLabel")}
           data-testid="error-actions__backoffice-link"
         >
           <LayoutDashboard className="size-4" aria-hidden="true" />
@@ -85,7 +84,6 @@ export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps =
           className={primaryClasses}
           data-icon="inline-start"
           title={t("actions.homeHint")}
-          aria-label={t("actions.homeLabel")}
           data-testid="error-actions__home-link"
         >
           <Home className="size-4" aria-hidden="true" />
@@ -102,7 +100,6 @@ export function ErrorActions({ primaryVariant = "default" }: ErrorActionsProps =
         )}
         data-icon="inline-start"
         title={t("actions.backHint")}
-        aria-label={t("actions.back")}
         data-testid="error-actions__back-button"
       >
         <ChevronLeft className="size-4" aria-hidden="true" />

@@ -12,7 +12,9 @@
   },
   "language": {
     "label": "Idioma",
-    "changed": "Idioma cambiado a español."
+    "changed": "Idioma cambiado a español.",
+    "notStored": "No se ha podido cambiar el idioma: este navegador no ha guardado la elección. Permite las cookies de este sitio e inténtalo de nuevo.",
+    "offline": "No tienes conexión, así que el idioma no ha cambiado. Inténtalo de nuevo cuando vuelvas a tenerla."
   },
   "toasts": {
     "region": "Notificaciones",

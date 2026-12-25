@@ -685,6 +685,7 @@ export default function BackOfficeLayoutClient({
 
                 <span
                   data-testid="bo-layout__topbar-title"
+                  title={sectionTitle}
                   className="bo-layout__topbar-title text-foreground text-sm font-semibold truncate"
                 >
                   {sectionTitle}

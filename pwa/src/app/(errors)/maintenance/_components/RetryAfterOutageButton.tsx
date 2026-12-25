@@ -63,7 +63,6 @@ export function RetryAfterOutageButton() {
       size="lg"
       onClick={handleRetry}
       title={t("maintenance.retryHint")}
-      aria-label={t("actions.retry")}
       data-testid="maintenance__retry-button"
       className={cn(ERROR_ACTION_BTN_CLASSES, "maintenance__retry-button")}
     >

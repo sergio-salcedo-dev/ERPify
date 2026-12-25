@@ -12,6 +12,7 @@ import { AuthProvider } from "@/context/shared/access/infrastructure/ui";
 import { isDevToolsAvailable } from "@/context/shared/dev-tools/domain/isDevToolsAvailable";
 import { isAutomatedTestRequest } from "@/context/shared/dev-tools/infrastructure/isAutomatedTestRequest";
 import { SymfonyDebugToolbar } from "@/context/shared/dev-tools/infrastructure/ui/SymfonyDebugToolbar";
+import { LocaleTabSync } from "@/context/shared/i18n/infrastructure/ui/LocaleTabSync";
 import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -85,6 +86,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               which clears any stale toast itself (`dismissAll()`) the instant it engages,
               rather than relying on an incidental unmount to hide one. */}
           <NextIntlClientProvider>
+            <LocaleTabSync />
             <AuthProvider>
               <ThemePreferenceProvider>{children}</ThemePreferenceProvider>
             </AuthProvider>

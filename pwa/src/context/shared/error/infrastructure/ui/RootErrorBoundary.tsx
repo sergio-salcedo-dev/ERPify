@@ -7,7 +7,11 @@ import { Button } from "@/components/ui/button";
 import { ErrorTelemetryScope } from "@/context/shared/error/domain/ErrorTelemetryScope";
 import { IconTone } from "@/context/shared/error/domain/IconTone";
 import { Locale, parseLocale } from "@/context/shared/i18n/domain/Locale";
-import { installationDefaultLocale } from "@/context/shared/i18n/domain/resolveLocale";
+import {
+  installationDefaultLocale,
+  resolveLocale,
+} from "@/context/shared/i18n/domain/resolveLocale";
+import { readLocaleCookie } from "@/context/shared/i18n/infrastructure/localeCookie";
 import { NodeEnv } from "@/context/shared/environment/domain/NodeEnv";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { cn } from "@/components/cn";
@@ -30,12 +34,21 @@ const ERRORS: Record<Locale, typeof errorsEn> = {
 
 /**
  * The language of the document that crashed, read before this boundary replaces it. The provider of the
- * root layout went down with the layout, so the boundary has to answer for itself; with no document to
- * read, it speaks the product's default.
+ * root layout went down with the layout, so the boundary has to answer for itself. A layout that crashed
+ * on the server leaves a document declaring no language, and then the boundary asks what the server asks:
+ * the stored choice, the browser's languages, the product's default.
  */
 function crashedDocumentLocale(): Locale {
-  const declared = typeof document === "undefined" ? null : document.documentElement.lang;
-  return parseLocale(declared) ?? installationDefaultLocale(undefined);
+  const installationDefault = installationDefaultLocale(undefined);
+  if (typeof document === "undefined") return installationDefault;
+  return (
+    parseLocale(document.documentElement.lang) ??
+    resolveLocale({
+      cookie: readLocaleCookie(),
+      acceptLanguage: navigator.languages.join(","),
+      installationDefault,
+    })
+  );
 }
 
 /**
@@ -131,7 +144,6 @@ function CriticalErrorScreen({ error, reset }: Readonly<RootErrorBoundaryProps>)
             size="lg"
             onClick={() => reset()}
             title={t("critical.retryHint")}
-            aria-label={t("actions.retry")}
             data-testid="global-error__retry"
             className={cn(ERROR_ACTION_BTN_CLASSES, "global-error__retry")}
           >

@@ -109,7 +109,6 @@ export function SegmentErrorBoundary({ error, reset }: Readonly<SegmentErrorBoun
             size="lg"
             onClick={() => reset()}
             title={t("unexpected.retryHint")}
-            aria-label={t("actions.retry")}
             data-testid="error-page__retry"
             className={cn(ERROR_ACTION_BTN_CLASSES, "error-page__retry")}
           >

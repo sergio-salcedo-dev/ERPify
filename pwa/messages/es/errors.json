@@ -1,10 +1,8 @@
 {
   "actions": {
     "backOffice": "Volver al back office",
-    "backOfficeLabel": "Back office",
     "home": "Volver al inicio",
     "homeHint": "Volver a la página de inicio",
-    "homeLabel": "Inicio",
     "back": "Volver atrás",
     "backHint": "Volver a la página anterior",
     "retry": "Reintentar"
@@ -49,7 +47,7 @@
   "offline": {
     "status": "Sin conexión",
     "title": "No tienes conexión",
-    "description": "Erpify no ha podido acceder a la red. Revisa tu conexión e inténtalo de nuevo: el trabajo en curso se ha guardado en este dispositivo y se sincronizará cuando vuelvas a tener conexión."
+    "description": "Erpify no ha podido acceder a la red. Revisa tu conexión e inténtalo de nuevo."
   },
   "rateLimited": {
     "status": "Error 429",
