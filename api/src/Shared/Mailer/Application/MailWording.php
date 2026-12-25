@@ -7,15 +7,14 @@ namespace Erpify\Shared\Mailer\Application;
 use Erpify\Shared\I18n\Application\MessageCatalogue;
 use Erpify\Shared\I18n\Domain\Locale;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 use Throwable;
 
 /**
  * Words a whole mail in one language.
  *
- * A mail that cannot be worded whole in the language asked for goes out whole in the source language, and says so in
- * the log: half a security notice in each language would read as a forgery, and one that is not sent reads as nothing
- * having happened.
+ * A mail that cannot be worded whole in the language asked for goes out whole in another, the source language first,
+ * and says so in the log: half a security notice in each language would read as a forgery, and one that is not sent
+ * reads as nothing having happened.
  */
 final readonly class MailWording
 {
@@ -33,11 +32,31 @@ final readonly class MailWording
      */
     public function word(array $phrases, Locale $locale): WordedMail
     {
-        $source = Locale::source();
+        foreach ($this->languagesInOrder($locale) as $language) {
+            $mail = $this->wordedIn($language, $phrases);
 
-        return $this->wordedIn($locale, $phrases)
-            ?? ($source === $locale ? null : $this->wordedIn($source, $phrases))
-            ?? throw new RuntimeException('The mail catalogue cannot word this mail in any language.');
+            if ($mail instanceof WordedMail) {
+                return $mail;
+            }
+        }
+
+        throw MailCannotBeWorded::inAnyLanguage();
+    }
+
+    /**
+     * @return list<Locale>
+     */
+    private function languagesInOrder(Locale $asked): array
+    {
+        $languages = [$asked];
+
+        foreach ([Locale::source(), ...Locale::cases()] as $language) {
+            if (!\in_array($language, $languages, true)) {
+                $languages[] = $language;
+            }
+        }
+
+        return $languages;
     }
 
     /**
@@ -81,13 +100,13 @@ final readonly class MailWording
     private function warnOfAMissingPhrase(MailPhrase $phrase, Locale $locale, ?Throwable $failure): void
     {
         try {
-            $this->logger->warning('Mail phrase not available in the requested language.', [
+            $this->logger->warning('Mail phrase not available in this language.', [
                 'key' => $phrase->key,
                 'locale' => $locale->value,
                 'failure_class' => $failure instanceof Throwable ? $failure::class : null,
             ]);
         } catch (Throwable) {
-            // The mail is still worded in the source language.
+            // The mail is still worded in another language.
         }
     }
 }

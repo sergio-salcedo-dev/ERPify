@@ -41,7 +41,7 @@ account_locked:
 administrator_locked:
     subject: 'An ERPify administrator account was temporarily locked'
     fact: 'An ERPify administrator account was temporarily locked after repeated failed sign-in attempts. A lock does not mean anyone signed in, and it lifts on its own after a short period.'
-    contact: 'If you do not know why, review the audit trail, or contact {contact}.'
+    contact: 'If you do not know why, review Audit Logs, or contact {contact}.'
 
 second_factor_enabled:
     subject: 'Two-step verification is now on for your ERPify account'
@@ -50,7 +50,7 @@ second_factor_enabled:
 
 second_step:
     # Both notices of a credential act the owner may not have made end with it.
-    theft: 'If that was not you, someone holds your password and a code of your second factor. Change your password, and contact {contact}.'
+    theft: 'If that was not you, someone holds your password and a code of your second factor. Change your password in My profile, and contact {contact}.'
     locked:
         subject: 'Two-step verification is locked on your ERPify account'
         fact: 'Two-step verification on your ERPify account is locked after repeated wrong verification codes.'
@@ -59,15 +59,15 @@ second_step:
     lifted:
         subject: 'Two-step verification locked on your ERPify account'
         fact: 'Two-step verification on your ERPify account locked after repeated wrong verification codes, and a recovery code has since lifted the lock.'
-        contact: 'Whoever entered the wrong codes knew your password. If you did not use that recovery code, someone also holds your recovery codes. Change your password, and contact {contact}.'
+        contact: 'Whoever entered the wrong codes knew your password. If you did not use that recovery code, someone also holds your recovery codes. Change your password in My profile, and contact {contact}.'
     administrator_locked:
         subject: 'Two-step verification locked on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account locked after repeated wrong codes.'
-        contact: "Whoever entered them knew that administrator's password. Review the audit trail, or contact {contact}."
+        contact: "Whoever entered them knew that administrator's password. Review Audit Logs, or contact {contact}."
     cleared:
         subject: 'Wrong verification codes were entered on your ERPify account'
         fact: 'Several wrong verification codes were entered on your ERPify account before a correct one.'
-        contact: 'If those were not your own attempts, someone knows your password. Change it, and contact {contact}.'
+        contact: 'If those were not your own attempts, someone knows your password. Change it in My profile, and contact {contact}.'
     recovery_code_used:
         subject: 'A recovery code was used on your ERPify account'
         subject_several: 'Recovery codes were used on your ERPify account'
@@ -81,13 +81,14 @@ second_step:
         fact: 'Two-step verification on your ERPify account was turned off, and its recovery codes with it.'
     reset:
         subject: 'Two-step verification was reset on your ERPify account'
-        fact: 'Two-step verification on your ERPify account was reset, its recovery codes with it, and every session signed in to the account was ended. Turn two-step verification on again from your profile.'
+        fact: 'Two-step verification on your ERPify account was reset, its recovery codes with it, and every session signed in to the account was ended.'
+        again: 'Turn two-step verification on again in My profile the next time you sign in.'
         contact: 'If you did not ask for this, change your password, and contact {contact}.'
         contact_locked: 'Change your password now, and contact {contact}.'
     administrator_reset:
         subject: 'Two-step verification reset on an ERPify administrator account'
         fact: 'Two-step verification on an ERPify administrator account was reset, and every session signed in to that account was ended.'
-        contact: 'If no administrator meant to do this, review the audit trail, or contact {contact}.'
+        contact: 'If no administrator meant to do this, review Audit Logs, or contact {contact}.'
     # What a deleted factor's row still owed its owner, told after the fact of its deletion.
     owed:
         recovery_codes: 'Before that: {uses, plural, one {one recovery code of your ERPify two-step verification was used.} other {# recovery codes of your ERPify two-step verification were used.}}'

@@ -14,9 +14,10 @@ namespace Erpify\Shared\I18n\Domain;
 enum Locale: string
 {
     /**
-     * The language every message is written in at its source. It needs no catalogue, and it is the answer to a
-     * request that asks for no supported language: a client that sends no preference is a machine until it says
-     * otherwise, so the installation's own language does not decide for it.
+     * The language a problem's title and a refused field's message are written in in the code, and the one whose mail
+     * catalogue defines the key set. It answers a request that asks for no supported language: a client that sends
+     * no preference is a machine until it says otherwise, so the installation's own language does not decide for it.
+     * A mail falls back to it first when its recipient's language cannot word it.
      */
     public static function source(): self
     {
@@ -29,6 +30,19 @@ enum Locale: string
     public static function values(): array
     {
         return \array_map(static fn (self $locale): string => $locale->value, self::cases());
+    }
+
+    /**
+     * The regional conventions dates are written in. A language does not settle them (American and British English
+     * disagree on the order of a date), so each one names a region: both write the day first and the time in 24
+     * hours, as the client does.
+     */
+    public function region(): string
+    {
+        return match ($this) {
+            self::EN => 'en-GB',
+            self::ES => 'es-ES',
+        };
     }
     case EN = 'en';
     case ES = 'es';

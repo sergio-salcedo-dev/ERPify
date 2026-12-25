@@ -53,7 +53,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
 
         $this->assertSame('Two-step verification locked on your ERPify account', $email->getSubject());
         $this->assertStringContainsString('a recovery code has since lifted the lock', (string) $email->getTextBody());
-        $this->assertStringContainsString('Change your password, and contact ' . self::FROM, $bodies);
+        $this->assertStringContainsString('Change your password in My profile, and contact ' . self::FROM, $bodies);
         $this->assertStringNotContainsString('to unlock', $bodies);
         $this->assertStringNotContainsString('href', $bodies);
     }
@@ -64,7 +64,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
             $sender->sendClearedFailuresNotice(self::recipient());
         });
 
-        $this->assertStringContainsString('Change it, and contact ' . self::FROM, $text);
+        $this->assertStringContainsString('Change it in My profile, and contact ' . self::FROM, $text);
     }
 
     /**
@@ -134,7 +134,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
         $this->assertSame('Two-step verification locked on an ERPify administrator account', $email->getSubject());
-        $this->assertStringContainsString('Review the audit trail', $bodies);
+        $this->assertStringContainsString('Review Audit Logs', $bodies);
         $this->assertStringNotContainsString('href', $bodies);
     }
 
@@ -187,7 +187,7 @@ final class SymfonySecondStepNoticeEmailSenderTest extends TestCase
         $bodies = $email->getTextBody() . $email->getHtmlBody();
 
         $this->assertSame('Two-step verification reset on an ERPify administrator account', $email->getSubject());
-        $this->assertStringContainsString('review the audit trail', $bodies);
+        $this->assertStringContainsString('review Audit Logs', $bodies);
         $this->assertStringNotContainsString('href', $bodies);
         $this->assertStringNotContainsString(self::RECIPIENT, $bodies, 'no address beyond the sender');
     }

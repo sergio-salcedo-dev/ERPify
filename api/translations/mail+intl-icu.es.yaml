@@ -17,7 +17,7 @@ password_reset:
     instruction: 'Abre este enlace para elegir una contraseña nueva (caduca en una hora):'
     consequence: 'Cuando la restablezcas, cerraremos todas tus sesiones abiertas por seguridad.'
     detail: 'Elige una contraseña nueva. El enlace caduca en una hora y cerraremos todas tus sesiones abiertas por seguridad.'
-    action: 'Restablecer la contraseña'
+    action: 'Actualizar contraseña'
     ignore: 'Si no has solicitado este cambio, puedes ignorar este mensaje: tu contraseña no cambiará.'
 
 password_changed:
@@ -37,7 +37,7 @@ account_locked:
 administrator_locked:
     subject: 'Una cuenta de administrador de ERPify se ha bloqueado temporalmente'
     fact: 'Una cuenta de administrador de ERPify se ha bloqueado temporalmente tras varios intentos fallidos de inicio de sesión. Un bloqueo no significa que alguien haya iniciado sesión, y se levanta solo al cabo de poco tiempo.'
-    contact: 'Si no conoces el motivo, revisa el registro de auditoría o contacta con {contact}.'
+    contact: 'Si no conoces el motivo, revisa Registros de auditoría o contacta con {contact}.'
 
 second_factor_enabled:
     subject: 'La verificación en dos pasos está activada en tu cuenta de ERPify'
@@ -45,7 +45,7 @@ second_factor_enabled:
     contact: 'Si no has sido tú, la ha activado alguien que tiene tu contraseña. Contacta de inmediato con {contact}.'
 
 second_step:
-    theft: 'Si no has sido tú, alguien tiene tu contraseña y un código de tu segundo factor. Cambia tu contraseña y contacta con {contact}.'
+    theft: 'Si no has sido tú, alguien tiene tu contraseña y un código de tu segundo factor. Cambia tu contraseña en Mi perfil y contacta con {contact}.'
     locked:
         subject: 'La verificación en dos pasos está bloqueada en tu cuenta de ERPify'
         fact: 'La verificación en dos pasos de tu cuenta de ERPify está bloqueada tras varios códigos de verificación incorrectos.'
@@ -53,15 +53,15 @@ second_step:
     lifted:
         subject: 'La verificación en dos pasos se bloqueó en tu cuenta de ERPify'
         fact: 'La verificación en dos pasos de tu cuenta de ERPify se bloqueó tras varios códigos de verificación incorrectos, y un código de recuperación ya ha levantado el bloqueo.'
-        contact: 'Quien introdujo los códigos incorrectos conocía tu contraseña. Si no has usado tú ese código de recuperación, alguien tiene también tus códigos de recuperación. Cambia tu contraseña y contacta con {contact}.'
+        contact: 'Quien introdujo los códigos incorrectos conocía tu contraseña. Si no has usado tú ese código de recuperación, alguien tiene también tus códigos de recuperación. Cambia tu contraseña en Mi perfil y contacta con {contact}.'
     administrator_locked:
         subject: 'La verificación en dos pasos se ha bloqueado en una cuenta de administrador de ERPify'
         fact: 'La verificación en dos pasos de una cuenta de administrador de ERPify se ha bloqueado tras varios códigos incorrectos.'
-        contact: 'Quien los introdujo conocía la contraseña de ese administrador. Revisa el registro de auditoría o contacta con {contact}.'
+        contact: 'Quien los introdujo conocía la contraseña de ese administrador. Revisa Registros de auditoría o contacta con {contact}.'
     cleared:
         subject: 'Se han introducido códigos de verificación incorrectos en tu cuenta de ERPify'
         fact: 'Se han introducido varios códigos de verificación incorrectos en tu cuenta de ERPify antes de uno correcto.'
-        contact: 'Si no fueron intentos tuyos, alguien conoce tu contraseña. Cámbiala y contacta con {contact}.'
+        contact: 'Si no fueron intentos tuyos, alguien conoce tu contraseña. Cámbiala en Mi perfil y contacta con {contact}.'
     recovery_code_used:
         subject: 'Se ha usado un código de recuperación en tu cuenta de ERPify'
         subject_several: 'Se han usado códigos de recuperación en tu cuenta de ERPify'
@@ -75,17 +75,18 @@ second_step:
         fact: 'La verificación en dos pasos de tu cuenta de ERPify se ha desactivado y, con ella, sus códigos de recuperación.'
     reset:
         subject: 'La verificación en dos pasos se ha restablecido en tu cuenta de ERPify'
-        fact: 'La verificación en dos pasos de tu cuenta de ERPify se ha restablecido y, con ella, sus códigos de recuperación, y se han cerrado todas las sesiones iniciadas en la cuenta. Vuelve a activar la verificación en dos pasos desde tu perfil.'
+        fact: 'La verificación en dos pasos de tu cuenta de ERPify se ha restablecido y, con ella, sus códigos de recuperación, y se han cerrado todas las sesiones iniciadas en la cuenta.'
+        again: 'Vuelve a activar la verificación en dos pasos en Mi perfil la próxima vez que inicies sesión.'
         contact: 'Si no lo has pedido tú, cambia tu contraseña y contacta con {contact}.'
         contact_locked: 'Cambia tu contraseña ahora y contacta con {contact}.'
     administrator_reset:
         subject: 'La verificación en dos pasos se ha restablecido en una cuenta de administrador de ERPify'
         fact: 'La verificación en dos pasos de una cuenta de administrador de ERPify se ha restablecido y se han cerrado todas las sesiones iniciadas en esa cuenta.'
-        contact: 'Si ningún administrador ha querido hacerlo, revisa el registro de auditoría o contacta con {contact}.'
+        contact: 'Si ningún administrador ha querido hacerlo, revisa Registros de auditoría o contacta con {contact}.'
     owed:
         recovery_codes: 'Antes de eso, {uses, plural, one {se usó un código de recuperación de tu verificación en dos pasos de ERPify.} other {se usaron # códigos de recuperación de tu verificación en dos pasos de ERPify.}}'
-        locked_when_deleted: 'Su segundo paso estaba bloqueado tras varios códigos de verificación incorrectos, así que es muy probable que alguien más conozca tu contraseña.'
-        lock: 'Antes de eso, su segundo paso se había bloqueado tras varios códigos de verificación incorrectos.'
+        locked_when_deleted: 'El segundo paso de tu cuenta estaba bloqueado tras varios códigos de verificación incorrectos, así que es muy probable que alguien más conozca tu contraseña.'
+        lock: 'Antes de eso, el segundo paso de tu cuenta se había bloqueado tras varios códigos de verificación incorrectos.'
         cleared: 'Antes de eso, se habían introducido varios códigos de verificación incorrectos.'
 
 notification:

@@ -11,6 +11,7 @@ use Erpify\Shared\Mailer\Application\MailLocale;
 use Erpify\Shared\Mailer\Application\MailWording;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
+use Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
 use Erpify\Shared\Mailer\Infrastructure\SecurityLinkMailer;
 use Erpify\Shared\Mailer\Infrastructure\SecurityNoticeMailer;
@@ -77,6 +78,17 @@ final class MailBench
             new BulletproofEmailChrome(),
             $transport ?? new DeliverableSecurityTransport('smtp://localhost', 'dev'),
             self::wording(),
+        );
+    }
+
+    public static function notifications(MailerInterface $mailer, Locale $installation): PlainTextNotificationMailer
+    {
+        return new PlainTextNotificationMailer(
+            new RedactingMailer($mailer),
+            'noreply@erpify.test',
+            new BulletproofEmailChrome(),
+            self::wording(),
+            self::locale(installation: $installation),
         );
     }
 

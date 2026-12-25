@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;
-use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer;
-use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -44,7 +43,7 @@ final class PlainTextNotificationMailerTest extends TestCase
         yield 'en' => [
             Locale::EN,
             '[ERPify] Bank created',
-            "Event: erpify.backoffice.bank.created\n\nName: Acme\nCreated: March 8, 2017 at 2:22:37 PM GMT",
+            "Event: erpify.backoffice.bank.created\n\nName: Acme\nCreated: 8 March 2017 at 14:22:37 GMT",
         ];
         yield 'es' => [
             Locale::ES,
@@ -75,28 +74,59 @@ final class PlainTextNotificationMailerTest extends TestCase
         }
     }
 
+    /** ICU knows neither `Z` nor an offset past its range, and PHP reads both. */
+    #[DataProvider('provideADateIcuRefusesDoesNotLoseTheMailCases')]
+    public function testADateIcuRefusesDoesNotLoseTheMail(Locale $locale, string $date, string $written): void
+    {
+        $text = (string) $this->send($locale, 'Acme', date: $date)->getTextBody();
+
+        $this->assertStringContainsString($written, (string) \preg_replace('/[\x{00a0}\x{202f}]/u', ' ', $text));
+    }
+
+    /**
+     * @return iterable<string, array{Locale, string, string}>
+     */
+    public static function provideADateIcuRefusesDoesNotLoseTheMailCases(): iterable
+    {
+        yield 'Z is UTC, en' => [Locale::EN, '2017-03-08T14:22:37Z', 'Created: 8 March 2017 at 14:22:37 GMT'];
+        yield 'Z is UTC, es' => [Locale::ES, '2017-03-08T14:22:37Z', 'Creado: 8 de marzo de 2017, 14:22:37 GMT'];
+        yield 'a named zone is its offset, en' => [
+            Locale::EN, '2017-03-08T14:22:37CEST', 'Created: 8 March 2017 at 14:22:37 GMT+2',
+        ];
+        yield 'a named zone is its offset, es' => [
+            Locale::ES, '2017-03-08T14:22:37CEST', 'Creado: 8 de marzo de 2017, 14:22:37 GMT+2',
+        ];
+        yield 'an offset nobody has, en' => [
+            Locale::EN, '2017-03-08T14:22:37+99:00', 'Created: 2017-03-08T14:22:37+99:00',
+        ];
+        yield 'an offset nobody has, es' => [
+            Locale::ES, '2017-03-08T14:22:37+99:00', 'Creado: 2017-03-08T14:22:37+99:00',
+        ];
+    }
+
     public function testWithNoLabelTheFieldsAreTheWholeBody(): void
     {
         $this->assertStringStartsWith('Name: Acme', (string) $this->send(Locale::EN, 'Acme')->getTextBody());
     }
 
-    private function send(Locale $installation, string $name, ?string $correlationLabel = null): Email
-    {
+    private function send(
+        Locale $installation,
+        string $name,
+        ?string $correlationLabel = null,
+        string $date = '2017-03-08T14:22:37+00:00',
+    ): Email {
+        // As the event's reader parses it: the constructor refuses an offset this format admits.
+        $instant = DateTimeImmutable::createFromFormat(DateTimeInterface::ATOM, $date);
+        $this->assertInstanceOf(DateTimeImmutable::class, $instant);
         $mailer = new CapturingMailer();
-        (new PlainTextNotificationMailer(
-            new RedactingMailer($mailer),
-            'noreply@erpify.test',
-            new BulletproofEmailChrome(),
-            MailBench::wording(),
-            MailBench::locale(installation: $installation),
-        ))->send(
+        MailBench::notifications($mailer, $installation)->send(
             'ops@erpify.test',
             new MailPhrase('bank.created.subject'),
             [
                 new NotificationField(new MailPhrase('bank.field.name'), $name),
                 new NotificationField(
                     new MailPhrase('bank.field.created_at'),
-                    new DateTimeImmutable('2017-03-08T14:22:37+00:00'),
+                    $instant,
                 ),
             ],
             $correlationLabel,

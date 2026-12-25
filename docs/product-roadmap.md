@@ -80,8 +80,8 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   la recuperación de cuenta, la estructura del backoffice, el perfil, los usuarios, la
   auditoría, los bancos y las cuentas bancarias, los componentes compartidos, las páginas
   de error y los títulos, formatos de fecha y número en el idioma de cada página, y
-  títulos de error de la API en el idioma pedido; el resto de páginas, los mensajes de
-  validación y los correos siguen en inglés), preferencias
+  títulos de error de la API en el idioma pedido y correos en el idioma de quien los
+  recibe; el resto de páginas y los mensajes de validación siguen en inglés), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo

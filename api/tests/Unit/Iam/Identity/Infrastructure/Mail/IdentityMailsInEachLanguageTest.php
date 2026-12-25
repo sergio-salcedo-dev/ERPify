@@ -244,10 +244,13 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             self::notice(
                 static fn (SymfonySecondStepNoticeEmailSender $s, MailRecipient $to) => $s->sendLiftedLockNotice($to),
             ),
-            ['Two-step verification locked on your ERPify account', "Change your password, and contact {$contact}."],
+            [
+                'Two-step verification locked on your ERPify account',
+                "Change your password in My profile, and contact {$contact}.",
+            ],
             [
                 'La verificación en dos pasos se bloqueó en tu cuenta de ERPify',
-                "Cambia tu contraseña y contacta con {$contact}.",
+                "Cambia tu contraseña en Mi perfil y contacta con {$contact}.",
             ],
         ];
 
@@ -255,10 +258,10 @@ final class IdentityMailsInEachLanguageTest extends TestCase
             self::notice(
                 static fn (SymfonySecondStepNoticeEmailSender $s, MailRecipient $to) => $s->sendAdministratorAlert($to),
             ),
-            ['Two-step verification locked on an ERPify administrator account', 'Review the audit trail'],
+            ['Two-step verification locked on an ERPify administrator account', 'Review Audit Logs'],
             [
                 'La verificación en dos pasos se ha bloqueado en una cuenta de administrador de ERPify',
-                'Revisa el registro de auditoría',
+                'Revisa Registros de auditoría',
             ],
         ];
 
@@ -267,10 +270,13 @@ final class IdentityMailsInEachLanguageTest extends TestCase
                 static fn (SymfonySecondStepNoticeEmailSender $s, MailRecipient $to) => $s
                     ->sendClearedFailuresNotice($to),
             ),
-            ['Wrong verification codes were entered on your ERPify account', "Change it, and contact {$contact}."],
+            [
+                'Wrong verification codes were entered on your ERPify account',
+                "Change it in My profile, and contact {$contact}.",
+            ],
             [
                 'Se han introducido códigos de verificación incorrectos en tu cuenta de ERPify',
-                "Cámbiala y contacta con {$contact}.",
+                "Cámbiala en Mi perfil y contacta con {$contact}.",
             ],
         ];
     }

@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Shared\Mailer\Application;
 use Erpify\Shared\I18n\Application\MessageCatalogue;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\I18n\Infrastructure\SymfonyMessageCatalogue;
+use Erpify\Shared\Mailer\Application\MailCannotBeWorded;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\MailWording;
 use Erpify\Shared\Mailer\Application\WordedMail;
@@ -28,6 +29,7 @@ use Symfony\Component\Translation\Translator;
 #[CoversClass(MailWording::class)]
 #[CoversClass(WordedMail::class)]
 #[CoversClass(MailPhrase::class)]
+#[CoversClass(MailCannotBeWorded::class)]
 final class MailWordingTest extends TestCase
 {
     public function testEveryPhraseIsWordedInTheLanguageAskedForWithItsArguments(): void
@@ -71,6 +73,19 @@ final class MailWordingTest extends TestCase
         $this->assertNotNull($logger->records[0]['context']['failure_class'] ?? null);
     }
 
+    /** The source language is the first to be tried, not the last. */
+    public function testAMailTheSourceLanguageCannotWordGoesOutInTheOther(): void
+    {
+        $logger = new RecordingLogger();
+        $phrases = $this->phrases() + ['only' => new MailPhrase('only_spanish')];
+
+        $mail = (new MailWording($this->catalogue(), $logger))->word($phrases, Locale::EN);
+
+        $this->assertSame(Locale::ES, $mail->locale);
+        $this->assertSame('Asunto', $mail->text('subject'));
+        $this->assertCount(1, $logger->records);
+    }
+
     public function testACatalogueThatCannotBeReadInAnyLanguageIsAFaultAndNotABlankMail(): void
     {
         $wording = new MailWording(
@@ -78,7 +93,7 @@ final class MailWordingTest extends TestCase
             new NullLogger(),
         );
 
-        $this->expectException(RuntimeException::class);
+        $this->expectException(MailCannotBeWorded::class);
         $this->expectExceptionMessageIsOrContains('cannot word this mail in any language');
 
         $wording->word($this->phrases(), Locale::ES);
@@ -117,6 +132,7 @@ final class MailWordingTest extends TestCase
         $translator->addResource('array', [
             'subject' => 'Asunto',
             'contact' => 'Contacta con {contact}.',
+            'only_spanish' => 'Solo aquí',
             'broken_spanish' => 'Roto {uses, plural, one {uno}',
         ], 'es', $domain);
 

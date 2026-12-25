@@ -119,7 +119,12 @@ final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNot
     ): void {
         $this->deliver($recipient, new SecurityNotice(
             subject: new MailPhrase('second_step.reset.subject'),
-            facts: [new MailPhrase('second_step.reset.fact'), ...$this->owedFacts($untold)],
+            // What to do comes last: an owed fact opens with "Before that", and means the reset.
+            facts: [
+                new MailPhrase('second_step.reset.fact'),
+                ...$this->owedFacts($untold),
+                new MailPhrase('second_step.reset.again'),
+            ],
             contact: $untold->lockedWhenDeleted
                 ? new MailPhrase('second_step.reset.contact_locked', ['contact' => $this->contact()])
                 : new MailPhrase('second_step.reset.contact', ['contact' => $this->contact()]),

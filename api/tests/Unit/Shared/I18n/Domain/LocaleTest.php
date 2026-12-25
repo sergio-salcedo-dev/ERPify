@@ -18,4 +18,10 @@ final class LocaleTest extends TestCase
     {
         $this->assertSame(['en', 'es'], Locale::values());
     }
+
+    public function testEachLanguageIsFormattedAsItsRegionIs(): void
+    {
+        $this->assertSame('en-GB', Locale::EN->region());
+        $this->assertSame('es-ES', Locale::ES->region());
+    }
 }

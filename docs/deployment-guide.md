@@ -98,10 +98,10 @@ make prod.env.check
 The application speaks Spanish and English. A page is answered in the language the browser's
 `erpify-locale` cookie holds, else the one its `Accept-Language` asks for, else the installation's:
 `APP_DEFAULT_LOCALE`, `es` or `en`. A mail is written in the language its recipient stored, else in the
-installation's, which is also what an invitation and the bank notice use. Unset, or any other value, is `es`; `make prod.env.check` refuses a set
-value that is neither. The stack passes one value to the PWA and to every API service that
-sends mail (`php`, `messenger_worker`, `scheduler_worker`), which read it at runtime — it
-is not a build argument, so changing it needs no rebuild, but the containers have to be **recreated**
+installation's, which is also what an invitation and the bank notice use. Unset, or any other value, is
+`es`; `make prod.env.check` refuses a set value that is neither. The stack passes one value to the PWA and
+to every API service that sends mail (`php`, `messenger_worker`, `scheduler_worker`), which read it at
+runtime — it is not a build argument, so changing it needs no rebuild, but the containers have to be **recreated**
 (`ENV=prod make docker.up`, that is `docker compose up -d`): `docker compose restart` keeps the environment
 a container was created with. It decides nothing for a browser that asks for a supported language.
 

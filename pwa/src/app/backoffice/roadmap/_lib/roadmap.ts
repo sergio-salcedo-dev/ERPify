@@ -365,7 +365,11 @@ export const roadmapPhases: RoadmapPhase[] = [
             status: "done",
             note: "The choice is stored in the account and follows the person across devices; signed out it stays in the browser",
           },
-          { name: "Backend translations (Symfony Translation: validation, emails)" },
+          {
+            name: "Backend translations (Symfony Translation: validation, emails)",
+            status: "in-progress",
+            note: "Every email is written in the language its recipient stored, else the installation's; validation messages are English only",
+          },
           {
             name: "Localised RFC 9457 error messages",
             status: "in-progress",
@@ -379,7 +383,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           {
             name: "Translation coverage in CI (missing keys fail)",
             status: "in-progress",
-            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. Validation messages and emails have no catalogue yet",
+            note: "Catalogue parity fails CI and a ratchet counts untranslated copy; an API problem type with no Spanish title fails too. An email phrase missing in either language fails as well. Validation messages have no catalogue yet",
           },
         ],
       },

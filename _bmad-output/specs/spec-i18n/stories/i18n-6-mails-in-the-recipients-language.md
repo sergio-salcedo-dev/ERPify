@@ -2,7 +2,7 @@
 title: "i18n-6: Mails in the recipient's language"
 type: 'feature'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'bf8f3dae'
 route: 'dispatch'
 context:
@@ -37,17 +37,17 @@ are (decision by director under the owner's delegation); OQ-4 is still the owner
   contract and the published OpenAPI document are unchanged.
 - Identity's mail ports take a `MailRecipient` (person and address) in place of an address.
 - The invitation and the bank notice use the installation default and look nobody up.
-- One phrase that cannot be worded sends the whole mail in English.
+- One phrase that cannot be worded sends the whole mail in another language, English first.
 
 ## Acceptance → evidence
 
 | # | Acceptance | Evidence |
 |---|---|---|
 | 1 | Port in `Shared`, implemented in `Iam/Preferences` | `RecipientLocale`, `DbalRecipientLocale`, `DbalRecipientLocaleTest`; `php.lint.bounded-context` and `php.deptrac` green, both allowlists unchanged |
-| 2 | Eight mails, both languages, a test per mail per locale | `mail+intl-icu.{en,es}.yaml`, 69 phrases each; `IdentityMailsInEachLanguageTest` (every variant of the five Identity mails), `SymfonyInvitationEmailSenderTest`, `PlainTextNotificationMailerTest`, `SendEmailOnBankChangedTest`; `MailTranslationCoverageGateTest` |
+| 2 | Eight mails, both languages, a test per mail per locale | `mail+intl-icu.{en,es}.yaml`, 70 phrases each; `IdentityMailsInEachLanguageTest` (every variant of the Identity mails), `SecondFactorResetNoticeOrderTest` (the reset notice's whole first paragraph), `SymfonyInvitationEmailSenderTest`, `BankMailInEachLanguageTest` (both bank mails whole, subject and four fields), `PlainTextNotificationMailerTest` (dates in `en-GB` and `es-ES`, and the ones ICU refuses); `MailTranslationCoverageGateTest` |
 | 3 | Resolution order; a worker run with no request | `MailLocaleTest`; `MailLanguageInTheWorkerFunctionalTest` (one tick, four owners, three stored languages and none, no request); `password_reset.feature`, with an `Accept-Language` that names the other language |
 | 4 | Nothing added to an event or a message | No event or message class changed; `php.lint.persistent-transport` green |
-| 5 | Named steps reachable per locale | `MailNamedStepsGateTest`: the sentence holds the words of the screen or button as the client's catalogue has them in that language, the screen draws them, and the way in is in the page the mail sends the reader to |
+| 5 | Named steps reachable per locale | `MailNamedStepsGateTest`, for the steps its rows list: the sentence holds the words of the screen, menu entry or button as the client's catalogue has them in that language, the client draws them, and the way in is there; an administrator may read the audit page |
 | 6 | One message boundary; arguments escaped | `MailAssemblyBoundaryGateTest` green, its set unchanged; `SecurityNoticeMailerTest` (markup and ICU syntax in an argument, both languages); `RedactingMailerTest` (a line break in a subject starts no header) |
 | 7 | No difference on the reset request | The lookup runs on `kernel.terminate`, after the uniform 202, in the branch that already writes a token and talks to the mail server; `RequestPasswordResetControllerTest::testTheRecipientsLanguageIsReadOnlyAfterTheUniformAnswerHasLeft` |
 
@@ -55,11 +55,14 @@ are (decision by director under the owner's delegation); OQ-4 is still the owner
 
 On the tree merged with `main` at 87a2e828 (i18n-9):
 
-- `make -k php.quality.dry-run` -- exit 0. `make pwa.contract.dry-run` -- exit 0; the OpenAPI document did not change.
-- `make php.unit` -- exit 0, 7541 tests, 19 skipped. `make php.behat` -- exit 0, 755 scenarios.
-- Not run here: the PWA suites (no file under `pwa/` changed), the production image build, a send through a real mail
-  server, a reading of the mails in a mail client.
+- With the review's findings applied: `make -k php.quality.dry-run`, `make pwa.quality.dry-run` and `make shell.lint`
+  -- exit 0. `make php.unit` -- exit 0, 7577 tests, 19 skipped. `make php.behat` -- exit 0, 755 scenarios. The Vitest
+  files of the back office, the languages and the copy gate -- exit 0.
+- Before them: `make pwa.contract.dry-run` -- exit 0; the OpenAPI document did not change.
+- Not run here: the whole PWA suite (CI runs it), the production image build, a send through a real mail server, a
+  reading of the mails in a mail client.
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on #1435 at 5b85c0d4: no GRAVE, no MAJOR. Every finding was
+applied on the same pull request.

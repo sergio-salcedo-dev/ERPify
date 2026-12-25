@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Shared\Mailer\Infrastructure;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Application\MailLocale;
 use Erpify\Shared\Mailer\Application\MailPhrase;
@@ -16,6 +17,7 @@ use Override;
 use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Throwable;
 
 /**
  * {@link NotificationMailer} using plain text plus an HTML body wrapped in a `pre` element (Symfony Mailer).
@@ -74,20 +76,28 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
         );
     }
 
-    /** A date keeps the offset it was handed over with, and names it. */
+    /**
+     * A date keeps the offset it was handed over with, and names it. It is passed as an offset, never by the name it
+     * came under: ICU does not know `Z` or `CEST`. A date it still refuses is printed as ISO 8601, because a line
+     * nobody can word is no reason to lose the mail.
+     */
     private function renderValue(DateTimeImmutable|string $value, Locale $locale): string
     {
         if (\is_string($value)) {
             return $value;
         }
 
-        $formatter = new IntlDateFormatter(
-            $locale->value,
-            IntlDateFormatter::LONG,
-            IntlDateFormatter::LONG,
-            $value->getTimezone(),
-        );
-        $written = $formatter->format($value);
+        try {
+            $formatter = new IntlDateFormatter(
+                $locale->region(),
+                IntlDateFormatter::LONG,
+                IntlDateFormatter::LONG,
+                new DateTimeZone($value->format('P')),
+            );
+            $written = $formatter->format($value);
+        } catch (Throwable) {
+            $written = false;
+        }
 
         return \is_string($written) ? $written : $value->format(DateTimeImmutable::ATOM);
     }
