@@ -269,6 +269,27 @@ BI a 10 años). **`causation_id` se documenta hoy y se puebla cuando existan pro
 promoverse de `metadata` JSONB a columnas indexadas cuando una consulta de trazado lo pida. No se inventa hoy
 el cableado (CLAUDE.md: nada especulativo) — solo el hueco en el sobre.
 
+*Amendment — `correlation_id` is now written.* The stable id D9 waited for exists on both sides of the queue
+([`event-driven-architecture.md`](./event-driven-architecture.md) D8), so `PrimitivesDomainEventSerializer`
+writes `metadata.correlation_id`: the id of the unit of work that published the event. No schema change — it
+is the key this decision reserved, in the column that already exists. The worker's re-append on consume is
+absorbed by `ON CONFLICT (event_id) DO NOTHING`, so the value is the publisher's and is never rewritten. Rows
+appended before this carry no key and are not backfilled (the log is append-only; D12's sanctioned set is
+unchanged). The value names an act, never a person, so the erasure predicate of the subject anonymiser cannot
+match it. `causation_id` stays reserved.
+
+The column was already indexed, and that index stops being empty: `event_store_metadata_uuids_idx` (GIN over
+`event_store_uuids(metadata)`, created for the erasure predicate of D12) held nothing while `metadata` was `{}`
+and now takes one posting per append. Measured on PostgreSQL 19 over a seeded 200 000 rows, five alternating
+rounds of 20 000 appends with both GIN pending lists flushed inside each round: **178 µs per row with `{}`
+against 213 µs with a correlation id** at the median (minimum 125 against 136), on a machine shared with other
+suites, so the difference is of the order of 10 to 35 µs per append and inside the spread between rounds. The
+index reached 15 MB at 400 000 rows, 300 000 of them correlated, beside 21 MB for the payload index and 87 MB of
+heap. Accepted as it stands: an append already pays the payload index and five B-trees. What would reopen it
+is an append-heavy aggregate for which that index shows up in a profile; the remedy then is to leave
+`correlation_id` out of the indexed expression, since no erasure ever looks for it. No tracing query reads the
+index today — a lookup by correlation id would need an expression of its own.
+
 ### D10 — Payload content: state event by default, delta only when a consumer needs the diff
 
 A domain event carries the data of the change it represents, and different actions carry different fields
@@ -379,7 +400,7 @@ débil.
 contradecía con la decisión de borrar **por valor** que el propio párrafo siguiente fija: enumerar claves es
 una declaración que solo se comprueba a sí misma —quedaría verde justo sobre los eventos que nadie recordó
 listar—, y ya hay dos nombres distintos (`invitedUserId`, `userId`) garantizados por un trait compartido. Se
-amplía además a `metadata`, que hoy se escribe vacío (`{}`), porque la garantía de este anonimizador está definida
+amplía además a `metadata`, que no guarda ningún id de persona (hoy solo `correlation_id`), porque la garantía de este anonimizador está definida
 sobre la FILA y no sobre una lista de columnas recordada: cubrir la tercera **retira una excepción** en vez de
 añadir responsabilidad, y como el predicado es por valor, mientras la columna no guarde un id de persona la
 sentencia no reescribe nada. Coste de ejecución: cero (misma sentencia, mismo viaje). La razón **no** es que

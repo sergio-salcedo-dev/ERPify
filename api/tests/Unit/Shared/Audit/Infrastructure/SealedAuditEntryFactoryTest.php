@@ -10,9 +10,9 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\SealedAuditEntryFactory;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -35,12 +35,12 @@ final class SealedAuditEntryFactoryTest extends TestCase
         SystemClock::set(FixedClock::at(self::OCCURRED_ON));
     }
 
-    public function testItSealsActorClockResourceAndAdoptsTheRequestCorrelationId(): void
+    public function testItSealsActorClockResourceAndTheCurrentCorrelationId(): void
     {
         $actor = ActorContext::system();
         $resourceId = Uuid::generate();
 
-        $entry = $this->factoryForRequest($actor, self::CORRELATION_ID)->create(
+        $entry = $this->factory(new RequestStack(), $actor)->create(
             'BANK_ACCOUNTS_VIEWED',
             AuditLevel::ACTIVITY,
             AuditResource::of('Bank', $resourceId),
@@ -61,7 +61,7 @@ final class SealedAuditEntryFactoryTest extends TestCase
         $this->assertSame(
             self::CORRELATION_ID,
             $entry->provenance->correlationId,
-            'the request canonical id is adopted',
+            'the id is the one the correlation context answers, so every row of a unit of work shares it',
         );
         $this->assertSame(self::OCCURRED_ON, $entry->provenance->occurredOn->format('Y-m-d\TH:i:s.uP'));
     }
@@ -111,42 +111,13 @@ final class SealedAuditEntryFactoryTest extends TestCase
         $this->assertSame(\str_repeat('a', 512), $entry->provenance->userAgent);
     }
 
-    public function testItMintsACanonicalFallbackWhenNoRequestIsInFlight(): void
-    {
-        $entry = $this->factory(new RequestStack())->create('SYSTEM_TICK', AuditLevel::ACTIVITY);
-
-        $this->assertTrue(
-            CorrelationIdListener::isCanonical($entry->provenance->correlationId),
-            'off-request a fresh canonical correlation id is minted, never null',
-        );
-    }
-
-    public function testItMintsACanonicalFallbackWhenTheRequestCarriesNoCorrelationId(): void
-    {
-        $requestStack = new RequestStack([new Request()]);
-
-        $entry = $this->factory($requestStack)->create('BANK_ACCOUNTS_VIEWED', AuditLevel::ACTIVITY);
-
-        $this->assertTrue(CorrelationIdListener::isCanonical($entry->provenance->correlationId));
-        $this->assertNotSame(self::CORRELATION_ID, $entry->provenance->correlationId);
-    }
-
-    private function factoryForRequest(ActorContext $actor, string $correlationId): SealedAuditEntryFactory
-    {
-        $request = new Request();
-        $request->attributes->set(CorrelationIdListener::ATTRIBUTE_KEY, $correlationId);
-
-        $requestStack = new RequestStack([$request]);
-
-        return $this->factory($requestStack, $actor);
-    }
-
     private function factory(RequestStack $requestStack, ?ActorContext $actor = null): SealedAuditEntryFactory
     {
         return new SealedAuditEntryFactory(
             new FixedActorContextFactory($actor ?? ActorContext::system()),
             new FixedClock(new DateTimeImmutable(self::OCCURRED_ON)),
             $requestStack,
+            new FixedCorrelationContext(self::CORRELATION_ID),
         );
     }
 }

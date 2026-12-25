@@ -23,7 +23,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * outbox commit atomically). It is a log of infrastructure with no domain invariants and no ORM
  * entity — the `IDENTITY` sequence and the `aggregate_version` sub-select sit outside the ORM unit of
  * work (ADR D4). `tenant_id` is reserved and written `NULL`; `payload` carries the event's primitives and
- * `metadata` the serializer's envelope metadata (empty today), and both are always written as a JSON object,
+ * `metadata` the serializer's envelope metadata (the publisher's correlation id), and both are always written as
+ * a JSON object,
  * `{}` when empty — PHP encodes an empty array as `[]`, a JSON array in a column every reader treats as an
  * object. The coercion is top-level only, so a nested value keeps whatever shape it carries; it changes
  * nothing a reader of {@see stream()} sees for a nested value. On the way back in the top level is held to an

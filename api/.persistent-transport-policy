@@ -38,6 +38,9 @@
 #   - It reads configuration, so it cannot see `TransportNamesStamp`, which `SendersLocator::getSenders()`
 #     honours BEFORE consulting either the routing map or the attribute. A dispatch that stamps a transport
 #     leaves no trace in anything this gate reads.
+#   - It classifies message types and never an envelope's STAMPS, which are serialised into both queues with
+#     the message. `CorrelationIdStamp` is the one stamp this application adds: a server-minted correlation
+#     id, which names an act. What that id joins once it rests there is PRODUCTION_SECURITY_CHECKLIST.md §7.
 #   - Config written in PHP is executed, not parsed. The gate fails loudly if a PHP config file mentions
 #     Messenger at all, rather than pretending to understand it.
 #   - It says nothing about `event_store`. Every dispatched event is appended there with its real

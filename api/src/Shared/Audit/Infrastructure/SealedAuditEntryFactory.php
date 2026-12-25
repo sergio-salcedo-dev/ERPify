@@ -11,7 +11,7 @@ use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
-use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
+use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -19,10 +19,11 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
  * Production {@see AuditEntryFactory}: seals the trusted context onto each entry inside the request
- * cycle. The actor comes from {@see ActorContextFactory} and the instant from {@see Clock}; the
- * correlation id is the request's canonical id when one is in flight, otherwise a fresh UUIDv7 so the
- * entry never carries a null correlation id. The client `ip` and `user_agent` are read from the same
- * in-flight request — `ip` via `Request::getClientIp()`, the exact trust-boundary decision the
+ * cycle. The actor comes from {@see ActorContextFactory}, the instant from {@see Clock} and the
+ * correlation id from {@see CorrelationContext} — the request's when one is in flight, the id a message
+ * carried when a worker is handling it, the process's otherwise — so an entry never carries a null
+ * correlation id and the rows one unit of work writes share theirs. The client `ip` and `user_agent` are
+ * read from the same in-flight request — `ip` via `Request::getClientIp()`, the exact trust-boundary decision the
  * rate-limiter already makes (honours `SYMFONY_TRUSTED_PROXIES`, which prod leaves empty, so the value is
  * the TCP peer unless a deployment names a load balancer there) — and are null off-request; both stay
  * tainted downstream.
@@ -44,6 +45,7 @@ final readonly class SealedAuditEntryFactory implements AuditEntryFactory
         private ActorContextFactory $actorContextFactory,
         private Clock $clock,
         private RequestStack $requestStack,
+        private CorrelationContext $correlation,
     ) {
     }
 
@@ -61,7 +63,7 @@ final readonly class SealedAuditEntryFactory implements AuditEntryFactory
             $level,
             new AuditProvenance(
                 $this->actorContextFactory->current(),
-                $this->resolveCorrelationId(),
+                $this->correlation->current(),
                 $this->clock->now(),
                 $this->resolveClientIp(),
                 $this->resolveUserAgent(),
@@ -98,18 +100,5 @@ final readonly class SealedAuditEntryFactory implements AuditEntryFactory
         $userAgent = $this->requestStack->getCurrentRequest()?->headers->get('User-Agent');
 
         return null === $userAgent ? null : \mb_substr($userAgent, 0, self::MAX_USER_AGENT_LENGTH);
-    }
-
-    /**
-     * The request's canonical correlation id when one is in flight; otherwise a fresh UUIDv7 so the
-     * entry never carries a null correlation id. Off-request a system act is correlated only with itself.
-     */
-    private function resolveCorrelationId(): string
-    {
-        $candidate = $this->requestStack->getCurrentRequest()?->attributes->get(CorrelationIdListener::ATTRIBUTE_KEY);
-
-        return \is_string($candidate) && CorrelationIdListener::isCanonical($candidate)
-            ? $candidate
-            : Uuid::generate();
     }
 }
