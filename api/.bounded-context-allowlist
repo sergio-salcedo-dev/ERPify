@@ -101,7 +101,7 @@ src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php 
 
 # Invitation flow → Identity + Organization seams (II-4). The onboarding orchestration is inherently
 # cross-context: SendInvitation provisions an INVITED identity via the published InviteUser use case, funnels
-# it through GrantMembership (so a user never exists without a membership), and mints the Invitation; on accept,
+# it through GrantMembership (so nobody is invited without a membership), and mints the Invitation; on accept,
 # AcceptInvitation loads and activates the identity through its UserRepository port + HashedPassword value
 # object, reading its IdentityStatus to keep a SENT/non-INVITED desync opaque; the HTTP adapter hashes via the
 # Identity PasswordHasher and re-authenticates through its ReauthenticateDeviceBestEffort, which re-reads the

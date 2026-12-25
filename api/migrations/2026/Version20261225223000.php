@@ -9,26 +9,41 @@ use Doctrine\Migrations\AbstractMigration;
 use Override;
 
 /**
- * Data only: removes the memberships of identities whose invitation was revoked before anybody accepted it.
+ * Data only: makes earlier revocations leave what one leaves now, a `REVOKED` identity with no membership.
  *
- * `REVOKED` is reached only from `INVITED` and nothing leaves it, so no row selected here can belong to somebody who
- * is, or can still become, a member.
+ * Two kinds of row come in. A `REVOKED` identity that kept its membership. And an `INVITED` one whose every invitation
+ * is dead, at least one of them by revocation: it was revoked by a version that pulled the invitation alone, so
+ * nobody can accept, resend or revoke it any more. That one is withdrawn first. Its own live invitation excludes a
+ * person who is really pending, a lapsed one included, because a lapsed invitation is still `SENT`; an `INVITED`
+ * identity with no invitation at all is left alone, since nothing says it was revoked. No event is appended for the
+ * withdrawal: the revocation of the invitation is already in the log.
  *
- * `down()` gives every withdrawn identity a membership again, which is the state the code it returns to writes and
- * expects. The organization comes from the invitation that granted it. The row's own id is not recoverable, and
- * its instant is the identity's creation, which the invitation wrote in the same transaction as the membership. An
- * identity erased since is absent from `identity_user`, so no erased person's id comes back.
+ * `down()` gives every `REVOKED` identity a membership again, which is the state the code it returns to writes and
+ * expects. The organization comes from the invitation that granted it. It cannot restore the membership's own id, nor
+ * its instant, for which it takes the identity's creation, written in the same transaction; and it leaves the
+ * identities withdrawn here `REVOKED`, because nothing tells them from the others. An erased identity is absent
+ * from `identity_user`, so no erased person's id comes back.
  */
 final class Version20261225223000 extends AbstractMigration
 {
     #[Override]
     public function getDescription(): string
     {
-        return 'Remove the memberships of people whose invitation was revoked before they accepted it.';
+        return 'Withdraw the identities a revoked invitation left pending, and remove the memberships of revoked people.';
     }
 
     public function up(Schema $schema): void
     {
+        $this->addSql(<<<'SQL'
+            UPDATE identity_user u
+            SET status = 'REVOKED', updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE u.status = 'INVITED'
+              AND EXISTS (SELECT 1 FROM iam_invitation i WHERE i.invited_user_id = u.id AND i.status = 'REVOKED')
+              AND NOT EXISTS (
+                  SELECT 1 FROM iam_invitation i
+                  WHERE i.invited_user_id = u.id AND i.status IN ('CREATED', 'SENT', 'ACCEPTED')
+              )
+            SQL);
         $this->addSql(<<<'SQL'
             DELETE FROM membership m
             USING identity_user u

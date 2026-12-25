@@ -53,8 +53,8 @@ Feature: Revoke a pending invitation from the console
     # The wrapped write's query budget (auth/admission lookups are excluded from the counter): one revocation
     # touches two aggregates in one transaction — the invitation and the identity it provisioned — each read
     # under a row lock, updated, and with its domain event appended to the event store — plus the delete of the
-    # membership the invitation granted, and the security audit row naming the invitee, written in a nested unit of work (savepoint, the identity row re-locked, the insert,
-    # release). Measured, not derived: a drop here means one of those stopped happening.
+    # membership the invitation granted, and the security audit row naming the invitee, written in a nested unit
+    # of work (savepoint, the identity row re-locked, the insert, release). Measured, not derived: a drop here means one of those stopped happening.
     And 27 requests got executed only for doctrine connection "default"
 
   Scenario: The delivered token stops working the moment the invitation is revoked

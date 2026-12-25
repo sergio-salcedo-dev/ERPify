@@ -2,7 +2,7 @@
 title: 'Revoking an invitation removes the membership it granted'
 type: 'fix'
 created: '2026-12-25'
-status: 'in-review'
+status: 'done'
 ---
 
 # Revoking an invitation removes the membership it granted
@@ -32,7 +32,14 @@ The organization's member list showed people who never joined: revoking an invit
   _Discarded:_ filtering the list; a reaction to `InvitationRevoked`; a second use case that deletes the same row.
 - The address stays taken until the erasure. _Discarded:_ reviving a `REVOKED` identity, which reopens a terminal
   state of the ADR.
-- A data migration corrects the existing rows; `down()` rebuilds them. _Discarded:_ a console sweep.
+- A data migration corrects the existing rows; `down()` rebuilds the memberships. It also withdraws the identities left
+  `INVITED` by the revocations made between `b12d8e7275` and `aede857d0a`, which pulled the invitation alone.
+  _Discarded:_ a console sweep.
+- `AcceptInvitation` reads the identity under its row lock. With two live invitations for one person, the acceptance of
+  one and the revocation of the other share no other row.
+- `RevokeInvitation` and `ResendInvitation` lock the identity before they publish. Publishing holds the projections'
+  checkpoint row to the commit, so publishing first deadlocked with an acceptance holding the person: the race test
+  returned `40P01` before the order changed.
 - No aggregate boundary and no persistence strategy changes.
 
 ## Acceptance → evidence
@@ -44,22 +51,25 @@ The organization's member list showed people who never joined: revoking an invit
 | The member list no longer shows the person, and still shows others pending | `invitation_revoke.feature` |
 | The address can be invited again after the erasure, with one membership | `InvitationCliFunctionalTest`, `invitation_revoke.feature` |
 | Accepting while revoking ends in one outcome, in both orders | `AcceptRacingARevocationFunctionalTest` (two processes, the second seen waiting on the first) |
-| Existing rows are corrected and the migration reverses | `Version20261225223000` run up, down, up over seeded rows |
+| The same with two live invitations, one accepted while the other is revoked | `AcceptRacingARevocationFunctionalTest`, `AcceptInvitationTest` |
+| Every path locks the invitation, then the identity, then publishes | `RevokeInvitationIdentityWithdrawalTest`, `ResendInvitationTest` |
+| A revoked administrator is demoted, erased and invited again | `InvitationCliFunctionalTest` |
+| Existing rows are corrected and the migration reverses | `Version20261225223000` run up, down, up over seeded rows of both kinds and five controls |
 
 Falsified: with the purge moved ahead of the status check, the "person in service" test fails; without the row lock on
-the invitations read, the race test fails.
+the invitations read, the race test fails; with the acceptance reading the identity unlocked, both two-invitation cases
+fail.
 
 ## Verification
 
 On the tree merged with main `6e441e28`:
 
 - `make php.stan`: 0.
-- `make -k php.quality` and `make -k php.quality.dry-run`: 2, the only red `composer.check.missing-deps`, which cannot
-  run in this container (no `apcu`). The one new import under `api/src` is the application's own; CI decides that target.
-- `make php.unit`: 0 (7631 tests, 19 skipped). A first run was 2, twelve failures in the tests that go through the running
-  server: a quality gate had cleared the dev container cache under it. Green after restarting that container.
+- `make -k php.quality`: the only red left is `composer.check.missing-deps`, which cannot run in this container (no
+  `apcu`); CI decides it. `php.md`, `php.cs.dry-run` and `php.lint.stacked-docblock` were red once and are 0 after the fix.
+- `make php.unit`: 0 (7636 tests, 19 skipped), with the php container restarted after the quality sweep.
 - `make php.behat`: 0 (767 scenarios).
-- Migration up, down, up over seeded rows: 0; `make db.diff` finds no changes.
+- Migration up, down, up over seeded rows of both kinds and five controls: 0; `make db.diff` finds no changes.
 - Not run: the PWA suites, since `pwa/` does not change on this branch.
 
 ## Also in this pull request
@@ -70,4 +80,5 @@ questions are in `docs/adr/i18n.md`, the terms in `docs/rules/spanish-glossary.m
 
 ## Where the review layers ran
 
-Pending: none of the three has run.
+The three ran on #1441 at `990de4da`: no GRAVE and no MAJOR. Every patch they asked for is applied in the same pull
+request. The lock order before publishing came from the test written for the first of them.

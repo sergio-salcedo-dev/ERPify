@@ -191,7 +191,8 @@ Dos caras del mismo núcleo compartido:
   concedió: quien nunca entró no es miembro.
 - **Invariantes implementados:** ≥1 administrador activo bajo degradar,
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
-  instalación; un usuario pertenece a exactamente una organización.
+  instalación; un usuario pertenece como máximo a una organización:
+  a una mientras está pendiente o en servicio, a ninguna si se revocó su invitación.
 - **Diseño pendiente** (ADR de tenancy, aún no escrito): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
   `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias

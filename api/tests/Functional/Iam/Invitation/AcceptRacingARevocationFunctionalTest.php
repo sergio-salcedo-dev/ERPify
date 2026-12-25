@@ -13,16 +13,20 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\RevokeInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -123,7 +127,55 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
     #[Test]
     public function anAcceptanceArrivingBehindARevocationAdmitsNobody(): void
     {
-        $revoke = new RevokeInvitation(
+        $this->revocationMetByAnAcceptance()->revokeForInvitedUser($this->inviteeId);
+
+        $this->assertSame('invalid-token', $this->contenderOutcome());
+        $this->assertOutcome(invitation: 'REVOKED', identity: 'REVOKED', memberships: 0);
+    }
+
+    /**
+     * With a second live invitation the two sides lock different invitation rows, so the identity row is the only
+     * thing they meet on: an acceptance that read it unlocked would put `ACTIVE` over a committed withdrawal.
+     */
+    #[Test]
+    public function revokingAnotherInvitationOfTheSamePersonStillStopsTheAcceptance(): void
+    {
+        $otherId = $this->sendAnotherInvitation();
+
+        $this->revocationMetByAnAcceptance()->revoke($otherId);
+
+        $this->assertSame('invalid-token', $this->contenderOutcome());
+        $this->assertSame('REVOKED', $this->invitationStatus($otherId));
+        $this->assertSame('SENT', $this->invitationStatus($this->acceptedId()));
+        $this->assertIdentity('REVOKED', memberships: 0);
+    }
+
+    #[Test]
+    public function revokingAnotherInvitationBehindAnAcceptanceKeepsTheMember(): void
+    {
+        $otherId = $this->sendAnotherInvitation();
+
+        $this->service(AcceptInvitation::class)->accept(
+            $this->acceptToken,
+            function () use ($otherId): HashedPassword {
+                $this->startContender('revoke-by-id', $otherId);
+
+                return HashedPassword::fromHash('hashed-password-placeholder');
+            },
+        );
+
+        $this->assertSame('done', $this->contenderOutcome());
+        $this->assertSame('REVOKED', $this->invitationStatus($otherId));
+        $this->assertSame('ACCEPTED', $this->invitationStatus($this->acceptedId()));
+        $this->assertIdentity('ACTIVE', memberships: 1);
+    }
+
+    /**
+     * The real revocation, which lets an acceptance start once it has written everything and committed nothing.
+     */
+    private function revocationMetByAnAcceptance(): RevokeInvitation
+    {
+        return new RevokeInvitation(
             $this->service(InvitationRepository::class),
             $this->service(UserRepository::class),
             new PurgeUserMembership(new ProbingMembershipRepository(
@@ -134,16 +186,46 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(RecordInvitationAudit::class),
         );
+    }
 
-        $revoke->revokeForInvitedUser($this->inviteeId);
+    /**
+     * No use case sends a second invitation to the same person; the schema admits one, and the revocation by id is
+     * written for it.
+     */
+    private function sendAnotherInvitation(): string
+    {
+        $token = SingleUseToken::mint(SystemClock::now()->modify('+3 days'))->token;
+        $invitation = Invitation::create(
+            Uuid::generate(),
+            $this->text('SELECT id FROM organization'),
+            $this->inviteeId,
+            $token,
+        );
+        $invitation->markSent();
+        $this->service(InvitationRepository::class)->save($invitation);
+        $this->service(EntityManagerInterface::class)->clear();
 
-        $this->assertSame('invalid-token', $this->contenderOutcome());
-        $this->assertOutcome(invitation: 'REVOKED', identity: 'REVOKED', memberships: 0);
+        return $invitation->getId() ?? throw new LogicException('A created invitation has an id.');
+    }
+
+    private function acceptedId(): string
+    {
+        return \explode('.', $this->acceptToken, 2)[0];
+    }
+
+    private function invitationStatus(string $id): string
+    {
+        return $this->text('SELECT status FROM iam_invitation WHERE id = :id', ['id' => $id]);
     }
 
     private function assertOutcome(string $invitation, string $identity, int $memberships): void
     {
         $this->assertSame($invitation, $this->text('SELECT status FROM iam_invitation'));
+        $this->assertIdentity($identity, $memberships);
+    }
+
+    private function assertIdentity(string $identity, int $memberships): void
+    {
         $this->assertSame($identity, $this->text('SELECT status FROM identity_user'));
         $this->assertSame((string) $memberships, $this->text('SELECT COUNT(*) FROM membership'));
     }
@@ -205,9 +287,12 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
         return $outcome;
     }
 
-    private function text(string $sql): string
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function text(string $sql, array $parameters = []): string
     {
-        $value = $this->connection->fetchOne($sql);
+        $value = $this->connection->fetchOne($sql, $parameters);
         $this->assertTrue(\is_string($value) || \is_int($value));
 
         return (string) $value;

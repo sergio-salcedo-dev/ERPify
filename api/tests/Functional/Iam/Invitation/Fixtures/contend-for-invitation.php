@@ -7,9 +7,9 @@ declare(strict_types=1);
  * connection, and prints how it ended. The test's process cannot play both parts — it is the one holding the
  * invitation row while this one waits for it.
  *
- * Usage: php contend-for-invitation.php <accept|revoke>, with the accept token (accept) or the invited user's id
- * (revoke) on stdin, so a token never appears in the process list. The PHPUnit bootstrap supplies the environment
- * and refuses to go on unless it names a test database.
+ * Usage: php contend-for-invitation.php <accept|revoke|revoke-by-id>, with the accept token (accept), the invited
+ * user's id (revoke) or the invitation's (revoke-by-id) on stdin, so a token never appears in the process list. The
+ * PHPUnit bootstrap supplies the environment and refuses to go on unless it names a test database.
  *
  * Prints "done", or the problem type the use case refused with.
  */
@@ -28,8 +28,8 @@ $arguments = $_SERVER['argv'] ?? [];
 $side = is_array($arguments) ? ($arguments[1] ?? null) : null;
 $subject = trim((string) stream_get_contents(STDIN));
 
-if (!in_array($side, ['accept', 'revoke'], true) || '' === $subject) {
-    fwrite(STDERR, "usage: contend-for-invitation.php <accept|revoke>, with the token or the user id on stdin\n");
+if (!in_array($side, ['accept', 'revoke', 'revoke-by-id'], true) || '' === $subject) {
+    fwrite(STDERR, "usage: contend-for-invitation.php <accept|revoke|revoke-by-id>, the subject on stdin\n");
 
     exit(2);
 }
@@ -48,7 +48,12 @@ try {
     } else {
         $revoke = $services->get(RevokeInvitation::class);
         assert($revoke instanceof RevokeInvitation);
-        $revoke->revokeForInvitedUser($subject);
+
+        if ('revoke' === $side) {
+            $revoke->revokeForInvitedUser($subject);
+        } else {
+            $revoke->revoke($subject);
+        }
     }
 
     fwrite(STDOUT, "done\n");

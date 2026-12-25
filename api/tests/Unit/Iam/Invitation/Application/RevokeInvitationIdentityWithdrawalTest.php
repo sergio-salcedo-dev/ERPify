@@ -18,6 +18,7 @@ use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
+use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -110,6 +111,32 @@ final class RevokeInvitationIdentityWithdrawalTest extends TestCase
         $this->assertSame(IdentityStatus::REVOKED, $user->status());
         $this->assertSame([], $users->saved, 'an identity already withdrawn is not written again');
         $this->assertCount(0, $this->withdrawalsIn($eventBus));
+    }
+
+    /**
+     * Publishing holds the projections' checkpoint to the commit, so a path that published before locking the person
+     * would close a cycle with one that holds the person and is about to publish.
+     */
+    #[Test]
+    public function itLocksTheInvitationsThenTheIdentityBeforePublishing(): void
+    {
+        foreach (['revoke' => self::INVITATION_ID, 'revokeForInvitedUser' => self::USER_ID] as $entryPoint => $id) {
+            $journal = new LockOrderJournal();
+            $invitations = new InMemoryInvitationRepository($this->sentInvitation());
+            $users = new InMemoryUserRepository($this->invitedUser());
+            $eventBus = new RecordingEventBus();
+            $invitations->lockOrderJournal = $journal;
+            $users->lockOrderJournal = $journal;
+            $eventBus->lockOrderJournal = $journal;
+
+            $this->revoker($invitations, $users, $eventBus)->{$entryPoint}($id);
+
+            $this->assertSame(
+                [LockOrderJournal::IAM_INVITATION, LockOrderJournal::IDENTITY_USER, LockOrderJournal::EVENT_STORE],
+                $journal->crossTableOrder(),
+                $entryPoint,
+            );
+        }
     }
 
     #[Test]

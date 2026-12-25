@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Invitation\Application;
 
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\EventBus;
+use Erpify\Tests\Unit\Shared\Persistence\Double\LockOrderJournal;
 use Override;
 
 /**
@@ -19,9 +20,14 @@ final class RecordingEventBus implements EventBus
     /** @var list<DomainEvent> */
     public array $publishedEvents = [];
 
+    /** Set when a test asserts WHERE publishing, which holds the projections' checkpoint, falls among the locks. */
+    public ?LockOrderJournal $lockOrderJournal = null;
+
     #[Override]
     public function publish(DomainEvent ...$events): void
     {
+        $this->lockOrderJournal?->locked(LockOrderJournal::EVENT_STORE);
+
         foreach ($events as $event) {
             $this->publishedEvents[] = $event;
         }

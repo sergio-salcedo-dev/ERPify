@@ -26,8 +26,8 @@ use Throwable;
 
 /**
  * Bootstraps the installation's first administrator: creates the identity carrying ADMIN and, in the same
- * transaction, its membership in the already-provisioned organization — so a user never exists without a
- * membership, and the organization satisfies its "at least one active ADMIN" invariant from the start.
+ * transaction, its membership in the already-provisioned organization — so nobody comes into service without
+ * a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start.
  * The role is written to the identity alone, which is where authorization is read from; the membership
  * carries the belonging and nothing else. There is no public sign-up; subsequent members arrive by
  * invitation. The plaintext password is hashed here in Infrastructure and never printed or logged; prefer

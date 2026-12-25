@@ -6,10 +6,12 @@ namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Exception\AdministratorErasureRequiresDemotion;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
@@ -20,6 +22,7 @@ use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
@@ -152,6 +155,34 @@ final class InvitationCliFunctionalTest extends KernelTestCase
             [$second->invitedUserId()],
             $this->connection->fetchFirstColumn('SELECT user_id FROM membership'),
         );
+    }
+
+    /**
+     * The erasure refuses anybody carrying ADMIN, so the way back for an invited administrator starts with
+     * another role.
+     */
+    public function testARevokedAdministratorCanBeDemotedThenErasedThenInvitedAgain(): void
+    {
+        $email = 'invited-admin@erpify.test';
+        $invitationId = $this->tokenSelector($this->printedToken($this->create($email, Role::ADMIN->value)));
+        $userId = $this->service(InvitationRepository::class)->findById($invitationId)?->invitedUserId();
+        $this->assertNotNull($userId);
+        (new CommandTester($this->application->find('iam:invitation:revoke')))
+            ->execute(['invitationId' => $invitationId])
+        ;
+        $erase = $this->service(FulfilIdentityErasure::class);
+
+        try {
+            $erase->execute($userId);
+            $this->fail('the erasure refuses an administrator');
+        } catch (AdministratorErasureRequiresDemotion) {
+            $this->entityManager->clear();
+        }
+
+        $this->service(ChangeUserRoles::class)->run($userId, Role::VIEWER);
+
+        $this->assertTrue($erase->execute($userId)->identityErased);
+        $this->assertSame(Command::SUCCESS, $this->create($email)->getStatusCode());
     }
 
     public function testResendReissuesAFreshToken(): void

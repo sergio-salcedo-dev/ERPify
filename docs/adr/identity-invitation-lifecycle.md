@@ -22,7 +22,7 @@ The domain is born knowing tenancy: every aggregate carries an `organizationId` 
 
 *Discarded:* strictly single-tenant with no organization concept — the later single→multi migration is the exact pain this avoids. *Discarded:* full multi-tenant operation now — out of scope; self-signup is a deferred extension point, and modelling readiness ≠ operating tenancy.
 
-> **Superseded in part** — 2026-08-19, [#549](https://github.com/sergio-salcedo-dev/ERPify/issues/549): `Membership(userId, organizationId)` carries no roles; `identity_user.roles` is the single role authority, so nothing can disagree with it across the context boundary no constraint spans. The org-scoping seam is untouched — a user still has exactly one membership. Only the identity plane carries an `organizationId` (`membership`, `iam_invitation`, `iam_session`); the business aggregates (`bank`, `bank_account`, `image`) carry none yet, and scoping them is the tenancy ADR's. Genuinely org-scoped authority (D2 of [`authorization-model-boundaries.md`](./authorization-model-boundaries.md)) reopens the question deliberately, and needs a column `membership` does not have.
+> **Superseded in part** — 2026-08-19, [#549](https://github.com/sergio-salcedo-dev/ERPify/issues/549): `Membership(userId, organizationId)` carries no roles; `identity_user.roles` is the single role authority, so nothing can disagree with it across the context boundary no constraint spans. The org-scoping seam is untouched — a user has at most one membership, and none once their invitation is revoked unaccepted (D15). Only the identity plane carries an `organizationId` (`membership`, `iam_invitation`, `iam_session`); the business aggregates (`bank`, `bank_account`, `image`) carry none yet, and scoping them is the tenancy ADR's. Genuinely org-scoped authority (D2 of [`authorization-model-boundaries.md`](./authorization-model-boundaries.md)) reopens the question deliberately, and needs a column `membership` does not have.
 
 ### D3 — Two parallel state machines force `User` to be born `INVITED`
 
@@ -46,7 +46,7 @@ One refusal still lands after verification, by construction: a suspension or dea
 
 ### D5 — `Invitation` aggregate; acceptance mints identity + first session under CSRF + session regeneration
 
-`Iam/Invitation` owns `Invitation` (`organizationId`, `invitedUserId`, `tokenHash`, `expiresAt`, `status: CREATED→SENT→ACCEPTED|REVOKED|EXPIRED`). The raw token never persists — only its hash (D6). Acceptance is a **net-new POST outside the login firewall** that validates the token, flips `User INVITED→ACTIVE`, sets the password, marks `Invitation ACCEPTED`, **regenerates the session id** (anti-fixation on the privilege jump), and mints the first `Session`. As an unauthenticated state-changing POST that mints a session, it carries a same-origin `Origin` check (the `LoginOriginListener` pattern) **and** a CSRF token — it is the first consumer that wires the stateless double-submit token the sibling ADR left `wire-on-consumer`. Resend invalidates the prior token and issues a new one (in place, on the same row); revoke → `REVOKED`, in one transaction with the identity's own `INVITED → REVOKED` and the removal of its membership (D15), so a pulled invitation cannot leave a live-looking member behind; TTL lapse → `EXPIRED`.
+`Iam/Invitation` owns `Invitation` (`organizationId`, `invitedUserId`, `tokenHash`, `expiresAt`, `status: CREATED→SENT→ACCEPTED|REVOKED|EXPIRED`). The raw token never persists — only its hash (D6). Acceptance is a **net-new POST outside the login firewall** that validates the token, flips `User INVITED→ACTIVE`, sets the password, marks `Invitation ACCEPTED`, **regenerates the session id** (anti-fixation on the privilege jump), and mints the first `Session`. As an unauthenticated state-changing POST that mints a session, it carries a same-origin `Origin` check (the `LoginOriginListener` pattern) **and** a CSRF token — it is the first consumer that wires the stateless double-submit token the sibling ADR left `wire-on-consumer`. Resend invalidates the prior token and issues a new one (in place, on the same row); revoke → `REVOKED`, in one transaction with the identity's own `INVITED → REVOKED` and the removal of its membership (D15), so a pulled invitation cannot leave a live-looking member behind. A TTL lapse changes no status: the token is refused by its date, and `EXPIRED` is a state of the aggregate that nothing writes yet.
 
 *Discarded:* carrying roles on the `Invitation` — roles belong to `Membership` (D3); the invitation is delivery only.
 
@@ -205,20 +205,36 @@ the mirror of `SendInvitation` calling `GrantMembership`. No event and no audit 
 records who withdrew whom.
 
 It goes only with an identity this call moves `INVITED → REVOKED`. An invitation left `SENT` beside a person already
-in service is retired without touching their membership. The status read under the row locks of D13 settles a race
-with the acceptance: whichever commits first wins, and the other finds the invitation spent. The outcomes are a
-member with an accepted invitation, or a `REVOKED` identity with no membership, and nothing between. The membership is
-locked last, as the erasure does.
+in service is retired without touching their membership. The membership is deleted after the invitation and identity
+rows are locked (D13), as in the erasure. The status read under those locks settles a race with the acceptance:
+whichever commits first wins, and the other finds the invitation spent or the identity moved on. The outcomes are a
+member with an accepted invitation, or a `REVOKED` identity with no membership, and nothing between.
+
+**The acceptance locks the identity too.** The schema admits two live invitations for one person, and revoking one by
+its id meets the acceptance of the other on the identity row alone; read unlocked, the acceptance would write
+`ACTIVE` over a committed withdrawal and leave a person in service with no membership. The cost is that this row is
+held while the password is hashed. Only the holder of a valid token reaches that point, and only writers of that one
+person wait; a role or status change waiting there keeps the active-administrator set locked, so another one waits
+for the same single hash. Every path over an existing invitation locks the identity before it publishes, because publishing takes the
+projections' checkpoint row and holds it to the commit: one that published first would deadlock with an acceptance
+holding the person. *Discarded:* hashing before the locks — a dead token would then buy a hash.
+
+**A lapsed invitation is not a revocation.** Nothing moves it: it stays `SENT` past its date, its token is refused, and
+the identity and the membership stay pending, so an administrator can still resend it or revoke it.
 
 A `REVOKED` identity still holds its address, so inviting it again is refused until the person is erased; the new
-invitation then grants one new membership. Rows left by revocations made before this decision are removed by a data
-migration whose `down()` rebuilds them from the invitation, with a new id and the identity's creation date.
+invitation then grants one new membership. The erasure refuses anybody carrying `ADMIN`, so an invited administrator is
+given another role first, which a `REVOKED` identity accepts like any other.
+
+Rows left by earlier revocations are corrected by a data migration, which also withdraws the identities that a version
+revoking the invitation alone had left `INVITED` for ever. An old image that serves after it leaves such rows again;
+the repair is in [`../deployment-guide.md`](../deployment-guide.md), "Rollback".
 
 *Discarded:* hiding `REVOKED` members in the list — the row would go on stating a belonging to every other reader of
 the table. *Discarded:* a reaction to `InvitationRevoked` in `Organization` — it imports an `Iam` event to do later,
 and in a second place, what the revocation can do in its own transaction. *Discarded:* bringing a `REVOKED` identity
 back to `INVITED` on a new invitation — it reopens the terminal state of D3. *Discarded:* a console sweep for the
-existing rows — a step somebody has to remember, for a set no new revocation adds to.
+existing rows — a step somebody has to remember, for a set that only an old image adds to.
 
 ## Load-bearing implementation challenges
 
