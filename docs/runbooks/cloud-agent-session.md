@@ -7,7 +7,7 @@ make cloud.bootstrap                   # c='--no-verify' skips the proofs
 ```
 
 **Run it in the background in a new container**: the first image build, with nothing cached, was measured at 14 min 14 s;
-later runs reuse the layers and take two to three minutes, proofs included. It exits 0 when every step it ran passed, 1
+a rebuild without cache with the base images present took under eight, proofs included, and later runs reuse the layers. It exits 0 when every step it ran passed, 1
 with the list of what did not, and 2 outside a cloud session (no session CA bundle or no `HTTPS_PROXY`), where it also
 removes an overlay an earlier session left. `--no-verify` ends "stack ready, NOT proven". It restarts this checkout's
 `php` and `messenger_worker`. It is safe to run again at any time, and worth running again after

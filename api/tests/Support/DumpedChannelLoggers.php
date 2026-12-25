@@ -47,7 +47,7 @@ final class DumpedChannelLoggers
 
         foreach (\array_slice(\explode(self::CONSTRUCTION, $source), 1) as $segment) {
             if (1 !== \preg_match("/^'([^']+)'\\)/", $segment, $match)) {
-                throw new LogicException('A dumped channel logger does not carry its name as a single literal argument.');
+                throw new LogicException('A dumped channel logger does not name its channel as one literal.');
             }
 
             $factories[] = [$match[1], \explode("\n        return ", $segment, 2)[0]];

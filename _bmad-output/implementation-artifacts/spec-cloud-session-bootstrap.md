@@ -38,7 +38,18 @@ causes and the operator's view: `docs/runbooks/cloud-agent-session.md`.
 
 ## Verification
 
-@@TABLE@@
+| Check | Exit |
+|---|---|
+| `make cloud.bootstrap` end to end, image rebuilt without cache (base images present), proofs included | 0, 7 min 52 s |
+| `composer.check.missing-deps`; the four live-stack probes | passed; 11 tests OK |
+| Cold run of the first version: no image tag, vendor, caches or volumes, layer cache present | 0, 2 min 31 s |
+| Daemon branch with stub binaries: starts with the mirror, exits at once, hangs, foreign proxy, no mirror | each reported as designed |
+| `make cloud.bootstrap c='--no-verify'` over a planted stale worker container; plain `up --wait` over it | 0; 2 |
+| `php.lint.prod-container` and the three production-container gates over the cache a real merge left stale | red before, green after |
+| Redaction processor un-enrolled under a stale cache | green before, red after |
+| `make shell.lint` | 0 |
+| `make -k php.quality.dry-run` | 0 |
+| whole `make php.unit` | 0, 7292 tests |
 
 ## Where the review layers ran
 

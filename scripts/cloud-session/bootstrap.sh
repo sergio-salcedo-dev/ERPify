@@ -278,7 +278,7 @@ ensure_php_image() {
 	image="$(run_make cloud.image.name)"
 	step "PHP image ($image)"
 	if ! run_make cloud.image.build && {
-		note "the compose build failed; retried without cache, which takes about 15 minutes when it is not Docker Hub that refuses"
+		note "the compose build failed; retried without cache, which takes 5 to 15 minutes when it is not Docker Hub that refuses"
 		! run_make cloud.image.build c=--no-cache
 	}; then
 		note "the build without cache failed too; retried with BuildKit's built-in Dockerfile frontend, which helps only when the base images are cached"

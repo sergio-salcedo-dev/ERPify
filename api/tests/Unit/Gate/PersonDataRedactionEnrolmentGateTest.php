@@ -77,7 +77,7 @@ final class PersonDataRedactionEnrolmentGateTest extends TestCase
     }
 
     /**
-     * @param list<string> $sources
+     * @param list<string>        $sources
      * @param array<string, bool> $expected
      */
     #[Test]
@@ -92,7 +92,7 @@ final class PersonDataRedactionEnrolmentGateTest extends TestCase
      */
     public static function provideAPlantedFactoryIsReadCases(): iterable
     {
-        $rule = '$container->privates[\'' . \addcslashes(PersonDataRedactionProcessor::class, '\\') . '\']';
+        $rule = '$container->privates[\'' . \addcslashes(PersonDataRedactionProcessor::class, '\\') . "']";
         $enrolled = static fn (string $name): string => self::factory("new \\Monolog\\Logger('{$name}')", $rule);
         $bare = static fn (string $name): string => self::factory("new \\Monolog\\Logger('{$name}')", '$other');
 
@@ -102,7 +102,10 @@ final class PersonDataRedactionEnrolmentGateTest extends TestCase
 
         yield 'a name with digits, a hyphen and capitals' => [[$bare('Oauth2-server')], ['Oauth2-server' => false]];
 
-        yield 'one channel built twice, the first without the rule' => [[$bare('app'), $enrolled('app')], ['app' => false]];
+        yield 'one channel built twice, the first without the rule' => [
+            [$bare('app'), $enrolled('app')],
+            ['app' => false],
+        ];
 
         yield 'the rule of the next factory in the file is not credited' => [
             [$bare('app') . "\n" . $enrolled('request')],

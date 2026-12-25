@@ -16,9 +16,9 @@ use Symfony\Component\Process\Process;
  * dumped factories judges that other tree without any error at all. The build directory is therefore a new one per
  * PHPUnit process, which nothing earlier filled and no parallel target clears.
  *
- * The CACHE directory stays the shared one, because `Erpify\Kernel::getCacheDir()` does not read `APP_CACHE_DIR`. What
- * the compilation writes there is the translation catalogues, under names derived from their content; the container, its
- * parameters and the router all come from the build directory.
+ * The CACHE directory stays the shared one, because `Erpify\Kernel::getCacheDir()` does not read `APP_CACHE_DIR`.
+ * What the compilation writes there is the translation catalogues, under names derived from their content; the
+ * container, its parameters and the router all come from the build directory.
  *
  * @internal test support
  */
