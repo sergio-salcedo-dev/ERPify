@@ -23,9 +23,11 @@
 #   * Image builds get the host network and the agent proxy as PREDEFINED build
 #     arguments. BuildKit exposes those to RUN without an ARG line, keeps them
 #     out of the image config and history, and leaves them out of the layer
-#     cache key, so api/Dockerfile is used as committed.
-#   * The running PHP containers get the session's CA bundle as a read-only bind
-#     mount plus SSL_CERT_FILE. The CA is never copied into an image layer.
+#     cache key, so api/Dockerfile is used as committed. The one trace is PEAR's
+#     own /root/.pearrc, which records the loopback address (no credential): the
+#     image is a local dev image and is not one to push.
+#   * The running containers get the session's CA bundle as a read-only bind mount
+#     plus SSL_CERT_FILE (NODE_EXTRA_CA_CERTS for the PWA's). The CA is never copied into an image layer.
 #   * Both live in ONE generated compose overlay outside every checkout, which
 #     make/config.mk layers on the dev stack when it exists.
 #
@@ -46,7 +48,7 @@ CA_BUNDLE="${CLOUD_SESSION_CA_BUNDLE:-/root/.ccr/ca-bundle.crt}"
 PROXY="${HTTPS_PROXY:-${https_proxy:-}}"
 OVERLAY="${CLOUD_SESSION_OVERLAY:-$HOME/.config/erpify/compose.cloud-session.yaml}"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/erpify-cloud-session"
-CA_MOUNT=/usr/local/share/cloud-session-ca
+CA_MOUNT=/usr/local/share/cloud-session-ca.crt
 # apt reads the proxy variables too and fetches over plain HTTP, which the agent
 # proxy refuses (405): the Debian mirror is reached directly instead.
 BUILD_NO_PROXY=deb.debian.org
@@ -89,8 +91,9 @@ require_cloud_session() {
 	fi
 }
 
-# Starts the daemon only when none answers. The lock keeps two sessions of the
-# same container from starting two.
+# Starts the daemon only when none answers. The lock is held until it does, so two
+# sessions of one container cannot start two; the daemon must not inherit it, or
+# it would keep every later run waiting for as long as it lives.
 ensure_docker() {
 	step "Docker daemon"
 	if docker info >/dev/null 2>&1; then
@@ -102,29 +105,28 @@ ensure_docker() {
 		return 1
 	fi
 	mkdir -p "$STATE_DIR"
-	(
+	if (
 		flock 9
-		if ! docker info >/dev/null 2>&1; then
-			nohup dockerd >"$STATE_DIR/dockerd.log" 2>&1 &
-		fi
-	) 9>"$STATE_DIR/dockerd.lock"
-	for _ in $(seq 1 60); do
-		if docker info >/dev/null 2>&1; then
-			ok "started (log: $STATE_DIR/dockerd.log)"
-			return
-		fi
-		sleep 1
-	done
-	fail "dockerd did not answer within 60 s — see $STATE_DIR/dockerd.log"
-	return 1
+		docker info >/dev/null 2>&1 && exit 0
+		setsid nohup dockerd >"$STATE_DIR/dockerd.log" 2>&1 9>&- &
+		for _ in $(seq 1 60); do
+			docker info >/dev/null 2>&1 && exit 0
+			sleep 1
+		done
+		exit 1
+	) 9>"$STATE_DIR/dockerd.lock"; then
+		ok "started (log: $STATE_DIR/dockerd.log)"
+	else
+		fail "dockerd did not answer within 60 s — see $STATE_DIR/dockerd.log"
+		return 1
+	fi
 }
 
 # Written whole and moved into place, so a concurrent `make` never reads half a
 # file. The proxy address changes between sessions, hence rewritten every run.
 write_overlay() {
 	step "Compose overlay"
-	local ca_dir tmp
-	ca_dir="$(dirname "$CA_BUNDLE")"
+	local tmp
 	mkdir -p "$(dirname "$OVERLAY")"
 	tmp="$(mktemp "$OVERLAY.XXXXXX")"
 	cat >"$tmp" <<EOF
@@ -139,28 +141,39 @@ x-cloud-session-build: &cloud-session-build
     no_proxy: "$BUILD_NO_PROXY"
 
 x-cloud-session-trust-environment: &cloud-session-trust-environment
-  SSL_CERT_FILE: "$CA_MOUNT/$(basename "$CA_BUNDLE")"
-  GIT_SSL_CAINFO: "$CA_MOUNT/$(basename "$CA_BUNDLE")"
+  SSL_CERT_FILE: "$CA_MOUNT"
+  GIT_SSL_CAINFO: "$CA_MOUNT"
+
+x-cloud-session-ca: &cloud-session-ca
+  type: bind
+  source: "$CA_BUNDLE"
+  target: "$CA_MOUNT"
+  read_only: true
+  bind:
+    create_host_path: false
 
 services:
   php:
     build: *cloud-session-build
     environment: *cloud-session-trust-environment
     volumes:
-      - "$ca_dir:$CA_MOUNT:ro"
+      - *cloud-session-ca
   messenger_worker:
     build: *cloud-session-build
     environment: *cloud-session-trust-environment
     volumes:
-      - "$ca_dir:$CA_MOUNT:ro"
+      - *cloud-session-ca
   pwa:
     build: *cloud-session-build
     environment:
-      NODE_EXTRA_CA_CERTS: "$CA_MOUNT/$(basename "$CA_BUNDLE")"
+      NODE_EXTRA_CA_CERTS: "$CA_MOUNT"
     volumes:
-      - "$ca_dir:$CA_MOUNT:ro"
+      - *cloud-session-ca
 EOF
-	mv "$tmp" "$OVERLAY"
+	mv "$tmp" "$OVERLAY" || {
+		fail "could not write $OVERLAY"
+		return 1
+	}
 	ok "$OVERLAY"
 }
 
@@ -203,32 +216,40 @@ build_with_builtin_frontend() {
 		--target frankenphp_dev --tag "$1" --file - "$ROOT/api"
 }
 
+# Built on every run: BuildKit's cache makes an unchanged Dockerfile cost seconds
+# (a new worktree's private tag included), and an existence test would keep
+# serving an image older than the Dockerfile it claims to come from.
 ensure_php_image() {
 	local image
 	image="$(run_make cloud.image.name)"
 	step "PHP image ($image)"
-	if image_has_extensions "$image"; then
-		ok "present with apcu and xdebug — not rebuilt"
-		return
-	fi
-	if run_make cloud.image.build; then
-		:
-	else
-		note "the compose build failed; retrying with BuildKit's built-in Dockerfile frontend (Docker Hub may be refusing the daemon)"
-		build_with_builtin_frontend "$image" || true
+	if ! run_make cloud.image.build; then
+		note "the compose build failed; retried with BuildKit's built-in Dockerfile frontend (Docker Hub may be refusing the daemon)"
+		if ! build_with_builtin_frontend "$image"; then
+			if ! image_has_extensions "$image"; then
+				fail "the PHP image could not be built — read the build output above"
+				return 1
+			fi
+			fail "the PHP image was not rebuilt: the existing one is in use and may be older than api/Dockerfile"
+			return 0
+		fi
 	fi
 	if image_has_extensions "$image"; then
 		ok "built from api/Dockerfile with apcu and xdebug"
 	else
-		fail "the PHP image could not be built with apcu and xdebug — read the build output above"
+		fail "the PHP image was built without apcu or xdebug — read the build output above"
 		return 1
 	fi
 }
 
 # A container created before the overlay existed has neither the CA mount nor
 # the image just built; `up` recreates exactly the ones whose definition changed.
+# The worker's compiled container is dropped first, as `make app.dev` does: it is
+# never checked for freshness, so one compiled before a merge that changed a
+# constructor would keep the worker, and `up --wait` with it, in a boot loop.
 ensure_stack() {
 	step "Stack (php, messenger_worker, database, mailpit)"
+	run_make docker.worker.cache.reset >/dev/null 2>&1 || true
 	if run_make docker.up.wait.no-build.api; then
 		ok "healthy"
 	else

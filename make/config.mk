@@ -126,8 +126,8 @@ else
   ENV_FILE_ARGS :=
   # A cloud agent session's machine-local overlay, written by scripts/cloud-session/bootstrap.sh
   # (`make cloud.bootstrap`) and layered LAST, on the dev stack only and only when the file exists:
-  # it hands the image builds the session's proxy and mounts the session's CA bundle into the PHP
-  # containers, so Composer inside them can verify the egress gateway that re-terminates their TLS.
+  # it hands the image builds the session's proxy and mounts the session's CA bundle into the
+  # containers, so Composer and npm inside them can verify the egress gateway that re-terminates their TLS.
   # It lives outside every checkout — one file serves all worktrees and none can commit it — and no
   # gate reads it: the stacks the compose gates judge stay the tracked files above. Runbook:
   # docs/runbooks/cloud-agent-session.md.

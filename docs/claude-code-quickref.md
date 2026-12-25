@@ -12,6 +12,9 @@ The root `Makefile` is the canonical interface, including the modules in `make/*
 
 ```bash
 make app.dev             # Full dev stack (down → install → up --wait → fix ownership)
+make cloud.bootstrap     # Cloud agent session only: start docker, build the PHP image from api/Dockerfile through the session's
+                         # proxy, bring the API stack up, prepare the test database, prove it (c='--no-verify' skips the
+                         # proofs). Runbook: docs/runbooks/cloud-agent-session.md
 make docker.up           # Start stack detached, rebuild images (ENV=dev|staging|prod).
 make docker.up.wait      # Same, with --wait health gate.
 make docker.down         # Stop stack and remove orphans.
