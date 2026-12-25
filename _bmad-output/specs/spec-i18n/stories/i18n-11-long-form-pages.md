@@ -77,8 +77,16 @@ All by director under the owner's delegation.
 
 ## Verification
 
-See the pull request for the exit codes of the final head.
+Node 24, on the branch with `main` at 56b4e71b merged:
 
+- `npm run lint`, `lint:graph`, `typecheck`, `format`, `contract:check`, `build` -- exit 0 each.
+- `npx vitest run` -- exit 0, 404 files, 4004 passed | 1 skipped (4005).
+- `phpunit tests/Unit/Gate`, in a throwaway container -- exit 0, 1272 tests, 1 skipped. No PHP file changed by this story.
+- `long-form-in-spanish`, `public-and-organization-in-spanish`, `language-switcher`, `session-unavailable`, `dashboard`,
+  `sidebar` and all of `frontoffice/`, against the production build with a mocked API -- 54 passed over two runs: in the
+  first, six failed because the mock signed every visitor in and answered the members in a shape the API does not.
+- Planted and refused: a literal in the about page (two gates), the provider without its messages, a hook asking for
+  `about`.
 - Rendered text, names, titles and fragments of the three pages and a planned page compared in a browser against the
   build of `b820c3e5`, in English, before `main` was merged: identical but for the changes above.
 - Spanish screenshots looked at: the three pages at 390 and 1280 px.
