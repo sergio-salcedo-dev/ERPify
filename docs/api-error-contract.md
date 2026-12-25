@@ -22,7 +22,7 @@ The wire body is a JSON object owned by [`ProblemDetails`](../api/src/Shared/Err
 | Field            | Required | Source                                                                          |
 |------------------|----------|---------------------------------------------------------------------------------|
 | `type`           | yes      | Opaque category identifier (e.g. `not-found`, `validation-failed`)              |
-| `title`          | yes      | Short human-readable summary                                                    |
+| `title`          | yes      | Short human-readable summary, in the language asked for (see *Localisation*)     |
 | `status`         | yes      | Equals the HTTP status line                                                     |
 | `detail`         | no       | Optional human-readable detail                                                  |
 | `instance`       | yes      | Per-error UUIDv7, minted by `ExceptionResponder`                                |
@@ -35,10 +35,32 @@ The wire body is a JSON object owned by [`ProblemDetails`](../api/src/Shared/Err
 
 - `Content-Type: application/problem+json` (RFC 9457 §3 — no `charset` parameter; the media type mandates UTF-8).
 - `Cache-Control: no-store` (NFR — error responses MUST NOT be cached by proxies / CDNs).
+- `Content-Language: en|es` — the language the title is actually written in, and `Vary: Accept-Language`, on the English answer too (see *Localisation*).
 - `X-Correlation-Id: <uuidv7>` — per-request UUIDv7, mirrors body `correlation-id`. Written on **every** main response (not just errors) by `CorrelationIdListener::onResponse` (`kernel.response`, priority `-1024`), and it overwrites any pre-existing value, so an inbound header is never reflected back.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (IETF `draft-ietf-httpapi-ratelimit-headers`) and the legacy de-facto `X-RateLimit-*` aliases — written on **every** main response inside the `^/api` boundary (`ApiRequestMatcher`, over the decoded path — so `/api`, `/apiX` and `/%61pi/…` too) by `RateLimitListener::onResponse` (`kernel.response`, priority `-128`). `Retry-After` is ALSO written on the rejected (429) path (RFC 9110 §10.2.3). Values are derived from the per-request snapshot stamped on `kernel.request` and use delta-seconds (not epoch).
 
 Encoding: `\json_encode($problemDetails->toArray(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)`. Symfony `Response` (not `JsonResponse`) is used so `Content-Type` and the encoding pipeline stay under `ProblemDetailsResponder` control.
+
+## Localisation
+
+`title` is worded in the language `Accept-Language` asks for, English or Spanish. This is everything localisation may change:
+
+| Changes with the language | Never changes |
+|---|---|
+| `title`, and the `Content-Language` header | `type`, `status`, `instance`, `correlation-id`, every extension member (`violations[]`, its messages included, and `debug`), key order, `Vary`, the per-error log line, `exception_category`, the Sentry event, audit rows |
+
+- **Route on `type`, never on `title`.** The English title is unchanged, so a client that asks for no language reads the same body as before.
+- **No usable preference is answered in English, whatever language the installation defaults to** (`APP_DEFAULT_LOCALE` is the PWA's setting for a person's first page): no header, an empty one, `*`, only unsupported languages, a refused language (`es;q=0`), a header over 1 KiB, or something that is not a language list. A client that sends no preference is a machine until it says otherwise.
+- **One Spanish title per `type`, with nothing about the occurrence in it.** `api/translations/problems+intl-icu.es.yaml` is keyed by `type`, a vocabulary the code owns, and takes no argument, so no value from a request can become a message id or part of an ICU pattern. The cost: where the English title names a count or an identifier, or tells apart two causes of one type, the Spanish one does not. Counts and identifiers are in the extension members.
+- **Uniform answers stay uniform.** Failures that share a type share the Spanish title, so a refusal that must not reveal its cause does not reveal it in Spanish either.
+- **A missing or unreadable title is answered in English**, with `Content-Language: en` and one `warning` naming the type and the language. It never shows the key and never turns a 4xx into a 500. The last-resort body is always English.
+- **A non-null `detail` keeps the whole problem in English.** No producer mints one; a body in two languages would have no truthful `Content-Language`.
+- **The 16 KiB body cap is measured on the English body**, before the title is worded, so truncation is the same in both languages and a Spanish body may exceed the cap by the difference between the two titles.
+- **Constraint messages (`violations[].message`) are English in every language for now**; localising them is separate work.
+
+The wording step is [`ProblemLocaliser`](../api/src/Shared/ErrorContract/Application/ProblemLocaliser.php), called by `ProblemDetailsResponder` after the log line is written. The translator's own locale stays `en` in requests, commands and the worker: a caller names the language on each lookup and nothing sets an ambient one. Decision record: [`adr/i18n.md`](adr/i18n.md) (D9).
+
+Gate: `make php.lint.translation-coverage` reads every `type` a `DomainException` or `ProblemDetailsFactory` mints and reds on a type with no Spanish title, a title nothing mints, an empty one, one equal to its key and one taking an argument. A `type:` it cannot read (a variable, a concatenation, an overridden `type()`) is an error, not a skip. A green says nothing about the quality of a translation, nor about whether one sentence is true of every failure that shares the type.
 
 ## Marker interface → HTTP status table
 
@@ -651,7 +673,8 @@ Worked example: `GET /api/backoffice/banks/{id}` with an unknown id throws, so t
 2. Have it `extends Erpify\Shared\ErrorContract\Domain\Exception\DomainException`.
 3. Have it `implements` ONE of the canonical marker interfaces from the table above.
 4. Throw it from your application service / domain entity.
-5. Done. The listener at `ExceptionResponder` builds the body via the factory; you write zero HTTP code, you register nothing in DI.
+5. If the exception mints a new `type`, give it a Spanish title in `api/translations/problems+intl-icu.es.yaml` (gate: `make php.lint.translation-coverage`).
+6. Done. The listener at `ExceptionResponder` builds the body via the factory; you write zero HTTP code, you register nothing in DI.
 
 ```php
 <?php
@@ -735,6 +758,10 @@ than in `make php.quality`.
 the status, and status 0 is the one case where it reads the `type` as well: `request-timeout` renders
 **Timed out**, everything else at status 0 renders **No response** — which is accurate for a transport
 failure and the opposite of what a timeout means.
+
+The client words these three itself, from its own catalogue (`pwa/messages/*/errors.json`), when it shows them; a
+problem the API minted is shown as received and never translated a second time. The minted object keeps its English
+text, which is what "Copy JSON" gives.
 
 ## PWA consumption example
 
@@ -993,11 +1020,14 @@ The bench is **not** CI-blocking. The contract tests above are CI-blocking (NFR4
 | `ConstantTimeAuthBranchingContractTest`, `ConstantTimeAuthBranchingBenchmarkTest`                 | NFR9                                            |
 | `RedactionDenylistTest`                                                                           | denylist semantics + extension procedure (NFR8) |
 | `RequestUriRedactionTest`                                                                         | logged `request_uri` carries no secret or person id |
+| `ProblemLocaliserTest`, `PreferredLocaleTest`                                                     | what a language may change; how a header is negotiated |
+| `LocalisedProblemMachineContractFunctionalTest`                                                   | same log records and tracker event in English and Spanish |
+| `TranslationCoverageGateTest`                                                                     | every minted `type` has a Spanish title |
 | `ErrorContractGateTest`                                                                           | no catch-and-respond; this page documents every marker |
 | `ConstraintMessageValueGateTest`                                                                  | no constraint message interpolates the value it rejected |
 | `ExceptionResponderValidationRedactionTest`                                                       | `exception_message` carries no violation value, on either emission path and through the mapping wrapper |
 
-Behat features under `api/features/shared/error_contract/` pin the wire contract end-to-end (correlation-id ownership, instance UUIDv7, violations extension).
+Behat features under `api/features/shared/error_contract/` pin the wire contract end-to-end (correlation-id ownership, instance UUIDv7, violations extension, localised titles).
 
 ## Review checklist
 
@@ -1006,6 +1036,7 @@ Use this when reviewing a PR that touches `api/src/Shared/ErrorContract/Domain/E
 - [ ] Did the PR add a new marker interface? **Update the marker → HTTP status table above.**
 - [ ] Did the PR change a value in `MARKER_STATUS_MAP` or `MARKER_DEFAULT_TYPE_MAP`? **Update the table above** (the table is a navigation aid; the values themselves come from the constant).
 - [ ] Did the PR change the body shape (`ProblemDetails::toArray()`)? **Update the "Body shape" section.**
+- [ ] Did the PR mint a `type`, or give an existing one a second meaning? **Its Spanish title has to be true of every failure that shares the type.**
 - [ ] Did the PR add a key to `RedactionDenylist::KEYS`? **Update the "Extending the redaction denylist" section** if the procedure changed; the new key itself does not need to be listed here (it lives in the constant).
 - [ ] Did the PR add or configure a **validation constraint** whose message interpolates the value it rejected (`{{ value }}`, `{{ iban }}`, …)? Violation messages are rendered into `exception_message` and into the Sentry event — **give the constraint a message that names the rule**. Gate: `ConstraintMessageValueGateTest`.
 - [ ] Did the PR add a query parameter that carries a secret or a person id? **Extend `RequestUriRedaction`** — a value the logged `request_uri` keeps has no owner of erasure. Nothing to extend at the Caddy edge: the access log keeps no query string at all, and `CaddyfileAccessLogRedactionGateTest` reds a `query` enumeration reappearing there.

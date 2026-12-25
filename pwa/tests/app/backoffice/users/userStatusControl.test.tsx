@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const changeRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -102,7 +103,7 @@ async function openAndConfirm(password: string = PASSWORD): Promise<void> {
 }
 
 function renderControl(target: User, onChanged: (u: User) => void = vi.fn()) {
-  return render(
+  return renderWithIntl(
     <AuthProvider>
       <UserStatusControl user={target} onChanged={onChanged} />
     </AuthProvider>,

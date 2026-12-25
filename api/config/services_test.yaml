@@ -45,7 +45,9 @@ services:
     # Loaded only when APP_ENV=test.
     Erpify\Tests\Functional\Shared\ErrorContract\Infrastructure\Http\EventListener\Fixtures\:
         resource: '../tests/Functional/Shared/ErrorContract/Infrastructure/Http/EventListener/Fixtures/'
-        exclude: '../tests/Functional/Shared/ErrorContract/Infrastructure/Http/EventListener/Fixtures/ForceHealthFailureListener.php'
+        exclude:
+            - '../tests/Functional/Shared/ErrorContract/Infrastructure/Http/EventListener/Fixtures/ForceHealthFailureListener.php'
+            - '../tests/Functional/Shared/ErrorContract/Infrastructure/Http/EventListener/Fixtures/RaisedExceptionEvents.php'
         tags: ['controller.service_arguments']
 
     # test-only controller that leaves a transaction open, behind the `test_leak_transaction` route.
@@ -58,6 +60,10 @@ services:
     # production HealthController classes.
     # Registered by its #[AsEventListener] through `autoconfigure`.
     Erpify\Tests\Functional\Shared\ErrorContract\Infrastructure\Http\EventListener\Fixtures\ForceHealthFailureListener: ~
+
+    # Keeps the exception events of a request, for a case that replays one into the error tracker's listener.
+    Erpify\Tests\Functional\Shared\ErrorContract\Infrastructure\Http\EventListener\Fixtures\RaisedExceptionEvents:
+        public: true
 
     # Records what the correlation context answers inside the kernel's exception and terminate phases, which
     # no test can observe from outside a request. Public so a case can read it back.

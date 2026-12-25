@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Shared\ErrorContract\Infrastructure\Http;
 
 use Erpify\Shared\ErrorContract\Application\ProblemDetails;
+use Erpify\Shared\ErrorContract\Application\ProblemLocaliser;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
+use Erpify\Shared\I18n\Infrastructure\Http\PreferredLocale;
+use Erpify\Tests\Double\I18n\InMemoryMessageCatalogue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\HttpFoundation\Request;
 
 /**
  * @internal
@@ -23,7 +28,7 @@ final class ProblemDetailsResponderTest extends TestCase
     {
         $problemDetails = $this->makeProblemDetails(status: 404, type: 'not-found', title: 'Bank not found');
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         $this->assertSame(
             \Symfony\Component\HttpFoundation\Response::HTTP_NOT_FOUND,
@@ -36,7 +41,7 @@ final class ProblemDetailsResponderTest extends TestCase
     {
         $problemDetails = $this->makeProblemDetails(status: 500);
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         $this->assertSame('application/problem+json', $response->headers->get('Content-Type'));
     }
@@ -45,7 +50,7 @@ final class ProblemDetailsResponderTest extends TestCase
     {
         $problemDetails = $this->makeProblemDetails(status: 500);
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         // Symfony's ResponseHeaderBag::computeCacheControlValue() appends `, private` when neither
         // `public` nor `s-maxage` is explicitly set. The response must carry `no-store`;
@@ -60,7 +65,7 @@ final class ProblemDetailsResponderTest extends TestCase
     {
         $problemDetails = $this->makeProblemDetails(status: 422, type: 'validation-failed', title: 'Validation failed');
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         $decoded = \json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
 
@@ -78,7 +83,7 @@ final class ProblemDetailsResponderTest extends TestCase
             correlationId: self::CORRELATION_ID,
         );
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         $body = (string) $response->getContent();
 
@@ -94,9 +99,9 @@ final class ProblemDetailsResponderTest extends TestCase
     {
         $problemDetails = $this->makeProblemDetails(status: 409, type: 'conflict', title: 'Already exists');
 
-        $problemDetailsResponder = new ProblemDetailsResponder();
-        $first = (string) $problemDetailsResponder->respond($problemDetails)->getContent();
-        $second = (string) $problemDetailsResponder->respond($problemDetails)->getContent();
+        $problemDetailsResponder = $this->responder();
+        $first = (string) $problemDetailsResponder->respond($problemDetails, new Request())->getContent();
+        $second = (string) $problemDetailsResponder->respond($problemDetails, new Request())->getContent();
 
         $this->assertSame($first, $second);
     }
@@ -106,10 +111,10 @@ final class ProblemDetailsResponderTest extends TestCase
         $problemDetails = $this->makeProblemDetails(status: 404, type: 'not-found', title: 'a');
         $second = $this->makeProblemDetails(status: 409, type: 'conflict', title: 'b');
 
-        $problemDetailsResponder = new ProblemDetailsResponder();
+        $problemDetailsResponder = $this->responder();
 
-        $firstResponse = $problemDetailsResponder->respond($problemDetails);
-        $secondResponse = $problemDetailsResponder->respond($second);
+        $firstResponse = $problemDetailsResponder->respond($problemDetails, new Request());
+        $secondResponse = $problemDetailsResponder->respond($second, new Request());
 
         $this->assertNotSame($firstResponse, $secondResponse, 'The responder must build a fresh Response per call.');
         $this->assertSame(
@@ -141,7 +146,7 @@ final class ProblemDetailsResponderTest extends TestCase
             ],
         );
 
-        $response = (new ProblemDetailsResponder())->respond($problemDetails);
+        $response = $this->responder()->respond($problemDetails, new Request());
 
         $decoded = \json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
         $this->assertIsArray($decoded);
@@ -150,6 +155,27 @@ final class ProblemDetailsResponderTest extends TestCase
             ['type', 'title', 'status', 'instance', 'correlation-id', 'violations', 'truncated'],
             \array_keys($decoded),
         );
+    }
+
+    /**
+     * The varying header belongs to the English answer too: a store that saw only that one would otherwise hand it
+     * to a reader who asks for Spanish.
+     */
+    public function testTheTitleIsWordedInTheLanguageTheRequestAsksForAndEnglishWhenItAsksForNone(): void
+    {
+        $problem = $this->makeProblemDetails(status: 409, type: 'conflict');
+        $asking = new Request();
+        $asking->headers->set('Accept-Language', 'es-ES,es;q=0.9,en;q=0.8');
+
+        $spanish = $this->responder()->respond($problem, $asking);
+        $english = $this->responder()->respond($problem, new Request());
+
+        $this->assertStringContainsString('"title":"Entra en conflicto."', (string) $spanish->getContent());
+        $this->assertSame('es', $spanish->headers->get('Content-Language'));
+        $this->assertSame('Accept-Language', $spanish->headers->get('Vary'));
+        $this->assertStringContainsString('"title":"Generic title"', (string) $english->getContent());
+        $this->assertSame('en', $english->headers->get('Content-Language'));
+        $this->assertSame('Accept-Language', $english->headers->get('Vary'));
     }
 
     public function testSourceFileContainsNoBannedImports(): void
@@ -176,6 +202,14 @@ final class ProblemDetailsResponderTest extends TestCase
                 \sprintf('ProblemDetailsResponder.php must not contain "%s".', $needle),
             );
         }
+    }
+
+    private function responder(): ProblemDetailsResponder
+    {
+        return new ProblemDetailsResponder(
+            new ProblemLocaliser(new InMemoryMessageCatalogue(['conflict' => 'Entra en conflicto.']), new NullLogger()),
+            new PreferredLocale(),
+        );
     }
 
     private function makeProblemDetails(

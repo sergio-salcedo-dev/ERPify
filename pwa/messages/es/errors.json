@@ -53,5 +53,12 @@
     "status": "Error 429",
     "title": "Demasiadas solicitudes",
     "description": "Has alcanzado nuestro límite de solicitudes. Espera un momento antes de volver a intentarlo o contacta con soporte para pedir un límite mayor."
-  }
+  },
+  "noAnswer": {
+    "networkTitle": "No se ha podido conectar con el servidor",
+    "networkDetail": "Revisa tu conexión e inténtalo de nuevo.",
+    "timeoutTitle": "El servidor no ha respondido a tiempo",
+    "timeoutDetail": "Se ha dejado de esperar la respuesta, así que puede que la solicitud se haya aplicado."
+  },
+  "unexpectedAnswer": "La respuesta del servidor no tiene el formato esperado"
 }

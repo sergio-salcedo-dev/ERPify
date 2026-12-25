@@ -3,14 +3,18 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
+import type { Locale } from "@/context/shared/i18n/domain/Locale";
 import { cn } from "@/components/cn";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "./CopyButton";
 import { ProblemDisplay, isProductionEnv } from "./ProblemDisplay";
+import { useProblemText } from "./useProblemText";
 
 interface MutationErrorProps {
-  /** RFC 9457 envelope from the failed mutation. Rendered verbatim. */
+  /** RFC 9457 envelope from the failed mutation. */
   problem: ProblemDetails;
+  /** The language of a title the surface wrote itself. Absent, the problem speaks for itself. */
+  writtenIn?: Locale;
   onDismiss: () => void;
   /** Typed recovery action resolved by the owner (e.g. "Refresh list" for a stale 404). */
   action?: ReactNode;
@@ -38,6 +42,7 @@ interface MutationErrorProps {
  */
 export function MutationError({
   problem,
+  writtenIn,
   onDismiss,
   action,
   focusOnMount = true,
@@ -60,11 +65,12 @@ export function MutationError({
     >
       <ProblemDisplay
         problem={problem}
+        writtenIn={writtenIn}
         variant="inline"
         className="mutation-error__problem pr-12"
         action={
           <div className="mutation-error__actions flex flex-wrap items-center gap-1.5">
-            <CopyToolbar problem={problem} testId={testId} />
+            <CopyToolbar problem={problem} writtenIn={writtenIn} testId={testId} />
             {action ? <span className="mutation-error__recovery">{action}</span> : null}
           </div>
         }
@@ -86,8 +92,13 @@ export function MutationError({
   );
 }
 
-function CopyToolbar({ problem, testId }: Readonly<{ problem: ProblemDetails; testId: string }>) {
-  const message = [problem.title, problem.detail].filter(Boolean).join("\n");
+function CopyToolbar({
+  problem,
+  writtenIn,
+  testId,
+}: Readonly<{ problem: ProblemDetails; writtenIn?: Locale; testId: string }>) {
+  const text = useProblemText(problem, writtenIn);
+  const message = [text.title, text.detail].filter(Boolean).join("\n");
   const code = `${problem.type} · ${problem.status}`;
 
   return (

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { AuditInvestigationScreen } from "@/app/backoffice/audit/_components/AuditInvestigationScreen";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
@@ -54,7 +55,7 @@ beforeEach(() => {
 describe("AuditInvestigationScreen", () => {
   it("renders the screen header and the timeline when data is ready", () => {
     timelineState = stateWith({});
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     expect(screen.getByRole("heading", { name: "Audit" })).toBeInTheDocument();
     expect(screen.getByTestId("audit-timeline")).toBeInTheDocument();
     expect(screen.getByTestId(`audit-timeline__row-${ENTRY.id}`)).toBeInTheDocument();
@@ -62,7 +63,7 @@ describe("AuditInvestigationScreen", () => {
 
   it("deep-links a row open via ?entry by writing the URL param", () => {
     timelineState = stateWith({});
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     fireEvent.click(screen.getByTestId(`audit-timeline__row-${ENTRY.id}`));
     expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(replaceMock.mock.calls[0][0]).toContain(`entry=${ENTRY.id}`);
@@ -71,7 +72,7 @@ describe("AuditInvestigationScreen", () => {
   it("opens the drawer for the row named by ?entry", () => {
     searchParamsStr = `entry=${ENTRY.id}`;
     timelineState = stateWith({});
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     expect(screen.getByTestId("audit-entry-drawer")).toBeInTheDocument();
     expect(screen.getAllByText("Access denied").length).toBeGreaterThan(0);
   });
@@ -79,13 +80,13 @@ describe("AuditInvestigationScreen", () => {
   it("shows the filtered-to-zero empty state when a ready result is empty", () => {
     searchParamsStr = "level=security";
     timelineState = stateWith({ entries: [] });
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     expect(screen.getByText("No results")).toBeInTheDocument();
   });
 
   it("shows the first-run empty state when the log is genuinely empty", () => {
     timelineState = stateWith({ state: ViewStatus.EMPTY, entries: [] });
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     expect(screen.getByText("No activity recorded")).toBeInTheDocument();
   });
 
@@ -95,7 +96,7 @@ describe("AuditInvestigationScreen", () => {
     // the chronological timeline, and the next URL write drops the stale key rather than echoing it.
     searchParamsStr = `actorType=api_key&actorId=${ENTRY.actorId}&view=journey`;
     timelineState = stateWith({});
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
 
     // The day divider is what distinguishes the surviving mode: the row rendered under BOTH
     // groupings, so asserting the row alone would stay green over a restored correlation grouping.
@@ -113,7 +114,7 @@ describe("AuditInvestigationScreen", () => {
     // instead of the toggled `next` type-checks cleanly while leaving the header inert. From the DESC
     // default that bug writes no `dir` at all, because DESC is the omitted default.
     timelineState = stateWith({});
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
 
     fireEvent.click(screen.getByRole("button", { name: "Time" }));
 
@@ -134,7 +135,7 @@ describe("AuditInvestigationScreen", () => {
         "correlation-id": "019f0691-2aeb-7377-ba2d-1c9666c9ab90",
       },
     });
-    render(<AuditInvestigationScreen />);
+    renderWithIntl(<AuditInvestigationScreen />);
     expect(screen.getByText("Error de carga")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });

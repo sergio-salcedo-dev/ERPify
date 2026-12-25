@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import type { BankAccountRealtimeEvent } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import { ACME_CHECKING, BETA_RESERVE, resourcePage } from "./_fixtures";
@@ -56,7 +57,7 @@ describe("BankAccountsListPage — realtime over the global collection topic", (
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING, BETA_RESERVE]));
 
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
     await screen.findByTestId("bank-accounts-list__retry");
     expect(search).toHaveBeenCalledTimes(1);
 
@@ -79,7 +80,7 @@ describe("BankAccountsListPage — realtime over the global collection topic", (
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING, BETA_RESERVE]))
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING, BETA_RESERVE]));
 
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
     await screen.findByTestId(`bank-accounts-list__row-${ACME_CHECKING.id}`);
     expect(search).toHaveBeenCalledTimes(1);
 
@@ -99,7 +100,7 @@ describe("BankAccountsListPage — realtime over the global collection topic", (
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING, BETA_RESERVE]))
       .mockResolvedValueOnce(resourcePage([ACME_CHECKING]));
 
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
     await screen.findByTestId(`bank-accounts-list__row-${BETA_RESERVE.id}`);
 
     act(() => {

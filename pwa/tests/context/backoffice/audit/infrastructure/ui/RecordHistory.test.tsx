@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { RecordHistory } from "@/context/backoffice/audit/infrastructure/ui/RecordHistory";
 import { recordHistoryCriteria } from "@/context/backoffice/audit/application/recordHistory";
@@ -86,7 +87,7 @@ function History({
 }
 
 function renderClosed(session: Session | null = AUDIT_READER, resourceId = BANK_ID) {
-  return render(<History session={session} resourceId={resourceId} />);
+  return renderWithIntl(<History session={session} resourceId={resourceId} />);
 }
 
 function deferred<T>() {
@@ -394,7 +395,9 @@ describe("RecordHistory — a record written while its history is open", () => {
     search
       .mockResolvedValueOnce(pageOf([entry("e1")]))
       .mockResolvedValueOnce(pageOf([entry("e2"), entry("e1")]));
-    const view = render(<History session={AUDIT_READER} revision="2026-06-12T12:00:00+00:00" />);
+    const view = renderWithIntl(
+      <History session={AUDIT_READER} revision="2026-06-12T12:00:00+00:00" />,
+    );
     fireEvent.click(screen.getByTestId("banks-history__toggle"));
     await screen.findByTestId("banks-history__entry-e1");
     expect(screen.queryByTestId("banks-history__stale")).toBeNull();
@@ -420,7 +423,7 @@ describe("RecordHistory — a record written while its history is open", () => {
   });
 
   it("raises no notice for a section that was never opened", () => {
-    const view = render(<History session={AUDIT_READER} revision="r1" />);
+    const view = renderWithIntl(<History session={AUDIT_READER} revision="r1" />);
 
     view.rerender(<History session={AUDIT_READER} revision="r2" />);
 

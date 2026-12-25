@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const mocks = vi.hoisted(() => ({
   inviteRun: vi.fn(),
@@ -89,7 +90,7 @@ function SessionProbe() {
 }
 
 function renderForm() {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <SessionProbe />
       <InviteUserForm />

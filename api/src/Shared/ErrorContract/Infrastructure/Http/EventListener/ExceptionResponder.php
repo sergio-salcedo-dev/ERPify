@@ -12,6 +12,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsFactory;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Http\Infrastructure\ApiRequestMatcher;
+use Erpify\Shared\I18n\Domain\Locale;
 use Error;
 use LogicException;
 use Psr\Log\LoggerInterface;
@@ -203,7 +204,7 @@ final readonly class ExceptionResponder
                 $this->buildLogContext($problemDetails, $throwable, $request),
             );
 
-            $event->setResponse($this->problemDetailsResponder->respond($problemDetails));
+            $event->setResponse($this->problemDetailsResponder->respond($problemDetails, $request));
         } catch (Throwable $selfFailure) {
             $this->emitLastResort($event, $selfFailure, $throwable, $correlationId, $instance, $request);
         }
@@ -244,6 +245,7 @@ final readonly class ExceptionResponder
             [
                 'Content-Type' => 'application/problem+json',
                 'Cache-Control' => 'no-store',
+                'Content-Language' => Locale::source()->value,
             ],
         ));
 

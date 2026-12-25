@@ -56,6 +56,7 @@ import { cn } from "@/components/cn";
 import { isRefusedPasswordProof } from "@/app/backoffice/_components/CurrentPasswordDialog";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { EraseEvidenceDialog } from "./EraseEvidenceDialog";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 
 /** The section's anchor; it is focusable so an erasure that removes the focused control lands here. */
 const EVIDENCE_SECTION_ID = "bank-account-evidence";
@@ -439,6 +440,7 @@ export function BankAccountEvidenceSection({
       {eraseProblem === null ? null : (
         <MutationError
           problem={eraseProblem}
+          writtenIn={Locale.EN}
           onDismiss={() => setEraseProblem(null)}
           testId="bank-accounts-detail__evidence-erase-error"
         />
@@ -675,6 +677,7 @@ function AttachControl({
       {failure === null || failureProblem === null ? null : (
         <MutationError
           problem={failureProblem}
+          writtenIn={Locale.EN}
           onDismiss={onDismiss}
           action={
             recoveryFor(failure) === null ? undefined : (

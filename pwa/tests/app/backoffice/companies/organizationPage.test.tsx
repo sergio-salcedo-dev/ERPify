@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const profile = vi.hoisted(() => vi.fn());
 const members = vi.hoisted(() => vi.fn());
@@ -102,7 +103,7 @@ function SessionProbe() {
 }
 
 function renderPage() {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <SessionProbe />
       <OrganizationPage />

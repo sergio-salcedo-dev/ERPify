@@ -141,6 +141,12 @@ php.lint.event-bus: ## Application-layer framework-seam gate
 php.lint.orm-sort-direction: ## ORM sort-direction gate (no string passed to orderBy/addOrderBy)
 	@$(PHP_TEST) bin/phpunit --filter=OrmSortDirectionGateTest
 
+# Every Problem Details `type` the API mints has one Spanish title in translations/, and no title is an orphan.
+# At runtime a missing title degrades to English with a warning, so nothing else reds. Whether a sentence is a
+# good translation, or true of every failure sharing the type, is review's.
+php.lint.translation-coverage: ## Translation coverage gate (every problem type has a title in every language)
+	@$(PHP_TEST) bin/phpunit --filter=TranslationCoverageGateTest
+
 ## —— Person-resource erasure gate ——————————————————————————————————————————
 
 # Fails CI when an audit `resource_type` reaches the code without being classified in
@@ -806,7 +812,7 @@ php.deptrac.baseline: ## Regenerate the deptrac baseline (grandfathered inner-la
 # masked here and only fails later in CI's `php.quality.dry-run`. Re-running the
 # strict, read-only `php.cs.dry-run` at the end makes `make php.quality` FAIL on
 # that drift locally, so it is caught before commit/push instead of on CI. History: long-line drift slipped through on the keyset PR.
-php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.volume-backup php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac php.cs.dry-run ## Full PHP lint sweep
+php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.translation-coverage php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.volume-backup php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac php.cs.dry-run ## Full PHP lint sweep
 
 # Check-only sweep for CI / pre-push: the read-only subset of php.quality that is
 # currently green, fanned out in parallel. Two wins over php.quality:
@@ -831,7 +837,7 @@ php.quality: php.stan php.rector php.cs-fixer php.md php.cs php.gherkin php.lint
 #
 # PHPStan `level: max` is the sole type-checking gate — there is no second
 # analyser to reconcile it with.
-php.quality.dry-run: php.stan php.rector.dry-run php.cs-fixer.dry-run php.md php.cs.dry-run php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.volume-backup php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac ## Check-only PHP lint sweep (CI; read-only, parallel-safe)
+php.quality.dry-run: php.stan php.rector.dry-run php.cs-fixer.dry-run php.md php.cs.dry-run php.gherkin php.lint.yaml php.lint.doctrine php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.translation-coverage php.lint.audit-resource php.lint.audit-evidence php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.volume-backup php.lint.step-vocabulary php.lint.project-context php.lint.public-access php.lint.credential-proof php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention php.lint.accepted-risk php.lint.stacked-docblock php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference composer.check.missing-deps php.deptrac ## Check-only PHP lint sweep (CI; read-only, parallel-safe)
 
 # The one command to run before pushing PHP: apply the fixers, then prove the tree is clean the way CI reads it,
 # then run the suite. Each step answers something the others cannot:
@@ -866,7 +872,7 @@ php.prepush: ## Before pushing PHP: php.quality (apply) → php.quality.dry-run 
         php.md php.cs php.cs.dry-run \
         php.gherkin php.gherkin.rules \
         php.lint.doctrine php.lint.yaml \
-        php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.audit-resource php.lint.audit-evidence \
+        php.lint.error-contract php.lint.bounded-context php.lint.event-bus php.lint.orm-sort-direction php.lint.translation-coverage php.lint.audit-resource php.lint.audit-evidence \
         php.lint.persistent-transport php.lint.person-reference php.lint.document-custody php.lint.replay-erasure php.lint.crypto-read-boundary php.lint.documents-ingest php.lint.schedule-consumption php.lint.volume-backup php.lint.step-vocabulary \
         php.lint.composer-stability php.lint.prod-container php.lint.route-manifest php.lint.openapi php.lint.config-reference php.lint.project-context php.lint.public-access php.lint.credential-proof \
         php.lint.gate-placement php.lint.skills-sync php.lint.log-carriers php.lint.log-retention \

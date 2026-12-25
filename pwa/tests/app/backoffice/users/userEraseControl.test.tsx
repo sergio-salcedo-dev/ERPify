@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const eraseRun = vi.hoisted(() => vi.fn());
 const me = vi.hoisted(() => vi.fn());
@@ -101,7 +102,7 @@ async function eraseWith(password: string = PASSWORD): Promise<void> {
 }
 
 function renderControl() {
-  return render(
+  return renderWithIntl(
     <AuthProvider>
       <UserEraseControl user={user()} />
     </AuthProvider>,

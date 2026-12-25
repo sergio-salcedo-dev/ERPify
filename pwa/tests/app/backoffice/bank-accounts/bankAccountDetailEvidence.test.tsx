@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountDetailPage from "@/app/backoffice/bank-accounts/[id]/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
@@ -56,7 +57,7 @@ describe("BankAccountDetailPage — evidence", () => {
   });
 
   it("renders the evidence section for a reader, without the attach control", async () => {
-    render(<BankAccountDetailPage />);
+    renderWithIntl(<BankAccountDetailPage />);
 
     expect(await screen.findByTestId("bank-accounts-detail__evidence-empty")).toBeVisible();
     expect(listRun).toHaveBeenCalledWith(ACCOUNT_ID);
@@ -80,7 +81,7 @@ describe("BankAccountDetailPage — evidence", () => {
           liveDocuments: 2,
         }),
       );
-      render(<BankAccountDetailPage />);
+      renderWithIntl(<BankAccountDetailPage />);
 
       fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-button"));
       fireEvent.click(await screen.findByTestId("bank-accounts-detail__delete-confirm"));

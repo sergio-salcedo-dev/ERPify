@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankAccountsListPage from "@/app/backoffice/bank-accounts/page";
 import type { BankAccountRealtimeHandlers } from "@/context/backoffice/bankaccount/infrastructure/bankAccountRealtime";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -58,7 +59,7 @@ const SERVER_ERROR = problem("about:blank", 500, "Internal Server Error");
  */
 async function renderInCardsView(): Promise<void> {
   globalThis.localStorage.setItem(VIEW_STORAGE_KEY, "cards");
-  render(<BankAccountsListPage />);
+  renderWithIntl(<BankAccountsListPage />);
   await screen.findByTestId("bank-accounts-cards");
   await screen.findByTestId(`bank-accounts-cards__item-${BETA_RESERVE.id}`);
 }
@@ -86,7 +87,7 @@ describe("BankAccountsListPage — view preference", () => {
 
   it("ignores a stored view it does not recognise and keeps the table", async () => {
     globalThis.localStorage.setItem(VIEW_STORAGE_KEY, "mosaic");
-    render(<BankAccountsListPage />);
+    renderWithIntl(<BankAccountsListPage />);
 
     await screen.findByTestId(`bank-accounts-list__row-${ACME_CHECKING.id}`);
     expect(screen.getByTestId("bank-accounts-list__table")).toBeInTheDocument();

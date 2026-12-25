@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import BankAccountsPage from "@/app/backoffice/banks/[id]/accounts/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
@@ -67,7 +68,7 @@ describe("BankAccountsPage", () => {
 
   it("loads and renders the accounts table on a cold load", async () => {
     searchRun.mockResolvedValueOnce(page([ACCOUNT]));
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId(`bank-accounts-table__row-${ACCOUNT.id}`)).toBeInTheDocument();
@@ -80,7 +81,7 @@ describe("BankAccountsPage", () => {
 
   it("shows the empty state when the bank has no accounts", async () => {
     searchRun.mockResolvedValueOnce(page([]));
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
 
     await waitFor(() => {
       expect(screen.getByText("This bank has no associated accounts.")).toBeInTheDocument();
@@ -91,7 +92,7 @@ describe("BankAccountsPage", () => {
     searchRun
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(page([ACCOUNT]));
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
 
     const retry = await screen.findByTestId("bank-accounts__retry");
     expect(screen.getByTestId("correlation-id-display")).toBeInTheDocument();
@@ -105,7 +106,7 @@ describe("BankAccountsPage", () => {
 
   it("guards a malformed bank id without hitting the network", async () => {
     idHolder.id = "not-a-uuid";
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
 
     await waitFor(() => {
       expect(screen.getByTestId("bank-accounts__retry")).toBeInTheDocument();
@@ -120,7 +121,7 @@ describe("BankAccountsPage", () => {
     );
     followRun.mockResolvedValueOnce(page([ACCOUNT]));
 
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     const nextBtn = await screen.findByTestId("bank-accounts-pagination__next");
     fireEvent.click(nextBtn);
 
@@ -142,7 +143,7 @@ describe("BankAccountsPage", () => {
       }),
     );
 
-    render(<BankAccountsPage />);
+    renderWithIntl(<BankAccountsPage />);
     fireEvent.click(await screen.findByTestId("bank-accounts-pagination__next"));
 
     await waitFor(() => expect(searchRun).toHaveBeenCalledTimes(2));

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BankAccountEvidenceSection } from "@/app/backoffice/bank-accounts/[id]/_components/BankAccountEvidenceSection";
 import {
   EvidenceAttachFailure,
@@ -61,7 +62,7 @@ function pick(file: File): void {
 const pdf = new File([new Uint8Array([1, 2, 3])], "cert.pdf", { type: "application/pdf" });
 
 function renderSection(props: { canAttach?: boolean; canDownload?: boolean } = {}) {
-  return render(
+  return renderWithIntl(
     <BankAccountEvidenceSection
       accountId={ACCOUNT_ID}
       canAttach={props.canAttach ?? true}

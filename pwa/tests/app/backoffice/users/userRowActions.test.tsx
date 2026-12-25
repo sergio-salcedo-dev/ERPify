@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 
 const search = vi.hoisted(() => vi.fn());
 const follow = vi.hoisted(() => vi.fn());
@@ -117,7 +118,7 @@ const STATUS_BADGE = `users-table__status-${INVITED_USER.id}`;
 const SECOND_STATUS_BADGE = `users-table__status-${SECOND_INVITED_USER.id}`;
 
 function renderList() {
-  render(
+  renderWithIntl(
     <AuthProvider>
       <UsersListPage />
     </AuthProvider>,

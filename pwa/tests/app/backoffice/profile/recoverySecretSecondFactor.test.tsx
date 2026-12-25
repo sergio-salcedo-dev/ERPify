@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 
 const read = vi.fn();
@@ -49,7 +50,7 @@ describe("MintRecoverySecretForm — the caller's second factor", () => {
       )
       .mockResolvedValueOnce(MINTED);
     const onMinted = vi.fn();
-    render(<MintRecoverySecretForm onMinted={onMinted} onProblem={vi.fn()} />);
+    renderWithIntl(<MintRecoverySecretForm onMinted={onMinted} onProblem={vi.fn()} />);
 
     fireEvent.change(screen.getByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
@@ -78,7 +79,7 @@ describe("MintRecoverySecretForm — the caller's second factor", () => {
       .mockRejectedValueOnce(
         refusal("invalid-current-password", "The current password is incorrect."),
       );
-    render(<MintRecoverySecretForm onMinted={vi.fn()} onProblem={vi.fn()} />);
+    renderWithIntl(<MintRecoverySecretForm onMinted={vi.fn()} onProblem={vi.fn()} />);
     fireEvent.change(screen.getByTestId("mint-recovery-secret__current-password"), {
       target: { value: PASSWORD },
     });
@@ -111,7 +112,7 @@ describe("<RecoverySecretPanel> — revoking with the caller's second factor", (
         refusal("invalid-second-factor-code", "The verification code is not valid."),
       )
       .mockResolvedValueOnce(undefined);
-    render(<RecoverySecretPanel />);
+    renderWithIntl(<RecoverySecretPanel />);
 
     fireEvent.click(await screen.findByTestId("recovery-secret__revoke"));
     fireEvent.change(await screen.findByTestId("recovery-secret__revoke-password"), {

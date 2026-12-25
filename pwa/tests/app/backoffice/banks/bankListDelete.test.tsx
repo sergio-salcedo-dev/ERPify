@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BanksListPage from "@/app/backoffice/banks/page";
 import type { BankRealtimeHandlers } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -54,7 +55,7 @@ describe("BanksListPage — delete UX", () => {
   });
 
   it("shows a success toast and removes the row after a successful delete", async () => {
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     expect(await screen.findByTestId(`banks-table__row-${ACME.id}`)).toBeInTheDocument();
 
     await confirmDeleteOf(ACME.id);
@@ -72,7 +73,7 @@ describe("BanksListPage — delete UX", () => {
   });
 
   it("never navigates to the deleted bank's detail page (no row activation through the dialog portal)", async () => {
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     expect(await screen.findByTestId(`banks-table__row-${ACME.id}`)).toBeInTheDocument();
 
     await confirmDeleteOf(ACME.id);
@@ -88,7 +89,7 @@ describe("BanksListPage — delete UX", () => {
 
   it("shows the first-run empty state, not the filtered-to-zero state, after deleting the last bank", async () => {
     searchRun.mockResolvedValue(searchPage([ACME]));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     expect(await screen.findByTestId(`banks-table__row-${ACME.id}`)).toBeInTheDocument();
 
     await confirmDeleteOf(ACME.id);
@@ -128,7 +129,7 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
 
   it("409 bank-in-use: the dialog closes, the error persists above the list with a View accounts recovery, the row stays", async () => {
     deleteRun.mockRejectedValue(new HttpError(IN_USE_PROBLEM));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     await confirmDeleteOf(ACME.id);
@@ -155,7 +156,7 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
 
   it("404 stale row: Refresh list clears the error, drops the row, and focuses its neighbor", async () => {
     deleteRun.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     await confirmDeleteOf(ACME.id);
@@ -188,7 +189,7 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
 
   it("survives realtime deltas and silent refetches — only dismiss/retry/success close it locally", async () => {
     deleteRun.mockRejectedValue(new HttpError(IN_USE_PROBLEM));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     await confirmDeleteOf(ACME.id);
@@ -210,7 +211,7 @@ describe("BanksListPage — failed delete lands in the persistent error surface"
 
   it("dismisses with × and is replaced (not stacked) by the next attempt's failure", async () => {
     deleteRun.mockRejectedValue(new HttpError(IN_USE_PROBLEM));
-    render(<BanksListPage />);
+    renderWithIntl(<BanksListPage />);
     await screen.findByTestId(`banks-table__row-${ACME.id}`);
 
     await confirmDeleteOf(ACME.id);

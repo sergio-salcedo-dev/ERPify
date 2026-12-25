@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../../_intl";
 import EditBankAccountPage from "@/app/backoffice/banks/[id]/accounts/[accountId]/edit/page";
 import { BankAccount } from "@/context/backoffice/bankaccount/domain/BankAccount";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -73,7 +74,7 @@ describe("EditBankAccountPage — stale account recovery", () => {
 
   it("PUT 404 → Refresh → not-found empty state with focus on the back-to-accounts CTA", async () => {
     updateRun.mockRejectedValue(new HttpError(STALE_PROBLEM));
-    render(<EditBankAccountPage />);
+    renderWithIntl(<EditBankAccountPage />);
     await screen.findByTestId("bank-account-form");
 
     fireEvent.change(screen.getByTestId("bank-account-form__holder-name"), {
