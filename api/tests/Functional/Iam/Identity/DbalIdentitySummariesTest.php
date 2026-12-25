@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Erpify\Iam\Identity\Application\CorruptIdentityRow;
 use Erpify\Iam\Identity\Application\Directory\IdentitySummaries;
 use Erpify\Iam\Identity\Application\Directory\IdentitySummary;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DbalIdentitySummaries;
@@ -112,17 +111,15 @@ final class DbalIdentitySummariesTest extends KernelTestCase
         $this->assertSame([], $this->summaries()->forIds([]));
     }
 
-    public function testRolesThatAreNotAListOfTokensStopTheReadRatherThanBeingDropped(): void
+    public function testARoleThatIsNotATokenIsDroppedAsTheIdentityItselfDropsIt(): void
     {
         $id = $this->seed('summaries-corrupt@erpify.test', [], 'ACTIVE');
         $this->connection->executeStatement(
-            "UPDATE identity_user SET roles = '[7]' WHERE id = CAST(:id AS UUID)",
-            ['id' => $id],
+            'UPDATE identity_user SET roles = CAST(:roles AS JSON) WHERE id = CAST(:id AS UUID)',
+            ['id' => $id, 'roles' => '[7, "VIEWER"]'],
         );
 
-        $this->expectException(CorruptIdentityRow::class);
-
-        $this->summaries()->forIds([$id]);
+        $this->assertSame(['VIEWER'], $this->summaryOf($this->summaries()->forIds([$id]), $id)->roles);
     }
 
     /**

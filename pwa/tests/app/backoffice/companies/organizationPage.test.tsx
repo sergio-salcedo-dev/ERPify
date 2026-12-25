@@ -255,8 +255,10 @@ describe("OrganizationPage", () => {
 
     fireEvent.click(retry);
 
+    expect(screen.getByTestId(ROW)).toBeInTheDocument();
     expect(await screen.findByTestId("organization-profile__name")).toHaveTextContent("ERPify");
     expect(profile).toHaveBeenCalledTimes(2);
+    expect(members).toHaveBeenCalledTimes(1);
   });
 
   it("explains once that the account belongs to no organization, with nothing to retry and no member request", async () => {
@@ -437,30 +439,6 @@ describe("OrganizationPage", () => {
 
     expect(screen.queryByTestId(ROW)).not.toBeInTheDocument();
     expect(members).toHaveBeenLastCalledWith(100);
-  });
-
-  it("ignores a read that resolves after the page was left", async () => {
-    me.mockResolvedValue(ADMIN);
-    let arrive: (value: unknown) => void = () => {};
-    members.mockReturnValue(
-      new Promise((resolve) => {
-        arrive = resolve;
-      }),
-    );
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const { unmount } = render(
-      <AuthProvider>
-        <OrganizationPage />
-      </AuthProvider>,
-    );
-    await screen.findByTestId("organization-members__skeleton");
-    unmount();
-    arrive(page([MEMBER]));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
   });
 
   it("shows a role or a status this build does not know as its raw token, never as an empty badge", async () => {

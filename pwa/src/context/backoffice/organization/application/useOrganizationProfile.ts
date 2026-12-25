@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { ViewStatus } from "@/context/shared/view-state/domain/ViewState";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -13,6 +13,8 @@ import { toProblem } from "./toProblem";
 
 export interface OrganizationProfileState {
   state: ViewStatus;
+  /** True from the first answer on, whatever it was; a later re-read does not take it back. */
+  hasAnswered: boolean;
   organization: Organization | null;
   problem: ProblemDetails | null;
   reload: () => void;
@@ -25,15 +27,8 @@ export interface OrganizationProfileState {
 export function useOrganizationProfile(): OrganizationProfileState {
   const [state, setState] = useState<ViewStatus>(ViewStatus.LOADING);
   const [organization, setOrganization] = useState<Organization | null>(null);
+  const [hasAnswered, setHasAnswered] = useState(false);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   const load = useCallback(async () => {
     setState(ViewStatus.LOADING);
@@ -42,13 +37,13 @@ export function useOrganizationProfile(): OrganizationProfileState {
       const result = await container
         .get<OrganizationRepository>(ORGANIZATION_REPOSITORY_KEY)
         .profile();
-      if (!mountedRef.current) return;
       setOrganization(result);
       setState(ViewStatus.READY);
     } catch (error) {
-      if (!mountedRef.current) return;
       setProblem(toProblem(error));
       setState(ViewStatus.ERROR);
+    } finally {
+      setHasAnswered(true);
     }
   }, []);
 
@@ -59,6 +54,7 @@ export function useOrganizationProfile(): OrganizationProfileState {
 
   return {
     state,
+    hasAnswered,
     organization,
     problem,
     reload: () => {

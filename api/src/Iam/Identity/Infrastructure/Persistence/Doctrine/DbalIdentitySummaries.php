@@ -73,6 +73,9 @@ final readonly class DbalIdentitySummaries implements IdentitySummaries
     }
 
     /**
+     * An entry that is not a token is dropped, as {@see \Erpify\Iam\Identity\Domain\Entity\User::roles()}
+     * drops it: it grants nothing, and refusing it would take the whole page down over one member.
+     *
      * @return list<string>
      */
     private function rolesOf(string $json): array
@@ -87,16 +90,6 @@ final readonly class DbalIdentitySummaries implements IdentitySummaries
             throw CorruptIdentityRow::columnIsNotReadable('identity_user.roles');
         }
 
-        $roles = [];
-
-        foreach ($decoded as $role) {
-            if (!\is_string($role)) {
-                throw CorruptIdentityRow::columnIsNotReadable('identity_user.roles');
-            }
-
-            $roles[] = $role;
-        }
-
-        return $roles;
+        return \array_values(\array_filter($decoded, \is_string(...)));
     }
 }

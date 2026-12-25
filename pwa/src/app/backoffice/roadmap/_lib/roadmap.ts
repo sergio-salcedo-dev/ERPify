@@ -589,7 +589,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           },
           {
             name: "Organizations (multi-tenant boundary)",
-            note: "Organization and Membership exist in the API; no UI yet",
+            note: "Read-only profile and member list; no editing and a single organization yet",
           },
           { name: "Teams" },
           {

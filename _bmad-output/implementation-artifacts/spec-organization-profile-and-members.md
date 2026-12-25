@@ -100,18 +100,18 @@ The frozen block above was renegotiated on 2026-12-24 by the director under the 
 
 | AC | Tests |
 |----|-------|
-| AC1 | `OrganizationReadSurfaceFunctionalTest` (profile ×3); `OrganizationProfileFinderTest`; `OrganizationResourceMapperTest`; `organization/read.feature` (administrator, viewer, editor, manager) |
-| AC2 | `read.feature` (anonymous 401, role-less 403); `OrganizationReadSurfaceFunctionalTest::testAnAuditReaderAloneIsRefusedTheProfile`; `StaticAuthorizationPolicyOrganizationResourceTest` |
-| AC3 | `OrganizationReadSurfaceFunctionalTest::testACallerWithNoMembershipHasNoOrganizationOnEitherRoute`; `ResolveCallerOrganizationIdTest`; `OrganizationProfileFinderTest` (dangling organization is a `LogicException`) |
-| AC4 | `read.feature` (envelope, both statements named, 4 on the connection); `…::testAMemberRowCarriesTheIdentityDisplayDataAndNothingElse`; `OrganizationMemberSearcherTest` (one batch); `DbalIdentitySummariesTest`; `OrganizationMemberResourceMapperTest` |
-| AC5 | `read.feature` (viewer, editor, manager, role-less, default session → 403; anonymous → 401); `…::testAMemberWithoutTheRegisterPermissionIsRefusedTheMembers` |
-| AC6 | `…::testTheMembersAreThoseOfTheCallersOrganizationWhateverTheirStatus`, `…::testTheKeysetWalkVisitsEveryMemberOnce` (default, ASC, DESC; forward and back); `OrganizationMemberSearcherTest`; `KeysetBaseQueryRequestInvarianceGateTest` |
-| AC7 | `…::testWhatTheRouteDoesNotPublishIsRefused` (4 rows), `…::testACursorMintedUnderAnotherLimitOrOnAnotherRouteIsRefused`; `read.feature` |
+| AC1 | `OrganizationProfileReadFunctionalTest` (profile ×3); `OrganizationProfileFinderTest`; `OrganizationResourceMapperTest`; `organization/read.feature` (administrator, viewer, editor, manager) |
+| AC2 | `read.feature` (anonymous 401, role-less 403); `OrganizationProfileReadFunctionalTest::testAnAuditReaderAloneIsRefusedTheProfile`; `StaticAuthorizationPolicyOrganizationResourceTest` |
+| AC3 | `OrganizationProfileReadFunctionalTest::testACallerWithNoMembershipHasNoOrganizationOnEitherRoute`; `ResolveCallerOrganizationIdTest`; `OrganizationProfileFinderTest` (dangling organization is a `LogicException`) |
+| AC4 | `read.feature` (envelope, both statements named, 4 on the connection); `OrganizationMemberSearchFunctionalTest::testAMemberRowCarriesTheIdentityDisplayDataAndNothingElse`; `OrganizationMemberSearcherTest` (one batch); `DbalIdentitySummariesTest`; `OrganizationMemberResourceMapperTest` |
+| AC5 | `read.feature` (viewer, editor, manager, role-less, default session → 403; anonymous → 401); `OrganizationMemberSearchFunctionalTest::testAMemberWithoutTheRegisterPermissionIsRefusedTheMembers` |
+| AC6 | `OrganizationMemberSearchFunctionalTest::testTheMembersAreThoseOfTheCallersOrganizationWhateverTheirStatus`, `OrganizationMemberSearchFunctionalTest::testTheKeysetWalkVisitsEveryMemberOnce` (default, ASC, DESC; forward and back); `OrganizationMemberSearcherTest`; `KeysetBaseQueryRequestInvarianceGateTest` |
+| AC7 | `OrganizationMemberSearchFunctionalTest::testWhatTheRouteDoesNotPublishIsRefused` (4 rows), `OrganizationMemberSearchFunctionalTest::testACursorMintedUnderAnotherLimitOrOnAnotherRouteIsRefused`; `read.feature` |
 | AC8 | `pwa/tests/app/backoffice/companies/organizationPage.test.tsx` ("issues no request when…" ×2, "shows the profile and asks for no member…") |
 | AC9 | `organizationPage.test.tsx`; `ApiOrganizationRepository.test.ts`; `sameOriginPaginationLink.test.ts` |
 | AC10 | `backOfficeMenuPermissions.test.tsx` |
-| AC11 | `…::testAMembershipWhoseIdentityIsGoneIsNotListed`, `…WhateverTheirStatus`; `OrganizationMemberSearcherTest::testAMembershipWhoseIdentityIsGoneIsLeftOutAndTheNavigationIsKept` |
-| AC12 | `…::testACursorOfThisRouteNamesNoPerson` |
+| AC11 | `OrganizationMemberSearchFunctionalTest::testAMembershipWhoseIdentityIsGoneIsNotListed`, `…WhateverTheirStatus`; `OrganizationMemberSearcherTest::testAMembershipWhoseIdentityIsGoneIsLeftOutAndTheNavigationIsKept` |
+| AC12 | `OrganizationMemberSearchFunctionalTest::testACursorOfThisRouteNamesNoPerson` |
 | AC13 | `organizationPage.test.tsx` ("explains once that the account belongs to no organization…") |
 
 ## Role → permission table
@@ -178,10 +178,12 @@ The three layers ran on PR #1417 at `9b03f74`, 2026-12-24, as parallel read-only
 | P3 `title=` on a truncated cell | patch | Removed |
 | P4 Two stacked error blocks for an account with no membership | patch | One explanation, no retry, no member request |
 | P5 Blank badges for unknown tokens; `ADMIN` hidden behind "+N" | patch | Fixed in the shared components |
-| P6 Unexercised guards | patch | Sequence guard, unmount in flight, stale-permission 403, profile 404 by what the user sees, short page keeps Next |
+| P6 Unexercised guards | patch | Sequence guard, stale-permission 403, profile 404 by what the user sees, short page keeps Next |
 | P7 Comment nits, endpoint block placement | patch | Applied |
 | R1 Acting-user guard copied in eight controllers | defer | `deferred-work.md` DW-79 (the credential-proof gate reads token order in controllers) |
 | `MAX_ENCODED_LENGTH` on encode; HEAD/405 pins; URL vs label | dismissed | Shared codec is a separate PR; cosmetic |
+
+**Second pass over the redesign** (2026-12-25, one hostile read-only subagent of the orchestrating session, at local head `3b6f9be5`). No GRAVE; no authorization or tenancy defect. All applied: a role that is not a token is dropped as the aggregate drops it, instead of failing the page (decision by director under the owner's delegation); retrying the profile keeps the member list mounted, pinned; a test that could not fail and the mounted guards it claimed to pin are removed; the no-membership copy names somebody who can act; the roadmap note, the focus wording and this file's test names are corrected.
 
 ## Verification
 

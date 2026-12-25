@@ -34,7 +34,7 @@ const NO_LINKS: PaginationLinks = { next: null, prev: null };
  * - A monotonic request token keeps a slow response from overwriting a newer one.
  * - Changing the page size returns to the first page: a link is only valid for the size it was issued under.
  * - A page turn keeps the rows on screen until the next page arrives, so the table and its pagination are not
- *   unmounted under the reader and the control they pressed keeps the focus.
+ *   unmounted under the reader; the control they pressed keeps the focus while another page follows it.
  * - Only the links say whether there is more. A page may hold fewer rows than asked for, or none, while a
  *   `next` or `prev` link exists; it is shown with its pagination. A followed page with no rows and no links
  *   has nowhere to go, so the list starts over.
@@ -52,14 +52,6 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
   // The link that produced the current view, or null for the first page.
   const [activeLink, setActiveLink] = useState<string | null>(null);
 
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
   const seqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -72,7 +64,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
         activeLink === null
           ? await repository.members(pageSize)
           : await repository.followMembers(activeLink);
-      if (!mountedRef.current || seq !== seqRef.current) return;
+      if (seq !== seqRef.current) return;
       const leadsSomewhere = page.links.next !== null || page.links.prev !== null;
       if (page.items.length === 0 && !leadsSomewhere && activeLink !== null) {
         setActiveLink(null);
@@ -82,7 +74,7 @@ export function useOrganizationMembers(initialPageSize: number): OrganizationMem
       setLinks(page.links);
       setState(page.items.length === 0 && !leadsSomewhere ? ViewStatus.EMPTY : ViewStatus.READY);
     } catch (error) {
-      if (!mountedRef.current || seq !== seqRef.current) return;
+      if (seq !== seqRef.current) return;
       setProblem(toProblem(error));
       setState(ViewStatus.ERROR);
     }

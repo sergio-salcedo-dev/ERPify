@@ -36,7 +36,8 @@ function Header() {
  * The profile is read first and decides what follows. An account that belongs to no organization gets one
  * explanation and nothing to retry, and the members are never asked for: that request would only repeat the
  * same answer in a second error block. Until the profile has answered, the member list is not mounted — it
- * asks on mount.
+ * asks on mount — and from then on it stays: re-reading the profile does not send the reader back to the
+ * first page of members.
  */
 export function OrganizationView() {
   const profile = useOrganizationProfile();
@@ -54,14 +55,14 @@ export function OrganizationView() {
           <EmptyState
             variant="first-run"
             heading="You are not part of an organization"
-            description="This account does not belong to an organization, so there is nothing to show here. Ask an administrator to check the account."
+            description="This account does not belong to an organization, so there is nothing to show here. Contact whoever operates this installation."
           />
         </div>
       ) : (
         <OrganizationProfileCard profile={profile} />
       )}
 
-      {belongsToNone || profile.state === ViewStatus.LOADING ? null : (
+      {belongsToNone || !profile.hasAnswered ? null : (
         <section
           className="organization__members flex flex-col gap-3"
           aria-labelledby="organization__members-heading"
