@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksFilters } from "@/app/backoffice/banks/_components/BanksFilters";
 import { DEFAULT_SORT, EMPTY_FILTER } from "@/app/backoffice/banks/_lib/banksFilterSort";
 
 function renderFilters(props: Partial<Parameters<typeof BanksFilters>[0]> = {}) {
   const onFilterChange = vi.fn();
-  const utils = render(
+  const utils = renderWithIntl(
     <BanksFilters
       filter={EMPTY_FILTER}
       onFilterChange={onFilterChange}

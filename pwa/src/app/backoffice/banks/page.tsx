@@ -25,7 +25,8 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { useStoredPreference } from "@/context/shared/storage/infrastructure/useStoredPreference";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
+import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
 import { bankTopics, useBankRealtime } from "@/context/backoffice/bank/infrastructure/bankRealtime";
 import { BanksTable } from "./_components/BanksTable";
 import { BanksColumnPicker } from "./_components/BanksColumnPicker";
@@ -65,6 +66,8 @@ function isBanksView(value: unknown): value is BanksView {
 }
 
 export default function BanksListPage() {
+  const dates = useDateTimeProvider();
+  const numbers = useNumberFormatter();
   const query = useQueryState<BanksFilter>({
     emptyFilter: EMPTY_FILTER,
     defaultSort: toBankSort(DEFAULT_SORT),
@@ -280,7 +283,9 @@ export default function BanksListPage() {
               className="banks-list__count text-muted-foreground mt-1 text-xs"
               data-testid="banks-list__count"
             >
-              {totalBanks === 1 ? "1 bank total" : `${totalBanks} banks total`}
+              {totalBanks === 1
+                ? "1 bank total"
+                : `${numbers.formatNumber(totalBanks)} banks total`}
             </p>
           ) : null}
         </div>
@@ -479,13 +484,13 @@ export default function BanksListPage() {
             <div className="banks-peek__field">
               <dt className="text-muted-foreground text-xs font-medium uppercase">Created</dt>
               <dd className="mt-0.5" data-testid="banks-peek__created-at">
-                {dateTimeProvider.formatIsoToLocalDateTime(peekBank.createdAt)}
+                {dates.formatIsoToLocalDateTime(peekBank.createdAt)}
               </dd>
             </div>
             <div className="banks-peek__field">
               <dt className="text-muted-foreground text-xs font-medium uppercase">Updated</dt>
               <dd className="mt-0.5" data-testid="banks-peek__updated-at">
-                {dateTimeProvider.formatIsoToLocalDateTime(peekBank.updatedAt)}
+                {dates.formatIsoToLocalDateTime(peekBank.updatedAt)}
               </dd>
             </div>
           </dl>

@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../../../_intl";
 import { AuditFilterBar } from "@/context/backoffice/audit/infrastructure/ui/AuditFilterBar";
 import { EMPTY_AUDIT_FILTER, type AuditFilter } from "@/app/backoffice/audit/_lib/auditFilter";
 
 function renderBar(filterPatch: Partial<AuditFilter> = {}) {
   const onPatch = vi.fn();
   const onReset = vi.fn();
-  render(
+  renderWithIntl(
     <AuditFilterBar
       filter={{ ...EMPTY_AUDIT_FILTER, ...filterPatch }}
       onPatch={onPatch}

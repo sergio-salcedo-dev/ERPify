@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/components/cn";
 import { useIsTruncated } from "@/components/erpify";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { UserAvatar } from "@/app/backoffice/_components/UserAvatar";
@@ -61,6 +61,7 @@ export function UsersCards({
   onInvitationChanged,
   onInvitationActionFailed,
 }: Readonly<UsersCardsProps>) {
+  const dates = useDateTimeProvider();
   return (
     <ul
       className="users-cards grid list-none auto-rows-fr grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
@@ -123,10 +124,10 @@ export function UsersCards({
                   <dt className="text-muted-foreground">Created</dt>
                   <dd
                     className="users-cards__created text-foreground"
-                    title={dateTimeProvider.formatIsoToLocalDateTime(user.createdAt)}
+                    title={dates.formatIsoToLocalDateTime(user.createdAt)}
                     data-testid={`users-cards__created-${user.id}`}
                   >
-                    {dateTimeProvider.formatIsoToRelative(user.createdAt)}
+                    {dates.formatIsoToRelative(user.createdAt)}
                   </dd>
                 </dl>
               </CardContent>

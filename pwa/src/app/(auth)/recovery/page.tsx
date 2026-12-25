@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { RecoveryRedeemForm } from "../_components/RecoveryRedeemForm";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("routes");
@@ -11,8 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function RecoveryPage() {
   return (
-    <div lang="en">
+    <SurfaceLanguage lang="en">
       <RecoveryRedeemForm />
-    </div>
+    </SurfaceLanguage>
   );
 }

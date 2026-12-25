@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import { BanksTable } from "@/app/backoffice/banks/_components/BanksTable";
 import { BanksCards } from "@/app/backoffice/banks/_components/BanksCards";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
@@ -30,7 +31,7 @@ const WITHOUT_ACCOUNTS = Bank.fromPrimitives({ ...BASE, accountCount: 0 });
 
 describe("BanksTable — ACCOUNTS column", () => {
   it("renders a link when accountCount > 0", () => {
-    render(
+    renderWithIntl(
       <BanksTable
         onBankDeleteFailed={() => {}}
         banks={[WITH_ACCOUNTS]}
@@ -44,7 +45,7 @@ describe("BanksTable — ACCOUNTS column", () => {
   });
 
   it("renders a non-navigable cell when accountCount === 0 (invariant #1)", () => {
-    render(
+    renderWithIntl(
       <BanksTable
         onBankDeleteFailed={() => {}}
         banks={[WITHOUT_ACCOUNTS]}
@@ -68,13 +69,13 @@ describe("BanksTable — ACCOUNTS column", () => {
 
 describe("BanksCards — account count footer", () => {
   it("surfaces the account count in the meta footer", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[WITH_ACCOUNTS]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[WITH_ACCOUNTS]} />);
     const cell = screen.getByTestId(`banks-cards__accounts-${WITH_ACCOUNTS.id}`);
     expect(cell).toHaveTextContent("5");
   });
 
   it("shows 0 when the bank has no accounts", () => {
-    render(<BanksCards onBankDeleteFailed={() => {}} banks={[WITHOUT_ACCOUNTS]} />);
+    renderWithIntl(<BanksCards onBankDeleteFailed={() => {}} banks={[WITHOUT_ACCOUNTS]} />);
     const cell = screen.getByTestId(`banks-cards__accounts-${WITHOUT_ACCOUNTS.id}`);
     expect(cell).toHaveTextContent("0");
   });
@@ -94,7 +95,7 @@ describe("BankDetailPage — Associated accounts field", () => {
 
   it("shows count and View accounts link when accountCount > 0", async () => {
     run.mockResolvedValue(WITH_ACCOUNTS);
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     const dd = await screen.findByTestId("banks-detail__field-accounts");
     expect(dd).toHaveTextContent("5");
     const link = dd.querySelector("a");
@@ -105,7 +106,7 @@ describe("BankDetailPage — Associated accounts field", () => {
 
   it("shows None in muted when accountCount === 0", async () => {
     run.mockResolvedValue(WITHOUT_ACCOUNTS);
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     const dd = await screen.findByTestId("banks-detail__field-accounts");
     expect(dd).toHaveTextContent("None");
     expect(dd.querySelector("a")).toBeNull();

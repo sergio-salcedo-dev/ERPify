@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DatePickerField, FormField } from "@/components/erpify";
 import { SortDirection } from "@/context/shared/search/domain/SortDirection";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import {
   BANKS_SORTABLE_COLUMNS,
   DEFAULT_SORT,
@@ -59,6 +59,7 @@ export function BanksFilters({
   defaultOpen,
   leading,
 }: Readonly<BanksFiltersProps>) {
+  const dates = useDateTimeProvider();
   const panelId = useId();
   const [open, setOpen] = useState<boolean>(
     defaultOpen ?? (hasActivePanelFilter(filter) || !isDefaultSort(sort)),
@@ -125,7 +126,7 @@ export function BanksFilters({
     onReset();
   };
 
-  const chips = buildActiveFilterChips(filter, sort, dateTimeProvider);
+  const chips = buildActiveFilterChips(filter, sort, dates);
 
   const willEmptyAfter = (nextFilter: BanksFilter, nextSort: BanksSort): boolean =>
     !hasActiveFilter(nextFilter) && isDefaultSort(nextSort);

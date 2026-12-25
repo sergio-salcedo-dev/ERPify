@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../_intl";
 import { useState, type ReactNode } from "react";
 
 const { auth, repo } = vi.hoisted(() => ({
@@ -81,7 +82,7 @@ function Page() {
 }
 
 function renderGate(initial: RecoveryReadiness, onSignOut = vi.fn(), signingOut = false) {
-  render(
+  renderWithIntl(
     <Shell initial={initial}>
       <RecoveryEnrolmentGate onSignOut={onSignOut} signingOut={signingOut}>
         <Page />
@@ -300,7 +301,7 @@ describe("<RecoveryEnrolmentGate> — minting", () => {
 
 describe("<RecoveryEnrolmentGate> — with the shell's own provider", () => {
   it("reads the verdict, blocks on `none`, and stands down on the mint's own answer", async () => {
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <RecoveryEnrolmentGate onSignOut={vi.fn()} signingOut={false}>
           <Page />
@@ -321,7 +322,7 @@ describe("<RecoveryEnrolmentGate> — with the shell's own provider", () => {
 
   it("never blocks when the read fails", async () => {
     repo.read.mockRejectedValue(new Error("network down"));
-    render(
+    renderWithIntl(
       <RecoveryReadinessProvider>
         <RecoveryEnrolmentGate onSignOut={vi.fn()} signingOut={false}>
           <Page />

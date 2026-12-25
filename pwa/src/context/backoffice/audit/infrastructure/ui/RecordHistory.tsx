@@ -9,7 +9,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { useCan } from "@/context/shared/access/application/useCan";
 import { Permission } from "@/context/shared/access/domain/Permission";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
@@ -334,6 +334,7 @@ function RecordHistoryEntry({
   toggleId,
   testIdPrefix,
 }: Readonly<{ entry: AuditEntry; toggleId: string; testIdPrefix: string }>) {
+  const dates = useDateTimeProvider();
   const [expanded, setExpanded] = useState(false);
   const [everExpanded, setEverExpanded] = useState(false);
   const panelId = useId();
@@ -352,11 +353,8 @@ function RecordHistoryEntry({
           <code className="text-text-subtle font-mono text-xs break-all">{entry.action}</code>
         </div>
         <time dateTime={entry.occurredOn} className="text-muted-foreground text-xs">
-          {dateTimeProvider.formatIsoToLocalDateTime(entry.occurredOn)}
-          <span className="text-text-subtle">
-            {" "}
-            · {dateTimeProvider.formatIsoToRelative(entry.occurredOn)}
-          </span>
+          {dates.formatIsoToLocalDateTime(entry.occurredOn)}
+          <span className="text-text-subtle"> · {dates.formatIsoToRelative(entry.occurredOn)}</span>
         </time>
       </div>
       <ActorChip

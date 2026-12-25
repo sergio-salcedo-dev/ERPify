@@ -8,6 +8,9 @@
  * implementation, so the adapter can be swapped (e.g. native Intl, dayjs,
  * Temporal) without touching domain or application code.
  *
+ * An implementation writes dates in one language. Every `format…` method except `formatToISO` is for a
+ * person to read and depends on it; parsing, arithmetic and `formatToISO` do not.
+ *
  * Immutability contract: every method that returns a `Date` MUST return a
  * fresh instance — callers can rely on the result not aliasing any input.
  * `Date` instances are never mutated by an adapter.
@@ -21,8 +24,7 @@ export interface DateTimeProvider {
 
   /**
    * Format a date for end-user display as `dd/mm/yyyy, HH:mm:ss` in 24-hour
-   * time, in English, rendered in the viewer's own local
-   * timezone. The instant is unchanged — only its wall-clock presentation is
+   * time, rendered in the viewer's own local timezone. The instant is unchanged — only its wall-clock presentation is
    * localized, so a UTC timestamp from the API shows as the user's local time.
    */
   formatToDisplay(date: Date): string;
@@ -32,11 +34,17 @@ export interface DateTimeProvider {
 
   /**
    * Human-readable distance between `date` and `baseDate` (defaults to
-   * "now"), e.g. "2 days ago", "in about 3 hours". Suffix/prefix included.
+   * "now"), e.g. "2 days ago" or "hace 2 días". Suffix/prefix included.
    * Intended for low-precision, glanceable UI; pair it with the absolute
    * timestamp in a `title` tooltip for the exact value.
    */
   formatToRelative(date: Date, baseDate?: Date): string;
+
+  /**
+   * How to type a date the `parseDdMmYyyy` family reads, e.g. `dd/mm/yyyy` or `dd/mm/aaaa`. The order and
+   * the separators are the same in every language; only the initials change.
+   */
+  dateInputHint(): string;
 
   /** Parse an ISO 8601 / RFC 3339 string. Returns `null` for malformed input. */
   parseISO(value: string): Date | null;
@@ -107,8 +115,8 @@ export interface DateTimeProvider {
   formatIsoToLocalTimeOfDay(iso: string): string;
 
   /**
-   * Render an ISO 8601 timestamp as a long, human local date in English (e.g.
-   * `12 June 2026`) — the day-divider header of a grouped timeline. Returns
+   * Render an ISO 8601 timestamp as a long, human local date (e.g. `12 June 2026`,
+   * `12 de junio de 2026`) — the day-divider header of a grouped timeline. Returns
    * the raw input back when it is unparseable.
    */
   formatIsoToLongDate(iso: string): string;

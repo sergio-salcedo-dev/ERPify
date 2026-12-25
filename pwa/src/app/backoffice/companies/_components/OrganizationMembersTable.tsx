@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { DataTable, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn } from "@/components/erpify";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { OrganizationMember } from "@/context/backoffice/organization/domain/OrganizationMember";
 import { userRoutes } from "@/app/backoffice/users/_lib/userRoutes";
@@ -31,15 +31,20 @@ const renderStatusCell = (row: OrganizationMember) => (
   <UserStatusBadge status={row.status} testId={`organization-members__status-${row.userId}`} />
 );
 
-const renderJoinedCell = (row: OrganizationMember) => (
-  <span
-    className="tabular-nums"
-    title={dateTimeProvider.formatIsoToLocalDateTime(row.joinedAt)}
-    data-testid={`organization-members__joined-${row.userId}`}
-  >
-    {dateTimeProvider.formatIsoToRelative(row.joinedAt)}
-  </span>
-);
+function JoinedCell({ row }: Readonly<{ row: OrganizationMember }>) {
+  const dates = useDateTimeProvider();
+  return (
+    <span
+      className="tabular-nums"
+      title={dates.formatIsoToLocalDateTime(row.joinedAt)}
+      data-testid={`organization-members__joined-${row.userId}`}
+    >
+      {dates.formatIsoToRelative(row.joinedAt)}
+    </span>
+  );
+}
+
+const renderJoinedCell = (row: OrganizationMember) => <JoinedCell row={row} />;
 
 const COLUMNS: DataTableColumn<OrganizationMember>[] = [
   { id: "email", header: "Email", cell: renderEmailCell, className: "min-w-0" },

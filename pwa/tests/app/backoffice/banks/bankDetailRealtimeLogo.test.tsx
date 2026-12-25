@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
+import { renderWithIntl } from "../../../_intl";
 import BankDetailPage from "@/app/backoffice/banks/[id]/page";
 import { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { BankRealtimeHandlers } from "@/context/backoffice/bank/infrastructure/bankRealtime";
@@ -57,7 +58,7 @@ describe("Bank detail — realtime update and the logo", () => {
   }
 
   it("keeps the logo when another client renames the bank and the payload carries the same id", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     expect(await screen.findByTestId("banks-detail__logo__image")).toHaveAttribute(
       "src",
       expect.stringContaining(LOGO),
@@ -75,7 +76,7 @@ describe("Bank detail — realtime update and the logo", () => {
   });
 
   it("drops the logo when the payload carries null", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     await screen.findByTestId("banks-detail__logo__image");
 
     update(Bank.fromPrimitives({ ...BANK, logoImageId: null }));
@@ -85,7 +86,7 @@ describe("Bank detail — realtime update and the logo", () => {
   });
 
   it("ignores an update addressed to another bank", async () => {
-    render(<BankDetailPage />);
+    renderWithIntl(<BankDetailPage />);
     await screen.findByTestId("banks-detail__logo__image");
 
     update(

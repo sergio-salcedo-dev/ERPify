@@ -24,7 +24,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/components/cn";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { isUuid } from "@/context/shared/uuid/infrastructure/isUuid";
-import { dateTimeProvider } from "@/context/shared/date-time-provider/infrastructure";
+import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { isRecentlyCreated } from "../_lib/bankRecency";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import { toastNotifier } from "@/context/shared/notification/infrastructure/Toast";
@@ -265,6 +265,7 @@ function BankDetailReady({
   onDismissDeleteError: () => void;
   onRefresh: () => void;
 }>) {
+  const dates = useDateTimeProvider();
   return (
     <>
       <header
@@ -295,7 +296,7 @@ function BankDetailReady({
               >
                 {bank.shortName}
               </p>
-              {isRecentlyCreated(bank.createdAt, dateTimeProvider) ? (
+              {isRecentlyCreated(bank.createdAt, dates) ? (
                 <StatusBadge
                   variant="success"
                   label="New"
@@ -350,15 +351,15 @@ function BankDetailReady({
         />
         <Field
           label="Created"
-          value={dateTimeProvider.formatIsoToRelative(bank.createdAt)}
-          valueTitle={dateTimeProvider.formatIsoToLocalDateTime(bank.createdAt)}
+          value={dates.formatIsoToRelative(bank.createdAt)}
+          valueTitle={dates.formatIsoToLocalDateTime(bank.createdAt)}
           icon={<Clock className="size-3.5" aria-hidden="true" />}
           testId="banks-detail__field-created"
         />
         <Field
           label="Updated"
-          value={dateTimeProvider.formatIsoToRelative(bank.updatedAt)}
-          valueTitle={dateTimeProvider.formatIsoToLocalDateTime(bank.updatedAt)}
+          value={dates.formatIsoToRelative(bank.updatedAt)}
+          valueTitle={dates.formatIsoToLocalDateTime(bank.updatedAt)}
           icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
           testId="banks-detail__field-updated"
         />
