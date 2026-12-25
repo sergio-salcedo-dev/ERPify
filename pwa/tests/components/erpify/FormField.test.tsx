@@ -48,28 +48,4 @@ describe("FormField", () => {
     expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("Invalid format");
   });
-
-  it("resolves error from RFC 9457 violations[] when no explicit error is supplied", () => {
-    const violations = [
-      { field: "email", message: "must be a valid email", code: "Email" },
-      { field: "name", message: "must not be blank", code: "NotBlank" },
-    ];
-    renderWithIntl(
-      <FormField name="email" label="Email" violations={violations}>
-        <input type="email" />
-      </FormField>,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("must be a valid email");
-  });
-
-  it("prefers explicit error over violations match", () => {
-    const violations = [{ field: "email", message: "from violations", code: "X" }];
-    renderWithIntl(
-      <FormField name="email" label="Email" error="explicit error" violations={violations}>
-        <input type="email" />
-      </FormField>,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("explicit error");
-    expect(screen.queryByText("from violations")).not.toBeInTheDocument();
-  });
 });

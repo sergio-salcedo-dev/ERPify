@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft, Check, Map as MapIcon } from "lucide-react";
 import { StatusBadge } from "@/components/erpify";
 import { cn } from "@/components/cn";
@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import type { PlannedModule } from "@/app/backoffice/_lib/plannedModules";
 import { roadmapModule, roadmapModuleAnchor } from "@/app/backoffice/roadmap/_lib/roadmap";
+import { roadmapWords } from "@/app/backoffice/roadmap/_lib/roadmapWords";
 
 const ROADMAP_PATH = `${Routes.BACKOFFICE}/roadmap`;
 
@@ -25,12 +26,15 @@ interface PlannedModulePageProps {
  * module does not exist yet (so nothing is broken and nothing was lost), what it will do once it
  * does (the roadmap module's user needs, read from the roadmap), and where to go instead. The
  * status is text inside a badge, never colour alone.
- *
- * The roadmap is written in English only, so what is read from it declares that language.
  */
-export function PlannedModulePage({ module, heading, summary }: Readonly<PlannedModulePageProps>) {
-  const t = useTranslations("shell");
+export async function PlannedModulePage({
+  module,
+  heading,
+  summary,
+}: Readonly<PlannedModulePageProps>) {
+  const t = await getTranslations("shell");
   const roadmap = module.roadmapCode === undefined ? undefined : roadmapModule(module.roadmapCode);
+  const words = roadmap ? (await roadmapWords(await getLocale()))(roadmap) : undefined;
 
   return (
     <div className="planned-module flex max-w-3xl flex-col gap-6" data-testid="planned-module">
@@ -56,7 +60,7 @@ export function PlannedModulePage({ module, heading, summary }: Readonly<Planned
         </p>
       </header>
 
-      {roadmap ? (
+      {roadmap && words ? (
         <section
           aria-labelledby="planned-module__needs-heading"
           className="planned-module__needs bg-card border-border flex flex-col gap-3 rounded-lg border p-4"
@@ -70,12 +74,11 @@ export function PlannedModulePage({ module, heading, summary }: Readonly<Planned
               {t("planned.coverage")}
             </h2>
             <p className="planned-module__roadmap-ref text-muted-foreground text-xs">
-              {t("planned.roadmapModule", { code: roadmap.code })} ·{" "}
-              <span lang="en">{roadmap.name}</span>
+              {t("planned.roadmapModule", { code: roadmap.code })} · {words.name}
             </p>
           </div>
-          <ul lang="en" className="planned-module__needs-list flex flex-col gap-1.5">
-            {roadmap.userNeeds.map((need) => (
+          <ul className="planned-module__needs-list flex flex-col gap-1.5">
+            {words.userNeeds.map((need) => (
               <li
                 key={need}
                 className="planned-module__need text-foreground flex items-start gap-2 text-sm"

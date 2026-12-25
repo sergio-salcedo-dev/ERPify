@@ -1,0 +1,42 @@
+{
+  "subtitle": "La organización a la que perteneces y las personas que forman parte de ella.",
+  "denied": {
+    "title": "Acceso denegado",
+    "view": "No tienes permiso para ver la organización."
+  },
+  "none": {
+    "title": "No formas parte de ninguna organización",
+    "detail": "Esta cuenta no pertenece a ninguna organización, así que aquí no hay nada que mostrar. Contacta con quien gestiona esta instalación."
+  },
+  "retry": "Reintentar",
+  "profile": {
+    "id": "ID",
+    "copyId": "Copiar el ID de la organización",
+    "created": "Creada",
+    "retryHint": "Reintentar la carga de la organización"
+  },
+  "members": {
+    "title": "Miembros",
+    "managedIn": "Los miembros se invitan, se suspenden y se suprimen en el {register}.",
+    "register": "registro de usuarios",
+    "restricted": "El acceso a los miembros está restringido",
+    "restrictedDetail": "No tienes permiso para ver los miembros de la organización.",
+    "caption": "Miembros de la organización",
+    "email": "Correo electrónico",
+    "roles": "Roles",
+    "status": "Estado",
+    "joined": "Incorporación",
+    "retryHint": "Reintentar la carga de los miembros",
+    "empty": "Aún no hay miembros",
+    "emptyHint": "Los miembros aparecen aquí en cuanto se les invita.",
+    "emptyPage": "No hay miembros en esta página."
+  },
+  "pages": {
+    "label": "Paginación de miembros",
+    "size": "Elementos por página",
+    "prev": "Anterior",
+    "prevHint": "Página anterior",
+    "next": "Siguiente",
+    "nextHint": "Página siguiente"
+  }
+}

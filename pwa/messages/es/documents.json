@@ -1,0 +1,15 @@
+{
+  "denied": {
+    "title": "Acceso denegado",
+    "view": "No tienes permiso para ver documentos."
+  },
+  "preview": {
+    "pages": "Páginas de la vista previa",
+    "previous": "Página anterior",
+    "next": "Página siguiente",
+    "page": "Página {page, number}",
+    "image": "Página {page, number} del documento",
+    "unavailable": "Esta vista previa no está disponible en este momento. Puede que el documento no sea un PDF, que no llegue a esta página o que el servicio de vistas previas esté ocupado.",
+    "retry": "Reintentar"
+  }
+}

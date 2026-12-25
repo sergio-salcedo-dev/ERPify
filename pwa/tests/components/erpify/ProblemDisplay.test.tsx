@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithIntl } from "../../_intl";
 import { ProblemDisplay } from "@/components/erpify/ProblemDisplay";
+import { SurfaceLanguage } from "@/context/shared/i18n/infrastructure/ui/SurfaceLanguage";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { receivedIn } from "@/context/shared/error/domain/problemLanguage";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -99,14 +100,20 @@ describe("ProblemDisplay", () => {
     expect(screen.getByTestId("problem-display__title")).toHaveAttribute("lang", "en");
   });
 
-  it("leaves a surface's own sentence alone, in the language the surface names", () => {
+  it("shows a surface's own title in the language of the surface, over the detail it did not replace", () => {
     renderWithIntl(
-      <ProblemDisplay
-        problem={{ ...baseProblem, type: "request-timeout", title: "It may have been saved." }}
-        writtenIn={Locale.EN}
-      />,
+      <SurfaceLanguage lang={Locale.EN}>
+        <ProblemDisplay
+          problem={{ ...baseProblem, type: "request-timeout" }}
+          words={{ title: "It may have been saved." }}
+        />
+      </SurfaceLanguage>,
       Locale.ES,
     );
+    expect(screen.getByTestId("problem-display__detail")).toHaveTextContent(
+      /^Si estabas guardando/,
+    );
+    expect(screen.getByTestId("problem-display__detail")).toHaveAttribute("lang", "es");
     const title = screen.getByTestId("problem-display__title");
     expect(title).toHaveTextContent("It may have been saved.");
     expect(title).toHaveAttribute("lang", "en");
@@ -117,6 +124,18 @@ describe("ProblemDisplay", () => {
     expect(screen.getByTestId("problem-display__status")).toHaveTextContent("HTTP 404");
     expect(screen.getByTestId("problem-display__type")).toHaveTextContent("bank-not-found");
   });
+
+  it.each([Locale.EN, Locale.ES])(
+    "gives a failure of the page itself no pill in %s: no request went unanswered",
+    (locale) => {
+      renderWithIntl(
+        <ProblemDisplay problem={{ ...baseProblem, type: "about:blank", status: 0 }} />,
+        locale,
+      );
+      expect(screen.queryByTestId("problem-display__status")).not.toBeInTheDocument();
+      expect(screen.getByRole("alert")).not.toHaveTextContent(/No response|Sin respuesta/);
+    },
+  );
 
   it("falls back to a textual status when the synthetic 0 sentinel is used", () => {
     renderWithIntl(

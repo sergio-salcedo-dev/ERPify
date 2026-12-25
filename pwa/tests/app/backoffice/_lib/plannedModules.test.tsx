@@ -1,14 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { PlannedModules, isPlannedPath } from "@/app/backoffice/_lib/plannedModules";
 import { PlannedModulePage } from "@/app/backoffice/_components/PlannedModulePage";
 import { roadmapModule, roadmapModuleAnchor } from "@/app/backoffice/roadmap/_lib/roadmap";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
-import { renderWithIntl } from "../../../_intl";
+import { renderServerWithIntl } from "../../../_intl";
+import { speak } from "../../../_intlServer";
+import { misdeclaredWords } from "../../../_spokenLanguage";
 import { menuIn } from "../_menu";
+
+vi.mock("next-intl/server", () => import("../../../_intlServer"));
 
 const APP_ROOT = resolve(__dirname, "../../../../src/app");
 
@@ -68,19 +72,28 @@ describe("the planned-module registry", () => {
 });
 
 describe("PlannedModulePage", () => {
-  it("says the module is not available, what it will cover, and links to its roadmap card", () => {
-    renderWithIntl(<PlannedModulePage module={PlannedModules.INVOICES} heading="Invoicing" />);
+  beforeEach(() => speak(Locale.EN));
+
+  it("says the module is not available, what it will cover, and links to its roadmap card", async () => {
+    await renderServerWithIntl(
+      <PlannedModulePage module={PlannedModules.INVOICES} heading="Invoicing" />,
+    );
 
     expect(screen.getByRole("heading", { level: 1, name: "Invoicing" })).toBeInTheDocument();
     expect(screen.getByTestId("planned-module__status")).toHaveTextContent("Not available yet");
 
     const needs = screen.getByRole("region", { name: "What it will cover" });
-    const finance = roadmapModule("2.3");
     expect(
       within(needs)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(finance?.userNeeds);
+    ).toEqual([
+      "Issue and control client and supplier invoices.",
+      "Track outstanding receipts and payments.",
+      "See cashflow and treasury at a glance.",
+      "Know the real cost and margin of every project.",
+    ]);
+    expect(needs).toHaveTextContent("Finance Layer (ERP Financial Core)");
 
     expect(screen.getByTestId("planned-module__roadmap-link")).toHaveAttribute(
       "href",
@@ -92,8 +105,8 @@ describe("PlannedModulePage", () => {
     );
   });
 
-  it("states what the module is for when it is given a summary", () => {
-    renderWithIntl(
+  it("states what the module is for when it is given a summary", async () => {
+    await renderServerWithIntl(
       <PlannedModulePage
         module={PlannedModules.CLIENTS}
         heading="Clients"
@@ -104,8 +117,10 @@ describe("PlannedModulePage", () => {
     expect(screen.getByText("Every customer, in one place.")).toBeInTheDocument();
   });
 
-  it("links to the roadmap page itself when the surface has no roadmap module", () => {
-    renderWithIntl(<PlannedModulePage module={PlannedModules.SETTINGS} heading="Settings" />);
+  it("links to the roadmap page itself when the surface has no roadmap module", async () => {
+    await renderServerWithIntl(
+      <PlannedModulePage module={PlannedModules.SETTINGS} heading="Settings" />,
+    );
 
     expect(screen.queryByTestId("planned-module__needs")).toBeNull();
     expect(screen.getByTestId("planned-module__roadmap-link")).toHaveAttribute(
@@ -114,18 +129,34 @@ describe("PlannedModulePage", () => {
     );
   });
 
-  it("speaks Spanish, and declares what it reads from the English roadmap English", () => {
-    renderWithIntl(
-      <PlannedModulePage module={PlannedModules.INVOICES} heading="Facturación" />,
+  it.each(MODULES)("speaks Spanish throughout for %s", async (_key, module) => {
+    speak(Locale.ES);
+    await renderServerWithIntl(
+      <div lang={Locale.ES}>
+        <PlannedModulePage module={module} heading="Facturación" />
+      </div>,
       Locale.ES,
     );
 
     expect(screen.getByTestId("planned-module__status")).toHaveTextContent("Aún no disponible");
-    const needs = screen.getByRole("region", { name: "Qué incluirá" });
-    expect(within(needs).getByRole("list")).toHaveAttribute("lang", "en");
-    expect(within(needs).getByText(roadmapModule("2.3")?.name ?? "")).toHaveAttribute("lang", "en");
     expect(screen.getByTestId("planned-module__roadmap-link")).toHaveAccessibleName(
       "Ver en la hoja de ruta",
+    );
+    expect(misdeclaredWords()).toEqual([]);
+    expect(document.querySelector('[lang="en"]')).toBeNull();
+  });
+
+  it("names the module and its needs in Spanish", async () => {
+    speak(Locale.ES);
+    await renderServerWithIntl(
+      <PlannedModulePage module={PlannedModules.INVOICES} heading="Facturación" />,
+      Locale.ES,
+    );
+
+    const needs = screen.getByRole("region", { name: "Qué incluirá" });
+    expect(needs).toHaveTextContent("Capa financiera (núcleo financiero del ERP)");
+    expect(within(needs).getAllByRole("listitem").at(1)).toHaveTextContent(
+      "Seguir los cobros y los pagos pendientes.",
     );
   });
 });

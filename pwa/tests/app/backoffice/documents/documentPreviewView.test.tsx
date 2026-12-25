@@ -1,6 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
+import { misdeclaredWords } from "../../../_spokenLanguage";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { DocumentPreviewView } from "@/app/backoffice/documents/[id]/preview/_components/DocumentPreviewView";
 
 const DOCUMENT_ID = "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1c01";
@@ -87,5 +89,48 @@ describe("DocumentPreviewView", () => {
     renderWithIntl(<DocumentPreviewView />);
 
     expect(image()).toHaveAttribute("src", "/api/v1/documents/..%2F..%2Fme/preview/1");
+  });
+});
+
+describe("DocumentPreviewView in Spanish", () => {
+  beforeEach(() => {
+    search = "page=2";
+    routeId = DOCUMENT_ID;
+    renderWithIntl(
+      <div lang={Locale.ES}>
+        <DocumentPreviewView />
+      </div>,
+      Locale.ES,
+    );
+  });
+
+  it("names the page, its image and the ways to its neighbours", () => {
+    fireEvent.load(image());
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Vista previa del documento",
+    );
+    expect(image()).toHaveAttribute("alt", "Página 2 del documento");
+    expect(screen.getByRole("link", { name: "Página anterior" })).toHaveAttribute(
+      "href",
+      `/backoffice/documents/${DOCUMENT_ID}/preview`,
+    );
+    expect(screen.getByRole("link", { name: "Página siguiente" })).toHaveAttribute(
+      "href",
+      `/backoffice/documents/${DOCUMENT_ID}/preview?page=3`,
+    );
+    expect(misdeclaredWords()).toEqual([]);
+  });
+
+  it("explains a page that cannot be shown and offers to ask again", () => {
+    fireEvent.error(image());
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Esta vista previa no está disponible en este momento.",
+    );
+    expect(misdeclaredWords()).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(screen.queryByTestId("document-preview__unavailable")).not.toBeInTheDocument();
   });
 });

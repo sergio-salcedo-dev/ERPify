@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { AsyncBoundary, KeysetPagination, type KeysetPaginationLabels } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
 import { useOrganizationMembers } from "@/context/backoffice/organization/application/useOrganizationMembers";
@@ -10,13 +11,6 @@ import {
   type MembersPageSize,
 } from "../_lib/paginate";
 import { OrganizationMembersTable } from "./OrganizationMembersTable";
-
-const PAGINATION_LABELS: KeysetPaginationLabels = {
-  nav: "Members pagination",
-  pageSize: "Items per page",
-  prev: { text: "Prev", label: "Previous page" },
-  next: { text: "Next", label: "Next page" },
-};
 
 function MembersSkeleton() {
   return (
@@ -33,6 +27,13 @@ function MembersSkeleton() {
 
 /** The member list with its loading, empty and error states and its keyset pagination. */
 export function OrganizationMembers() {
+  const t = useTranslations("organization");
+  const labels: KeysetPaginationLabels = {
+    nav: t("pages.label"),
+    pageSize: t("pages.size"),
+    prev: { text: t("pages.prev"), label: t("pages.prevHint") },
+    next: { text: t("pages.next"), label: t("pages.nextHint") },
+  };
   const list = useOrganizationMembers(MEMBERS_PAGE_SIZE_DEFAULT);
 
   return (
@@ -47,23 +48,23 @@ export function OrganizationMembers() {
           variant="outline"
           size="sm"
           onClick={list.reload}
-          title="Retry loading the members"
-          aria-label="Retry loading the members"
+          title={t("members.retryHint")}
+          aria-label={t("members.retryHint")}
           data-testid="organization-members__retry"
         >
-          Retry
+          {t("retry")}
         </Button>
       }
       emptyVariant="first-run"
-      emptyHeading="No members yet"
-      emptyDescription="Members appear here once they are invited."
+      emptyHeading={t("members.empty")}
+      emptyDescription={t("members.emptyHint")}
     >
       {(members) => (
         <>
           <OrganizationMembersTable members={members} />
           <KeysetPagination<MembersPageSize>
             testId="organization-members-pagination"
-            labels={PAGINATION_LABELS}
+            labels={labels}
             pageSizeOptions={MEMBERS_PAGE_SIZE_OPTIONS}
             pageSize={isMembersPageSize(list.pageSize) ? list.pageSize : MEMBERS_PAGE_SIZE_DEFAULT}
             hasPrev={list.hasPrev}

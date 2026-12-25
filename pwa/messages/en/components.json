@@ -151,5 +151,9 @@
     "ownCodeHint": "The code from your own authenticator app, or one of your recovery codes.",
     "cancel": "Cancel",
     "working": "Working…"
+  },
+  "connectivity": {
+    "offline": "No connection. Try again when you're back online.",
+    "sending": "Sending…"
   }
 }

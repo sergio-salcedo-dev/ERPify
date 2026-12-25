@@ -1,7 +1,6 @@
 "use client";
 
 import type { ChangeEvent } from "react";
-import type { ProblemViolation } from "@/context/shared/error/domain/ProblemDetails";
 import { Input } from "@/components/ui/input";
 import { FormField } from "./FormField";
 
@@ -16,7 +15,6 @@ export interface DatePickerFieldProps {
   required?: boolean;
   helper?: string;
   error?: string;
-  violations?: ProblemViolation[];
   testId?: string;
   className?: string;
   /** Lower bound forwarded to the native control (`yyyy-mm-dd`). */
@@ -49,7 +47,6 @@ export function DatePickerField({
   required,
   helper,
   error,
-  violations,
   testId,
   className,
   min,
@@ -61,14 +58,7 @@ export function DatePickerField({
   }
 
   return (
-    <FormField
-      name={name}
-      label={label}
-      required={required}
-      helper={helper}
-      error={error}
-      violations={violations}
-    >
+    <FormField name={name} label={label} required={required} helper={helper} error={error}>
       <Input
         type="date"
         value={value}

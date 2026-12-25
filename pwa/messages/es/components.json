@@ -151,5 +151,9 @@
     "ownCodeHint": "El código de tu propia aplicación de autenticación o uno de tus códigos de recuperación.",
     "cancel": "Cancelar",
     "working": "Procesando…"
+  },
+  "connectivity": {
+    "offline": "Sin conexión. Inténtalo de nuevo cuando la recuperes.",
+    "sending": "Enviando…"
   }
 }

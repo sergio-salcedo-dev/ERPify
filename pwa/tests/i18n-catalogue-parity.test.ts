@@ -499,10 +499,11 @@ describe("the catalogues on disk", () => {
 
   it("take the same ICU arguments in every locale, and hold no markup", () => {
     const problems: string[] = [];
+    const flat = SUPPORTED_LOCALES.map((locale) => [locale, flatCatalogueOf(locale)] as const);
     for (const [key, message] of sourceCatalogue.messages) {
       const expected = icuSignature(message);
-      for (const locale of SUPPORTED_LOCALES) {
-        const translated = flatCatalogueOf(locale).messages.get(key);
+      for (const [locale, { messages }] of flat) {
+        const translated = messages.get(key);
         if (translated === undefined) continue;
         const actual = icuSignature(translated);
         if (actual.refusal !== null) problems.push(`${locale}:${key} ${actual.refusal}`);

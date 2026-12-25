@@ -76,12 +76,11 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), i18n (resolución del idioma en
-  el servidor, selector de idioma y catálogos `en`/`es`, que usan el acceso y
-  la recuperación de cuenta, la estructura del backoffice, el perfil, los usuarios, la
-  auditoría, los bancos y las cuentas bancarias, los componentes compartidos, las páginas
-  de error y los títulos, formatos de fecha y número en el idioma de cada página, y
-  títulos de error de la API en el idioma pedido y correos en el idioma de quien los
-  recibe; el resto de páginas y los mensajes de validación siguen en inglés), preferencias
+  el servidor, selector de idioma y catálogos `en`/`es`, que usan
+  todas las páginas menos la hoja de ruta, la documentación y «Acerca de», formatos de
+  fecha y número en el idioma de cada página, títulos de error de la API en el idioma
+  pedido y correos en el idioma de quien los recibe; esas tres páginas y los mensajes de
+  validación siguen en inglés), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
   de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
   tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
@@ -104,7 +103,7 @@ Lo grande que **falta** y condiciona todo: el **multi-tenant operativo**
 
 | Fase | Tema | Prioridad | Estado |
 |------|------|-----------|--------|
-| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan casi toda la traducción, tenant en datos de negocio, offline y métricas) |
+| 0 | Fundación de plataforma | Crítica | Mayormente hecha (faltan la traducción de tres páginas, los correos y los mensajes de validación, tenant en datos de negocio, offline y métricas) |
 | 1 | Core ERP operativo | Alta | Parcial (usuarios hechos; organización solo en lectura) |
 | 2 | Operaciones avanzadas | Media-Alta | Parcial (Finance: Banks hecho) |
 | 3 | Automation & Intelligence | Alta-Baja | Parcial (notificaciones: un handler de referencia) |
