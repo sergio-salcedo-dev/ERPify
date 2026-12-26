@@ -2,7 +2,7 @@
 title: 'The CI e2e job no longer kills the PWA container at its memory cap'
 type: 'ci'
 created: '2026-12-26'
-status: 'in-review'
+status: 'done'
 ---
 
 # The CI e2e job no longer kills the PWA container at its memory cap
@@ -93,4 +93,5 @@ job, which only its weekly schedule starts; at ten repeats it may not fit its 60
 
 ## Where the review layers ran
 
-Pending.
+#1444, read whole at `dcc39457` by the session directing the work, not by its author: no finding. The three parallel
+layers did not run. This is a CI change outside any story, with no security, GDPR or audit surface.
