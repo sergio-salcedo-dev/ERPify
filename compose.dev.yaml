@@ -206,11 +206,16 @@ services:
       start_period: 180s
 
   pwa:
-    # Cap: memory.peak reads 2338 MiB serving `next dev`, which is all this container ever runs — every PWA
-    # make target runs on the host (make/pwa.mk). The Playwright e2e suite is NOT in that measurement (it
-    # cannot run from a worktree: EACCES on .next-e2e), so read 2338 as a floor. The headroom is bounded on
-    # the other side by what the cap exists to catch: a leaking dev server was OOM-killed by the HOST at 5.5
-    # GB RSS.
+    # Cap: sized for a person browsing a few routes, NOT for the Playwright e2e suite, which CI gives 6g
+    # (.github/workflows/ci.yml). This container only ever runs `next dev` — every other PWA make target runs on
+    # the host (make/pwa.mk) — and its memory grows with the routes compiled, not with the requests served:
+    # about 1.2 GiB for the first, then some 40 MiB of anonymous memory each, held by Turbopack rather than by
+    # the JavaScript heap (under 500 MiB). Every two minutes Turbopack also writes its cache to disk, adding up
+    # to 600 MiB of anonymous memory and 900 MiB of dirty page cache at a stroke. Measured under an 8g cap,
+    # memory.peak reads 4580 MiB over one of the suite's two shards and 4999 MiB over the whole suite; with the
+    # disk cache off, 3568 and 3991 MiB. So the whole suite against this container needs a raised
+    # DEV_PWA_MEM_LIMIT. The headroom is bounded on the other side by what the cap exists to catch: a leaking dev
+    # server was OOM-killed by the HOST at 5.5 GB RSS.
     deploy:
       resources:
         limits:
@@ -239,6 +244,9 @@ services:
     environment:
       NODE_ENV: development
       NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-dev}
+      # "0" turns off Turbopack's cache on disk (next.config.ts). The `pwa_next` volume keeps that cache across
+      # restarts, so it stays on here; CI, whose stack is used once and thrown away, turns it off.
+      TURBOPACK_DEV_DISK_CACHE: "${DEV_PWA_DISK_CACHE:-1}"
       # NEXT_PUBLIC_SENTRY_DSN is intentionally NOT set here: `next dev` reads it
       # from pwa/.env.local (the natural dev source). Setting it in compose with an
       # empty default would shadow .env.local (Next won't override a set env var),
