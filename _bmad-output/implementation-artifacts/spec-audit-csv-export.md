@@ -78,8 +78,8 @@ Taken while implementing, each with its reasons and discarded alternatives in AD
 
 13. **The busy refusal is 429 `rate-limited`**, no type of its own: the recovery is the same, and the title says which
     limit was met. A slow database is 503 `audit-export-too-slow`, because narrowing the dates helps.
-14. **A cross-site navigation is refused** by `Sec-Fetch-Site`, in a seam of `Shared/Http`. The document read route has
-    no such check and was left as it is; it is named in the pull request.
+14. **A cross-site navigation is refused** by `Sec-Fetch-Site`, in a seam of `Shared/Http`. The document read route
+    writes a row on a `GET` too, and uses the same seam.
 15. **The metadata key is `exported_filters`**, so the liveness gate reads a name nothing else in the tree uses.
 16. **The time limit is restored at the start of the next request**, in one listener, for every route that arms it.
     That leak was hiding a fault: Sentry's exception listener reads a refused upload's whole body, so on a thread no
@@ -130,8 +130,9 @@ See the pull request body for each check and its exit code.
 ## Where the review layers ran
 
 Blind Hunter, Edge Case Hunter and Acceptance Auditor ran on #1443 at `aa51442c`: no GRAVE, several MAJOR. Every
-finding was applied in the same pull request, with one substitution (the Caddy directive above). The fixes themselves
-have not been read by a layer.
+finding was applied in the same pull request, with one substitution (the Caddy directive above). No layer read the
+fixes; the session directing the work, not their author, read those of the API, the Caddyfile and the two registers at
+`aef0cb2a`, and had the document read refuse a cross-site request as the export does.
 
 | Finding | Disposition |
 | --- | --- |

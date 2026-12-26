@@ -537,6 +537,7 @@ The audited read of a `Ready` document's original (`document.download`, ADMIN on
 |---|---|---|
 | `{id}` not a UUID | **400 `invalid-uuid`** (`InvalidInput`), before any lookup | `Uuid::ensure()` in `ReadDocumentController` |
 | Caller lacks `document.download` (every role but ADMIN) | **403 `forbidden`**, no audit row | `#[IsGranted(DocumentPermission::DOWNLOAD)]` |
+| `Sec-Fetch-Site` present and not `same-origin` (a link on another site) | **403 `forbidden`**, before any lookup; no audit row | `SameOriginFetch` |
 | Reads switched off (`documents.read_enabled` false) | **404 `not-found`**, after the firewall and the voter; no audit row | `ReadDocumentController` |
 | The erasure ledger's override is set | **410 `gone`**, whatever the switch says | `ErasureLedgerOverride`, `DocumentGone` |
 | No row | **404 `document-not-found`** (`NotFound`) | `DocumentNotFound` |

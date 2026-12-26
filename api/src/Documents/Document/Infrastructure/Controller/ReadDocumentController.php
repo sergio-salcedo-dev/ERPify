@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Application\Upload\UploadTimeBudget;
 use Erpify\Documents\Document\Domain\Exception\DocumentGone;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
+use Erpify\Shared\Http\Infrastructure\SameOriginFetch;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -73,6 +74,9 @@ final readonly class ReadDocumentController
         if ($request->isMethod(Request::METHOD_HEAD)) {
             throw new MethodNotAllowedHttpException([Request::METHOD_GET]);
         }
+
+        // A read writes an audit row, so another site's link must not run one in the caller's name.
+        SameOriginFetch::ensure($request);
 
         // A malformed id is a request-target error (400 `invalid-uuid`), answered before any lookup.
         Uuid::ensure($id);
