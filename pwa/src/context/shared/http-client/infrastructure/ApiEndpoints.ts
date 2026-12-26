@@ -133,6 +133,7 @@ export const API_ENDPOINTS = {
     },
     AUDIT: {
       TIMELINE: `${BACKOFFICE_PREFIX}/audit/timeline`,
+      TIMELINE_EXPORT: `${BACKOFFICE_PREFIX}/audit/timeline/export`,
       EVENT_DETAIL: (id: string): string =>
         `${BACKOFFICE_PREFIX}/audit/events/${encodeURIComponent(id)}`,
     },

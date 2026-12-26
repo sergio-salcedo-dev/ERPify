@@ -99,6 +99,7 @@ uses "auditoría", "actor" and "recurso", which are taken from there; the rest i
 | English | Spanish proposed | What to decide |
 | --- | --- | --- |
 | Audit, Audit trail, Audit timeline | Auditoría, Registro de auditoría, Cronología de auditoría | |
+| Export (a list to a file) | Exportar, exportación | `docs/product-roadmap.md` says "exportación de auditoría" |
 | Actor, Resource, Correlation | Actor, Recurso, Correlación | |
 | Anonymous, System, API key (actor types) | Anónimo, Sistema, Clave de API | |
 | Erase, erasure (GDPR) | Suprimir, supresión (RGPD) | The RGPD's own word, kept apart from "eliminar", which is any other deletion |

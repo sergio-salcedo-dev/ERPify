@@ -264,6 +264,11 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
+    # An export cut short after its first byte has already answered 200, so the report must arrive on its own.
+    Erpify\Backoffice\Audit\Application\Export\ExportAuditTimeline:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort:
         arguments:
             $logger: '@monolog.logger.observability'

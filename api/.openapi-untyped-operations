@@ -24,6 +24,7 @@
 # payload DTO is listed here even when it reads nothing. That is deliberate: the sign-in body is
 # consumed by the firewall before any action runs, so "the action takes no Request" proves nothing.
 
+backoffice_audit_timeline_export :: response :: the matching entries as a `text/csv` attachment, streamed
 backoffice_bank_count :: response :: a bare `{ "total": <int> }` with no `data` envelope, written into a JsonResponse by the action
 backoffice_bank_logo_set :: request :: the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type
 backoffice_bank_logo_set :: response :: a bare `{ "imageId": <uuid> }` with no `data` envelope, written into a JsonResponse by the action

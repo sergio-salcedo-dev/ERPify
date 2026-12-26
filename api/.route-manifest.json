@@ -1,5 +1,6 @@
 {
   "backoffice_audit_event_detail": { "path": "/api/v1/backoffice/audit/events/{id}", "methods": ["GET"] },
+  "backoffice_audit_timeline_export": { "path": "/api/v1/backoffice/audit/timeline/export", "methods": ["GET"] },
   "backoffice_audit_timeline_search": { "path": "/api/v1/backoffice/audit/timeline", "methods": ["GET"] },
   "backoffice_bank_account_change_status": { "path": "/api/v1/backoffice/bank-accounts/{id}/status", "methods": ["PATCH"] },
   "backoffice_bank_account_collection_search": { "path": "/api/v1/backoffice/bank-accounts", "methods": ["GET"] },

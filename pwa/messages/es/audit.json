@@ -41,6 +41,12 @@
     "resourceId": "ID del recurso",
     "resourceIdExample": "UUID del recurso"
   },
+  "export": {
+    "action": "Exportar CSV",
+    "pending": "Exportando…",
+    "done": "Se ha descargado {file}.",
+    "hint": "Todas las entradas que coinciden con estos filtros. El archivo es una copia: si más adelante se suprimen aquí los datos de una persona, en el archivo seguirán estando."
+  },
   "pivot": {
     "more": "Más acciones",
     "actor": "Seguir a este actor",

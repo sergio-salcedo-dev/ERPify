@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Container } from "inversify";
 import { FetchHttpClient } from "@/context/shared/http-client/infrastructure/FetchHttpClient";
 import { MockHttpClient } from "@/context/shared/http-client/infrastructure/MockHttpClient";
+import type { FileDownloader } from "@/context/shared/http-client/domain/FileDownloader";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { ApiHealthCheckRepository as FrontOfficeApiHealthCheckRepository } from "../../../frontoffice/health/infrastructure/ApiHealthCheckRepository";
 import { ApiHealthCheckRepository as BackOfficeApiHealthCheckRepository } from "../../../backoffice/health/infrastructure/ApiHealthCheckRepository";
@@ -20,6 +21,7 @@ import { CreateBank } from "../../../backoffice/bank/application/CreateBank";
 import { UpdateBank } from "../../../backoffice/bank/application/UpdateBank";
 import { DeleteBank } from "../../../backoffice/bank/application/DeleteBank";
 import { ApiAuditTimelineRepository } from "../../../backoffice/audit/infrastructure/ApiAuditTimelineRepository";
+import { ApiAuditTimelineExporter } from "../../../backoffice/audit/infrastructure/ApiAuditTimelineExporter";
 import { ApiAuditTimelineNavigator } from "../../../backoffice/audit/infrastructure/ApiAuditTimelineNavigator";
 import { ApiAuditEventDetailRepository } from "../../../backoffice/audit/infrastructure/ApiAuditEventDetailRepository";
 import { ApiBankAccountRepository } from "../../../backoffice/bankaccount/infrastructure/ApiBankAccountRepository";
@@ -135,6 +137,7 @@ if (useMockHttp) {
 } else {
   container.bind<HttpClient>("HttpClient").to(FetchHttpClient).inSingletonScope();
 }
+container.bind<FileDownloader>("FileDownloader").toService("HttpClient");
 
 container
   .bind<FrontOfficeApiHealthCheckRepository>("FrontOfficeHealthCheckRepository")
@@ -255,6 +258,11 @@ container
 container
   .bind<ApiAuditTimelineNavigator>("BackOfficeAuditTimelineNavigator")
   .to(ApiAuditTimelineNavigator)
+  .inSingletonScope();
+
+container
+  .bind<ApiAuditTimelineExporter>("BackOfficeAuditTimelineExporter")
+  .to(ApiAuditTimelineExporter)
   .inSingletonScope();
 
 // The audit event detail (the field-by-field diff) is a sibling read port over `/audit/events/{id}`,

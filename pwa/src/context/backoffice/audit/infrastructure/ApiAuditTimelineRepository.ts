@@ -1,7 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
-import { buildSearchParams } from "@/context/shared/search/infrastructure";
 import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
 import type { AuditEntry } from "../domain/AuditEntry";
 import type {
@@ -9,6 +8,7 @@ import type {
   AuditTimelinePage,
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
+import { toTimelineParams } from "./toTimelineParams";
 
 /**
  * A row as it arrives on the wire. Identical to {@link AuditEntry} except that `resourceErased` may
@@ -140,12 +140,7 @@ export class ApiAuditTimelineRepository implements AuditTimelineRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async search(criteria: AuditTimelineCriteria): Promise<AuditTimelinePage> {
-    const params = buildSearchParams(criteria.filters);
-    if (criteria.sort) {
-      params.append("sort", criteria.sort.field);
-      // The API sort enum is uppercase (`ASC`/`DESC`); the PWA enum is lowercase.
-      params.append("direction", criteria.sort.direction.toUpperCase());
-    }
+    const params = toTimelineParams(criteria);
     // Clamp to the wire ceiling: the UI can never emit `limit > 100` (hard client
     // enforcement complementary to the backend 422). No `paginationMode` → the API
     // defaults to LIGHT (skips COUNT; `count` is null) — the timeline navigates by cursor.

@@ -95,6 +95,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'DoctrineDatabaseHealthChecker.php',
         'EraseDocument.php',
         'ExpireScanLeases.php',
+        'ExportAuditTimeline.php',
         'FlysystemImageStorage.php',
         'ImageAttachment.php',
         'InspectStoredIdentityHandler.php',

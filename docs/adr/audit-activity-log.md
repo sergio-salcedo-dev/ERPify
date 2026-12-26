@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-25 (D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-25 (D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -586,10 +586,10 @@ tablas: una cuarta política pone el build en rojo, y también la desaparición 
   así que quien lea ese recuento debe leer las dos claves.
 
   **Lo que sí está cerrado es el vocabulario (2026-10-23).** La Regla de Tres que protegía el registro
-  declarativo de claves se cumplió hace tiempo —hoy son catorce ficheros que escriben `metadata` no vacío y veinticinco claves—, y
+  declarativo de claves se cumplió hace tiempo —hoy son treinta y dos claves—, y
   `AuditMetadataKey` (`Shared/Audit/Domain`) es ese registro: cada clave con la **forma** de su valor
   (`AuditMetadataShape`: un recuento, un flag, un nombre de ruta, un token del servidor, un pseudónimo, un
-  scope `<Tipo>:<uuid>`, nombres de rol, un instante ATOM, el diff de cambio, la operación). Lo impone
+  scope `<Tipo>:<uuid>`, nombres de rol, los filtros de una búsqueda como `<campo>:<operador>` y nunca su valor, un instante ATOM, el diff de cambio, la operación). Lo impone
   `AuditLogEntry::create()` —clave desconocida, valor fuera de forma, o `changes`/`operation` fuera de una fila
   `change`, todo `InvalidAuditLogEntry`, sin marcador y por tanto un fallo de programación visible—, y la
   objeción de arriba a «prohibir por nombre de clave» no lo alcanza por dos razones. **Dónde:** el
@@ -889,6 +889,43 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
 - **`BankAccountEvidence` rows are not part of an account's history.** They are filed under their own resource
   type and id, and the filter is an equality on one record. Reaching them needs a parent reference the row does
   not carry.
+
+### D5.2 — The timeline leaves as CSV, whole or not at all
+
+`GET /backoffice/audit/timeline/export` takes the timeline's own query (`SearchQuery`), permission
+(`auditTrail.read`) and read model, so it has no column, filter or person the screen does not show. Nothing is
+stored or queued (director under the owner's delegation, 2026-12-25).
+
+- **One snapshot, walked twice.** The first walk renders the file only to measure it; then the export is recorded;
+  the second walk sends the same bytes. Every refusal (an invalid filter, the cap, a database failure, an export
+  that cannot be recorded) therefore precedes the first byte, and memory stays at one page. Both walks read one
+  `REPEATABLE READ READ ONLY` transaction, so a row written meanwhile is in neither.
+  Discarded: a `COUNT` and then one walk (it bounds the rows but not the bytes, so nothing could be declared);
+  spooling to a temporary file (a stored copy of personal data, which the decision above excludes).
+- **The size is declared, because the status cannot be changed.** A failure after the first byte can only end the
+  body short; the exact `Content-Length` is what makes that visible, and the client refuses a file of another size
+  or of none. `Cache-Control: no-transform` keeps the header: the edge drops it from a response it compresses.
+  Discarded: a trailing marker row (every consumer of the CSV would have to know it).
+- **A dedicated connection.** On the request's own, the snapshot's transaction would hold the row that records the
+  export, and roll it back with a broken transfer. PostgreSQL ends the transaction after five minutes
+  (`transaction_timeout`), so a reader that stalls cannot hold back vacuum. Discarded: a second connection declared
+  in Doctrine's configuration (migrations, schema tools and tests would all see it for one caller).
+- **50 000 entries at most, then a refusal** — 422 `audit-export-too-large`, under the marker every search refusal
+  uses, telling the person to narrow the dates. Never a cut file: a partial trail that looks whole is the worst
+  outcome for evidence. Discarded: 413, which speaks of the request's body.
+- **`AUDIT_TRAIL_EXPORTED`, at the `security` level, for a file that was served**: who, the filters as
+  `field:operator` and the number of entries. Never a filter's value, which can be a person's id in the one column no
+  erasure rewrites. A refused export writes no row, because nothing left; one cut off after the first byte keeps its
+  row, because part of it did.
+- **Ten exports per identity every ten minutes**, spent before anything is read, refused ones included.
+- **The CSV is for a machine first.** RFC 4180 with CRLF, UTF-8 with a BOM, and the API's own column names in the header,
+  in one language: `id`, `occurredOn` (ISO 8601 with offset), `level`, `action`, `actorType`, `actorId`,
+  `correlationId`, `resourceType`, `resourceId`, `actorErased`, `resourceErased` (`true`/`false`). A cell that a
+  spreadsheet could read as a formula is prefixed with `'`. The separator is the comma, so a spreadsheet whose
+  locale lists with semicolons needs its import dialog. Discarded: a `sep=,` first line, which only one program
+  understands and every parser reads as a row; a separator chosen by language, which gives one route two formats.
+- **A file is outside every erasure** (`PRODUCTION_SECURITY_CHECKLIST.md` §7), and the screen says so beside the
+  button.
 
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 

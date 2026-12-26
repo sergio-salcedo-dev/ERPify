@@ -441,6 +441,20 @@ export interface ApiOperations {
       };
     };
   };
+  backoffice_audit_timeline_export: {
+    pathParams: never;
+    query: {
+      after?: string;
+      before?: string;
+      limit?: number;
+      paginationMode?: ApiSchemas["PaginationMode"];
+      filters?: ApiSchemas["FilterQuery"][];
+      sort?: string;
+      direction?: ApiSchemas["SortDirection"];
+    };
+    requestBody: never;
+    responses: unknown;
+  };
   backoffice_audit_timeline_search: {
     pathParams: never;
     query: {

@@ -16,14 +16,11 @@ use Erpify\Shared\Search\Domain\Page;
  */
 final readonly class AuditTimelineResourceMapper
 {
-    /** ISO-8601 with the microsecond fraction `occurred_on` (TIMESTAMPTZ(6)) carries. */
-    private const string TIMESTAMP_FORMAT = 'Y-m-d\TH:i:s.uP';
-
     public function toListResource(AuditTimelineEntry $entry): AuditTimelineResource
     {
         return new AuditTimelineResource(
             $entry->id,
-            $entry->occurredOn->format(self::TIMESTAMP_FORMAT),
+            $entry->occurredOn->format(AuditTimelineResource::OCCURRED_ON_FORMAT),
             $entry->level,
             $entry->action,
             $entry->actorType,

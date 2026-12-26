@@ -41,6 +41,12 @@
     "resourceId": "Resource id",
     "resourceIdExample": "Resource UUID"
   },
+  "export": {
+    "action": "Export CSV",
+    "pending": "Exporting…",
+    "done": "{file} downloaded.",
+    "hint": "Every entry these filters match. The file is a copy: erasing a person's data here later does not erase it from the file."
+  },
   "pivot": {
     "more": "More actions",
     "actor": "Follow this actor",

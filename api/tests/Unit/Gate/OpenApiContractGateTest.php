@@ -45,7 +45,7 @@ final class OpenApiContractGateTest extends TestCase
      * a good reason from one raised to get past the gate. What it buys is that the registry cannot change size
      * without this line changing in the same diff, where a reviewer reads it.
      */
-    private const int UNTYPED_FACETS = 18;
+    private const int UNTYPED_FACETS = 19;
 
     private const int MIN_OPERATIONS = 40;
 

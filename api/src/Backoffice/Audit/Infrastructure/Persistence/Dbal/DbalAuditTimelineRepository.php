@@ -46,6 +46,12 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
     ) {
     }
 
+    /** The same read side over another connection: a transaction of the caller's, whose snapshot it then reads. */
+    public function readingFrom(Connection $connection): self
+    {
+        return new self($connection, $this->paginator);
+    }
+
     /**
      * @return Page<AuditTimelineEntry>
      */

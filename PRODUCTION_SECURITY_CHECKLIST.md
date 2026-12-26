@@ -3670,6 +3670,16 @@ mitigated state. Accepting one means recording who accepted it and against which
       **What reopens it:** a log, Sentry or access-log record found to name an erased person through an id a
       cleared row still shares; or the reconciler reporting a row with no older version serving.
 
+- [ ] **An exported audit file is outside every erasure.** `GET /api/v1/backoffice/audit/timeline/export` hands whoever
+      holds `auditTrail.read` a CSV with the actor and resource ids the timeline shows. A person erased afterwards is
+      de-identified in `audit_log` and not in the file, and the application cannot know where the copy went. What it
+      keeps is the `AUDIT_TRAIL_EXPORTED` row (who, when, the filters by name, how many entries), which says that a
+      copy exists and never whom it names; the screen warns beside the button. Whoever answers an erasure request
+      owes the question to the people those rows name. Same class of copy as a database dump.
+      **Also open:** the budget is ten exports per ten minutes and not a limit on simultaneous ones, so one such
+      account can hold up to ten worker threads and ten database connections, each for at most the five minutes
+      PostgreSQL gives the transaction.
+
 ## 8. Deploy & verify
 
 - [ ] `make deploy.local` (or `scripts/deploy/deploy-local.sh`) reaches a 200 on
