@@ -17,7 +17,7 @@ use Throwable;
  * Reads the request and response contract of one controller action off the code that implements it.
  *
  * The request half is reflection, done here: the parameter carrying `#[MapRequestPayload]` (or a subclass)
- * names the body DTO, the one carrying `#[MapQueryString]` names the query DTO, and a scalar parameter named
+ * names the body DTO, those carrying `#[MapQueryString]` name the query DTOs, and a scalar parameter named
  * like a path placeholder gives that placeholder its type. The response half cannot be reflection, because
  * every action returns `Response`; {@see ResponseReader} reads it from the action's syntax tree.
  *
@@ -49,7 +49,7 @@ final readonly class OperationReader
     {
         $method = new ReflectionMethod($controller, $action);
         $underivable = [];
-        $body = $this->mapped($method, MapRequestPayload::class);
+        $body = \array_first($this->mapped($method, MapRequestPayload::class));
 
         if (!$body instanceof ReflectionParameter && \in_array($httpMethod, self::BODY_METHODS, true)) {
             // Not even an action without a `Request` parameter proves the body is unread: the firewall
@@ -70,7 +70,10 @@ final readonly class OperationReader
         return new OperationShape(
             self::classOf($body),
             $body instanceof ReflectionParameter && self::isStrict($body),
-            self::classOf($this->mapped($method, MapQueryString::class)),
+            \array_values(\array_filter(\array_map(
+                self::classOf(...),
+                $this->mapped($method, MapQueryString::class),
+            ))),
             $this->pathTypes($method, $pathParameters),
             $responses,
             $underivable,
@@ -78,22 +81,26 @@ final readonly class OperationReader
     }
 
     /**
-     * The parameter the framework maps a DTO into for one attribute family, subclasses included.
+     * The parameters the framework maps a DTO into for one attribute family, subclasses included.
      *
      * @param class-string $attribute
+     *
+     * @return list<ReflectionParameter>
      */
-    private function mapped(ReflectionMethod $method, string $attribute): ?ReflectionParameter
+    private function mapped(ReflectionMethod $method, string $attribute): array
     {
+        $mapped = [];
+
         foreach ($method->getParameters() as $parameter) {
             if (
                 [] !== $parameter->getAttributes($attribute, ReflectionAttribute::IS_INSTANCEOF)
                 && null !== self::classOf($parameter)
             ) {
-                return $parameter;
+                $mapped[] = $parameter;
             }
         }
 
-        return null;
+        return $mapped;
     }
 
     /**

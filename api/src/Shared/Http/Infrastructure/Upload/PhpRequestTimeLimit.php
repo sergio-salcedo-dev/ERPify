@@ -25,4 +25,14 @@ final readonly class PhpRequestTimeLimit implements RequestTimeLimit
 
         \set_time_limit($seconds);
     }
+
+    #[Override]
+    public function restore(): void
+    {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+
+        \ini_restore('max_execution_time');
+    }
 }

@@ -52,7 +52,7 @@ enum AuditMetadataKey: string
             self::PreviousRoles, self::NewRoles => AuditMetadataShape::RoleNames,
             self::LockedUntil => AuditMetadataShape::Instant,
             self::OrphanRoleValues => AuditMetadataShape::StoredValues,
-            self::Filters => AuditMetadataShape::SearchFilters,
+            self::ExportedFilters => AuditMetadataShape::SearchFilters,
             self::Changes => AuditMetadataShape::FieldDiff,
             self::Operation => AuditMetadataShape::WriteOperation,
         };
@@ -95,7 +95,7 @@ enum AuditMetadataKey: string
     case UnreadableCredentials = 'unreadable_credentials';
     case AdmittedWithoutCredential = 'admitted_without_credential';
     case Page = 'page';
-    case Filters = 'filters';
+    case ExportedFilters = 'exported_filters';
     case ExportedRows = 'exported_rows';
     case Changes = 'changes';
     case Operation = 'operation';

@@ -5,17 +5,22 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Backoffice\Audit\Domain\AuditTimelineEntry;
+use Erpify\Backoffice\Audit\Domain\Exception\AuditExportBusy;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineRepository;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineSnapshot;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineSnapshots;
+use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\DbalAuditTimelineRepository;
 use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\DbalAuditTimelineSnapshot;
 use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\DbalAuditTimelineSnapshots;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Search\Domain\Exception\UnknownSearchField;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Functional\Backoffice\Audit\Infrastructure\SeedsAuditTimelineRows;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -29,9 +34,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 #[CoversClass(DbalAuditTimelineSnapshots::class)]
 #[CoversClass(DbalAuditTimelineSnapshot::class)]
+#[CoversClass(AuditExportBusy::class)]
 final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
 {
     use SeedsAuditTimelineRows;
+
+    private const string READER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 
     private Connection $connection;
 
@@ -109,6 +117,7 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
     {
         $snapshot = $this->service(AuditTimelineSnapshots::class)->open(
             new SearchCriteria(filters: new Filters(Filter::eq('ip', '127.0.0.1'))),
+            self::READER,
         );
 
         try {
@@ -119,9 +128,123 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
         }
     }
 
-    private function open(?SortDirection $direction = null): AuditTimelineSnapshot
+    #[Test]
+    public function oneIdentityHoldsOneSnapshotUntilItCloses(): void
     {
-        return $this->service(AuditTimelineSnapshots::class)->open($this->criteria($direction));
+        $first = $this->open();
+
+        try {
+            $refused = null;
+
+            try {
+                $this->open(openedBy: \strtoupper(self::READER));
+            } catch (AuditExportBusy $auditExportBusy) {
+                $refused = $auditExportBusy->getMessage();
+            }
+
+            $this->assertSame(AuditExportBusy::forIdentity()->getMessage(), $refused);
+        } finally {
+            $first->close();
+        }
+
+        $this->open()->close();
+    }
+
+    #[Test]
+    public function theDeploymentHoldsTwoSnapshotsWhoeverOpensThem(): void
+    {
+        $sessions = $this->openSnapshotSessions();
+        $held = [];
+
+        try {
+            for ($reader = 0; $reader < DbalAuditTimelineSnapshots::MAX_CONCURRENT; ++$reader) {
+                $held[] = $this->open(openedBy: 'reader-' . $reader);
+            }
+
+            $refused = null;
+
+            try {
+                $this->open(openedBy: 'one-more');
+            } catch (AuditExportBusy $auditExportBusy) {
+                $refused = $auditExportBusy->getMessage();
+            }
+
+            $this->assertCount(2, $held);
+            $this->assertSame(AuditExportBusy::forEveryone()->getMessage(), $refused);
+            $this->assertSame($sessions + 2, $this->openSnapshotSessions(), 'a refusal leaves no session behind');
+        } finally {
+            foreach ($held as $snapshot) {
+                $snapshot->close();
+            }
+        }
+
+        $this->open(openedBy: 'one-more')->close();
+    }
+
+    #[Test]
+    public function theServerEndsASnapshotThatOutlivesItsLimitAndGivesItsPlaceBack(): void
+    {
+        $this->seedRows($this->connection, 1);
+        $snapshot = $this->snapshots(maxMilliseconds: 200)->open($this->criteria(), self::READER);
+        $ended = false;
+
+        try {
+            \usleep(500_000);
+            $this->walkOnly($snapshot);
+        } catch (DriverException) {
+            $ended = true;
+        }
+
+        $this->open()->close();
+        $snapshot->close();
+        $this->assertTrue($ended);
+    }
+
+    #[Test]
+    public function aStatementThatOutlivesItsLimitFails(): void
+    {
+        $this->seedRows($this->connection, 5_000);
+        $snapshot = $this->snapshots(statementMilliseconds: 1)->open(
+            new SearchCriteria(filters: new Filters(Filter::contains('action', 'no such action'))),
+            self::READER,
+        );
+
+        try {
+            $this->expectException(DriverException::class);
+            $this->walkOnly($snapshot);
+        } finally {
+            $snapshot->close();
+        }
+    }
+
+    #[Test]
+    public function phpsTimeLimitIsRestartedForEveryPage(): void
+    {
+        $this->seedRows($this->connection, 205);
+        $timeLimit = new RecordingTimeLimit();
+        $snapshot = $this->snapshots($timeLimit)->open($this->criteria(), self::READER);
+        $this->walk($snapshot);
+
+        $this->assertSame(\array_fill(0, 3, DbalAuditTimelineSnapshot::PAGE_BUDGET_SECONDS), $timeLimit->armed());
+    }
+
+    private function snapshots(
+        ?RequestTimeLimit $timeLimit = null,
+        int $maxMilliseconds = 60_000,
+        int $statementMilliseconds = 30_000,
+    ): DbalAuditTimelineSnapshots {
+        return new DbalAuditTimelineSnapshots(
+            $this->connection,
+            $this->service(DbalAuditTimelineRepository::class),
+            $timeLimit ?? new RecordingTimeLimit(),
+            $maxMilliseconds,
+            $statementMilliseconds,
+        );
+    }
+
+    private function open(?SortDirection $direction = null, string $openedBy = self::READER): AuditTimelineSnapshot
+    {
+        return $this->service(AuditTimelineSnapshots::class)->open($this->criteria($direction), $openedBy);
     }
 
     private function criteria(?SortDirection $direction = null): SearchCriteria

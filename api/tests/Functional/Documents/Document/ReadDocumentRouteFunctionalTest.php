@@ -109,7 +109,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
     }
 
     #[Test]
-    public function theStallBudgetIsRearmedBeforeTheStreamAndAtEveryChunk(): void
+    public function theTimeLimitIsRearmedBeforeTheStreamAndAtEveryChunkToMoreThanTheEdgeAllows(): void
     {
         $plaintext = \random_bytes(300_000);
         $id = $this->fileReadyDocument($plaintext);
@@ -131,7 +131,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
         $this->assertSame($plaintext, $sent);
         // Once before the stream, then once per chunk: 300,000 bytes arrive in more than one chunk.
         $this->assertGreaterThan(2, \count($budget->armed()));
-        $this->assertSame([60], \array_values(\array_unique($budget->armed())));
+        $this->assertSame([490], \array_values(\array_unique($budget->armed())));
     }
 
     #[Test]

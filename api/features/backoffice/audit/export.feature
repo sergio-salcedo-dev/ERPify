@@ -19,7 +19,7 @@ Feature: Export the audit timeline as a CSV file
 
   Scenario: The export is itself a security row naming the fields filtered by, never the values
     When I send a "GET" request to "/backoffice/audit/timeline/export?filters[0][field]=actorId&filters[0][operator]=eq&filters[0][value]=11111111-1111-7111-8111-111111111111"
-    And I execute the SQL query "SELECT action, level, actor_type, actor_id, metadata->'filters' AS filters, metadata->'exported_rows' AS rows FROM audit_log WHERE correlation_id = '<correlationId>'"
+    And I execute the SQL query "SELECT action, level, actor_type, actor_id, metadata->'exported_filters' AS filters, metadata->'exported_rows' AS rows FROM audit_log WHERE correlation_id = '<correlationId>'"
     Then the response status code should be 200
     And the SQL result as JSON should be:
     """

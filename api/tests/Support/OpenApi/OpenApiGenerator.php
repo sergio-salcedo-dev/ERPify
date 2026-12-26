@@ -198,10 +198,6 @@ final readonly class OpenApiGenerator
      */
     private function queryParameters(OperationShape $shape, SchemaFactory $schemas): array
     {
-        if (null === $shape->query) {
-            return [];
-        }
-
         return \array_map(
             static function (array $member): array {
                 $parameter = [
@@ -216,7 +212,7 @@ final readonly class OpenApiGenerator
                     ? $parameter + ['style' => 'deepObject', 'explode' => true]
                     : $parameter;
             },
-            $schemas->members($shape->query),
+            \array_merge(...\array_map($schemas->members(...), $shape->query)),
         );
     }
 

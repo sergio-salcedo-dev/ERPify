@@ -21,6 +21,8 @@ final class InMemoryAuditTimelineSnapshots implements AuditTimelineSnapshots, Au
 {
     public ?SearchCriteria $received = null;
 
+    public ?string $openedBy = null;
+
     public int $walks = 0;
 
     public int $closed = 0;
@@ -38,9 +40,10 @@ final class InMemoryAuditTimelineSnapshots implements AuditTimelineSnapshots, Au
     }
 
     #[Override]
-    public function open(SearchCriteria $criteria): AuditTimelineSnapshot
+    public function open(SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
     {
         $this->received = $criteria;
+        $this->openedBy = $openedBy;
 
         return $this;
     }

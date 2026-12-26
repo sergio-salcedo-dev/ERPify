@@ -5,67 +5,88 @@ import { container } from "@/context/shared/dependency-injection/infrastructure/
 import { problemOf } from "@/context/shared/error/infrastructure/problemOf";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
 import { saveFile } from "../infrastructure/saveFile";
-import type { AuditTimelineExporter, AuditTimelineQuery } from "../domain/AuditTimelineExporter";
+import type {
+  AuditTimelineExporter,
+  AuditTimelineQuery,
+  CsvSeparator,
+} from "../domain/AuditTimelineExporter";
 
 /** DI binding identifier — kept in lock-step with the audit bindings in `Container.ts`. */
 const EXPORTER_KEY = "BackOfficeAuditTimelineExporter";
 
-interface AuditExportOutcome {
-  /** The query it answers, so an outcome is never shown over a different one. */
-  queryKey: string;
+/** How one export ended: with a saved file or with the reason there is none. */
+export interface AuditExportOutcome {
   fileName: string | null;
   problem: ProblemDetails | null;
+  /** The filters or the order on screen are no longer the ones this export was made with. */
+  previousQuery: boolean;
 }
 
 export interface AuditExportState {
   exporting: boolean;
-  /** The file the current query was saved as; null before, and once the query changes. */
-  fileName: string | null;
-  /** Why the current query could not be exported; null on the same terms. */
-  problem: ProblemDetails | null;
-  /** Exports the query and saves the file. Ignored while an export is under way: each one is recorded by the API. */
-  start: () => Promise<string | null>;
+  /** The last export's outcome, until the next one starts. */
+  outcome: AuditExportOutcome | null;
+  /**
+   * Exports the query and saves the file. Answers null when there is nothing to tell: an export is already under
+   * way (each one is recorded by the API, so a second is ignored) or the person has left the screen.
+   */
+  start: () => Promise<AuditExportOutcome | null>;
 }
 
-export function useAuditExport(query: AuditTimelineQuery): AuditExportState {
+export function useAuditExport(
+  query: AuditTimelineQuery,
+  separator: CsvSeparator,
+): AuditExportState {
   const queryKey = JSON.stringify(query);
   const [exporting, setExporting] = useState(false);
-  const [outcome, setOutcome] = useState<AuditExportOutcome | null>(null);
-  const inFlight = useRef(false);
-  const mounted = useRef(true);
+  const [ended, setEnded] = useState<
+    (Omit<AuditExportOutcome, "previousQuery"> & { queryKey: string }) | null
+  >(null);
+  const inFlight = useRef<AbortController | null>(null);
+  const onScreen = useRef(queryKey);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+    onScreen.current = queryKey;
+  }, [queryKey]);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
-  const start = useCallback(async (): Promise<string | null> => {
-    if (inFlight.current) return null;
-    inFlight.current = true;
+  const start = useCallback(async (): Promise<AuditExportOutcome | null> => {
+    if (inFlight.current !== null) return null;
+    const request = new AbortController();
+    inFlight.current = request;
     setExporting(true);
-    setOutcome(null);
-    try {
-      const file = await container.get<AuditTimelineExporter>(EXPORTER_KEY).export(query);
-      if (!mounted.current) return null;
-      saveFile(file);
-      setOutcome({ queryKey, fileName: file.name, problem: null });
-      return file.name;
-    } catch (error) {
-      if (mounted.current) setOutcome({ queryKey, fileName: null, problem: problemOf(error) });
-      return null;
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setExporting(false);
-    }
-  }, [query, queryKey]);
+    setEnded(null);
 
-  const current = outcome?.queryKey === queryKey ? outcome : null;
+    let fileName: string | null = null;
+    let problem: ProblemDetails | null = null;
+    try {
+      const file = await container
+        .get<AuditTimelineExporter>(EXPORTER_KEY)
+        .export(query, { separator, signal: request.signal });
+      if (request.signal.aborted) return null;
+      saveFile(file);
+      fileName = file.name;
+    } catch (error) {
+      if (request.signal.aborted) return null;
+      problem = problemOf(error);
+    } finally {
+      inFlight.current = null;
+    }
+
+    setExporting(false);
+    setEnded({ queryKey, fileName, problem });
+    return { fileName, problem, previousQuery: onScreen.current !== queryKey };
+  }, [query, queryKey, separator]);
 
   return {
     exporting,
-    fileName: current?.fileName ?? null,
-    problem: current?.problem ?? null,
+    outcome:
+      ended === null
+        ? null
+        : {
+            fileName: ended.fileName,
+            problem: ended.problem,
+            previousQuery: ended.queryKey !== queryKey,
+          },
     start,
   };
 }

@@ -368,6 +368,9 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     // controller's own signal is what tells the two apart without matching on an error name.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = options?.signal
+      ? AbortSignal.any([controller.signal, options.signal])
+      : controller.signal;
     // Hoisted so the catch block below can tell a body-read abort that already saw a 401
     // apart from one that never observed any status at all.
     let res: Response | undefined;
@@ -375,7 +378,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       res = await send(
         input,
         { ...init, headers },
-        controller.signal,
+        signal,
         options?.onUploadProgress,
         options?.onUploadSent,
       );
@@ -401,6 +404,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       const raw = await readBody(res);
       return { res, raw };
     } catch (cause) {
+      if (options?.signal?.aborted) throw cause;
       if (controller.signal.aborted) {
         // The status line already landed and it was a 401. Reporting this as a timeout would
         // be the wrong shape regardless of whether this call site bounces the browser

@@ -57,6 +57,7 @@ export function useAuditLabels(): AuditLabels {
         DOCUMENT_READ: t("action.documentRead"),
         DOCUMENT_PREVIEW_READ: t("action.documentPreviewRead"),
         AUDIT_TRAIL_READ: t("action.auditTrailRead"),
+        AUDIT_TRAIL_EXPORTED: t("action.auditTrailExported"),
         GDPR_SUBJECT_ERASED: t("action.gdprSubjectErased"),
         INVALID_CURRENT_PASSWORD: t("action.invalidCurrentPassword"),
         SELF_TARGETED_ACT_REFUSED: t("action.selfTargetedActRefused"),

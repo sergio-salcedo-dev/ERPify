@@ -35,9 +35,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * sandboxing CSP, `same-origin` resource policy, no cache, and a `Content-Disposition` with no `filename` parameter
  * because the sealed filename never leaves in a header. `Range` is ignored, no validator is emitted.
  *
- * The transfer holds one PHP thread for its whole duration, and PHP's wall-clock time limit would cut a slow client
- * short, so the limit is re-armed at every chunk ({@see self::STALL_BUDGET_SECONDS}): bounded per stall, never in
- * total.
+ * The transfer holds one PHP thread for its whole duration, at the client's pace. The edge holds the client to a
+ * minimum one (`write_timeout` on `@documentRead` in `api/frankenphp/Caddyfile`), because nothing in PHP can: a blocked
+ * `flush()` returns to no code, and PHP's time limit only fires once it has returned.
  *
  * The route sets `_audit_canonical`: the use case writes the row, so the generic access-log hook must not add a
  * thinner one. Its name must not start with `shared_`, the prefix that policy skips.
@@ -52,11 +52,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final readonly class ReadDocumentController
 {
     /**
-     * A STALL budget, not a total: PHP's time limit is wall-clock and counts the seconds a slow client keeps the socket
-     * full, so it is re-armed at every chunk — a client that stops reading for this long is dropped, a steady slow one
-     * is not.
+     * PHP's time limit is wall-clock and its expiry is a fatal error that skips every `finally`, so each chunk is given
+     * longer than the edge gives the largest original: a slow client then ends as a write that fails.
      */
-    private const int STALL_BUDGET_SECONDS = 60;
+    public const int CHUNK_BUDGET_SECONDS = 490;
 
     public function __construct(
         private ReadDocument $readDocument,
@@ -97,11 +96,11 @@ final readonly class ReadDocumentController
 
         $timeBudget = $this->timeBudget;
         $response = new StreamedResponse(static function () use ($transfer, $timeBudget): void {
-            $timeBudget->arm(self::STALL_BUDGET_SECONDS);
+            $timeBudget->arm(self::CHUNK_BUDGET_SECONDS);
             $transfer->sendTo(static function (string $bytes) use ($timeBudget): void {
                 echo $bytes;
                 \flush();
-                $timeBudget->arm(self::STALL_BUDGET_SECONDS);
+                $timeBudget->arm(self::CHUNK_BUDGET_SECONDS);
             });
         });
 

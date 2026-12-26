@@ -45,6 +45,8 @@
     "action": "Export CSV",
     "pending": "Exporting…",
     "done": "{file} downloaded.",
+    "donePrevious": "{file} downloaded. It holds what the previous filters matched, not the ones now on screen.",
+    "problemPrevious": "The export of the previous filters failed. The filters now on screen have not been exported.",
     "hint": "Every entry these filters match. The file is a copy: erasing a person's data here later does not erase it from the file."
   },
   "pivot": {

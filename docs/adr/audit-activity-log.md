@@ -897,8 +897,8 @@ closed-by-default diff disclosure, the erasure flags and the `AUDIT_TRAIL_READ` 
 stored or queued (director under the owner's delegation, 2026-12-25).
 
 - **One snapshot, walked twice.** The first walk renders the file only to measure it; then the export is recorded;
-  the second walk sends the same bytes. Every refusal (an invalid filter, the cap, a database failure, an export
-  that cannot be recorded) therefore precedes the first byte, and memory stays at one page. Both walks read one
+  the second walk sends the same bytes. Every refusal (an invalid filter, the cap, a database that is failing or too
+  slow, an export that cannot be recorded) therefore precedes the first byte, and memory stays at one page. Both walks read one
   `REPEATABLE READ READ ONLY` transaction, so a row written meanwhile is in neither.
   Discarded: a `COUNT` and then one walk (it bounds the rows but not the bytes, so nothing could be declared);
   spooling to a temporary file (a stored copy of personal data, which the decision above excludes).
@@ -907,23 +907,63 @@ stored or queued (director under the owner's delegation, 2026-12-25).
   or of none. `Cache-Control: no-transform` keeps the header: the edge drops it from a response it compresses.
   Discarded: a trailing marker row (every consumer of the CSV would have to know it).
 - **A dedicated connection.** On the request's own, the snapshot's transaction would hold the row that records the
-  export, and roll it back with a broken transfer. PostgreSQL ends the transaction after five minutes
-  (`transaction_timeout`), so a reader that stalls cannot hold back vacuum. Discarded: a second connection declared
-  in Doctrine's configuration (migrations, schema tools and tests would all see it for one caller).
+  export, and roll it back with a broken transfer. Discarded: a second connection declared in Doctrine's
+  configuration (migrations, schema tools and tests would all see it for one caller).
+- **Each party is bounded by the one that can stop it** (director under the owner's delegation, 2026-12-26).
+  - *A slow database*: 30 s per statement (`statement_timeout`) and 60 s for the measuring walk, checked in PHP
+    between rows, which answers 503 `audit-export-too-slow`. A single statement that runs out is a 500. Neither is
+    recorded, and neither has sent a byte.
+  - *A snapshot held open*: five minutes (`transaction_timeout`), so it cannot hold back vacuum.
+  - *A client that reads slowly or not at all*: 120 s, plus what the bytes already sent take at 64 KiB/s. It is a
+    `write_timeout` with a minimum rate that the edge sets on this route alone (`Caddyfile`,
+    `SlowTransferDeadlineGateTest`). Only the edge can do this: a PHP thread blocked in a write runs no PHP, so neither
+    its time limit nor the database's frees it on time. The edge's own idle limit (60 s) starts again at every write,
+    so a client at 1 KiB/s over HTTP/1.1 held the thread for 216 s and ended in a fatal that restarted the worker.
+    Under HTTP/2 only that stream is reset, and a Mercure subscription on the same connection goes on. A client that
+    keeps the pace is never cut by it. Discarded: a longer `write_timeout` with no rate, which only makes the idle
+    limit longer.
+  - *PHP's own time limit* is re-armed at every page above the snapshot's, so its fatal, which skips every `finally`,
+    is the last resort and not the mechanism. The configured value is restored when the next request starts, because a
+    worker thread keeps whatever the previous request set (`RestoreTimeLimitListener`).
+- **One export at a time per identity, two across the deployment**, refused as 429 `rate-limited`: advisory locks taken
+  inside the snapshot's transaction, so they end with it whatever happens to the process. Two exports beside the four
+  concurrent uploads (`UploadLimits::MAX_STREAMING_GLOBAL`) are six of production's eight worker threads. The two
+  page renders that may run at once (`PreviewPolicy::MAX_CONCURRENT_RENDERS`, seconds each) could take the last two,
+  and document reads are counted by no limit, so the sum is not a ceiling on every long transfer. Discarded: a type of its
+  own (the recovery is the same, wait and repeat, and the title says which limit was met); a counter in the cache (a
+  killed process would leave it raised).
 - **50 000 entries at most, then a refusal** — 422 `audit-export-too-large`, under the marker every search refusal
   uses, telling the person to narrow the dates. Never a cut file: a partial trail that looks whole is the worst
   outcome for evidence. Discarded: 413, which speaks of the request's body.
 - **`AUDIT_TRAIL_EXPORTED`, at the `security` level, for a file that was served**: who, the filters as
-  `field:operator` and the number of entries. Never a filter's value, which can be a person's id in the one column no
+  `field:operator` (`exported_filters`) and the number of entries (`exported_rows`). It is `ordinary` and not erasure
+  evidence, so it is pruned with its level (director, 2026-12-26). The separator is not recorded: it changes no datum. Never a filter's value, which can be a person's id in the one column no
   erasure rewrites. A refused export writes no row, because nothing left; one cut off after the first byte keeps its
   row, because part of it did.
-- **Ten exports per identity every ten minutes**, spent before anything is read, refused ones included.
+- **Ten exports per identity every ten minutes**, spent before anything is read. An attempt refused by the search, by
+  either concurrency limit, by the cap or by a slow database has spent its turn. A `HEAD`, a request another site
+  started and one whose query does not map onto its DTOs are refused earlier and spend nothing.
+- **Another site cannot start an export.** The session cookie travels on a cross-site navigation, and this `GET` writes
+  a row and spends a budget, so a request whose `Sec-Fetch-Site` is not `same-origin` is a 403. A client that sends no
+  such header (a script) is served.
 - **The CSV is for a machine first.** RFC 4180 with CRLF, UTF-8 with a BOM, and the API's own column names in the header,
-  in one language: `id`, `occurredOn` (ISO 8601 with offset), `level`, `action`, `actorType`, `actorId`,
+  in one language: `occurredOn` (ISO 8601 with offset), `level`, `action`, `actorType`, `actorId`,
   `correlationId`, `resourceType`, `resourceId`, `actorErased`, `resourceErased` (`true`/`false`). A cell that a
-  spreadsheet could read as a formula is prefixed with `'`. The separator is the comma, so a spreadsheet whose
-  locale lists with semicolons needs its import dialog. Discarded: a `sep=,` first line, which only one program
-  understands and every parser reads as a row; a separator chosen by language, which gives one route two formats.
+  spreadsheet could read as a formula is prefixed with `'`, the Unicode signs a spreadsheet may fold into `+`, `-`, `=`
+  and `@` included.
+- **The caller names the separator**: `separator=comma|semicolon`, the comma by default, anything else a 422 (director
+  under the owner's delegation, 2026-12-26). A spreadsheet opens a CSV on its locale's list separator, so the screen
+  asks for the semicolon when its language is Spanish. It is a member of its own and not part of the search: it
+  chooses no entry. Discarded: the comma alone, which Spanish Excel opens as one column; inferring it from
+  `Accept-Language`, which gives one URL two formats; a `sep=,` first line, which only one program understands and
+  every parser reads as a row.
+- **The file carries no entry id, and an erased axis carries no identifier** (director under the owner's delegation,
+  2026-12-26). The id survives anonymisation, so one column would join a file made before an erasure to the trail made
+  after it, and the pseudonym of that row is the pseudonym of every row of that person. An erased actor or resource
+  is an empty cell and its `true` flag, as on the screen. **What this does not remove:** the instant, to the
+  microsecond, and the action still match most rows of an older file to the live trail. **What identifies a row now:**
+  nothing by itself; the instant, the action and the resource together point at one entry almost always, and two
+  entries may be equal in every column.
 - **A file is outside every erasure** (`PRODUCTION_SECURITY_CHECKLIST.md` §7), and the screen says so beside the
   button.
 

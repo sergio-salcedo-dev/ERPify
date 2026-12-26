@@ -96,4 +96,22 @@ describe("FetchHttpClient.download", () => {
 
     expect((await failure).problem.type).toBe(REQUEST_TIMEOUT);
   });
+
+  it("drops the request its caller gives up, without reporting a problem", async () => {
+    fetchSpy.mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+    const caller = new AbortController();
+    const outcome = new FetchHttpClient().download(URL, { signal: caller.signal }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    caller.abort();
+
+    expect(await outcome).toHaveProperty("name", "AbortError");
+  });
 });

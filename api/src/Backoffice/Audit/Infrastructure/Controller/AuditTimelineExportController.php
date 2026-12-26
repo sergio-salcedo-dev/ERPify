@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\Audit\Infrastructure\Controller;
 
 use Erpify\Backoffice\Audit\Application\Export\ExportAuditTimeline;
+use Erpify\Backoffice\Audit\Application\Http\AuditExportQuery;
 use Erpify\Backoffice\Audit\Infrastructure\Security\AuditExportThrottle;
 use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Http\Infrastructure\SameOriginFetch;
 use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,8 +19,6 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-use const PHP_SAPI;
-
 /**
  * `GET /api/v1/backoffice/audit/timeline/export` — every entry the timeline's filters match, as one CSV file.
  *
@@ -26,6 +26,10 @@ use const PHP_SAPI;
  * pages. Every refusal precedes the first byte ({@see ExportAuditTimeline}); after it, only a body shorter than its
  * `Content-Length` can tell the client something broke. `no-transform` is what keeps that header: the edge drops it
  * from a response it compresses.
+ *
+ * The transfer goes at the client's pace on a worker thread. The edge holds the client to a minimum one
+ * (`write_timeout` on `@auditExport` in `api/frankenphp/Caddyfile`), because nothing in PHP can: a blocked `flush()`
+ * returns to no code.
  *
  * `_audit_canonical` tells the generic access-log hook to yield to the row the use case writes.
  */
@@ -38,12 +42,6 @@ use const PHP_SAPI;
 #[IsGranted('auditTrail.read')]
 final readonly class AuditTimelineExportController
 {
-    /**
-     * PHP's limit is wall-clock time and is re-armed at every chunk, so it bounds how long a client may stall, never a
-     * whole transfer.
-     */
-    private const int STALL_BUDGET_SECONDS = 60;
-
     public function __construct(
         private ExportAuditTimeline $exportAuditTimeline,
         private AuditExportThrottle $throttle,
@@ -56,31 +54,37 @@ final readonly class AuditTimelineExportController
         Request $request,
         #[MapQueryString]
         SearchQuery $query = new SearchQuery(),
+        #[MapQueryString]
+        AuditExportQuery $format = new AuditExportQuery(),
     ): StreamedResponse {
         // The router pairs a GET route with HEAD, which would record an export that delivered nothing.
         if ($request->isMethod(Request::METHOD_HEAD)) {
             throw new MethodNotAllowedHttpException([Request::METHOD_GET]);
         }
 
-        $this->throttle->spend($this->caller->userId(), $request);
+        SameOriginFetch::ensure($request);
+        $userId = $this->caller->userId();
+        $this->throttle->spend($userId, $request);
 
         // The transfer writes nothing to the session: held, its lock would block the caller's other requests.
         if ($request->hasSession() && $request->getSession()->isStarted()) {
             $request->getSession()->save();
         }
 
-        $this->armTimeLimit();
         $criteria = $query->toCriteria();
-        $export = $this->exportAuditTimeline->open(new SearchCriteria(
-            filters: $criteria->filters,
-            sort: $criteria->sort,
-            direction: $criteria->direction,
-        ));
+        $export = $this->exportAuditTimeline->open(
+            new SearchCriteria(
+                filters: $criteria->filters,
+                sort: $criteria->sort,
+                direction: $criteria->direction,
+            ),
+            $format->separator,
+            $userId,
+        );
 
         return new StreamedResponse(
-            function () use ($export): void {
-                $export->sendTo(function (string $bytes): void {
-                    $this->armTimeLimit();
+            static function () use ($export): void {
+                $export->sendTo(static function (string $bytes): void {
                     echo $bytes;
                     \flush();
                 });
@@ -98,13 +102,5 @@ final readonly class AuditTimelineExportController
                 'Cache-Control' => 'no-store, no-transform',
             ],
         );
-    }
-
-    /** Inert on the CLI, where a limit armed here would outlive the export and cut the process short. */
-    private function armTimeLimit(): void
-    {
-        if (PHP_SAPI !== 'cli') {
-            \set_time_limit(self::STALL_BUDGET_SECONDS);
-        }
     }
 }

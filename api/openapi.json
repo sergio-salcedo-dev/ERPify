@@ -219,6 +219,14 @@
                         "schema": {
                             "$ref": "#/components/schemas/SortDirection"
                         }
+                    },
+                    {
+                        "name": "separator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/CsvSeparator"
+                        }
                     }
                 ],
                 "responses": {
@@ -3725,6 +3733,13 @@
                     "shortName"
                 ],
                 "additionalProperties": false
+            },
+            "CsvSeparator": {
+                "type": "string",
+                "enum": [
+                    "comma",
+                    "semicolon"
+                ]
             },
             "Currency": {
                 "type": "string",

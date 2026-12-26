@@ -3,9 +3,10 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../../../_intl";
 import { resetAnnouncer } from "@/components/erpify/liveAnnouncer";
 import { AuditExport } from "@/context/backoffice/audit/infrastructure/ui/AuditExport";
-import type {
-  AuditTimelineExporter,
-  AuditTimelineQuery,
+import {
+  type AuditTimelineExporter,
+  type AuditTimelineQuery,
+  CsvSeparator,
 } from "@/context/backoffice/audit/domain/AuditTimelineExporter";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
@@ -24,6 +25,7 @@ const QUERY: AuditTimelineQuery = {
   filters: [{ field: "level", operator: "eq", value: "security" }],
   sort: null,
 };
+const OTHER_QUERY: AuditTimelineQuery = { filters: [], sort: null };
 const FILE = { name: "audit-trail-2026-12-25.csv", content: new Blob(["id"]) };
 
 function problem(type: string, status: number): HttpError {
@@ -56,7 +58,10 @@ describe("AuditExport", () => {
     press();
 
     await waitFor(() => expect(saveFile).toHaveBeenCalledExactlyOnceWith(FILE));
-    expect(exportTimeline).toHaveBeenCalledExactlyOnceWith(QUERY);
+    expect(exportTimeline).toHaveBeenCalledExactlyOnceWith(QUERY, {
+      separator: CsvSeparator.Comma,
+      signal: expect.any(AbortSignal),
+    });
     expect(await screen.findByTestId("audit-export__done")).toHaveTextContent(FILE.name);
     await waitFor(() =>
       expect(document.querySelector("[data-live-announcer]")).toHaveTextContent(FILE.name),
@@ -109,32 +114,83 @@ describe("AuditExport", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("drops the outcome of an export once the filters it was about have changed", async () => {
+  it("says an outcome belongs to the previous filters once those on screen have changed", async () => {
     exportTimeline.mockRejectedValue(problem("audit-export-too-large", 422));
     const { rerender } = renderWithIntl(<AuditExport query={QUERY} />);
     press();
     await screen.findByRole("alert");
+    expect(screen.queryByTestId("audit-export__previous")).not.toBeInTheDocument();
 
-    rerender(<AuditExport query={{ filters: [], sort: null }} />);
+    rerender(<AuditExport query={OTHER_QUERY} />);
 
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByTestId("audit-export__previous")).toBeInTheDocument();
   });
 
-  it("saves nothing once the person has left the screen", async () => {
+  it("shows and announces a file that arrives after the filters changed as the previous filters'", async () => {
+    let finish = (_file: typeof FILE): void => undefined;
+    exportTimeline.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { rerender } = renderWithIntl(<AuditExport query={QUERY} />);
+    press();
+    rerender(<AuditExport query={OTHER_QUERY} />);
+
+    await act(async () => finish(FILE));
+
+    expect(saveFile).toHaveBeenCalledExactlyOnceWith(FILE);
+    expect(screen.getByTestId("audit-export__done")).toHaveTextContent(
+      `${FILE.name} downloaded. It holds what the previous filters matched`,
+    );
+    await waitFor(() =>
+      expect(document.querySelector("[data-live-announcer]")).toHaveTextContent(/previous filters/),
+    );
+  });
+
+  it("shows and announces a refusal that arrives after the filters changed as the previous filters'", async () => {
+    let refuse = (_error: HttpError): void => undefined;
+    exportTimeline.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    const { rerender } = renderWithIntl(<AuditExport query={QUERY} />);
+    press();
+    rerender(<AuditExport query={OTHER_QUERY} />);
+
+    await act(async () => refuse(problem("audit-export-too-large", 422)));
+
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-problem-type",
+      "audit-export-too-large",
+    );
+    expect(screen.getByTestId("audit-export__previous")).toHaveTextContent(
+      /previous filters failed/,
+    );
+    await waitFor(() =>
+      expect(document.querySelector("[data-live-announcer]")).toHaveTextContent(
+        /previous filters failed/,
+      ),
+    );
+  });
+
+  it("gives the request up, and saves nothing, once the person has left the screen", async () => {
     let finish = (_file: typeof FILE): void => undefined;
     exportTimeline.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     const { unmount } = renderWithIntl(<AuditExport query={QUERY} />);
     press();
+    const signal = exportTimeline.mock.calls[0][1].signal;
+    expect(signal?.aborted).toBe(false);
 
     unmount();
+    expect(signal?.aborted).toBe(true);
     await act(async () => finish(FILE));
 
     expect(saveFile).not.toHaveBeenCalled();
   });
 
-  it("speaks Spanish on a Spanish page", () => {
+  it("speaks Spanish on a Spanish page, and asks for the separator Spanish spreadsheets use", async () => {
+    exportTimeline.mockResolvedValue(FILE);
     renderWithIntl(<AuditExport query={QUERY} />, Locale.ES);
 
     expect(button()).toHaveAccessibleName("Exportar CSV");
+    press();
+
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1));
+    expect(exportTimeline.mock.calls[0][1].separator).toBe(CsvSeparator.Semicolon);
   });
 });

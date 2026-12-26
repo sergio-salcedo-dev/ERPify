@@ -20,7 +20,7 @@ final readonly class OperationShape
 
     /**
      * @param class-string|null     $body        the DTO the request body is mapped into
-     * @param class-string|null     $query       the DTO the query string is mapped into
+     * @param list<class-string>    $query       the DTOs the query string is mapped into, in parameter order
      * @param array<string, string> $pathTypes   path placeholder → JSON Schema type, for the ones the action binds
      * @param list<ResponseShape>   $responses   sorted by status; empty when the response is underivable
      * @param array<string, string> $underivable facet (`request` / `response`) → why it could not be read
@@ -28,7 +28,7 @@ final readonly class OperationShape
     public function __construct(
         public ?string $body,
         public bool $strictBody,
-        public ?string $query,
+        public array $query,
         public array $pathTypes,
         public array $responses,
         public array $underivable,

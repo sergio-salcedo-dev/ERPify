@@ -117,7 +117,7 @@ final class OpenApiOperationReaderTest extends TestCase
         $this->assertTrue($shape->strictBody);
         $this->assertArrayNotHasKey(OperationShape::REQUEST, $shape->underivable);
         $this->assertFalse($this->read('createLoosely', 'POST')->strictBody);
-        $this->assertSame(SearchQuery::class, $this->read('search', 'GET')->query);
+        $this->assertSame([SearchQuery::class], $this->read('search', 'GET')->query);
     }
 
     #[Test]

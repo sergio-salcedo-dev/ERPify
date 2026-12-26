@@ -161,8 +161,8 @@ final class DocumentedSchemaConformanceTest extends KernelTestCase
             $controller = $router->getRouteCollection()->get($operationId)?->getDefault('_controller');
             $this->assertIsString($controller, $operationId);
             $this->assertTrue(\class_exists($controller), $operationId);
-            $class = (new OperationReader())->read($controller, '__invoke', 'GET', [])->query;
-            $this->assertNotNull($class, $operationId . ' documents a query its action maps into no DTO.');
+            $classes = (new OperationReader())->read($controller, '__invoke', 'GET', [])->query;
+            $this->assertNotSame([], $classes, $operationId . ' documents a query its action maps into no DTO.');
 
             $sample = \array_map(
                 (new PayloadSample($this->document))->of(...),
@@ -170,11 +170,13 @@ final class DocumentedSchemaConformanceTest extends KernelTestCase
             );
 
             // A query string carries text, and the framework reads it as `csv` for that reason.
-            $this->assertInstanceOf(
-                $class,
-                $denormalizer->denormalize(self::asText($sample), $class, 'csv', ['filter_bool' => true]),
-                $operationId,
-            );
+            foreach ($classes as $class) {
+                $this->assertInstanceOf(
+                    $class,
+                    $denormalizer->denormalize(self::asText($sample), $class, 'csv', ['filter_bool' => true]),
+                    $operationId,
+                );
+            }
         }
     }
 

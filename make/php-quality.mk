@@ -330,7 +330,7 @@ php.lint.crypto-read-boundary: ## Encryption-port read-caller registration gate 
 #  - UploadSpoolConfinementGateTest: upload_tmp_dir in 10-app.ini is a tmpfs in compose.yaml, prod's swap limit
 #    equals its memory limit, and the entrypoint refuses to start over a spool that is not a tmpfs.
 # All but the first two read root files through the read-only `./` bind mount at /app/repo, and FAIL without it.
-php.lint.documents-ingest: ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, renderer, route path, spool)
+php.lint.documents-ingest: ## Documents ingest gates (boundary, not audited, proof, storage, scanner limits, renderer, route path, spool, pace of a slow transfer)
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsTransportBoundaryGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsNotAuditedGateTest
 	@$(PHP_TEST) bin/phpunit --filter=DocumentsIngestProofGateTest
@@ -341,6 +341,7 @@ php.lint.documents-ingest: ## Documents ingest gates (boundary, not audited, pro
 	@$(PHP_TEST) bin/phpunit --filter=DocumentRendererConfinementGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadRoutePathAgreementGateTest
 	@$(PHP_TEST) bin/phpunit --filter=UploadSpoolConfinementGateTest
+	@$(PHP_TEST) bin/phpunit --filter=SlowTransferDeadlineGateTest
 
 ## —— Schedule-consumption gate —————————————————————————————————————————————
 

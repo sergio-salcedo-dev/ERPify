@@ -13,9 +13,11 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
+use RuntimeException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -99,6 +101,25 @@ final class DiscardRawBodySpoolListenerTest extends TestCase
         $this->assertFileExists($anotherSpool, "one that differs is another request's and stays");
     }
 
+    public function testARefusalIsGivenTimeToBeDescribedBeforeSentryReadsTheBody(): void
+    {
+        $timeLimit = new RecordingTimeLimit();
+        $listener = new DiscardRawBodySpoolListener(
+            new PhpUploadBodySpool(new NullLogger(), $this->directory),
+            $timeLimit,
+        );
+
+        $listener->onException($this->refusalOf(null));
+        $this->assertSame([], $timeLimit->armed(), 'another route keeps its limit');
+
+        $listener->onException($this->refusalOf(true));
+        $this->assertSame([150], $timeLimit->armed());
+
+        $attributes = (new ReflectionMethod(DiscardRawBodySpoolListener::class, 'onException'))->getAttributes(AsEventListener::class);
+        $this->assertCount(1, $attributes);
+        $this->assertGreaterThan(128, $attributes[0]->newInstance()->priority);
+    }
+
     public function testItRunsLastOfTheResponseListeners(): void
     {
         $attributes = (new ReflectionMethod(DiscardRawBodySpoolListener::class, 'onResponse'))
@@ -109,6 +130,18 @@ final class DiscardRawBodySpoolListenerTest extends TestCase
 
         $this->assertSame(KernelEvents::RESPONSE, $listener->event);
         $this->assertLessThan(0, $listener->priority, 'nothing after it may read the body again');
+    }
+
+    private function refusalOf(mixed $mark): ExceptionEvent
+    {
+        $event = $this->eventFor($mark, HttpKernelInterface::MAIN_REQUEST);
+
+        return new ExceptionEvent(
+            $event->getKernel(),
+            $event->getRequest(),
+            HttpKernelInterface::MAIN_REQUEST,
+            new RuntimeException(),
+        );
     }
 
     private function plantedSpool(): string

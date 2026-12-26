@@ -157,6 +157,7 @@ export interface ApiSchemas {
     name: string;
     shortName: string;
   };
+  CsvSeparator: "comma" | "semicolon";
   Currency: "EUR";
   DeclareUploadCommand: {
     size: number;
@@ -462,6 +463,7 @@ export interface ApiOperations {
       filters?: ApiSchemas["FilterQuery"][];
       sort?: string;
       direction?: ApiSchemas["SortDirection"];
+      separator?: ApiSchemas["CsvSeparator"];
     };
     requestBody: never;
     responses: unknown;

@@ -4,22 +4,29 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\Audit\Application\Export;
 
+use DateTimeImmutable;
 use Erpify\Backoffice\Audit\Application\Export\AuditTimelineCsv;
 use Erpify\Backoffice\Audit\Application\Export\AuditTimelineExport;
+use Erpify\Backoffice\Audit\Application\Export\CsvSeparator;
 use Erpify\Backoffice\Audit\Application\Export\ExportAuditTimeline;
 use Erpify\Backoffice\Audit\Domain\AuditTimelineEntry;
 use Erpify\Backoffice\Audit\Domain\Exception\AuditExportTooLarge;
+use Erpify\Backoffice\Audit\Domain\Exception\AuditExportTooSlow;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Generator;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -34,8 +41,11 @@ use Throwable;
 #[CoversClass(ExportAuditTimeline::class)]
 #[CoversClass(AuditTimelineExport::class)]
 #[CoversClass(AuditExportTooLarge::class)]
+#[CoversClass(AuditExportTooSlow::class)]
 final class ExportAuditTimelineTest extends TestCase
 {
+    private const string READER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+
     private RecordingAuditLogger $audit;
 
     private TestHandler $log;
@@ -56,28 +66,31 @@ final class ExportAuditTimelineTest extends TestCase
         $csv = new AuditTimelineCsv();
 
         $export = $this->export($snapshots);
-        [$sent, $complete] = $this->send($export);
+        $sent = $this->send($export);
 
-        $this->assertTrue($complete);
         $this->assertSame(
-            $csv->header()
-            . $csv->row(AuditTimelineEntryMother::complete())
-            . $csv->row(AuditTimelineEntryMother::withAction('LOGIN')),
+            $csv->header(CsvSeparator::Semicolon)
+            . $csv->row(AuditTimelineEntryMother::complete(), CsvSeparator::Semicolon)
+            . $csv->row(AuditTimelineEntryMother::withAction('LOGIN'), CsvSeparator::Semicolon),
             $sent,
         );
         $this->assertSame(\strlen($sent), $export->sizeBytes);
         $this->assertSame(2, $snapshots->walks, 'one walk to measure, one to send');
         $this->assertSame(1, $snapshots->closed);
+        $this->assertSame(self::READER, $snapshots->openedBy);
     }
 
     #[Test]
     public function noMatchingRowIsAFileWithOnlyItsHeader(): void
     {
-        [$sent] = $this->send($this->export(InMemoryAuditTimelineSnapshots::of()));
+        $sent = $this->send($this->export(InMemoryAuditTimelineSnapshots::of()));
 
         $csv = new AuditTimelineCsv();
-        $this->assertSame($csv->header(), $sent);
-        $this->assertSame(['filters' => [], 'exported_rows' => 0], $this->audit->records[0]['metadata'] ?? null);
+        $this->assertSame($csv->header(CsvSeparator::Semicolon), $sent);
+        $this->assertSame(
+            ['exported_filters' => [], 'exported_rows' => 0],
+            $this->audit->records[0]['metadata'] ?? null,
+        );
     }
 
     #[Test]
@@ -98,7 +111,7 @@ final class ExportAuditTimelineTest extends TestCase
         $this->assertSame(AuditLevel::SECURITY, $record['level']);
         $this->assertNull($record['resource']);
         $this->assertSame(
-            ['filters' => ['actorId:eq', 'level:in'], 'exported_rows' => 1],
+            ['exported_filters' => ['actorId:eq', 'level:in'], 'exported_rows' => 1],
             $record['metadata'],
         );
     }
@@ -131,6 +144,51 @@ final class ExportAuditTimelineTest extends TestCase
     }
 
     #[Test]
+    public function aMeasuringThatTakesTooLongIsRefusedWithNoRowAndNoByte(): void
+    {
+        $snapshots = $this->rows(10);
+        $clock = new class () implements Clock {
+            private int $reads = 0;
+
+            #[Override]
+            public function now(): DateTimeImmutable
+            {
+                return SystemClock::now()->modify(\sprintf('+%d seconds', 25 * $this->reads++));
+            }
+        };
+
+        try {
+            $this->export($snapshots, clock: $clock);
+            $this->fail('An export that takes too long to measure must be refused.');
+        } catch (AuditExportTooSlow $auditExportTooSlow) {
+            $this->assertSame('audit-export-too-slow', $auditExportTooSlow->type());
+        }
+
+        $this->assertSame([], $this->audit->records);
+        $this->assertSame(1, $snapshots->closed);
+    }
+
+    #[Test]
+    public function theFileLeavesInPiecesWhileItIsRead(): void
+    {
+        $produced = 0;
+        $export = $this->export($this->rows(5_000, $produced));
+        $readBefore = [];
+        $longest = 0;
+        $export->sendTo(static function (string $bytes) use (&$produced, &$readBefore, &$longest): void {
+            $readBefore[] = $produced;
+            $longest = \max($longest, \strlen($bytes));
+        });
+
+        $this->assertGreaterThan(3, \count($readBefore));
+        $this->assertCount(\count($readBefore) - 1, \array_filter(
+            $readBefore,
+            static fn (int $read): bool => $read < $produced,
+        ), 'only the last piece leaves once everything is read');
+        $this->assertLessThan(70_000, $longest);
+    }
+
+    #[Test]
     public function anExportThatCannotBeAuditedIsNotServed(): void
     {
         $snapshots = InMemoryAuditTimelineSnapshots::of(AuditTimelineEntryMother::complete());
@@ -160,9 +218,8 @@ final class ExportAuditTimelineTest extends TestCase
         });
 
         $export = $this->export($snapshots);
-        [$sent, $complete] = $this->send($export);
+        $sent = $this->send($export);
 
-        $this->assertFalse($complete);
         $this->assertLessThan($export->sizeBytes, \strlen($sent));
         $this->assertSame(1, $snapshots->closed);
         $this->assertTrue($this->log->hasRecordThatContains('audit export', Level::Error));
@@ -172,28 +229,27 @@ final class ExportAuditTimelineTest extends TestCase
         InMemoryAuditTimelineSnapshots $snapshots,
         SearchCriteria $criteria = new SearchCriteria(),
         ?AuditLogger $audit = null,
+        ?Clock $clock = null,
     ): AuditTimelineExport {
         $useCase = new ExportAuditTimeline(
             $snapshots,
             new AuditTimelineCsv(),
             $audit ?? $this->audit,
+            $clock ?? new FixedClock(SystemClock::now()),
             new Logger('test', [$this->log]),
         );
 
-        return $useCase->open($criteria);
+        return $useCase->open($criteria, CsvSeparator::Semicolon, self::READER);
     }
 
-    /**
-     * @return array{string, bool}
-     */
-    private function send(AuditTimelineExport $export): array
+    private function send(AuditTimelineExport $export): string
     {
         $sent = '';
-        $complete = $export->sendTo(static function (string $bytes) use (&$sent): void {
+        $export->sendTo(static function (string $bytes) use (&$sent): void {
             $sent .= $bytes;
         });
 
-        return [$sent, $complete];
+        return $sent;
     }
 
     private function rows(int $count, int &$produced = 0): InMemoryAuditTimelineSnapshots

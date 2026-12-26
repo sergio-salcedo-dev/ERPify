@@ -321,7 +321,7 @@
           "note": "Plazo mínimo de retención entregado (ADR regulatory-audit-trail); archivado sin empezar"
         },
         "export": {
-          "name": "Exportación (CSV / PDF)"
+          "name": "Exportación (CSV hecho, PDF pendiente)"
         },
         "integrity": {
           "name": "Detección de manipulación e integridad del registro",

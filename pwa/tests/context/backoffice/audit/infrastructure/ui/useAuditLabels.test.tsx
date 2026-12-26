@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ActorType } from "@/context/backoffice/audit/domain/AuditEntry";
 import { useAuditLabels } from "@/context/backoffice/audit/infrastructure/ui/useAuditLabels";
@@ -11,6 +13,7 @@ describe("useAuditLabels", () => {
   it.each([
     ["BANK_ACCOUNTS_VIEWED", "Bank accounts viewed", "Cuentas bancarias consultadas"],
     ["ACCESS_DENIED", "Access denied", "Acceso denegado"],
+    ["AUDIT_TRAIL_EXPORTED", "Audit Trail Exported", "Registro de auditoría exportado"],
     ["GDPR_ERASURE_EXECUTED", "GDPR erasure executed", "Supresión RGPD ejecutada"],
     ["BANK_ACCOUNT_CREATED", "Bank account created", "Cuenta bancaria creada"],
     ["BANK_ACCOUNT_UPDATED", "Bank account updated", "Cuenta bancaria modificada"],
@@ -18,6 +21,23 @@ describe("useAuditLabels", () => {
   ])("names the action %s in the language of the surface", (token, english, spanish) => {
     expect(labelsIn(Locale.EN).action(token)).toEqual({ text: english });
     expect(labelsIn(Locale.ES).action(token)).toEqual({ text: spanish });
+  });
+
+  /**
+   * The API's own registry of the actions it writes (`api/.audit-evidence-actions`, kept complete by
+   * `php.lint.audit-evidence`). It does not hold the change-capture actions, whose names are derived, nor the
+   * open-ended `ROUTE_*` family, which is spelled out in English on purpose.
+   */
+  it("names every action the API declares, so none falls back to English on a Spanish page", () => {
+    const registry = readFileSync(
+      path.resolve(__dirname, "../../../../../../../api/.audit-evidence-actions"),
+      "utf8",
+    );
+    const declared = [...registry.matchAll(/^([A-Z][A-Z0-9_]+)\s*=>/gm)].map(([, token]) => token);
+    const labels = labelsIn(Locale.ES);
+
+    expect(declared.length).toBeGreaterThan(30);
+    expect(declared.filter((token) => labels.action(token).lang !== undefined)).toEqual([]);
   });
 
   it.each([

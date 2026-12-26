@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Audit\Application\Export;
 
 use Erpify\Backoffice\Audit\Application\Export\AuditTimelineCsv;
+use Erpify\Backoffice\Audit\Application\Export\CsvSeparator;
 use Erpify\Backoffice\Audit\Application\Export\SpreadsheetSafeRecord;
 use Erpify\Backoffice\Audit\Application\Resource\AuditTimelineResource;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -22,18 +23,27 @@ use ReflectionProperty;
 final class AuditTimelineCsvTest extends TestCase
 {
     #[Test]
-    public function theHeaderIsAByteOrderMarkAndTheMachineColumnNames(): void
+    #[DataProvider('provideTheHeaderIsAByteOrderMarkAndTheMachineColumnNamesCases')]
+    public function theHeaderIsAByteOrderMarkAndTheMachineColumnNames(CsvSeparator $separator, string $character): void
     {
         $csv = new AuditTimelineCsv();
-        $this->assertSame(
-            "\u{FEFF}id,occurredOn,level,action,actorType,actorId,correlationId,resourceType,resourceId,"
-            . "actorErased,resourceErased\r\n",
-            $csv->header(),
-        );
+        $columns = ['occurredOn', 'level', 'action', 'actorType', 'actorId', 'correlationId', 'resourceType',
+            'resourceId', 'actorErased', 'resourceErased'];
+
+        $this->assertSame("\u{FEFF}" . \implode($character, $columns) . "\r\n", $csv->header($separator));
+    }
+
+    /**
+     * @return iterable<string, array{CsvSeparator, string}>
+     */
+    public static function provideTheHeaderIsAByteOrderMarkAndTheMachineColumnNamesCases(): iterable
+    {
+        yield 'comma' => [CsvSeparator::Comma, ','];
+        yield 'semicolon' => [CsvSeparator::Semicolon, ';'];
     }
 
     #[Test]
-    public function theColumnsAreExactlyTheFieldsTheTimelineShows(): void
+    public function theColumnsAreTheFieldsTheTimelineShowsWithoutTheEntrysOwnId(): void
     {
         $resource = new ReflectionClass(AuditTimelineResource::class);
         $shown = \array_map(
@@ -41,7 +51,7 @@ final class AuditTimelineCsvTest extends TestCase
             $resource->getProperties(ReflectionProperty::IS_PUBLIC),
         );
 
-        $this->assertSame(AuditTimelineCsv::COLUMNS, $shown);
+        $this->assertSame(['id', ...AuditTimelineCsv::COLUMNS], $shown);
     }
 
     #[Test]
@@ -49,10 +59,23 @@ final class AuditTimelineCsvTest extends TestCase
     {
         $csv = new AuditTimelineCsv();
         $this->assertSame(
-            '0190a001-0000-7000-8000-000000000001,2026-03-01T12:00:00.123456+00:00,change,BANK_UPDATED,user,'
+            '2026-03-01T12:00:00.123456+00:00,change,BANK_UPDATED,user,'
             . '11111111-1111-7111-8111-111111111111,0190c000-0000-7000-8000-000000000000,Bank,'
-            . "22222222-2222-7222-8222-222222222222,true,false\r\n",
-            $csv->row(AuditTimelineEntryMother::complete()),
+            . "22222222-2222-7222-8222-222222222222,false,false\r\n",
+            $csv->row(AuditTimelineEntryMother::complete(), CsvSeparator::Comma),
+        );
+    }
+
+    #[Test]
+    public function anErasedAxisKeepsItsFlagAndLosesItsIdentifier(): void
+    {
+        $csv = new AuditTimelineCsv();
+        $entry = AuditTimelineEntryMother::complete(actorErased: true, resourceErased: true);
+
+        $this->assertSame(
+            '2026-03-01T12:00:00.123456+00:00;change;BANK_UPDATED;user;;0190c000-0000-7000-8000-000000000000;Bank;;'
+            . "true;true\r\n",
+            $csv->row($entry, CsvSeparator::Semicolon),
         );
     }
 
@@ -61,9 +84,9 @@ final class AuditTimelineCsvTest extends TestCase
     {
         $csv = new AuditTimelineCsv();
         $this->assertSame(
-            '0190a001-0000-7000-8000-000000000001,2026-03-01T12:00:00.123456+02:00,security,LOGIN,anonymous,,,,,'
+            '2026-03-01T12:00:00.123456+02:00,security,LOGIN,anonymous,,,,,'
             . "false,false\r\n",
-            $csv->row(AuditTimelineEntryMother::withAction('LOGIN')),
+            $csv->row(AuditTimelineEntryMother::withAction('LOGIN'), CsvSeparator::Comma),
         );
     }
 
@@ -71,7 +94,8 @@ final class AuditTimelineCsvTest extends TestCase
     #[DataProvider('provideACellIsQuotedAndNeutralisedCases')]
     public function aCellIsQuotedAndNeutralised(string $cell, string $expected): void
     {
-        $this->assertSame($expected . "\r\n", SpreadsheetSafeRecord::of([$cell]));
+        $this->assertSame($expected . "\r\n", SpreadsheetSafeRecord::of([$cell], CsvSeparator::Comma));
+        $this->assertSame($expected . "\r\n", SpreadsheetSafeRecord::of([$cell], CsvSeparator::Semicolon));
     }
 
     /**
@@ -88,6 +112,10 @@ final class AuditTimelineCsvTest extends TestCase
         yield 'a minus sign' => ['-1', "'-1"];
         yield 'an at sign' => ['@SUM(A1)', "'@SUM(A1)"];
         yield 'a full-width equals sign' => ['＝1+1', "'＝1+1"];
+        yield 'a mathematical minus' => ["\u{2212}1", "'\u{2212}1"];
+        yield 'a small plus sign' => ["\u{FE62}1", "'\u{FE62}1"];
+        yield 'a small hyphen-minus' => ["\u{FE63}1", "'\u{FE63}1"];
+        yield 'a small equals sign' => ["\u{FE66}1", "'\u{FE66}1"];
         yield 'a trigger after spaces' => ['  =1', "  '=1"];
         yield 'a trigger after a non-breaking space' => ["\u{00A0}=1", "\u{00A0}'=1"];
         yield 'a trigger after a byte order mark' => ["\u{FEFF}=1", "\u{FEFF}'=1"];

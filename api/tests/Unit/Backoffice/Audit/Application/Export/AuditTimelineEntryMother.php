@@ -31,7 +31,10 @@ final class AuditTimelineEntryMother
         );
     }
 
-    public static function complete(): AuditTimelineEntry
+    /**
+     * @SuppressWarnings("PHPMD.BooleanArgumentFlag")
+     */
+    public static function complete(bool $actorErased = false, bool $resourceErased = false): AuditTimelineEntry
     {
         return new AuditTimelineEntry(
             self::ID,
@@ -43,8 +46,8 @@ final class AuditTimelineEntryMother
             '0190c000-0000-7000-8000-000000000000',
             'Bank',
             '22222222-2222-7222-8222-222222222222',
-            true,
-            false,
+            $actorErased,
+            $resourceErased,
         );
     }
 }

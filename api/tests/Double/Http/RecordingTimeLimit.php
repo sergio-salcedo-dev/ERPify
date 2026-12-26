@@ -12,10 +12,18 @@ final class RecordingTimeLimit implements RequestTimeLimit
     /** @var list<int> */
     private array $armed = [];
 
+    public int $restored = 0;
+
     #[Override]
     public function arm(int $seconds): void
     {
         $this->armed[] = $seconds;
+    }
+
+    #[Override]
+    public function restore(): void
+    {
+        ++$this->restored;
     }
 
     /**

@@ -13,7 +13,7 @@ use Closure;
 final readonly class AuditTimelineExport
 {
     /**
-     * @param Closure(callable(string): void): bool $send
+     * @param Closure(callable(string): void): void $send
      */
     public function __construct(
         public int $sizeBytes,
@@ -22,12 +22,12 @@ final readonly class AuditTimelineExport
     }
 
     /**
-     * @param callable(string): void $emit
+     * Emits the file piece by piece. A failure on the way is reported and ends it short of {@see $sizeBytes}.
      *
-     * @return bool whether the whole file was emitted; false means the body ended before its declared size
+     * @param callable(string): void $emit
      */
-    public function sendTo(callable $emit): bool
+    public function sendTo(callable $emit): void
     {
-        return ($this->send)($emit);
+        ($this->send)($emit);
     }
 }

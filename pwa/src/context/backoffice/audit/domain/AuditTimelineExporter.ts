@@ -8,7 +8,20 @@ export interface AuditExportFile {
   readonly content: Blob;
 }
 
+/** What stands between two cells of the file, named as the API names it. */
+export const CsvSeparator = {
+  Comma: "comma",
+  Semicolon: "semicolon",
+} as const;
+export type CsvSeparator = (typeof CsvSeparator)[keyof typeof CsvSeparator];
+
+export interface AuditExportOptions {
+  readonly separator: CsvSeparator;
+  /** Gives the export up: the promise rejects and the request is dropped. */
+  readonly signal?: AbortSignal;
+}
+
 /** Every entry the query matches, as one file. It either holds them all or the promise rejects. */
 export interface AuditTimelineExporter {
-  export(query: AuditTimelineQuery): Promise<AuditExportFile>;
+  export(query: AuditTimelineQuery, options: AuditExportOptions): Promise<AuditExportFile>;
 }
