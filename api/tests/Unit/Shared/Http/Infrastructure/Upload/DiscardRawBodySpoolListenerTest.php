@@ -115,7 +115,9 @@ final class DiscardRawBodySpoolListenerTest extends TestCase
         $listener->onException($this->refusalOf(true));
         $this->assertSame([150], $timeLimit->armed());
 
-        $attributes = (new ReflectionMethod(DiscardRawBodySpoolListener::class, 'onException'))->getAttributes(AsEventListener::class);
+        $attributes = (new ReflectionMethod(DiscardRawBodySpoolListener::class, 'onException'))
+            ->getAttributes(AsEventListener::class)
+        ;
         $this->assertCount(1, $attributes);
         $this->assertGreaterThan(128, $attributes[0]->newInstance()->priority);
     }

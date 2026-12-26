@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the event, its kernel and the listener's collaborators
  */
 #[CoversClass(DiscardUploadSpoolListener::class)]
 final class DiscardUploadSpoolListenerTest extends TestCase
@@ -76,7 +78,9 @@ final class DiscardUploadSpoolListenerTest extends TestCase
         $listener->onException($this->refusalOf(UploadRoutes::CONTENT));
         $this->assertSame([490], $budget->armed());
 
-        $attributes = (new ReflectionMethod(DiscardUploadSpoolListener::class, 'onException'))->getAttributes(AsEventListener::class);
+        $attributes = (new ReflectionMethod(DiscardUploadSpoolListener::class, 'onException'))
+            ->getAttributes(AsEventListener::class)
+        ;
         $this->assertCount(1, $attributes);
         $this->assertGreaterThan(128, $attributes[0]->newInstance()->priority);
     }

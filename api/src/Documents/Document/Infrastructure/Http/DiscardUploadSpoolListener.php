@@ -34,8 +34,8 @@ use Throwable;
  * the drain ends the limit is re-armed to {@see AFTER_DRAIN_SECONDS}, for the matching and for every listener after
  * this one, instead of being left at whatever the last chunk armed.
  *
- * A refusal is armed as soon as it is thrown too, ahead of Sentry's listener (priority 128): describing the request, that
- * one reads the whole body, at the client's pace and under whatever limit it finds, before any response exists.
+ * A refusal is armed as soon as it is thrown too, ahead of Sentry's listener (priority 128): describing the request,
+ * that one reads the whole body, at the client's pace and under whatever limit it finds, before any response exists.
  *
  * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
  * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the

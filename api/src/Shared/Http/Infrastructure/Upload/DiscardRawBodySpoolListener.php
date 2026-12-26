@@ -29,8 +29,8 @@ use Throwable;
  * a 500 and keeping the spool. Past the deadline it stops reading, and a spool read only in part is matched on the
  * prefix that was read.
  *
- * A refusal is armed as soon as it is thrown too, ahead of Sentry's listener (priority 128): describing the request, that
- * one reads the whole body, at the client's pace and under whatever limit it finds, before any response exists.
+ * A refusal is armed as soon as it is thrown too, ahead of Sentry's listener (priority 128): describing the request,
+ * that one reads the whole body, at the client's pace and under whatever limit it finds, before any response exists.
  *
  * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
  * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the
