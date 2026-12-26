@@ -15,6 +15,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Http\Infrastructure\Responder\ResponderInterface;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestBodyReader;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestThrottle;
+use Erpify\Tests\Support\ResourceResponderBuilder;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\Http\ImageThrottles;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -118,6 +119,7 @@ final class UserAvatarRefusalBudgetTest extends TestCase
             $throttle,
             $this->unreached(ImageRequestBodyReader::class),
             $this->unreached(UserAvatarSetter::class),
+            ResourceResponderBuilder::bare(),
         );
     }
 

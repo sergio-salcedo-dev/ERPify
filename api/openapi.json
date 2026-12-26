@@ -819,15 +819,19 @@
             "get": {
                 "operationId": "backoffice_bank_count",
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: a bare `{ \"total\": <int> }` with no `data` envelope, written into a JsonResponse by the action"
+                    "200": {
+                        "description": "The resource itself, with no `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BankCountResource"
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                },
-                "x-untyped": {
-                    "response": "a bare `{ \"total\": <int> }` with no `data` envelope, written into a JsonResponse by the action"
                 }
             }
         },
@@ -1099,16 +1103,22 @@
                     }
                 ],
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    "200": {
+                        "description": "The resource itself, with no `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeldImageResource"
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
                 },
                 "x-untyped": {
-                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type",
-                    "response": "a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type"
                 }
             }
         },
@@ -1139,15 +1149,28 @@
             "get": {
                 "operationId": "backoffice_health",
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HealthResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                },
-                "x-untyped": {
-                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
                 }
             }
         },
@@ -1155,15 +1178,28 @@
             "get": {
                 "operationId": "backoffice_health_database",
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HealthResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                },
-                "x-untyped": {
-                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
                 }
             }
         },
@@ -1225,7 +1261,7 @@
                     }
                 },
                 "x-untyped": {
-                    "request": "`{ \"email\", \"password\" }`, consumed by the firewall's json_login before the action runs"
+                    "request": "`{ \"email\", \"password\", \"code\"? }`: the pair is consumed by the firewall's json_login before the action runs, the optional code by SecondStepLoginGate"
                 }
             }
         },
@@ -1478,16 +1514,22 @@
                     }
                 ],
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    "200": {
+                        "description": "The resource itself, with no `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeldImageResource"
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
                 },
                 "x-untyped": {
-                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type",
-                    "response": "a bare `{ \"imageId\": <uuid> }` with no `data` envelope, written into a JsonResponse by the action"
+                    "request": "the raw image bytes, read by ImageRequestBodyReader under the declared Content-Type"
                 }
             }
         },
@@ -2374,15 +2416,28 @@
             "get": {
                 "operationId": "frontoffice_health",
                 "responses": {
-                    "2XX": {
-                        "description": "Not typed: `{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/HealthResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
                     }
-                },
-                "x-untyped": {
-                    "response": "`{ \"data\": { status, service, datetime } }`, assembled as an array literal by the action"
                 }
             }
         },
@@ -3353,6 +3408,18 @@
                     "CLOSED"
                 ]
             },
+            "BankCountResource": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "total"
+                ],
+                "additionalProperties": false
+            },
             "BankCreateResource": {
                 "type": "object",
                 "properties": {
@@ -4229,6 +4296,38 @@
                 },
                 "required": [
                     "currentPassword"
+                ],
+                "additionalProperties": false
+            },
+            "HealthResource": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string"
+                    },
+                    "service": {
+                        "type": "string"
+                    },
+                    "datetime": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status",
+                    "service",
+                    "datetime"
+                ],
+                "additionalProperties": false
+            },
+            "HeldImageResource": {
+                "type": "object",
+                "properties": {
+                    "imageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "imageId"
                 ],
                 "additionalProperties": false
             },

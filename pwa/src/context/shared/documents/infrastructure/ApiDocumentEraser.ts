@@ -1,15 +1,13 @@
 import { inject, injectable } from "inversify";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
-import {
-  passwordProofBody,
-  type PasswordProofBody,
-} from "@/context/shared/access/infrastructure/passwordProofBody";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import {
   MALFORMED_RESPONSE_ENVELOPE,
   type HttpClient,
 } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { DocumentEraser, ErasureReason } from "../domain/DocumentEraser";
 
 /** A 2xx whose body the transport could not parse: the erasure committed, only its answer is unreadable. */
@@ -33,11 +31,9 @@ export class ApiDocumentEraser implements DocumentEraser {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async erase(documentId: string, reason: ErasureReason, proof: PasswordProof): Promise<void> {
+    const body: ApiRequestBody<"documents_erase"> = { reason, ...passwordProofBody(proof) };
     try {
-      await this.httpClient.post<{ reason: ErasureReason } & PasswordProofBody, unknown>(
-        API_ENDPOINTS.DOCUMENTS.ERASE(documentId),
-        { reason, ...passwordProofBody(proof) },
-      );
+      await this.httpClient.post(API_ENDPOINTS.DOCUMENTS.ERASE(documentId), body);
     } catch (error) {
       if (isUnreadableSuccess(error)) return;
       throw error;

@@ -1,5 +1,8 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Narrowed } from "@/context/shared/http-client/infrastructure/Narrowed";
+import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import {
   AuditWriteOperation,
@@ -11,6 +14,7 @@ import {
   isAuditSealedValue,
 } from "../domain/AuditChange";
 import type { AuditEventDetailRepository } from "../domain/AuditEventDetailRepository";
+import { readResourceErased } from "./resourceErasure";
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -99,13 +103,14 @@ function isAuditEventMetadata(value: unknown): value is AuditEventMetadataWire {
 }
 
 /**
- * The row as it arrives on the wire. Identical to {@link AuditEventDetail} except that
- * `resourceErased` may be absent — see {@link isAuditEventDetailRow}.
+ * The row as the guard admits it: `resourceErased` may be absent — see {@link isAuditEventDetailRow} — and
+ * `metadata`, an open object in the contract, holds a readable `changes`.
  */
-type AuditEventDetailWire = Omit<AuditEventDetail, "resourceErased" | "metadata"> & {
-  resourceErased?: boolean;
-  metadata: AuditEventMetadataWire;
-};
+type AuditEventDetailWire = Narrowed<
+  Tolerant<ApiResponseBody<"backoffice_audit_event_detail", 200>["data"], "resourceErased">,
+  { metadata: Record<string, unknown> },
+  { metadata: AuditEventMetadataWire }
+>;
 
 /**
  * Validates the un-enveloped row: the slim fields as the timeline guard checks them
@@ -197,7 +202,7 @@ function toAuditEventDetail(detail: AuditEventDetailWire): AuditEventDetail {
     resourceType: detail.resourceType,
     resourceId: detail.resourceId,
     actorErased: detail.actorErased,
-    resourceErased: detail.resourceErased ?? true,
+    resourceErased: readResourceErased(detail.resourceErased),
     metadata: toMetadata(detail.metadata),
     ...(hasUnreadableChanges(detail.metadata) ? { changesUnreadable: true } : {}),
   };

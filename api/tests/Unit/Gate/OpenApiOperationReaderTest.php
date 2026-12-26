@@ -63,6 +63,7 @@ final class OpenApiOperationReaderTest extends TestCase
             'either',
             [[200, ResponseKind::Single, [WidgetPartResource::class, WidgetResource::class]]],
         ];
+        yield 'a resource with no envelope' => ['bare', [[200, ResponseKind::Bare, $widget]]];
         yield 'Result::noContent()' => ['remove', [[204, ResponseKind::Empty, []]]];
         yield 'a bare Response with a status' => ['accept', [[202, ResponseKind::Empty, []]]];
         yield 'an answer built in a private method the action calls' => ['delegated', [[204, ResponseKind::Empty, []]]];

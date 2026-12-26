@@ -231,6 +231,14 @@ final readonly class OpenApiGenerator
 
         $alternatives = \array_map($schemas->response(...), $response->resources);
         $resource = 1 === \count($alternatives) ? $alternatives[0] : ['anyOf' => $alternatives];
+
+        if (ResponseKind::Bare === $response->kind) {
+            return [
+                'description' => 'The resource itself, with no `data` envelope.',
+                'content' => [self::JSON => ['schema' => $resource]],
+            ];
+        }
+
         $envelope = match ($response->kind) {
             ResponseKind::Single => ['data' => $resource],
             ResponseKind::Collection => ['data' => ['type' => 'array', 'items' => $resource]],

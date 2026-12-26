@@ -1,27 +1,38 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { buildSearchParams } from "@/context/shared/search/infrastructure";
-import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
+import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
 import type {
   CrudRepository,
   ResourceSearchCriteria,
   ResourceSearchPage,
 } from "@/context/shared/resource/domain/CrudRepository";
-import { User, type UserPrimitives } from "../domain/User";
+import { toRoles, toUserStatus } from "@/context/shared/access/infrastructure/identityTokens";
+import { User } from "../domain/User";
 import type { UserInput } from "../domain/UserRepository";
 import { UserProblemType } from "../domain/UserProblemType";
 
-interface UserSearchResponse {
-  data: UserPrimitives[];
-  pagination: PageEnvelope;
-}
+type UserSearchBody = ApiResponseBody<"backoffice_user_search", 200>;
+type UserListRow = Tolerant<UserSearchBody["data"][number], "hasAvatar">;
+type UserDetail = Tolerant<
+  (
+    | ApiResponseBody<"backoffice_user_get", 200>
+    | ApiResponseBody<"backoffice_user_change_roles", 200>
+    | ApiResponseBody<"backoffice_user_change_status", 200>
+  )["data"],
+  "hasAvatar" | "secondFactorEnabled" | "secondFactorLocked"
+>;
+
+type UserSearchResponse = Omit<UserSearchBody, "data"> & { data: UserListRow[] };
 
 interface UserSingleResponse {
-  data: UserPrimitives;
+  data: UserDetail;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -46,12 +57,9 @@ function isOptionalBoolean(value: unknown): boolean {
   return value === undefined || typeof value === "boolean";
 }
 
-// The read-side row is `{id, email, status, roles, createdAt, updatedAt, hasAvatar}` (the detail adds the two optional
-// second-factor flags) —
-// no `password_hash`/`failedAttempts`/`lockedUntil`/`permissions`. The guard proves
-// the shape (types + no legacy fields), not enum membership: the backend sends the
-// same enum values the PWA declares, so `status`/`roles` are trusted as strings.
-function isUserPrimitives(value: unknown): value is UserPrimitives {
+// The guards prove the shape, not enum membership: the backend sends the same enum values the PWA
+// declares, so `status`/`roles` are trusted as strings and narrowed by {@link toUser}.
+function isUserListRow(value: unknown): value is UserListRow {
   return (
     isObjectRecord(value) &&
     typeof value.id === "string" &&
@@ -60,9 +68,16 @@ function isUserPrimitives(value: unknown): value is UserPrimitives {
     isStringArray(value.roles) &&
     typeof value.createdAt === "string" &&
     typeof value.updatedAt === "string" &&
-    isOptionalBoolean(value.hasAvatar) &&
+    isOptionalBoolean(value.hasAvatar)
+  );
+}
+
+function isUserDetail(value: unknown): value is UserDetail {
+  return (
+    isObjectRecord(value) &&
     isOptionalBoolean(value.secondFactorEnabled) &&
-    isOptionalBoolean(value.secondFactorLocked)
+    isOptionalBoolean(value.secondFactorLocked) &&
+    isUserListRow(value)
   );
 }
 
@@ -78,7 +93,7 @@ export function isUserSearchResponse(value: unknown): value is UserSearchRespons
     return false;
   }
   const { data, pagination } = value;
-  if (!data.every(isUserPrimitives) || !isObjectRecord(pagination)) {
+  if (!data.every(isUserListRow) || !isObjectRecord(pagination)) {
     return false;
   }
   const { hasNext, hasPrev, count, links } = pagination;
@@ -93,7 +108,27 @@ export function isUserSearchResponse(value: unknown): value is UserSearchRespons
 }
 
 export function isUserSingleResponse(value: unknown): value is UserSingleResponse {
-  return isObjectRecord(value) && isUserPrimitives(value.data);
+  return isObjectRecord(value) && isUserDetail(value.data);
+}
+
+function toListedUser(row: UserListRow): User {
+  return User.fromPrimitives({
+    id: row.id,
+    email: row.email,
+    status: toUserStatus(row.status),
+    roles: toRoles(row.roles),
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    hasAvatar: row.hasAvatar,
+  });
+}
+
+export function toUser(row: UserDetail): User {
+  return User.fromPrimitives({
+    ...row,
+    status: toUserStatus(row.status),
+    roles: toRoles(row.roles),
+  });
 }
 
 /**
@@ -103,7 +138,7 @@ export function isUserSingleResponse(value: unknown): value is UserSingleRespons
  */
 export function toUserSearchPage(response: UserSearchResponse): ResourceSearchPage<User> {
   return {
-    items: response.data.map(User.fromPrimitives),
+    items: response.data.map(toListedUser),
     hasNext: response.pagination.hasNext,
     hasPrev: response.pagination.hasPrev,
     count: response.pagination.count,
@@ -163,7 +198,7 @@ export class ApiUserRepository implements CrudRepository<User, UserInput> {
       API_ENDPOINTS.BACKOFFICE.USERS.DETAILS(id),
       isUserSingleResponse,
     );
-    return User.fromPrimitives(response.data);
+    return toUser(response.data);
   }
 
   create(): Promise<User> {

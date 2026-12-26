@@ -1,16 +1,12 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
-import {
-  passwordProofBody,
-  type PasswordProofBody,
-} from "@/context/shared/access/infrastructure/passwordProofBody";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import type {
   ResetSecondFactorCommand,
   ResetSecondFactorRepository,
 } from "../domain/ResetSecondFactorRepository";
-
-type ResetSecondFactorRequest = PasswordProofBody & { confirmLockedFactor?: true };
 
 /**
  * Live adapter for the administrative reset: POSTs the caller's proof — and `confirmLockedFactor: true` only when the
@@ -25,12 +21,9 @@ export class ApiResetSecondFactorRepository implements ResetSecondFactorReposito
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async reset(id: string, { proof, confirmLockedFactor }: ResetSecondFactorCommand): Promise<void> {
-    const body: ResetSecondFactorRequest = confirmLockedFactor
+    const body: ApiRequestBody<"backoffice_user_reset_second_factor"> = confirmLockedFactor
       ? { ...passwordProofBody(proof), confirmLockedFactor: true }
       : passwordProofBody(proof);
-    await this.httpClient.post<ResetSecondFactorRequest, void>(
-      API_ENDPOINTS.BACKOFFICE.USERS.RESET_SECOND_FACTOR(id),
-      body,
-    );
+    await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.USERS.RESET_SECOND_FACTOR(id), body);
   }
 }

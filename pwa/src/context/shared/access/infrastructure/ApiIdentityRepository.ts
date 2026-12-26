@@ -1,5 +1,10 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
@@ -9,19 +14,12 @@ import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain
 import type { Identity } from "../domain/Identity";
 import { IdentityUnavailableError } from "../domain/IdentityUnavailableError";
 import type { ChangePasswordCommand, IdentityRepository } from "../domain/IdentityRepository";
-import {
-  passwordProofBody,
-  type PasswordProofBody,
-} from "@/context/shared/access/infrastructure/passwordProofBody";
+import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 
-interface MeResponse {
-  id: string;
-  email: string;
-  roles: string[];
-  permissions: string[];
-  hasAvatar?: boolean;
-  secondFactorEnabled?: boolean;
-}
+type MeResponse = Tolerant<
+  ApiResponseBody<"iam_me", 200>["data"],
+  "hasAvatar" | "secondFactorEnabled"
+>;
 
 interface MeEnvelope {
   data: MeResponse;
@@ -128,10 +126,11 @@ export class ApiIdentityRepository implements IdentityRepository {
    * never mistakes it for an expired session.
    */
   async changePassword(command: ChangePasswordCommand): Promise<void> {
-    await this.httpClient.post<PasswordProofBody & { newPassword: string }, void>(
-      API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
-      { ...passwordProofBody(command), newPassword: command.newPassword },
-    );
+    const body: ApiRequestBody<"iam_me_change_password"> = {
+      ...passwordProofBody(command),
+      newPassword: command.newPassword,
+    };
+    await this.httpClient.post(API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD, body);
     markCredentialReplaced();
   }
 }

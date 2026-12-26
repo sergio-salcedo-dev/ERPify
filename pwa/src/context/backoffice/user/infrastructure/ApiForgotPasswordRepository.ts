@@ -1,13 +1,9 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { ForgotPasswordCommand } from "../domain/ForgotPasswordCommand";
 import type { ForgotPasswordRepository } from "../domain/ForgotPasswordRepository";
-
-/** The wire body the forgot-password endpoint expects. */
-interface ForgotPasswordRequest {
-  email: string;
-}
 
 /**
  * Posts the reset-link request to the forgot-password endpoint. The endpoint
@@ -23,10 +19,7 @@ export class ApiForgotPasswordRepository implements ForgotPasswordRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async request(command: ForgotPasswordCommand): Promise<void> {
-    const request: ForgotPasswordRequest = { email: command.email };
-    await this.httpClient.post<ForgotPasswordRequest, void>(
-      API_ENDPOINTS.BACKOFFICE.FORGOT_PASSWORD,
-      request,
-    );
+    const request: ApiRequestBody<"identity_forgot_password"> = { email: command.email };
+    await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.FORGOT_PASSWORD, request);
   }
 }

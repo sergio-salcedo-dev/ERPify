@@ -47,6 +47,19 @@ describe("ApiInviteUserRepository", () => {
     expect(String(call[0])).not.toContain("inviterPassword1");
   });
 
+  it("sends only the members the operation takes, whatever else the input carries", async () => {
+    const client = httpClient();
+    vi.mocked(client.post).mockResolvedValue(undefined);
+    const taken = { email: "newbie@erpify.test", roles: [Role.VIEWER] };
+
+    await new ApiInviteUserRepository(client).invite({
+      ...taken,
+      note: "internal",
+    } as typeof taken);
+
+    expect(vi.mocked(client.post).mock.calls[0][1]).toEqual(taken);
+  });
+
   it("propagates a typed HttpError (e.g. a 403 for a non-admin) without swallowing it", async () => {
     const client = httpClient();
     vi.mocked(client.post).mockRejectedValue(

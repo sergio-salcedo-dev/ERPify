@@ -1,12 +1,13 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { Role } from "@/context/shared/access/domain/Role";
-import { User } from "../domain/User";
+import type { User } from "../domain/User";
 import type { PasswordProof } from "@/context/shared/access/domain/PasswordProof";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 import type { ChangeUserRolesRepository } from "../domain/ChangeUserRolesRepository";
-import { isUserSingleResponse } from "./ApiUserRepository";
+import { isUserSingleResponse, toUser } from "./ApiUserRepository";
 
 /**
  * Live adapter for the role re-grant: PATCHes the complete `{roles}` set, with the caller's `currentPassword`
@@ -21,11 +22,15 @@ export class ApiChangeUserRolesRepository implements ChangeUserRolesRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async changeRoles(id: string, roles: Role[], proof: PasswordProof): Promise<User> {
+    const body: ApiRequestBody<"backoffice_user_change_roles"> = {
+      roles,
+      ...passwordProofBody(proof),
+    };
     const response = await this.httpClient.patch(
       API_ENDPOINTS.BACKOFFICE.USERS.CHANGE_ROLES(id),
-      { roles, ...passwordProofBody(proof) },
+      body,
       isUserSingleResponse,
     );
-    return User.fromPrimitives(response.data);
+    return toUser(response.data);
   }
 }

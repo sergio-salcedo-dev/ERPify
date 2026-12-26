@@ -111,8 +111,8 @@ import { describe, expect, it } from "vitest";
  * lives outside the registry. It proves NOTHING about:
  *
  *  - the request BODY, the response SHAPE, or the status codes — a call site can send the wrong
- *    DTO to the right path and verb and this stays green; the `ResponseGuard`s are the only
- *    control on the response half and nothing at all guards the request half;
+ *    DTO to the right path and verb and this stays green. The types of both halves are held to the
+ *    generated contract by `wire-type-ownership.test.ts`;
  *  - AUTHORIZATION — whether the caller may reach that path at all, whether it needs a CSRF
  *    header, and what the voter expects, are all outside this file;
  *  - a URL that never passes through the registry as a syntactic reference. An endpoint stored in

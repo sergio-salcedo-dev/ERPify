@@ -1,6 +1,10 @@
 import { inject, injectable } from "inversify";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import {
   EVIDENCE_DOCUMENT_STATES,
   EVIDENCE_KINDS,
@@ -17,16 +21,11 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 const KINDS: ReadonlySet<string> = new Set<EvidenceKind>(EVIDENCE_KINDS);
 const STATES: ReadonlySet<string> = new Set<EvidenceDocumentState>(EVIDENCE_DOCUMENT_STATES);
 
+type EvidenceListResponse = ApiResponseBody<"backoffice_bank_account_evidence_list", 200>;
+type EvidenceSingleResponse = ApiResponseBody<"backoffice_bank_account_evidence_attach", 201>;
+
 /** The wire item as it arrives: structurally checked, its two vocabularies not yet. */
-interface EvidenceWireItem {
-  id: string;
-  documentId: string;
-  kind: string;
-  attachedAt: string;
-  documentState: string | null;
-  documentName: string | null;
-  documentSizeBytes: number | null;
-}
+type EvidenceWireItem = EvidenceListResponse["data"][number];
 
 /**
  * Structure only. A `kind` or `documentState` this client does not know is not a malformed item —
@@ -44,14 +43,6 @@ function isEvidenceWireItem(value: unknown): value is EvidenceWireItem {
     (value.documentName === null || typeof value.documentName === "string") &&
     (value.documentSizeBytes === null || typeof value.documentSizeBytes === "number")
   );
-}
-
-interface EvidenceListResponse {
-  data: EvidenceWireItem[];
-}
-
-interface EvidenceSingleResponse {
-  data: EvidenceWireItem;
 }
 
 export const isEvidenceListResponse: ResponseGuard<EvidenceListResponse> = (
@@ -99,9 +90,10 @@ export class ApiBankAccountEvidenceRepository implements BankAccountEvidenceRepo
     documentId: string,
     kind: EvidenceKind,
   ): Promise<BankAccountEvidence> {
+    const body: ApiRequestBody<"backoffice_bank_account_evidence_attach"> = { documentId, kind };
     const response = await this.httpClient.post(
       API_ENDPOINTS.BACKOFFICE.BANK_ACCOUNTS.EVIDENCE_ATTACH(accountId),
-      { documentId, kind },
+      body,
       isEvidenceSingleResponse,
     );
     return project(response.data);

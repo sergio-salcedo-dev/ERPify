@@ -1251,7 +1251,7 @@
         },
         "contract": {
           "name": "Contract testing (API)",
-          "note": "OpenAPI document and PWA types generated from the code, drift fails CI (ADR api-contract-openapi); some operations are still untyped and most PWA adapters do not use the types yet"
+          "note": "OpenAPI document and PWA types generated from the code, drift fails CI (ADR api-contract-openapi); every PWA adapter uses the types, and only binary answers, writes with no JSON body and the sign-in request stay untyped"
         },
         "integration": {
           "name": "Integration test harness"
