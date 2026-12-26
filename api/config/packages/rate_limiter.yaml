@@ -281,3 +281,13 @@ framework:
             limit: '%env(int:RATE_LIMIT_IMAGE_READ_PER_IDENTITY_ROUTE_LIMIT)%'
             interval: '%env(RATE_LIMIT_IMAGE_READ_PER_IDENTITY_ROUTE_INTERVAL)%'
             lock_factory: null
+
+        # `audit_export_per_identity` — one identity's budget of `GET /backoffice/audit/timeline/export`, keyed by an
+        # HMAC of its id. An export walks up to its row limit twice, on a worker thread and a database connection of
+        # its own, and copies the trail out of the application; 10 per 10 minutes leaves room to split a period into
+        # several files. Consumed by `AuditExportThrottle` at the controller edge, before anything is read.
+        audit_export_per_identity:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '10 minutes'
+            lock_factory: null

@@ -29,6 +29,11 @@ export interface RequestOptions {
    */
   timeoutMs?: number;
   /**
+   * Drops the request when it aborts. The promise then rejects with the abort itself, never with a
+   * problem: whoever aborted it knows why, and nobody is left to be told.
+   */
+  signal?: AbortSignal;
+  /**
    * Let the browser finish the request after the page that sent it is gone (a reload, a navigation).
    * Honoured by the JSON-body verbs, for a small write whose effect the person has already seen. The
    * browser caps what it keeps alive at 64 KiB across the page, so it is not for uploads.

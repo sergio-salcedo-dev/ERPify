@@ -321,7 +321,7 @@
           "note": "Retention floor shipped (ADR regulatory-audit-trail); archiving not started"
         },
         "export": {
-          "name": "Export (CSV / PDF)"
+          "name": "Export (CSV done, PDF pending)"
         },
         "integrity": {
           "name": "Tamper-evidence / log integrity",

@@ -7,6 +7,7 @@ namespace Erpify\Shared\Http\Infrastructure\Upload;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Http\Infrastructure\InterruptedRequestBody;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Throwable;
@@ -28,6 +29,9 @@ use Throwable;
  * a 500 and keeping the spool. Past the deadline it stops reading, and a spool read only in part is matched on the
  * prefix that was read.
  *
+ * A refusal is armed as soon as it is thrown too, ahead of Sentry's listener (priority 128): describing the request,
+ * that one reads the whole body, at the client's pace and under whatever limit it finds, before any response exists.
+ *
  * A body the client stopped sending throws from the read, and nothing is left to destroy: the server empties its spool
  * before it raises. Any other failed read is logged and its spool left. No throw may leave this listener, because the
  * kernel swallows an exception from the response phase of an error response and then never dispatches
@@ -36,6 +40,9 @@ use Throwable;
  */
 final readonly class DiscardRawBodySpoolListener
 {
+    /** Ahead of Sentry's own exception listener. */
+    public const int REFUSAL_PRIORITY = 256;
+
     private const int READ_CHUNK_BYTES = 1_048_576;
 
     /** The time limit once the body is drained: room to match a spool and for the listeners that run after. */
@@ -52,6 +59,14 @@ final readonly class DiscardRawBodySpoolListener
         private RequestTimeLimit $timeLimit,
         private string $input = 'php://input',
     ) {
+    }
+
+    #[AsEventListener(event: KernelEvents::EXCEPTION, priority: self::REFUSAL_PRIORITY)]
+    public function onException(ExceptionEvent $event): void
+    {
+        if ($event->isMainRequest() && true === $event->getRequest()->attributes->get(RawBodyRoute::ATTRIBUTE)) {
+            $this->timeLimit->arm(self::DRAIN_DEADLINE_SECONDS + RequestTimeLimit::BODY_READ_MARGIN_SECONDS);
+        }
     }
 
     #[AsEventListener(event: KernelEvents::RESPONSE, priority: -4096)]

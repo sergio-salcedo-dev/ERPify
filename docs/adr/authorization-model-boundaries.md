@@ -100,9 +100,12 @@ cost — at least one live `AUDIT_READER` per organization — and a bootstrap w
 trail at all, because `CreateInitialAdministratorCommand` seeds exactly one identity holding exactly one role.
 That window is incident response, which is when the trail matters most.
 
-**What bounds the risk, stated as it exists.** The grant reaches two read-only routes
-(`AuditTimelineSearchController`, `AuditEventDetailController`); no write, export or delete path sits behind it.
-Every authorized read is written back as its own `AUDIT_TRAIL_READ` entry at `SECURITY` level, synchronously on
+**What bounds the risk, stated as it exists.** The grant reaches three read-only routes
+(`AuditTimelineSearchController`, `AuditEventDetailController`, `AuditTimelineExportController`); no write or delete
+path sits behind it. The third hands out a copy the application cannot take back. What bounds it: 50 000 entries a
+file, ten exports per identity every ten minutes, one at a time per identity and two across the deployment, and an
+`AUDIT_TRAIL_EXPORTED` entry committed before the first byte leaves
+([`audit-activity-log.md`](audit-activity-log.md) D5.2). Every other authorized read is written back as its own `AUDIT_TRAIL_READ` entry at `SECURITY` level, synchronously on
 `kernel.response` before the response is sent (`AuditTrailReadAuditListener`), naming the route and — on the
 detail route — the id of the event read. Erasure never deletes trail rows: it rewrites `actor_id` to one stable
 pseudonym across all the subject's rows, redacts `ip`/`user_agent` and raises `actor_erased`, so the sequence of

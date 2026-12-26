@@ -311,8 +311,8 @@ you change anything here.
       the canonical `GET /audit/events/{id}` resource (diff-only: `ip`/`user_agent`
       withheld) and rendered as **escaped text** in the investigation UI, never
       `dangerouslySetInnerHTML`; never use in a trust or authorization decision.
-      **Both audit read routes** — `GET /audit/timeline` and
-      `GET /audit/events/{id}` (the #377 investigation surface) — are **RBAC-restricted**
+      **The three audit read routes** — `GET /audit/timeline`, its CSV export
+      `GET /audit/timeline/export` and `GET /audit/events/{id}` (the #377 investigation surface) — are **RBAC-restricted**
       via `#[IsGranted('auditTrail.read')]`: an under-privileged caller gets a **403
       `forbidden`**, an anonymous one a **401 `unauthenticated`**, both through the RFC
       9457 pipeline. Every **authorized** read **self-audits** a durable `security`
@@ -3037,8 +3037,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       GRANTED, not that the transfer completed, and a read refused after authorisation (410, 409, 5xx) writes no
       row; an aborted transfer is an `observability` alarm and not an audit row. (2) Every read costs two
       decrypt passes over up to `MAX_ORIGINAL_BYTES` and the route has no per-caller rate limit, and each read holds a
-      PHP thread for the whole transfer, bounded per stall (a 60 s budget re-armed at every chunk) and not in total,
-      so a slow ADMIN client occupies a thread; the caller set is ADMIN only, which is the bound. (3) `DocumentsReadProofGateTest` reads the tracked configuration and the
+      PHP thread for the whole transfer, which the edge bounds by a minimum pace (`Caddyfile`, 60 s plus 256 KiB/s, so
+      460 s for the largest original), so a slow ADMIN client occupies a thread that long; nothing limits how many such reads run at
+      once, and the caller set is ADMIN only, which is the bound. (3) `DocumentsReadProofGateTest` reads the tracked configuration and the
       compiled prod container: a value the deploy environment injects is outside it, and the erasure-ledger
       override is a database flag (`erasure_ledger_override`, `DbalErasureLedgerOverride`, bound to the
       `ErasureLedgerOverride` alias — doc-7), which the gate cannot see either (it reads no service alias) — the proof
@@ -3669,6 +3670,22 @@ mitigated state. Accepting one means recording who accepted it and against which
       retention (about 15 days for the access log, by volume for the container log, the vendor's for Sentry).
       **What reopens it:** a log, Sentry or access-log record found to name an erased person through an id a
       cleared row still shares; or the reconciler reporting a row with no older version serving.
+
+- [ ] **An exported audit file is outside every erasure.** `GET /api/v1/backoffice/audit/timeline/export` hands whoever
+      holds `auditTrail.read` a CSV with the actor and resource ids the timeline shows. A person erased afterwards is
+      de-identified in `audit_log` and not in the file, and the application cannot know where the copy went. What it
+      keeps is the `AUDIT_TRAIL_EXPORTED` row (who, when, the filters by name, how many entries), which says that a
+      copy exists and never whom it names; the screen warns beside the button. Whoever answers an erasure request
+      owes the question to the people those rows name. Same class of copy as a database dump.
+      **The trace ends before the copy does.** That row is pruned with the `security` level (365 days by default), and
+      it names a pseudonym once the person who exported is erased; the file has no end.
+      **An older file still points into the trail.** It carries no entry id and no identifier for an axis already
+      erased, but the instant (to the microsecond) and the action join most rows of a file made BEFORE an erasure to
+      the same rows afterwards, so whoever holds both can put the old identifier beside the pseudonym. Coarser
+      instants would close it and cost the file its order and its use as evidence. **Open — owner: told; accepted
+      until they decide otherwise.**
+      **What reopens it:** a request to make exports expire or be registered individually, or a decision to coarsen
+      the instant.
 
 ## 8. Deploy & verify
 

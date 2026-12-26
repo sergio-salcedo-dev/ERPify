@@ -83,8 +83,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias
   de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), notificaciones (correos de cuenta y un solo
-  handler de negocio), retención de auditoría (suelo hecho, archivado no).
-- **Sin empezar:** modo offline, métricas, exportación de auditoría,
+  handler de negocio), retención de auditoría (suelo hecho, archivado no),
+  exportación de auditoría (CSV hecho, PDF sin empezar).
+- **Sin empezar:** modo offline, métricas,
   prueba de manipulación del log y todas las fases 1.2 a 5 salvo lo anterior.
   Las rutas de backoffice de esos módulos son páginas de marcador
   (`PlannedModulePage`).

@@ -3,7 +3,6 @@ import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEn
 import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { Tolerant } from "@/context/shared/http-client/infrastructure/Tolerant";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
-import { buildSearchParams } from "@/context/shared/search/infrastructure";
 import { WIRE_MAX_LIMIT } from "@/context/shared/search/domain";
 import type { AuditEntry } from "../domain/AuditEntry";
 import type {
@@ -12,6 +11,7 @@ import type {
   AuditTimelineRepository,
 } from "../domain/AuditTimelineRepository";
 import { readResourceErased } from "./resourceErasure";
+import { toTimelineParams } from "./toTimelineParams";
 
 type AuditTimelineBody = ApiResponseBody<"backoffice_audit_timeline_search", 200>;
 
@@ -142,12 +142,7 @@ export class ApiAuditTimelineRepository implements AuditTimelineRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async search(criteria: AuditTimelineCriteria): Promise<AuditTimelinePage> {
-    const params = buildSearchParams(criteria.filters);
-    if (criteria.sort) {
-      params.append("sort", criteria.sort.field);
-      // The API sort enum is uppercase (`ASC`/`DESC`); the PWA enum is lowercase.
-      params.append("direction", criteria.sort.direction.toUpperCase());
-    }
+    const params = toTimelineParams(criteria);
     // Clamp to the wire ceiling: the UI can never emit `limit > 100` (hard client
     // enforcement complementary to the backend 422). No `paginationMode` → the API
     // defaults to LIGHT (skips COUNT; `count` is null) — the timeline navigates by cursor.

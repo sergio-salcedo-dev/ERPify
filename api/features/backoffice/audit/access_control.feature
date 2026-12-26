@@ -1,10 +1,10 @@
 Feature: Restrict the audit trail read routes to the auditTrail.read permission
   As a security officer
   In order to satisfy restricted access to the audit log (ISO 27001 A.5.18)
-  I need the two audit read routes closed to anyone not granted auditTrail.read, every refusal recorded, and
+  I need the audit read routes closed to anyone not granted auditTrail.read, every refusal recorded, and
   the distinction between "log in" (401) and "you may not" (403) preserved
 
-  # The timeline and event-detail controllers carry #[IsGranted('auditTrail.read')], resolved by the custom
+  # The timeline, export and event-detail controllers carry #[IsGranted('auditTrail.read')], resolved by the custom
   # PermissionVoter over the StaticAuthorizationPolicy. An anonymous caller is stopped by the default-deny
   # firewall (401) before the permission gate; an authenticated caller not granted the permission reaches the
   # gate and is refused (403). auditTrail opts out of tier auto-grant, so even a fully-tiered MANAGER (trent)
@@ -85,3 +85,25 @@ Feature: Restrict the audit trail read routes to the auditTrail.read permission
     And the JSON node "data.action" should be equal to "BANK_UPDATED"
     And the JSON node "data.actorType" should be equal to "user"
     And the JSON node "data.actorId" should be equal to "11111111-1111-7111-8111-111111111111"
+
+  @anonymous
+  Scenario: An unauthenticated request to the audit export is a 401, not a 403
+    When I send a "GET" request to "/backoffice/audit/timeline/export"
+    Then the response status code should be 401
+    And the JSON node "type" should be equal to "unauthenticated"
+
+  Scenario: A generic-tier user is refused the audit export with 403, and the refusal is recorded
+    Given I am logged in as a generic-tier user without the audit-reader role
+    When I send a "GET" request to "/backoffice/audit/timeline/export"
+    And I execute the SQL query "SELECT action, metadata FROM audit_log WHERE correlation_id = '<correlationId>'"
+    Then the response status code should be 403
+    And the JSON node "type" should be equal to "forbidden"
+    And the SQL result as JSON should be:
+    """
+    [
+      {
+        "action": "ACCESS_DENIED",
+        "metadata": "{\"route\": \"backoffice_audit_timeline_export\"}"
+      }
+    ]
+    """

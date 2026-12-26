@@ -209,6 +209,31 @@
 				header_regexp Cookie (?:^|;\s*)PHPSESSID=[^;\s]+
 			}
 		}
+		# Two routes send a file at the client's pace, and each holds a worker thread until its last byte is taken. The
+		# server's own idle limit (60 s) starts again at every write that ends, so it cuts a client that stops reading and
+		# never one that reads a few bytes at a time; PHP cannot end either, because its time limit only fires once the
+		# blocked write returns. So each has a minimum pace: a write fails once more time has passed since here than the
+		# first figure plus what the bytes sent so far take at the second one, in bytes per second. Scoped to them: the
+		# hub's streams stay open for ever. `/index.php/…` reaches the same routes.
+		#
+		# 120 s is above the preparation of an export, whose refusal has to be able to leave (60 s of measuring and one
+		# last statement of 30 s). At 64 KiB/s fifty thousand entries (about 11 MB) still end inside the snapshot's
+		# five minutes.
+		@auditExport {
+			path index.php
+			vars_regexp {http.request.orig_uri.path} ^(?:/index\.php)?/api/v1/backoffice/audit/timeline/export$
+		}
+		# What an upload of the same size is given (`UploadLimits::deadlineSecondsFor()`): 460 s for the largest original.
+		@documentRead {
+			path index.php
+			vars_regexp {http.request.orig_uri.path} ^(?:/index\.php)?/api/v1/documents/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/content$
+		}
+		timeouts @auditExport {
+			write_timeout 120s 65536
+		}
+		timeouts @documentRead {
+			write_timeout 60s 262144
+		}
 		request_body @documentUpload {
 			max_size 104857600
 		}

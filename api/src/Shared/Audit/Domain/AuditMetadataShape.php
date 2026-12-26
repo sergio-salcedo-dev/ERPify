@@ -40,6 +40,9 @@ enum AuditMetadataShape
 
     private const string ROLE_NAME_PATTERN = '/^[A-Z][A-Z0-9_]*$/D';
 
+    /** `<field>:<operator>`: what a search filtered by, with no room for the value it filtered for. */
+    private const string SEARCH_FILTER_PATTERN = '/^[A-Za-z][A-Za-z0-9]{0,63}:(?:eq|in|contains|gt|gte|lt|lte)$/D';
+
     /** A stored cell that may be written as itself: role-shaped and short enough to be sampled whole. */
     private const string STORED_ROLE_VALUE_PATTERN = '/^[A-Z][A-Z0-9_]{0,63}$/D';
 
@@ -67,6 +70,10 @@ enum AuditMetadataShape
             self::StoredValues => self::isListOf(
                 $value,
                 static fn (mixed $stored): bool => self::isStoredValue($stored),
+            ),
+            self::SearchFilters => self::isListOf(
+                $value,
+                static fn (mixed $filter): bool => self::matches($filter, self::SEARCH_FILTER_PATTERN),
             ),
             self::FieldDiff => self::isFieldDiff($value),
             self::WriteOperation => self::isWriteOperation($value),
@@ -221,6 +228,9 @@ enum AuditMetadataShape
 
     /** A list of raw stored strings an integrity probe could not explain — a bounded sample of them. */
     case StoredValues;
+
+    /** A list of `<field>:<operator>`, possibly empty: the shape of a search, never a value it looked for. */
+    case SearchFilters;
 
     /** `<field> => {old, new}`, each side a finite scalar, null, or a sealed `{__enc__: <ciphertext>}`. */
     case FieldDiff;

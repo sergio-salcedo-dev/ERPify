@@ -78,4 +78,27 @@ final class AuditMetadataShapeTest extends TestCase
         $this->assertFalse($shape->admits([42]));
         $this->assertFalse($shape->admits('SUPERVISOR'));
     }
+
+    #[Test]
+    public function theSearchFiltersShapeAdmitsAFieldAndItsOperatorAndNothingElse(): void
+    {
+        $shape = AuditMetadataShape::SearchFilters;
+
+        $this->assertTrue($shape->admits([]));
+        $this->assertTrue($shape->admits(['actorId:eq', 'occurredOn:gte', 'level:in']));
+
+        foreach (
+            [
+                'a value after the operator' => ['actorId:eq:jane'],
+                'an unknown operator' => ['actorId:is'],
+                'a field that is not an identifier' => ['jane.doe@example.test:eq'],
+                'no operator' => ['actorId'],
+                'a trailing newline' => ["actorId:eq\n"],
+                'not a list' => ['filter' => 'actorId:eq'],
+                'not a string' => [42],
+            ] as $case => $value
+        ) {
+            $this->assertFalse($shape->admits($value), $case);
+        }
+    }
 }

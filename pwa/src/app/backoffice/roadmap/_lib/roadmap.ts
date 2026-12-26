@@ -221,7 +221,7 @@ export const roadmapPhases: RoadmapPhase[] = [
           { id: "timeline", status: "done" },
           { id: "tenantScope" },
           { id: "retention" },
-          { id: "export" },
+          { id: "export", status: "in-progress" },
           { id: "integrity" },
         ],
       },

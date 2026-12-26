@@ -45,12 +45,14 @@ enum AuditMetadataKey: string
             self::MalformedRoles,
             self::UnreadableCredentials,
             self::AdmittedWithoutCredential,
-            self::Page => AuditMetadataShape::Count,
+            self::Page,
+            self::ExportedRows => AuditMetadataShape::Count,
             self::Resweep, self::Unlocked => AuditMetadataShape::Flag,
             self::EncryptionScopeId => AuditMetadataShape::EncryptionScope,
             self::PreviousRoles, self::NewRoles => AuditMetadataShape::RoleNames,
             self::LockedUntil => AuditMetadataShape::Instant,
             self::OrphanRoleValues => AuditMetadataShape::StoredValues,
+            self::ExportedFilters => AuditMetadataShape::SearchFilters,
             self::Changes => AuditMetadataShape::FieldDiff,
             self::Operation => AuditMetadataShape::WriteOperation,
         };
@@ -93,6 +95,8 @@ enum AuditMetadataKey: string
     case UnreadableCredentials = 'unreadable_credentials';
     case AdmittedWithoutCredential = 'admitted_without_credential';
     case Page = 'page';
+    case ExportedFilters = 'exported_filters';
+    case ExportedRows = 'exported_rows';
     case Changes = 'changes';
     case Operation = 'operation';
 }

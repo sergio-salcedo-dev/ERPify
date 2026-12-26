@@ -114,6 +114,7 @@
 # ---------------------------------------------------------------------------------------------------------
 
 tests/Unit/Gate/AcceptedAsyncTransportClassesGateTest.php :: home
+tests/Unit/Gate/SlowTransferDeadlineGateTest.php :: home
 tests/Unit/Gate/AcceptedRiskTagGateTest.php :: home
 tests/Unit/Gate/ApplicationSecretGuardGateTest.php :: home
 tests/Unit/Gate/AsyncTransportBootAssertionGateTest.php :: home

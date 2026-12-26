@@ -12,6 +12,7 @@ import {
   type ResponseGuard,
   type UploadProgress,
 } from "../domain/HttpClient";
+import type { DownloadedFile, FileDownloader } from "../domain/FileDownloader";
 import { HttpStatus } from "../domain/HttpStatus";
 import { documentLocale } from "@/context/shared/i18n/infrastructure/documentLocale";
 import type { DebugTokenObserver } from "@/context/shared/debug-token/domain/DebugTokenObserver";
@@ -324,7 +325,7 @@ function send(
 }
 
 @injectable()
-export class FetchHttpClient implements HttpClient {
+export class FetchHttpClient implements HttpClient, FileDownloader {
   // Optional + defaulted so the ~20 direct `new FetchHttpClient()` call sites in
   // the unit suite keep working; the container always binds a real observer, so
   // production/dev resolution never hits the default.
@@ -356,6 +357,7 @@ export class FetchHttpClient implements HttpClient {
     input: string,
     init: RequestInit,
     options?: RequestOptions,
+    readBody: (res: Response) => Promise<string> = (res) => res.text(),
   ): Promise<ReadResponse> {
     const locale = documentLocale();
     const headers = new Headers(init.headers);
@@ -366,6 +368,9 @@ export class FetchHttpClient implements HttpClient {
     // controller's own signal is what tells the two apart without matching on an error name.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = options?.signal
+      ? AbortSignal.any([controller.signal, options.signal])
+      : controller.signal;
     // Hoisted so the catch block below can tell a body-read abort that already saw a 401
     // apart from one that never observed any status at all.
     let res: Response | undefined;
@@ -373,7 +378,7 @@ export class FetchHttpClient implements HttpClient {
       res = await send(
         input,
         { ...init, headers },
-        controller.signal,
+        signal,
         options?.onUploadProgress,
         options?.onUploadSent,
       );
@@ -396,9 +401,10 @@ export class FetchHttpClient implements HttpClient {
       // Aborting mid-stream rejects this too, which is the point: it is inside the try, so
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
-      const raw = await res.text();
+      const raw = await readBody(res);
       return { res, raw };
     } catch (cause) {
+      if (options?.signal?.aborted) throw cause;
       if (controller.signal.aborted) {
         // The status line already landed and it was a 401. Reporting this as a timeout would
         // be the wrong shape regardless of whether this call site bounces the browser
@@ -509,6 +515,32 @@ export class FetchHttpClient implements HttpClient {
     if (!res.ok) {
       throw this.toHttpError(res, raw);
     }
+  }
+
+  async download(url: string, options?: RequestOptions): Promise<DownloadedFile> {
+    // Read inside the request's budget like any other body, so a transfer that stalls is given up on.
+    const received: { content?: Blob } = {};
+    const { res, raw } = await this.request(
+      this.resolveUrl(url),
+      { headers: { ...options?.headers }, cache: "no-store" },
+      options,
+      async (answer) => {
+        if (!answer.ok) return answer.text();
+        received.content = await answer.blob();
+        return "";
+      },
+    );
+
+    if (!res.ok) {
+      throw this.toHttpError(res, raw);
+    }
+
+    const { content } = received;
+    if (content === undefined || String(content.size) !== res.headers.get("Content-Length")) {
+      throw this.malformedEnvelope(res, `Incomplete file received from ${url.split("?")[0]}`);
+    }
+
+    return { content, contentDisposition: res.headers.get("Content-Disposition") };
   }
 
   private async sendWithBody<TBody, T>(

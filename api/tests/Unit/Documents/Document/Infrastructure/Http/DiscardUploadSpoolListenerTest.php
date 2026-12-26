@@ -12,15 +12,19 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use ReflectionMethod;
+use RuntimeException;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the event, its kernel and the listener's collaborators
  */
 #[CoversClass(DiscardUploadSpoolListener::class)]
 final class DiscardUploadSpoolListenerTest extends TestCase
@@ -63,6 +67,24 @@ final class DiscardUploadSpoolListenerTest extends TestCase
         $this->assertSame([], $budget->armed());
     }
 
+    public function testARefusalIsGivenTimeToBeDescribedBeforeSentryReadsTheBody(): void
+    {
+        $budget = new RecordingTimeBudget();
+        $listener = $this->listener($budget);
+
+        $listener->onException($this->refusalOf('documents_read'));
+        $this->assertSame([], $budget->armed(), 'another route keeps its limit');
+
+        $listener->onException($this->refusalOf(UploadRoutes::CONTENT));
+        $this->assertSame([490], $budget->armed());
+
+        $attributes = (new ReflectionMethod(DiscardUploadSpoolListener::class, 'onException'))
+            ->getAttributes(AsEventListener::class)
+        ;
+        $this->assertCount(1, $attributes);
+        $this->assertGreaterThan(128, $attributes[0]->newInstance()->priority);
+    }
+
     public function testItRunsLastOfTheResponseListeners(): void
     {
         $attributes = (new ReflectionMethod(DiscardUploadSpoolListener::class, 'onResponse'))
@@ -82,6 +104,18 @@ final class DiscardUploadSpoolListenerTest extends TestCase
         );
 
         $this->assertSame([], \glob($this->directory . '/*'));
+    }
+
+    private function refusalOf(string $route): ExceptionEvent
+    {
+        $event = $this->eventFor($route, HttpKernelInterface::MAIN_REQUEST);
+
+        return new ExceptionEvent(
+            $event->getKernel(),
+            $event->getRequest(),
+            HttpKernelInterface::MAIN_REQUEST,
+            new RuntimeException(),
+        );
     }
 
     private function listener(RecordingTimeBudget $budget): DiscardUploadSpoolListener

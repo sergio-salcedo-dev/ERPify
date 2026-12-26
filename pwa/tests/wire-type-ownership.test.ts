@@ -34,6 +34,7 @@ import { WireTypes, type OpenApiPaths, type WireCall } from "./_wireTypes";
  *  - An answer read as `unknown` or `void` is not judged, nor is a member the adapter never names.
  *  - A narrowing hides a member the API makes nullable unless its adapter spells what it expects (`Narrowed`).
  *  - A call through a bound method, or on a receiver typed `any`, is not recognised as a call on the port.
+ *  - A file read through the `FileDownloader` port: its answer is bytes, with no member to type.
  *  - A request that does not go through the port: the raw `fetch` of the dev hot reload and the profiler toolbar.
  *  - The problem document of a refusal, which the transport reads and no operation states.
  *  - The query string is built from `URLSearchParams` and has no type here.

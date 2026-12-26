@@ -149,6 +149,99 @@
                 }
             }
         },
+        "/api/v1/backoffice/audit/timeline/export": {
+            "get": {
+                "operationId": "backoffice_audit_timeline_export",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2560
+                        }
+                    },
+                    {
+                        "name": "before",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2560
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 100
+                        }
+                    },
+                    {
+                        "name": "paginationMode",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/PaginationMode"
+                        }
+                    },
+                    {
+                        "name": "filters",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/FilterQuery"
+                            },
+                            "maxItems": 20
+                        },
+                        "style": "deepObject",
+                        "explode": true
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "direction",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/SortDirection"
+                        }
+                    },
+                    {
+                        "name": "separator",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/CsvSeparator"
+                        }
+                    }
+                ],
+                "responses": {
+                    "2XX": {
+                        "description": "Not typed: the matching entries as a `text/csv` attachment, streamed"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                },
+                "x-untyped": {
+                    "response": "the matching entries as a `text/csv` attachment, streamed"
+                }
+            }
+        },
         "/api/v1/backoffice/bank-accounts": {
             "get": {
                 "operationId": "backoffice_bank_account_collection_search",
@@ -3640,6 +3733,13 @@
                     "shortName"
                 ],
                 "additionalProperties": false
+            },
+            "CsvSeparator": {
+                "type": "string",
+                "enum": [
+                    "comma",
+                    "semicolon"
+                ]
             },
             "Currency": {
                 "type": "string",

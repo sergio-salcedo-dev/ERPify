@@ -17,6 +17,7 @@ import type { DateTimeProvider } from "@/context/shared/date-time-provider/domai
 import type { AuditEntry } from "@/context/backoffice/audit/domain/AuditEntry";
 import { useAuditTimeline } from "@/context/backoffice/audit/application/useAuditTimeline";
 import { useAuditEventDetail } from "@/context/backoffice/audit/application/useAuditEventDetail";
+import { AuditExport } from "@/context/backoffice/audit/infrastructure/ui/AuditExport";
 import { AuditFilterBar } from "@/context/backoffice/audit/infrastructure/ui/AuditFilterBar";
 import {
   AuditTimelineTable,
@@ -69,6 +70,10 @@ export function AuditInvestigationScreen() {
     () => toAuditCriteria(url.filter, url.direction, pageSize),
     [url.filter, url.direction, pageSize],
   );
+  const exportQuery = useMemo(
+    () => ({ filters: criteria.filters, sort: criteria.sort }),
+    [criteria],
+  );
   const hasActiveFilter = hasActiveAuditFilter(url.filter);
 
   const { state, entries, paginationActions, problem, reload } = useAuditTimeline({
@@ -115,6 +120,8 @@ export function AuditInvestigationScreen() {
           <DensityToggle density={density} onDensityChange={setDensity} testId="audit-density" />
         }
       />
+
+      <AuditExport query={exportQuery} />
 
       <AsyncBoundary
         state={state}

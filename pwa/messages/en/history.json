@@ -18,6 +18,7 @@
     "documentRead": "Document Read",
     "documentPreviewRead": "Document Preview Read",
     "auditTrailRead": "Audit Trail Read",
+    "auditTrailExported": "Audit Trail Exported",
     "gdprSubjectErased": "Gdpr Subject Erased",
     "invalidCurrentPassword": "Invalid Current Password",
     "selfTargetedActRefused": "Self Targeted Act Refused",

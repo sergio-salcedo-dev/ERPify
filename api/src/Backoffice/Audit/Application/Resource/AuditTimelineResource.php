@@ -21,6 +21,9 @@ namespace Erpify\Backoffice\Audit\Application\Resource;
  */
 final readonly class AuditTimelineResource
 {
+    /** ISO-8601 with the microsecond fraction `occurred_on` (TIMESTAMPTZ(6)) carries. */
+    public const string OCCURRED_ON_FORMAT = 'Y-m-d\TH:i:s.uP';
+
     public function __construct(
         public string $id,
         public string $occurredOn,

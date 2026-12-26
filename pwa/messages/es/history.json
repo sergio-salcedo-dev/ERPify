@@ -18,6 +18,7 @@
     "documentRead": "Documento consultado",
     "documentPreviewRead": "Vista previa de documento consultada",
     "auditTrailRead": "Registro de auditoría consultado",
+    "auditTrailExported": "Registro de auditoría exportado",
     "gdprSubjectErased": "Persona suprimida por RGPD",
     "invalidCurrentPassword": "Contraseña actual incorrecta",
     "selfTargetedActRefused": "Acción sobre la propia cuenta rechazada",

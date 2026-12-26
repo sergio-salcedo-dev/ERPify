@@ -157,6 +157,7 @@ export interface ApiSchemas {
     name: string;
     shortName: string;
   };
+  CsvSeparator: "comma" | "semicolon";
   Currency: "EUR";
   DeclareUploadCommand: {
     size: number;
@@ -451,6 +452,21 @@ export interface ApiOperations {
         data: ApiSchemas["AuditEventDetailResource"];
       };
     };
+  };
+  backoffice_audit_timeline_export: {
+    pathParams: never;
+    query: {
+      after?: string;
+      before?: string;
+      limit?: number;
+      paginationMode?: ApiSchemas["PaginationMode"];
+      filters?: ApiSchemas["FilterQuery"][];
+      sort?: string;
+      direction?: ApiSchemas["SortDirection"];
+      separator?: ApiSchemas["CsvSeparator"];
+    };
+    requestBody: never;
+    responses: unknown;
   };
   backoffice_audit_timeline_search: {
     pathParams: never;

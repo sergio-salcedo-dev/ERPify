@@ -41,6 +41,14 @@
     "resourceId": "ID del recurso",
     "resourceIdExample": "UUID del recurso"
   },
+  "export": {
+    "action": "Exportar CSV",
+    "pending": "Exportando…",
+    "done": "Se ha descargado {file}.",
+    "donePrevious": "Se ha descargado {file}. Contiene lo que coincidía con los filtros anteriores, no con los que hay ahora en pantalla.",
+    "problemPrevious": "La exportación de los filtros anteriores ha fallado. Los filtros que hay ahora en pantalla no se han exportado.",
+    "hint": "Todas las entradas que coinciden con estos filtros. El archivo es una copia: si más adelante se suprimen aquí los datos de una persona, en el archivo seguirán estando."
+  },
   "pivot": {
     "more": "Más acciones",
     "actor": "Seguir a este actor",

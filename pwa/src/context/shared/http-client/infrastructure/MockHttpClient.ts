@@ -1,9 +1,10 @@
 import { injectable } from "inversify";
 import { API_ENDPOINTS } from "./ApiEndpoints";
+import type { DownloadedFile, FileDownloader } from "../domain/FileDownloader";
 import type { HttpClient, RequestOptions, ResponseGuard } from "../domain/HttpClient";
 
 @injectable()
-export class MockHttpClient implements HttpClient {
+export class MockHttpClient implements HttpClient, FileDownloader {
   // why: the mock returns surface-specific fake bodies, so it deliberately
   // ignores response guards — enforcing real envelopes is FetchHttpClient's job.
   async get<T>(url: string, _validate?: ResponseGuard<T>, _options?: RequestOptions): Promise<T> {
@@ -82,5 +83,9 @@ export class MockHttpClient implements HttpClient {
 
   delete(_url: string, _options?: RequestOptions): Promise<void> {
     return Promise.resolve();
+  }
+
+  download(_url: string, _options?: RequestOptions): Promise<DownloadedFile> {
+    return Promise.resolve({ content: new Blob([]), contentDisposition: null });
   }
 }

@@ -6,7 +6,8 @@ namespace Erpify\Shared\Http\Infrastructure\Upload;
 
 /**
  * PHP's time limit for the request being served, restarted from zero at every call. Reading a body at the client's pace
- * needs it re-armed as the body arrives.
+ * needs it re-armed as the body arrives. What is armed outlives the request on a worker thread, which
+ * {@see RestoreTimeLimitListener} undoes.
  */
 interface RequestTimeLimit
 {
@@ -18,4 +19,7 @@ interface RequestTimeLimit
     public const int BODY_READ_MARGIN_SECONDS = 30;
 
     public function arm(int $seconds): void;
+
+    /** Back to the limit the server is configured with. */
+    public function restore(): void;
 }

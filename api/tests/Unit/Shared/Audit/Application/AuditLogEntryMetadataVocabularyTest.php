@@ -73,6 +73,8 @@ final class AuditLogEntryMetadataVocabularyTest extends TestCase
                 'currency' => ['old' => 'EUR', 'new' => 'EUR'],
             ],
             'operation' => 'UPDATED',
+            'exported_filters' => ['actorId:eq', 'level:in'],
+            'exported_rows' => 50_000,
         ];
     }
 
