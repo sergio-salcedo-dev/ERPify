@@ -1,11 +1,10 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "../../../shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiResponseBody } from "../../../shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "../../../shared/http-client/domain/HttpClient";
 import type { BankCountReader } from "../domain/BankCountReader";
 
-interface BankCountResponse {
-  total: number;
-}
+type BankCountResponse = ApiResponseBody<"backoffice_bank_count", 200>;
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

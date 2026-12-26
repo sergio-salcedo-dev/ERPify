@@ -200,6 +200,21 @@ describe("ApiUserRepository second-factor flags", () => {
     ]);
   });
 
+  it("does not judge the detail's flags on a register row, and never reads them into the User", async () => {
+    const client = httpClientReturning({
+      data: [{ ...primitives, secondFactorEnabled: "yes", secondFactorLocked: true }],
+      pagination,
+    });
+    const page = await new ApiUserRepository(client).search(BASE_CRITERIA);
+    const guard = vi.mocked(client.get).mock.calls[0][1]!;
+
+    expect(guard({ data: [{ ...primitives, secondFactorEnabled: "yes" }], pagination })).toBe(true);
+    expect([page.items[0].secondFactorEnabled, page.items[0].secondFactorLocked]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   it("rejects a flag that is not a boolean", async () => {
     const findClient = httpClientReturning({ data: primitives });
     await new ApiUserRepository(findClient).find(primitives.id);

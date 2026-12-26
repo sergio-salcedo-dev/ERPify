@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support\OpenApi;
 
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResponderInterface;
 use Erpify\Shared\Kernel\Application\Result;
@@ -192,6 +193,7 @@ final readonly class ResponseReader
 
         [$kind, $statusPosition] = match ($responder . '::' . $method) {
             ResourceResponder::class . '::respond' => [ResponseKind::Single, 1],
+            BareResourceResponder::class . '::respond' => [ResponseKind::Bare, null],
             ResourceResponder::class . '::respondCollection' => [ResponseKind::Collection, 2],
             SearchResponder::class . '::respond' => [ResponseKind::Page, null],
             default => throw new ContractDerivationFailed(

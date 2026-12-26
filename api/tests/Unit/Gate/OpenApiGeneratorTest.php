@@ -25,6 +25,8 @@ use PHPUnit\Framework\TestCase;
  * happens until somebody makes the mistake.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per refusal and per answer shape
  */
 #[CoversNothing]
 final class OpenApiGeneratorTest extends TestCase
@@ -67,6 +69,30 @@ final class OpenApiGeneratorTest extends TestCase
         $this->assertArrayNotHasKey(OpenApiGenerator::UNTYPED, $operation);
         $this->assertArrayHasKey('WidgetResource', Dig::array($document, 'components', 'schemas'));
         $this->assertArrayHasKey('ProblemDetails', Dig::array($document, 'components', 'schemas'));
+    }
+
+    #[Test]
+    public function aBareAnswerIsTheResourceItselfWithNoEnvelopeAroundIt(): void
+    {
+        $document = (new OpenApiGenerator())->generate(
+            [new RoutedAction('widget_bare', '/widgets/bare', 'GET', WidgetController::class, 'bare')],
+            UntypedOperations::none(),
+        );
+
+        $this->assertSame(
+            ['$ref' => '#/components/schemas/WidgetResource'],
+            Dig::value(
+                $document,
+                'paths',
+                '/widgets/bare',
+                'get',
+                'responses',
+                '200',
+                'content',
+                'application/json',
+                'schema',
+            ),
+        );
     }
 
     #[Test]

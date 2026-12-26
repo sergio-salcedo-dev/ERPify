@@ -2,8 +2,7 @@ import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
-import type { Role } from "@/context/shared/access/domain/Role";
-import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
+import { toRoles, toUserStatus } from "@/context/shared/access/infrastructure/identityTokens";
 import { WIRE_MAX_LIMIT, type PageEnvelope } from "@/context/shared/search/domain";
 import { sameOriginPaginationLink } from "@/context/shared/search/infrastructure/sameOriginPaginationLink";
 import type { Organization } from "../domain/Organization";
@@ -80,15 +79,12 @@ export function isOrganizationMembersResponse(
   );
 }
 
-// The contract types `status` and `roles` as strings; the domain narrows them to the enums the PWA declares.
-// The narrowing is a claim, not a check — a token this build does not know still arrives, and the badges
-// render it as text.
 function toMember(row: OrganizationMemberRow): OrganizationMember {
   return {
     userId: row.userId,
     email: row.email,
-    status: row.status as UserStatus,
-    roles: row.roles as Role[],
+    status: toUserStatus(row.status),
+    roles: toRoles(row.roles),
     joinedAt: row.joinedAt,
   };
 }

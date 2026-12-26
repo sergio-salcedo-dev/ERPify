@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
@@ -12,13 +13,6 @@ import {
   ResetPasswordProblemType,
   type ResetPasswordOutcome,
 } from "../domain/ResetPasswordOutcome";
-
-/** The wire body the reset endpoint expects. */
-interface ResetPasswordRequest {
-  token: string;
-  password: string;
-  code?: string;
-}
 
 /**
  * Maps the reset-password HTTP contract to a {@link ResetPasswordOutcome}:
@@ -56,16 +50,13 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
 
   async reset(command: ResetPasswordCommand): Promise<ResetPasswordOutcome> {
     const code = command.code?.trim();
-    const request: ResetPasswordRequest = code
+    const request: ApiRequestBody<"identity_reset_password"> = code
       ? { token: command.token, password: command.password, code }
       : { token: command.token, password: command.password };
     try {
-      await this.httpClient.post<ResetPasswordRequest, void>(
-        API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD,
-        request,
-        undefined,
-        { headers: { "X-CSRF-Token": uuidV7() } },
-      );
+      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD, request, undefined, {
+        headers: { "X-CSRF-Token": uuidV7() },
+      });
       markCredentialReplaced();
       return { kind: ResetPasswordOutcomeKind.RESET };
     } catch (error) {

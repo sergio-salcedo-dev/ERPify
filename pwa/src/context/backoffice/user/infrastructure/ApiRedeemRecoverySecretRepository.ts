@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
@@ -10,12 +11,6 @@ import {
   RedeemRecoverySecretProblemType,
   type RedeemRecoverySecretOutcome,
 } from "../domain/RedeemRecoverySecretOutcome";
-
-/** The wire body the redeem endpoint expects. */
-interface RedeemRecoverySecretRequest {
-  secret: string;
-  code?: string;
-}
 
 /**
  * Maps the recovery-redeem HTTP contract to a {@link RedeemRecoverySecretOutcome}:
@@ -47,14 +42,13 @@ export class ApiRedeemRecoverySecretRepository implements RedeemRecoverySecretRe
 
   async redeem(secret: string, code?: string): Promise<RedeemRecoverySecretOutcome> {
     const trimmed = code?.trim();
-    const request: RedeemRecoverySecretRequest = trimmed ? { secret, code: trimmed } : { secret };
+    const request: ApiRequestBody<"identity_redeem_recovery_secret"> = trimmed
+      ? { secret, code: trimmed }
+      : { secret };
     try {
-      await this.httpClient.post<RedeemRecoverySecretRequest, void>(
-        API_ENDPOINTS.BACKOFFICE.RECOVERY_REDEEM,
-        request,
-        undefined,
-        { headers: { "X-CSRF-Token": uuidV7() } },
-      );
+      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.RECOVERY_REDEEM, request, undefined, {
+        headers: { "X-CSRF-Token": uuidV7() },
+      });
       return { kind: RedeemRecoverySecretOutcomeKind.REDEEMED };
     } catch (error) {
       if (error instanceof HttpError) {

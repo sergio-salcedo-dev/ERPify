@@ -45,7 +45,7 @@ ERPify/
 │   │       ├── Event/              # event backbone (Domain/Application/Infrastructure): DomainEvent + EventBus, raw-DBAL event_store, mapper/serializer/upcaster, projection runner; see docs/adr/event-store-and-projections.md
 │   │       ├── Audit/              # operational/actor audit axis (Domain/Application/Infrastructure): AuditLogger seam + AuditPolicy, raw-DBAL audit_log, hybrid capture (Infrastructure/Http: kernel.terminate access-log → activity, AccessDenied → security); see docs/adr/audit-activity-log.md
 │   │       ├── Mailer/             # notification mail: port (Application) + plain-text adapter (Infrastructure)
-│   │       ├── Monitoring/         # Sentry before_send adapters (event scrubbing/filtering)
+│   │       ├── Monitoring/         # Sentry before_send adapters, event scrubbing/filtering (Domain/Infrastructure) + the resource the health probes answer (Application)
 │   │       ├── Search/             # filters + keyset engine + cursor envelope (Domain/Application/Infrastructure)
 │   │       └── Validation/         # Validator helper (Application) + EnumType constraint (Infrastructure)
 │   ├── config/

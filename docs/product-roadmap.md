@@ -60,7 +60,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
 - **Hecho:** backbone de eventos (dispatcher, outbox como `event_store` más el
   transporte Doctrine de Messenger, reintentos, cola de errores, idempotencia,
   repetición de proyecciones, correlation-id de la petición al último mensaje);
-  infraestructura de API (criterios, paginación por cursor, RFC 9457, DTO);
+  infraestructura de API (criterios, paginación por cursor, RFC 9457, DTO) y su
+  contrato (OpenAPI generado del código y tipos de la PWA generados de él, que
+  usan todos los adaptadores);
   autenticación por sesión, RBAC, invitaciones, bloqueo y recuperación de cuenta,
   que pide a cada administrador un secreto de recuperación, y verificación en dos
   pasos opcional; auditoría regulatoria
@@ -80,9 +82,7 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias
-  de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), contrato
-  de la API (OpenAPI y tipos de la PWA generados del código; quedan operaciones sin
-  tipar y adaptadores sin migrar), notificaciones (correos de cuenta y un solo
+  de usuario (el tema y el idioma se guardan en la cuenta; las notificaciones no), notificaciones (correos de cuenta y un solo
   handler de negocio), retención de auditoría (suelo hecho, archivado no).
 - **Sin empezar:** modo offline, métricas, exportación de auditoría,
   prueba de manipulación del log y todas las fases 1.2 a 5 salvo lo anterior.

@@ -89,6 +89,9 @@ export interface ApiSchemas {
     updatedAt: string;
   };
   BankAccountStatus: "ACTIVE" | "INACTIVE" | "CLOSED";
+  BankCountResource: {
+    total: number;
+  };
   BankCreateResource: {
     id: string;
     name: string;
@@ -262,6 +265,14 @@ export interface ApiSchemas {
   GenerateRecoveryCodesRequest: {
     currentPassword: string;
     code?: string | null;
+  };
+  HealthResource: {
+    status: string;
+    service: string;
+    datetime: string;
+  };
+  HeldImageResource: {
+    imageId: string;
   };
   IdentityStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "REVOKED";
   InviteUserRequest: {
@@ -602,7 +613,9 @@ export interface ApiOperations {
     pathParams: never;
     query: never;
     requestBody: never;
-    responses: unknown;
+    responses: {
+      200: ApiSchemas["BankCountResource"];
+    };
   };
   backoffice_bank_create: {
     pathParams: never;
@@ -652,7 +665,9 @@ export interface ApiOperations {
     };
     query: never;
     requestBody: unknown;
-    responses: unknown;
+    responses: {
+      200: ApiSchemas["HeldImageResource"];
+    };
   };
   backoffice_bank_realtime_authorize: {
     pathParams: never;
@@ -697,13 +712,21 @@ export interface ApiOperations {
     pathParams: never;
     query: never;
     requestBody: never;
-    responses: unknown;
+    responses: {
+      200: {
+        data: ApiSchemas["HealthResource"];
+      };
+    };
   };
   backoffice_health_database: {
     pathParams: never;
     query: never;
     requestBody: never;
-    responses: unknown;
+    responses: {
+      200: {
+        data: ApiSchemas["HealthResource"];
+      };
+    };
   };
   backoffice_invitation_create: {
     pathParams: never;
@@ -737,7 +760,9 @@ export interface ApiOperations {
     };
     query: never;
     requestBody: unknown;
-    responses: unknown;
+    responses: {
+      200: ApiSchemas["HeldImageResource"];
+    };
   };
   backoffice_user_change_roles: {
     pathParams: {
@@ -995,7 +1020,11 @@ export interface ApiOperations {
     pathParams: never;
     query: never;
     requestBody: never;
-    responses: unknown;
+    responses: {
+      200: {
+        data: ApiSchemas["HealthResource"];
+      };
+    };
   };
   iam_invitation_accept: {
     pathParams: never;

@@ -733,7 +733,7 @@ export const roadmapPhases: RoadmapPhase[] = [
         boundedContext: "shared",
         submodules: [
           { id: "behat", status: "done" },
-          { id: "contract", status: "in-progress" },
+          { id: "contract", status: "done" },
           { id: "integration", status: "done" },
           { id: "eventTesting", status: "done" },
           { id: "factories" },

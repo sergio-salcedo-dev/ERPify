@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Fixtures\OpenApi;
 
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResponderInterface;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
@@ -37,6 +38,7 @@ final readonly class WidgetController
         private ResourceResponder $resourceResponder,
         private SearchResponder $searchResponder,
         private ResponderInterface $responder,
+        private BareResourceResponder $bareResourceResponder,
     ) {
     }
 
@@ -92,6 +94,11 @@ final readonly class WidgetController
     public function either(): Response
     {
         return $this->resourceResponder->respond($this->mapper->toEither());
+    }
+
+    public function bare(): JsonResponse
+    {
+        return $this->bareResourceResponder->respond($this->mapper->toResource());
     }
 
     public function remove(): Response

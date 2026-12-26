@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { ApiRequestBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { InviteUserInput, InviteUserRepository } from "../domain/InviteUserRepository";
 
@@ -16,9 +17,12 @@ export class ApiInviteUserRepository implements InviteUserRepository {
   constructor(@inject("HttpClient") private readonly httpClient: HttpClient) {}
 
   async invite(input: InviteUserInput): Promise<void> {
-    await this.httpClient.post<InviteUserInput, void>(
-      API_ENDPOINTS.BACKOFFICE.INVITATIONS.CREATE,
-      input,
-    );
+    const body: ApiRequestBody<"backoffice_invitation_create"> = {
+      email: input.email,
+      roles: input.roles,
+      currentPassword: input.currentPassword,
+      code: input.code,
+    };
+    await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.INVITATIONS.CREATE, body);
   }
 }

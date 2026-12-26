@@ -1,5 +1,6 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import type { Narrowed } from "@/context/shared/http-client/infrastructure/Narrowed";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
 import type {
   ApiRequestBody,
@@ -16,8 +17,15 @@ type WriteBody = ApiRequestBody<"iam_me_update_preferences">;
  * The generated contract types each preference as a string, since the API validates the set rather
  * than declaring it. This narrows them to the values this client knows, which the guard enforces.
  */
-type Envelope = ApiResponseBody<"iam_me_preferences", 200> &
-  ApiResponseBody<"iam_me_update_preferences", 200> & { data: UserPreferences };
+interface Envelope {
+  data: Narrowed<
+    (
+      ApiResponseBody<"iam_me_preferences", 200> | ApiResponseBody<"iam_me_update_preferences", 200>
+    )["data"],
+    { theme: string | null; language: string | null },
+    UserPreferences
+  >;
+}
 
 /**
  * A value this client does not know is a malformed answer rather than something to apply: a theme
@@ -43,9 +51,11 @@ export class ApiUserPreferencesRepository implements UserPreferencesRepository {
   }
 
   async save(choice: PreferenceChoice): Promise<void> {
-    await this.httpClient.put<WriteBody, Envelope>(
+    // Both members are optional, so they are written by name: a renamed one is an excess property here.
+    const body: WriteBody = { theme: choice.theme, language: choice.language };
+    await this.httpClient.put(
       API_ENDPOINTS.IDENTITY.PREFERENCES_SAVE,
-      choice,
+      body,
       isEnvelope,
       // The choice is already on screen. Leaving the page right after must not take the write with it.
       { keepalive: true },

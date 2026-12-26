@@ -213,16 +213,16 @@ describe("ApiBankRepository response guards", () => {
     const { accountCount: _, ...withoutCount } = primitives;
     expect(findGuard({ data: withoutCount })).toBe(false);
 
-    // create()/update() use the write-path guard: accountCount is optional.
+    // create()/update() answer the narrow view, which states no accountCount.
     for (const guard of [createGuard, updateGuard]) {
       if (!guard) throw new Error("expected write guard");
       expect(guard({ data: withoutCount })).toBe(true);
     }
   });
 
-  it("rejects a present accountCount that is not a non-negative integer", async () => {
+  it("reads a write as 0 accounts, whatever count its body carries", async () => {
     const httpClient: HttpClient = {
-      get: vi.fn().mockResolvedValue({ data: primitives }),
+      get: vi.fn(),
       post: vi.fn().mockResolvedValue({ data: primitives }),
       put: vi.fn().mockResolvedValue({ data: primitives }),
       patch: vi.fn(),
@@ -232,26 +232,31 @@ describe("ApiBankRepository response guards", () => {
     const repository = new ApiBankRepository(httpClient);
     const input = { name: primitives.name, shortName: primitives.shortName };
 
-    await repository.find(primitives.id);
-    await repository.create(input);
-    await repository.update(primitives.id, input);
+    expect((await repository.create(input)).accountCount).toBe(0);
+    expect((await repository.update(primitives.id, input)).accountCount).toBe(0);
+  });
 
-    const findGuard = vi.mocked(httpClient.get).mock.calls[0][1];
-    const createGuard = vi.mocked(httpClient.post).mock.calls[0][2];
-    const updateGuard = vi.mocked(httpClient.put).mock.calls[0][2];
+  it("rejects an accountCount that is not a non-negative integer", async () => {
+    const httpClient: HttpClient = {
+      get: vi.fn().mockResolvedValue({ data: primitives }),
+      post: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      putRaw: vi.fn(),
+      delete: vi.fn(),
+    };
+    const repository = new ApiBankRepository(httpClient);
+    await repository.find(primitives.id);
+    const guard = vi.mocked(httpClient.get).mock.calls[0][1];
 
     // `typeof NaN === "number"`, so NaN/Infinity/negative/non-integer counts would slip
     // past a bare typeof check and render as "None"; the guard must reject them at the
     // boundary, while a legitimate 0 (not "absent") must still pass.
-    for (const guard of [findGuard, createGuard, updateGuard]) {
-      if (!guard) throw new Error("expected a single-envelope response guard");
-      expect(guard({ data: { ...primitives, accountCount: Number.NaN } })).toBe(false);
-      expect(guard({ data: { ...primitives, accountCount: Number.POSITIVE_INFINITY } })).toBe(
-        false,
-      );
-      expect(guard({ data: { ...primitives, accountCount: -1 } })).toBe(false);
-      expect(guard({ data: { ...primitives, accountCount: 1.5 } })).toBe(false);
-      expect(guard({ data: { ...primitives, accountCount: 0 } })).toBe(true);
-    }
+    if (!guard) throw new Error("expected a single-envelope response guard");
+    expect(guard({ data: { ...primitives, accountCount: Number.NaN } })).toBe(false);
+    expect(guard({ data: { ...primitives, accountCount: Number.POSITIVE_INFINITY } })).toBe(false);
+    expect(guard({ data: { ...primitives, accountCount: -1 } })).toBe(false);
+    expect(guard({ data: { ...primitives, accountCount: 1.5 } })).toBe(false);
+    expect(guard({ data: { ...primitives, accountCount: 0 } })).toBe(true);
   });
 });

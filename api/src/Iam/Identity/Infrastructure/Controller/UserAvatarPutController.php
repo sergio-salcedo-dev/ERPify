@@ -8,7 +8,9 @@ use Erpify\Iam\Identity\Application\UserAvatarSetter;
 use Erpify\Iam\Identity\Application\UserFinder;
 use Erpify\Iam\Identity\Domain\Exception\AvatarOwnerOnly;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Upload\RawBodyRoute;
+use Erpify\Shared\Images\Application\Resource\HeldImageResource;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestBodyReader;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestThrottle;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,6 +50,7 @@ final readonly class UserAvatarPutController
         private ImageRequestThrottle $imageRequestThrottle,
         private ImageRequestBodyReader $imageRequestBodyReader,
         private UserAvatarSetter $userAvatarSetter,
+        private BareResourceResponder $bareResourceResponder,
     ) {
     }
 
@@ -65,8 +68,7 @@ final readonly class UserAvatarPutController
 
         $imageId = $this->userAvatarSetter->set((string) $user->getId(), $body->bytes, $body->declaredMediaType);
 
-        // Bare `{ "imageId" }`, the wire contract of every image write route: the id the user now holds. It reaches
-        // the caller who just wrote it and nobody else; no read model carries it.
-        return new JsonResponse(['imageId' => $imageId->toString()]);
+        // The id reaches the caller who just wrote it and nobody else; no read model carries it.
+        return $this->bareResourceResponder->respond(new HeldImageResource($imageId->toString()));
     }
 }

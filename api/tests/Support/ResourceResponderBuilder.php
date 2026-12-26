@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support;
 
+use Erpify\Shared\Http\Infrastructure\Responder\BareResourceResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\JsonResponder;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Serialization\Infrastructure\ResourceNormalizer;
@@ -38,13 +39,20 @@ final class ResourceResponderBuilder
 {
     public static function wired(): ResourceResponder
     {
+        return new ResourceResponder(self::normalizer(), new JsonResponder());
+    }
+
+    public static function bare(): BareResourceResponder
+    {
+        return new BareResourceResponder(self::normalizer());
+    }
+
+    private static function normalizer(): ResourceNormalizer
+    {
         $metadata = new ClassMetadataFactory(new AttributeLoader());
 
-        return new ResourceResponder(
-            new ResourceNormalizer(
-                new Serializer([new ObjectNormalizer($metadata, new MetadataAwareNameConverter($metadata))]),
-            ),
-            new JsonResponder(),
+        return new ResourceNormalizer(
+            new Serializer([new ObjectNormalizer($metadata, new MetadataAwareNameConverter($metadata))]),
         );
     }
 }
