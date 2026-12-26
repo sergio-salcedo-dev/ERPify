@@ -91,7 +91,17 @@ string. None is a security, GDPR or audit residual.
 
 ## Verification
 
-VERIFICATION_TABLE
+Run on the tree with main `34e65941` merged:
+
+| Check | Result |
+| --- | --- |
+| `make php.rector.dry-run c=--clear-cache` | exit 0 |
+| `make -k php.quality.dry-run` (includes `php.stan`, `php.deptrac`, `php.lint.openapi`) | exit 2; the single red is `composer.check.missing-deps`, which cannot run in this container (no `apcu`). CI is the arbiter |
+| `make php.unit` (includes `Unit/Gate`) | exit 0; 7640 tests, 19 skipped |
+| `make php.behat` | exit 0; 767 scenarios |
+| `npx vitest run` | exit 0; 4080 passed, 1 skipped |
+| `lint`, `lint:graph`, `typecheck`, `format`, `make pwa.contract.dry-run` | exit 0 each |
+| Playwright e2e | not run locally; left to CI |
 
 The first push was red on `php.rector.dry-run`, which had been green locally. Rector caches per file, not per
 dependency: the apply run narrowed `BareResourceResponder::respond()` to `JsonResponse` and in the same pass cached
