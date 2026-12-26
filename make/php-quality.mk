@@ -15,8 +15,13 @@ php.stan.baseline: ## Regenerate PHPStan baseline
 php.rector: ## Rector apply; pass c= for extra args
 	@$(PHP) vendor/bin/rector process --config=tools/rector/rector.php  $(c)
 
-php.rector.dry-run: ## Rector dry-run; pass c= for extra args
-	@$(PHP) vendor/bin/rector process --config=tools/rector/rector.php --dry-run  $(c)
+# Rector caches a verdict per file and never rechecks the file's callers, so an apply run that narrows a return
+# type leaves those callers cached as clean: a dry run over that cache exits 0 where CI, which starts cold, exits 2.
+# Clearing it makes the local verdict CI's own, and costs a full pass every time (about 49 s measured) where a warm
+# one takes seconds. Safe under the sweep's -j4: the cache directory belongs to Rector alone, this is the sweep's only
+# Rector member, and only its main process clears, never its workers.
+php.rector.dry-run: ## Rector dry-run on a cleared cache, as CI runs it; pass c= for extra args
+	@$(PHP) vendor/bin/rector process --config=tools/rector/rector.php --dry-run --clear-cache $(c)
 
 ## —— PHP-CS-Fixer —————————————————————————————————————————————————————————
 
