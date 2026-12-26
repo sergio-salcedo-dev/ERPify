@@ -424,6 +424,12 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      # The pwa container serves the suite from `next dev`, whose memory grows with every route compiled. Its cache
+      # on disk would be written every two minutes, in spikes of over a gigabyte, for a stack nobody restarts. The
+      # sizes are measured: see the cap's note in compose.dev.yaml. The runner has 16 GB.
+      DEV_PWA_DISK_CACHE: "0"
+      DEV_PWA_MEM_LIMIT: 6g
     strategy:
       fail-fast: false
       matrix:
@@ -495,6 +501,7 @@ jobs:
         run: cd pwa && npx playwright install chromium
 
       - name: Run E2E
+        id: e2e
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: https://localhost
@@ -507,6 +514,13 @@ jobs:
           SHARD: ${{ matrix.shard }}
           TOTAL_SHARDS: ${{ strategy.job-total }}
         run: make pwa.test.e2e CI_SHARD="$SHARD" CI_TOTAL_SHARDS="$TOTAL_SHARDS"
+
+      # Ahead of the reports, so a container killed at its cap is named before the failures it caused are read.
+      - name: PWA container memory
+        if: ${{ !cancelled() && steps.e2e.outcome != 'skipped' }}
+        env:
+          COMPOSE_PROJECT_NAME: erpify-e2e
+        run: node pwa/scripts/e2e-memory-report.mjs
 
       - name: Upload blob report
         if: always()
@@ -591,6 +605,10 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
+    env:
+      # Same dev server, same two bounds as `pwa-e2e` above.
+      DEV_PWA_DISK_CACHE: "0"
+      DEV_PWA_MEM_LIMIT: 6g
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -651,10 +669,19 @@ jobs:
       # Use Playwright's --repeat-each to detect flakiness in a single run
       # (avoids per-iteration stack-bring-up cost).
       - name: Burn-in (repeat-each=10)
+        id: burn-in
         env:
           CI: true
           PLAYWRIGHT_BASE_URL: https://localhost
+          # The project "Start full stack" named, so the target's user-seed step reaches this stack.
+          COMPOSE_PROJECT_NAME: erpify-burnin
         run: make pwa.test.e2e c='--repeat-each=10'
+
+      - name: PWA container memory
+        if: ${{ !cancelled() && steps.burn-in.outcome != 'skipped' }}
+        env:
+          COMPOSE_PROJECT_NAME: erpify-burnin
+        run: node pwa/scripts/e2e-memory-report.mjs
 
       - name: Upload burn-in artifacts
         if: always()
