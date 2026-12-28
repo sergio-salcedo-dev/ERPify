@@ -99,7 +99,7 @@ The cost is that the message's other work waits too. For an event of the log tha
 
 ### D12 — What is not isolated is written down, and the lists only shrink
 
-`api/.tenancy-table-policy` classifies every table of the migrated database and `api/.tenant-entry-points` every command, handler and schedule message; `unscoped until mt-<n>` names the story that owes the rest. `make php.lint.tenancy` compares both with the schema and the code. The routes get a third list, `api/.tenant-isolation-policy`, with the harness (mt-2).
+`api/.tenancy-table-policy` classifies every table of the migrated database and `api/.tenant-entry-points` every command, handler and schedule message; `unscoped until mt-<n>` names the story that owes the rest. `make php.lint.tenancy` compares both with the schema and the code. `api/.tenant-isolation-policy` does the same for every route production serves, and names the probes each one owes: `TenantIsolationHarnessTest` seeds two organizations and sends every probe as one of them against the other's rows. There the mark sits on each probe (`until mt-<n>`) and not on the line: a settled probe must pass and an owed one must fail, so a mark goes the day its probe passes. The header states how.
 
 **No second organization may exist outside tests while any of the three lists holds an owed line.** What refuses one today is `ProvisionOrganization`, which accepts a single organization per installation; the story that relaxes it (mt-11) comes after every isolation story (mt-5 to mt-10) and replaces that refusal with one that reads the three lists. Until then an unscoped table leaks nothing.
 

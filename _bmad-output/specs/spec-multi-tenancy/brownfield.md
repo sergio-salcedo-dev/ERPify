@@ -89,7 +89,7 @@ built from constants and `sprintf`.
 | Schedules | 4, emitting 28 messages | none; ticks come from an in-process clock |
 | Message classes routed `async` | 9 | none |
 
-Routes by family: banks 10, bank accounts 10, users 12, documents 11, `/me` 11, sessions 3, audit 3,
+Routes by family: banks 9, bank accounts 11 (`/banks/{id}/accounts` among them), users 12, documents 11, `/me` 11, sessions 3, audit 3,
 invitations 2, organization 2, images 1, anonymous credential routes 4, health 3.
 
 `SessionMintingSuccessListener` resolves the user's single membership and refuses the sign-in without one.

@@ -688,12 +688,16 @@ php.lint.credential-proof: ## Credential-affecting route current-password proof 
 
 # The one lint member that reads the DATABASE: the table universe is asked of the migrated `<dbname>_test`, since
 # Doctrine's metadata knows nothing of the raw-DBAL tables. Hence the prerequisite, which is idempotent.
-php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, entry points and who may choose the organization
+php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, routes, entry points and who may create or choose an organization
 	@$(PHP_TEST) bin/phpunit --filter=TenancyTablePolicyGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenancyTableRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantEntryPointGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantEntryPointRulesGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantContextOwnershipGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationPolicyGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationPolicyRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationUniverseGateTest
+	@$(PHP_TEST) bin/phpunit --filter=SecondOrganizationGateTest
 
 ## —— Artifact-gate placement gate ——————————————————————————————————————————
 

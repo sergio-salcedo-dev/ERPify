@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Tenant Context Resolver",
-          "note": "The session carries organizationId; no business table is tenant-scoped yet (see docs/saas-production-roadmap.md, Phase H)"
+          "note": "The organization in context, the registries of tables, routes and entry points, and the two-organization test harness are delivered; isolating the data is pending: no business table is tenant-scoped yet (see docs/saas-production-roadmap.md, Phase H)"
         },
         "rbac": {
           "name": "RBAC engine (roles + permissions)",

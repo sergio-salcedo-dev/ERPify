@@ -202,7 +202,7 @@
       "submodules": {
         "tenantContext": {
           "name": "Resolución del contexto de tenant",
-          "note": "La sesión lleva organizationId; ninguna tabla de negocio está acotada por tenant todavía (consulta docs/saas-production-roadmap.md, Fase H)"
+          "note": "La organización en contexto, los registros de tablas, rutas y puntos de entrada y el banco de pruebas con dos organizaciones están entregados; el aislamiento de los datos está pendiente: ninguna tabla de negocio está acotada por tenant todavía (consulta docs/saas-production-roadmap.md, Fase H)"
         },
         "rbac": {
           "name": "Motor RBAC (roles y permisos)",
