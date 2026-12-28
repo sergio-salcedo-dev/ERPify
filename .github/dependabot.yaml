@@ -35,8 +35,12 @@ updates:
   # An image reference is only tracked if it yields a tag or a digest; a bare
   # `axllent/mailpit` yields neither and is skipped as silently as an interpolated tag.
   # Pin every image this lane is meant to watch.
+  #
+  # `/tools/supply-chain` holds the pins of the two scanners CI runs (make/supply-chain.mk).
   - package-ecosystem: docker-compose
-    directory: /
+    directories:
+      - /
+      - /tools/supply-chain
     schedule:
       interval: weekly
     commit-message:

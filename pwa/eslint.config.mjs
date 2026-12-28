@@ -12,8 +12,7 @@ import hardNavigation from "./eslint-rules/hardNavigation.mjs";
 const eslintConfig = [
   {
     ignores: [
-      ".next/**",
-      ".next-e2e/**",
+      ".next*/**",
       "node_modules/**",
       "dist/**",
       "build/**",

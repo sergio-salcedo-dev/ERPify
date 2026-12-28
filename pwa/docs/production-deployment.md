@@ -57,4 +57,4 @@ Step-by-step guidance for deploying the monorepo safely. For a shorter checklist
 ## Monorepo commands (reference)
 
 - **Full stack**: `make docker.up.wait` — **`php`**, **`database`**, **`pwa`** ([`compose.yaml`](../../compose.yaml) + override).
-- **Production build**: `ENV=prod make docker.up` (from repo root). Going through `make` is what supplies the Sentry release. A bare `docker compose -f compose.yaml -f compose.prod.yaml build` builds the same images with no release.
+- **Production build**: `ENV=prod make docker.build`, then `ENV=prod make docker.up` (from repo root); the first builds from scratch, as the image scan does, instead of from the host's layer cache. Going through `make` is what supplies the Sentry release. A bare `docker compose -f compose.yaml -f compose.prod.yaml build` builds the same images with no release.

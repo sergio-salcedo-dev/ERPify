@@ -3696,9 +3696,36 @@ mitigated state. Accepting one means recording who accepted it and against which
       **What reopens it:** a request to make exports expire or be registered individually, or a decision to coarsen
       the instant.
 
+- [ ] **The supply-chain scans see less than "no secret, no vulnerability".** CI runs gitleaks over the tree and over
+      each commit a pull request adds, and Trivy over the three production images we build and the PWA's lock file
+      (`make/supply-chain.mk`). What a green does not cover:
+      **What the host runs.** The scan builds from scratch. A host that skips `ENV=prod make docker.build` ships the
+      package versions of its layer cache, and containers already running keep theirs until a rebuild: a red weekly run
+      asks for a deploy, and nothing makes one.
+      **Libraries copied without their package record.** `frankenphp_prod` starts from a bare Debian image and copies
+      into it the PHP binary, its extensions and every shared library its builder stage linked (`/tmp/libs` →
+      `/usr/lib`). Debian's package database in the final image does not list them, so Trivy reports nothing about them,
+      and where a copy shadows a Debian library the version reported is not the one loaded. The builder's base image was
+      clean of fixable HIGH/CRITICAL on 2026-12-28, by hand; nothing repeats that check.
+      **An advisory against restic itself.** We build it from source, so its module version is `(devel)` and Trivy matches
+      only its dependencies. Dependabot still proposes its releases, through a stage nothing uses (`api/Dockerfile`).
+      **The images we do not build:** clamd and Postgres.
+      **A finding without a fix, or below HIGH, is not reported.** **Up to seven days pass** between a CVE's publication
+      and the weekly run, and that run reports by opening an issue, which reaches whoever watches the repository.
+      **GitHub disables the schedule of a public repository after 60 days without activity**, and nothing here notices.
+      **The secret scan matches known shapes, in text.** A value under a name neither gitleaks nor `.gitleaks.toml` knows,
+      one shorter than 12 characters, or one matching a fixture shape under a test path, passes. Images, fonts, office
+      documents, archives and UTF-16 files are not read, nor is a file whose first bytes are those of a PDF or an archive
+      (the commit scan of a pull request does read that one).
+      A secret added and removed inside merge commits alone is never seen. A pull request can edit the rules and the
+      scripts it is scanned with, so review owns those files. A finding arrives after the push: in a public repository
+      the secret is already published and is rotated, not deleted.
+      **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
+      cover the copied libraries).
+
 ## 8. Deploy & verify
 
-- [ ] `make deploy.local` (or `scripts/deploy/deploy-local.sh`) reaches a 200 on
+- [ ] `ENV=prod make docker.build`, then `make deploy.local` (or `scripts/deploy/deploy-local.sh`), reaches a 200 on
       `https://$SERVER_NAME/api/v1/health`.
 - [ ] `docker compose … ps` shows every service healthy under the prod overlay.
 - [ ] **`async` is transactional on every service that publishes.** For `php`, `messenger_worker` and

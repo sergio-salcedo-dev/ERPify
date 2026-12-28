@@ -1,0 +1,109 @@
+name: Production image scan
+
+# Builds the three images of ours a deploy runs (`frankenphp_prod`, the PWA's `prod` target and the page renderer) from
+# scratch, and fails on a HIGH or CRITICAL vulnerability that has a fix available. Nothing is pushed or uploaded: the images live and die
+# in the runner. It is also the only workflow that builds the production targets at all; ci.yml bakes the dev ones.
+#
+# Its own workflow, and not a need of ci.yml's `CI Status`, because its verdict depends on a feed that changes
+# overnight: a CVE published against an unchanged image must not block a pull request that did not cause it. So it runs
+# where the diff can move the answer (the paths below) and weekly for everything else.
+#
+# A red weekly run is not visible on any pull request, and GitHub mails a scheduled failure only to whoever last edited
+# the cron line. The `report` job therefore opens an issue, which reaches everyone watching the repository, and
+# comments on it while the scan stays red. Closing the issue is manual, after a green run.
+
+on:
+  pull_request:
+    branches: [main]
+    # What the three builds copy that decides which packages an image holds, and what the two make targets read.
+    # Application source is left out: it changes on most pull requests and adds no package.
+    paths:
+      - .env.prod.example
+      - .github/workflows/image-scan.yml
+      - .trivyignore.yaml
+      - Makefile
+      - api/.dockerignore
+      - api/Dockerfile
+      - api/composer.json
+      - api/composer.lock
+      - api/frankenphp/**
+      - api/symfony.lock
+      - compose.yaml
+      - compose.prod.yaml
+      - make/config.mk
+      - make/supply-chain.mk
+      - pwa/.dockerignore
+      - pwa/Dockerfile
+      - pwa/docker/**
+      - pwa/next.config.ts
+      - pwa/package.json
+      - pwa/package-lock.json
+      - renderer/**
+      - tools/supply-chain/**
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: image-scan-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Image scan (${{ matrix.service }})
+    # Skipped on dependabot pull requests for the reason ci.yml's api-build gives.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [php, pwa, renderer]
+
+    env:
+      SCAN_SERVICES: ${{ matrix.service }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the production image
+        run: make images.build.scan
+
+      - name: Scan it for fixable HIGH and CRITICAL vulnerabilities
+        run: make images.scan
+
+  report:
+    name: Report a red scheduled scan
+    needs: scan
+    if: always() && github.event_name == 'schedule' && needs.scan.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # No checkout and no third-party code beside the one write permission of this workflow.
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The weekly production image scan is red
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The scheduled scan failed or could not run: $RUN_URL
+
+          Fix it with a base-image or package bump, or with a dated entry in \`.trivyignore.yaml\`, then re-run the workflow and close this issue."
+          # A lookup or a comment that fails still ends in an issue: a duplicate is better than silence.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq 'map(select(.title == env.TITLE and (has("pull_request") | not))) | .[0].number // empty')" || open=""
+          if [ -z "$open" ] || ! gh issue comment "$open" --body "$body"; then
+            gh issue create --title "$TITLE" --body "$body"
+          fi

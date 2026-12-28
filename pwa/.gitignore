@@ -10,8 +10,8 @@ test-results/
 tests/e2e/.auth/
 
 # Next.js
-.next/
-.next-e2e/
+# Every build directory: `NEXT_DIST_DIR` names one per server, and a dev build holds generated keys.
+.next*/
 out/
 
 # Production

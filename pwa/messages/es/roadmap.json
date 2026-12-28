@@ -1317,7 +1317,7 @@
         },
         "images": {
           "name": "Análisis de imágenes, detección de secretos, SBOM y firma en CI",
-          "note": "docs/saas-production-roadmap.md, Fase A"
+          "note": "detección de secretos y análisis de imágenes, entregados; SBOM y firma, pendientes: docs/saas-production-roadmap.md, Fase A"
         }
       }
     }
