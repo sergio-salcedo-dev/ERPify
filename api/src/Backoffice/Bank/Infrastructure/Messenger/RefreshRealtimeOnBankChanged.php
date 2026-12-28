@@ -10,6 +10,7 @@ use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\MercureBankTopic;
 use Erpify\Backoffice\Bank\Domain\Repository\BankLogoReader;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
 use JsonException;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -24,6 +25,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Created/updated publish the public `toPrimitives()` shape; deleted publishes the
  * bank id alone.
  */
+#[TenantBound]
 final readonly class RefreshRealtimeOnBankChanged
 {
     public function __construct(

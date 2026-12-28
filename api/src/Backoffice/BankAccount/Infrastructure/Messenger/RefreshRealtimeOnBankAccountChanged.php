@@ -9,6 +9,7 @@ use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountDeletedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountStatusChangedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountUpdatedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
 use JsonException;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
@@ -24,6 +25,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Update, but clients reconcile by refetching (a replay is a no-op once in sync), so this handler is
  * intentionally not deduplicated.
  */
+#[TenantBound]
 final readonly class RefreshRealtimeOnBankAccountChanged
 {
     public function __construct(

@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Organization\Organization;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Organization\Organization\Domain\Entity\Organization;
+use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use Erpify\Organization\Organization\Infrastructure\Cli\CommandTenantListener;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\ApplicationTester;
+
+/**
+ * The `--organization` option through the console application itself, whose events a `CommandTester` never
+ * dispatches: a real command that declares it, over real organizations.
+ *
+ * @internal
+ */
+#[CoversClass(CommandTenantListener::class)]
+final class CommandTenantFunctionalTest extends KernelTestCase
+{
+    use ResolvesContainerServices;
+
+    private const string TRUNCATE_SQL
+        = 'TRUNCATE iam_invitation, membership, organization, identity_user, event_store, audit_log CASCADE';
+
+    private const string INVITEE = 'command-tenant@erpify.test';
+
+    private Connection $connection;
+
+    private ApplicationTester $console;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        $application = new Application(self::bootKernel());
+        $application->setAutoExit(false);
+
+        $this->console = new ApplicationTester($application);
+        $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $this->connection->executeStatement(self::TRUNCATE_SQL);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->connection->executeStatement(self::TRUNCATE_SQL);
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function withOneOrganizationTheOptionMayBeLeftOutOrNameIt(): void
+    {
+        $organizationId = $this->provision();
+
+        $this->assertSame(Command::SUCCESS, $this->invite());
+        $this->assertSame(Command::SUCCESS, $this->invite('second-' . self::INVITEE, $organizationId));
+        $this->assertNull(
+            $this->service(ScopedTenantContext::class)->organizationIdIfAny(),
+            'a command that ended left its organization in context',
+        );
+    }
+
+    #[Test]
+    public function anOrganizationTheInstallationDoesNotHoldStopsTheCommandBeforeItWrites(): void
+    {
+        $this->provision();
+
+        $this->assertNotSame(Command::SUCCESS, $this->invite(self::INVITEE, Uuid::generate()));
+        $this->assertNothingWasInvited();
+    }
+
+    #[Test]
+    public function withTwoOrganizationsLeavingItOutStopsTheCommandBeforeItWrites(): void
+    {
+        $this->provision();
+        $this->provision();
+
+        $this->assertNotSame(Command::SUCCESS, $this->invite());
+        $this->assertStringContainsString('--organization', $this->console->getDisplay());
+        $this->assertNothingWasInvited();
+    }
+
+    private function provision(): string
+    {
+        $id = Uuid::generate();
+        $this->service(OrganizationRepository::class)->save(Organization::provision($id, 'ACME'));
+
+        return $id;
+    }
+
+    private function invite(string $email = self::INVITEE, ?string $organizationId = null): int
+    {
+        return $this->console->run([
+            'command' => 'iam:invitation:create',
+            'email' => $email,
+            ...(null === $organizationId ? [] : ['--organization' => $organizationId]),
+        ]);
+    }
+
+    private function assertNothingWasInvited(): void
+    {
+        $this->assertFalse($this->connection->fetchOne('SELECT 1 FROM iam_invitation'));
+        $this->assertFalse(
+            $this->connection->fetchOne('SELECT 1 FROM identity_user WHERE email = ?', [self::INVITEE]),
+        );
+    }
+}

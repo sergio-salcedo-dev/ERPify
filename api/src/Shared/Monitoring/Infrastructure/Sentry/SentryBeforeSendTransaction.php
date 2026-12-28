@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Shared\Monitoring\Infrastructure\Sentry;
 
 use Erpify\Shared\Correlation\Application\CorrelationContext;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Sentry\Event;
 
 /**
@@ -20,6 +21,7 @@ final readonly class SentryBeforeSendTransaction
     public function __construct(
         private SentryEventScrubber $scrubber,
         private CorrelationContext $correlation,
+        private ScopedTenantContext $tenant,
     ) {
     }
 
@@ -27,6 +29,7 @@ final readonly class SentryBeforeSendTransaction
     {
         $scrubbed = $this->scrubber->scrubTransaction($event);
         $scrubbed->setTag(SentryBeforeSend::CORRELATION_TAG, $this->correlation->current());
+        SentryBeforeSend::tagOrganization($scrubbed, $this->tenant);
 
         return $scrubbed;
     }
