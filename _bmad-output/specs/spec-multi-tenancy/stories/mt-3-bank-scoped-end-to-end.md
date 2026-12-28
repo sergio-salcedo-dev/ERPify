@@ -103,7 +103,14 @@ Each production line below was changed alone, the tests run, and the line restor
 
 ## Verification
 
-VERIFY
+| Command | Exit | Result |
+| --- | --- | --- |
+| `make php.unit` | 0 | 8007 tests, 88791 assertions, 19 skipped, 5 min 45 s |
+| `make php.behat` | 0 | 772 scenarios |
+| `make php.stan` | 0 | |
+| `make -k php.quality` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it. No package is new |
+| `make -k php.quality.dry-run` | 2 | the same single member |
+| `npx vitest run`, `npm run lint`, `lint:graph`, `typecheck`, Prettier over the changed PWA files | 0 | |
 
 **The migration**, on a database of its own:
 

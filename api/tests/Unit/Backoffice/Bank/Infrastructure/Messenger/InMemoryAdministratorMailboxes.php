@@ -14,6 +14,9 @@ use Override;
  */
 final readonly class InMemoryAdministratorMailboxes implements OrganizationAdministratorMailboxes
 {
+    /** The one organization that has administrators. */
+    public const string ORGANIZATION_ID = FixedTenantContext::ORGANIZATION_ID;
+
     /**
      * @param array<string, list<string>> $mailboxes
      */
@@ -25,7 +28,7 @@ final readonly class InMemoryAdministratorMailboxes implements OrganizationAdmin
     public static function holding(string ...$mailboxes): self
     {
         return new self([
-            FixedTenantContext::ORGANIZATION_ID => \array_values($mailboxes),
+            self::ORGANIZATION_ID => \array_values($mailboxes),
             FixedTenantContext::OTHER_ORGANIZATION_ID => ['stranger@erpify.test'],
         ]);
     }

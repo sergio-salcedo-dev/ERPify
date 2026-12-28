@@ -53,7 +53,7 @@ final class SendEmailOnBankChangedTest extends TestCase
             ['name' => 'Acme', 'shortName' => 'ACM', 'createdAt' => 'yesterday'],
             '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8e',
             '2017-03-08T14:22:37+00:00',
-        )->ofOrganization('0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8f'));
+        )->ofOrganization(InMemoryAdministratorMailboxes::ORGANIZATION_ID));
 
         $this->assertSame('bank.updated.subject', $mailer->lastSubject?->key);
         $this->assertSame(
