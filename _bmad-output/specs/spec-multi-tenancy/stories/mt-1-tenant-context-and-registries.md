@@ -92,11 +92,11 @@ body; the log processor writing nothing.
 
 ## Verification
 
-Run on the final tree of the review fixes:
+Run on the review fixes with `main` (the dependency batch of 2026-12-28) merged:
 
 | Command | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` | 0 | 7829 tests, 85200 assertions, 19 skipped |
+| `make php.unit` | 0 | 7829 tests, 85222 assertions, 19 skipped |
 | `make php.behat` | 0 | 772 scenarios, 7777 steps |
 | `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
 
