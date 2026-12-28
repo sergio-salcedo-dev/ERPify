@@ -10,10 +10,12 @@ Retire the working artifacts whose PRs are merged without losing a decision, rep
 ## Decisions
 
 1. **An artifact is deleted on git's evidence, not on its marker.** Each one's PR was read as merged through the API.
-   What was recorded nowhere else moved first: the production-build e2e proposal to `deferred-work.md` (DW-80), the
-   undecided `SessionStart` hook to `docs/runbooks/cloud-agent-session.md`, and "the organization surface only reads" to
-   `docs/adr/authorization-model-boundaries.md` D5. *Discarded:* deleting on `in-review`/`done`, and leaving those three
-   in PR bodies, which nobody reads when deciding.
+   What was recorded nowhere else moved first: the production-build e2e proposal, with the known local e2e red, to
+   `deferred-work.md` (DW-80); the undecided `SessionStart` hook to `docs/runbooks/cloud-agent-session.md`; "the
+   organization surface only reads" to `docs/adr/authorization-model-boundaries.md` D5; the discarded
+   `turbopackMemoryEviction` to `pwa/next.config.ts`. A fifth was a defect and is fixed instead: the mocked bank fixtures
+   answered shapes the API does not. *Discarded:* deleting on `in-review`/`done`, and leaving these in PR bodies, which
+   nobody reads when deciding.
 2. **Both documents handoffs stay.** `doc-9-closeout` has a merged PR, but that PR carried the handoff and not the work:
    the series-erasure time budget and the "three foreign keys" count are still open. `documents-unified` holds open owner
    items and its epic is parked.
@@ -27,8 +29,8 @@ Retire the working artifacts whose PRs are merged without losing a decision, rep
 5. **The strip wraps, and its nine steps fit one line at 1280.** *Discarded:* keeping the horizontal scroll, whose last
    step sits behind an edge nothing marks; wrapping without narrowing the step, which left step 9 alone on a line.
 6. **One clause in the root `CLAUDE.md`.** Measured by renaming members in the generated contract and running `tsc`:
-   `alias`, written by name, is two errors in the adapter; `code`, which arrives through a spread, is none in `src/` and
-   is caught only by its own pin, `passwordProofContract.test.ts`.
+   `alias`, written by name, is two errors in the adapter; `code`, renamed in an operation that receives it
+   through the spread, is none in `src/` and is caught only by its own pin, `passwordProofContract.test.ts`.
 
 ## Acceptance criteria and evidence
 
@@ -36,7 +38,7 @@ Retire the working artifacts whose PRs are merged without losing a decision, rep
 |----|----------|
 | No deleted artifact holds the only record of a decision, or an accepted-risk tag | Table in the PR body; `git grep` of the names and of the tag |
 | No kept file points at a deleted one | `git grep` of each name; the board's comment names #1083 |
-| The relative date is one line in every table that shows it, in both languages | `RelativeDate.test.tsx`; `shortRelative.test.ts` sweeps ten years of ages against the longest phrase; browser measurement below |
+| The relative date is one line in every table that shows it, in both languages | `RelativeDate.test.tsx`; `shortRelative.test.ts` sweeps ten years of ages, past and future, in June and on both clock changes, for the longest phrase and for a zero count; browser measurement below |
 | The last step of the strip is visible | `docs/flow/page.test.tsx`; browser measurement below |
 | No horizontal page scroll | Browser measurement below |
 | The clause states what the compiler does | The two `tsc` runs of decision 6 |
@@ -63,13 +65,20 @@ On the tree merged with `main` at #1454. No file under `api/` changes, so Behat 
 | Command | Exit |
 |---|---|
 | new tests before the change (`vitest run`, three files) | 1 (14 failed) |
-| `npx vitest run` | 0 (4133 passed, 1 skipped) |
+| `npx vitest run` | 0 (4136 passed, 1 skipped, final tree) |
 | `npm run lint`, `lint:graph`, `typecheck`, `format` | 0 each |
 | `make php.stan` | 0 |
 | `make -k php.quality`, `make -k php.quality.dry-run` | 2 each: only `composer.check.missing-deps`, whose local image lacks `apcu`; CI decides it |
 | `make php.unit` | 0 (Tests: 7713, Assertions: 84309, Skipped: 19.) |
 | `make bmad.status.audit` | 0 |
+| after the review: the clock-change tests before the fix | 1 (2 failed) |
+| after the review: bank e2e specs, mocked and real API, own stack | 0 (108 passed) |
 
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter and Acceptance Auditor have not run.
+All three ran on 2026-12-28 over a16ac7b3. No GRAVE, one MAJOR: on the day the clocks go back, a row aged 24 to 25 hours
+read "hace 0 días". Every patch is applied: that one, with the sweep now run over both clock changes and refusing a zero
+count; the accepted table/card difference, written in `pwa/DESIGN.md`; the 30-day month in the port's docblock; the mocked
+bank fixtures typed from the generated contract; the known local e2e red named in DW-80; the discarded eviction setting
+beside the one it does not replace; and the PR body's list, row and evidence. Dismissed: a wrapped strip line that ends in an
+arrow, which is `aria-hidden` over numbered steps. No layer has read the fixes.
