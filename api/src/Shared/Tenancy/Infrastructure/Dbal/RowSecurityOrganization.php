@@ -47,8 +47,10 @@ final class RowSecurityOrganization
      */
     public function actingFor(string $organizationId, callable $work): mixed
     {
+        Uuid::ensure($organizationId);
+
         $outer = $this->named;
-        $this->named = Uuid::ensure($organizationId);
+        $this->named = $organizationId;
 
         try {
             return $work();

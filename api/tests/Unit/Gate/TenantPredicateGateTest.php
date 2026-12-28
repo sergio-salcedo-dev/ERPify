@@ -88,7 +88,11 @@ final class TenantPredicateGateTest extends TestCase
             $reason = \trim($sides[1] ?? '');
 
             $this->assertNotSame('', $reason, 'An exemption states its reason: ' . $line);
-            $exemptions[$method] = $reason;
+
+            // The holders of the connection no policy holds are DatabaseRoleHoldersGateTest's to judge.
+            if (!\str_ends_with($method, '::sweep connection')) {
+                $exemptions[$method] = $reason;
+            }
         }
 
         return $exemptions;

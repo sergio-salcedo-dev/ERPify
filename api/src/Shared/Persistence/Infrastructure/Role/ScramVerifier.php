@@ -33,9 +33,12 @@ final readonly class ScramVerifier
         $salt = \base64_decode($parts['salt'], true);
 
         return false !== $salt
-            && \hash_equals($verifier, self::compute($password, $salt, (int) $parts['iterations']));
+            && \hash_equals($verifier, self::compute($password, $salt, \max(1, (int) $parts['iterations'])));
     }
 
+    /**
+     * @param positive-int $iterations
+     */
     private static function compute(#[SensitiveParameter] string $password, string $salt, int $iterations): string
     {
         $salted = \hash_pbkdf2('sha256', $password, $salt, $iterations, 32, true);

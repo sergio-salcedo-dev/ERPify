@@ -37,6 +37,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Organization/Organization/Infrastructure/Cli/CommandTenantListener.php' => true,
         'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSend.php' => false,
         'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSendTransaction.php' => false,
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/RefuseTenantlessDeliveryMiddleware.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php' => false,
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php' => true,
@@ -49,6 +50,12 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php',
         'Shared/Tenancy/Infrastructure/Messenger/TenantStamp.php',
         'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php',
+    ];
+
+    /** The files that may run a statement on the rows of an organization the unit of work does not act for. */
+    private const array ACTS_FOR_A_NAMED_ORGANIZATION = [
+        'Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php',
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php',
     ];
 
     #[Test]
@@ -84,6 +91,24 @@ final class TenantContextOwnershipGateTest extends TestCase
 
         $this->assertSame(self::NAMES_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
             . 'names, so a file that can stamp one can choose it.');
+    }
+
+    #[Test]
+    public function onlyReviewedFilesActForAnOrganizationTheyName(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if (1 === \preg_match('/\bactingFor\b/', $code)) {
+                $found[] = $file;
+            }
+        }
+
+        \sort($found);
+
+        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
+            . 'whatever organization RowSecurityOrganization names, so a file that names one reads and writes its '
+            . 'rows whoever the unit of work acts for.');
     }
 
     /**

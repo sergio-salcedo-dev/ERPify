@@ -9,15 +9,12 @@ use Behat\Behat\Hook\Scope\BeforeScenarioScope;
 use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Behat\State\FixturesChangeTracker;
-use Exception;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use InvalidArgumentException;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Process\Process;
 use UnexpectedValueException;
 
 /**
@@ -36,8 +33,8 @@ use UnexpectedValueException;
  * Doctrine connection in play is this process's own. We close it before
  * each maintenance call so PHP-side Doctrine reopens cleanly afterwards.
  *
- * Postgres-only; the maintenance connection needs DROP/CREATE DATABASE
- * privileges. Don't run two suites in parallel against the same DB.
+ * Postgres-only; the maintenance connection is the owner's, which may DROP and CREATE a database.
+ * Don't run two suites in parallel against the same DB.
  */
 final class FixturesContext implements Context
 {
@@ -109,59 +106,47 @@ final class FixturesContext implements Context
         FixturesChangeTracker::reset();
     }
 
+    /**
+     * Each command is a process of its own, connected as the owner of the database: the application's role, which
+     * this process and the requests it serves are connected as, may not change the schema or empty a table.
+     */
     private function loadFixtures(BeforeScenarioScope $scope): void
     {
         $this->entityManager->clear();
 
-        $application = new Application($this->kernel);
-        $application->setAutoExit(false);
-
-        $this->runConsole($application, [
-            'command' => 'doctrine:database:create',
-            '--if-not-exists' => true,
-            '--no-interaction' => true,
-            '--quiet' => true,
-        ], $scope);
-
-        $this->runConsole($application, [
-            'command' => 'doctrine:migrations:migrate',
-            '--no-interaction' => true,
-            '--allow-no-migration' => true,
-            '--quiet' => true,
-        ], $scope);
-
-        $this->runConsole($application, [
-            'command' => 'hautelook:fixtures:load',
-            '--no-interaction' => true,
-            '--purge-with-truncate' => true,
-            '--quiet' => true,
-        ], $scope);
+        $this->runConsoleAsOwner(['doctrine:database:create', '--if-not-exists'], $scope);
+        $this->runConsoleAsOwner(['doctrine:migrations:migrate', '--allow-no-migration'], $scope);
+        $this->runConsoleAsOwner(['database:roles:provision'], $scope);
+        $this->runConsoleAsOwner(['hautelook:fixtures:load', '--purge-with-truncate'], $scope);
 
         // Hautelook's purge truncates ORM-entity tables only. The event-store backbone tables are raw
         // DBAL (no entity), so they would carry rows across suite runs into the cloned backup and
         // pollute event-count assertions. Truncate them here so the backup — and every per-feature
         // restore cloned from it — starts empty, exactly as the old ORM-entity domain_event table did.
-        $this->entityManager->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
             'TRUNCATE event_store, projection_checkpoint, bank_count, handled_domain_event, audit_log RESTART IDENTITY',
         );
     }
 
     /**
-     * @param array<string, scalar|null> $input
-     *
-     * @throws Exception
+     * @param non-empty-list<string> $command
      */
-    private function runConsole(Application $application, array $input, BeforeScenarioScope $scope): void
+    private function runConsoleAsOwner(array $command, BeforeScenarioScope $scope): void
     {
-        $exitCode = $application->run(new ArrayInput($input), new NullOutput());
+        $process = new Process(
+            ['bin/as-database-owner', PHP_BINARY, 'bin/console', ...$command, '--no-interaction', '--quiet'],
+            $this->kernel->getProjectDir(),
+            timeout: null,
+        );
 
-        if (0 !== $exitCode) {
+        if (0 !== $process->run()) {
             throw new UnexpectedValueException(\sprintf(
-                'Failed to run "%s" before scenario at %s:%d (exit %d).',
-                (string) ($input['command'] ?? 'unknown'),
+                'Failed to run "%s" before scenario at %s:%d (exit %d): %s',
+                $command[0],
                 $scope->getFeature()->getFile() ?? 'unknown',
                 $scope->getScenario()->getLine(),
-                $exitCode,
+                (int) $process->getExitCode(),
+                $process->getErrorOutput(),
             ));
         }
     }
@@ -169,14 +154,14 @@ final class FixturesContext implements Context
     private function backupDatabase(): void
     {
         $connection = $this->entityManager->getConnection();
-        $params = $connection->getParams();
-        $dbName = $this->requireDbName($params);
+        $dbName = $this->requireDbName($connection->getParams());
         $backupName = $dbName . '_behat_backup';
 
         $this->entityManager->clear();
         $connection->close();
+        OwnerConnection::beside($connection)->close();
 
-        $maintenance = $this->openMaintenanceConnection($params);
+        $maintenance = OwnerConnection::openBeside($connection, 'postgres');
 
         try {
             $this->cloneDatabase($maintenance, $dbName, $backupName);
@@ -188,32 +173,20 @@ final class FixturesContext implements Context
     private function restoreDatabase(): void
     {
         $connection = $this->entityManager->getConnection();
-        $params = $connection->getParams();
-        $dbName = $this->requireDbName($params);
+        $dbName = $this->requireDbName($connection->getParams());
         $backupName = $dbName . '_behat_backup';
 
         $this->entityManager->clear();
         $connection->close();
+        OwnerConnection::beside($connection)->close();
 
-        $maintenance = $this->openMaintenanceConnection($params);
+        $maintenance = OwnerConnection::openBeside($connection, 'postgres');
 
         try {
             $this->cloneDatabase($maintenance, $backupName, $dbName);
         } finally {
             $maintenance->close();
         }
-    }
-
-    /**
-     * @param array<string, mixed> $params
-     */
-    private function openMaintenanceConnection(array $params): Connection
-    {
-        $params['dbname'] = 'postgres';
-        unset($params['url']);
-
-        /** @phpstan-ignore argument.type */
-        return DriverManager::getConnection($params);
     }
 
     private function cloneDatabase(Connection $connection, string $sourceDb, string $targetDb): void

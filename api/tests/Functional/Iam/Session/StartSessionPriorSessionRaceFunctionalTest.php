@@ -18,6 +18,7 @@ use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Override;
@@ -89,7 +90,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
 
         $this->outside?->close();
         $this->outside = null;
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id = CAST(:u AS uuid) OR aggregate_id IN'
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:u AS uuid))',
             ['u' => $this->userId],

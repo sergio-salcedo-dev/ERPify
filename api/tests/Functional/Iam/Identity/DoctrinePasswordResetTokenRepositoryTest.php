@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrinePasswordResetTokenRepository;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -146,7 +147,9 @@ final class DoctrinePasswordResetTokenRepositoryTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            $this->connection->executeStatement('TRUNCATE identity_password_reset_token RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE identity_password_reset_token RESTART IDENTITY CASCADE')
+            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

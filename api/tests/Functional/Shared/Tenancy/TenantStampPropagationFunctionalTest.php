@@ -49,6 +49,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(ScopedTenantContext::class)]
 #[CoversClass(StampTenantMiddleware::class)]
@@ -168,6 +169,37 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
         $rig->consume(1);
 
         $this->assertSame(['edited' => [null]], $this->seen);
+    }
+
+    /**
+     * What the database holds rows to follows the message too, whether the one before ended well or threw.
+     */
+    #[Test]
+    #[DataProvider('transports')]
+    public function theDatabaseIsToldTheOrganizationOfEachMessageAndNobodyForOneOfNone(string $transport): void
+    {
+        $other = Uuid::generate();
+        $told = [];
+        $rig = $this->tenantRig($transport, function (CorrelationProbeMessage $message) use (&$told): void {
+            $told[$message->step] = $this->connection->fetchOne('SELECT current_organization()');
+
+            if ('failing' === $message->step) {
+                throw new UnrecoverableMessageHandlingException('the handler failed');
+            }
+        });
+
+        $this->publishUnder(self::ORGANIZATION, $rig, 'handled');
+        $this->publishUnder(null, $rig, 'of-none');
+        $this->publishUnder($other, $rig, 'failing');
+        $this->publishUnder(null, $rig, 'of-none-after-a-failure');
+        $rig->consume(4);
+
+        $this->assertSame([
+            'handled' => self::ORGANIZATION,
+            'of-none' => null,
+            'failing' => $other,
+            'of-none-after-a-failure' => null,
+        ], $told);
     }
 
     /**

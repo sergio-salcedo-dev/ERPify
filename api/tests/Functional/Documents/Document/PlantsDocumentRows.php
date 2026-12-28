@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Domain\CustodyEvent;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
 /**
@@ -35,7 +36,7 @@ trait PlantsDocumentRows
 
     private function emptyDocumentTables(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'TRUNCATE bank_account_evidence, document_custody, document, document_series',
         );
     }

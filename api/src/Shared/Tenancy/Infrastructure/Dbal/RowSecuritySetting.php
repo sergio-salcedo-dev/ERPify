@@ -26,6 +26,12 @@ final class RowSecuritySetting
     /** Statements that can move the setting without this class: whatever ends a transaction or resets the session. */
     private const string MOVES_THE_SETTING = '/^\s*(?:ROLLBACK|COMMIT|END|ABORT|RESET|DISCARD|SET)\b/i';
 
+    /**
+     * The one kind of statement an aborted transaction accepts. Nothing may be sent ahead of it, and on its own it
+     * touches no row.
+     */
+    private const string UNWINDS = '/^\s*ROLLBACK\b[^;]*;?\s*$/i';
+
     /** What the server is known to hold, or `null` when that is not known. */
     private ?string $held = null;
 
@@ -35,8 +41,12 @@ final class RowSecuritySetting
     ) {
     }
 
-    public function align(): void
+    public function alignFor(string $sql): void
     {
+        if (1 === \preg_match(self::UNWINDS, $sql)) {
+            return;
+        }
+
         $organizationId = $this->organization->current();
 
         if ($organizationId === $this->held) {

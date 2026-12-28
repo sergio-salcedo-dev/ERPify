@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Erpify\Shared\Event\Infrastructure\Messenger\DbalFailedMessagePruner;
 use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
@@ -123,7 +124,7 @@ final class FailedMessagePrunePlanFunctionalTest extends KernelTestCase
                 ],
                 ['createdAt' => Types::DATETIME_IMMUTABLE, 'rows' => Types::INTEGER],
             );
-            $connection->executeStatement('ANALYZE messenger_messages');
+            OwnerConnection::letAnalyze($connection, 'messenger_messages');
 
             $plan = $connection->fetchOne(
                 'EXPLAIN (FORMAT JSON) ' . $statement,

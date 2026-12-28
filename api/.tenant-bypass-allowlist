@@ -11,6 +11,13 @@
 # The METHOD is the exemption, never the file: a second query added beside an exempt one is still refused.
 # `class body` stands for a statement held in a constant.
 #
+# A second kind of line names a file that holds the `sweep` connection, whose role no row-level security policy holds:
+#   <path under api/src>::sweep connection => <reason>
+# It is for a sweep that has to reach the rows of every organization in one statement, and only a worker or a command
+# can use it: the process that answers requests is started without its credential, so a controller that reached one
+# could not connect. Work that has a list of organizations, or a record that names one, goes through
+# `RowSecurityOrganization::actingFor()` instead and stays held to each. DatabaseRoleHoldersGateTest judges these.
+#
 # HOW TO DECIDE for the line you are about to add: the statement must act for no organization (housekeeping that
 # has to reach every row, a rebuild) or for a PERSON, who belongs to none. "The caller has already checked" is not
 # a reason; the predicate is cheaper than the argument.

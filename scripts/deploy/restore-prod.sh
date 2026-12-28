@@ -328,11 +328,15 @@ log_info "Restoring database from $db_file …"
 # The single quotes are load-bearing: $POSTGRES_USER and $POSTGRES_DB are the
 # container's environment, expanded by the shell inside it. Expanding them here
 # would pass the host's empty values.
+# The dump's grants name roles this server may not have, and one missing role would roll the whole restore back.
+# Neither they nor the owners are taken from it: the entrypoint of the one-off php container below, which replays the
+# erasure ledger, provisions the roles and their grants before anything connects as them.
 hold_reason="the outcome of pg_restore is unknown"
 status=0
 # shellcheck disable=SC2016
 compose exec -T database sh -c '
-  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction && exit 0
+  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists \
+    --no-owner --no-privileges --single-transaction && exit 0
   status=$?; [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"

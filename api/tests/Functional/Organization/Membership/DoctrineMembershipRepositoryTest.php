@@ -12,6 +12,7 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineM
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -21,7 +22,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * organization scope query returns the right rows, `remove` hard-deletes, and the physical
  * `membership.organization_id` → `organization.id` foreign key rejects an orphan membership.
  *
- * Each test runs inside a transaction that truncates the organization graph and always rolls back.
+ * Each test empties the organization graph and runs inside a transaction that always rolls back.
  *
  * @internal
  */
@@ -70,9 +71,17 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      * The UNIQUE index on `user_id` is what holds the invariant, so the second row is only reachable with it
      * gone — dropped inside the rolled-back transaction, which restores it with everything else. Reading the
      * first match instead would hand the login path an organization chosen by scan order.
+     *
+     * It runs as the owner of the database, because the application's role may not drop an index.
      */
     public function testAUserWithTwoMembershipsIsRefusedRatherThanResolvedToEitherOrganization(): void
     {
+        $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
+        $this->entityManager = $entityManager;
+        $this->connection = $entityManager->getConnection();
+        $this->repository = new DoctrineMembershipRepository($entityManager);
+        $this->organizations = new DoctrineOrganizationRepository($entityManager);
+
         $this->inRolledBackTransaction(function (): void {
             $index = $this->connection->fetchOne(
                 "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
@@ -173,10 +182,12 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      */
     private function inRolledBackTransaction(callable $testBody): void
     {
+        OwnerConnection::beside($this->connection)
+            ->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE')
+        ;
         $this->connection->beginTransaction();
 
         try {
-            $this->connection->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE');
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

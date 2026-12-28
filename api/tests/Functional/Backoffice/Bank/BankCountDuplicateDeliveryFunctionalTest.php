@@ -13,6 +13,7 @@ use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -63,7 +64,7 @@ final class BankCountDuplicateDeliveryFunctionalTest extends KernelTestCase
 
         try {
             // Other tests leave events of organizations they have since removed.
-            $connection->executeStatement('DELETE FROM event_store');
+            OwnerConnection::beside($connection)->executeStatement('DELETE FROM event_store');
             // Bring the projection to head so the appended event below is the only unprocessed delta.
             $projectionRunner->catchUp(self::PROJECTION);
             $baseline = $readModel->total(FixedTenantContext::ORGANIZATION_ID);

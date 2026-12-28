@@ -19,6 +19,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -56,7 +57,7 @@ final class AuditEventDetailFunctionalTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = self::createClient();
-        $this->connection()->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
 
         $this->authenticateClient($this->client);
     }

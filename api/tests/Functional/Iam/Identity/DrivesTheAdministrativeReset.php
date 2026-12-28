@@ -13,6 +13,7 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -79,7 +80,7 @@ trait DrivesTheAdministrativeReset
                 'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid) OR actor_id = CAST(:id AS uuid)',
                 ['id' => $id],
             );
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 'DELETE FROM event_store WHERE aggregate_id = CAST(:id AS uuid)',
                 ['id' => $id],
             );

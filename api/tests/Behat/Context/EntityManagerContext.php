@@ -8,10 +8,12 @@ use Behat\Gherkin\Node\TableNode;
 use Behat\Hook\BeforeStep;
 use Behat\Step\Given;
 use Behat\Step\Then;
+use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\Support\PostProcess\TableShouldMatchTrait;
 use Erpify\Tests\Behat\Support\Tool\EntityManagerToolTrait;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
@@ -23,6 +25,9 @@ use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
  * parsing and query-building helpers live in {@see EntityManagerToolTrait}; raw SQL steps
  * live in {@see SqlQueryContext}.
  *
+ * It works as the owner of the database: as the application, which no organization is in context for here, a step
+ * that expects no entity would pass over one a policy hides.
+ *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -33,12 +38,18 @@ class EntityManagerContext extends AbstractContext
 
     private const string ENTITY_FOUND_BY_REGEX_PREFIX = '/^(?:the|The) entity "([^"]*)" found by "([^"]*)" ';
 
+    protected readonly EntityManagerInterface $entityManager;
+
     protected readonly PropertyAccessorInterface $propertyAccessor;
 
     public function __construct(
-        protected readonly EntityManagerInterface $entityManager,
+        private readonly EntityManagerInterface $applicationEntityManager,
         protected readonly ?string $entityNamespace = null,
     ) {
+        $this->entityManager = new EntityManager(
+            OwnerConnection::beside($applicationEntityManager->getConnection()),
+            $applicationEntityManager->getConfiguration(),
+        );
         $this->propertyAccessor = PropertyAccess::createPropertyAccessorBuilder()
             ->enableExceptionOnInvalidIndex()
             ->getPropertyAccessor()
@@ -47,11 +58,13 @@ class EntityManagerContext extends AbstractContext
 
     /**
      * FoB's SymfonyExtension boots a separate test container; entities written by the request
-     * kernel are invisible to this context's EM until we clear our identity map.
+     * kernel are invisible to this context's EM until we clear our identity map. The application's
+     * own is cleared with it, so a request reads the row a step has just written.
      */
     #[BeforeStep]
     public function clearEntityManagerBeforeStep(): void
     {
+        $this->applicationEntityManager->clear();
         $this->entityManager->clear();
     }
 

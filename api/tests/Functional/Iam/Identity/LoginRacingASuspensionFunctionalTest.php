@@ -15,6 +15,7 @@ use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -98,7 +99,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
 
         if ('' !== $this->userId) {
             $outside = $this->outsideConnection();
-            $outside->executeStatement(
+            OwnerConnection::beside($outside)->executeStatement(
                 'DELETE FROM event_store WHERE aggregate_id = CAST(:u AS UUID) OR aggregate_id IN '
                 . '(SELECT id FROM iam_session WHERE user_id = CAST(:u AS UUID))',
                 ['u' => $this->userId],

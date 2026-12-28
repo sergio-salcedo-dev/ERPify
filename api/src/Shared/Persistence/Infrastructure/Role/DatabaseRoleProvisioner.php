@@ -71,11 +71,11 @@ final readonly class DatabaseRoleProvisioner
 
         // Written only when it differs: the roles belong to the whole server, and two databases provisioned at the
         // same time would otherwise update the same row and one of them would fail.
-        if (true !== $stored['as_expected']) {
+        if (true !== ($stored['as_expected'] ?? null)) {
             $this->connection->executeStatement('ALTER ROLE ' . $role . ' ' . $attributes);
         }
 
-        $verifier = $stored['rolpassword'];
+        $verifier = $stored['rolpassword'] ?? null;
 
         if (!\is_string($verifier) || !ScramVerifier::matches($verifier, $credential->password)) {
             $this->connection->executeStatement(\sprintf(
@@ -90,14 +90,16 @@ final readonly class DatabaseRoleProvisioner
     {
         $data = 'SELECT, INSERT, UPDATE, DELETE';
 
-        foreach ([
-            'GRANT USAGE ON SCHEMA public TO ' . $roles,
-            'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ' . $roles,
-            \sprintf('GRANT %s ON ALL TABLES IN SCHEMA public TO %s', $data, $roles),
-            'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ' . $roles,
-            \sprintf('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT %s ON TABLES TO %s', $data, $roles),
-            'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ' . $roles,
-        ] as $statement) {
+        foreach (
+            [
+                'GRANT USAGE ON SCHEMA public TO ' . $roles,
+                'REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ' . $roles,
+                \sprintf('GRANT %s ON ALL TABLES IN SCHEMA public TO %s', $data, $roles),
+                'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ' . $roles,
+                \sprintf('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT %s ON TABLES TO %s', $data, $roles),
+                'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO ' . $roles,
+            ] as $statement
+        ) {
             $this->connection->executeStatement($statement);
         }
 

@@ -20,6 +20,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -87,7 +88,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
         ];
 
         foreach ($subjectColumns as $table => $column) {
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS uuid)', $table, $column),
                 ['id' => $this->userId],
             );

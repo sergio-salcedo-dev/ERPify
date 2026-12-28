@@ -12,6 +12,7 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -108,7 +109,9 @@ final class DoctrineSessionLockedReadTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            $this->connection->executeStatement('TRUNCATE iam_session RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE iam_session RESTART IDENTITY CASCADE')
+            ;
             $testBody();
         } finally {
             if ($this->connection->isTransactionActive()) {

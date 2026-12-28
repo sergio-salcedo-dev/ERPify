@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\UserProvider;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -90,8 +91,12 @@ final class LoginPasswordRehashFunctionalTest extends WebTestCase
 
     protected function tearDown(): void
     {
-        $this->connection->executeStatement(\sprintf('DROP TRIGGER IF EXISTS %s ON identity_user', self::FAULT));
-        $this->connection->executeStatement(\sprintf('DROP FUNCTION IF EXISTS %s()', self::FAULT));
+        OwnerConnection::beside($this->connection)
+            ->executeStatement(\sprintf('DROP TRIGGER IF EXISTS %s ON identity_user', self::FAULT))
+        ;
+        OwnerConnection::beside($this->connection)
+            ->executeStatement(\sprintf('DROP FUNCTION IF EXISTS %s()', self::FAULT))
+        ;
 
         if ('' !== $this->userId) {
             $this->connection->executeStatement(
@@ -263,11 +268,11 @@ final class LoginPasswordRehashFunctionalTest extends WebTestCase
 
     private function refuseCredentialWrites(): void
     {
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'CREATE FUNCTION ' . self::FAULT . '() RETURNS trigger LANGUAGE plpgsql AS $body$ BEGIN'
             . ' RAISE EXCEPTION $msg$credential write refused by the test$msg$; END $body$',
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'CREATE TRIGGER ' . self::FAULT . ' BEFORE UPDATE OF password_hash ON identity_user FOR EACH ROW'
             . " WHEN (NEW.id = '" . $this->userId . "'::uuid) EXECUTE FUNCTION " . self::FAULT . '()',
         );

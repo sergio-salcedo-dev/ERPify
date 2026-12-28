@@ -13,6 +13,7 @@ use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBa
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -104,7 +105,9 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
      */
     private function seedOneAccount(): string
     {
-        $this->connection->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($this->connection)
+            ->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE')
+        ;
 
         $bankId = Uuid::v7()->toRfc4122();
         $this->entityManager->persist(Bank::create(

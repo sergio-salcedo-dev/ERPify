@@ -27,6 +27,7 @@ use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -345,7 +346,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
 
     private function truncate(): void
     {
-        $this->connection->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
     }
 
     /**

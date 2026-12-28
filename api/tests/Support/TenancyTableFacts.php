@@ -19,6 +19,11 @@ final readonly class TenancyTableFacts
      *                                                                                       holds it in a readonly
      *                                                                                       property; `null` when no
      *                                                                                       entity maps the table
+     * @param bool                                               $holdsRowsToOrganization    whether forced row-level
+     *                                                                                       security compares each row
+     *                                                                                       read and each row written
+     *                                                                                       with the organization of
+     *                                                                                       the connection
      */
     public function __construct(
         public array $columns,
@@ -26,6 +31,7 @@ final readonly class TenancyTableFacts
         public bool $hasOrganizationLedIndex,
         public array $uniquesWithoutOrganization,
         public ?bool $entityFixesOrganization,
+        public bool $holdsRowsToOrganization,
     ) {
     }
 }

@@ -6,6 +6,8 @@ namespace Erpify\Tests\Support\Database;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 
 /**
@@ -24,10 +26,11 @@ final class OwnerConnection
 
     public static function beside(Connection $application): Connection
     {
-        $params = $application->getParams();
-        $database = $params['dbname'] ?? throw new RuntimeException('The application names no database.');
+        $database = $application->getParams()['dbname'] ?? throw new RuntimeException(
+            'The application names no database.',
+        );
 
-        return self::$connections[$database] ??= DriverManager::getConnection(self::params($application));
+        return self::$connections[$database] ??= self::openBeside($application);
     }
 
     /**
@@ -35,7 +38,16 @@ final class OwnerConnection
      */
     public static function openBeside(Connection $application, ?string $database = null): Connection
     {
-        $params = self::params($application);
+        $url = \getenv('DATABASE_OWNER_URL');
+        $owner = \is_string($url) ? \parse_url($url) : false;
+
+        if (!\is_array($owner) || !isset($owner['user'], $owner['pass'])) {
+            throw new RuntimeException('DATABASE_OWNER_URL is not set: run the suite in the php container.');
+        }
+
+        $params = $application->getParams();
+        $params['user'] = \rawurldecode($owner['user']);
+        $params['password'] = \rawurldecode($owner['pass']);
 
         if (null !== $database) {
             $params['dbname'] = $database;
@@ -45,21 +57,35 @@ final class OwnerConnection
     }
 
     /**
-     * @phpstan-return Params
+     * Refreshes the planner's statistics of a table with the rows the application's open transaction wrote, which no
+     * other session sees. The privilege it needs is one no statement of the application uses, so it is granted here
+     * and taken back.
      */
-    private static function params(Connection $application): array
+    public static function letAnalyze(Connection $application, string $table): void
     {
-        $url = \getenv('DATABASE_OWNER_URL');
-        $owner = \is_string($url) ? \parse_url($url) : false;
+        $role = $application->fetchOne('SELECT quote_ident(current_user)');
 
-        if (!\is_array($owner) || !isset($owner['user'], $owner['pass'])) {
-            throw new RuntimeException('DATABASE_OWNER_URL is not set: run the suite in the php container.');
+        if (!\is_string($role)) {
+            throw new RuntimeException('The application is connected as nobody.');
         }
 
-        return [
-            ...$application->getParams(),
-            'user' => \rawurldecode($owner['user']),
-            'password' => \rawurldecode($owner['pass']),
-        ];
+        $owner = self::beside($application);
+        $owner->executeStatement(\sprintf('GRANT MAINTAIN ON %s TO %s', $table, $role));
+
+        try {
+            $application->executeStatement('ANALYZE ' . $table);
+        } finally {
+            $owner->executeStatement(\sprintf('REVOKE MAINTAIN ON %s FROM %s', $table, $role));
+        }
+    }
+
+    /**
+     * An entity manager over a session of its own, for a repository whose own predicate is under test: held to one
+     * organization by a policy, a query that forgot its predicate answers as if it had it. The caller
+     * works in a transaction and rolls it back.
+     */
+    public static function entityManagerBeside(EntityManagerInterface $application): EntityManagerInterface
+    {
+        return new EntityManager(self::openBeside($application->getConnection()), $application->getConfiguration());
     }
 }

@@ -22,6 +22,7 @@ use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -93,7 +94,7 @@ final class LoginRacingAnErasureFunctionalTest extends KernelTestCase
         }
 
         $connection = $this->outsideConnection();
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM event_store WHERE aggregate_id IN '
             . '(SELECT id FROM iam_session WHERE user_id = CAST(:u AS UUID)) OR payload::text ILIKE :pattern',
             ['u' => $this->subjectId, 'pattern' => '%' . $this->subjectId . '%'],

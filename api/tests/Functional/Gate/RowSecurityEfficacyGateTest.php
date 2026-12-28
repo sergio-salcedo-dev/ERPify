@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Gate;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
+use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
+use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
+use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Tests\Support\TenancyTableRules;
+use Override;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The policy of every `tenant-owned` table holds the application's own connection, over two organizations with rows
+ * of their own and statements that name neither: what a query that forgot its predicate would send.
+ *
+ * What it cannot see is the sweep connection, a writer on the database's side, and a policy whose expression is
+ * wrong in a way these two organizations do not exercise.
+ *
+ * @internal
+ */
+#[CoversNothing]
+final class RowSecurityEfficacyGateTest extends KernelTestCase
+{
+    use ResolvesContainerServices;
+
+    private Connection $connection;
+
+    private SeededOrganization $mine;
+
+    private SeededOrganization $theirs;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->connection = $this->service(Connection::class);
+        $container = self::getContainer();
+        [$this->mine, $this->theirs] = (new TwoOrganizations($container, new TenantRows($container)))->seed();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->service(ScopedTenantContext::class)->leave();
+        (new TenantRows(self::getContainer()))->empty();
+        parent::tearDown();
+    }
+
+    /** Asked of the server: a role declared in compose and the role connected are different claims. */
+    #[Test]
+    public function theApplicationIsConnectedAsARoleThePoliciesHold(): void
+    {
+        $this->assertSame([], (new RuntimeRoleInspector($this->connection))->problems());
+    }
+
+    #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]
+    #[Test]
+    public function aTableAnswersWithTheRowsOfTheOrganizationInContextAndNoOther(string $table): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $held = $owner->fetchAllKeyValue(
+            \sprintf('SELECT organization_id, COUNT(*) FROM %s GROUP BY organization_id', $table),
+        );
+        $this->assertArrayHasKey($this->mine->id, $held, 'the seed gives each organization a row to look for');
+        $this->assertArrayHasKey($this->theirs->id, $held);
+
+        $everything = \sprintf('SELECT organization_id, COUNT(*) FROM %s GROUP BY organization_id', $table);
+
+        $this->assertSame([], $this->connection->fetchAllKeyValue($everything), 'with nobody in context');
+
+        foreach ([$this->mine->id, $this->theirs->id] as $organizationId) {
+            $this->service(ScopedTenantContext::class)->enter($organizationId);
+
+            $this->assertSame(
+                \array_intersect_key($held, [$organizationId => true]),
+                $this->connection->fetchAllKeyValue($everything),
+            );
+        }
+    }
+
+    #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]
+    #[Test]
+    public function aTableTakesNoWriteForAnOrganizationThatIsNotInContext(string $table): void
+    {
+        $theirRow = OwnerConnection::beside($this->connection)->fetchOne(
+            \sprintf('SELECT to_jsonb(held) FROM %s held WHERE organization_id = ? LIMIT 1', $table),
+            [$this->theirs->id],
+        );
+        $insert = \sprintf('INSERT INTO %1$s SELECT * FROM jsonb_populate_record(NULL::%1$s, ?)', $table);
+        $give = \sprintf('UPDATE %s SET organization_id = ?', $table);
+
+        $this->assertRefused($insert, $theirRow);
+
+        $this->service(ScopedTenantContext::class)->enter($this->mine->id);
+
+        $this->assertRefused($insert, $theirRow);
+        $this->assertRefused($give, $this->theirs->id);
+
+        foreach (['UPDATE %s SET organization_id = organization_id', 'DELETE FROM %s'] as $write) {
+            $this->assertSame(0, $this->connection->executeStatement(
+                \sprintf($write, $table) . ' WHERE organization_id = ?',
+                [$this->theirs->id],
+            ));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases(): iterable
+    {
+        foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
+            if (TenancyTableRules::hasPolicy($declaration)) {
+                yield $table => [$table];
+            }
+        }
+    }
+
+    private function assertRefused(string $statement, mixed $value): void
+    {
+        try {
+            $this->connection->executeStatement($statement, [$value]);
+        } catch (DriverException $driverException) {
+            $this->assertSame('42501', $driverException->getSQLState(), $driverException->getMessage());
+
+            return;
+        }
+
+        $this->fail('The database took it: ' . $statement);
+    }
+}

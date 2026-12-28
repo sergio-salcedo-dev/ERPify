@@ -8,10 +8,15 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankRepository;
+use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\AsciiUpperTextFieldNormalizer;
+use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
+use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
-use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,13 +26,17 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * The bank repository over two organizations that hold a bank each, with the same name and the same code: whatever is
  * asked for one of them is answered from its own rows.
  *
+ * It runs as the owner of the database, whom no policy holds, so what it proves is the repository's own predicate:
+ * as the application's role a query that lost it would be answered by the policy and pass.
+ *
  * @internal
  */
 #[CoversClass(DoctrineBankRepository::class)]
 final class DoctrineBankRepositoryFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
-    use SeatsAnOrganization;
+
+    private EntityManagerInterface $entityManager;
 
     private Connection $connection;
 
@@ -41,11 +50,17 @@ final class DoctrineBankRepositoryFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
-        $this->connection = $this->service(Connection::class);
+        $this->entityManager = OwnerConnection::entityManagerBeside($this->service(EntityManagerInterface::class));
+        $this->connection = $this->entityManager->getConnection();
         $this->connection->beginTransaction();
-        $this->repository = $this->service(DoctrineBankRepository::class);
-        $this->mine = $this->bankOf($this->seatOrganization(Uuid::generate()));
-        $this->theirs = $this->bankOf($this->seatOrganization(Uuid::generate()));
+        $this->repository = new DoctrineBankRepository(
+            $this->entityManager,
+            $this->service(DoctrineSearchEngine::class),
+            new NormalizedTextFieldNormalizer(),
+            new AsciiUpperTextFieldNormalizer(),
+        );
+        $this->mine = $this->bankOf('Mine');
+        $this->theirs = $this->bankOf('Theirs');
     }
 
     protected function tearDown(): void
@@ -78,7 +93,8 @@ final class DoctrineBankRepositoryFunctionalTest extends KernelTestCase
     #[Test]
     public function aListHoldsTheBanksOfItsOrganizationAlone(): void
     {
-        $organizationId = $this->enterOrganization($this->mine->getOrganizationId());
+        $organizationId = $this->mine->getOrganizationId();
+        $this->service(ScopedTenantContext::class)->enter($organizationId);
 
         $page = $this->repository->search($organizationId, new SearchCriteria(sort: 'name'));
 
@@ -107,11 +123,15 @@ final class DoctrineBankRepositoryFunctionalTest extends KernelTestCase
         return $id;
     }
 
-    private function bankOf(string $organizationId): Bank
+    private function bankOf(string $organizationName): Bank
     {
+        $organizationId = Uuid::generate();
+        $this->entityManager->persist(Organization::provision($organizationId, $organizationName));
+        $this->entityManager->flush();
+
         $bank = Bank::create(Uuid::generate(), $organizationId, 'Shared Name', 'SHARED');
         $this->repository->save($bank);
-        $this->assertTrue($this->service(EntityManagerInterface::class)->contains($bank));
+        $this->assertTrue($this->entityManager->contains($bank));
 
         return $bank;
     }

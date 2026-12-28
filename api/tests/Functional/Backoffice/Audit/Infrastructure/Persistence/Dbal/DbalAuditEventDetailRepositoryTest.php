@@ -17,6 +17,7 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -152,7 +153,7 @@ final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
 
     private function truncate(): void
     {
-        $this->connection->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
     }
 
     /**

@@ -22,7 +22,7 @@ final class RowSecurityStatement extends AbstractStatementMiddleware
     #[Override]
     public function execute(): Result
     {
-        $this->setting->align();
+        $this->setting->alignFor($this->sql);
 
         try {
             return parent::execute();

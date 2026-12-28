@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -40,7 +41,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
         try {
             // Other tests leave events of organizations they have since removed.
-            $connection->executeStatement('DELETE FROM event_store');
+            OwnerConnection::beside($connection)->executeStatement('DELETE FROM event_store');
             $mine = $this->seatOrganization(Uuid::generate());
             $theirs = $this->seatOrganization(Uuid::generate());
             $deleted = Uuid::generate();

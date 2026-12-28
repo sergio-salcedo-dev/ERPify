@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyRegistry;
 use Psr\Container\ContainerInterface;
 use RuntimeException;
@@ -22,6 +23,8 @@ use RuntimeException;
  * role held to one organization a snapshot would come back empty, and nothing would be compared with nothing.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final readonly class TenantRows
 {
@@ -78,7 +81,7 @@ final readonly class TenantRows
      */
     private function owner(): Connection
     {
-        return $this->service(Connection::class);
+        return OwnerConnection::beside($this->service(Connection::class));
     }
 
     /**

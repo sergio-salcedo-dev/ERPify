@@ -34,7 +34,10 @@ final class AssertRuntimeRoleCommand extends Command
         $problems = $this->inspector->problems();
 
         if ([] !== $problems) {
-            $io->error('Row-level security would not apply: the role DATABASE_URL connects as ' . \implode(', ', $problems) . '.');
+            $io->error(\sprintf(
+                'Row-level security would not apply: the role DATABASE_URL connects as %s.',
+                \implode(', ', $problems),
+            ));
 
             return Command::FAILURE;
         }

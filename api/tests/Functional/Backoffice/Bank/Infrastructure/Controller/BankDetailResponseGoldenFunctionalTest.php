@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use JsonException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -43,7 +44,7 @@ final class BankDetailResponseGoldenFunctionalTest extends WebTestCase
         $this->enterOrganization();
 
         // Isolation: no DAMA rollback in this suite, so start from a known-empty table.
-        $this->entityManager()->getConnection()->executeStatement(
+        OwnerConnection::beside($this->entityManager()->getConnection())->executeStatement(
             'TRUNCATE bank_account, bank RESTART IDENTITY CASCADE',
         );
 

@@ -68,6 +68,24 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         ORDER BY 1, 2
         SQL;
 
+    /**
+     * The one policy a table may have. A second one is refused with it, because permissive policies are joined with
+     * `OR`: whatever it allows is allowed, and the first still reads as if it held.
+     */
+    private const string HELD_TO_ORGANIZATION = <<<'SQL'
+        SELECT c.relname FROM pg_class c
+        JOIN pg_policy p ON p.polrelid = c.oid
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity AND c.relforcerowsecurity
+        GROUP BY c.relname
+        HAVING COUNT(*) = 1 AND bool_and(
+            p.polpermissive AND p.polcmd = '*' AND p.polroles = '{0}'
+            AND pg_get_expr(p.polqual, p.polrelid) = :expression
+            AND pg_get_expr(p.polwithcheck, p.polrelid) = :expression
+        )
+        SQL;
+
+    private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -97,6 +115,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertTrue($facts['membership']->referencesOrganization);
         $this->assertTrue($facts['membership']->hasOrganizationLedIndex);
         $this->assertTrue($facts['bank']->entityFixesOrganization);
+        $this->assertTrue($facts['bank']->holdsRowsToOrganization);
+        $this->assertFalse($facts['membership']->holdsRowsToOrganization);
         $this->assertNotSame([], $facts['identity_user']->uniquesWithoutOrganization);
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
@@ -156,6 +176,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
+        $held = $this->connection->fetchFirstColumn(self::HELD_TO_ORGANIZATION, ['expression' => self::EXPRESSION]);
         $entities = $this->organizationFixedByEntity();
         $facts = [];
 
@@ -167,6 +188,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
                 $led[$table] ?? false,
                 $uniques[$table] ?? [],
                 $entities[$table] ?? null,
+                \in_array($table, $held, true),
             );
         }
 

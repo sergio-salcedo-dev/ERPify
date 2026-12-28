@@ -25,6 +25,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextField
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -256,7 +257,9 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
     public function testHolderAndBankFiltersIgnoreCaseAndAccents(): void
     {
         $this->inRolledBackTransaction(function (): void {
-            $this->connection->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
+            OwnerConnection::beside($this->connection)
+                ->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE')
+            ;
 
             $bankId = Uuid::v7()->toRfc4122();
             $this->entityManager->persist(Bank::create(
@@ -320,7 +323,9 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
      */
     private function seedDataset(): array
     {
-        $this->connection->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($this->connection)
+            ->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE')
+        ;
 
         $alphaId = Uuid::v7()->toRfc4122();
         $betaId = Uuid::v7()->toRfc4122();

@@ -6,7 +6,7 @@
 # and the queues are raw-DBAL tables no metadata walk returns.
 #
 # Format, one per line:
-#   <table> => tenant-owned [:: global-unique <index>: <reason>]...
+#   <table> => tenant-owned [:: global-unique <index>: <reason>]... [:: no policy until mt-<n>: <reason>]
 #   <table> => identity [:: <note>]
 #   <table> => shared-log :: <column> nullable | <how its rows reach an organization>
 #   <table> => platform :: <reason>
@@ -15,7 +15,9 @@
 #                 foreign key to `organization` and an index led by that column; every other unique index includes it,
 #                 or a `global-unique` clause says why a value may not repeat across organizations (a unique on a
 #                 value a client chooses tells one company what another holds); a mapped entity holds
-#                 `$organizationId` readonly, because a row never changes owner.
+#                 `$organizationId` readonly, because a row never changes owner; and one forced row-level security
+#                 policy compares the column with the organization of the connection, for the rows read and for those
+#                 written. A `no policy until` clause names the story that owes the policy and why it has to wait.
 #   identity      the row belongs to a person, who may be a member of several organizations. It reaches an
 #                 organization only through `membership`.
 #   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked,
@@ -27,15 +29,15 @@
 # table may lack any of the above, and a table that has all of it may not keep the suffix.
 #
 # Gate: `make php.lint.tenancy` (TenancyTablePolicyGateTest over the migrated `<dbname>_test`, and
-# TenancyTableRulesGateTest for the falsifiability of each rule). The first needs the database and FAILS without
+# TenancyTableRulesGateTest for the falsifiability of each rule; RowSecurityEfficacyGateTest asks each policy to hold,
+# as the role the application connects as). The first needs the database and FAILS without
 # one: a skipped table gate reads as a green one. It runs wherever `php.lint.*` does with the stack up, CI's lint
 # job included, and again in the PHPUnit lane.
 #
 # What a green does NOT prove:
 #   - That a classification is right. `platform` over a business table passes, and review is the only control on
 #     that direction.
-#   - That a query names the organization, or that the database refuses one that does not. The columns are the
-#     precondition of both and the proof of neither.
+#   - That a query names the organization. The column is its precondition and not its proof.
 #   - That a parent and its child belong to the same organization.
 #   - Anything about a primary key: one that is not a random id (a singleton row, a natural key) is not reported.
 #   - That a `shared-log` or `identity` line owed to a story is still owed; only `tenant-owned` can be read off the
@@ -56,7 +58,7 @@ upload_intent                   => tenant-owned :: unscoped until mt-6
 image                           => tenant-owned :: unscoped until mt-7
 iam_invitation                  => tenant-owned :: unscoped until mt-8
 iam_session                     => tenant-owned :: unscoped until mt-8
-membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed
+membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed :: no policy until mt-8: a sign-in reads it to learn which organization it is for
 
 # —— identity ——
 identity_user                   => identity

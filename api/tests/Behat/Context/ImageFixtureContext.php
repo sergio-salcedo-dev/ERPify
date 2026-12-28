@@ -17,6 +17,7 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use FriendsOfBehat\SymfonyExtension\Context\Environment\InitializedSymfonyExtensionEnvironment;
 use RuntimeException;
 
@@ -37,6 +38,8 @@ use RuntimeException;
  * hand would exercise the test's idea of where the bytes live instead of the deployment's — and the wiring
  * of that root is exactly what was once broken in every environment while ninety tests stayed green, because
  * each had created a root of its own first.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 final class ImageFixtureContext extends AbstractContext
 {
@@ -112,7 +115,7 @@ final class ImageFixtureContext extends AbstractContext
     #[Given('the bank :bankId holds that image as its logo')]
     public function theBankHoldsThatImageAsItsLogo(string $bankId): void
     {
-        $updated = $this->entityManager->getConnection()->executeStatement(
+        $updated = OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
             'UPDATE bank SET logo_image_id = :image WHERE id = :bank',
             ['image' => $this->identifier()->toString(), 'bank' => $bankId],
         );

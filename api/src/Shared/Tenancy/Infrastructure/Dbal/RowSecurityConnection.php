@@ -33,7 +33,7 @@ final class RowSecurityConnection extends AbstractConnectionMiddleware
     #[Override]
     public function query(string $sql): Result
     {
-        $this->setting->align();
+        $this->setting->alignFor($sql);
 
         try {
             return parent::query($sql);
@@ -45,7 +45,7 @@ final class RowSecurityConnection extends AbstractConnectionMiddleware
     #[Override]
     public function exec(string $sql): int|string
     {
-        $this->setting->align();
+        $this->setting->alignFor($sql);
 
         try {
             return parent::exec($sql);

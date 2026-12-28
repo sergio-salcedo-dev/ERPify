@@ -21,6 +21,7 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SortFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -149,7 +150,7 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
 
     private function seedTimeline(): void
     {
-        $this->connection->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
         $writer = new DbalAuditLogWriter($this->connection);
         $base = new DateTimeImmutable('2026-03-01T12:00:00.000000+00:00');
 

@@ -185,6 +185,19 @@ final class ProdEnvCheckGateTest extends ProdEnvScriptTestCase
         yield 'no-reply sender' => ['MAILER_SECURITY_FROM', 'no-reply@erpify.dev', 'refused at send time'];
         yield 'URL-unsafe password' => ['POSTGRES_PASSWORD', 'a/b+c', 'URL-unreserved'];
         yield 'a hash in the password' => ['POSTGRES_PASSWORD', '"ab#cd"', 'URL-unreserved'];
+        yield 'URL-unsafe password of the runtime role' => ['DATABASE_APP_PASSWORD', 'a/b+c', 'URL-unreserved'];
+        yield 'URL-unsafe password of the sweep role' => ['DATABASE_SWEEP_PASSWORD', 'a/b+c', 'URL-unreserved'];
+        yield 'a password of its own for the runtime role' => ['DATABASE_APP_PASSWORD', 'abc1234', ''];
+        yield "the runtime role with the owner's password" => [
+            'DATABASE_APP_PASSWORD',
+            'abc123',
+            'repeats the password',
+        ];
+        yield "the sweep role with the owner's password" => [
+            'DATABASE_SWEEP_PASSWORD',
+            'abc123',
+            'repeats the password',
+        ];
         yield "a sender with no domain is the app's call, not this check's" => [
             'MAILER_SECURITY_FROM',
             'security.local',

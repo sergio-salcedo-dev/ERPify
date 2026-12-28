@@ -24,6 +24,8 @@ final class TenancyTableRules
 
     private const string GLOBAL_UNIQUE = 'global-unique ';
 
+    private const string NO_POLICY = '/^no policy until mt-\d+: .+$/';
+
     /**
      * @param array<string, TenancyDeclaration> $declarations
      * @param array<string, TenancyTableFacts>  $tables
@@ -64,8 +66,17 @@ final class TenancyTableRules
      */
     private static function ofTenantOwned(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
     {
+        [$declaration, $policyIsOwed] = self::withoutPolicyClause($declaration);
         [$allowed, $violations] = self::globalUniques($declaration, $facts);
         $missing = self::missingFrom($facts, $allowed);
+
+        if ($policyIsOwed && $facts->holdsRowsToOrganization) {
+            $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
+        }
+
+        if (!$policyIsOwed && !$facts->holdsRowsToOrganization) {
+            $missing[] = 'no forced row-level security policy on the organization.';
+        }
 
         if ($declaration->isOwed()) {
             return [] === $missing
@@ -74,6 +85,30 @@ final class TenancyTableRules
         }
 
         return [...$violations, ...$missing];
+    }
+
+    /** Whether the line promises that the database itself holds the table's rows to an organization. */
+    public static function hasPolicy(TenancyDeclaration $declaration): bool
+    {
+        return self::TENANT_OWNED === $declaration->verdict
+            && !$declaration->isOwed()
+            && !self::withoutPolicyClause($declaration)[1];
+    }
+
+    /**
+     * @return array{TenancyDeclaration, bool} the line without the clause that owes its policy, and whether it had one
+     */
+    private static function withoutPolicyClause(TenancyDeclaration $declaration): array
+    {
+        $rest = \array_values(\array_filter(
+            $declaration->clauses,
+            static fn (string $clause): bool => 1 !== \preg_match(self::NO_POLICY, $clause),
+        ));
+
+        return [
+            new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo),
+            \count($rest) < \count($declaration->clauses),
+        ];
     }
 
     /**
