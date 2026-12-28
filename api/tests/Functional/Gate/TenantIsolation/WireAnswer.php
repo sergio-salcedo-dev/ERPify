@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
+use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use ReflectionMethod;
@@ -34,6 +35,11 @@ final readonly class WireAnswer
 
     /** `debug` names the cause and production leaves it out; the other two are minted per answer. */
     private const array PER_OCCURRENCE_MEMBERS = ['debug' => 0, 'instance' => 0, 'correlation-id' => 0];
+
+    private const string AN_ID = '/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i';
+
+    /** Some are the database's own clock, which no test pins. */
+    private const string AN_INSTANT = '/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)/';
 
     private const string SEALED = '/[A-Za-z0-9_-]{24,}/';
 
@@ -112,6 +118,29 @@ final readonly class WireAnswer
     }
 
     /**
+     * The one refusal a cursor has, whatever is wrong with it.
+     */
+    public function isInvalidCursor(): bool
+    {
+        return 422 === $this->status && InvalidCursor::TYPE === ($this->json()['type'] ?? null);
+    }
+
+    /**
+     * The answer with every id, every instant and every value the request sent put aside, comparable with the answer to
+     * a request that differs only in those.
+     */
+    public function shape(WireRequest $request): string
+    {
+        $shape = (string) \preg_replace([self::AN_ID, self::AN_INSTANT], ['<id>', '<instant>'], $this->comparable(''));
+
+        foreach ($request->values() as $value) {
+            $shape = \str_ireplace($value, '<sent>', $shape);
+        }
+
+        return $shape;
+    }
+
+    /**
      * The answer to a request naming `$sent`, comparable with the answer to the same request naming something else.
      */
     public function comparable(string $sent): string
@@ -123,11 +152,10 @@ final readonly class WireAnswer
             'body' => [] === $body ? $this->body : \array_diff_key($body, self::PER_OCCURRENCE_MEMBERS),
         ];
 
-        return \str_ireplace(
-            $sent,
-            '<sent>',
-            \json_encode($comparable, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
-        );
+        $flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
+        $received = \json_encode($comparable, $flags);
+
+        return '' === $sent ? $received : \str_ireplace($sent, '<sent>', $received);
     }
 
     /**

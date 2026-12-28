@@ -32,8 +32,8 @@ table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6
 mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. mt-16 then mt-17 follow mt-11 and can run beside
 mt-12 to mt-14. mt-15 closes last.
 
-**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1, its routes the
-same in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
+**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1, the clauses of its
+routes `until mt-N` in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
 installation, an unscoped context leaks nothing, so `main` is safe at every step. What refuses a second one today
 is `ProvisionOrganization`. mt-11, which makes it possible outside tests, therefore depends on every isolation
 story (mt-5 to mt-10) and refuses to provision one while any of the three lists holds an `unscoped` line.
@@ -61,8 +61,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   planted route and on a removed one.
 - Two organizations are seeded through domain factories with sentinel rows.
 - Probes 1 to 5 run from data providers; UUID body properties are derived from `api/openapi.json`.
-- Falsification: with Bank unscoped, the bank probes are demonstrated red when their lines are flipped to
-  `tenant-scoped`, and that output is recorded; the lines then return to `unscoped until mt-3`.
+- Falsification: with Bank unscoped, the bank probes are demonstrated red when their clauses lose `until mt-3`, and
+  that output is recorded; the marks then return.
 - A second organization exists only in tests; no production path can create one yet.
 
 ### mt-3. Bank
@@ -76,9 +76,10 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   projector totals per organization and `event:projection:rebuild` reproduces it.
 - `TENANT_SLOT` is the session organization; a cursor of A is refused under B.
 - The bank-changed mail goes to administrators of the row's organization only.
-- G2 exists and covers Bank; the eight bank routes G3 owes to this story lose their suffix, and so does
-  `organization_member_search`, whose rows are already scoped and whose cursor `TENANT_SLOT` settles. The ninth,
-  the realtime authorization, is mt-10's.
+- G2 exists and covers Bank; G3 owes this story no clause any more. Beyond the eight bank routes they are the `cursor`
+  of every list on the shared engine, which `TENANT_SLOT` settles at once (members, accounts, documents and users; the
+  audit timeline has a fingerprint of its own, mt-9's), and an account route naming another organization's bank, in
+  its path or its payload. The ninth bank route, the realtime authorization, is mt-10's.
 - Plan test over a seeded, `ANALYZE`d two-organization population shows the tenant-led index in use.
 - `api/.person-reference-policy`, `docs/architecture-api.md`, `docs/rules/database.md` updated.
 
@@ -94,6 +95,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - Platform sweeps use a second, named connection on a bypass role; every service holding it is listed in
   `api/.tenant-bypass-allowlist` and nothing reachable from a controller is.
 - `make db.test.prepare`, `make db.test.reset` and `FixturesContext` work under the split.
+- The isolation harness reads and empties every organization's rows through the owner's connection:
+  `TenantRows::owner()` returns it. Under the runtime role its snapshots would come back empty, which the harness
+  reports as a row that was not there to compare.
 - Stop condition: if the reset cannot be made reliable the epic stops and returns to the owner. Going on with the
   explicit predicate alone would drop the database half of what the owner decided (OQ-2).
 
@@ -102,15 +106,15 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - `bank_account` and `bank_account_evidence` carry the organization; IBAN unique per organization; an account
   cannot name a bank, nor evidence a document, of another organization (G3 probe 4).
 - `bank-account:gdpr:erase-subject` takes `--organization`; the encryption scope is unchanged.
-- The ten routes G3 owes to this story lose their suffix (the eleventh, the realtime authorization, is mt-10's);
-  policies added; plan test for the trigram and keyset indexes.
+- G3 owes this story no clause any more (the account routes, less what mt-3 settled, the evidence's document, mt-6's,
+  and the realtime authorization, mt-10's); policies added; plan test for the trigram and keyset indexes.
 
 ### mt-6. Documents
 
 - `document`, `document_series`, `document_custody`, `upload_intent` carry the organization, set on insert and
   never updated; idempotency keys unique per organization.
-- The nine document routes G3 owes to this story lose their suffix, a version filed on another organization's
-  series included. Declare and the content `PUT` already pass, because an upload and its idempotency key belong to
+- G3 owes this story no clause any more: the nine document routes, a version filed on another organization's series
+  included, and the document an account's evidence names. Declare and the content `PUT` already pass, because an upload and its idempotency key belong to
   the person who declared it; they must go on passing when the key becomes the organization's.
 - The scan sweep, reaper, completion sweep, ledger replay and storage probe are `platform` in G4 with their
   bypass lines; `make php.lint.document-custody`, `php.lint.documents-ingest`, `php.lint.replay-erasure` and
@@ -128,11 +132,12 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 ### mt-8. Identity plane and invitations
 
-- The ten `/backoffice/users` routes G3 owes to this story and `backoffice_invitation_create` lose their suffix;
+- G3 owes this story no clause any more: ten `/backoffice/users` routes and `backoffice_invitation_create`;
   the other two, which set and remove an avatar, act on the caller alone. They list and act only on identities
   with a membership in the caller's organization; another organization's user id is absent (G3).
 - Invitations: creation, resend, revoke and the three CLIs act within one organization; inviting an address
-  that belongs to another organization's member answers exactly as a fresh address does.
+  that belongs to another organization's member answers exactly as a fresh address does. It may write rows of the
+  inviting organization that name that person, and changes nothing of the other organization's.
 - Accepting an invitation, resetting a password or redeeming a recovery secret while another organization's session
   is live: the invitation's organization decides what is written and never the one in context. Test: a session of A,
   an invitation of B, and every row the acceptance writes is B's.
@@ -149,15 +154,15 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 - `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
   backfilled from the sole organization by the migration.
-- Timeline, record history and every filter are tenant-scoped; the three audit routes, the export among them, lose
-  their suffix in G3; a row with no
-  organization is returned to no organization.
+- Timeline, record history and every filter are tenant-scoped, and the timeline's own cursor fingerprint carries the
+  organization; G3 owes this story no clause any more, over the three audit routes, the export among them. A row with
+  no organization is returned to no organization, by list, by detail or by export.
 - Tenant-led indexes with a plan test; `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
   `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
 
 ### mt-10. Realtime
 
-- Both realtime authorize routes lose their suffix in G3. Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
+- Both realtime authorize routes lose their mark in G3. Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
   only; the publisher reads the organization from the event.
 - Test: a subscriber of A receives nothing when B's bank changes (hub-level, not a mock).
 - PWA subscriptions use the topic the API returns; `make pwa.quality` green.
@@ -184,7 +189,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - Sign-in with several memberships resolves deterministically (last used, else a chooser).
 - User administration is split into membership acts and identity acts as specified under the checkpoint;
   `authorization-model-boundaries` and `identity-invitation-lifecycle` are amended.
-- G3 gains a third seed: one person in both organizations.
+- G3 gains a third seed: one person in both organizations. What inviting somebody another organization knows may write
+  and change is mt-8's decision and holds here.
 
 ### mt-13. PWA switcher
 
@@ -229,7 +235,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 ### mt-15. Closure
 
-- G1, G3 and G4 hold no `unscoped` line; the suffix is removed from the three grammars so it cannot return.
+- G1 and G4 hold no `unscoped` line and G3 no clause with `until`; the mark is removed from the three grammars so it cannot return.
 - The 14 limiters and every `cache_items` consumer are classified; `TENANT_SLOT` and the single-organization
   backfill guard are gone.
 - `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the

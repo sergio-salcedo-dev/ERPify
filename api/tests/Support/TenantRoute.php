@@ -14,8 +14,9 @@ final readonly class TenantRoute
 {
     /**
      * @param list<string> $pathParameters
-     * @param list<string> $bodyProperties     every property of the documented payload
-     * @param list<string> $uuidBodyProperties those of them, nested ones included, that name a row by id
+     * @param list<string> $bodyProperties      every property of the documented payload
+     * @param list<string> $uuidBodyProperties  those of them, nested ones included, that name a row by id
+     * @param list<string> $uuidQueryParameters the parameters of the query string that do
      *
      * @SuppressWarnings("PHPMD.BooleanArgumentFlag") facts of the route, stored as they arrive
      */
@@ -24,6 +25,7 @@ final readonly class TenantRoute
         public array $pathParameters = [],
         public array $bodyProperties = [],
         public array $uuidBodyProperties = [],
+        public array $uuidQueryParameters = [],
         public bool $isPaginated = false,
         public bool $hasUndocumentedBody = false,
         public bool $isPublic = false,

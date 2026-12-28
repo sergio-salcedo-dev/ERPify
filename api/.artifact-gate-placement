@@ -133,6 +133,7 @@ tests/Unit/Gate/TenantEntryPointGateTest.php :: home
 tests/Unit/Gate/TenantEntryPointRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyGateTest.php :: home
 tests/Unit/Gate/TenantIsolationPolicyRulesGateTest.php :: home
+tests/Unit/Gate/TenantIsolationUniverseGateTest.php :: home
 tests/Unit/Gate/TestDatabaseGuardGateTest.php :: home
 tests/Unit/Gate/AcceptedRiskTagRulesGateTest.php :: home
 tests/Unit/Gate/AdministratorSetLockStatementGateTest.php :: home

@@ -10,19 +10,28 @@ use Generator;
 use PHPUnit\Framework\Assert;
 
 /**
- * Every page of every sort shows the caller all of their own rows and none of anybody else's, its count is the rows
- * it shows, and the cursor it hands out is of no use to another organization.
+ * A list, walked by each organization: every page of every sort, in both directions between the two of them. Three
+ * things are judged apart, because three things have to be scoped: the rows, how many there are said to be, and the
+ * cursor. One instance judges one route over one seed, and walks it once.
  *
  * @internal
  */
-final readonly class CollectionProbe
+final class CollectionProbe
 {
-    /** One row a page, so every row but the first is reached through a cursor. */
-    private const array WALK = ['limit' => '1', 'paginationMode' => 'detailed', 'direction' => 'DESC'];
+    /**
+     * As few rows a page as can be, so nearly every row is reached through a cursor. Two when the oldest come first:
+     * a read of the audit trail adds a row to it, and one row a page would never catch up with its end.
+     */
+    private const array ROWS_A_PAGE = ['DESC' => '1', 'ASC' => '2'];
 
     private const int LONGEST_WALK = 200;
 
-    public function __construct(private TenantExchange $exchange)
+    /** @var array<string, non-empty-list<WireAnswer>> by organization and query */
+    private array $walked = [];
+
+    private ?TenantRouteProbe $rows = null;
+
+    public function __construct(private readonly TenantExchange $exchange)
     {
     }
 
@@ -31,41 +40,171 @@ final readonly class CollectionProbe
      */
     public function violations(string $route, TenantRouteProbe $probe): Generator
     {
-        foreach ($probe->sorts as $sort) {
-            $query = ['sort' => $sort, ...self::WALK];
-            $pages = $this->walk($route, $query);
+        if (TenantRouteProbe::COLLECTION === $probe->kind) {
+            $this->rows = $probe;
+        }
 
-            foreach ($probe->shows as $resource) {
-                Assert::assertNotSame([], \array_filter(
-                    $pages,
-                    fn (WireAnswer $page): bool => $page->shows($this->exchange->ours()->value($resource)),
-                ), \sprintf('%s by %s does not show its caller their own %s.', $route, $sort, $resource));
+        foreach ($this->exchange->bothWays() as $turn => [$caller, $other]) {
+            foreach ($this->rows->sorts ?? [] as $index => $sort) {
+                $direction = 0 === ($turn + $index) % 2 ? 'DESC' : 'ASC';
+                $query = [
+                    'sort' => $sort,
+                    'direction' => $direction,
+                    'limit' => self::ROWS_A_PAGE[$direction],
+                    'paginationMode' => 'detailed',
+                ];
+                $pages = $this->walked[$caller->id . $sort] ??= $this->walk($route, $caller, $query);
+
+                yield from match ($probe->kind) {
+                    TenantRouteProbe::COUNT => $this->miscounted($route, $sort, $pages, $caller),
+                    TenantRouteProbe::CURSOR => $this->reused(
+                        $route,
+                        $sort,
+                        ['limit' => '1'] + $query,
+                        $caller,
+                        $other,
+                    ),
+                    default => $this->foreignRows($route, $probe, $sort, $pages, $caller, $other),
+                };
             }
 
-            foreach ($pages as $page) {
-                foreach ($page->carries($this->exchange->theirs()->sentinels()) as $leaked) {
-                    yield \sprintf("by %s it shows the other organization's %s.", $sort, $leaked);
-                }
+            if (TenantRouteProbe::COLLECTION === $probe->kind) {
+                yield from $this->otherReads($route, $probe, $caller, $other);
             }
+        }
+    }
 
-            // Null from a route that never states how many rows there are.
-            $count = Dig::value($pages[0]->json(), 'pagination', 'count');
+    /**
+     * @param non-empty-list<WireAnswer> $pages
+     *
+     * @return Generator<int, string>
+     */
+    private function foreignRows(
+        string $route,
+        TenantRouteProbe $probe,
+        string $sort,
+        array $pages,
+        SeededOrganization $caller,
+        SeededOrganization $other,
+    ): Generator {
+        foreach ($probe->resources as $resource) {
+            Assert::assertTrue(
+                \array_any($pages, fn (WireAnswer $page): bool => $this->lists($page, $caller->value($resource))),
+                \sprintf('%s by %s does not show its caller their own %s.', $route, $sort, $resource),
+            );
+        }
 
-            if (\is_int($count) && \count($pages) !== $count) {
-                yield \sprintf('by %s it counts %d rows and shows %d.', $sort, $count, \count($pages));
-            }
+        Assert::assertSame(
+            $this->exchange->hasClause($route, TenantRouteProbe::COUNT),
+            null !== $this->stated($pages[0]),
+            $route . ' owes a `count` clause exactly when it states how many rows there are.',
+        );
 
-            $cursor = $this->cursorAfter($pages[0]);
-            Assert::assertNotNull($cursor, $route . ' has a single row, so it hands out no cursor to try.');
-            $reused = $this->exchange->ask(
-                $route,
-                $this->exchange->theirs(),
-                query: [...$query, 'after' => $cursor],
+        foreach ($pages as $page) {
+            yield from $this->leaks('by ' . $sort, $page, $other);
+        }
+    }
+
+    /**
+     * The page before the last one, through its own link, and the list under a filter that both organizations' rows
+     * satisfy.
+     *
+     * @return Generator<int, string>
+     */
+    private function otherReads(
+        string $route,
+        TenantRouteProbe $probe,
+        SeededOrganization $caller,
+        SeededOrganization $other,
+    ): Generator {
+        $pages = \array_find(
+            \array_map(fn (string $sort): array => $this->walked[$caller->id . $sort] ?? [], $probe->sorts),
+            static fn (array $walk): bool => \count($walk) > 1,
+        );
+        Assert::assertNotNull($pages, $route . ' has a single page under every sort.');
+        $back = $this->linked($pages[\count($pages) - 1], 'prev');
+        Assert::assertNotNull($back, $route . ' hands out no way back from its last page.');
+        $previous = $this->exchange->succeed($route, $caller, query: $back)->answer;
+        Assert::assertNotSame([], $this->items($previous), $route . ' shows nothing on the way back.');
+
+        yield from $this->leaks('on the way back', $previous, $other);
+
+        $filter = TenantRouteRequests::filterOf($route);
+
+        if ([] !== $filter) {
+            $filtered = $this->exchange->succeed($route, $caller, query: $filter)->answer;
+            Assert::assertTrue(
+                $this->lists($filtered, $caller->value($probe->resource())),
+                \sprintf('%s does not show its caller their own %s under a filter.', $route, $probe->resource()),
             );
 
-            if ($reused->status < 400) {
-                yield \sprintf('by %s its cursor is accepted from another organization.', $sort);
+            yield from $this->leaks('under a filter', $filtered, $other);
+        }
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    private function leaks(string $where, WireAnswer $page, SeededOrganization $other): Generator
+    {
+        foreach ($page->carries($other->hiddenFromOthers()) as $leaked) {
+            yield \sprintf("%s it shows the other organization's %s.", $where, $leaked);
+        }
+    }
+
+    /**
+     * Against the caller's own rows and not against those shown, which an unscoped list counts right.
+     *
+     * @param non-empty-list<WireAnswer> $pages
+     *
+     * @return Generator<int, string>
+     */
+    private function miscounted(string $route, string $sort, array $pages, SeededOrganization $caller): Generator
+    {
+        $own = 0;
+
+        foreach ($pages as $page) {
+            foreach ($this->items($page) as $item) {
+                $own += $caller->holds(self::text($item)) ? 1 : 0;
             }
+        }
+
+        foreach ($pages as $page) {
+            $stated = $this->stated($page);
+            Assert::assertNotNull($stated, $route . ' stopped stating how many rows there are.');
+
+            if ($stated !== $own) {
+                yield \sprintf('by %s it counts %d rows for an organization that has %d.', $sort, $stated, $own);
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * @param array<string, string> $query
+     *
+     * @return Generator<int, string>
+     */
+    private function reused(
+        string $route,
+        string $sort,
+        array $query,
+        SeededOrganization $caller,
+        SeededOrganization $other,
+    ): Generator {
+        $next = $this->linked($this->exchange->succeed($route, $caller, query: $query)->answer, 'next');
+        Assert::assertNotNull($next, $route . ' has a single row, so it hands out no cursor to try.');
+        // The query alone has to be good for them, or it would not be the cursor that was refused.
+        $this->exchange->succeed($route, $other, query: $query);
+        $reused = $this->exchange->ask($route, $other, query: [...$query, 'after' => $next['after'] ?? ''])->answer;
+
+        if (!$reused->isInvalidCursor()) {
+            yield \sprintf(
+                'by %s its cursor, sent by another organization, answers %d and not that it is invalid.',
+                $sort,
+                $reused->status,
+            );
         }
     }
 
@@ -74,35 +213,68 @@ final readonly class CollectionProbe
      *
      * @return non-empty-list<WireAnswer>
      */
-    private function walk(string $route, array $query): array
+    private function walk(string $route, SeededOrganization $caller, array $query): array
     {
         $pages = [];
-        $cursor = null;
+        $next = $query;
 
         do {
-            $page = $this->exchange->succeed($route, $this->exchange->ours(), [
-                ...$query,
-                ...null === $cursor ? [] : ['after' => $cursor],
-            ]);
+            $page = $this->exchange->succeed($route, $caller, query: $next)->answer;
             $pages[] = $page;
-            $cursor = $this->cursorAfter($page);
-        } while (null !== $cursor && \count($pages) < self::LONGEST_WALK);
+            $next = $this->linked($page, 'next');
+        } while (null !== $next && \count($pages) < self::LONGEST_WALK);
 
-        Assert::assertNull($cursor, $route . ' never reaches a last page.');
+        Assert::assertNull($next, $route . ' never reaches a last page.');
 
         return $pages;
     }
 
-    private function cursorAfter(WireAnswer $page): ?string
+    /**
+     * @return array<string, string>|null the query of a link of the page
+     */
+    private function linked(WireAnswer $page, string $relation): ?array
     {
-        $next = Dig::value($page->json(), 'pagination', 'links', 'next');
+        $link = Dig::value($page->json(), 'pagination', 'links', $relation);
 
-        if (!\is_string($next)) {
+        if (!\is_string($link)) {
             return null;
         }
 
-        \parse_str((string) \parse_url($next, PHP_URL_QUERY), $query);
+        \parse_str((string) \parse_url($link, PHP_URL_QUERY), $query);
+        $named = [];
 
-        return Dig::string($query, 'after');
+        foreach ($query as $name => $value) {
+            $named[(string) $name] = \is_string($value) ? $value : '';
+        }
+
+        return $named;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function items(WireAnswer $page): array
+    {
+        return Dig::array($page->json()['data'] ?? null);
+    }
+
+    /**
+     * As one of its rows: its cursor names a row that the page may not show.
+     */
+    private function lists(WireAnswer $page, string $value): bool
+    {
+        return false !== \stripos(self::text($this->items($page)), $value);
+    }
+
+    private static function text(mixed $rows): string
+    {
+        return \json_encode($rows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    }
+
+    private function stated(WireAnswer $page): ?int
+    {
+        $count = Dig::value($page->json(), 'pagination', 'count');
+
+        return \is_int($count) ? $count : null;
     }
 }

@@ -32,6 +32,18 @@ final readonly class TenantRouteRequests
         'backoffice_user_unlock',
     ];
 
+    /** A filter that rows of both organizations satisfy, by list. */
+    private const array FILTERS = [
+        'backoffice_bank_search' => ['name', 'contains', 'Bank'],
+        'backoffice_bank_account_collection_search' => ['holderName', 'contains', 'Holder'],
+        'documents_list' => ['state', 'eq', 'ready'],
+        'backoffice_user_search' => ['status', 'eq', 'ACTIVE'],
+        'backoffice_audit_timeline_search' => ['resourceType', 'eq', 'Bank'],
+    ];
+
+    /** The lists that take no filter at all. */
+    private const array UNFILTERABLE = ['backoffice_bank_account_search', 'organization_member_search'];
+
     /** @var array<string, mixed> */
     private array $manifest;
 
@@ -43,7 +55,7 @@ final readonly class TenantRouteRequests
     /**
      * @param array<string, string> $path    the path parameters
      * @param array<string, string> $payload what replaces the payload's own values
-     * @param array<string, string> $query
+     * @param array<string, mixed>  $query
      */
     public function to(string $route, array $path = [], array $payload = [], array $query = []): WireRequest
     {
@@ -83,6 +95,34 @@ final readonly class TenantRouteRequests
                 \json_encode([...$this->payload($route), ...$payload], JSON_THROW_ON_ERROR),
             ),
         };
+    }
+
+    /**
+     * @return array<string, mixed> the query that filters a list; empty for one that takes no filter
+     */
+    public static function filterOf(string $route): array
+    {
+        if (\in_array($route, self::UNFILTERABLE, true)) {
+            return [];
+        }
+
+        $filter = self::FILTERS[$route] ?? throw new OutOfBoundsException(\sprintf(
+            'The harness has no filter for "%s". Write one that a row of each organization satisfies.',
+            $route,
+        ));
+
+        return self::filter(...$filter);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function filter(string $field, string $operator, string $value): array
+    {
+        return [
+            'limit' => '100',
+            'filters' => [['field' => $field, 'operator' => $operator, 'value' => $value]],
+        ];
     }
 
     /**

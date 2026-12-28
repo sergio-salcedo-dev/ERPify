@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
-use Doctrine\DBAL\Connection;
 use Doctrine\Persistence\ManagerRegistry;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
@@ -34,6 +33,8 @@ final class TenantExchange
 {
     private readonly TwoOrganizations $organizations;
 
+    private readonly TenantRows $rows;
+
     private readonly TenantRouteRequests $requests;
 
     /** @var array{SeededOrganization, SeededOrganization}|null */
@@ -47,7 +48,8 @@ final class TenantExchange
         private readonly ContainerInterface $container,
         private readonly array $registry,
     ) {
-        $this->organizations = new TwoOrganizations($container);
+        $this->rows = new TenantRows($container);
+        $this->organizations = new TwoOrganizations($container, $this->rows);
         $this->requests = new TenantRouteRequests();
     }
 
@@ -58,7 +60,7 @@ final class TenantExchange
 
     public function forget(): void
     {
-        $this->organizations->forget();
+        $this->rows->empty();
     }
 
     /**
@@ -66,7 +68,7 @@ final class TenantExchange
      */
     public function ours(): SeededOrganization
     {
-        return $this->seeded[0] ?? throw new RuntimeException('Nothing is seeded.');
+        return $this->bothWays()[0][0];
     }
 
     /**
@@ -74,28 +76,24 @@ final class TenantExchange
      */
     public function theirs(): SeededOrganization
     {
-        return $this->seeded[1] ?? throw new RuntimeException('Nothing is seeded.');
+        return $this->bothWays()[0][1];
     }
 
     /**
-     * @return list<string>
+     * The caller and the other one, each way.
+     *
+     * @return array{array{SeededOrganization, SeededOrganization}, array{SeededOrganization, SeededOrganization}}
      */
-    public function theirRows(): array
+    public function bothWays(): array
     {
-        return $this->organizations->rowsOf($this->theirs());
-    }
+        [$first, $second] = $this->seeded ?? throw new RuntimeException('Nothing is seeded.');
 
-    /**
-     * @param array<string, string> $parameters
-     */
-    public function fetchOne(string $sql, array $parameters): mixed
-    {
-        return $this->service(Connection::class)->fetchOne($sql, $parameters);
+        return [[$first, $second], [$second, $first]];
     }
 
     /**
      * @param TenantRouteProbe|null $probe the clause under test, whose value is `$named` and not the caller's own
-     * @param array<string, string> $query
+     * @param array<string, mixed>  $query
      */
     public function ask(
         string $route,
@@ -103,73 +101,89 @@ final class TenantExchange
         ?TenantRouteProbe $probe = null,
         ?string $named = null,
         array $query = [],
-    ): WireAnswer {
-        return $this->send($caller, $this->request($route, $caller, $probe, $named, $query));
+    ): Exchanged {
+        $request = $this->request($route, $caller, $probe, $named, $query);
+
+        // The pages of a walk judge what they show: reading every table around each would only cost time.
+        return $this->send($caller, $request, $request->writes() || $probe instanceof TenantRouteProbe);
     }
 
     /**
      * Sends what has to succeed for its caller, or whatever is concluded from it proves nothing.
      *
-     * @param array<string, string> $query
-     * @param array<string, string> $payload
+     * @param array<string, mixed> $query
      */
     public function succeed(
         string $route,
         SeededOrganization $caller,
+        ?TenantRouteProbe $probe = null,
         array $query = [],
-        array $payload = [],
-    ): WireAnswer {
-        $request = $this->request($route, $caller, query: $query, payload: $payload);
-        $answer = $this->send($caller, $request);
-        Assert::assertTrue($answer->succeeded(), \sprintf(
+    ): Exchanged {
+        $named = $probe instanceof TenantRouteProbe ? $caller->value($probe->resource()) : null;
+        $exchanged = $this->ask($route, $caller, $probe, $named, $query);
+
+        Assert::assertTrue($exchanged->answer->succeeded(), \sprintf(
             '%s has to succeed for the organization that owns what it names. %s %s: %d %s',
             $route,
-            $request->method,
-            $request->uri,
-            $answer->status,
-            \substr($answer->body(), 0, 600),
+            $exchanged->request->method,
+            $exchanged->request->uri,
+            $exchanged->answer->status,
+            \substr($exchanged->answer->body(), 0, 600),
         ));
 
-        return $answer;
+        return $exchanged;
     }
 
-    public function writes(string $route): bool
+    public function hasClause(string $route, string $kind): bool
     {
-        return $this->request($route, $this->ours())->writes();
+        return \array_any(
+            $this->probesOf($route),
+            static fn (TenantRouteProbe $probe): bool => $kind === $probe->kind,
+        );
     }
 
     /**
-     * @param array<string, string> $query
-     * @param array<string, string> $payload
+     * @param array<string, mixed> $query
      */
     private function request(
         string $route,
         SeededOrganization $caller,
-        ?TenantRouteProbe $probe = null,
-        ?string $named = null,
-        array $query = [],
-        array $payload = [],
+        ?TenantRouteProbe $probe,
+        ?string $named,
+        array $query,
     ): WireRequest {
         $path = [];
+        $payload = [];
 
         foreach ($this->probesOf($route) as $declared) {
+            // Under test, or null: the clauses that name a row are then sent the caller's own, and the others nothing.
             $value = (string) $declared === (string) $probe ? (string) $named : null;
+            $subject = $declared->subject;
 
-            if (TenantRouteProbe::PATH === $declared->kind) {
-                $path[$declared->subject] = $value ?? $caller->value($declared->value);
-            } elseif (TenantRouteProbe::FIXED === $declared->kind) {
-                $path[$declared->subject] = $declared->value;
-            } elseif (TenantRouteProbe::BODY === $declared->kind) {
-                $payload[$declared->subject] = $value ?? $caller->value($declared->value);
-            } elseif (TenantRouteProbe::ACCEPTS === $declared->kind && null !== $value) {
-                $payload[$declared->subject] = $value;
-            }
+            match (true) {
+                TenantRouteProbe::FIXED === $declared->kind => $path[$subject] = $declared->resource(),
+                TenantRouteProbe::PATH === $declared->kind => $path[$subject] = $value ?? $caller->value(
+                    $declared->resource(),
+                ),
+                TenantRouteProbe::BODY === $declared->kind => $payload[$subject] = $value ?? $caller->value(
+                    $declared->resource(),
+                ),
+                null === $value => null,
+                TenantRouteProbe::ACCEPTS === $declared->kind => $payload[$subject] = $value,
+                TenantRouteProbe::QUERY === $declared->kind => $query[$subject] = $value,
+                TenantRouteProbe::FILTER === $declared->kind => $query += TenantRouteRequests::filter(
+                    $subject,
+                    'eq',
+                    $value,
+                ),
+                default => null,
+            };
         }
 
         return $this->requests->to($route, $path, $payload, $query);
     }
 
-    private function send(SeededOrganization $caller, WireRequest $request): WireAnswer
+    private function send(SeededOrganization $caller, WireRequest $request, bool $compared): Exchanged
     {
         // A refused write closes the manager, and the session of the next request is saved before that request resets
         // it.
@@ -195,12 +209,27 @@ final class TenantExchange
         $httpSession->set('iamSessionId', $session->getId());
         $httpSession->save();
 
+        $before = $compared ? $this->rows->snapshot(...$this->seeded ?? []) : [];
         $this->client->request($request->method, $request->uri, server: [
             'CONTENT_TYPE' => $request->contentType,
             'CONTENT_LENGTH' => (string) \strlen((string) $request->content),
         ], content: $request->content);
 
-        return new WireAnswer($this->client->getInternalResponse(), $this->service(CursorCodec::class));
+        $answer = new WireAnswer($this->client->getInternalResponse(), $this->service(CursorCodec::class));
+        // Neither a crash nor a spent budget refuses anything on account of whose row it is.
+        Assert::assertTrue($answer->status < 500 && 429 !== $answer->status, \sprintf(
+            '%s %s answers %d, which judges nothing: %s',
+            $request->method,
+            $request->uri,
+            $answer->status,
+            \substr($answer->body(), 0, 600),
+        ));
+
+        return new Exchanged(
+            $request,
+            $answer,
+            new RowDifference($before, $compared ? $this->rows->snapshot(...$this->seeded ?? []) : []),
+        );
     }
 
     /**

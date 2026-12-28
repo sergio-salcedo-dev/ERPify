@@ -10,6 +10,7 @@ use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteRules;
 use Erpify\Tests\Support\TenantRoutes;
+use Erpify\Tests\Support\TenantRouteSourceMaps;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -56,7 +57,7 @@ final class TenantIsolationPolicyGateTest extends TestCase
     }
 
     #[Test]
-    public function everySortARepositoryDeclaresIsWalked(): void
+    public function everySortAndIdFilterARepositoryDeclaresIsProbed(): void
     {
         $sources = [];
 
@@ -64,16 +65,19 @@ final class TenantIsolationPolicyGateTest extends TestCase
             $sources[] = (string) \file_get_contents($file->getPathname());
         }
 
-        $sortMaps = TenantRouteRules::sortMapsIn($sources);
+        $sortMaps = TenantRouteSourceMaps::sortMapsIn($sources);
+        $idFilters = TenantRouteSourceMaps::idFiltersIn($sources);
 
         $this->assertNotSame([], $sortMaps);
-        $this->assertSame([], TenantRouteRules::sortViolations($this->registry(), $sortMaps));
+        $this->assertNotSame([], \array_filter($idFilters));
+        $this->assertSame([], TenantRouteSourceMaps::sortViolations($this->registry(), $sortMaps));
+        $this->assertSame([], TenantRouteSourceMaps::filterViolations($this->registry(), $idFilters));
     }
 
     #[Test]
-    public function everyOwedLineNamesAStory(): void
+    public function everyOwedClauseNamesAStory(): void
     {
-        $this->assertSame([], TenancyRegistry::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
+        $this->assertSame([], TenantRouteRules::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
     }
 
     /**

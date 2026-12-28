@@ -11,7 +11,9 @@ use LogicException;
 use PHPUnit\Framework\Assert;
 
 /**
- * For a route with neither an id nor a collection, the assertion its line names.
+ * For a route with neither an id nor a collection, the assertion its line names. Each is asked by both organizations
+ * in turn: with one of them alone, a use case that picks whichever organization it finds first would pass for the
+ * one it happens to find.
  *
  * @internal
  */
@@ -26,14 +28,17 @@ final readonly class OwnRowsProbe
      */
     public function violations(string $route, TenantRouteProbe $probe): Generator
     {
-        return match ($probe->subject) {
-            'theOrganizationReadIsTheCallersOwn' => $this->foreignSentinels($route, 'organizationName'),
-            'theAuditExportHoldsTheCallersRowsOnly' => $this->foreignSentinels($route, 'bank'),
-            'theBankCountIsTheCallersOwn' => $this->foreignBanksCounted($route),
-            'theBankTopicsAreTheCallersOwn', 'theBankAccountTopicsAreTheCallersOwn' => $this->sharedTopics($route),
-            'anInvitationJoinsTheCallersOrganization' => $this->invitationsElsewhere($route),
-            default => throw new LogicException(\sprintf('No assertion is called "%s".', $probe->subject)),
-        };
+        foreach ($this->exchange->bothWays() as [$caller, $other]) {
+            yield from match ($probe->subject) {
+                'theOrganizationReadIsTheCallersOwn' => $this->shown($route, 'organizationName', $caller, $other),
+                'theAuditExportHoldsTheCallersRowsOnly' => $this->shown($route, 'bank', $caller, $other),
+                'theBankCountIsTheCallersOwn' => $this->banksCounted($route, $caller),
+                'theBankTopicsAreTheCallersOwn',
+                'theBankAccountTopicsAreTheCallersOwn' => $this->topics($route, $caller, $other),
+                'anInvitationJoinsTheCallersOrganization' => $this->invited($route, $caller, $other),
+                default => throw new LogicException(\sprintf('No assertion is called "%s".', $probe->subject)),
+            };
+        }
     }
 
     /**
@@ -41,15 +46,20 @@ final readonly class OwnRowsProbe
      *
      * @return Generator<int, string>
      */
-    private function foreignSentinels(string $route, string $shown): Generator
-    {
-        $answer = $this->exchange->succeed($route, $this->exchange->ours());
+    private function shown(
+        string $route,
+        string $shown,
+        SeededOrganization $caller,
+        SeededOrganization $other,
+    ): Generator {
+        $answer = $this->exchange->succeed($route, $caller)->answer;
+
         Assert::assertTrue(
-            $answer->shows($this->exchange->ours()->value($shown)),
+            $answer->shows($caller->value($shown)),
             \sprintf('%s does not show its caller their own %s.', $route, $shown),
         );
 
-        foreach ($answer->carries($this->exchange->theirs()->sentinels()) as $leaked) {
+        foreach ($answer->carries($other->hiddenFromOthers()) as $leaked) {
             yield \sprintf("it shows the other organization's %s.", $leaked);
         }
     }
@@ -57,62 +67,68 @@ final readonly class OwnRowsProbe
     /**
      * @return Generator<int, string>
      */
-    private function foreignBanksCounted(string $route): Generator
+    private function banksCounted(string $route, SeededOrganization $caller): Generator
     {
-        $answer = $this->exchange->succeed($route, $this->exchange->ours());
-        $total = Dig::int($answer->json(), 'total');
-        Assert::assertGreaterThan(0, $total, 'The projection counted no bank, so its total compares nothing.');
+        $total = Dig::int($this->exchange->succeed($route, $caller)->answer->json(), 'total');
 
-        if (SeededOrganization::BANKS !== $total) {
-            yield \sprintf('it counts %d banks for an organization that holds %d.', $total, SeededOrganization::BANKS);
+        if ($caller->banks !== $total) {
+            yield \sprintf('it counts %d banks for an organization that holds %d.', $total, $caller->banks);
         }
     }
 
     /**
-     * @return Generator<int, string> each topic both organizations may subscribe to
+     * @return Generator<int, string> what the caller may subscribe to and should not, or should and may not
      */
-    private function sharedTopics(string $route): Generator
+    private function topics(string $route, SeededOrganization $caller, SeededOrganization $other): Generator
     {
-        $topics = [];
+        $granted = $this->granted($route, $caller);
 
-        foreach ([$this->exchange->ours(), $this->exchange->theirs()] as $caller) {
-            $answer = $this->exchange->succeed($route, $caller);
-            Assert::assertSame(1, \preg_match('/"subscribe":\[(.*?)\]/', $answer->everything(), $claim));
-            $granted = \json_decode(\sprintf('[%s]', $claim[1]), true, flags: JSON_THROW_ON_ERROR);
-            Assert::assertIsArray($granted);
-            Assert::assertNotSame([], $granted, $route . ' grants no topic, so there is nothing to compare.');
-            $topics[] = \array_map(\json_encode(...), $granted);
-        }
-
-        foreach (\array_intersect(...$topics) as $topic) {
+        foreach (\array_intersect($granted, $this->granted($route, $other)) as $topic) {
             yield 'both organizations may subscribe to ' . $topic;
         }
+
+        if ($granted !== $this->granted($route, $caller->askedBy('colleague'))) {
+            yield 'two administrators of one organization may not subscribe to the same topics.';
+        }
+
+        $answer = $this->exchange->succeed($route, $caller)->answer;
+
+        foreach ($answer->carries($other->hiddenFromOthers()) as $leaked) {
+            yield \sprintf("it grants a topic of the other organization's %s.", $leaked);
+        }
     }
 
     /**
-     * Sent from each organization in turn: with one of them alone, a use case that picks whichever organization it
-     * finds first would pass for the one it happens to find.
-     *
+     * @return non-empty-list<string>
+     */
+    private function granted(string $route, SeededOrganization $caller): array
+    {
+        $answer = $this->exchange->succeed($route, $caller)->answer;
+        Assert::assertSame(1, \preg_match('/"subscribe":\[(.*?)\]/', $answer->everything(), $claim));
+        $topics = [];
+
+        foreach (Dig::array(\json_decode(\sprintf('[%s]', $claim[1]), true, flags: JSON_THROW_ON_ERROR)) as $topic) {
+            $topics[] = \json_encode($topic, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        }
+
+        Assert::assertNotSame([], $topics, $route . ' grants no topic, so there is nothing to compare.');
+
+        return $topics;
+    }
+
+    /**
      * @return Generator<int, string>
      */
-    private function invitationsElsewhere(string $route): Generator
+    private function invited(string $route, SeededOrganization $caller, SeededOrganization $other): Generator
     {
-        foreach ([$this->exchange->ours(), $this->exchange->theirs()] as $caller) {
-            $email = \bin2hex(\random_bytes(6)) . '@erpify.test';
-            $this->exchange->succeed($route, $caller, payload: ['email' => $email]);
+        $sent = $this->exchange->succeed($route, $caller);
 
-            foreach (['membership' => 'user_id', 'iam_invitation' => 'invited_user_id'] as $table => $column) {
-                $organization = $this->exchange->fetchOne(\sprintf(
-                    'SELECT organization_id FROM %s WHERE %s = (SELECT id FROM identity_user WHERE email = :email)',
-                    $table,
-                    $column,
-                ), ['email' => $email]);
-                Assert::assertIsString($organization, \sprintf('The invitation wrote no %s.', $table));
-
-                if ($organization !== $caller->id) {
-                    yield \sprintf('its %s joins another organization than its sender.', $table);
-                }
-            }
+        foreach (['membership', 'iam_invitation'] as $table) {
+            Assert::assertTrue($sent->rows->wroteTo($table), \sprintf('The invitation wrote no %s.', $table));
         }
+
+        yield from $sent->rows->misfiledBy($caller);
+
+        yield from $sent->rows->to($other);
     }
 }

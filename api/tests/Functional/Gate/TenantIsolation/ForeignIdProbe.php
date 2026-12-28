@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Generator;
 use PHPUnit\Framework\Assert;
 
 /**
- * Another organization's row, named in the path or in the payload, answers as a row that does not exist and is
- * left as it was.
+ * Another organization's row, named in the path, the payload or the query, answers as a row that does not exist and
+ * is left as it was.
  *
  * @internal
  */
@@ -25,46 +26,92 @@ final readonly class ForeignIdProbe
      */
     public function violations(string $route, TenantRouteProbe $probe): Generator
     {
-        $answer = $this->exchange->succeed($route, $this->exchange->theirs());
+        yield from $this->ownersControl($route, $probe);
 
-        $writes = $this->exchange->writes($route);
+        $noRow = TenantRouteRequests::absent($this->exchange->theirs()->value($probe->resource()));
+        $absent = $this->exchange->ask($route, $this->exchange->ours(), $probe, $noRow)->answer;
+        Assert::assertSame(
+            TenantRouteProbe::FILTER === $probe->kind ? 200 : $probe->refusal,
+            $absent->status,
+            $route . ' about an id that does not exist.',
+        );
 
-        if (!$writes) {
-            $this->assertShowsOwnRow($route, $answer, $this->exchange->theirs()->value($probe->value));
+        foreach ($probe->resources as $resource) {
+            yield from $this->foreign($route, $probe, $resource, $absent->comparable($noRow));
         }
+    }
 
-        // The owner's request changed the row the other organization is about to name.
-        if ($writes) {
-            $this->exchange->seed();
-        }
-
-        $ours = $this->exchange->ours();
+    /**
+     * The very request the other organization is about to send, by the one that owns what it names.
+     *
+     * @return Generator<int, string>
+     */
+    private function ownersControl(string $route, TenantRouteProbe $probe): Generator
+    {
         $theirs = $this->exchange->theirs();
-        $theirRow = $theirs->value($probe->value);
-        $noRow = TenantRouteRequests::absent($theirRow);
-        $before = $this->exchange->theirRows();
-        $foreign = $this->exchange->ask($route, $ours, $probe, $theirRow);
-        $after = $this->exchange->theirRows();
-        $absent = $this->exchange->ask($route, $ours, $probe, $noRow);
+        $named = $theirs->value($probe->resource());
+        $control = $this->exchange->succeed($route, $theirs, $probe);
 
-        if (TenantRouteProbe::PATH === $probe->kind) {
-            Assert::assertSame($probe->refusal, $absent->status, $route . ' about an id that does not exist.');
+        foreach ($control->answer->carries($this->exchange->ours()->hiddenFromOthers(), $named) as $leaked) {
+            yield \sprintf("`%s` shows its own caller another organization's %s.", $probe, $leaked);
         }
 
-        if ($foreign->comparable($theirRow) !== $absent->comparable($noRow)) {
+        if (!$control->request->writes()) {
+            $this->assertShowsOwnRow($route, $control->answer, $named);
+
+            return;
+        }
+
+        Assert::assertNotSame(
+            [],
+            \iterator_to_array($control->rows->to($theirs), false),
+            $route . ' changes nothing for its owner, so a foreign row left as it was proves nothing.',
+        );
+
+        yield from $control->rows->to($this->exchange->ours());
+
+        yield from $control->rows->misfiledBy($theirs);
+
+        // The request changed the row the other organization is about to name.
+        $this->exchange->seed();
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    private function foreign(string $route, TenantRouteProbe $probe, string $resource, string $absent): Generator
+    {
+        $theirs = $this->exchange->theirs();
+        $theirRow = $theirs->value($resource);
+        $foreign = $this->exchange->ask($route, $this->exchange->ours(), $probe, $theirRow);
+        Assert::assertTrue(
+            $foreign->rows->hadRowOf($theirRow, $this->namedBy($probe, $theirRow)),
+            \sprintf('%s: no row of %s was there to be compared.', $route, $resource),
+        );
+
+        if ($foreign->answer->comparable($theirRow) !== $absent) {
             yield \sprintf(
-                "`%s` tells another organization's row from no row:\n    theirs  %s\n    nobody's %s",
+                "`%s` tells another organization's %s from no row:\n    theirs  %s\n    nobody's %s",
                 $probe,
-                \substr($foreign->comparable($theirRow), 0, 400),
-                \substr($absent->comparable($noRow), 0, 400),
+                $resource,
+                \substr($foreign->answer->comparable($theirRow), 0, 400),
+                \substr($absent, 0, 400),
             );
         }
 
-        foreach ($foreign->carries($theirs->sentinels(), $theirRow) as $leaked) {
+        foreach ($foreign->answer->carries($theirs->hiddenFromOthers(), $theirRow) as $leaked) {
             yield \sprintf("`%s` answers with the other organization's %s.", $probe, $leaked);
         }
 
-        yield from RowDifference::between($before, $after);
+        yield from $foreign->rows->to($theirs);
+    }
+
+    /**
+     * An id names its own row, and a row that refers to it is no substitute; a filter may name any column.
+     */
+    private function namedBy(TenantRouteProbe $probe, string $named): string
+    {
+        return TenantRouteProbe::FILTER !== $probe->kind && Uuid::isValid($named) ? 'id' : '\w+';
     }
 
     /**
@@ -72,11 +119,10 @@ final readonly class ForeignIdProbe
      */
     private function assertShowsOwnRow(string $route, WireAnswer $answer, string $named): void
     {
-        $shown = [] === $answer->json()
-            ? '' !== $answer->body()
-            : [] !== $answer->carries($this->exchange->theirs()->sentinels(), $named);
         Assert::assertTrue(
-            $shown,
+            [] === $answer->json()
+                ? '' !== $answer->body()
+                : [] !== $answer->carries($this->exchange->theirs()->own(), $named),
             $route . ' answers its owner without showing anything of theirs.',
         );
     }

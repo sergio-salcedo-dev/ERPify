@@ -7,29 +7,98 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 use Generator;
 
 /**
- * What one organization's request did to the rows of another.
+ * Everything held before one request and after it, and what the request did to the rows of each organization.
  *
  * @internal
  */
-final class RowDifference
+final readonly class RowDifference
 {
     /**
-     * @param list<string> $before
+     * @param list<string> $before `<table> <row as JSON>`
      * @param list<string> $after
-     * @param string       $shared a value both organizations hold by now, so a row carrying it may be the caller's
-     *
-     * @return Generator<int, string> one line per row that changed
      */
-    public static function between(array $before, array $after, string $shared = ''): Generator
+    public function __construct(private array $before, private array $after)
     {
-        foreach (\array_diff($before, $after) as $row) {
-            yield 'it changed or removed: ' . \substr($row, 0, 300);
+    }
+
+    /**
+     * @param SeededOrganization|null $caller who sent the request
+     * @param string                  $shared a value both organizations may hold by now. A new row carrying it is
+     *                                        excused when it is filed under the caller; any other is judged by what
+     *                                        else it says
+     *
+     * @return Generator<int, string> one line per row of the organization that changed
+     */
+    public function to(
+        SeededOrganization $organization,
+        ?SeededOrganization $caller = null,
+        string $shared = '',
+    ): Generator {
+        foreach (\array_diff($this->before, $this->after) as $row) {
+            if ($organization->holds($row)) {
+                yield 'it changed or removed: ' . \substr($row, 0, 300);
+            }
         }
 
-        foreach (\array_diff($after, $before) as $row) {
-            if ('' === $shared || false === \stripos($row, $shared)) {
+        foreach (\array_diff($this->after, $this->before) as $row) {
+            if ('' !== $shared && $caller instanceof SeededOrganization && $caller->id === self::filedUnder($row)) {
+                continue;
+            }
+
+            if ($organization->holds('' === $shared ? $row : \str_ireplace($shared, '', $row))) {
                 yield 'it wrote about them: ' . \substr($row, 0, 300);
             }
         }
+    }
+
+    /**
+     * Every row that has a column for its organization is filed under the one that wrote it.
+     *
+     * @return Generator<int, string>
+     */
+    public function misfiledBy(SeededOrganization $caller): Generator
+    {
+        foreach (\array_diff($this->after, $this->before) as $row) {
+            $organization = self::filedUnder($row);
+
+            if (null !== $organization && $caller->id !== $organization) {
+                yield \sprintf('it filed a row under "%s", not its caller: %s', $organization, \substr($row, 0, 300));
+            }
+        }
+    }
+
+    public function wroteTo(string $table): bool
+    {
+        return \array_any(
+            \array_diff($this->after, $this->before),
+            static fn (string $row): bool => \str_starts_with($row, $table . ' '),
+        );
+    }
+
+    /**
+     * Whether what the request names was there to be compared: the row whose id it is, or one with that value.
+     */
+    public function hadRowOf(string $named, string $column = '\w+'): bool
+    {
+        $held = \sprintf('/"%s": "%s"/i', $column, \preg_quote($named, '/'));
+
+        return \array_any(
+            $this->before,
+            static fn (string $row): bool => 1 === \preg_match($held, $row),
+        );
+    }
+
+    /**
+     * @return string|null null from a table with no such column, and empty from a row that leaves it empty
+     */
+    private static function filedUnder(string $row): ?string
+    {
+        $columns = \json_decode(\substr($row, (int) \strpos($row, ' ') + 1), true);
+
+        if (!\is_array($columns) || !\array_key_exists('organization_id', $columns)) {
+            return null;
+        }
+
+        return \is_string($columns['organization_id']) ? $columns['organization_id'] : '';
     }
 }

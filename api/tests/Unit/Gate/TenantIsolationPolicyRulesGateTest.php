@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\OpenApi\CommittedDocument;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Erpify\Tests\Support\TenantRouteRules;
-use Erpify\Tests\Support\TenantRoutes;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,6 +23,7 @@ use RuntimeException;
 final class TenantIsolationPolicyRulesGateTest extends TestCase
 {
     #[DataProvider('provideALineAgreesWithItsRouteOrIsReportedCases')]
+    #[DataProvider('provideALineOfAnotherVerdictAgreesOrIsReportedCases')]
     #[Test]
     public function aLineAgreesWithItsRouteOrIsReported(string $line, TenantRoute $route, ?string $complaint): void
     {
@@ -50,12 +49,29 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         $byId = new TenantRoute('thing', ['id']);
         $byPage = new TenantRoute('thing', ['id', 'page']);
         $pages = new TenantRoute('thing', isPaginated: true);
-        $public = new TenantRoute('thing', isPublic: true);
         $naming = new TenantRoute('thing', [], ['bankId', 'alias'], ['bankId']);
+        $after = new TenantRoute('thing', uuidQueryParameters: ['afterId']);
         $opaque = new TenantRoute('thing', [], hasUndocumentedBody: true);
 
         yield 'an id with its probe' => ['tenant-scoped :: path id=bank', $byId, null];
-        yield 'the same, owed' => ['tenant-scoped :: path id=bank :: unscoped until mt-3', $byId, null];
+        yield 'the same, owed' => ['tenant-scoped :: path id=bank until mt-3', $byId, null];
+        yield 'a whole line owed' => [
+            'tenant-scoped :: path id=bank :: unscoped until mt-3', $byId, 'never the whole line',
+        ];
+        yield 'an id in several states' => ['tenant-scoped :: path id=emptyBank,bank', $byId, null];
+        yield 'an id with two clauses' => [
+            'tenant-scoped :: path id=emptyBank :: path id=bank', $byId, '2 clauses over `path id`',
+        ];
+        yield 'an id probed and fixed' => [
+            'tenant-scoped :: path page=bank :: fixed page=1 :: path id=bank', $byPage, '2 clauses over `path page`',
+        ];
+        yield 'an id in the query' => ['tenant-scoped :: query afterId=bank answers 200', $after, null];
+        yield 'an id in the query nobody probes' => [
+            'tenant-scoped :: method aProbe', $after, 'its `afterId` names a row',
+        ];
+        yield 'an id the query does not have' => [
+            'tenant-scoped :: query afterId=bank', $bare, 'no id called `afterId`',
+        ];
         yield 'an id nobody probes' => [
             'tenant-scoped :: method aProbe', $byId, 'path parameter `id` has no clause',
         ];
@@ -72,11 +88,33 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
             'tenant-scoped :: body bankId=bank :: accepts iban=iban', $naming, 'no property `iban`',
         ];
         yield 'any property of an undocumented payload' => ['tenant-scoped :: body bankId=bank', $opaque, null];
-        yield 'a list with its walk' => ['tenant-scoped :: collection bank by name', $pages, null];
-        yield 'a list nobody walks' => ['tenant-scoped :: method aProbe', $pages, 'owes a `collection` clause'];
+        yield 'a list with its walk' => [
+            'tenant-scoped :: collection bank by name until mt-3 :: count until mt-3 :: cursor', $pages, null,
+        ];
+        yield 'a list that states no count' => ['tenant-scoped :: collection bank by name :: cursor', $pages, null];
+        yield 'a list whose cursor nobody tries' => [
+            'tenant-scoped :: collection bank by name :: count', $pages, 'owes `collection`',
+        ];
+        yield 'a cursor away from its walk' => [
+            'tenant-scoped :: collection bank by name :: method aProbe :: cursor', $pages, 'in that order',
+        ];
+        yield 'a filter over no list' => ['tenant-scoped :: filter id=bank', $bare, 'no `collection` to walk'];
+        yield 'a list nobody walks' => ['tenant-scoped :: method aProbe', $pages, 'owes `collection`'];
         yield 'a walk over no list' => ['tenant-scoped :: collection bank by name', $bare, 'no `collection` to walk'];
         yield 'no probe at all' => ['tenant-scoped', $bare, 'names no probe'];
         yield 'a clause that is none' => ['tenant-scoped :: checked by hand', $bare, 'is not a probe clause'];
+    }
+
+    /**
+     * @return iterable<string, array{string, TenantRoute, string|null}>
+     */
+    public static function provideALineOfAnotherVerdictAgreesOrIsReportedCases(): iterable
+    {
+        $bare = new TenantRoute('thing');
+        $byId = new TenantRoute('thing', ['id']);
+        $public = new TenantRoute('thing', isPublic: true);
+        $naming = new TenantRoute('thing', [], ['bankId', 'alias'], ['bankId']);
+
         yield 'the caller, by session' => ['identity-scoped', $bare, null];
         yield 'the caller, by id' => ['identity-scoped :: path id=self answers 403', $byId, null];
         yield 'the caller, by an id left out' => ['identity-scoped', $byId, 'path parameter `id` has no clause'];
@@ -84,7 +122,10 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
             'identity-scoped :: path id=member', $byId, 'takes only `path <parameter>=self`',
         ];
         yield 'a caller who names a row' => [
-            'identity-scoped', $naming, 'its payload names a row by id',
+            'identity-scoped', $naming, 'its request names a row by id',
+        ];
+        yield 'a caller owed to a story' => [
+            'identity-scoped :: path id=self until mt-8', $byId, 'only a `tenant-scoped` route can be owed',
         ];
         yield 'the caller as a tenant' => ['tenant-scoped :: path id=self', $byId, 'is `identity-scoped`'];
         yield 'a public route' => ['anonymous', $public, null];
@@ -94,7 +135,7 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'a platform route with its reason' => ['platform :: liveness', $bare, null];
         yield 'a platform route without one' => ['platform', $bare, '`platform` takes one clause'];
         yield 'a platform route owed to a story' => [
-            'platform :: liveness :: unscoped until mt-3', $bare, 'only a `tenant-scoped` route can be owed',
+            'platform :: liveness :: unscoped until mt-3', $bare, 'never the whole line',
         ];
         yield 'a verdict that is none' => ['tenant-scooped :: path id=bank', $bare, 'is not a verdict'];
     }
@@ -129,90 +170,35 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'a walk without its sorts' => ['collection bank'];
         yield 'an answer that is no refusal' => ['path id=bank answers 200'];
         yield 'an answer nobody reads' => ['accepts name=bankName answers 409'];
+        yield 'a walk that declares an answer' => ['filter id=bank answers 200'];
+        yield 'two values where one is sent' => ['accepts name=bankName,emptyBankName'];
+        yield 'a debt to nothing' => ['path id=bank until later'];
         yield 'a tail' => ['path id=bank and more'];
     }
 
     #[Test]
     public function aProbeIsReadWithEverythingItsClauseSays(): void
     {
-        $path = TenantRouteProbe::parse('path id=document answers 409');
+        $path = TenantRouteProbe::parse('path id=document,failedDocument answers 409 until mt-6');
         $collection = TenantRouteProbe::parse('collection bank,emptyBank by name,createdAt');
 
-        $this->assertSame([TenantRouteProbe::PATH, 'id', 'document', 409], [
-            $path->kind, $path->subject, $path->value, $path->refusal,
+        $this->assertSame([TenantRouteProbe::PATH, 'id', 'document', ['document', 'failedDocument'], 409, 'mt-6'], [
+            $path->kind, $path->subject, $path->resource(), $path->resources, $path->refusal, $path->owedTo,
         ]);
+        $this->assertFalse($collection->isOwed());
         $this->assertSame([TenantRouteProbe::COLLECTION, ['bank', 'emptyBank'], ['name', 'createdAt']], [
-            $collection->kind, $collection->shows, $collection->sorts,
+            $collection->kind, $collection->resources, $collection->sorts,
         ]);
         $this->assertSame(TenantRouteProbe::NOT_FOUND, TenantRouteProbe::parse('path id=bank')->refusal);
         $this->assertSame('aProbe', TenantRouteProbe::parse('method aProbe')->subject);
     }
 
-    /**
-     * An id reaches a payload directly, through a reference, inside an object, as an item of a list or behind a
-     * nullable union, and each of them names a row.
-     */
     #[Test]
-    public function anIdIsFoundWhereverThePayloadHoldsIt(): void
+    public function aClauseOwedToNoStoryIsReported(): void
     {
-        $uuid = ['type' => 'string', 'format' => 'uuid'];
-        $document = CommittedDocument::of([
-            'paths' => [],
-            'components' => ['schemas' => [
-                'Command' => ['type' => 'object', 'properties' => [
-                    'direct' => $uuid,
-                    'referenced' => ['$ref' => '#/components/schemas/Id'],
-                    'nested' => ['type' => 'object', 'properties' => ['inner' => $uuid]],
-                    'listed' => ['type' => 'array', 'items' => $uuid],
-                    'nullable' => ['anyOf' => [$uuid, ['type' => 'null']]],
-                    'nullableReference' => ['anyOf' => [
-                        ['$ref' => '#/components/schemas/Id'], ['type' => 'null'],
-                    ]],
-                    'plain' => ['type' => 'string'],
-                ]],
-                'Id' => $uuid,
-            ]],
-        ]);
+        [$name, $declaration] = TenancyRegistry::parse('thing => tenant-scoped :: path id=bank until mt-3');
 
-        $route = TenantRoutes::describe('thing', [], $document, ['requestBody' => [
-            'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Command']]],
-        ]]);
-
-        $this->assertSame(
-            ['direct', 'referenced', 'nested.inner', 'listed', 'nullable', 'nullableReference'],
-            $route->uuidBodyProperties,
-        );
-    }
-
-    #[Test]
-    public function aSortNobodyWalksIsReported(): void
-    {
-        [$name, $declaration] = TenancyRegistry::parse('banks => tenant-scoped :: collection bank by name');
-        $registry = [$name => $declaration];
-
-        $this->assertSame([], TenantRouteRules::sortViolations($registry, [['name']]));
-        $this->assertCount(1, TenantRouteRules::sortViolations($registry, [['name', 'createdAt']]));
-        $this->assertCount(1, TenantRouteRules::sortViolations($registry, [['name'], ['name']]));
-    }
-
-    #[Test]
-    public function theSortsAreReadOffTheSource(): void
-    {
-        $this->assertSame(
-            [['name', 'createdAt'], ['joinedAt']],
-            TenantRouteRules::sortMapsIn([
-                "return new SortFieldMap([\n  'name' => 'b.name', // the stored name\n  'createdAt' => 'b.at',\n]);",
-                "return new SortFieldMap(['joinedAt' => 'm.at']);",
-                'return 1;',
-            ]),
-        );
-    }
-
-    #[Test]
-    public function aSortMapThatIsNotALiteralIsRefused(): void
-    {
-        $this->expectException(RuntimeException::class);
-
-        TenantRouteRules::sortMapsIn(['return new SortFieldMap($this->sorts());']);
+        $this->assertSame([], TenantRouteRules::owedToNobody([$name => $declaration], ['mt-3']));
+        $this->assertCount(1, TenantRouteRules::owedToNobody([$name => $declaration], ['mt-4']));
     }
 }

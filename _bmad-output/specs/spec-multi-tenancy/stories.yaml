@@ -28,7 +28,8 @@
   description: >-
     Give bank and bank_count the organization, with per-organization uniques, tenant-led indexes, the
     predicate gate, the event store's tenant, a per-organization projection and the tenant in the keyset
-    fingerprint (CAP-1, CAP-2, CAP-6). The ten bank routes move to tenant-scoped in the harness.
+    fingerprint (CAP-1, CAP-2, CAP-6). The clauses the harness owes to this story
+    are settled.
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-

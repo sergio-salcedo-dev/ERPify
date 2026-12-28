@@ -89,6 +89,7 @@ final class TenantRoutes
             $pathParameters,
             \array_keys($body),
             \array_keys(\array_filter($body, static fn (array $schema): bool => self::namesARow($document, $schema))),
+            self::uuidQueryParameters($document, $operation['parameters'] ?? null),
             \is_array($answer) && isset(self::propertiesOf(
                 $document,
                 self::jsonSchema($answer['200'] ?? null),
@@ -96,6 +97,25 @@ final class TenantRoutes
             $hasUndocumentedBody,
             $isPublic,
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function uuidQueryParameters(CommittedDocument $document, mixed $parameters): array
+    {
+        $names = [];
+
+        foreach (\is_array($parameters) ? $parameters : [] as $parameter) {
+            $parameter = \is_array($parameter) ? $document->resolve($parameter) : [];
+            $schema = \is_array($parameter['schema'] ?? null) ? $parameter['schema'] : [];
+
+            if ('query' === ($parameter['in'] ?? null) && self::namesARow($document, $schema)) {
+                $names[] = Dig::string($parameter, 'name');
+            }
+        }
+
+        return $names;
     }
 
     /**

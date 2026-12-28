@@ -30,9 +30,14 @@ final class SecondOrganizationGateTest extends TestCase
 {
     private const string CREATOR = 'src/Organization/Organization/Application/ProvisionOrganization.php';
 
-    private const string FACTORY_CALL = '/\bOrganization\s*::\s*provision\b/';
+    /** The names a file may import the aggregate under, a grouped import included. */
+    private const string ALIAS = '/\bOrganization\s+as\s+(\w+)/i';
 
-    private const string RAW_INSERT = '/\b(?:INSERT\s+INTO|MERGE\s+INTO|COPY)\s+"?organization"?[\s(]/i';
+    private const string RAW_INSERT = '/\b(?:INSERT\s+INTO|MERGE\s+INTO|COPY)\s+'
+        . '(?:"?\w+"?\s*\.\s*)?"?organization"?[\s(]/i';
+
+    /** DBAL's own insert, on a connection or on its query builder. */
+    private const string DBAL_INSERT = '/->\s*insert\(\s*(?:table:\s*)?[\'"](?:\w+\.)?"?organization"?[\'"]/i';
 
     #[Test]
     public function onlyTheProvisioningUseCaseCreatesAnOrganization(): void
@@ -67,13 +72,25 @@ final class SecondOrganizationGateTest extends TestCase
         $this->assertTrue($this->creates('Organization::provision($id, $name);'));
         $this->assertTrue($this->creates('$factory = Organization::provision(...);'));
         $this->assertTrue($this->creates("'INSERT INTO organization (id, name) VALUES (:id, :name)'"));
+        $this->assertTrue($this->creates("'INSERT INTO public.organization (id) VALUES (:id)'"));
+        $this->assertTrue($this->creates('use Some\Entity\Organization as Tenant; Tenant::provision($id, $name);'));
+        $this->assertTrue($this->creates('use Some\{Organization as Tenant, Other}; Tenant::provision($id, $name);'));
+        $this->assertTrue($this->creates("\$connection->insert('organization', ['id' => 1]);"));
+        $this->assertTrue($this->creates("\$builder\n    ->insert('public.organization')"));
+        $this->assertFalse($this->creates("\$connection->insert('organization_note', ['id' => 1]);"));
         $this->assertFalse($this->creates("'INSERT INTO organization_note (id) VALUES (:id)'"));
         $this->assertFalse($this->creates("'SELECT id FROM organization'"));
     }
 
     private function creates(string $code): bool
     {
-        return 1 === \preg_match(self::FACTORY_CALL, $code) || 1 === \preg_match(self::RAW_INSERT, $code);
+        \preg_match_all(self::ALIAS, $code, $aliases);
+        $factory = \sprintf('/\b(?:%s)\s*::\s*provision\b/', \implode('|', ['Organization', ...$aliases[1]]));
+
+        return \array_any(
+            [$factory, self::RAW_INSERT, self::DBAL_INSERT],
+            static fn (string $way): bool => 1 === \preg_match($way, $code),
+        );
     }
 
     private function apiRoot(): string

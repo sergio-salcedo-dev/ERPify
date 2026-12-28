@@ -695,6 +695,7 @@ php.lint.tenancy: db.test.prepare ## Tenancy gates: tables, routes, entry points
 	@$(PHP_TEST) bin/phpunit --filter=TenantContextOwnershipGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationPolicyGateTest
 	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationPolicyRulesGateTest
+	@$(PHP_TEST) bin/phpunit --filter=TenantIsolationUniverseGateTest
 	@$(PHP_TEST) bin/phpunit --filter=SecondOrganizationGateTest
 
 ## —— Artifact-gate placement gate ——————————————————————————————————————————

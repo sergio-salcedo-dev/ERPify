@@ -22,8 +22,11 @@ final class TenantRouteRules
 
     public const string PLATFORM = 'platform';
 
-    /** The literal map a searchable repository declares its sorts in, up to its closing bracket. */
-    private const string SORT_MAP = '/new SortFieldMap\(\[(.*?)\]\)/s';
+    private const array OF_A_LISTING = [
+        TenantRouteProbe::COLLECTION,
+        TenantRouteProbe::COUNT,
+        TenantRouteProbe::CURSOR,
+    ];
 
     /**
      * @param array<string, TenancyDeclaration> $registry
@@ -57,61 +60,24 @@ final class TenantRouteRules
     }
 
     /**
-     * Every sort a searchable repository declares is walked by some collection, and the other way round. Compared
-     * as multisets, because two repositories may declare the same sorts and each owes a walk.
-     *
      * @param array<string, TenancyDeclaration> $registry
-     * @param list<list<string>>                $sortMaps one per `SortFieldMap` of the source
+     * @param list<string>                      $storyIds
      *
-     * @return list<string>
+     * @return list<string> one line per clause owed to a story that does not exist
      */
-    public static function sortViolations(array $registry, array $sortMaps): array
+    public static function owedToNobody(array $registry, array $storyIds): array
     {
-        $walked = [];
+        $violations = [];
 
-        foreach ($registry as $declaration) {
+        foreach ($registry as $name => $declaration) {
             foreach (self::probes($declaration) as $probe) {
-                if (TenantRouteProbe::COLLECTION === $probe->kind) {
-                    $walked[] = self::sorted($probe->sorts);
+                if ($probe->isOwed() && !\in_array($probe->owedTo, $storyIds, true)) {
+                    $violations[] = \sprintf('%s: `%s` is owed to no story.', $name, $probe);
                 }
             }
         }
 
-        $declared = \array_map(self::sorted(...), $sortMaps);
-        \sort($walked);
-        \sort($declared);
-
-        return $walked === $declared ? [] : [\sprintf(
-            'the collections walk the sorts [%s] and the repositories declare [%s].',
-            \implode(' | ', $walked),
-            \implode(' | ', $declared),
-        )];
-    }
-
-    /**
-     * @param list<string> $sources PHP sources
-     *
-     * @return list<list<string>> the sorts of each map declared in them
-     */
-    public static function sortMapsIn(array $sources): array
-    {
-        $maps = [];
-
-        foreach ($sources as $source) {
-            \preg_match_all(self::SORT_MAP, $source, $literals);
-
-            // A map built any other way would leave the universe without a trace.
-            if (\substr_count($source, 'new SortFieldMap(') !== \count($literals[1])) {
-                throw new RuntimeException('A `SortFieldMap` is not built from a literal list of sorts.');
-            }
-
-            foreach ($literals[1] as $literal) {
-                \preg_match_all("/'(\\w+)'\\s*=>/", $literal, $names);
-                $maps[] = $names[1];
-            }
-        }
-
-        return $maps;
+        return $violations;
     }
 
     /**
@@ -143,8 +109,8 @@ final class TenantRouteRules
                 : '`anonymous`, but no line of api/.public-access-exemptions admits its path.';
         }
 
-        if ($declaration->isOwed() && self::TENANT_SCOPED !== $declaration->verdict) {
-            $violations[] = 'only a `tenant-scoped` route can be owed to a story.';
+        if ($declaration->isOwed()) {
+            $violations[] = 'here a story owes a clause (`<clause> until mt-<n>`) and never the whole line.';
         }
 
         return $violations;
@@ -163,7 +129,9 @@ final class TenantRouteRules
                 $route->pathParameters,
                 self::subjects($probes, TenantRouteProbe::PATH, TenantRouteProbe::FIXED),
             ),
+            ...self::repeated($probes),
             ...self::bodyViolations($probes, $route),
+            ...self::queryViolations($probes, $route),
             ...self::fixedIds($probes),
             ...self::collectionViolations($probes, $route),
             ...\array_any($probes, self::namesTheCaller(...))
@@ -182,8 +150,11 @@ final class TenantRouteRules
     {
         return [
             ...self::disagreements($route->pathParameters, self::subjects($probes, TenantRouteProbe::PATH)),
-            ...[] === $route->uuidBodyProperties
-                ? [] : ['`identity-scoped`, but its payload names a row by id.'],
+            ...self::repeated($probes),
+            ...[] === [...$route->uuidBodyProperties, ...$route->uuidQueryParameters]
+                ? [] : ['`identity-scoped`, but its request names a row by id.'],
+            ...\array_any($probes, static fn (TenantRouteProbe $probe): bool => $probe->isOwed())
+                ? ['only a `tenant-scoped` route can be owed to a story.'] : [],
             ...\array_all($probes, self::namesTheCaller(...))
                 ? [] : ['`identity-scoped` takes only `path <parameter>=self` clauses.'],
         ];
@@ -218,6 +189,61 @@ final class TenantRouteRules
      *
      * @return list<string>
      */
+    private static function queryViolations(array $probes, TenantRoute $route): array
+    {
+        $probed = self::subjects($probes, TenantRouteProbe::QUERY);
+
+        return [
+            ...\array_map(
+                static fn (string $name): string => \sprintf('its `%s` names a row and no `query` clause does.', $name),
+                \array_values(\array_diff($route->uuidQueryParameters, $probed)),
+            ),
+            ...\array_map(
+                static fn (string $name): string => \sprintf('it reads no id called `%s` from the query.', $name),
+                \array_values(\array_diff($probed, $route->uuidQueryParameters)),
+            ),
+        ];
+    }
+
+    /**
+     * Two clauses over one parameter would send one value twice and judge the other as if it had been sent.
+     *
+     * @param list<TenantRouteProbe> $probes
+     *
+     * @return list<string>
+     */
+    private static function repeated(array $probes): array
+    {
+        $violations = [];
+
+        foreach (\array_count_values(\array_map(self::place(...), $probes)) as $place => $times) {
+            if ($times > 1) {
+                $violations[] = \sprintf(
+                    '%d clauses over `%s`: one clause names several resources, the first being the control.',
+                    $times,
+                    $place,
+                );
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Where in the request, or over what of the answer, a clause works. `fixed` and `path` fill the same place.
+     */
+    private static function place(TenantRouteProbe $probe): string
+    {
+        $kind = TenantRouteProbe::FIXED === $probe->kind ? TenantRouteProbe::PATH : $probe->kind;
+
+        return \trim($kind . ' ' . $probe->subject);
+    }
+
+    /**
+     * @param list<TenantRouteProbe> $probes
+     *
+     * @return list<string>
+     */
     private static function fixedIds(array $probes): array
     {
         $violations = [];
@@ -238,19 +264,25 @@ final class TenantRouteRules
      */
     private static function collectionViolations(array $probes, TenantRoute $route): array
     {
-        $collects = \array_any(
-            $probes,
-            static fn (TenantRouteProbe $probe): bool => TenantRouteProbe::COLLECTION === $probe->kind,
-        );
+        $kinds = \array_map(static fn (TenantRouteProbe $probe): string => $probe->kind, $probes);
+        $listing = \implode(' ', \array_intersect($kinds, self::OF_A_LISTING));
 
-        return $collects === $route->isPaginated ? [] : [$route->isPaginated
-            ? 'it answers pages, so it owes a `collection` clause.'
-            : 'it answers no pages, so it has no `collection` to walk.'];
+        if (!$route->isPaginated) {
+            return '' === $listing && !\in_array(TenantRouteProbe::FILTER, $kinds, true)
+                ? [] : ['it answers no pages, so it has no `collection` to walk.'];
+        }
+
+        // The two are judged over the walk, so nothing may be sent between it and them.
+        $follows = 1 === \preg_match('/\bcollection (?:count )?cursor\b/', \implode(' ', $kinds));
+
+        return $follows && \in_array($listing, ['collection cursor', 'collection count cursor'], true)
+            ? []
+            : ['it answers pages, so it owes `collection`, `count` if it states one, and `cursor`, in that order.'];
     }
 
     private static function namesTheCaller(TenantRouteProbe $probe): bool
     {
-        return TenantRouteProbe::PATH === $probe->kind && TenantRouteProbe::CALLER === $probe->value;
+        return TenantRouteProbe::PATH === $probe->kind && \in_array(TenantRouteProbe::CALLER, $probe->resources, true);
     }
 
     /**
@@ -287,15 +319,5 @@ final class TenantRouteRules
                 \array_values(\array_diff($declared, $parameters)),
             ),
         ];
-    }
-
-    /**
-     * @param list<string> $names
-     */
-    private static function sorted(array $names): string
-    {
-        \sort($names);
-
-        return \implode(',', $names);
     }
 }
