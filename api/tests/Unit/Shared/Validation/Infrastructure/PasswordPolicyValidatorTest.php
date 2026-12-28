@@ -33,7 +33,7 @@ final class PasswordPolicyValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideAcceptsCases')]
     public function testAccepts(mixed $value): void
     {
-        $this->validator->validate($value, new PasswordPolicy());
+        $this->validate($value, new PasswordPolicy());
 
         $this->assertNoViolation();
     }
@@ -63,7 +63,7 @@ final class PasswordPolicyValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideRejectsWhitespaceOnlyCases')]
     public function testRejectsWhitespaceOnly(string $value): void
     {
-        $this->validator->validate($value, new PasswordPolicy());
+        $this->validate($value, new PasswordPolicy());
 
         $this->buildViolation(PasswordPolicy::BLANK_MESSAGE)->assertRaised();
     }
@@ -84,7 +84,7 @@ final class PasswordPolicyValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideRejectsTooShortCases')]
     public function testRejectsTooShort(string $value): void
     {
-        $this->validator->validate($value, new PasswordPolicy());
+        $this->validate($value, new PasswordPolicy());
 
         $this->buildViolation(PasswordPolicy::TOO_SHORT_MESSAGE)
             ->setParameter('{{ limit }}', (string) PasswordPolicy::MIN_LENGTH)
@@ -110,7 +110,7 @@ final class PasswordPolicyValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideRejectsTooLongCases')]
     public function testRejectsTooLong(string $value): void
     {
-        $this->validator->validate($value, new PasswordPolicy());
+        $this->validate($value, new PasswordPolicy());
 
         $this->buildViolation(PasswordPolicy::TOO_LONG_MESSAGE)
             ->setParameter('{{ limit }}', (string) PasswordPolicy::MAX_LENGTH)
@@ -133,14 +133,14 @@ final class PasswordPolicyValidatorTest extends ConstraintValidatorTestCase
     {
         $this->expectException(UnexpectedTypeException::class);
 
-        $this->validator->validate('a-valid-password', new NotBlank());
+        $this->validate('a-valid-password', new NotBlank());
     }
 
     public function testNonStringRaisesUnexpectedValueException(): void
     {
         $this->expectException(UnexpectedValueException::class);
 
-        $this->validator->validate(12345678, new PasswordPolicy());
+        $this->validate(12345678, new PasswordPolicy());
     }
 
     #[Override]

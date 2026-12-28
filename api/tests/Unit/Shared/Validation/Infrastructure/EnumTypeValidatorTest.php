@@ -32,7 +32,7 @@ final class EnumTypeValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideAcceptsValidValuesCases')]
     public function testAcceptsValidValues(mixed $value, EnumType $constraint): void
     {
-        $this->validator->validate($value, $constraint);
+        $this->validate($value, $constraint);
 
         $this->assertNoViolation();
     }
@@ -53,7 +53,7 @@ final class EnumTypeValidatorTest extends ConstraintValidatorTestCase
     #[DataProvider('provideRejectsInvalidValuesCases')]
     public function testRejectsInvalidValues(mixed $value, EnumType $constraint, string $expectedChoices): void
     {
-        $this->validator->validate($value, $constraint);
+        $this->validate($value, $constraint);
 
         $this->buildViolation(self::MESSAGE)
             ->setParameter('{{ choices }}', $expectedChoices)
@@ -88,14 +88,14 @@ final class EnumTypeValidatorTest extends ConstraintValidatorTestCase
 
         $this->expectException(ConstraintDefinitionException::class);
 
-        $this->validator->validate('x', new EnumType($notAnEnum));
+        $this->validate('x', new EnumType($notAnEnum));
     }
 
     public function testWrongConstraintTypeRaisesUnexpectedTypeException(): void
     {
         $this->expectException(UnexpectedTypeException::class);
 
-        $this->validator->validate('x', new NotBlank());
+        $this->validate('x', new NotBlank());
     }
 
     #[Override]
