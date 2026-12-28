@@ -236,7 +236,12 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
     if (!date) return iso;
     const now = this.now();
     if (differenceInMinutes(now, date) === 0) return this.displayNow;
+    // The 25-hour day of the autumn clock change: 24 hours have elapsed and no calendar day has, which
+    // `date-fns` would write as zero days.
+    const dayIsShort =
+      Math.abs(differenceInHours(now, date)) >= 24 && differenceInDays(now, date) === 0;
     return formatDistanceStrict(date, now, {
+      unit: dayIsShort ? "hour" : undefined,
       addSuffix: true,
       roundingMethod: "floor",
       locale: DateFnsDateTimeProvider.RELATIVE_WORDS[this.locale],

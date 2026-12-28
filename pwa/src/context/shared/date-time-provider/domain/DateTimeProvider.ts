@@ -110,8 +110,9 @@ export interface DateTimeProvider {
   /**
    * Render an ISO 8601 timestamp as the relative distance from now a narrow
    * column holds on one line: whole elapsed units with no hedge ("11 hours
-   * ago", never "about 11 hours ago") and "now" under a minute. Returns the raw
-   * input back when it is unparseable. Pair it with the absolute timestamp.
+   * ago", never "about 11 hours ago") and "now" under a minute. A month counts
+   * as 30 days, and twelve of them read as a year. Returns the raw input back
+   * when it is unparseable. Pair it with the absolute timestamp.
    */
   formatIsoToShortRelative(iso: string): string;
 

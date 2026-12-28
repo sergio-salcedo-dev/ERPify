@@ -10,6 +10,9 @@ const DAY = 24 * HOUR;
 /** What the date column of a table holds on one line in both languages, counted in characters. */
 const LONGEST_PHRASE = 15;
 
+/** Midday in Madrid on the day its clocks go back, whose previous 24 hours do not make a calendar day. */
+const CLOCK_CHANGE_DAY = "2026-10-25T12:00:00.000Z";
+
 const en = new DateFnsDateTimeProvider(Locale.EN);
 const es = new DateFnsDateTimeProvider(Locale.ES);
 
@@ -23,6 +26,7 @@ describe("DateFnsDateTimeProvider — short relative time", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   it.each([
@@ -45,15 +49,36 @@ describe("DateFnsDateTimeProvider — short relative time", () => {
     expect(es.formatIsoToShortRelative(at(-3 * DAY))).toBe("en 3 días");
   });
 
-  it("never writes a phrase longer than its column holds, at any age up to ten years", () => {
-    const tooLong = new Set<string>();
-    for (let age = 0; age < 3_650 * DAY; age += age < 2 * DAY ? MINUTE : 6 * HOUR) {
-      for (const provider of [en, es]) {
-        const phrase = provider.formatIsoToShortRelative(at(age));
-        if (phrase.length > LONGEST_PHRASE) tooLong.add(phrase);
+  it.each(["2026-06-01T12:00:00.000Z", CLOCK_CHANGE_DAY, "2026-03-29T12:00:00.000Z"])(
+    "at %s, never writes a phrase longer than its column holds nor a count of zero, up to ten years",
+    (now) => {
+      vi.stubEnv("TZ", "Europe/Madrid");
+      vi.setSystemTime(new Date(now));
+      const wrong = new Set<string>();
+      for (let age = 0; age < 3_650 * DAY; age += age < 3 * DAY ? MINUTE : 6 * HOUR) {
+        for (const provider of [en, es]) {
+          for (const instant of [age, -age]) {
+            const phrase = provider.formatIsoToShortRelative(at(instant));
+            if (phrase.length > LONGEST_PHRASE || /\b0\b/.test(phrase)) wrong.add(phrase);
+          }
+        }
       }
-    }
-    expect([...tooLong]).toEqual([]);
+      expect([...wrong]).toEqual([]);
+    },
+  );
+
+  it("counts hours through the 25-hour day of the autumn clock change", () => {
+    vi.stubEnv("TZ", "Europe/Madrid");
+    vi.setSystemTime(new Date(CLOCK_CHANGE_DAY));
+    const age = 24 * HOUR + 30 * MINUTE;
+
+    expect(new Date(CLOCK_CHANGE_DAY).getHours()).toBe(13);
+    expect(es.formatIsoToShortRelative(at(age))).toBe("hace 24 horas");
+    expect(en.formatIsoToShortRelative(at(age))).toBe("24 hours ago");
+    expect(es.formatIsoToShortRelative(at(25 * HOUR))).toBe("hace 1 día");
+
+    vi.setSystemTime(new Date("2026-10-24T12:00:00.000Z"));
+    expect(es.formatIsoToShortRelative(at(-age))).toBe("en 24 horas");
   });
 
   it("returns the raw input back on unparseable values", () => {
