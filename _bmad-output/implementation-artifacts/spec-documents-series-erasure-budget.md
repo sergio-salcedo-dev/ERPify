@@ -49,7 +49,15 @@ FrankenPHP 1 with PHP 8.5 (ZTS) in the dev stack, through Caddy, with a throwawa
 
 ## Verification
 
-PLACEHOLDER
+| Check (tree with `origin/main` 0b62868a merged) | Exit |
+|---|---|
+| `make php.unit` (7838 tests, 19 skipped) | 0 |
+| `make php.behat` (772 scenarios) | 0 |
+| `make php.stan` | 0 |
+| `make -k php.quality`, `make -k php.quality.dry-run` | 2: the only red is `composer.check.missing-deps`, which this container cannot run (no `apcu`); CI decides it, and no new package is imported |
+| `make bmad.status.audit` | 0 |
+
+The three budget tests, the route test and the time-limit test were red before the code. Not run: the PWA suites (no `pwa/` change), the through-Caddy probes beyond the measurement, and a real slow `restic`.
 
 ## Where the review layers ran
 
