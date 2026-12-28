@@ -118,7 +118,9 @@ El desglose de módulos y submódulos de cada fase está en `roadmap.ts`.
 Los módulos `0.10` (privacidad y RGPD), `0.11` (endurecimiento de la
 autenticación y recuperación), `0.12` (imágenes compartidas) y `6.4` (seguridad y
 recuperación ante desastres) recogen trabajo ya entregado que no tenía sitio en
-el plan original; no añaden esfuerzo pendiente salvo sus filas `planned`.
+el plan original; no añaden esfuerzo pendiente salvo sus filas `planned`. De la fila
+`images` de `6.4` están hechos la detección de secretos y el análisis de imágenes en CI;
+faltan el SBOM y la firma.
 
 El mapa **granular de bounded contexts** (agregados, value objects, invariantes
 y los eventos por los que se integran) está en

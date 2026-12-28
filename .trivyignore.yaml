@@ -1,0 +1,9 @@
+# Exceptions to `make images.scan`: a HIGH or CRITICAL finding with a fix available that a production image ships anyway.
+# Prefer the bump. An entry carries the finding, why it does not apply or cannot be fixed yet, and the date it expires,
+# after which the scan is red again:
+#
+#   vulnerabilities:
+#     - id: CVE-0000-00000
+#       statement: why this one is accepted, and what removes it
+#       expired_at: 2027-01-31
+vulnerabilities: []

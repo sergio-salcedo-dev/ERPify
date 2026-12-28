@@ -1317,7 +1317,7 @@
         },
         "images": {
           "name": "Image scan, secret scan, SBOM and signing in CI",
-          "note": "docs/saas-production-roadmap.md, Phase A"
+          "note": "secret scan and image scan delivered; SBOM and signing pending: docs/saas-production-roadmap.md, Phase A"
         }
       }
     }

@@ -12,13 +12,38 @@
 # a bare digest it follows `latest`, which moves to the next PHP minor as soon as one is released.
 FROM dunglas/frankenphp:1-php8.5@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93 AS frankenphp_upstream
 
-# The erasure ledger's client (docs/adr/documents-custody-log.md D11). A static binary copied out of the upstream image,
-# pinned by the digest of that image rather than by a checksum written by hand: a tag can move, a digest cannot. The tag
-# beside the digest is what names the version and lets dependabot's docker ecosystem propose a release instead of
-# following `latest`.
-FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic_upstream
+# The erasure ledger's client (docs/adr/documents-custody-log.md D11), built here because the official 0.20.0 binary is
+# compiled with Go 1.27.4 and golang.org/x/net 0.62.0, both with known HIGH vulnerabilities and no newer restic release
+# to move to.
+#
+# Nothing uses this stage, and BuildKit skips it. It is the line dependabot's docker ecosystem reads to propose a restic
+# release. When it does, run `tools/supply-chain/scan-images.sh restic/restic:<version>` on the pulled image: if it is
+# clean, copy `/usr/bin/restic` from here again and delete `restic_builder`; if not, move `RESTIC_VERSION`, its checksum
+# and the x/net line below to the same release.
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic_release
 
-# Composer, pinned the same way. The version writes `composer.lock`'s format (`plugin-api-version`, `published-time`),
+# The source is the release tarball, held to the checksum in the release's signed SHA256SUMS. Modules are verified
+# against the tarball's go.sum, and the one moved here against the Go checksum database. The tag beside the digest is
+# what lets dependabot's docker ecosystem propose a Go release instead of following `latest`.
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS restic_builder
+
+ARG RESTIC_VERSION=0.20.0
+ADD --checksum=sha256:7def5bbe05e62640f7b030b865b6f304701fd876f7836f5a6a603b56e1f4e30a \
+	https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic-${RESTIC_VERSION}.tar.gz /tmp/restic.tar.gz
+
+WORKDIR /src
+
+# The release's own build tags minus `selfupdate`: the binary of an immutable image has nothing to update.
+RUN <<-EOF
+	set -eux
+	tar -xzf /tmp/restic.tar.gz --strip-components=1
+	export CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
+	go get golang.org/x/net@v0.64.0
+	go build -tags disable_grpc_modules -ldflags "-s -w" -o /usr/local/bin/restic ./cmd/restic
+	restic version
+EOF
+
+# Composer, pinned by tag and digest. The version writes `composer.lock`'s format (`plugin-api-version`, `published-time`),
 # so it must match the one that wrote the committed lock: an unpinned install takes whatever was current when the layer
 # was cached, and a stale one rewrites the lock's header on every `composer update`.
 FROM composer/composer:2.11.4-bin@sha256:d3e0428ae2845c9a97ffc106720a3eacd8316729f976b760b29c226a84fce6af AS composer_upstream
@@ -70,7 +95,7 @@ RUN install-php-extensions pdo_pgsql
 ###< doctrine/doctrine-bundle ###
 ###< recipes ###
 
-COPY --link --from=restic_upstream /usr/bin/restic /usr/local/bin/restic
+COPY --link --from=restic_builder /usr/local/bin/restic /usr/local/bin/restic
 COPY --link frankenphp/conf.d/10-app.ini $PHP_INI_DIR/app.conf.d/
 COPY --link --chmod=755 frankenphp/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 COPY --link frankenphp/Caddyfile frankenphp/worker.Caddyfile /etc/frankenphp/
@@ -159,7 +184,7 @@ RUN <<-'EOF'
 EOF
 
 # Prod FrankenPHP image
-FROM debian@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS frankenphp_prod
+FROM debian@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c AS frankenphp_prod
 
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 
@@ -186,7 +211,7 @@ COPY --from=frankenphp_prod_builder /usr/lib/file/magic.mgc /usr/lib/file/magic.
 
 # The erasure ledger's client: the erase request, the completion sweep and the restore command all run PHP and shell out
 # to it (a static binary, so nothing else needs copying beside it)
-COPY --from=restic_upstream /usr/bin/restic /usr/local/bin/restic
+COPY --from=restic_builder /usr/local/bin/restic /usr/local/bin/restic
 
 ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
 

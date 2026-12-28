@@ -90,6 +90,7 @@ Each module in `make/` owns one domain. The active modules:
 | `codeql.mk`      | CodeQL database build + analysis (`codeql.*`)                  |
 | `semgrep.mk`     | ERPify Semgrep taint rules — fixtures + scan (`semgrep.*`)      |
 | `shell.mk`       | shellcheck over every tracked shell script (`shell.*`)          |
+| `supply-chain.mk` | Secret scan + production image scan (`secrets.*`, `images.*`)   |
 | `worktree.mk`    | Linked worktrees and their stacks (`worktree.*`)               |
 | `deploy.mk`      | Prod env check, local rehearsal, backup and restore            |
 | `agent.mk`       | Unattended coding agents (`agent.*`)                           |

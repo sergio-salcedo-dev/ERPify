@@ -24,7 +24,7 @@ use Symfony\Component\Process\Process;
  * What it measures that nothing else does: a write is listed back with its scope and the earliest time; a `restic
  * forget` by the write credential is refused by the repository and removes nothing; and a corrupted snapshot file —
  * planted over the API, which the test server accepts because it runs with `--no-verify-upload` — makes both
- * `entries()` and `verifyReadableInFull()` raise, although a bare `restic snapshots` still exits 0.
+ * `entries()` and `verifyReadableInFull()` raise, as the bare `restic snapshots` behind them exits 1.
  *
  * @internal
  */
@@ -87,22 +87,22 @@ final class ResticErasureLedgerIntegrationTest extends TestCase
         $forget = $this->restic(['forget', $id]);
         $forget->run();
 
-        // restic still exits 0 here (measured), so the proof is the repository's refusal and the entry still listed.
+        $this->assertSame(3, $forget->getExitCode(), 'restic reports a snapshot it could not remove');
+        // The refusal must be the repository's, and the entry must still be there: an exit code alone proves neither.
         $this->assertStringContainsString('403', $forget->getErrorOutput() . $forget->getOutput());
         $this->assertSame([$id], $this->snapshotIds());
         $this->assertCount(1, $this->ledger->entries());
     }
 
     #[Test]
-    public function aCorruptedSnapshotFileMakesTheLedgerUnreadableEvenThoughRawListingExitsZero(): void
+    public function aCorruptedSnapshotFileFailsTheRawListingAndMakesTheLedgerUnreadable(): void
     {
         $this->ledger->record(self::SCOPE_A);
         $this->plantSnapshot(\str_repeat('ab', 32), 'garbage');
 
         $listing = $this->restic(['snapshots', '--json']);
         $listing->run();
-        $this->assertSame(0, $listing->getExitCode(), 'restic skips it and still exits 0');
-        $this->assertStringContainsString('Ignoring', $listing->getErrorOutput());
+        $this->assertSame(1, $listing->getExitCode(), 'restic refuses to list a repository holding it');
 
         try {
             $this->ledger->entries();
