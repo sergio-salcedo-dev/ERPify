@@ -34,6 +34,7 @@ use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Support\ResourceResponderBuilder;
 use Erpify\Tests\Unit\Documents\Document\Application\CountingTransactionManager;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentCustodyRepository;
@@ -204,6 +205,7 @@ final class EraseDocumentControllerTest extends TestCase
             new NullLogger(),
             $this->createStub(DocumentSeriesRepository::class),
             $this->createStub(DocumentVersionSlots::class),
+            new FixedClock(SystemClock::now()),
         );
 
         return new EraseDocumentController(
@@ -226,6 +228,7 @@ final class EraseDocumentControllerTest extends TestCase
             new Caller(new FixedActorContextFactory($actor ?? ActorContext::forUser(UserMother::DEFAULT_ID))),
             new UploadResourceMapper(),
             ResourceResponderBuilder::wired(),
+            new RecordingTimeLimit(),
         );
     }
 }

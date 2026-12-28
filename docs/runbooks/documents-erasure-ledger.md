@@ -44,7 +44,12 @@ The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --
   binary. The `observability` log line of the write carries the slug (`not-configured`, `forbidden`, `unauthorized`,
   `binary-missing`, `exit-<n>`, `timeout`), never restic's output.
 - `erasure-outcome-unknown` — the write timed out (10 s), or the erasure transaction failed after the entry was durable (a lock or statement timeout, a keystore or database fault; the log line carries the cause slug). **An unreachable ledger host lands here, not in the first case**: restic retries a refused connection with backoff instead of failing, so the 10 s deadline fires first and the outcome is honestly unknown. This call erased nothing, but an entry that landed is finished by
-  the completion sweep (every 5 minutes, once the entry is older than 80 s). Look at the document before sending it again.
+  the completion sweep (every 5 minutes, once the entry is older than 185 s, `ErasureLimits::COMPLETION_MIN_AGE_SECONDS`). Look at the document before sending it again.
+
+- `document-series-erasure-stopped` — a series erasure stopped at one version, for either reason above (its log line says
+  which), or because a new version or a reopen held the series for more than 5 s. Versions may already be erased and
+  others remain: repeat the request until `remaining` is empty. If the same version keeps failing, erase the older ones
+  one by one with `POST /api/v1/documents/{id}/erase`.
 
 The completion sweep writes one `error` line per tick on the `observability` channel when it cannot read the ledger: that
 line is the alarm for a ledger that is down or damaged.

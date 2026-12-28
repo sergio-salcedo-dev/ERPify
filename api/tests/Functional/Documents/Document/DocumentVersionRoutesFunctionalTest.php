@@ -7,16 +7,21 @@ namespace Erpify\Tests\Functional\Documents\Document;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Infrastructure\Controller\DeclareVersionController;
 use Erpify\Documents\Document\Infrastructure\Controller\DocumentSeriesController;
+use Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController;
 use Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentSeriesController;
 use Erpify\Documents\Document\Infrastructure\Http\DocumentSeriesMapper;
 use Erpify\Documents\Document\Infrastructure\Security\DeclareUploadThrottle;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -34,12 +39,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 #[CoversClass(DeclareVersionController::class)]
 #[CoversClass(DocumentSeriesController::class)]
+#[CoversClass(EraseDocumentController::class)]
 #[CoversClass(EraseDocumentSeriesController::class)]
 #[CoversClass(DocumentSeriesMapper::class)]
 final class DocumentVersionRoutesFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
     use PlantsVersionSeries;
+
+    /** What a series erasure and then a single one give PHP: every bound of theirs and the margin. */
+    private const array ARMED_SECONDS = [175, 155];
 
     private KernelBrowser $client;
 
@@ -48,11 +57,13 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
 
     protected function tearDown(): void
     {
+        FakeErasureLedger::reset();
         $this->emptyDocumentTables();
         parent::tearDown();
     }
@@ -203,6 +214,97 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_POST, $this->seriesErase(Uuid::generate()), $this->erasure('functional-password'));
         $this->assertStatus(Response::HTTP_NOT_FOUND);
+    }
+
+    #[Test]
+    public function aSeriesErasureItsBudgetCutShortAnswersWhatRemainsAndARepeatFinishes(): void
+    {
+        $first = $this->plantVersion(DocumentState::Ready);
+        $second = $this->plantVersion(DocumentState::Ready, $first);
+        $third = $this->plantVersion(DocumentState::Ready, $second);
+        $this->authenticateAdminClient($this->client);
+        FakeErasureLedger::everyWriteTakes(8);
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertSame([$third, $second], Dig::value($this->data(), 'erased'));
+        $this->assertSame([$first], Dig::value($this->data(), 'remaining'));
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertSame([$first], Dig::value($this->data(), 'erased'));
+        $this->assertSame([], Dig::value($this->data(), 'remaining'));
+    }
+
+    /**
+     * PHP's own limit is a fatal error that ends the worker, and it would land between a ledger entry and its
+     * transaction: each erasure route arms it past the longest its use case can run, once the password is proven and
+     * before the erasure starts. Both use cases end in an exception here, so a limit armed after them never would be.
+     */
+    #[Test]
+    public function anErasureArmsPhpsLimitPastTheLongestItCanRunAfterTheProofAndBeforeItStarts(): void
+    {
+        $first = $this->plantVersion(DocumentState::Ready);
+        $other = $this->plantVersion(DocumentState::Ready);
+        $timeLimit = new RecordingTimeLimit();
+        self::getContainer()->set(RequestTimeLimit::class, $timeLimit);
+        $this->authenticateAdminClient($this->client);
+        FakeErasureLedger::failWrites();
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('not-the-password'));
+        $this->assertSame([], $timeLimit->armed());
+
+        foreach ([$this->seriesErase($first), '/api/v1/documents/' . $other . '/erase'] as $uri) {
+            $this->send(Request::METHOD_POST, $uri, $this->erasure('functional-password'));
+            $this->assertStatus(Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        $this->assertSame(self::ARMED_SECONDS, $timeLimit->armed());
+    }
+
+    /**
+     * @param callable(): void $script
+     */
+    #[Test]
+    #[DataProvider('provideAStoppedSeriesErasureSaysThatVersionsMayRemainInBothLanguagesCases')]
+    public function aStoppedSeriesErasureSaysThatVersionsMayRemainInBothLanguages(callable $script): void
+    {
+        $first = $this->plantVersion(DocumentState::Ready);
+        $this->plantVersion(DocumentState::Ready, $first);
+        $this->authenticateAdminClient($this->client);
+        $script();
+
+        $titles = [
+            'en' => 'The series erasure stopped before it finished, and versions may remain. '
+                . 'Repeat the request until none remains.',
+            'es' => 'El borrado de la serie se ha detenido antes de terminar y puede que queden versiones. '
+                . 'Repite la solicitud hasta que no quede ninguna.',
+        ];
+
+        foreach ($titles as $language => $title) {
+            $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $language);
+            $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+
+            $this->assertStatus(Response::HTTP_SERVICE_UNAVAILABLE);
+            $problem = \json_decode($this->body(), true);
+            $this->assertIsArray($problem);
+            $this->assertSame('document-series-erasure-stopped', $problem['type'] ?? null);
+            $this->assertSame($title, $problem['title'] ?? null);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{callable(): void}>
+     */
+    public static function provideAStoppedSeriesErasureSaysThatVersionsMayRemainInBothLanguagesCases(): iterable
+    {
+        yield 'an entry certainly not durable' => [FakeErasureLedger::failWrites(...)];
+        yield 'an entry not durable once a version is erased' => [
+            static fn () => FakeErasureLedger::failWritesAfter(1),
+        ];
+        yield 'a write whose outcome is unknown' => [FakeErasureLedger::timeOutAfterLanding(...)];
     }
 
     private function intentsNaming(string $predecessorId): int

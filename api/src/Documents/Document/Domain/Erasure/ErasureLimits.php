@@ -43,13 +43,36 @@ final class ErasureLimits
     public const int TRANSACTION_BOUND_SECONDS = self::TRANSACTION_LOCKS * self::LOCK_TIMEOUT_MILLISECONDS / 1_000
         + self::TRANSACTION_STATEMENTS * self::STATEMENT_TIMEOUT_MILLISECONDS / 1_000;
 
+    /** The longest one version's erasure can run: its ledger write and then its transaction, each at its bound. */
+    public const int VERSION_BOUND_SECONDS = self::LEDGER_WRITE_TIMEOUT_SECONDS + self::TRANSACTION_BOUND_SECONDS;
+
+    /**
+     * How long a series erasure goes on STARTING versions; what is left is reported and a repeat continues. It bounds
+     * the start and never cuts a version short, so what fits a caller that waits 30 s — the default of the PWA's
+     * client — is this plus a ledger write that takes its whole bound, with a lock wait's worth to spare.
+     */
+    public const int SERIES_START_BUDGET_SECONDS = 15;
+
+    /**
+     * The longest a series erasure's bounded steps can run: the last version starts at the end of the budget, which
+     * already contains the first closing, and runs to its bound; the closing that ends the run, or the reopening after
+     * a failed first version, then waits for the series row once more.
+     */
+    public const int SERIES_BOUND_SECONDS = self::SERIES_START_BUDGET_SECONDS
+        + self::VERSION_BOUND_SECONDS
+        + self::LOCK_TIMEOUT_MILLISECONDS / 1_000;
+
+    /**
+     * What an erasure request is given past the bounds above, for what has none of its own: the lookups, the listings
+     * and the response.
+     */
+    public const int REQUEST_MARGIN_SECONDS = 30;
+
     /**
      * An entry younger than this is left alone: the request that wrote it may still be inside its transaction, and
      * finishing it from the sweep would record the sweep's reason where the operator's authorisation belongs.
      */
-    public const int COMPLETION_MIN_AGE_SECONDS = self::LEDGER_WRITE_TIMEOUT_SECONDS
-        + self::TRANSACTION_BOUND_SECONDS
-        + self::CLOCK_SKEW_MARGIN_SECONDS;
+    public const int COMPLETION_MIN_AGE_SECONDS = self::VERSION_BOUND_SECONDS + self::CLOCK_SKEW_MARGIN_SECONDS;
 
     /** How long a sealed object may outlive its row's `Erased` custody entry before the alarm names it. */
     public const int OBJECT_ALARM_SECONDS = 3_600;

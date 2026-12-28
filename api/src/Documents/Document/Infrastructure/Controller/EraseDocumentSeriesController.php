@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Infrastructure\Controller;
 
 use Erpify\Documents\Document\Application\Erasure\EraseDocument;
+use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Infrastructure\Http\DocumentSeriesMapper;
 use Erpify\Documents\Document\Infrastructure\Http\EraseDocumentRequest;
 use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
@@ -16,6 +17,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -32,11 +34,13 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
  * `credential-affecting` in `api/.credential-proof-policy`. The three collaborators are named in this body because
  * `make php.lint.credential-proof` reads the calls as tokens inside the bound action.
  *
- * Answers 200 with the versions this call erased and those still not `Erased`. The use case closes the series first,
- * so no version is filed meanwhile and `remaining` is empty on a normal return; a series already erased answers with
- * both lists empty. 404 for a series with no document, 422 for
- * a reason outside the list or a missing password, the wrong-password problem for a wrong one, and the single erasure's
- * 503s, which stop the run where it stands: versions already erased stay erased.
+ * Answers 200 with the versions this call erased and those still not `Erased`: **a 200 is not a finished erasure
+ * unless `remaining` is empty**. The use case starts no version once its time budget is spent, and the caller repeats
+ * the request until nothing remains. It closes the series first, so no version is filed meanwhile; a series already
+ * erased answers with both lists empty. 404 for a series with no document, 422 for a reason outside the list or a
+ * missing password, the wrong-password problem for a wrong one, and 503 `document-series-erasure-stopped` when a
+ * version fails or the series row stays held: the run stops where it stands, versions already erased stay erased, and
+ * the caller repeats.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -52,6 +56,7 @@ final readonly class EraseDocumentSeriesController
         private Caller $caller,
         private DocumentSeriesMapper $mapper,
         private ResourceResponder $resourceResponder,
+        private RequestTimeLimit $timeLimit,
     ) {
     }
 
@@ -80,6 +85,10 @@ final readonly class EraseDocumentSeriesController
             ),
             $request->code,
         );
+
+        // PHP's own limit is shorter than the longest this can run and ends in a fatal error, which could fall between
+        // a ledger entry and its transaction.
+        $this->timeLimit->arm(ErasureLimits::SERIES_BOUND_SECONDS + ErasureLimits::REQUEST_MARGIN_SECONDS);
 
         $erasure = $this->eraseDocument->eraseSeries($seriesId, $request->reason, $actorId);
 
