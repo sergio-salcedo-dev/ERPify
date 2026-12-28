@@ -257,8 +257,9 @@ and the data-modeling strategy in [`../product-roadmap.md`](../product-roadmap.m
   objects under `src/Shared/`. An FK toward a genuinely shared table is fine.
   **`User` is NOT one of them in this codebase**: it is the aggregate of the
   `Iam/Identity` bounded context, so a reference to it crosses a context and
-  follows Level 2 — a bare UUID column, no `FOREIGN KEY`. Measured: the schema
-  holds exactly three foreign keys and none points at `identity_user`.
+  follows Level 2 — a bare UUID column, no `FOREIGN KEY`. No foreign key
+  references `identity_user`, and `NoForeignKeyToAnIdentityFunctionalTest` asks
+  the migrated schema.
 - **ID-only references** across contexts (`project.leadId`) — no JOIN, no entity
   association, no foreign repository.
 - **Integration via events** — `ProjectCreated → CRM updates its projection`.

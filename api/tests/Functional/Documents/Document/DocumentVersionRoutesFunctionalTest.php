@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Infrastructure\Controller\DeclareVersionController;
 use Erpify\Documents\Document\Infrastructure\Controller\DocumentSeriesController;
+use Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentController;
 use Erpify\Documents\Document\Infrastructure\Controller\EraseDocumentSeriesController;
 use Erpify\Documents\Document\Infrastructure\Http\DocumentSeriesMapper;
 use Erpify\Documents\Document\Infrastructure\Security\DeclareUploadThrottle;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Http\RecordingTimeLimit;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Support\Dig;
 use Override;
@@ -34,6 +39,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 #[CoversClass(DeclareVersionController::class)]
 #[CoversClass(DocumentSeriesController::class)]
+#[CoversClass(EraseDocumentController::class)]
 #[CoversClass(EraseDocumentSeriesController::class)]
 #[CoversClass(DocumentSeriesMapper::class)]
 final class DocumentVersionRoutesFunctionalTest extends WebTestCase
@@ -48,11 +54,13 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
 
     protected function tearDown(): void
     {
+        FakeErasureLedger::reset();
         $this->emptyDocumentTables();
         parent::tearDown();
     }
@@ -203,6 +211,57 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
 
         $this->send(Request::METHOD_POST, $this->seriesErase(Uuid::generate()), $this->erasure('functional-password'));
         $this->assertStatus(Response::HTTP_NOT_FOUND);
+    }
+
+    #[Test]
+    public function aSeriesErasureItsBudgetCutShortAnswersWhatRemainsAndARepeatFinishes(): void
+    {
+        $first = $this->plantVersion(DocumentState::Ready);
+        $second = $this->plantVersion(DocumentState::Ready, $first);
+        $this->authenticateAdminClient($this->client);
+        FakeErasureLedger::everyWriteTakes(ErasureLimits::SERIES_START_BUDGET_SECONDS);
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertSame([$second], Dig::value($this->data(), 'erased'));
+        $this->assertSame([$first], Dig::value($this->data(), 'remaining'));
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+
+        $this->assertStatus(Response::HTTP_OK);
+        $this->assertSame([$first], Dig::value($this->data(), 'erased'));
+        $this->assertSame([], Dig::value($this->data(), 'remaining'));
+    }
+
+    /**
+     * PHP's own limit is a fatal error that ends the worker, and it would land between a ledger entry and its
+     * transaction: each erasure route arms it past the longest its use case can run, and only once the password is
+     * proven.
+     */
+    #[Test]
+    public function anErasureArmsPhpsLimitPastTheLongestItCanRunOnceThePasswordIsProven(): void
+    {
+        $first = $this->plantVersion(DocumentState::Ready);
+        $other = $this->plantVersion(DocumentState::Ready);
+        $timeLimit = new RecordingTimeLimit();
+        self::getContainer()->set(RequestTimeLimit::class, $timeLimit);
+        $this->authenticateAdminClient($this->client);
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('not-the-password'));
+        $this->assertSame([], $timeLimit->armed());
+
+        $this->send(Request::METHOD_POST, $this->seriesErase($first), $this->erasure('functional-password'));
+        $this->assertStatus(Response::HTTP_OK);
+        $this->send(
+            Request::METHOD_POST,
+            '/api/v1/documents/' . $other . '/erase',
+            $this->erasure('functional-password'),
+        );
+        $this->assertStatus(Response::HTTP_OK);
+
+        $version = ErasureLimits::VERSION_BOUND_SECONDS + ErasureLimits::REQUEST_MARGIN_SECONDS;
+        $this->assertSame([ErasureLimits::SERIES_START_BUDGET_SECONDS + $version, $version], $timeLimit->armed());
     }
 
     private function intentsNaming(string $predecessorId): int

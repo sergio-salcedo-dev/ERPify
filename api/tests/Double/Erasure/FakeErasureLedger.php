@@ -11,7 +11,10 @@ use Erpify\Documents\Document\Application\Erasure\LedgerUnreadable;
 use Erpify\Documents\Document\Application\Erasure\LedgerWriteFailed;
 use Erpify\Documents\Document\Application\Erasure\LedgerWriteTimedOut;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Tests\Double\Clock\FixedClock;
 use Override;
+use Symfony\Component\Clock\Clock as SymfonyClockFacade;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * The erasure ledger dev and test bind: an in-process list of scope ids that can be scripted into every ending the
@@ -31,6 +34,8 @@ final class FakeErasureLedger implements ErasureLedger
 
     private static ?int $failAfter = null;
 
+    private static int $secondsPerWrite = 0;
+
     /** @var list<string> every write attempted, landed or not, in order */
     private static array $attempts = [];
 
@@ -40,6 +45,7 @@ final class FakeErasureLedger implements ErasureLedger
         self::$writeMode = 'normal';
         self::$unreadable = false;
         self::$failAfter = null;
+        self::$secondsPerWrite = 0;
         self::$attempts = [];
     }
 
@@ -53,6 +59,15 @@ final class FakeErasureLedger implements ErasureLedger
     public static function failWritesAfter(int $successful): void
     {
         self::$failAfter = $successful;
+    }
+
+    /**
+     * Every later write takes this long: both of the application's time sources move forward by it, as they would
+     * while a slow repository answers.
+     */
+    public static function everyWriteTakes(int $seconds): void
+    {
+        self::$secondsPerWrite = $seconds;
     }
 
     /** The next writes time out and the entry did NOT land. */
@@ -94,6 +109,7 @@ final class FakeErasureLedger implements ErasureLedger
     public function record(string $scopeId): void
     {
         self::$attempts[] = $scopeId;
+        $this->letTimePass();
 
         if (null !== self::$failAfter && \count(self::$attempts) > self::$failAfter) {
             throw LedgerWriteFailed::create();
@@ -132,6 +148,17 @@ final class FakeErasureLedger implements ErasureLedger
         if (self::$unreadable) {
             throw LedgerUnreadable::create();
         }
+    }
+
+    private function letTimePass(): void
+    {
+        if (0 === self::$secondsPerWrite) {
+            return;
+        }
+
+        $later = SymfonyClockFacade::get()->now()->modify(\sprintf('+%d seconds', self::$secondsPerWrite));
+        SymfonyClockFacade::set(new MockClock($later));
+        SystemClock::set(new FixedClock($later));
     }
 
     private function landThenTimeOut(string $scopeId): never

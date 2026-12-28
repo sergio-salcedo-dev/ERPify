@@ -94,6 +94,15 @@ context:
   any other predecessor answers exactly as an absent one. The remaining residuals are accepted in
   `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Three; the decision is ADR D12.
 
+- 2026-12-28 (the owner's decision of 2026-12-02, carried until then by a handoff): a series erasure is bounded in
+  time. It supersedes the frozen "every non-`Erased` version" for one call: a run starts no version after 15 s, always
+  starts one, and answers 200 with a non-empty `remaining` and the series still closed; repeating it finishes. The
+  measurements and the discarded alternatives are in ADR D12, what remains open is in
+  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Six. **Pending:** the memlog has no line for it. The owner reads the
+  draft in the pull request of `spec-documents-series-erasure-budget.md` and decides; only after that is it appended
+  through `memlog.py`, and the doc-9 entry of `stories.yaml` and `SPEC.md` re-derived. Everything else the handoff asked
+  of the memlog (option C, the closing, who may file a version) was appended on 2026-11-28 and 2026-12-24.
+
 ### To apply locally with memlog.py
 
 **Applied on 2026-11-28** by the doc-12 session (the three entries through `memlog.py`, the `stories.yaml` wording re-derived; `SPEC.md` already carried the amendment). Kept below as the record of what was applied.

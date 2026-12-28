@@ -27,6 +27,7 @@ use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentErasures;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUploadIntentRepository;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
@@ -486,6 +487,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
             $this->logger,
             $this->service(DocumentSeriesRepository::class),
             $this->service(DocumentVersionSlots::class),
+            $this->service(Clock::class),
         );
     }
 

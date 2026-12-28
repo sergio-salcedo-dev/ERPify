@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Infrastructure\Controller;
 
 use Erpify\Documents\Document\Application\Erasure\EraseDocument;
+use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Infrastructure\Http\EraseDocumentRequest;
@@ -18,6 +19,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Shared\Access\Infrastructure\Caller;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
+use Erpify\Shared\Http\Infrastructure\Upload\RequestTimeLimit;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -57,6 +59,7 @@ final readonly class EraseDocumentController
         private Caller $caller,
         private UploadResourceMapper $mapper,
         private ResourceResponder $resourceResponder,
+        private RequestTimeLimit $timeLimit,
     ) {
     }
 
@@ -86,6 +89,10 @@ final readonly class EraseDocumentController
             ),
             $request->code,
         );
+
+        // PHP's own limit is shorter than the longest this can run and ends in a fatal error, which could fall between
+        // a ledger entry and its transaction.
+        $this->timeLimit->arm(ErasureLimits::VERSION_BOUND_SECONDS + ErasureLimits::REQUEST_MARGIN_SECONDS);
 
         $this->eraseDocument->erase($id, $request->reason, $actorId);
 

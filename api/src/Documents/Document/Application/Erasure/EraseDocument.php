@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Documents\Document\Application\Erasure;
 
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Domain\Erasure\ErasureReason;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Exception\ErasureLedgerUnavailable;
@@ -12,6 +13,7 @@ use Erpify\Documents\Document\Domain\Exception\ErasureOutcomeUnknown;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
+use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Psr\Log\LoggerInterface;
@@ -54,6 +56,7 @@ final readonly class EraseDocument
         private LoggerInterface $logger,
         private DocumentSeriesRepository $series,
         private DocumentVersionSlots $slots,
+        private Clock $clock,
     ) {
     }
 
@@ -130,6 +133,10 @@ final readonly class EraseDocument
      * closed on entry (an earlier run may have left either behind). The run is repeatable: a failure stops it where it
      * stands, the versions erased before it stay erased and a repeat continues from there.
      *
+     * It starts no version once {@see ErasureLimits::SERIES_START_BUDGET_SECONDS} have passed and then returns with a
+     * non-empty `remaining`, the series closed: a run that ends by itself reports where it stands, and one cut from
+     * outside reports nothing. The first version is always started, so every call advances however slow the ledger is.
+     *
      * @throws DocumentNotFound         when no document belongs to the series
      * @throws ErasureLedgerUnavailable when a version's ledger entry is certainly not durable
      * @throws ErasureOutcomeUnknown    when a version's ledger write timed out, or its transaction failed once durable
@@ -145,6 +152,11 @@ final readonly class EraseDocument
             throw DocumentNotFound::create();
         }
 
+        // Read before the closing, which waits for a take in flight: that wait is part of what the caller waits.
+        $startNoMoreAt = $this->clock->now()->modify(
+            \sprintf('+%d seconds', ErasureLimits::SERIES_START_BUDGET_SECONDS),
+        );
+
         // Closed first and committed on its own, so what is listed next already includes any version a take filed
         // before it, and a take that starts afterwards is refused: the run ends instead of chasing new versions.
         $closedByThisCall = $this->slots->closeSeries($seriesId);
@@ -152,7 +164,11 @@ final readonly class EraseDocument
         $erased = [];
 
         try {
-            foreach ($this->series->unerasedNewestFirst($seriesId) as $documentId) {
+            foreach ($this->series->unerasedNewestFirst($seriesId) as $position => $documentId) {
+                if ($position > 0 && $this->clock->now() >= $startNoMoreAt) {
+                    break;
+                }
+
                 if ($this->erase($documentId, $reason, $operatorId)) {
                     $erased[] = $documentId;
                 }
@@ -169,16 +185,24 @@ final readonly class EraseDocument
         // closed it and failed opened it in the meantime.
         $this->slots->closeSeries($seriesId);
 
-        $remaining = $this->series->unerasedNewestFirst($seriesId);
+        $erasure = new SeriesErasure($seriesId, $erased, $this->series->unerasedNewestFirst($seriesId));
+        $this->logRun($erasure, $reason);
 
-        $this->logger->info('A document series was erased by an operator.', [
-            'seriesId' => $seriesId,
+        return $erasure;
+    }
+
+    private function logRun(SeriesErasure $erasure, ErasureReason $reason): void
+    {
+        $message = [] === $erasure->remaining
+            ? 'A document series was erased by an operator.'
+            : 'A document series erasure ended with versions left to erase.';
+
+        $this->logger->info($message, [
+            'seriesId' => $erasure->seriesId,
             'reason' => $reason->value,
-            'erased' => \count($erased),
-            'remaining' => \count($remaining),
+            'erased' => \count($erasure->erased),
+            'remaining' => \count($erasure->remaining),
         ]);
-
-        return new SeriesErasure($seriesId, $erased, $remaining);
     }
 
     /**

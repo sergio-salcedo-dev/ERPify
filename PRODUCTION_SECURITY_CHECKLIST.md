@@ -3210,7 +3210,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       ledger entry certainly not durable and has erased nothing, it opens the series again before the 503, so an
       intact series is not left closed for ever by an unreachable ledger. Any other
       failure stops the run where it stands (the versions already erased stay erased, the series stays closed) and the
-      operator reads `remaining` and repeats.
+      operator repeats it.
       **Two — a slot conflict is retryable.** The successor exclusion reads the slot without a lock under the series
       lock (ADR `documents-custody-log.md` D12), so an erasure or a quarantine committing concurrently can make a new
       version or a reopen answer `document-version-slot-taken` for a slot that is free a moment later: a conflict the
@@ -3248,9 +3248,18 @@ mitigated state. Accepting one means recording who accepted it and against which
       completion sweep) nor a restore to a dump older than the closing, nor a down and up of the migration, brings it
       back: versions that survived a partial series erasure can then accept successors again until the erasure is
       run again. The ledger keeps the scope id of each version erased, never the closing. **Six — a series erasure
-      is one synchronous request over N versions.** Each version is durable and the run is repeatable, but a request
-      cut off between versions surfaces as an unmapped exception and not as `ErasureOutcomeUnknown`, and the new-version
-      declare and its commit do not consult `ErasureLedgerOverride`, as the first-version declare does not.
+      is one synchronous request over N versions, bounded in time.** Closed: a long series no longer runs into PHP's
+      limit (30 s of wall clock in a worker request, a fatal error that ends the worker). A run starts no version after
+      15 s (`ErasureLimits::SERIES_START_BUDGET_SECONDS`), always starts at least one, and answers 200 with what it
+      erased and what remains, the series still closed; both erasure routes arm PHP's limit past the longest their use
+      case can run (155 s for one version, 170 s for a series). What remains: (i) **a 200 is not a finished erasure
+      unless `remaining` is empty**, and nothing but the operator's repeat finishes it — the completion sweep takes up
+      only a version whose ledger entry landed, and no alarm names a closed series with live versions; each repeat
+      spends one attempt of the shared credential-proof budget. No PWA screen calls the route; the first one must show
+      `remaining`. (ii) A request ended from outside (a deploy, a killed container) still answers nothing the client can
+      read; what was erased stays erased and a repeat continues. (iii) A run at its worst holds one worker thread for up
+      to 170 s, only for an ADMIN who has just proven the password. (iv) The new-version declare and its commit do not
+      consult `ErasureLedgerOverride`, as the first-version declare does not.
       **Seven — two concurrent runs over one series.** Run A closes the series and fails with its first ledger entry
       certainly not durable; run B, started after A's closing, saw it closed and so never reopens it, and B's own
       ledger write succeeds. A opens the series again under B, and a version filed before B's closing statement at the

@@ -6,8 +6,8 @@ namespace Erpify\Documents\Document\Application\Resource;
 
 /**
  * Wire contract of a series erasure: the versions this call erased, newest first, and the versions still not `Erased`
- * when it finished. The series is closed first, so `remaining` is empty on a normal return; a failed run answers an
- * error instead, and the operator repeats it.
+ * when it finished. The series is erased only when `remaining` is empty: a run that spends its time budget answers with
+ * what it left and a failed run answers an error, and the operator repeats either.
  */
 final readonly class SeriesErasureResource
 {
