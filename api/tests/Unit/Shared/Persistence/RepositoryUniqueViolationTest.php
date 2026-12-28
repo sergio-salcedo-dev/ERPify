@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\Persistence;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankRepository;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountRepository;
@@ -27,6 +28,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionProperty;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -66,11 +68,11 @@ final class RepositoryUniqueViolationTest extends TestCase
     private const string IMAGE_ID = '0190f200-0000-7000-8000-0000000001a9';
 
     /**
-     * Postgres' 23505 as DBAL hands it over; the two placeholders are the column and the value it
+     * Postgres' 23505 as DBAL hands it over; the placeholders are the constraint, and the column and the value it
      * names — the pair the application must never adopt.
      */
     private const string DRIVER_MESSAGE = 'An exception occurred while executing a query: SQLSTATE[23505]: '
-        . 'Unique violation: 7 ERROR:  duplicate key value violates unique constraint "uniq_53a23e0afad56e62" '
+        . 'Unique violation: 7 ERROR:  duplicate key value violates unique constraint "%s" '
         . 'DETAIL:  Key (%s)=(%s) already exists.';
 
     #[Test]
@@ -79,9 +81,14 @@ final class RepositoryUniqueViolationTest extends TestCase
         string $resource,
         string $column,
         string $offendingValue,
+        string $constraint = 'uniq_53a23e0afad56e62',
     ): void {
         $entityManager = $this->createStub(EntityManagerInterface::class);
-        $entityManager->method('flush')->willThrowException($this->driverViolation($column, $offendingValue));
+        $entityManager->method('flush')->willThrowException($this->driverViolation(
+            $constraint,
+            $column,
+            $offendingValue,
+        ));
 
         try {
             $this->save($resource, $entityManager);
@@ -106,14 +113,28 @@ final class RepositoryUniqueViolationTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, string}>
+     * @return iterable<string, array{0: string, 1: string, 2: string, 3?: string}>
      */
     public static function provideARefusedWriteBecomesAConflictThatNamesNoValueCases(): iterable
     {
         yield 'bank account' => ['bank-account', 'iban', self::IBAN];
-        yield 'bank' => ['bank', 'short_name', 'BNK'];
+        yield 'bank name' => ['bank', 'name_normalized', 'bnk', Bank::NAME_CONSTRAINT];
+        yield 'bank short name' => ['bank', 'short_name', 'BNK', Bank::SHORT_NAME_CONSTRAINT];
         yield 'identity user' => ['identity-user', 'email', UserMother::DEFAULT_EMAIL];
         yield 'image' => ['image', 'id', self::IMAGE_ID];
+    }
+
+    /** A bank breaks one of the two rules it states, or the refusal is a defect nobody should report as a conflict. */
+    #[Test]
+    public function aUniqueTheBankDoesNotStateIsNotAConflict(): void
+    {
+        $violation = $this->driverViolation('bank_pkey', 'id', self::IMAGE_ID);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('flush')->willThrowException($violation);
+
+        $this->expectExceptionObject($violation);
+
+        $this->save('bank', $entityManager);
     }
 
     private function save(string $resource, EntityManagerInterface $entityManager): void
@@ -174,15 +195,18 @@ final class RepositoryUniqueViolationTest extends TestCase
      * chain it wants says nothing about the behaviour under test — only the message the application
      * must not adopt.
      */
-    private function driverViolation(string $column, string $offendingValue): UniqueConstraintViolationException
-    {
+    private function driverViolation(
+        string $constraint,
+        string $column,
+        string $offendingValue,
+    ): UniqueConstraintViolationException {
         $violation = (new ReflectionClass(UniqueConstraintViolationException::class))
             ->newInstanceWithoutConstructor()
         ;
+        $message = \sprintf(self::DRIVER_MESSAGE, $constraint, $column, $offendingValue);
 
-        (new ReflectionProperty(Exception::class, 'message'))
-            ->setValue($violation, \sprintf(self::DRIVER_MESSAGE, $column, $offendingValue))
-        ;
+        (new ReflectionProperty(Exception::class, 'message'))->setValue($violation, $message);
+        (new ReflectionProperty(Exception::class, 'previous'))->setValue($violation, new RuntimeException($message));
 
         return $violation;
     }

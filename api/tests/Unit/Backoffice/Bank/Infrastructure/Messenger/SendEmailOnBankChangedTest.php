@@ -15,7 +15,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
-use Throwable;
 
 /**
  * @internal
@@ -23,7 +22,9 @@ use Throwable;
 #[CoversClass(SendEmailOnBankChanged::class)]
 final class SendEmailOnBankChangedTest extends TestCase
 {
-    private const string NOTIFY_TO = 'ops@erpify.test';
+    private const string ADMINISTRATOR = 'administrator@erpify.test';
+
+    private const string COLLEAGUE = 'colleague@erpify.test';
 
     public function testSendsNotificationWhenClaimSucceeds(): void
     {
@@ -52,7 +53,7 @@ final class SendEmailOnBankChangedTest extends TestCase
             ['name' => 'Acme', 'shortName' => 'ACM', 'createdAt' => 'yesterday'],
             '0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8e',
             '2017-03-08T14:22:37+00:00',
-        ));
+        )->ofOrganization('0190b0d2-7a51-7a30-9d1c-0f4f5a6b7c8f'));
 
         $this->assertSame('bank.updated.subject', $mailer->lastSubject?->key);
         $this->assertSame(
@@ -80,8 +81,8 @@ final class SendEmailOnBankChangedTest extends TestCase
         try {
             $handler->onBankCreated(BankCreatedDomainEventMother::create());
             $this->fail('Expected the send failure to propagate.');
-        } catch (Throwable $throwable) {
-            $this->assertSame($sendFailure, $throwable);
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame($sendFailure, $runtimeException);
         }
 
         $this->assertSame(1, $deduplicator->releaseCalls, 'a failed send must release the claim for the retry');
@@ -98,16 +99,62 @@ final class SendEmailOnBankChangedTest extends TestCase
         try {
             $handler->onBankCreated(BankCreatedDomainEventMother::create());
             $this->fail('Expected the original send failure to propagate.');
-        } catch (Throwable $throwable) {
+        } catch (RuntimeException $runtimeException) {
             // The release failure must not mask the real cause the transport needs to record.
-            $this->assertSame($sendFailure, $throwable);
+            $this->assertSame($sendFailure, $runtimeException);
         }
     }
 
+    public function testEveryAdministratorOfTheOrganizationTheEventNamesIsToldAndNobodyElse(): void
+    {
+        $mailer = new RecordingNotificationMailer();
+        $handler = $this->makeHandler(
+            RecordingDomainEventHandlerDeduplicator::granting(),
+            $mailer,
+            [self::ADMINISTRATOR, self::COLLEAGUE],
+        );
+
+        $handler->onBankUpdated(BankUpdatedDomainEventMother::create());
+
+        $this->assertSame([self::ADMINISTRATOR, self::COLLEAGUE], $mailer->mailboxes);
+    }
+
+    public function testADeadMailboxNeitherSilencesTheOthersNorHasThemMailedAgain(): void
+    {
+        $deduplicator = RecordingDomainEventHandlerDeduplicator::granting();
+        $mailer = new RecordingNotificationMailer(new RuntimeException('mailbox gone'), self::ADMINISTRATOR);
+        $handler = $this->makeHandler($deduplicator, $mailer, [self::ADMINISTRATOR, self::COLLEAGUE]);
+
+        $handler->onBankCreated(BankCreatedDomainEventMother::create());
+
+        $this->assertSame([self::ADMINISTRATOR, self::COLLEAGUE], $mailer->mailboxes);
+        $this->assertSame(0, $deduplicator->releaseCalls, 'somebody was told, so a retry would only repeat it');
+    }
+
+    public function testAnOrganizationWithNoAdministratorIsToldNothing(): void
+    {
+        $mailer = new RecordingNotificationMailer();
+
+        $this->makeHandler(RecordingDomainEventHandlerDeduplicator::granting(), $mailer, [])
+            ->onBankCreated(BankCreatedDomainEventMother::create())
+        ;
+
+        $this->assertSame([], $mailer->mailboxes);
+    }
+
+    /**
+     * @param list<string>|null $administrators
+     */
     private function makeHandler(
         RecordingDomainEventHandlerDeduplicator $deduplicator,
         RecordingNotificationMailer $mailer,
+        ?array $administrators = null,
     ): SendEmailOnBankChanged {
-        return new SendEmailOnBankChanged($deduplicator, $mailer, new NullLogger(), self::NOTIFY_TO);
+        return new SendEmailOnBankChanged(
+            $deduplicator,
+            $mailer,
+            InMemoryAdministratorMailboxes::holding(...$administrators ?? [self::ADMINISTRATOR]),
+            new NullLogger(),
+        );
     }
 }

@@ -18,7 +18,7 @@ interface BankExistenceChecker
 {
     /**
      * @throws InvalidUuidException  when $bankId is not a well-formed UUID (400 invalid-uuid, before any query)
-     * @throws BankNotFoundException when no bank exists for the given $bankId (404)
+     * @throws BankNotFoundException when the organization has no bank with the given $bankId, another's included (404)
      */
-    public function ensureExists(string $bankId): void;
+    public function ensureExists(string $organizationId, string $bankId): void;
 }

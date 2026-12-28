@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Tenancy;
 
 use Closure;
+use Doctrine\DBAL\Connection;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentMessage;
@@ -235,11 +236,21 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
     public function theDefaultBusRefusesATenantlessDeliveryOfABankEvent(): void
     {
         $instant = '2017-03-08T14:22:37+00:00';
-        $event = new BankCreatedDomainEvent(Uuid::generate(), new BankSnapshot('Banco', 'BNC', $instant, $instant));
+        $event = (new BankCreatedDomainEvent(Uuid::generate(), new BankSnapshot('Banco', 'BNC', $instant, $instant)))
+            ->ofOrganization(self::ORGANIZATION)
+        ;
+
+        $connection = self::getContainer()->get(Connection::class);
+        $this->assertInstanceOf(Connection::class, $connection);
+        $connection->beginTransaction();
 
         $this->expectException(UnrecoverableMessageHandlingException::class);
 
-        $this->defaultBus()->dispatch(new Envelope($event, [new ReceivedStamp('async')]));
+        try {
+            $this->defaultBus()->dispatch(new Envelope($event, [new ReceivedStamp('async')]));
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     private function publishUnder(?string $organizationId, CorrelationProbeRig $rig, string $step): void

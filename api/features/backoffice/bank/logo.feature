@@ -19,7 +19,7 @@ Feature: Set, replace and remove the logo of a bank
     And I add "Accept" header equal to "application/json"
 
   Scenario: An editor sets a logo, and the bank, the list and the image route all show it
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000001', 'Logo Bank', 'logo bank', 'LGB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Logo Bank', 'logo bank', 'LGB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "image/png"
     When I send a "PUT" request to "/backoffice/banks/10901090-0000-7000-8000-000000000001/logo" with the bytes of the image fixture "valid.png"
@@ -45,7 +45,7 @@ Feature: Set, replace and remove the logo of a bank
     And the JSON node "data[0].logoImageId" should be a valid UUID
 
   Scenario: A bank without a logo answers a null logo id on the detail and the list
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000002', 'Plain Bank', 'plain bank', 'PLB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000002', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Plain Bank', 'plain bank', 'PLB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as a viewer
     When I send a "GET" request to "/backoffice/banks/10901090-0000-7000-8000-000000000002"
     Then the response status code should be 200
@@ -55,7 +55,7 @@ Feature: Set, replace and remove the logo of a bank
     And the JSON node "data[0].logoImageId" should be null
 
   Scenario: Replacing a logo queues exactly one release of the old image, which stops being retrievable once the queue drains
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000003', 'Replaced Bank', 'replaced bank', 'RPB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000003', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Replaced Bank', 'replaced bank', 'RPB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And there is a stored image with its canonical bytes
     And the bank "10901090-0000-7000-8000-000000000003" holds that image as its logo
     And I am logged in as an editor
@@ -78,7 +78,7 @@ Feature: Set, replace and remove the logo of a bank
     And there should have 1 records in SQL result
 
   Scenario: A second upload replaces the first and queues the release of the one it replaces
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000004', 'Twice Bank', 'twice bank', 'TWB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000004', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Twice Bank', 'twice bank', 'TWB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "image/png"
     When I send a "PUT" request to "/backoffice/banks/10901090-0000-7000-8000-000000000004/logo" with the bytes of the image fixture "valid.png"
@@ -91,7 +91,7 @@ Feature: Set, replace and remove the logo of a bank
     And there should have 2 records in SQL result
 
   Scenario: Two uploads of different sizes in one scenario each declare their own length
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000011', 'Sizes Bank', 'sizes bank', 'SZB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000011', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Sizes Bank', 'sizes bank', 'SZB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "image/png"
     When I send a "PUT" request to "/backoffice/banks/10901090-0000-7000-8000-000000000011/logo" with the bytes of the image fixture "valid.png"
@@ -102,7 +102,7 @@ Feature: Set, replace and remove the logo of a bank
     And 1 outbox event was created on the queue "async"
 
   Scenario: Removing a logo is a 204, clears the bank, queues one release, and removing again is still a 204 that queues nothing
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000005', 'Removed Bank', 'removed bank', 'RMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000005', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Removed Bank', 'removed bank', 'RMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And there is a stored image with its canonical bytes
     And the bank "10901090-0000-7000-8000-000000000005" holds that image as its logo
     And I am logged in as an editor
@@ -120,7 +120,7 @@ Feature: Set, replace and remove the logo of a bank
     And 0 outbox events were created on the queue "async"
 
   Scenario: Deleting a bank queues the release of its logo, which stops being retrievable once the queue drains
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000006', 'Doomed Bank', 'doomed bank', 'DMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000006', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Doomed Bank', 'doomed bank', 'DMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And there is a stored image with its canonical bytes
     And the bank "10901090-0000-7000-8000-000000000006" holds that image as its logo
     And I am logged in as an administrator
@@ -187,7 +187,7 @@ Feature: Set, replace and remove the logo of a bank
       | DELETE |
 
   Scenario Outline: A reader without the bank write permission is refused on both verbs and nothing is stored
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000007', 'Guarded Bank', 'guarded bank', 'GDB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000007', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Guarded Bank', 'guarded bank', 'GDB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as a viewer
     And I add "Content-Type" header equal to "image/png"
     When I send a "<method>" request to "/backoffice/banks/10901090-0000-7000-8000-000000000007/logo" with the bytes of the image fixture "valid.png"
@@ -202,7 +202,7 @@ Feature: Set, replace and remove the logo of a bank
       | DELETE |
 
   Scenario Outline: A body that is not an acceptable image is a Problem Details refusal that stores nothing
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000008', 'Refusing Bank', 'refusing bank', 'RFB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000008', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Refusing Bank', 'refusing bank', 'RFB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "<contentType>"
     And I add "Content-Length" header equal to "<length>"
@@ -224,7 +224,7 @@ Feature: Set, replace and remove the logo of a bank
       | image/png   | 12       | text.bin  | 415    | image-unsupported-type |
 
   Scenario: A declared media type that contradicts the bytes is a 415 and stores nothing
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000010', 'Mislabelled Bank', 'mislabelled bank', 'MLB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000010', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Mislabelled Bank', 'mislabelled bank', 'MLB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "image/jpeg"
     When I send a "PUT" request to "/backoffice/banks/10901090-0000-7000-8000-000000000010/logo" with the bytes of the image fixture "valid.png"
@@ -234,7 +234,7 @@ Feature: Set, replace and remove the logo of a bank
     And there should have 0 records in SQL result
 
   Scenario: A body sent with no Content-Length at all is a 411 and stores nothing
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000009', 'Unmeasured Bank', 'unmeasured bank', 'UMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('10901090-0000-7000-8000-000000000009', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Unmeasured Bank', 'unmeasured bank', 'UMB', NOW(), NOW()) ON CONFLICT DO NOTHING" on connection "seed"
     And I am logged in as an editor
     And I add "Content-Type" header equal to "image/png"
     When I send a "PUT" request to "/backoffice/banks/10901090-0000-7000-8000-000000000009/logo" with the bytes of the image fixture "valid.png" and no Content-Length

@@ -37,6 +37,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -62,6 +64,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 #[CoversClass(DoctrineKeysetSource::class)]
 final class KeysetBaseQueryScopeTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const int PAGE_LIMIT = 2;
 
     private const array SECOND_OFFSETS = [0, 1, 2, 3];
@@ -74,6 +78,7 @@ final class KeysetBaseQueryScopeTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -89,6 +94,7 @@ final class KeysetBaseQueryScopeTest extends KernelTestCase
             new CursorPositionExtractor(PropertyAccess::createPropertyAccessor()),
             new RowUniquenessGuard(),
             new KeysetPaginator($codec),
+            new FixedTenantContext(),
         );
     }
 
@@ -234,6 +240,7 @@ final class KeysetBaseQueryScopeTest extends KernelTestCase
             SystemClock::set(new FixedClock($base->modify(\sprintf('+%d seconds', $offset))));
             $bank = Bank::create(
                 $id,
+                FixedTenantContext::ORGANIZATION_ID,
                 \sprintf('scope bank %d %s', $index, $suffix),
                 \strtoupper(\sprintf('SC%d%s', $index, \substr($suffix, 0, 3))),
             );

@@ -61,7 +61,7 @@ Feature: Bank count projection
     And I add "Accept" header equal to "application/json"
     And the stored events are cleared
     And the "bank_count" projection is rebuilt
-    And I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('5e1ec700-0000-7000-8000-000000000001', 'Selectivity Seed', 'selectivity seed', 'SLS', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('5e1ec700-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Selectivity Seed', 'selectivity seed', 'SLS', NOW(), NOW())" on connection "seed"
     When I send a POST request to "/backoffice/banks" with body:
     """
     {

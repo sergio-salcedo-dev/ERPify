@@ -15,6 +15,7 @@ use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
 use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Shared\Crypto\CountingKeystore;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -33,11 +34,13 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ReadCustodyTrailFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
     }
 

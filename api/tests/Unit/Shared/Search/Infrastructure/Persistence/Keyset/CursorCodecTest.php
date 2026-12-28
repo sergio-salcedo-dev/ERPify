@@ -135,11 +135,11 @@ final class CursorCodecTest extends TestCase
     #[Test]
     public function itOpensTheKnownGoldenVector(): void
     {
-        $token = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHsHdpDh_DfbXPaIfgtPTJmKg8RGcA8OJDcKZF_O'
+        $token = 'BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHsHdpDh_CfbXPaIfgtPTJmKg8RGcA8OJDcKZF_O'
             . '_lgDm4kLozn0VYlrNyU-3IviKc83BMgOdIpuhr-cWjqjADxs9TEWR4mIf2UAvp4ULtNnlA'
             . 'rXc1kAsF4Kh28nAzKpjRlgVuTIBCLoiJQ7dut4mHLy1hAe-Kntzsq7csxTMyNz84HbQ_AQ'
             . '5LMOavzYnsrjAemI6iGwNbjn30pAOl8OlG1UWW-8LSk6AiQZEK8AQlZznYZg1dPzeyDJq8'
-            . 'RXn6pFRcX3ATHegEppl2-p1RsfokmQ';
+            . 'RXn6pFRctCx-6yHsAcqSlo2B9xlabQ';
 
         $decoded = $this->codec->decode($token, '00000000000000000000000000000000', Cursor::DIRECTION_AFTER);
 

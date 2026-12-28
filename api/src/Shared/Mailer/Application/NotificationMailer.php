@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Mailer\Application;
 
-use SensitiveParameter;
-
 /**
- * Outbound port: send an operational notification to a mailbox that belongs to no account, in the installation's
- * language.
+ * Outbound port: send a notification to one person, in the language they chose.
  *
  * Handlers depend on this interface, not on a concrete formatter.
  */
@@ -20,8 +17,7 @@ interface NotificationMailer
      *                                                  line of its own.
      */
     public function send(
-        #[SensitiveParameter]
-        string $to,
+        NotificationRecipient $recipient,
         MailPhrase $subject,
         array $fields,
         ?string $correlationLabel = null,

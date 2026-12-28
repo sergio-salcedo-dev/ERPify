@@ -93,7 +93,7 @@ These gate the later phases — answers change the implementation:
 5. **Tenancy model (answered)** — ERPify is a multi-company SaaS. The tenant aggregate
    exists (`Organization`, with `Membership` as the user↔organization link),
    but only the identity plane carries its id (`membership`, `iam_invitation`,
-   `iam_session`); **no business table has a tenant discriminator yet**.
+   `iam_session`); **among the business tables only `bank` has a tenant discriminator**.
    Decided on 2026-12-28 ([`adr/tenancy-model.md`](adr/tenancy-model.md)): one
    shared application and schema, an `organization_id` column on every business
    row, named by every query and backed by row-level security. Phase H is planned
@@ -249,7 +249,7 @@ from the same image built once.
 
 ## Phase H — Multi-tenant foundation (`organization_id`)
 
-**Status:** not started — only the tenant aggregate and identity-plane ids exist; `bank`, `event_store` and `audit_log` carry no `organization_id`.
+**Status:** in progress — `Backoffice/Bank` is isolated in the code (rows, totals, events, cursors, notices); accounts, documents, images, the identity plane, `audit_log`, realtime and row-level security are pending (`_bmad-output/specs/spec-multi-tenancy/`).
 
 **Goal:** every tenant-owned row is scoped to an organization, enforced at the
 query level, so two customers can never see each other's data.

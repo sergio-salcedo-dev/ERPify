@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Application;
 
 use Erpify\Backoffice\Bank\Application\BankDeleter;
-use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Exception\BankInUseException;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -185,7 +184,7 @@ final class BankDeleterTest extends TestCase
 
         return new BankDeleter(
             $bankRepository,
-            new BankFinder($bankRepository),
+            BankFinderMother::over($bankRepository),
             $accounts ?? new InMemoryBankAccountRepository($accountCount, $recount),
             $eventBus,
             $transactions,

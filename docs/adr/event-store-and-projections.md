@@ -103,7 +103,7 @@ CREATE TABLE event_store (
     event_version     SMALLINT     NOT NULL DEFAULT 1,
     payload           JSONB        NOT NULL,                -- toPrimitives(): SOLO dominio
     metadata          JSONB        NOT NULL,                -- objeto al escribir ({} vacío; filas viejas: []); correlation_id, causation_id, actor (futuros)
-    tenant_id         UUID         NULL,                    -- multi-tenant SaaS: NULL hoy, NOT NULL al llegar auth
+    tenant_id         UUID         NULL,                    -- la organización del evento; NULL en los que no tienen una
     occurred_on       TIMESTAMPTZ  NOT NULL,                -- tiempo de DOMINIO
     recorded_on       TIMESTAMPTZ  NOT NULL,                -- tiempo de SISTEMA; sin default: el escritor pone clock_timestamp()
     PRIMARY KEY (sequence),
@@ -144,8 +144,21 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   hoy nada consume `aggregate_version` (per-stream replay y agregados event-sourced son triggers futuros), así
   que añadiría contención a cada publicación por un número del que ningún lector depende; es la vía a tomar
   si algún día se quiere el invariante.
-  Si `tenant_id` llega a ser no nulo, el índice se **activa** por sí solo y esta decisión hay que retomarla
-  antes: con él activo, una carrera abortaría la transacción de escritura.
+
+  *Enmienda (2026-12-28).* Los eventos de una organización (`OrganizationDomainEvent`, hoy los de `Bank`) escriben
+  `tenant_id`, y con eso el índice queda **activo para ellos**. Medido con dos transacciones sobre un mismo stream: el
+  segundo escritor espera al primero y muere con 23505, que aborta el caso de uso con un 500. Por eso `append()` toma
+  antes un `pg_advisory_xact_lock` por `aggregate_id`, solo en esos eventos: el segundo espera, relee y numera detrás.
+  La contención que descartaba la enmienda anterior se reduce a dos escrituras simultáneas del **mismo** agregado, que
+  de todos modos compiten por su fila. Descartado: `ON CONFLICT DO NOTHING` sin objetivo y reintentar, porque confunde
+  la versión repetida con el `event_id` repetido, que es la idempotencia del log. Descartado: quitar el índice, que es lo
+  único que haría visible un escritor que se salte el lock. Para los eventos con `tenant_id` nulo todo sigue como lo
+  describe la enmienda de 2026-09-28.
+
+  El log que ya existía se ajusta en la migración que activa el índice: con una sola organización instalada, sus eventos
+  de `Bank` reciben esa organización y se renumeran por `sequence`, porque un stream podía guardar versiones repetidas. Es
+  una sentencia de migración, no una mutación sancionada de `api/src` (D12). Un evento de `Bank` sin organización es, desde
+  entonces, una fila corrupta (`CorruptEventStoreRow`): saltárselo dejaría un total equivocado sin que nadie lo notase.
 - **`payload`** y **`metadata`** se escriben siempre como **objeto** JSON (`{}` si están vacíos: un array PHP
   vacío se codificaría `[]`). La coerción es **solo de nivel superior** (`(object)`, como el escritor de
   `audit_log`): un valor anidado conserva la forma que traiga. Ningún lector distingue `[]` de `{}` — `stream()`
@@ -160,8 +173,8 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   sin backfill**: reescribirlas sería otra mutación sancionada (D12) para corregir una forma que nada lee como
   array. Quien consulte cualquiera de las dos como objeto en SQL acota por `jsonb_typeof(…) = 'object'`, nunca
   asume la forma.
-- **`tenant_id`** entra hoy (nullable): retro-encajar una clave de aislamiento en un log inmutable es inviable;
-  es candidato a partition key y RLS. Mismo patrón que `actor_id` en `audit_log` (nullable→not-null con auth).
+- **`tenant_id`** es nullable: lo lleva todo evento de una organización y ninguno de los demás. Es candidato a
+  partition key y RLS. Mismo patrón que `actor_id` en `audit_log` (nullable→not-null con auth).
 - **`occurred_on`/`recorded_on` `TIMESTAMPTZ`** y **separados** (dominio vs sistema): catch-up y BI necesitan
   *cuándo se persistió*, no solo *cuándo ocurrió*. `JSONB` (no `JSON`) e indexable. `payload` ⊥ `metadata`.
 
@@ -442,8 +455,8 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
   bajo un único `aggregate_id`, y separarlos dispersaría un stream coherente.
 - `AcceptInvitation` publica eventos claveados por el usuario mientras sostiene los locks de la fila de la
   invitación y de la identidad. Aun así `aggregate_version` es informativo (enmienda de 2026-09-28 más arriba):
-  ese UNIQUE es inerte con `tenant_id` siempre `NULL`, y el día que deje de serlo es esa enmienda la que se
-  retoma.
+  ese UNIQUE es inerte mientras esos eventos escriban `tenant_id` `NULL`, y el día que dejen de hacerlo los cubre el
+  lock de la enmienda de 2026-12-28.
 - **El radio de explosión de ese «falla ruidosamente», dicho antes de que alguien lo descubra.**
   `ProjectionRunner::project()` llama al deserializador **sin `catch`**, y `RunProjectionsOnDomainEvent` llama
   a `catchUpAll()` también sin `catch`, disparado por *todo* `DomainEvent` y —para los eventos de `Iam` sin
@@ -678,8 +691,7 @@ observabilidad de eventos repuntado a `event_store`.
 
 ## Triggers de revisita
 
-(a) Auth/tenancy real → `tenant_id` pasa a `NOT NULL`, se evalúa partición/RLS por tenant; **antes** se retoma
-la enmienda de D4, porque un `tenant_id` no nulo activa `event_store_stream_version_uniq`. (b) Primer sink
+(a) Todos los eventos con organización → se evalúan `tenant_id` `NOT NULL` y partición/RLS por tenant. (b) Primer sink
 externo (CRM/BI/DW/API pública) → relay aguas abajo del `event_store` por `sequence`. (c) Primer agregado
 event-sourced o per-stream replay → se consume `aggregate_version`, que exige serializar antes el *append* (enmienda de D4). (d) Primera evolución de `eventVersion` →
 primer `Upcaster` real. (e) Volumen → particionado por `recorded_on`. (f) Adopción de `CommandBus` (#263) → el

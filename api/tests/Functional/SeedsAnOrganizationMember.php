@@ -15,6 +15,7 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
  * An identity that can complete a REAL credential exchange over HTTP, which
@@ -49,7 +50,7 @@ trait SeedsAnOrganizationMember
         self::assertInstanceOf(OrganizationRepository::class, $organizations);
 
         if (!$organizations->findTheOne() instanceof Organization) {
-            $organizations->save(Organization::provision(Uuid::generate(), 'Functional Member'));
+            $organizations->save(Organization::provision(FixedTenantContext::ORGANIZATION_ID, 'Functional Member'));
         }
 
         $organization = $organizations->findTheOne();

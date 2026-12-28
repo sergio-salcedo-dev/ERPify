@@ -117,7 +117,7 @@ final readonly class TwoOrganizations
 
         try {
             $people = $this->people($id, $token);
-            $held = $this->banks($token, $banks);
+            $held = $this->banks($id, $token, $banks);
             $uploads = $this->documents->of($people['administrator'], $people['colleague'], $token);
             $auditRow = Uuid::generate();
             $correlation = Uuid::generate();
@@ -240,7 +240,7 @@ final readonly class TwoOrganizations
      *
      * @return array{bank: string, emptyBank: string, ...<string, string>}
      */
-    private function banks(string $token, int $banks): array
+    private function banks(string $organizationId, string $token, int $banks): array
     {
         $values = [
             'bank' => Uuid::generate(),
@@ -251,14 +251,19 @@ final readonly class TwoOrganizations
             'emptyBankShortName' => 'EM' . $token,
             'logo' => $this->service(UploadImage::class)->upload($this->picture())->id()->toString(),
         ];
-        $bank = Bank::create($values['bank'], $values['bankName'], $values['bankShortName']);
+        $bank = Bank::create($values['bank'], $organizationId, $values['bankName'], $values['bankShortName']);
         $bank->changeLogo($values['logo']);
         $this->keep($bank);
-        $this->keep(Bank::create($values['emptyBank'], $values['emptyBankName'], $values['emptyBankShortName']));
+        $this->keep(Bank::create(
+            $values['emptyBank'],
+            $organizationId,
+            $values['emptyBankName'],
+            $values['emptyBankShortName'],
+        ));
 
         for ($another = 3; $another <= $banks; ++$another) {
             $name = $another . $token;
-            $this->keep(Bank::create(Uuid::generate(), 'Another ' . $name, 'AN' . $name));
+            $this->keep(Bank::create(Uuid::generate(), $organizationId, 'Another ' . $name, 'AN' . $name));
         }
 
         return $values;

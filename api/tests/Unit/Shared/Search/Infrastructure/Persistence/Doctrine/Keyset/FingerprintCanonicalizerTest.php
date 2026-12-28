@@ -219,6 +219,6 @@ final class FingerprintCanonicalizerTest extends TestCase
      */
     private function chain(string $filters, string $baseQuery = ''): string
     {
-        return '__erpify_single_tenant__|Bank|' . $filters . '|name|ASC|25|' . $baseQuery;
+        return '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50|Bank|' . $filters . '|name|ASC|25|' . $baseQuery;
     }
 }

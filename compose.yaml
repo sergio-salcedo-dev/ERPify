@@ -72,7 +72,6 @@ services:
       # Seconds an SMTP server may hold a caller per socket operation; one send costs round-trips x this.
       # Forwarded rather than left to api/.env so setting it in the environment is not a silent no-op.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
-      DEFAULT_NOTIFICATION_EMAIL: ${DEFAULT_NOTIFICATION_EMAIL:-sergio.salcedo.dev@gmail.com}
       # The installation's language (es | en): what a mail is written in when its recipient chose none or has no
       # account. The same setting the pwa service reads; every service that sends mail needs it.
       APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
@@ -190,7 +189,6 @@ services:
       # Seconds an SMTP server may hold a caller per socket operation; one send costs round-trips x this.
       # Forwarded rather than left to api/.env so setting it in the environment is not a silent no-op.
       MAILER_SMTP_TIMEOUT: ${MAILER_SMTP_TIMEOUT:-3}
-      DEFAULT_NOTIFICATION_EMAIL: ${DEFAULT_NOTIFICATION_EMAIL:-sergio.salcedo.dev@gmail.com}
       # As on php: this worker sends mail too.
       APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-es}
       # The worker is a separate service that PUBLISHES Mercure updates (async handlers); it needs the

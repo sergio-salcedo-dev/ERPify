@@ -8,6 +8,7 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Repository\BankLogoReader;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankLogoReader;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BankLogoRig;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
@@ -47,14 +48,28 @@ final class DoctrineBankLogoReaderFunctionalTest extends KernelTestCase
         $logo = Uuid::generate();
         $reader = $this->service(BankLogoReader::class);
 
-        $this->assertSame($logo, $reader->logoImageIdOf($this->seedBank($logo)));
-        $this->assertNull($reader->logoImageIdOf($this->seedBank(null)));
+        $this->assertSame($logo, $reader->logoImageIdOf(FixedTenantContext::ORGANIZATION_ID, $this->seedBank($logo)));
+        $this->assertNull($reader->logoImageIdOf(FixedTenantContext::ORGANIZATION_ID, $this->seedBank(null)));
     }
 
     #[Test]
     public function aBankThatIsGoneReadsNullWithoutFailing(): void
     {
-        $this->assertNull($this->service(BankLogoReader::class)->logoImageIdOf(Uuid::generate()));
+        $this->assertNull($this->service(BankLogoReader::class)->logoImageIdOf(
+            FixedTenantContext::ORGANIZATION_ID,
+            Uuid::generate(),
+        ));
+    }
+
+    /** The handler that asks takes both ids from the message, so no route reaches this predicate. */
+    #[Test]
+    public function aBankOfAnotherOrganizationReadsAsOneThatIsGone(): void
+    {
+        $bankId = $this->seedBank(Uuid::generate());
+
+        $this->assertNull(
+            $this->service(BankLogoReader::class)->logoImageIdOf(FixedTenantContext::OTHER_ORGANIZATION_ID, $bankId),
+        );
     }
 
     /**
@@ -72,9 +87,15 @@ final class DoctrineBankLogoReaderFunctionalTest extends KernelTestCase
         $this->outside->executeStatement('UPDATE bank SET logo_image_id = ? WHERE id = ?', [$current, $bankId]);
 
         $this->assertSame($stale, $this->entityManager->find(Bank::class, $bankId)?->getLogoImageId(), 'the premise');
-        $this->assertSame($current, $this->service(BankLogoReader::class)->logoImageIdOf($bankId));
+        $this->assertSame(
+            $current,
+            $this->service(BankLogoReader::class)->logoImageIdOf(FixedTenantContext::ORGANIZATION_ID, $bankId),
+        );
 
         $this->outside->executeStatement('UPDATE bank SET logo_image_id = NULL WHERE id = ?', [$bankId]);
-        $this->assertNull($this->service(BankLogoReader::class)->logoImageIdOf($bankId));
+        $this->assertNull($this->service(BankLogoReader::class)->logoImageIdOf(
+            FixedTenantContext::ORGANIZATION_ID,
+            $bankId,
+        ));
     }
 }

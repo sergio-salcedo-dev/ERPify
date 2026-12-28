@@ -26,6 +26,14 @@ final class MigrationColumnDefaultRulesGateTest extends TestCase
 {
     private const string FIXTURES = __DIR__ . '/Fixture/MigrationColumnDefault';
 
+    #[Test]
+    public function itAsksNoDefaultOfTheOrganizationARowBelongsToAndOfThatColumnAlone(): void
+    {
+        $this->assertSame(['bank.parent_organization_id'], MigrationColumnDefaults::violationsIn(
+            "addSql('ALTER TABLE bank ADD organization_id UUID NOT NULL, ADD parent_organization_id UUID NOT NULL')",
+        ));
+    }
+
     /**
      * @param list<string> $expected
      */

@@ -10,6 +10,7 @@ use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountCollectionSearchR
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Read-side handler for the cross-bank account collection (`GET /bank-accounts`). It paginates the
@@ -28,6 +29,7 @@ final readonly class BankAccountCollectionSearcher
     public function __construct(
         private BankAccountCollectionSearchRepository $collectionSearchRepository,
         private AuditLogger $auditLogger,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -36,7 +38,7 @@ final readonly class BankAccountCollectionSearcher
      */
     public function search(SearchBankAccountsQuery $query): Page
     {
-        $page = $this->collectionSearchRepository->search($query->criteria);
+        $page = $this->collectionSearchRepository->search($this->tenant->organizationId(), $query->criteria);
 
         $this->auditLogger->log(self::AUDIT_ACTION, AuditLevel::ACTIVITY);
 

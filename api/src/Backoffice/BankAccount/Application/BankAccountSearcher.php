@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 
 /**
@@ -33,18 +34,19 @@ final readonly class BankAccountSearcher
         private BankExistenceChecker $bankExistence,
         private BankAccountSearchRepository $bankAccountSearchRepository,
         private AuditLogger $auditLogger,
+        private TenantContext $tenant,
     ) {
     }
 
     /**
      * @throws InvalidUuidException  when $bankId is malformed (400 invalid-uuid, before any query)
-     * @throws BankNotFoundException when no bank exists for $bankId (404)
+     * @throws BankNotFoundException when the organization has no bank with $bankId (404)
      *
      * @return Page<BankAccount>
      */
     public function search(string $bankId, SearchBankAccountsQuery $query): Page
     {
-        $this->bankExistence->ensureExists($bankId);
+        $this->bankExistence->ensureExists($this->tenant->organizationId(), $bankId);
 
         $page = $this->bankAccountSearchRepository->search($bankId, $query->criteria);
 

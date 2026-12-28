@@ -32,6 +32,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\CapturingSqlLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -57,6 +59,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 #[CoversClass(DoctrineKeysetSource::class)]
 final class KeysetSqlSnapshotTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $loggedEntityManager;
 
     private DoctrineSearchEngine $engine;
@@ -67,6 +71,7 @@ final class KeysetSqlSnapshotTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $realEntityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $realEntityManager);
@@ -91,6 +96,7 @@ final class KeysetSqlSnapshotTest extends KernelTestCase
             new CursorPositionExtractor(PropertyAccess::createPropertyAccessor()),
             new RowUniquenessGuard(),
             new KeysetPaginator($codec),
+            new FixedTenantContext(),
         );
     }
 
@@ -221,7 +227,12 @@ final class KeysetSqlSnapshotTest extends KernelTestCase
     {
         foreach ($names as $index => $name) {
             $suffix = \substr(\str_replace('-', '', Uuid::generate()), -6);
-            $bank = Bank::create(Uuid::generate(), \sprintf('%s %s', $name, $suffix), \strtoupper($index . $suffix));
+            $bank = Bank::create(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                \sprintf('%s %s', $name, $suffix),
+                \strtoupper($index . $suffix),
+            );
             $this->loggedEntityManager->persist($bank);
         }
 

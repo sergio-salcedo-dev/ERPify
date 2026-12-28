@@ -31,8 +31,7 @@ On a VPS with a real domain:
      import **no** CA.
    - For real outbound mail, set a real `MAILER_DSN=` (the default `null://null`
      silently discards mail). `MAILER_SECURITY_FROM` (a monitored, replyable
-     mailbox) and `DEFAULT_NOTIFICATION_EMAIL` (where bank-change notices go) are
-     **required**: `compose.prod.yaml` aborts without either.
+     mailbox) is **required**: `compose.prod.yaml` aborts without it.
    - Leave `SYMFONY_TRUSTED_PROXIES` unset: FrankenPHP is the edge, so Symfony
      trusts no hop. Set it only to the address of a load balancer you put in front.
    - **Sentry is required in prod:** set `SENTRY_DSN=` (from the Sentry MCP) and

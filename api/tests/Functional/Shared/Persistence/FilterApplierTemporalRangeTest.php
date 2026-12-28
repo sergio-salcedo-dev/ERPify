@@ -21,6 +21,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextField
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use InvalidArgumentException;
 use Override;
@@ -45,6 +47,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(FilterApplier::class)]
 final class FilterApplierTemporalRangeTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** Display-name prefix every persisted bank shares; the per-run token disambiguates rows. */
     private const string NAME_DISPLAY_PREFIX = 'Range ';
 
@@ -59,6 +63,7 @@ final class FilterApplierTemporalRangeTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -304,7 +309,7 @@ final class FilterApplierTemporalRangeTest extends KernelTestCase
     private function createBankAt(string $name, string $shortName, DateTimeImmutable $instant): Bank
     {
         SystemClock::set(new FixedClock($instant));
-        $bank = Bank::create(Uuid::generate(), $name, $shortName);
+        $bank = Bank::create(Uuid::generate(), FixedTenantContext::ORGANIZATION_ID, $name, $shortName);
         FreezeSystemClockExtension::pin();
 
         $this->entityManager->persist($bank);

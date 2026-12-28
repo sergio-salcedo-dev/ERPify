@@ -18,14 +18,17 @@ final class InMemoryBankExistenceChecker implements BankExistenceChecker
 {
     public bool $called = false;
 
+    public ?string $organizationId = null;
+
     public function __construct(private readonly ?Throwable $failure = null)
     {
     }
 
     #[Override]
-    public function ensureExists(string $bankId): void
+    public function ensureExists(string $organizationId, string $bankId): void
     {
         $this->called = true;
+        $this->organizationId = $organizationId;
 
         if ($this->failure instanceof Throwable) {
             throw $this->failure;

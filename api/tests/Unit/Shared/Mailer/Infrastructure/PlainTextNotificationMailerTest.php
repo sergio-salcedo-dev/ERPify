@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;
+use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use Erpify\Shared\Mailer\Infrastructure\PlainTextNotificationMailer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -120,7 +121,7 @@ final class PlainTextNotificationMailerTest extends TestCase
         $this->assertInstanceOf(DateTimeImmutable::class, $instant);
         $mailer = new CapturingMailer();
         MailBench::notifications($mailer, $installation)->send(
-            'ops@erpify.test',
+            new NotificationRecipient('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01', 'administrator@erpify.test'),
             new MailPhrase('bank.created.subject'),
             [
                 new NotificationField(new MailPhrase('bank.field.name'), $name),

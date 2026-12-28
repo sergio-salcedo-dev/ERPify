@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Unit\Documents\Document\Infrastructure\Persistence;
+namespace Erpify\Tests\Unit\Shared\Persistence\Infrastructure;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\ViolatedUniqueConstraint;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Tests\Unit\Shared\Persistence\Double\StubDriverException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;

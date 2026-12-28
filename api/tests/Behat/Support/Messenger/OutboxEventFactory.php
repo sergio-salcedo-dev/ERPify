@@ -7,6 +7,7 @@ namespace Erpify\Tests\Behat\Support\Messenger;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 use JsonException;
@@ -25,7 +26,7 @@ use JsonException;
 final class OutboxEventFactory
 {
     /**
-     * What a step dispatching a rebuilt event stamps it with, since no request publishes it: `the_organization`
+     * What a rebuilt event and its delivery name, since no request publishes it: `the_organization`
      * of `tests/DataFixtures/Fixtures/Organization.yaml`.
      */
     public const string PUBLISHING_ORGANIZATION = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';
@@ -55,7 +56,7 @@ final class OutboxEventFactory
             }
         }
 
-        return $fullyQualifiedClassName::fromPrimitives(
+        $event = $fullyQualifiedClassName::fromPrimitives(
             \is_string($decoded['aggregateId'] ?? null) ? $decoded['aggregateId'] : '',
             $payload,
             \is_string($decoded['eventId'] ?? null) ? $decoded['eventId'] : Uuid::generate(),
@@ -63,5 +64,9 @@ final class OutboxEventFactory
                 ? $decoded['occurredOn']
                 : (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
         );
+
+        return $event instanceof OrganizationDomainEvent
+            ? $event->ofOrganization(self::PUBLISHING_ORGANIZATION)
+            : $event;
     }
 }

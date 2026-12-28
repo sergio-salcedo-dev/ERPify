@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\Bank\Domain\Event;
 
 use DateTimeImmutable;
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
 /**
  * Carries no snapshot — a deletion is identified by its aggregate id alone, so the payload is empty.
  */
-final class BankDeletedDomainEvent extends DomainEvent
+final class BankDeletedDomainEvent extends OrganizationDomainEvent
 {
     #[Override]
     public static function eventName(): string

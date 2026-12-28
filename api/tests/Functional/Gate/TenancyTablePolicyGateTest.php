@@ -93,10 +93,12 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertArrayHasKey('dek_keystore', $facts);
         $this->assertArrayHasKey('membership', $facts);
         $this->assertArrayHasKey('bank', $facts);
+        $this->assertArrayHasKey('identity_user', $facts);
         $this->assertTrue($facts['membership']->referencesOrganization);
         $this->assertTrue($facts['membership']->hasOrganizationLedIndex);
-        $this->assertNotSame([], $facts['bank']->uniquesWithoutOrganization);
-        $this->assertFalse($facts['bank']->entityFixesOrganization);
+        $this->assertTrue($facts['bank']->entityFixesOrganization);
+        $this->assertNotSame([], $facts['identity_user']->uniquesWithoutOrganization);
+        $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
     }
 

@@ -79,8 +79,9 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
 - **A medias:** multi-tenant (existen `Organization` y `Membership`, y están
   entregados la organización en contexto, los registros de tablas, rutas y puntos de
-  entrada y el banco de pruebas con dos organizaciones; el aislamiento de los datos está
-  pendiente: ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
+  entrada y el banco de pruebas con dos organizaciones; `Bank` está aislado por
+  organización en el código, y el resto de los datos y la seguridad a nivel de fila
+  en la base de datos están pendientes; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias

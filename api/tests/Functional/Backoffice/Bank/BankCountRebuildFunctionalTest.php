@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Backoffice\Bank;
+
+use Doctrine\DBAL\Connection;
+use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
+use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
+use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
+use Erpify\Shared\Event\Application\EventStore;
+use Erpify\Shared\Event\Application\ProjectionRunner;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The totals of two organizations whose events are interleaved in one log, folded as they arrive and
+ * again from nothing.
+ *
+ * @internal
+ */
+#[CoversNothing]
+final class BankCountRebuildFunctionalTest extends KernelTestCase
+{
+    use SeatsAnOrganization;
+
+    private const string PROJECTION = 'bank_count';
+
+    #[Test]
+    public function aRebuildGivesEachOrganizationTheTotalItHad(): void
+    {
+        self::bootKernel();
+        $connection = $this->service(Connection::class);
+        $runner = $this->service(ProjectionRunner::class);
+        $connection->beginTransaction();
+
+        try {
+            // Other tests leave events of organizations they have since removed.
+            $connection->executeStatement('DELETE FROM event_store');
+            $mine = $this->seatOrganization(Uuid::generate());
+            $theirs = $this->seatOrganization(Uuid::generate());
+            $deleted = Uuid::generate();
+
+            $this->created($mine);
+            $this->created($theirs);
+            $this->created($mine, $deleted);
+            $this->created($mine);
+            $this->deleted($mine, $deleted);
+
+            $runner->catchUp(self::PROJECTION);
+            $this->assertSame([2, 1], $this->totals($mine, $theirs));
+
+            $runner->rebuild(self::PROJECTION);
+            $this->assertSame([2, 1], $this->totals($mine, $theirs));
+            $this->assertSame([0], $this->totals(Uuid::generate()), 'an organization with no banks has none');
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    private function created(string $organizationId, ?string $bankId = null): void
+    {
+        $this->service(EventStore::class)->append(
+            (new BankCreatedDomainEvent($bankId ?? Uuid::generate(), BankSnapshotMother::create()))
+                ->ofOrganization($organizationId),
+        );
+    }
+
+    private function deleted(string $organizationId, string $bankId): void
+    {
+        $this->service(EventStore::class)->append(
+            (new BankDeletedDomainEvent($bankId))->ofOrganization($organizationId),
+        );
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function totals(string ...$organizationIds): array
+    {
+        return \array_map($this->service(BankCountReadModel::class)->total(...), \array_values($organizationIds));
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $id
+     *
+     * @return T
+     */
+    private function service(string $id): object
+    {
+        $service = self::getContainer()->get($id);
+        $this->assertInstanceOf($id, $service);
+
+        return $service;
+    }
+}

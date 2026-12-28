@@ -3,185 +3,216 @@ Erpify\Backoffice\Bank\Domain\Entity\Bank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000001'
+                - '@the_organization->getId()'
                 - 'JPMorgan Chase'
                 - 'JPM'
     bank_of_america:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000002'
+                - '@the_organization->getId()'
                 - 'Bank of America'
                 - 'BAC'
     bank_wells_fargo:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000003'
+                - '@the_organization->getId()'
                 - 'Wells Fargo'
                 - 'WFC'
     bank_citigroup:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000004'
+                - '@the_organization->getId()'
                 - 'Citigroup'
                 - 'C'
     bank_goldman_sachs:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000005'
+                - '@the_organization->getId()'
                 - 'Goldman Sachs'
                 - 'GS'
     bank_morgan_stanley:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000006'
+                - '@the_organization->getId()'
                 - 'Morgan Stanley'
                 - 'MS'
     bank_hsbc_holdings:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000007'
+                - '@the_organization->getId()'
                 - 'HSBC Holdings'
                 - 'HSBC'
     bank_barclays:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000008'
+                - '@the_organization->getId()'
                 - 'Barclays'
                 - 'BARC'
     bank_lloyds_banking_group:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000009'
+                - '@the_organization->getId()'
                 - 'Lloyds Banking Group'
                 - 'LLOY'
     bank_natwest_group:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000010'
+                - '@the_organization->getId()'
                 - 'NatWest Group'
                 - 'NWG'
     bank_standard_chartered:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000011'
+                - '@the_organization->getId()'
                 - 'Standard Chartered'
                 - 'STAN'
     bank_deutsche_bank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000012'
+                - '@the_organization->getId()'
                 - 'Deutsche Bank'
                 - 'DB'
     bank_commerzbank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000013'
+                - '@the_organization->getId()'
                 - 'Commerzbank'
                 - 'CBK'
     bank_bnp_paribas:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000014'
+                - '@the_organization->getId()'
                 - 'BNP Paribas'
                 - 'BNP'
     bank_societe_generale:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000015'
+                - '@the_organization->getId()'
                 - 'Société Générale'
                 - 'GLE'
     bank_credit_agricole:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000016'
+                - '@the_organization->getId()'
                 - 'Crédit Agricole'
                 - 'ACA'
     bank_ubs_group:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000017'
+                - '@the_organization->getId()'
                 - 'UBS Group'
                 - 'UBSG'
     bank_ing_group:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000018'
+                - '@the_organization->getId()'
                 - 'ING Group'
                 - 'INGA'
     bank_banco_santander:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000019'
+                - '@the_organization->getId()'
                 - 'Banco Santander'
                 - 'SAN'
     bank_bbva:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000020'
+                - '@the_organization->getId()'
                 - 'BBVA'
                 - 'BBVA'
     bank_caixabank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000021'
+                - '@the_organization->getId()'
                 - 'CaixaBank'
                 - 'CABK'
     bank_banco_sabadell:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000022'
+                - '@the_organization->getId()'
                 - 'Banco Sabadell'
                 - 'SAB'
     bank_bankinter:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000023'
+                - '@the_organization->getId()'
                 - 'Bankinter'
                 - 'BKT'
     bank_unicredit:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000024'
+                - '@the_organization->getId()'
                 - 'UniCredit'
                 - 'UCG'
     bank_intesa_sanpaolo:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000025'
+                - '@the_organization->getId()'
                 - 'Intesa Sanpaolo'
                 - 'ISP'
     bank_nordea_bank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000026'
+                - '@the_organization->getId()'
                 - 'Nordea Bank'
                 - 'NDA'
     bank_royal_bank_of_canada:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000027'
+                - '@the_organization->getId()'
                 - 'Royal Bank of Canada'
                 - 'RY'
     bank_toronto_dominion_bank:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000028'
+                - '@the_organization->getId()'
                 - 'Toronto-Dominion Bank'
                 - 'TD'
     bank_mitsubishi_ufj_financial_group:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000029'
+                - '@the_organization->getId()'
                 - 'Mitsubishi UFJ Financial Group'
                 - 'MUFG'
     bank_industrial_and_commercial_bank_of_china:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000030'
+                - '@the_organization->getId()'
                 - 'Industrial and Commercial Bank of China'
                 - 'ICBC'
     bank_sociedad_anonima:
         __factory:
             Erpify\Backoffice\Bank\Domain\Entity\Bank::create:
                 - '11111111-1111-7000-8000-000000000031'
+                - '@the_organization->getId()'
                 - 'Sociedad Anónima'
                 - 'SA'

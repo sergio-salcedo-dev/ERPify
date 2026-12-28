@@ -16,6 +16,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\OrderByColum
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\FieldMapDerivedRequests;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\KeysetHolders;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\KeysetRepositoryHarness;
@@ -73,6 +74,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversNothing]
 final class KeysetCursorConfidentialityGateTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** @var list<class-string> everything under `api/src` whose constructor takes the cursor codec */
     private const array CODEC_HOLDERS = [DoctrineSearchEngine::class, KeysetPaginator::class];
 
@@ -95,6 +98,7 @@ final class KeysetCursorConfidentialityGateTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $this->reads = new QueryTextReads();
         $this->connection = ReadRecordingConnection::like($this->service(Connection::class), $this->reads);

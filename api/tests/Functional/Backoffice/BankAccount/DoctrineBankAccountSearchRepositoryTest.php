@@ -15,6 +15,7 @@ use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -34,6 +35,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(DoctrineBankAccountSearchRepository::class)]
 final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -42,10 +45,13 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
 
     private string $bankId;
 
+    private string $organizationId;
+
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->organizationId = $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -123,7 +129,7 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
     private function seedBank(string $name, string $shortName): string
     {
         $id = Uuid::v7()->toRfc4122();
-        $this->entityManager->persist(Bank::create($id, $name, $shortName));
+        $this->entityManager->persist(Bank::create($id, $this->organizationId, $name, $shortName));
         $this->entityManager->flush();
 
         return $id;

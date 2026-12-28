@@ -10,6 +10,7 @@ use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountIbanLookupReposit
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Exact-match read for one account by IBAN, over a POST body rather than the GET `filters[]`
@@ -33,6 +34,7 @@ final readonly class BankAccountIbanLookup
     public function __construct(
         private BankAccountIbanLookupRepository $ibanLookupRepository,
         private AuditLogger $auditLogger,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -41,7 +43,7 @@ final readonly class BankAccountIbanLookup
      */
     public function lookup(string $canonicalIban): BankAccountCollectionRow
     {
-        $row = $this->ibanLookupRepository->findByIban($canonicalIban);
+        $row = $this->ibanLookupRepository->findByIban($this->tenant->organizationId(), $canonicalIban);
 
         if (!$row instanceof BankAccountCollectionRow) {
             $this->auditLogger->log(self::AUDIT_ACTION_MISSED, AuditLevel::ACTIVITY);

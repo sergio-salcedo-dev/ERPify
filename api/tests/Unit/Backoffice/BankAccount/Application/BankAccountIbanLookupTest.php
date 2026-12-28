@@ -12,6 +12,7 @@ use Erpify\Backoffice\BankAccount\Domain\Projection\BankAccountCollectionRow;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -29,12 +30,13 @@ final class BankAccountIbanLookupTest extends TestCase
     {
         $auditLogger = new RecordingAuditLogger();
         $repository = new InMemoryBankAccountIbanLookupRepository($this->row());
-        $lookup = new BankAccountIbanLookup($repository, $auditLogger);
+        $lookup = new BankAccountIbanLookup($repository, $auditLogger, new FixedTenantContext());
 
         $row = $lookup->lookup(self::CANONICAL_IBAN);
 
         $this->assertSame(self::ACCOUNT_ID, $row->id);
         $this->assertSame(self::CANONICAL_IBAN, $repository->askedFor);
+        $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $repository->organizationId);
         $this->assertCount(1, $auditLogger->records);
 
         $record = $auditLogger->records[0];
@@ -51,7 +53,11 @@ final class BankAccountIbanLookupTest extends TestCase
     public function testAuditMetadataNeverCarriesTheIban(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $lookup = new BankAccountIbanLookup(new InMemoryBankAccountIbanLookupRepository($this->row()), $auditLogger);
+        $lookup = new BankAccountIbanLookup(
+            new InMemoryBankAccountIbanLookupRepository($this->row()),
+            $auditLogger,
+            new FixedTenantContext(),
+        );
 
         $lookup->lookup(self::CANONICAL_IBAN);
 
@@ -63,7 +69,11 @@ final class BankAccountIbanLookupTest extends TestCase
     public function testThrowsNotFoundAndRecordsTheMissWithNoResourceOrIban(): void
     {
         $auditLogger = new RecordingAuditLogger();
-        $lookup = new BankAccountIbanLookup(new InMemoryBankAccountIbanLookupRepository(null), $auditLogger);
+        $lookup = new BankAccountIbanLookup(
+            new InMemoryBankAccountIbanLookupRepository(null),
+            $auditLogger,
+            new FixedTenantContext(),
+        );
 
         try {
             $lookup->lookup(self::CANONICAL_IBAN);

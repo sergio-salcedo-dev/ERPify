@@ -43,7 +43,7 @@ final readonly class MailLocale
         }
     }
 
-    /** For a recipient with no account: an invitee who has not accepted yet, an operational mailbox. */
+    /** For a recipient with no account: an invitee who has not accepted yet. */
     public function forInstallation(): Locale
     {
         return Locale::tryFrom($this->installationDefault) ?? Locale::ES;

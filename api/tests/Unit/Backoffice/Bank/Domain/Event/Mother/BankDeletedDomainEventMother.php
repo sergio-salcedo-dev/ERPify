@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother;
 
 use DateTimeImmutable;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 
 final class BankDeletedDomainEventMother
@@ -15,10 +16,10 @@ final class BankDeletedDomainEventMother
         ?string $eventId = null,
         ?string $occurredOn = null,
     ): BankDeletedDomainEvent {
-        return new BankDeletedDomainEvent(
+        return (new BankDeletedDomainEvent(
             $aggregateId,
             $eventId,
             null === $occurredOn ? null : new DateTimeImmutable($occurredOn),
-        );
+        ))->ofOrganization(FixedTenantContext::ORGANIZATION_ID);
     }
 }

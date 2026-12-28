@@ -60,8 +60,8 @@ final class SortFieldMapIndexContractTest extends KernelTestCase
     /**
      * Completeness guard so a newly added sortable field cannot slip past the per-case index and
      * collation assertions below: every field the production map exposes must own an index-contract
-     * case (single-column UNIQUE or composite `(col, id)`), and every sortable TEXT column a
-     * collation case.
+     * case (UNIQUE within the organization, or composite `(organization_id, col, id)`), and every sortable
+     * TEXT column a collation case.
      */
     #[Test]
     public function everySortableColumnFromTheProductionMapHasAStructuralContractCase(): void
@@ -98,11 +98,14 @@ final class SortFieldMapIndexContractTest extends KernelTestCase
     {
         $found = \array_any(
             $this->bankIndexDefinitionsFor(),
-            static fn (string $indexdef): bool => \str_contains($indexdef, \sprintf('(%s, id)', $column)),
+            static fn (string $indexdef): bool => \str_contains($indexdef, \sprintf(
+                '(organization_id, %s, id)',
+                $column,
+            )),
         );
         $this->assertTrue(
             $found,
-            \sprintf('A composite index (%s, id) must exist to make the non-unique sort key totally ordered.', $column),
+            \sprintf('An index on (organization_id, %s, id) must exist to totally order this sort key.', $column),
         );
     }
 
@@ -111,22 +114,22 @@ final class SortFieldMapIndexContractTest extends KernelTestCase
      */
     public static function provideItRequiresACompositeIndexForEachNonUniqueSortableColumnCases(): iterable
     {
-        yield 'created_at needs (created_at, id)' => ['created_at'];
-        yield 'updated_at needs (updated_at, id)' => ['updated_at'];
+        yield 'created_at needs (organization_id, created_at, id)' => ['created_at'];
+        yield 'updated_at needs (organization_id, updated_at, id)' => ['updated_at'];
     }
 
     #[Test]
     #[DataProvider('provideAUniqueSortableColumnNeedsNoCompositeIndexCases')]
     public function aUniqueSortableColumnNeedsNoCompositeIndex(string $column): void
     {
-        $hasSingleColumnUnique = \array_any(
+        $hasUniqueWithinTheOrganization = \array_any(
             $this->bankIndexDefinitionsFor(),
             static fn (string $indexdef): bool => \str_contains($indexdef, 'UNIQUE INDEX')
-                && \str_contains($indexdef, \sprintf('(%s)', $column)),
+                && \str_contains($indexdef, \sprintf('(organization_id, %s)', $column)),
         );
         $this->assertTrue(
-            $hasSingleColumnUnique,
-            \sprintf('A single-column UNIQUE index on (%s) already satisfies order stability.', $column),
+            $hasUniqueWithinTheOrganization,
+            \sprintf('A UNIQUE index on (organization_id, %s) already satisfies order stability within it.', $column),
         );
     }
 

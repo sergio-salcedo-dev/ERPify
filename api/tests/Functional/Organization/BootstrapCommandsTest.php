@@ -38,7 +38,7 @@ final class BootstrapCommandsTest extends KernelTestCase
 {
     use ResolvesContainerServices;
 
-    private const string TRUNCATE_SQL = 'TRUNCATE membership, organization, identity_user';
+    private const string TRUNCATE_SQL = 'TRUNCATE membership, organization, identity_user CASCADE';
 
     private const string ORGANIZATION_NAME = 'ERPify';
 

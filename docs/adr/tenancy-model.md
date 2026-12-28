@@ -112,9 +112,23 @@ The cost is that the message's other work waits too. For an event of the log tha
 - **D5: the email is the exception.** It stays unique in the installation because it belongs to the person. Inviting an address already known elsewhere must therefore answer exactly as a new one does.
 - **D8: the command line stays**, and is what bootstraps an installation: the first organization exists before any screen can be opened.
 
+### D14 — How one context is isolated
+
+Bank is the first context carried through, and the shape the others copy. The recipe is in [`docs/rules/database.md`](../rules/database.md); these are its choices.
+
+- **The organization is a parameter.** Repositories and read models take it explicitly; the use case reads the port once. *Discarded:* repositories that read the context themselves, which would make a handler or a rebuild depend on a request that is not there.
+- **An event carries its organization in the envelope** (`OrganizationDomainEvent`, `event_store.tenant_id`). *Discarded:* in the payload, which is domain content under a versioned shape; and read from the context by the store, which would stamp a rebuild or a console run with whoever happens to be in context.
+- **A query is checked for the predicate, by method.** `TenantPredicateGateTest` reads every query over an owned table; a method that must cross organizations is a reasoned line in `api/.tenant-bypass-allowlist`. *Discarded:* an exemption per file, which would cover the next query somebody adds to it.
+- **An account belongs to the organization of its bank** until its own column exists, so its list and its IBAN lookup are scoped through the join.
+- **A notice about a bank goes to every active administrator of the bank's organization**, each in their own language. It replaces the single configured mailbox, which belonged to the installation. One claim covers the event: once it has reached someone it is not sent again, so a mailbox that failed in the same delivery misses it. *Discarded:* a claim per person, which would store a person's identifier in a table no erasure reaches.
+
 ## Consequences
 
 - An organization id is not a person's id. The column is classified `non-person` in `api/.person-reference-policy`, and the stamp on a queued message carries nothing `api/.persistent-transport-policy` forbids.
 - The organization id is in `extra.organization_id` of every log record made under one, and in the `organization_id` tag of a Sentry event. With none the key is absent, so a search by it never matches tenant-less work.
 - The stamp's class name is part of the queue's wire format, like `CorrelationIdStamp`: drain before rolling back past it ([`deployment-guide.md`](../deployment-guide.md)).
 - A bank message queued by a release without the stamp is refused by this one. Drain `async`, and settle the bank and bank-account messages in `failed` on the old release, before deploying it. A refused message is kept, and no replay makes it succeed, because it still names no organization.
+- Existing banks and their events take the only organization there is, and the migration refuses to run when there are banks and not exactly one organization. Its `down()` refuses once two organizations have banks or bank events: without the column their short codes could collide, and the rows would be nobody's.
+- `organization_id` has no default, so the release before this column cannot create a bank against the migrated schema. Rolling back past it needs the migration's `down()` ([`deployment-guide.md`](../deployment-guide.md)).
+- A bank event queued by a release that did not record the organization is refused when it is consumed. Drain `async` before deploying.
+- A list cursor minted before the deployment answers as an invalid cursor, and the client starts again from the first page.

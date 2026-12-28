@@ -14,6 +14,8 @@ use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -30,12 +32,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(EraseBankAccountSubject::class)]
 final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testErasingASubjectShredsItsAuditPiiWhileTheRowsSurvive(): void
     {
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush();
 
             $accountId = Uuid::generate();
@@ -99,7 +103,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush();
 
             $accountId = Uuid::generate();
@@ -130,7 +134,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush();
 
             $accountId = Uuid::generate();
@@ -158,7 +162,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush();
 
             $accountId = Uuid::generate();
@@ -184,7 +188,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush();
 
             $accountId = Uuid::generate();
@@ -257,7 +261,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
     ): string {
         $bankId = Uuid::generate();
         $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-        $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+        $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Bank ' . $bankId, 'BNK' . $token));
         $em->flush();
 
         $accountId = Uuid::generate();
@@ -313,6 +317,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
     private function inRolledBackTransaction(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);

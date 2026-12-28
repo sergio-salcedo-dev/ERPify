@@ -343,11 +343,38 @@ needless data duplication, and fights the framework. Symfony gives the
 structural base (PSR-4 autoload, service isolation, Messenger event boundary,
 per-context Doctrine mapping) — the gate itself is custom (see below).
 
-**Tenant scoping is orthogonal and also at query level.** When `organization_id`
-lands on the business tables (multi-tenant, Phase H of [`../saas-production-roadmap.md`](../saas-production-roadmap.md)),
-every tenant-owned table carries it and every query is tenant-scoped via a
-Doctrine filter / mandatory repository scope — never left to per-call discipline.
-Indexes are tenant-led composites (`(organization_id, …)`).
+**Tenant scoping is orthogonal and also at query level.** Every tenant-owned table
+carries `organization_id` and every query names it. Decisions:
+[`../adr/tenancy-model.md`](../adr/tenancy-model.md). `Backoffice/Bank` is the worked example.
+
+#### Scoping a context by organization
+
+1. **Row.** The factory takes the organization after the id (`Bank::create($id, $organizationId, …)`) and stores it in
+   `private readonly string $organizationId`, guarded by `Uuid::ensure()`. No setter, no `ManyToOne`; the foreign key is
+   added by a `postGenerateSchema` listener.
+2. **Use case.** It reads `TenantContext::organizationId()` and passes the value on. The port throws when there is none,
+   so there is no `null` branch to write. The id never comes from a DTO, a route or a query string.
+3. **Repository.** Every method takes `string $organizationId` as its first parameter and its query says
+   `<alias>.organizationId = :organizationId`, a joined table of another owned entity included. `find()` and
+   `findOneBy()` are not used: they load by id alone. Another organization's row is therefore *absent*, and the caller
+   answers as it already does for an id that does not exist.
+4. **Search.** The base query binds the organization, and `DoctrineSearchEngine` seals it in the cursor, so a cursor of
+   one organization is an invalid cursor in another. A search never offers the organization as a filter.
+5. **Uniques and indexes** are led by `organization_id`. A violation is recognised by constraint **name**
+   (`ViolatedUniqueConstraint`), and the validator asks the same question the index does. A keyset index is
+   `(organization_id, <sort column>, id)`.
+6. **Events.** The aggregate extends its event from `OrganizationDomainEvent` and records it through
+   `->ofOrganization($this->organizationId)`. A handler or a projector reads `$event->organizationId()` and never the
+   context: a delivery or a rebuild has no request behind it.
+7. **Read models** carry the organization in their key and answer zero, not an error, for one with no row.
+8. **Migration.** Add the column nullable, fill it from the only organization, refuse when there is not exactly one
+   *and* there are rows, then `SET NOT NULL`. The column never has a database default, because a default is a guess at an
+   owner. `down()` refuses once rows of two organizations exist.
+9. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
+   `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
+
+`make php.lint.tenancy` reads every query over an owned table for the predicate. A method that is meant to cross
+organizations is a line, with its reason, in [`../../api/.tenant-bypass-allowlist`](../../api/.tenant-bypass-allowlist).
 
 > **Enforcement status:** a 3-level static gate is wired into `make php.quality`
 > as `make php.lint.bounded-context` (PHPUnit gate that tokenizes imports —

@@ -115,6 +115,13 @@ final class MigrationColumnDefaults
     /** A method declaration, read only to find where `up()` stops. */
     private const string METHOD_DECLARATION = '/\bfunction\s+([A-Za-z_]\w*)\s*\(/';
 
+    /**
+     * The organization a row belongs to is the one column that may never have a default: a default would file the
+     * row of whoever forgot to name an owner under an owner nobody chose. The refused `INSERT` is what is wanted, and
+     * an image that predates the column cannot write the table until `down()` has run.
+     */
+    private const string OWNER_COLUMN = '.organization_id';
+
     /** Statements that name no table are filed together under a name no table can have. */
     private const string UNKNOWN_TABLE = '?';
 
@@ -141,7 +148,7 @@ final class MigrationColumnDefaults
             $notNull = $definition['notNull'] || \in_array($column, $madeNotNull, true);
             $keepsADefault = $definition['hasDefault'] && !\in_array($column, $defaultDropped, true);
 
-            if ($notNull && !$keepsADefault) {
+            if ($notNull && !$keepsADefault && !\str_ends_with($column, self::OWNER_COLUMN)) {
                 $violations[] = $column;
             }
         }

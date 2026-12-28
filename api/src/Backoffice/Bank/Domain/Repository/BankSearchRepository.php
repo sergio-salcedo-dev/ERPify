@@ -20,5 +20,5 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 interface BankSearchRepository
 {
     /** @return Page<Bank> */
-    public function search(SearchCriteria $criteria): Page;
+    public function search(string $organizationId, SearchCriteria $criteria): Page;
 }

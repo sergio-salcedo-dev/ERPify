@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Documents\Document\Domain\Exception\CustodySequenceCollision;
 use Erpify\Documents\Document\Domain\Projection\CustodyTrailRow;
 use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSortDirection;
 use Erpify\Shared\Uuid\Domain\Uuid;

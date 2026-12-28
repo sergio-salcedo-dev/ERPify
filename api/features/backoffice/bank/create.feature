@@ -24,8 +24,9 @@ Feature: Create a bank
     And the JSON node "data.updatedAt" should not be null
     And the JSON node "data.accountCount" should not exist
     And a request contains "INSERT" for doctrine connection "default"
-    # The budget includes the regulatory change row the audit listener writes on the same transaction.
-    And 9 requests got executed only for doctrine connection "default"
+    # The budget includes the regulatory change row the audit listener writes on the same transaction, and the turn the
+    # event store takes on the bank's stream.
+    And 10 requests got executed only for doctrine connection "default"
     And the last inserted "Bank" entity found by "shortName=TB" should match:
       | name             | Test Bank  |
       | nameNormalized   | test bank  |
@@ -47,7 +48,7 @@ Feature: Create a bank
     And 0 outbox events were created on the queue "async"
     And 1 notification email was sent
     And The notification email subject should be equal to "[ERPify] Bank created"
-    And The notification email recipient should be "notifications@erpify.test"
+    And The notification email recipient should be "admin@erpify.test"
     And The notification email body should contain "Test Bank"
     And 1 Mercure update was published
     And The Mercure update should have 1 topic

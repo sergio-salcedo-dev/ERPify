@@ -18,6 +18,8 @@ use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Psr\Log\NullLogger;
@@ -31,6 +33,8 @@ use Psr\Log\NullLogger;
  */
 trait BankLogoRig
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $outside;
@@ -46,6 +50,7 @@ trait BankLogoRig
     private function bootRig(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->entityManager = $this->service(EntityManagerInterface::class);
         // A second connection: only COMMITTED rows are visible from it.
         $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
@@ -93,9 +98,16 @@ trait BankLogoRig
         // one millisecond would share a prefix and collide on the unique normalized name.
         $token = \strtoupper(\substr(\str_replace('-', '', $id), -12));
         $this->outside->executeStatement(
-            'INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at, logo_image_id) '
-            . 'VALUES (?, ?, ?, ?, NOW(), NOW(), ?)',
-            [$id, 'Logo Bank ' . $token, 'logo bank ' . \strtolower($token), 'LG' . $token, $logoImageId],
+            'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at, '
+            . 'logo_image_id) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)',
+            [
+                $id,
+                FixedTenantContext::ORGANIZATION_ID,
+                'Logo Bank ' . $token,
+                'logo bank ' . \strtolower($token),
+                'LG' . $token,
+                $logoImageId,
+            ],
         );
         $this->bankIds[] = $id;
 
@@ -114,7 +126,7 @@ trait BankLogoRig
 
         return new BankDeleter(
             $repository,
-            new BankFinder($repository),
+            new BankFinder($repository, new FixedTenantContext()),
             $this->service(BankAccountRepository::class),
             (new ImageReleaseRig($this->entityManager))->eventBus(),
             $transactions,

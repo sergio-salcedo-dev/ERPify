@@ -8,6 +8,7 @@ use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\AppliedFilters;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\FingerprintCanonicalizer;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\QueryExecutionTrace;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\Mother\TraceMother;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -134,6 +135,13 @@ final class TraceEquivalenceStabilityTest extends TestCase
         $this->assertNotSame(
             $this->canonicalizer->canonical($this->reference()),
             $this->canonicalizer->canonical($changed),
+        );
+        $this->assertNotSame(
+            $this->canonicalizer->canonical(TraceMother::create()),
+            $this->canonicalizer->canonical(
+                TraceMother::create(organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID),
+            ),
+            'the same search in another organization is another search',
         );
     }
 

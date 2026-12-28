@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\Bank\Domain\Event;
 
 use DateTimeImmutable;
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
-final class BankCreatedDomainEvent extends DomainEvent
+final class BankCreatedDomainEvent extends OrganizationDomainEvent
 {
     public function __construct(
         string $aggregateId,

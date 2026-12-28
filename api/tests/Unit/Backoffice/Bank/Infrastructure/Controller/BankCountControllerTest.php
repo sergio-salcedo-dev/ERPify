@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Controller;
 
+use Erpify\Backoffice\Bank\Application\BankCounter;
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
 use Erpify\Backoffice\Bank\Infrastructure\Controller\BankCountController;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\ResourceResponderBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,10 +23,14 @@ final class BankCountControllerTest extends TestCase
     #[Test]
     public function itReturnsTheProjectedTotalAsJson(): void
     {
-        $readModel = $this->createStub(BankCountReadModel::class);
-        $readModel->method('total')->willReturn(7);
+        $readModel = $this->createMock(BankCountReadModel::class);
+        $readModel->expects($this->once())->method('total')
+            ->with(FixedTenantContext::ORGANIZATION_ID)
+            ->willReturn(7)
+        ;
+        $counter = new BankCounter($readModel, new FixedTenantContext());
 
-        $response = (new BankCountController($readModel, ResourceResponderBuilder::bare()))();
+        $response = (new BankCountController($counter, ResourceResponderBuilder::bare()))();
 
         $this->assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         $this->assertSame('{"total":7}', $response->getContent());

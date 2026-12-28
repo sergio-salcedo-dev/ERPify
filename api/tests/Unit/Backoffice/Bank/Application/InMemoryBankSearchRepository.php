@@ -15,18 +15,22 @@ use Override;
  *
  * @internal
  */
-final readonly class InMemoryBankSearchRepository implements BankSearchRepository
+final class InMemoryBankSearchRepository implements BankSearchRepository
 {
+    public ?string $askedFor = null;
+
     /**
      * @param Page<\Erpify\Backoffice\Bank\Domain\Entity\Bank> $page
      */
-    public function __construct(private Page $page)
+    public function __construct(private readonly Page $page)
     {
     }
 
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
+        $this->askedFor = $organizationId;
+
         return $this->page;
     }
 }

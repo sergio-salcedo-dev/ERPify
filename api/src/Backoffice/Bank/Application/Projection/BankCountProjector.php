@@ -12,9 +12,9 @@ use Override;
 
 /**
  * The reference projector: `+1` on bank creation, `−1` on deletion, derived from the event log rather
- * than `COUNT(*)`. A `+1/−1` counter is not naturally idempotent — the checkpoint in
- * {@see \Erpify\Shared\Event\Application\ProjectionRunner} is what makes applying it exactly once safe,
- * in both live and rebuild (ADR D6/D7).
+ * than `COUNT(*)`, on the total of the organization the event names. A `+1/−1` counter is not naturally
+ * idempotent — the checkpoint in {@see \Erpify\Shared\Event\Application\ProjectionRunner} is what makes applying
+ * it exactly once safe, in both live and rebuild (ADR D6/D7).
  */
 final readonly class BankCountProjector implements Projector
 {
@@ -46,13 +46,13 @@ final readonly class BankCountProjector implements Projector
     public function project(DomainEvent $event): void
     {
         if ($event instanceof BankCreatedDomainEvent) {
-            $this->readModel->increment();
+            $this->readModel->increment($event->organizationId());
 
             return;
         }
 
         if ($event instanceof BankDeletedDomainEvent) {
-            $this->readModel->decrement();
+            $this->readModel->decrement($event->organizationId());
         }
     }
 

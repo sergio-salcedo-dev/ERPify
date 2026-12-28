@@ -16,7 +16,7 @@ use ValueError;
  * fingerprint. The canonical string is the contract whose stability the cursor
  * depends on; the fingerprint is the integrity binding stored in the cursor.
  *
- * Canonical chain (AR3): `tenant|entity|filters|sort|direction|limit|baseQuery`,
+ * Canonical chain (AR3): `organization|entity|filters|sort|direction|limit|baseQuery`,
  * built exclusively from the trace's RECEIPTS, never from raw request input. The
  * trailing `baseQuery` segment is the repository-authored base query's structural
  * identity (see {@see QueryExecutionTrace::$baseQuery}). It is placed LAST because
@@ -24,7 +24,7 @@ use ValueError;
  * its bytes are the unambiguous remainder. Injectivity still holds: the only
  * EARLIER segment that can also carry a `|` is `filters`, and it is a
  * self-delimiting JSON array (no `json_encode` output is a proper prefix of
- * another), while `sort`/`direction`/`limit` are `|`-free — so the decomposition
+ * another), while `organization`/`sort`/`direction`/`limit` are `|`-free — so the decomposition
  * stays unique regardless of any `|` inside `filters` or `baseQuery`. The
  * `filters` segment is a deterministic JSON array — JSON because a filter value
  * can contain any byte (a name with a `|`, a `,` or a `:`), and ad-hoc
@@ -74,7 +74,7 @@ final readonly class FingerprintCanonicalizer
     public function canonical(QueryExecutionTrace $trace): string
     {
         return \implode(self::SEGMENT_SEPARATOR, [
-            $trace->tenant(),
+            $trace->organizationId,
             $trace->entity,
             $this->canonicalFilters($trace->filters),
             $trace->sort->field,

@@ -8,6 +8,8 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Shared\Kernel\Domain\ValueObject\NormalizedText;
 use Erpify\Shared\Uuid\Domain\Uuid as DomainUuid;
 use Erpify\Shared\Validation\Application\Validator;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -25,9 +27,12 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 #[CoversClass(Bank::class)]
 final class BankShortNameCanonicalLengthTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testCanonicalShortNameOverflowIsAValidationViolationNotADatabaseError(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $validator = self::getContainer()->get(Validator::class);
         $this->assertInstanceOf(Validator::class, $validator);
@@ -43,7 +48,12 @@ final class BankShortNameCanonicalLengthTest extends KernelTestCase
 
         $id = DomainUuid::generate();
         $suffix = \strtoupper(\substr(\str_replace('-', '', $id), 0, 8));
-        $bank = Bank::create($id, 'Canonical Overflow Bank ' . $suffix, $rawShortName);
+        $bank = Bank::create(
+            $id,
+            FixedTenantContext::ORGANIZATION_ID,
+            'Canonical Overflow Bank ' . $suffix,
+            $rawShortName,
+        );
 
         try {
             $validator->ensure($bank);

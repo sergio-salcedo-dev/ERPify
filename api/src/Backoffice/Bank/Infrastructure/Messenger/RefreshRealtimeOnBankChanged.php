@@ -43,7 +43,7 @@ final readonly class RefreshRealtimeOnBankChanged
     {
         $this->publish(
             [MercureBankTopic::COLLECTION],
-            ['type' => 'bank.created', 'bank' => $this->bankPayload($event->aggregateId(), $event->toPrimitives())],
+            ['type' => 'bank.created', 'bank' => $this->bankPayload($event)],
         );
     }
 
@@ -57,7 +57,7 @@ final readonly class RefreshRealtimeOnBankChanged
 
         $this->publish(
             [MercureBankTopic::COLLECTION, MercureBankTopic::forBank($bankId)],
-            ['type' => 'bank.updated', 'bank' => $this->bankPayload($bankId, $event->toPrimitives())],
+            ['type' => 'bank.updated', 'bank' => $this->bankPayload($event)],
         );
     }
 
@@ -98,12 +98,13 @@ final readonly class RefreshRealtimeOnBankChanged
      * read from the row: a rename must carry the logo the bank holds now, because an open detail page replaces its
      * whole state with this payload and would otherwise blank it. A bank already gone resolves null.
      *
-     * @param array<string, string|null> $primitives
-     *
      * @return array<string, string|int|null>
      */
-    private function bankPayload(string $bankId, array $primitives): array
+    private function bankPayload(BankCreatedDomainEvent|BankUpdatedDomainEvent $event): array
     {
+        $bankId = $event->aggregateId();
+        $primitives = $event->toPrimitives();
+
         return [
             'id' => $bankId,
             'name' => $primitives['name'] ?? null,
@@ -111,7 +112,7 @@ final readonly class RefreshRealtimeOnBankChanged
             'createdAt' => $primitives['createdAt'] ?? null,
             'updatedAt' => $primitives['updatedAt'] ?? null,
             'accountCount' => $this->accountCountEnricher->countFor($bankId),
-            'logoImageId' => $this->bankLogoReader->logoImageIdOf($bankId),
+            'logoImageId' => $this->bankLogoReader->logoImageIdOf($event->organizationId(), $bankId),
         ];
     }
 }

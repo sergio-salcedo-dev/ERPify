@@ -9,6 +9,7 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Repository\BankRepository;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 
@@ -19,6 +20,7 @@ final readonly class BankCreator
         private EventBus $eventBus,
         private Validator $validator,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -26,6 +28,7 @@ final readonly class BankCreator
     {
         $newBank = Bank::create(
             Uuid::generate(),
+            $this->tenant->organizationId(),
             $bankCommand->name,
             $bankCommand->shortName,
         );

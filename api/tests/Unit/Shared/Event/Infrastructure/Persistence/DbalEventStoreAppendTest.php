@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Event\Infrastructure\Persistence;
 
+use Closure;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
@@ -11,8 +12,10 @@ use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Shared\Event\Application\DomainEventSerializer;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,23 +36,27 @@ final class DbalEventStoreAppendTest extends TestCase
     #[DataProvider('provideWritesBothJsonColumnsAsAJsonObjectCases')]
     public function testWritesBothJsonColumnsAsAJsonObject(array $data, string $expected): void
     {
-        $captured = [];
-        $connection = $this->createMock(Connection::class);
-        $connection->expects($this->once())
-            ->method('executeStatement')
-            ->with($this->anything(), $this->callback(static function (array $params) use (&$captured): bool {
-                $captured = $params;
+        /** @var list<string> $verbs */
+        $verbs = [];
+        /** @var array<string, mixed> $inserted */
+        $inserted = [];
+        $connection = $this->connectionThatRunsTransactions();
+        $connection->method('executeStatement')
+            ->willReturnCallback(static function (string $sql, array $params) use (&$verbs, &$inserted): int {
+                $verbs[] = \substr($sql, 0, 6);
+                $inserted = $params;
 
-                return true;
-            }))
-            ->willReturn(1)
+                return 1;
+            })
         ;
 
         $store = new DbalEventStore($connection, $this->serializerReturning($data, $data));
         $store->append($this->anEvent());
 
-        $this->assertSame($expected, $captured['payload'] ?? null, 'payload');
-        $this->assertSame($expected, $captured['metadata'] ?? null, 'metadata');
+        $this->assertSame(['SELECT', 'INSERT'], $verbs, 'the turn is taken before the insert');
+        $this->assertSame($expected, $inserted['payload'] ?? null, 'payload');
+        $this->assertSame($expected, $inserted['metadata'] ?? null, 'metadata');
+        $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $inserted['tenant_id'] ?? null, 'tenant_id');
     }
 
     /**
@@ -65,7 +72,7 @@ final class DbalEventStoreAppendTest extends TestCase
     public function testAStreamUniqueViolationPropagatesUntranslated(): void
     {
         $violation = $this->createStub(UniqueConstraintViolationException::class);
-        $connection = $this->createStub(Connection::class);
+        $connection = $this->connectionThatRunsTransactions();
         $connection->method('executeStatement')->willThrowException($violation);
 
         $store = new DbalEventStore($connection, $this->serializerReturning([], []));
@@ -73,6 +80,14 @@ final class DbalEventStoreAppendTest extends TestCase
         $this->expectExceptionObject($violation);
 
         $store->append($this->anEvent());
+    }
+
+    private function connectionThatRunsTransactions(): Connection&Stub
+    {
+        $connection = $this->createStub(Connection::class);
+        $connection->method('transactional')->willReturnCallback(static fn (Closure $act): mixed => $act($connection));
+
+        return $connection;
     }
 
     /**
@@ -91,6 +106,8 @@ final class DbalEventStoreAppendTest extends TestCase
     {
         $now = '2026-01-01T00:00:00+00:00';
 
-        return new BankCreatedDomainEvent(Uuid::generate(), new BankSnapshot('Bank', 'BANK', $now, $now));
+        return (new BankCreatedDomainEvent(Uuid::generate(), new BankSnapshot('Bank', 'BANK', $now, $now)))
+            ->ofOrganization(FixedTenantContext::ORGANIZATION_ID)
+        ;
     }
 }

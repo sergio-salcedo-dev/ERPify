@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Application\DomainEventHandlerDeduplicator;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
+use Erpify\Shared\Mailer\Application\OrganizationAdministratorMailboxes;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -19,8 +20,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
 
 /**
- * Bank-specific routing: recipient, subjects and the labels of the fields. Formatting is delegated to
- * {@see NotificationMailer}.
+ * Tells the administrators of the bank's organization, which the event names, that it changed. Formatting is delegated
+ * to {@see NotificationMailer}.
  */
 #[TenantBound]
 final readonly class SendEmailOnBankChanged
@@ -28,10 +29,9 @@ final readonly class SendEmailOnBankChanged
     public function __construct(
         private DomainEventHandlerDeduplicator $domainEventHandlerDeduplicator,
         private NotificationMailer $notificationMailer,
+        private OrganizationAdministratorMailboxes $administrators,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
-        #[Autowire(env: 'DEFAULT_NOTIFICATION_EMAIL')]
-        private string $notifyTo,
     ) {
     }
 
@@ -52,8 +52,8 @@ final readonly class SendEmailOnBankChanged
         MailPhrase $subject,
     ): void {
         // why: Messenger delivery is at-least-once, and an email is not idempotent — a
-        // redelivery after a successful send would mail the recipient twice. Claim the
-        // (eventId, handler) pair first; a failed send releases the claim so the
+        // redelivery after a successful send would mail the recipients twice. Claim the
+        // (eventId, handler) pair first; an event that reached nobody releases the claim so the
         // transport's retry can attempt it again. Residual: if send() dispatched the mail
         // and then threw, the release re-opens the claim and the retry re-sends — accepted,
         // because for a notification mail guaranteed delivery beats exactly-once.
@@ -62,17 +62,52 @@ final readonly class SendEmailOnBankChanged
         }
 
         try {
-            $this->notificationMailer->send(
-                $this->notifyTo,
-                $subject,
-                $this->fieldsOf($domainEvent),
-                $domainEvent::eventName(),
-            );
+            $this->sendToEveryAdministrator($domainEvent, $subject);
         } catch (Throwable $throwable) {
             $this->releaseClaim($domainEvent->eventId());
 
             throw $throwable;
         }
+    }
+
+    /**
+     * Every administrator is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
+     * Reaching anyone discharges the event: a retry would mail again those already reached. Reaching nobody is the
+     * failure the transport retries.
+     *
+     * @throws Throwable the first failure, when nobody was reached
+     */
+    private function sendToEveryAdministrator(
+        BankCreatedDomainEvent|BankUpdatedDomainEvent $domainEvent,
+        MailPhrase $subject,
+    ): void {
+        $fields = $this->fieldsOf($domainEvent);
+        $failures = [];
+        $reached = 0;
+
+        foreach ($this->administrators->of($domainEvent->organizationId()) as $administrator) {
+            try {
+                $this->notificationMailer->send($administrator, $subject, $fields, $domainEvent::eventName());
+                ++$reached;
+            } catch (Throwable $throwable) {
+                $failures[] = $throwable;
+            }
+        }
+
+        if ([] === $failures) {
+            return;
+        }
+
+        if (0 === $reached) {
+            throw $failures[0];
+        }
+
+        $this->logger->warning('A bank notice did not reach every administrator of its organization.', [
+            'eventId' => $domainEvent->eventId(),
+            'reached' => $reached,
+            'failed' => \count($failures),
+            'exception_class' => $failures[0]::class,
+        ]);
     }
 
     /**

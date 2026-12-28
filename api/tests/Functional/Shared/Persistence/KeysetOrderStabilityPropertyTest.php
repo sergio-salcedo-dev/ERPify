@@ -37,6 +37,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -71,6 +73,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 #[CoversClass(DoctrineKeysetSource::class)]
 final class KeysetOrderStabilityPropertyTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** Below the dominant tie group of ~40, so every boundary lands inside a tie. */
     private const int PAGE_LIMIT = 3;
 
@@ -87,6 +91,7 @@ final class KeysetOrderStabilityPropertyTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -103,6 +108,7 @@ final class KeysetOrderStabilityPropertyTest extends KernelTestCase
             new CursorPositionExtractor(PropertyAccess::createPropertyAccessor()),
             new RowUniquenessGuard(),
             new KeysetPaginator($codec),
+            new FixedTenantContext(),
         );
     }
 
@@ -306,7 +312,7 @@ final class KeysetOrderStabilityPropertyTest extends KernelTestCase
         foreach ($insertionOrder as $row) {
             // The ambient clock stamps both timestamps, so each row is built under its planned instant.
             SystemClock::set(new FixedClock($row['createdAt']));
-            $bank = Bank::create($row['id'], $row['name'], $row['shortName']);
+            $bank = Bank::create($row['id'], FixedTenantContext::ORGANIZATION_ID, $row['name'], $row['shortName']);
 
             $this->entityManager->persist($bank);
             $ids[] = $row['id'];

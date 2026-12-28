@@ -10,6 +10,7 @@ use Erpify\Backoffice\Bank\Infrastructure\Controller\BankSearchController;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankRepository;
 use Erpify\Shared\Search\Application\Http\SearchQuery;
 use Erpify\Shared\Search\Infrastructure\Http\SearchResponder;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use JsonException;
 use Override;
@@ -50,6 +51,7 @@ final class BankSearchCursorFunctionalTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = self::createClient();
+        $this->enterOrganization();
 
         $entityManager = $this->entityManager();
 
@@ -59,7 +61,12 @@ final class BankSearchCursorFunctionalTest extends WebTestCase
         // 30 banks with zero-padded names so `sort=name` is a deterministic 01..30 sequence.
         for ($i = 1; $i <= self::DATASET_SIZE; ++$i) {
             $label = \str_pad((string) $i, 2, '0', STR_PAD_LEFT);
-            $entityManager->persist(Bank::create(Uuid::v7()->toRfc4122(), 'Bank ' . $label, 'BNK' . $label));
+            $entityManager->persist(Bank::create(
+                Uuid::v7()->toRfc4122(),
+                FixedTenantContext::ORGANIZATION_ID,
+                'Bank ' . $label,
+                'BNK' . $label,
+            ));
         }
 
         $entityManager->flush();

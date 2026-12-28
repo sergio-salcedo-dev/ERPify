@@ -43,8 +43,8 @@ Reads `api/src` with `token_get_all`.
   repository loads by `(organizationId, id)` through a query.
 - **Raw SQL:** a string literal containing `FROM`, `JOIN`, `INTO`, `UPDATE`, `DELETE FROM` or `TRUNCATE`
   followed by a tenant-owned table name must sit in a statement whose literals also contain `organization_id`.
-- **Exemptions:** `api/.tenant-bypass-allowlist`, one line per file and reason (platform sweeps: the scan
-  sweep, prunes, projections, reconcilers, erasure). The gate rejects a line that is not live: the file must
+- **Exemptions:** `api/.tenant-bypass-allowlist`, one line per **method** and reason, so a second query added beside an exempt one is still refused (platform sweeps: the scan
+  sweep, prunes, projections, reconcilers, erasure). The gate rejects a line that is not live: the method must
   exist and still hold a tenant-owned statement without the predicate.
 - **Falsified on the tree** when written: a planted query without the predicate, a predicate in a comment, a
   `find()` on a tenant-owned entity, a grouped import alias and a stale allowlist line each red it.

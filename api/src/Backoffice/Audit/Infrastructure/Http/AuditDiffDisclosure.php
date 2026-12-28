@@ -33,7 +33,16 @@ final readonly class AuditDiffDisclosure
      * @var array<string, list<string>> resource type => the fields of that type that carry no personal data
      */
     public const array CLEAR_FIELDS = [
-        'Bank' => ['id', 'name', 'nameNormalized', 'shortName', 'logoImageId', 'createdAt', 'updatedAt'],
+        'Bank' => [
+            'id',
+            'organizationId',
+            'name',
+            'nameNormalized',
+            'shortName',
+            'logoImageId',
+            'createdAt',
+            'updatedAt',
+        ],
         'BankAccount' => ['id', 'bankId', 'bic', 'currency', 'status', 'createdAt', 'updatedAt'],
         'BankAccountEvidence' => ['id', 'bankAccountId', 'kind', 'attachedAt'],
     ];

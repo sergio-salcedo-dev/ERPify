@@ -43,7 +43,6 @@ Defined in `compose.prod.yaml` on top of the base stack:
 - `APP_SECRET` — at least 32 characters (`openssl rand -hex 16`) and never a value committed to the repository: the container entrypoint refuses to start a PHP service under a weaker one, and `make prod.env.check` refuses the env file first.
 - `CADDY_MERCURE_JWT_SECRET`
 - `POSTGRES_PASSWORD`
-- `DEFAULT_NOTIFICATION_EMAIL`
 
 Plus SMTP credentials and the `SERVER_NAME` / `NEXT_PUBLIC_API_BASE_URL`
 origin for the deployment host.
@@ -556,3 +555,9 @@ process, never the operator.
 - DNS, CORS origins, and Mercure cookie/CORS config: see [`pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
 - Backups: `make backup.prod` takes a verified Postgres dump and a verified archive of the stored images; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
 - Xdebug must be disabled in prod images.
+- **The release that gives banks an organization** (migration `Version20261228190000`):
+  - Before it, drain `async` and settle the bank messages in `failed` on the old release: a bank event without an organization is refused.
+  - The migration refuses to run when there are banks and the installation does not hold exactly one organization. An empty database migrates.
+  - Open pages holding a list cursor get `invalid-cursor` once and restart from the first page.
+  - `DEFAULT_NOTIFICATION_EMAIL` is no longer read; bank notices go to the organization's active administrators.
+  - To roll back, run the migration's `down()` before starting the previous image: that image cannot insert a bank while `organization_id` is required.

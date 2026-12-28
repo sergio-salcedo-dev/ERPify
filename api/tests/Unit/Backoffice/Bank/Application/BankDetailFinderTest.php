@@ -10,6 +10,7 @@ use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -69,7 +70,7 @@ final class BankDetailFinderTest extends TestCase
     private function makeFinder(?Bank $bank, array $counts): BankDetailFinder
     {
         return new BankDetailFinder(
-            new BankFinder(new InMemoryBankRepository($bank)),
+            new BankFinder(new InMemoryBankRepository($bank), new FixedTenantContext()),
             new BankAccountCountEnricher(new InMemoryBankAccountCounter($counts)),
         );
     }
