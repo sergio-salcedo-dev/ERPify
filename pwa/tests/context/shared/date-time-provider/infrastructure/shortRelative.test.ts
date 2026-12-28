@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DateFnsDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/DateFnsDateTimeProvider";
+import { Locale } from "@/context/shared/i18n/domain/Locale";
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** What the date column of a table holds on one line in both languages, counted in characters. */
+const LONGEST_PHRASE = 15;
+
+const en = new DateFnsDateTimeProvider(Locale.EN);
+const es = new DateFnsDateTimeProvider(Locale.ES);
+
+function at(age: number): string {
+  return new Date(Date.now() - age).toISOString();
+}
+
+describe("DateFnsDateTimeProvider — short relative time", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-06-01T12:00:00.000Z") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    [0, "now", "ahora"],
+    [59 * SECOND, "now", "ahora"],
+    [MINUTE, "1 minute ago", "hace 1 minuto"],
+    [59 * MINUTE + 59 * SECOND, "59 minutes ago", "hace 59 minutos"],
+    [23 * HOUR + 59 * MINUTE, "23 hours ago", "hace 23 horas"],
+    [47 * HOUR, "1 day ago", "hace 1 día"],
+    [45 * DAY, "1 month ago", "hace 1 mes"],
+    [320 * DAY, "10 months ago", "hace 10 meses"],
+    [700 * DAY, "1 year ago", "hace 1 año"],
+  ])("writes an age of %i ms as whole elapsed units, without a hedge", (age, english, spanish) => {
+    expect(en.formatIsoToShortRelative(at(age))).toBe(english);
+    expect(es.formatIsoToShortRelative(at(age))).toBe(spanish);
+  });
+
+  it("reads a clock a few seconds behind the server as now, and a later instant as future", () => {
+    expect(es.formatIsoToShortRelative(at(-5 * SECOND))).toBe("ahora");
+    expect(es.formatIsoToShortRelative(at(-3 * DAY))).toBe("en 3 días");
+  });
+
+  it("never writes a phrase longer than its column holds, at any age up to ten years", () => {
+    const tooLong = new Set<string>();
+    for (let age = 0; age < 3_650 * DAY; age += age < 2 * DAY ? MINUTE : 6 * HOUR) {
+      for (const provider of [en, es]) {
+        const phrase = provider.formatIsoToShortRelative(at(age));
+        if (phrase.length > LONGEST_PHRASE) tooLong.add(phrase);
+      }
+    }
+    expect([...tooLong]).toEqual([]);
+  });
+
+  it("returns the raw input back on unparseable values", () => {
+    expect(es.formatIsoToShortRelative("not-a-date")).toBe("not-a-date");
+  });
+});

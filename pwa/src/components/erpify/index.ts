@@ -41,6 +41,7 @@ export { StatCard } from "./StatCard";
 export { initials } from "./initials";
 export { ProblemDisplay } from "./ProblemDisplay";
 export { RecordSheet } from "./RecordSheet";
+export { RelativeDate } from "./RelativeDate";
 export { DeleteResourceButton } from "./DeleteResourceButton";
 export type { DeleteResourceButtonProps, ResourceDeleteGuard } from "./DeleteResourceButton";
 export { ResourceBulkBar } from "./ResourceBulkBar";

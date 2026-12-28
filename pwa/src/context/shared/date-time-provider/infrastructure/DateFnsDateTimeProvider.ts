@@ -16,6 +16,7 @@ import {
   endOfDay,
   format as dfFormat,
   formatDistance,
+  formatDistanceStrict,
   formatISO,
   isAfter,
   isBefore,
@@ -49,6 +50,7 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
   private readonly displayDate: Intl.DateTimeFormat;
   private readonly displayTimeOfDay: Intl.DateTimeFormat;
   private readonly displayLongDate: Intl.DateTimeFormat;
+  private readonly displayNow: string;
 
   /** The words of a relative distance; `date-fns` writes English when it is given none. */
   private static readonly RELATIVE_WORDS = { [Locale.EN]: undefined, [Locale.ES]: es };
@@ -90,6 +92,10 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
       month: "long",
       day: "numeric",
     });
+    this.displayNow = new Intl.RelativeTimeFormat(formattingLocale, { numeric: "auto" }).format(
+      0,
+      "second",
+    );
   }
 
   public now(): Date {
@@ -223,6 +229,18 @@ export class DateFnsDateTimeProvider implements DateTimeProvider {
   public formatIsoToRelative(iso: string): string {
     const date = this.parseISO(iso);
     return date ? this.formatToRelative(date) : iso;
+  }
+
+  public formatIsoToShortRelative(iso: string): string {
+    const date = this.parseISO(iso);
+    if (!date) return iso;
+    const now = this.now();
+    if (differenceInMinutes(now, date) === 0) return this.displayNow;
+    return formatDistanceStrict(date, now, {
+      addSuffix: true,
+      roundingMethod: "floor",
+      locale: DateFnsDateTimeProvider.RELATIVE_WORDS[this.locale],
+    });
   }
 
   public formatIsoToLocalTimeOfDay(iso: string): string {
