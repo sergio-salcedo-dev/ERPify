@@ -14,11 +14,14 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Erasure\ErasureReason;
 use Erpify\Documents\Document\Domain\Exception\PredecessorNotReady;
+use Erpify\Documents\Document\Domain\Exception\SeriesErasureStopped;
 use Erpify\Documents\Document\Domain\Exception\VersionSlotTaken;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\RescanReason;
+use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentVersionSlots;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -34,9 +37,9 @@ use Throwable;
  *
  * What is shown, pair by pair: two new versions of one predecessor serialise on the series row and one wins; a new
  * version and the predecessor's erasure meet on the predecessor row only; a new version and a reopen, and two
- * reopens, serialise on the series row and one wins; the series erasure's closing waits for a take in flight and then
- * lists what it filed; and the freeing transitions — the erasure and the scan's compare-and-set — never wait on the
- * series row, which is why they need no change.
+ * reopens, serialise on the series row and one wins; the series erasure's closing waits for a take in flight,
+ * within its bound, and a repeat lists what it filed; and the freeing transitions — the erasure and the scan's
+ * compare-and-set — never wait on the series row, which is why they need no change.
  *
  * @internal
  *
@@ -58,6 +61,7 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
 
@@ -244,7 +248,7 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
     }
 
     #[Test]
-    public function aSeriesErasureMeetingATakeInFlightWaitsAndThenListsTheVersionTheTakeFiled(): void
+    public function aSeriesErasureMeetingATakeInFlightStopsAtItsLockWaitAndARepeatListsTheVersionTheTakeFiled(): void
     {
         $first = $this->plantVersion(DocumentState::Ready);
 
@@ -253,11 +257,18 @@ final class VersionSlotPairsFunctionalTest extends KernelTestCase
         $filed = $parameters['id'] ?? $this->fail('The successor insert names its id.');
         $this->holder()->executeStatement($insert, $parameters);
 
-        $this->assertTrue(
-            $this->waits(fn (): SeriesErasure => $this->eraseSeries($first)),
-            'closing the series waits for the take that holds it',
-        );
+        // A closing with no bound of its own would wait for ever; this ends it with an error other than the expected.
+        $this->connection()->executeStatement("SET statement_timeout = '15s'");
 
+        try {
+            $this->assertRefusedWith(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        } finally {
+            $this->connection()->executeStatement('SET statement_timeout = 0');
+        }
+
+        $this->assertSame([], FakeErasureLedger::attempts(), 'a closing refused by the lock starts no version');
+        $this->assertSame('ready', $this->stateOfDocument($first));
+        $this->assertFalse($this->service(DocumentVersionSlots::class)->isSeriesClosed($first));
         $this->holder()->commit();
 
         $erasure = $this->eraseSeries($first);

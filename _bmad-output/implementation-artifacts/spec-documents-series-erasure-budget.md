@@ -26,39 +26,56 @@ FrankenPHP 1 with PHP 8.5 (ZTS) in the dev stack, through Caddy, with a throwawa
 
 1. **Budget 15 s, counted from before the closing.** 15 + a ledger write at its 10 s bound + one lock wait of 5 s is the
    client's 30 s. *Discarded:* 20 s (the target), which leaves nothing for the version that starts last.
-2. **PHP's limit is armed per erasure**, past budget + 125 s + 30 s of margin, because no start budget fits a version at
+2. **PHP's limit is armed per erasure**, past budget + 125 s + one 5 s lock wait + 30 s of margin (175 s for a series, 155 s for one
+   document), because no start budget fits a version at
    its bounds under 30 s. The single-document route had the same defect (125 s of bounds under a 30 s fatal limit) and is
    repaired the same way. *Discarded:* `transaction_timeout`, which ends the connection and makes a slow success unknown.
-3. **The first version is always started**, so a repeat advances whatever the ledger costs.
+3. **The first version is always started**, whatever the closing waited. It advances only if its ledger write lands within
+   10 s; past that the adapter ends it and the run answers 503.
 4. **A partial run is a 200 with a non-empty `remaining`**, the shape the contract already had. *Discarded:* a problem
    type, which would report an erasure that did what it said as a failure.
-5. **The foreign-key test is functional**, not an artifact gate: its subject is the migrated schema.
+5. **A stopped run has its own problem type**, `document-series-erasure-stopped`. *Discarded:* keeping the single
+   erasure's types with another title, since the Spanish catalogue holds one title per type and a `detail` would turn the
+   translation off.
+6. **The closing, the final closing and the reopening wait at most 5 s** for the series row (the director's decision), in
+   the transaction of the closing; nothing else calls them.
+7. **A version that keeps failing still comes first** (the director's decision): documented with its way out.
+8. **The foreign-key test is functional**, not an artifact gate: its subject is the migrated schema.
 
 ## Acceptance criteria and evidence
 
 | AC | Evidence |
 |----|----------|
 | No version is started once the budget is spent; what was erased is durable, the rest is whole, the series stays closed; a repeat finishes | `SeriesErasureBudgetFunctionalTest::aSeriesErasureStopsStartingVersionsOnceItsBudgetIsSpentAndARepeatFinishes` |
-| Every call starts at least one version | `…::everySeriesErasureStartsOneVersionHoweverLongTheFirstOneTakes` |
+| Every call starts at least one version, whatever the closing waited | `…::everySeriesErasureStartsOneVersionHoweverLongTheClosingWaited` |
+| The closing's wait is spent from the budget | `…::theTimeTheClosingWaitsIsSpentFromTheBudget` |
+| A held series row stops the closing at its bound, with nothing erased | `VersionSlotPairsFunctionalTest::aSeriesErasureMeetingATakeInFlightStopsAtItsLockWaitAndARepeatListsTheVersionTheTakeFiled` |
+| A stopped run says so in English and Spanish | `DocumentVersionRoutesFunctionalTest::aStoppedSeriesErasureSaysThatVersionsMayRemainInBothLanguages` |
+| A partial run is logged as a warning | `SeriesErasureBudgetFunctionalTest::aRunThatLeavesVersionsIsLoggedAsAWarningAndAFinishedOneIsNot` |
 | A repeat whose ledger fails does not reopen the series | `…::aRepeatWhoseFirstLedgerEntryFailsLeavesTheSeriesClosed` |
 | The route answers 200 with `remaining`, then finishes | `DocumentVersionRoutesFunctionalTest::aSeriesErasureItsBudgetCutShortAnswersWhatRemainsAndARepeatFinishes` |
-| Both erasure routes arm PHP's limit past their longest run, after the password | `…::anErasureArmsPhpsLimitPastTheLongestItCanRunOnceThePasswordIsProven` |
+| Both erasure routes arm PHP's limit past their longest run, after the password and before the erasure | `DocumentVersionRoutesFunctionalTest::anErasureArmsPhpsLimitPastTheLongestItCanRunAfterTheProofAndBeforeItStarts` |
 | The budget fits what it is derived from | `ErasureLimitsTest` |
 | No foreign key references `identity_user`; the query sees keys; a planted one is named | `NoForeignKeyToAnIdentityFunctionalTest` (three cases) |
 | No count of foreign keys remains | `git grep`; `CLAUDE.md`, `docs/rules/database.md`, `api/.person-reference-policy` |
 
 ## Verification
 
-| Check (tree with `origin/main` 0b62868a merged) | Exit |
+| Check | Exit |
 |---|---|
-| `make php.unit` (7838 tests, 19 skipped) | 0 |
-| `make php.behat` (772 scenarios) | 0 |
+| `make php.unit` whole (7844 tests, 19 skipped) | 0 |
+| `make php.behat` whole (772 scenarios) | 0 |
 | `make php.stan` | 0 |
 | `make -k php.quality`, `make -k php.quality.dry-run` | 2: the only red is `composer.check.missing-deps`, which this container cannot run (no `apcu`); CI decides it, and no new package is imported |
 | `make bmad.status.audit` | 0 |
 
-The three budget tests, the route test and the time-limit test were red before the code. Not run: the PWA suites (no `pwa/` change), the through-Caddy probes beyond the measurement, and a real slow `restic`.
+Mutations run and seen red, each then restored: the `$position > 0` guard dropped; the budget read moved below the
+closing; the closing's `lock_timeout` removed, against a series row held by a second connection; the two log messages
+swapped; the time limit armed after the erasure, on each route. Not run: the PWA suites (no `pwa/` change), a slow
+`restic`, and the armed limit through the real erasure route under FrankenPHP (a test double records it; a throwaway
+route measured the mechanism).
 
 ## Where the review layers ran
 
-Pending.
+Blind Hunter, Edge Case Hunter and Acceptance Auditor read the pull request (#1466) at `0b4ba959`. Their consolidated
+findings were ten, two of them decided by the director (decisions 6 and 7); all ten were applied in the same pull request.

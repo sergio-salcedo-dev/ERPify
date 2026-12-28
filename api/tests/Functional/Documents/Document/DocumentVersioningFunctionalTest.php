@@ -22,11 +22,10 @@ use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Documents\Document\Domain\Erasure\ErasureReason;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
-use Erpify\Documents\Document\Domain\Exception\ErasureLedgerUnavailable;
-use Erpify\Documents\Document\Domain\Exception\ErasureOutcomeUnknown;
 use Erpify\Documents\Document\Domain\Exception\IdempotencyKeyConflict;
 use Erpify\Documents\Document\Domain\Exception\PredecessorNotReady;
 use Erpify\Documents\Document\Domain\Exception\SeriesClosed;
+use Erpify\Documents\Document\Domain\Exception\SeriesErasureStopped;
 use Erpify\Documents\Document\Domain\Exception\VersionSlotTaken;
 use Erpify\Documents\Document\Domain\OriginalFilename;
 use Erpify\Documents\Document\Domain\Projection\DocumentVersionRow;
@@ -347,7 +346,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $second = $this->plantVersion(DocumentState::Ready, $first);
         FakeErasureLedger::failWrites();
 
-        $this->assertThrows(ErasureLedgerUnavailable::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
 
         $this->assertNull($this->closedAtOf($first), 'nothing was erased, so the series is open again');
         $this->assertSame('ready', $this->stateOfDocument($second));
@@ -362,7 +361,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $second = $this->plantVersion(DocumentState::Ready, $first);
         FakeErasureLedger::failWritesAfter(1);
 
-        $this->assertThrows(ErasureLedgerUnavailable::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
 
         $this->assertSame('erased', $this->stateOfDocument($second));
         $this->assertSame('ready', $this->stateOfDocument($first));
@@ -375,13 +374,13 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $first = $this->plantVersion(DocumentState::Ready);
 
         FakeErasureLedger::timeOutAfterLanding();
-        $this->assertThrows(ErasureOutcomeUnknown::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
         $this->assertNotNull($this->closedAtOf($first), 'an entry landed and the sweep may finish it');
 
         FakeErasureLedger::reset();
         $this->service(DocumentVersionSlots::class)->reopenSeries($first);
         FakeErasureLedger::timeOutWithoutLanding();
-        $this->assertThrows(ErasureOutcomeUnknown::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
         $this->assertNotNull($this->closedAtOf($first), 'an entry may have landed and the caller cannot tell');
     }
 
@@ -392,7 +391,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $this->service(DocumentVersionSlots::class)->closeSeries($first);
         FakeErasureLedger::failWrites();
 
-        $this->assertThrows(ErasureLedgerUnavailable::class, fn (): SeriesErasure => $this->eraseSeries($first));
+        $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
 
         $this->assertNotNull($this->closedAtOf($first), 'an earlier run may have left the closing for a reason');
     }

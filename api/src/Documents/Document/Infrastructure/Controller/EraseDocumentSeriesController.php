@@ -38,8 +38,9 @@ use Symfony\Component\Serializer\Exception\ExceptionInterface;
  * unless `remaining` is empty**. The use case starts no version once its time budget is spent, and the caller repeats
  * the request until nothing remains. It closes the series first, so no version is filed meanwhile; a series already
  * erased answers with both lists empty. 404 for a series with no document, 422 for a reason outside the list or a
- * missing password, the wrong-password problem for a wrong one, and the single erasure's 503s, which stop the run where
- * it stands: versions already erased stay erased.
+ * missing password, the wrong-password problem for a wrong one, and 503 `document-series-erasure-stopped` when a
+ * version fails or the series row stays held: the run stops where it stands, versions already erased stay erased, and
+ * the caller repeats.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -87,11 +88,7 @@ final readonly class EraseDocumentSeriesController
 
         // PHP's own limit is shorter than the longest this can run and ends in a fatal error, which could fall between
         // a ledger entry and its transaction.
-        $this->timeLimit->arm(
-            ErasureLimits::SERIES_START_BUDGET_SECONDS
-            + ErasureLimits::VERSION_BOUND_SECONDS
-            + ErasureLimits::REQUEST_MARGIN_SECONDS,
-        );
+        $this->timeLimit->arm(ErasureLimits::SERIES_BOUND_SECONDS + ErasureLimits::REQUEST_MARGIN_SECONDS);
 
         $erasure = $this->eraseDocument->eraseSeries($seriesId, $request->reason, $actorId);
 

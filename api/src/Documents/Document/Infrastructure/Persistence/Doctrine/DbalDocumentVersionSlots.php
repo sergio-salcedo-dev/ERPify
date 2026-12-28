@@ -6,7 +6,10 @@ namespace Erpify\Documents\Document\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
+use Erpify\Documents\Document\Domain\Exception\SeriesErasureStopped;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
@@ -27,6 +30,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(DocumentVersionSlots::class)]
 final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
 {
+    /** The SQLSTATE PostgreSQL answers when `lock_timeout` expires. */
+    private const string LOCK_NOT_AVAILABLE = '55P03';
+
     public function __construct(
         private Connection $connection,
     ) {
@@ -63,9 +69,10 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
     }
 
     /**
-     * One statement, no series lock beyond the row lock the `UPDATE` itself takes, and refused inside a transaction
-     * for that reason. The predicate makes a repeat change nothing and tells the caller whether it was the one that
-     * did.
+     * One statement, no series lock beyond the row lock the `UPDATE` itself takes, in a transaction of its own and
+     * refused inside another for that reason. Its wait for a take holding the row is bounded as a lock of the erasure
+     * transaction is, because the time limit of the request is derived from that bound. The predicate makes a repeat
+     * change nothing and tells the caller whether it was the one that did.
      *
      * @param 'NOW()'|'NULL' $closedAt
      */
@@ -77,14 +84,30 @@ final readonly class DbalDocumentVersionSlots implements DocumentVersionSlots
             throw new LogicException('Closing or reopening a document series must not run inside a transaction.');
         }
 
-        return (int) $this->connection->executeStatement(
-            \sprintf(
-                'UPDATE document_series SET closed_at = %s WHERE id = CAST(:id AS UUID) AND %s',
-                $closedAt,
-                $unless,
-            ),
-            ['id' => \strtolower($seriesId)],
-        );
+        try {
+            return $this->connection->transactional(
+                static function (Connection $connection) use ($seriesId, $closedAt, $unless): int {
+                    // `set_config(..., true)` is `SET LOCAL`: it ends with the transaction and leaks into no other one.
+                    $connection->fetchOne(
+                        "SELECT set_config('lock_timeout', :lock, true)",
+                        ['lock' => ErasureLimits::LOCK_TIMEOUT_MILLISECONDS . 'ms'],
+                    );
+
+                    return (int) $connection->executeStatement(
+                        \sprintf(
+                            'UPDATE document_series SET closed_at = %s WHERE id = CAST(:id AS UUID) AND %s',
+                            $closedAt,
+                            $unless,
+                        ),
+                        ['id' => \strtolower($seriesId)],
+                    );
+                },
+            );
+        } catch (DriverException $driverException) {
+            throw self::LOCK_NOT_AVAILABLE === $driverException->getSQLState()
+                ? SeriesErasureStopped::because($driverException)
+                : $driverException;
+        }
     }
 
     #[Override]

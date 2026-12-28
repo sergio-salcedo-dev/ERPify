@@ -54,8 +54,17 @@ final class ErasureLimits
     public const int SERIES_START_BUDGET_SECONDS = 15;
 
     /**
-     * What an erasure request is given past the bounds above, for the statements outside them: the lookup, the closing
-     * of the series, the listing, the audit row and the response.
+     * The longest a series erasure's bounded steps can run: the last version starts at the end of the budget, which
+     * already contains the first closing, and runs to its bound; the closing that ends the run, or the reopening after
+     * a failed first version, then waits for the series row once more.
+     */
+    public const int SERIES_BOUND_SECONDS = self::SERIES_START_BUDGET_SECONDS
+        + self::VERSION_BOUND_SECONDS
+        + self::LOCK_TIMEOUT_MILLISECONDS / 1_000;
+
+    /**
+     * What an erasure request is given past the bounds above, for what has none of its own: the lookups, the listings
+     * and the response.
      */
     public const int REQUEST_MARGIN_SECONDS = 30;
 

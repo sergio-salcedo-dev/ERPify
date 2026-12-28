@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\Erasure\ErasureReason;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Exception\ErasureLedgerUnavailable;
 use Erpify\Documents\Document\Domain\Exception\ErasureOutcomeUnknown;
+use Erpify\Documents\Document\Domain\Exception\SeriesErasureStopped;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
@@ -17,6 +18,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use Throwable;
 
 /**
@@ -128,18 +130,22 @@ final readonly class EraseDocument
      * version can be filed or reopened in it from then on and the run terminates. The closing is definitive except in
      * one case: when this call closed the series and its first ledger entry was certainly not durable
      * ({@see ErasureLedgerUnavailable}), nothing has been erased or recorded, so the series is opened again before the
-     * exception propagates. It is never opened again after {@see ErasureOutcomeUnknown} (an entry may have landed and
+     * run answers. It is never opened again after {@see ErasureOutcomeUnknown} (an entry may have landed and
      * the completion sweep may finish the erasure), after this call erased a version, or when the series was already
      * closed on entry (an earlier run may have left either behind). The run is repeatable: a failure stops it where it
      * stands, the versions erased before it stay erased and a repeat continues from there.
      *
      * It starts no version once {@see ErasureLimits::SERIES_START_BUDGET_SECONDS} have passed and then returns with a
      * non-empty `remaining`, the series closed: a run that ends by itself reports where it stands, and one cut from
-     * outside reports nothing. The first version is always started, so every call advances however slow the ledger is.
+     * outside reports nothing. The first version is always started, whatever the closing waited, so no call ends having
+     * tried nothing; it advances when that version's ledger write lands within its own bound.
      *
-     * @throws DocumentNotFound         when no document belongs to the series
-     * @throws ErasureLedgerUnavailable when a version's ledger entry is certainly not durable
-     * @throws ErasureOutcomeUnknown    when a version's ledger write timed out, or its transaction failed once durable
+     * A failure of a version or of the closing answers {@see SeriesErasureStopped}, never the single erasure's problem:
+     * a version may already be gone, and the ones after the failure were never started. A first closing refused because
+     * a take held the series past the lock wait erases nothing.
+     *
+     * @throws DocumentNotFound     when no document belongs to the series
+     * @throws SeriesErasureStopped when a version's ledger write or transaction failed, or the series row stayed held
      */
     public function eraseSeries(string $seriesId, ErasureReason $reason, string $operatorId): SeriesErasure
     {
@@ -173,12 +179,12 @@ final readonly class EraseDocument
                     $erased[] = $documentId;
                 }
             }
-        } catch (ErasureLedgerUnavailable $erasureLedgerUnavailable) {
+        } catch (ErasureLedgerUnavailable|ErasureOutcomeUnknown $failure) {
             if ($closedByThisCall && [] === $erased) {
-                $this->slots->reopenSeries($seriesId);
+                $this->reopenWhenNothingLanded($seriesId, $failure);
             }
 
-            throw $erasureLedgerUnavailable;
+            throw SeriesErasureStopped::because($failure);
         }
 
         // Idempotent: it stamps nothing when the series is closed, and closes it again when a concurrent run that had
@@ -191,13 +197,26 @@ final readonly class EraseDocument
         return $erasure;
     }
 
+    /**
+     * Only an entry that is certainly not durable leaves nothing to finish: one whose outcome is unknown may have
+     * landed.
+     */
+    private function reopenWhenNothingLanded(
+        string $seriesId,
+        ErasureLedgerUnavailable|ErasureOutcomeUnknown $failure,
+    ): void {
+        if ($failure instanceof ErasureLedgerUnavailable) {
+            $this->slots->reopenSeries($seriesId);
+        }
+    }
+
     private function logRun(SeriesErasure $erasure, ErasureReason $reason): void
     {
-        $message = [] === $erasure->remaining
-            ? 'A document series was erased by an operator.'
-            : 'A document series erasure ended with versions left to erase.';
+        [$level, $message] = [] === $erasure->remaining
+            ? [LogLevel::INFO, 'A document series was erased by an operator.']
+            : [LogLevel::WARNING, 'A document series erasure ended with versions left to erase.'];
 
-        $this->logger->info($message, [
+        $this->logger->log($level, $message, [
             'seriesId' => $erasure->seriesId,
             'reason' => $reason->value,
             'erased' => \count($erasure->erased),

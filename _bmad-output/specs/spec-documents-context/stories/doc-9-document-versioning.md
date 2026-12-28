@@ -94,14 +94,27 @@ context:
   any other predecessor answers exactly as an absent one. The remaining residuals are accepted in
   `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Three; the decision is ADR D12.
 
-- 2026-12-28 (the owner's decision of 2026-12-02, carried until then by a handoff): a series erasure is bounded in
-  time. It supersedes the frozen "every non-`Erased` version" for one call: a run starts no version after 15 s, always
-  starts one, and answers 200 with a non-empty `remaining` and the series still closed; repeating it finishes. The
+- 2026-12-28 (the owner's decision of 2026-12-02 that a budget exists, carried until then by a handoff; the value and the
+  rest derived here): a series erasure is bounded in time. It supersedes the frozen "every non-`Erased` version" for one
+  call: a run starts no version after 15 s, always starts one, and answers 200 with a non-empty `remaining` and the
+  series still closed; repeating it finishes. A run a failure stops answers `document-series-erasure-stopped`. The
   measurements and the discarded alternatives are in ADR D12, what remains open is in
-  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Six. **Pending:** the memlog has no line for it. The owner reads the
-  draft in the pull request of `spec-documents-series-erasure-budget.md` and decides; only after that is it appended
-  through `memlog.py`, and the doc-9 entry of `stories.yaml` and `SPEC.md` re-derived. Everything else the handoff asked
-  of the memlog (option C, the closing, who may file a version) was appended on 2026-11-28 and 2026-12-24.
+  `PRODUCTION_SECURITY_CHECKLIST.md` §7, doc-9 item Six.
+
+### Pending in the memlog: DRAFT, NOT the owner's words
+
+Nothing below is in `.memlog.md`. Three things are missing there: the time budget; `document-series-closed`, where its
+option-C amendment still names `document-predecessor-not-ready` for a closed series; and the reopen of a failed first
+version, which takes the series row too. `SPEC.md` still says that erasing a whole series guarantees no termination.
+Option C, the closing and who may file a version were appended on 2026-11-28 and 2026-12-24. The owner reads these lines
+and decides; only then are they appended through `memlog.py`, and `SPEC.md` and the doc-9 entry of `stories.yaml`
+re-derived.
+
+```text
+- (decision by user) Two leftovers of doc-9, taken by the owner on 2026-12-02 and carried until now by a handoff: a series erasure has a time budget, so one request stops starting versions, answers what it erased and what remains, and is repeated; this supersedes "erases each non-Erased version" for one call. And no document states how many foreign keys the database holds: what is stated and tested is that none references identity_user.
+- (decision by assistant) doc-9 series erasure budget, derived (2026-12-28): the value is 15 s on the application's clock, counted from before the closing, at least one version always started; the closing, the final closing and the reopening each wait for the series row at most the erasure's own 5 s lock wait (director's direction); any stop after the closing began answers 503 document-series-erasure-stopped; both erasure routes arm PHP's time limit past the longest their bounded steps run (175 s for a series, 155 s for one document). ADR docs/adr/documents-custody-log.md D12; what stays open is PRODUCTION_SECURITY_CHECKLIST.md section 7, doc-9 item Six.
+- (event by assistant) doc-9 records corrected against the merged code (#1276, #1327): a closed series is refused with its own type document-series-closed, not with document-predecessor-not-ready as the option-C amendment of 2026-11-21 says; and the reopen of a failed first version takes the series row too, so a closed series refuses it. SPEC.md still says that erasing a whole series "guarantees no termination"; since the series is closed before it is listed, repeating the request does end. SPEC.md and the doc-9 entry of stories.yaml are to be re-derived from these three entries.
+```
 
 ### To apply locally with memlog.py
 

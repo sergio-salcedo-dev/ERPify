@@ -818,7 +818,8 @@ escribió la fila.
 
 **Lo que no cubre:** una fila confirmada más de una hora después del borrado —la hora cuenta desde que la fila
 pendiente se construye dentro de la transacción del borrado, no desde su commit—. Ni Caddy, ni Postgres ni
-`max_execution_time` (que no cuenta la espera en base de datos) acotan una petición, y un timeout de Postgres
+`max_execution_time` (que en un worker de FrankenPHP sí cuenta la espera en base de datos, pero sólo corta cuando la
+espera termina, con la sentencia ya ejecutada) acotan una petición, y un timeout de Postgres
 tampoco lo arreglaría: los escritores de `kernel.terminate` insertan en autocommit tras responder, fuera de toda
 transacción, así que la hora es un margen, no una garantía. Tampoco repite las purgas de tokens de reset,
 secretos de recuperación, membresías e invitaciones: sus escritores contienden con el borrado sobre

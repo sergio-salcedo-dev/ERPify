@@ -2551,9 +2551,10 @@ mitigated state. Accepting one means recording who accepted it and against which
       commit stay serialised on `identity_user` (§7, the item above), which closes their window outright rather than bounding
       it. What remains, **accepted by Sergio (product owner) on 2026-10-21 together with the mechanism** (an earlier record dated it 2026-10-06, which could not be traced to him):
       - **a row committed after the subject's window closed is not reached.** Nothing bounds how long a
-        request runs — `max_execution_time` does not count time spent waiting on the database, and neither
-        Caddy nor Postgres sets a timeout — so the hour is a margin chosen far above any sane request, not a
-        guarantee;
+        request runs — in a FrankenPHP worker `max_execution_time` counts the time spent waiting on the database but
+        ends the request only when the wait returns (measured: a 40 s query under the 30 s limit died at 40 s), by when
+        the statement has run, a route may arm a longer limit, and neither Caddy nor Postgres sets a timeout — so the
+        hour is a margin chosen far above any sane request, not a guarantee;
       - **a Postgres timeout would not close that either**: the `kernel.terminate` writers insert in
         autocommit, after the request's own work, so no statement or transaction timeout reaches the late
         insert itself;
@@ -3251,15 +3252,23 @@ mitigated state. Accepting one means recording who accepted it and against which
       is one synchronous request over N versions, bounded in time.** Closed: a long series no longer runs into PHP's
       limit (30 s of wall clock in a worker request, a fatal error that ends the worker). A run starts no version after
       15 s (`ErasureLimits::SERIES_START_BUDGET_SECONDS`), always starts at least one, and answers 200 with what it
-      erased and what remains, the series still closed; both erasure routes arm PHP's limit past the longest their use
-      case can run (155 s for one version, 170 s for a series). What remains: (i) **a 200 is not a finished erasure
-      unless `remaining` is empty**, and nothing but the operator's repeat finishes it — the completion sweep takes up
-      only a version whose ledger entry landed, and no alarm names a closed series with live versions; each repeat
-      spends one attempt of the shared credential-proof budget. No PWA screen calls the route; the first one must show
-      `remaining`. (ii) A request ended from outside (a deploy, a killed container) still answers nothing the client can
-      read; what was erased stays erased and a repeat continues. (iii) A run at its worst holds one worker thread for up
-      to 170 s, only for an ADMIN who has just proven the password. (iv) The new-version declare and its commit do not
-      consult `ErasureLedgerOverride`, as the first-version declare does not.
+      erased and what remains, the series still closed; a run a failure stops answers 503
+      `document-series-erasure-stopped`; the closing waits at most 5 s for the series row; both erasure routes arm PHP's
+      limit past the longest their bounded steps run (155 s for one version, 175 s for a series). What remains: (i) **a
+      200 is not a finished erasure unless `remaining` is empty**, and nothing but the operator's repeat finishes it: the
+      completion sweep takes up only a version whose ledger entry landed, and no alarm names a closed series with live
+      versions. Each repeat needs the password and, with a second factor, a new code (the same one is a 403 that spends
+      an attempt): 10 per 15 minutes each, the password's shared with every route that re-proves it and the code's with
+      the sign-in, so ten repeats is the most in 15 minutes and spending them also stalls that administrator's next
+      sign-in. No PWA screen calls the route; the first one must show `remaining`. (ii) A request ended from outside (a
+      deploy, a killed container) still answers nothing the client can read; what was erased stays erased and a repeat
+      continues. A version cut after its ledger entry landed is finished by the sweep with the system's reason
+      `ledger-completion` and no operator named. (iii) A run at its worst holds one worker thread for up to 175 s, only
+      for an ADMIN who has just proven the password. (iv) The new-version declare and its commit do not consult
+      `ErasureLedgerOverride`, as the first-version declare does not. (v) A version that keeps failing is met first by
+      every repeat, newest first, and the older ones wait behind it; the way out is `POST /api/v1/documents/{id}/erase`
+      for each older one. (vi) The budget is read from the wall clock, so a backwards step of the host's clock during a
+      run lengthens it by that step; PHP's limit still ends the request.
       **Seven — two concurrent runs over one series.** Run A closes the series and fails with its first ledger entry
       certainly not durable; run B, started after A's closing, saw it closed and so never reopens it, and B's own
       ledger write succeeds. A opens the series again under B, and a version filed before B's closing statement at the

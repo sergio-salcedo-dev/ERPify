@@ -61,6 +61,22 @@ final class ErasureLimitsTest extends TestCase
     }
 
     #[Test]
+    public function aSeriesErasureRunsForItsBudgetOneWholeVersionAndOneMoreWaitForItsSeriesRow(): void
+    {
+        $this->assertSame(
+            $this->limit('SERIES_START_BUDGET_SECONDS')
+                + $this->limit('VERSION_BOUND_SECONDS')
+                + $this->limit('LOCK_TIMEOUT_MILLISECONDS') / 1_000,
+            $this->limit('SERIES_BOUND_SECONDS'),
+        );
+        $this->assertLessThan(
+            $this->limit('SERIES_START_BUDGET_SECONDS'),
+            $this->limit('LOCK_TIMEOUT_MILLISECONDS') / 1_000,
+            'the first closing is inside the budget',
+        );
+    }
+
+    #[Test]
     public function theSweepRunsMoreOftenThanTheMarginSoNoEntryWaitsTwoTicks(): void
     {
         $this->assertLessThan(5 * 60, $this->limit('COMPLETION_MIN_AGE_SECONDS'), 'the sweep ticks every five minutes');

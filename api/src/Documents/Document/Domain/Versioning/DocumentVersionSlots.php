@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Domain\Versioning;
 
+use Erpify\Documents\Document\Domain\Exception\SeriesErasureStopped;
+
 /**
  * The successor exclusion of a version series (`docs/adr/documents-custody-log.md` D12). A predecessor's slot is
  * held while any version below it — a child, a grandchild, … — is live: `Received`, `Scanning` or `Ready`.
@@ -16,7 +18,8 @@ namespace Erpify\Documents\Document\Domain\Versioning;
  * a take a retryable false conflict and never let two successors through. That is why the erasure, the scan's
  * compare-and-sets, the cap sweep and the replayed erasure take no series lock at all.
  *
- * Every method assumes the caller owns the transaction; none opens one.
+ * No method opens a transaction, and a lock is taken in the caller's, except the closing and the reopening of a
+ * series: each runs in one of its own.
  */
 interface DocumentVersionSlots
 {
@@ -30,9 +33,12 @@ interface DocumentVersionSlots
 
     /**
      * Closes the series to every later take: one statement in its own transaction, which waits for a take holding the
-     * series row and commits before returning. The series erasure calls it before it lists what remains, so a version
-     * filed by a take that finished first is listed, and one that starts afterwards is refused. Refused inside a
-     * transaction, which would keep the series row locked until it ended.
+     * series row, no longer than a lock of the erasure transaction may, and commits before returning. The series
+     * erasure calls it before it lists what remains, so a version filed by a take that finished first is listed, and
+     * one that starts afterwards is refused. Refused inside a transaction, which would keep the series row locked until
+     * it ended.
+     *
+     * @throws SeriesErasureStopped when a take held the series row past that wait; nothing was changed
      *
      * @return bool whether THIS call closed it; `false` when it was already closed, which the statement itself decides
      *              so that two callers can never both believe they closed it
@@ -43,6 +49,8 @@ interface DocumentVersionSlots
      * Opens a closed series again, under the same contract as {@see closeSeries()}. Only the series erasure calls it,
      * and only for the run that closed the series and then failed with its ledger entry certainly not durable, before
      * erasing anything: no other ending leaves a series reopened.
+     *
+     * @throws SeriesErasureStopped when a take held the series row past the wait; the series stays closed
      */
     public function reopenSeries(string $seriesId): void;
 
