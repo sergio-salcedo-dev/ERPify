@@ -193,7 +193,7 @@ Dos caras del mismo núcleo compartido:
   desactivar o suspender (`LastActiveAdministratorProtected`); email único en la
   instalación; un usuario pertenece como máximo a una organización:
   a una mientras está pendiente o en servicio, a ninguna si se revocó su invitación.
-- **Diseño pendiente** (ADR de tenancy, aún no escrito): `Team`; value objects
+- **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
   `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias
   organizaciones y autoridad org-scoped

@@ -8,6 +8,7 @@ use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionNamedType;
 use RuntimeException;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -68,6 +69,7 @@ final class TenantEntryPoints
             $entryPoints[$class->name] = new TenantEntryPoint(
                 TenantEntryPoint::HANDLER,
                 [] !== $class->getAttributes(TenantBound::class),
+                self::messagesHandledBy($class),
             );
         }
 
@@ -84,6 +86,40 @@ final class TenantEntryPoints
         }
 
         return $entryPoints;
+    }
+
+    /**
+     * What each `#[AsMessageHandler]` of the class handles: the message it names, or the type of the parameter.
+     *
+     * @param ReflectionClass<object> $class
+     *
+     * @return list<string>
+     */
+    private static function messagesHandledBy(ReflectionClass $class): array
+    {
+        $handled = [];
+
+        foreach ($class->getAttributes(AsMessageHandler::class) as $attribute) {
+            $handler = $attribute->newInstance();
+            $handled[] = $handler->handles ?? self::typeHandledBy($class->getMethod($handler->method ?? '__invoke'));
+        }
+
+        foreach ($class->getMethods() as $method) {
+            foreach ($method->getAttributes(AsMessageHandler::class) as $attribute) {
+                $handled[] = $attribute->newInstance()->handles ?? self::typeHandledBy($method);
+            }
+        }
+
+        return $handled;
+    }
+
+    private static function typeHandledBy(ReflectionMethod $method): string
+    {
+        $type = ($method->getParameters()[0] ?? null)?->getType();
+
+        return $type instanceof ReflectionNamedType && !$type->isBuiltin()
+            ? $type->getName()
+            : throw new RuntimeException(\sprintf('%s handles a message this reader cannot name.', $method->class));
     }
 
     /**

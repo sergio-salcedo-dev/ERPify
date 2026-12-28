@@ -18,7 +18,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * The `--organization` option through the console application itself, whose events a `CommandTester` never
@@ -88,6 +90,17 @@ final class CommandTenantFunctionalTest extends KernelTestCase
         $this->assertNotSame(Command::SUCCESS, $this->invite());
         $this->assertStringContainsString('--organization', $this->console->getDisplay());
         $this->assertNothingWasInvited();
+    }
+
+    #[Test]
+    public function itClosesAfterEveryOtherListenerOfTheCommandsEnd(): void
+    {
+        $listeners = $this->service(EventDispatcherInterface::class)->getListeners(ConsoleEvents::TERMINATE);
+        $last = \array_last($listeners);
+
+        $this->assertGreaterThan(3, \count($listeners), 'the reporters this has to outlast are not registered');
+        $this->assertIsArray($last);
+        $this->assertInstanceOf(CommandTenantListener::class, $last[0]);
     }
 
     private function provision(): string

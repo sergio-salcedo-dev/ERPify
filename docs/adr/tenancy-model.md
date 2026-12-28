@@ -16,13 +16,13 @@ One installation serves every organization and every business row says whose it 
 
 ### D2 — An explicit column in the code, and the database behind it
 
-Every query on a tenant-owned table names `organization_id`, where review and a gate can read it, and PostgreSQL row-level security refuses what a query forgot. It is proven on Bank before any other context depends on it, and has a stop condition: if the per-connection setting cannot be reset reliably under FrankenPHP's worker mode, the work continues on the explicit predicate and the residual is recorded in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
+Every query on a tenant-owned table names `organization_id`, where review and a gate can read it, and PostgreSQL row-level security refuses what a query forgot.
 
 *Discarded:* the predicate alone (a forgotten one leaks and nothing at runtime notices). *Discarded:* a Doctrine SQL filter (blind to raw DBAL, which is over half of the queries, and invisible in the code it governs). *Discarded:* row-level security alone (a missing context reads as an empty list, not as an error). *Discarded:* a schema or database per organization (most of the cost of D1's discarded option without its separation of processes and secrets).
 
 ### D3 — One account per person, one membership per organization
 
-A person signs in with one email and works in as many organizations as they are a member of; a session acts for one of them and a switcher changes it. Until that is built a person has one membership, and isolation does not wait for it.
+A person signs in with one email and works in as many organizations as they are a member of; a session acts for one of them and a switcher changes it.
 
 *Discarded:* one organization per person, as today (an accountant with three clients would need three addresses). *Discarded:* an account per organization with the email unique within each (sign-in, lockout, second factor and recovery would each have to ask which account first).
 
@@ -34,7 +34,7 @@ The same person may administer one organization and only read in another, so the
 
 ### D5 — Every organization keeps its own banks and accounts
 
-Two organizations may hold the same bank or the same IBAN and neither learns it, so uniqueness on a value a client chooses is per organization: a global one answers 409 about somebody else's data. The email is the one deliberate exception, because it belongs to the person (D3), and inviting an address already known elsewhere must answer as a new one does.
+Two organizations may hold the same bank or the same IBAN and neither learns it, so uniqueness on a value a client chooses is per organization: a global one answers 409 about somebody else's data.
 
 *Discarded:* a bank catalogue common to the platform (someone would have to own and correct it, and a private note on a bank has nowhere to go).
 
@@ -52,7 +52,7 @@ A failed sign-in for an unknown address, anonymous traffic or a scheduled job be
 
 ### D8 — A platform screen registers organizations
 
-Above the organizations there is a platform user who sees each organization's record (its name, its state, its first administrator) and can register one. They never see banks, documents, users or audit of any organization. The command line stays, and is what bootstraps an installation.
+Above the organizations there is a platform user who sees each organization's record (its name, its state, its first administrator) and can register one. They never see banks, documents, users or audit of any organization.
 
 *Discarded:* the command line only, which had been the recommendation. *Offered and not chosen:* access to an organization's data for support.
 
@@ -74,10 +74,14 @@ An account with a flag, an aggregate of its own with its own firewall and sessio
 
 | Entry point | Source | None when |
 | --- | --- | --- |
-| Request | the session row the admission gate loaded | not admitted, and the sign-in request itself |
-| Command | `--organization=<id>`, checked to exist; the only organization when it is left out and there is one | the command does not declare the option |
+| Request | the session row the admission gate loaded | before the gate; not admitted (anonymous, a failed login); a sign-in a controller performs |
+| Command | `--organization=<id>`, checked to exist; the only organization when it is left out and there is one | the command does not declare the option, or no organization is provisioned |
 | Message | a stamp added on publication from the context, kept through a retry and a redelivery from `failed` | published with none |
 | Schedule | none: a tick has no publisher | always |
+
+A successful login already has one: the firewall mints the session (priority 8), the gate admits it (7) and the listener enters (6), all before the controller. A command that does not declare the option enters with none, so one run inside another leaves its caller with none, which fails closed.
+
+Accepting an invitation, resetting a password or redeeming a recovery secret with another session live runs under **that** session's organization, because the gate admitted it. The context therefore never decides whose invitation or account is acted on: the token does, and from mt-8 the invitation's own organization is what its acceptance writes under.
 
 Nothing a client sends is read. Every one closes at the end of its unit of work, on an exception included, because FrankenPHP and Messenger workers reuse the process; the framework's service reset is a second closing and not the first.
 
@@ -87,19 +91,30 @@ Nothing a client sends is read. Every one closes at the end of its unit of work,
 
 A handler that acts for one organization carries `#[TenantBound]`. A delivery with no organization that would reach one goes to the failure transport on its first attempt, before **any** handler runs. Failing only the bound handler would leave a dead letter whose effects half happened, and a retry would not help: nothing gives the message an organization afterwards.
 
+A **replay** of a refused message is refused again and kept. Messenger deletes a message that fails for good while it is being replayed from the failure queue, so there the refusal is a recoverable one: the message goes back to `failed`, hidden for one minute. The minute is what makes `messenger:failed:retry` and a worker on `failed` end instead of meeting the same message for ever. Its price is that the backlog count and its alarm do not see the message during that minute, and that its age, for the alarm and for the 30-day prune alike, restarts at each replay, as it does for any message Messenger sends back.
+
 The cost is that the message's other work waits too. For an event of the log that is the projection it would have triggered, which catches up on the next event or on `event:projection:rebuild`; the event itself is already in the log.
 
-*Discarded:* running it with no tenant and letting the port throw, which spends the retries and depends on the handler reading the port.
+*Discarded:* the same unrecoverable refusal on a replay, which destroys the only copy. *Discarded:* running it with no tenant and letting the port throw, which spends the retries and depends on the handler reading the port.
 
 ### D12 — What is not isolated is written down, and the lists only shrink
 
-`api/.tenancy-table-policy` classifies every table of the migrated database and `api/.tenant-entry-points` every command, handler and schedule message; `unscoped until mt-<n>` names the story that owes the rest. `make php.lint.tenancy` compares both with the schema and the code. While either list holds an owed line no second organization can be provisioned outside tests, so an unscoped table leaks nothing.
+`api/.tenancy-table-policy` classifies every table of the migrated database and `api/.tenant-entry-points` every command, handler and schedule message; `unscoped until mt-<n>` names the story that owes the rest. `make php.lint.tenancy` compares both with the schema and the code. The routes get a third list, `api/.tenant-isolation-policy`, with the harness (mt-2).
+
+**No second organization may exist outside tests while any of the three lists holds an owed line.** What refuses one today is `ProvisionOrganization`, which accepts a single organization per installation; the story that relaxes it (mt-11) comes after every isolation story (mt-5 to mt-10) and replaces that refusal with one that reads the three lists. Until then an unscoped table leaks nothing.
 
 *Discarded:* deriving the tables from Doctrine's metadata, which returns none of the raw-DBAL ones (the log, the trail, the key store, the queues).
+
+### D13 — How the owner's answers are delivered
+
+- **D2: Bank first, and a stop.** Row-level security is proven on Bank before any other context depends on it. If the per-connection setting cannot be reset reliably under FrankenPHP's worker mode, the work **stops and returns to the owner**: going on with the predicate alone would drop half of what was decided.
+- **D3: isolation does not wait for it.** Until several memberships are built a person has one, and every isolation story is delivered on that.
+- **D5: the email is the exception.** It stays unique in the installation because it belongs to the person. Inviting an address already known elsewhere must therefore answer exactly as a new one does.
+- **D8: the command line stays**, and is what bootstraps an installation: the first organization exists before any screen can be opened.
 
 ## Consequences
 
 - An organization id is not a person's id. The column is classified `non-person` in `api/.person-reference-policy`, and the stamp on a queued message carries nothing `api/.persistent-transport-policy` forbids.
 - The organization id is in `extra.organization_id` of every log record made under one, and in the `organization_id` tag of a Sentry event. With none the key is absent, so a search by it never matches tenant-less work.
 - The stamp's class name is part of the queue's wire format, like `CorrelationIdStamp`: drain before rolling back past it ([`deployment-guide.md`](../deployment-guide.md)).
-- A bank message queued by a release without the stamp is refused by this one. Drain `async` before deploying it; a refused message cannot be replayed into success, because it still names no organization.
+- A bank message queued by a release without the stamp is refused by this one. Drain `async`, and settle the bank and bank-account messages in `failed` on the old release, before deploying it. A refused message is kept, and no replay makes it succeed, because it still names no organization.

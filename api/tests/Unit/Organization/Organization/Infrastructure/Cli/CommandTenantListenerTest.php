@@ -108,9 +108,10 @@ final class CommandTenantListenerTest extends TestCase
     }
 
     #[Test]
-    public function aCommandThatDoesNotDeclareTheOptionGetsNoOrganization(): void
+    public function aCommandThatDoesNotDeclareTheOptionActsForNoneWhateverWasInContext(): void
     {
         $this->provision(self::FIRST);
+        $this->context->enter(self::FIRST);
         $command = new Command('platform:sweep');
 
         $this->listener->onCommand(new ConsoleCommandEvent($command, new ArrayInput([]), new NullOutput()));

@@ -21,8 +21,8 @@ sources: []
 
 A mandate the product set for itself, with an opportunity cost that grows every week. ERPify is described as
 a multi-company SaaS, and Phase H is the stated prerequisite for a second customer; today `Organization` and
-`Membership` exist, the session carries an organization id that nothing reads, and no business table is
-scoped. One installation can serve exactly one company. Every module built before tenancy must be migrated
+`Membership` exist, the session's organization id is read into a context that no query uses yet, and no
+business table is scoped. One installation can serve exactly one company. Every module built before tenancy must be migrated
 after it: nine business tables and 204 query sites today (`brownfield.md`), twenty-four planned back-office
 modules tomorrow. The work is authorization, so a defect is one customer reading another's data.
 
@@ -72,7 +72,7 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - **Every tenant-owned table carries its own column**, children included; a child cannot reference a parent of another organization. Base queries stay fixed-shape with the named placeholder the keyset invariance gate requires.
 - **Tenant-led indexes**, each asserted by a plan over a seeded and `ANALYZE`d two-tenant population.
 - **The append-only logs keep their closed mutation sets.** Giving `event_store` and `audit_log` a tenant adds no `UPDATE`, `DELETE` or upsert under `api/src`.
-- **Each story ships alone and green.** A table or route not yet scoped is recorded `unscoped until mt-N`; the lists only shrink; no second organization can be provisioned, by command or by screen, while either is non-empty.
+- **Each story ships alone and green.** A table (G1), a route (G3) or an entry point (G4) not yet scoped is recorded `unscoped until mt-N` and the lists only shrink. No second organization can be provisioned, by command or by screen, while any of the three holds such a line; what refuses one until mt-11 is `ProvisionOrganization`, which accepts one organization per installation.
 - **Reversible migrations** that refuse to backfill unless the installation holds exactly one organization. Plan in `cross-cutting.md`.
 - **No person id is queued for tenancy's sake**; `api/.persistent-transport-policy` and `api/.credential-proof-policy` stay satisfied by every new message and route.
 - **Review.** Every story owes the three review layers; sixteen owe a recorded adversarial pass (`story-plan.md`).
@@ -107,12 +107,12 @@ The owner's answers, recorded in the memlog. Options and costs in full: `isolati
   dedicated stack for a customer who asks for one, (c), was offered and not taken up: neither chosen nor
   excluded.
 - **OQ-2 — Isolation mechanism.** (5): explicit column and gated predicate in the code, with row-level security
-  behind it (2026-12-28). Proven on Bank first, with the stop condition mt-4 states.
+  behind it (2026-12-28).
 - **OQ-3 — One organization per user, or several.** (b): one account per person, a membership per organization,
   with a switcher (2026-12-28).
 - **OQ-4 — Role authority.** (b): roles per organization, on `Membership` (2026-12-28).
 - **OQ-5 — Uniqueness scopes and the bank catalogue.** Every organization keeps its own banks and accounts; two
-  may hold the same bank or IBAN without learning it (2026-12-28). Email stays global with the account.
+  may hold the same bank or IBAN without learning it (2026-12-28).
 - **OQ-6 — Erasure across organizations.** (c): each organization erases the person from its own data; the
   account goes when no organization remains or when the person asks (2026-12-28).
 - **OQ-7 — Audit rows with no organization.** Shown to no organization and not to the platform operator;
@@ -120,6 +120,9 @@ The owner's answers, recorded in the memlog. Options and costs in full: `isolati
 - **OQ-8 — Who provisions an organization.** A platform screen with a platform user above the organizations, who
   sees only each organization's record (name, state, first administrator) and can register one (2026-12-28). The
   recommendation had been the command line only; support access was offered and not chosen.
+
+How they are delivered (Bank first and the stop condition of mt-4, isolation before several memberships, the email
+global with the account, the command line as the bootstrap) is the design's and not the owner's: ADR D13.
 
 ## Open Questions
 

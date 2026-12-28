@@ -15,8 +15,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *
  * The one source is the session row {@see SessionAdmissionGate} loaded and admitted, so the organization is the
  * server's own record of the sign-in: nothing in the path, the query, the body or a header is read. It runs
- * right after the gate, which leaves two kinds of request with no organization on purpose: one the gate did
- * not admit (anonymous, or outside `/api`), and the sign-in itself, whose session did not exist when it began.
+ * right after the gate, so a successful login already has it: the firewall minted the session before the gate
+ * looked. What has none is everything before the gate, a request it did not admit (anonymous, a failed login,
+ * outside `/api`), and a sign-in a controller performs, whose session comes too late.
  *
  * It closes at the end of `kernel.terminate`, where work is still done on the request's behalf, and just
  * before the correlation scope does.

@@ -18,7 +18,8 @@
 #                 `$organizationId` readonly, because a row never changes owner.
 #   identity      the row belongs to a person, who may be a member of several organizations. It reaches an
 #                 organization only through `membership`.
-#   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked.
+#   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked,
+#                 and holds nothing else.
 #   platform      no row belongs to an organization or to a person.
 #
 # ` :: unscoped until mt-<n>` closes the line of a table that is not isolated yet and names the story that owes it,
@@ -50,6 +51,8 @@ document                        => tenant-owned :: unscoped until mt-6
 document_series                 => tenant-owned :: unscoped until mt-6
 document_custody                => tenant-owned :: unscoped until mt-6
 upload_intent                   => tenant-owned :: unscoped until mt-6
+# Whose row an avatar is stays undecided until that story: it belongs to a person, who may work in several
+# organizations. A bank's logo belongs to the bank's.
 image                           => tenant-owned :: unscoped until mt-7
 iam_invitation                  => tenant-owned :: unscoped until mt-8
 iam_session                     => tenant-owned :: unscoped until mt-8
@@ -75,5 +78,5 @@ dek_keystore                    => shared-log :: keyed by scope, which one row o
 organization                    => platform :: the tenant itself
 projection_checkpoint           => platform :: one row per projector
 erasure_ledger_override         => platform :: one opening for the installation after a restore
-cache_items                     => platform :: limiters and scheduler checkpoints; neither key is a tenant-owned id
+cache_items                     => platform :: limiters and scheduler checkpoints; a limiter row is per person or client address, short-lived, and no key is a tenant-owned id
 doctrine_migration_versions     => platform :: the schema's own history

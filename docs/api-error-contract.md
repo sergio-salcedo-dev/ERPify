@@ -939,7 +939,7 @@ Grep by `instance` for the single failure entry; grep by `correlation_id` for th
 
 The nine fields above are the record's `context` and are unchanged. `extra.correlation_id` is not one of them: it is added to every record of every channel by a processor, so a record with no context of its own — a framework line, a worker's retry notice — is found by the same grep. A Sentry error event and a Sentry transaction both carry the same value as the `correlation_id` tag (`SentryBeforeSend`, `SentryBeforeSendTransaction`). The id stays answerable through `kernel.terminate`, after the kernel has popped the request, so a record written there belongs to its request too.
 
-`extra.organization_id` stands beside it on every record written under an organization, and the `organization_id` tag on a Sentry event or transaction: the organization of the admitted session, of the command's option or of the message's stamp. The key is **absent** when none is in context (an anonymous request, the sign-in itself, a schedule tick), so a search by it never matches work done for nobody. It names an organization, never a person.
+`extra.organization_id` stands beside it on every record written under an organization, and the `organization_id` tag on a Sentry event or transaction: the organization of the admitted session, of the command's option or of the message's stamp. The key is **absent** when none is in context (an anonymous request, a failed login, what runs before session admission, a sign-in a controller performs, a schedule tick), so a search by it never matches work done for nobody. It names an organization, never a person.
 
 ### Client-error suppression in Sentry
 

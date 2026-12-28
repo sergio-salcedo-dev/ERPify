@@ -25,7 +25,7 @@
 # HOW TO DECIDE for the line you are about to add: would the second organization's owner accept this run touching
 # their rows? If it is somebody's act on one company's data, it is `tenant-bound`. If it is housekeeping that must
 # reach every row whoever owns it, it is `platform`. A schedule message is always `platform`: a tick has no
-# publisher to inherit an organization from.
+# publisher to inherit an organization from, and so none of its handlers may be `tenant-bound`.
 #
 # Gate: `make php.lint.tenancy` (TenantEntryPointGateTest over the tree, TenantEntryPointRulesGateTest for the
 # falsifiability of each rule). The universe is read by reflection off the attributes that register an entry point.
@@ -37,11 +37,12 @@
 #     gate read behaviour.
 #   - That a `platform` entry point is entitled to the tenant-owned tables it reads. The allowlist that will hold
 #     it to a reason per file arrives with the first scoped table and does not exist yet.
+#   - Which organization a `platform` line's report names. `identity:gdpr:reconcile-subject-references` will say in
+#     whose rows a stray reference is; that is a detail of its report and not a debt of isolation, so it owes nothing.
 #   - That an owed line is still owed: a story that lands without removing its suffix leaves it here, readable and
 #     stale, because nothing in the code says "this now reads its tenant".
 #   - Anything about an entry point registered without one of the attributes read here (a service tag, a command or
-#     handler of a vendor bundle), nor about a message whose handler is tenant-bound and which a schedule emits —
-#     that pair refuses every tick, at runtime.
+#     handler of a vendor bundle).
 
 # —— commands ——
 organization:provision                     => platform :: creates the organization

@@ -12,12 +12,16 @@ use Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddl
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\StampTenantMiddleware;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantStamp;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantWorkerDeliveryListener;
+use Erpify\Shared\Tenancy\Infrastructure\Monolog\OrganizationIdProcessor;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeRig;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
 use Erpify\Tests\Functional\Shared\Tenancy\Fixtures\TenantBoundProbeHandler;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -170,6 +174,37 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
     {
         yield 'in-memory, serialised' => ['in-memory'];
         yield 'doctrine' => ['doctrine'];
+    }
+
+    #[Test]
+    public function aRecordOfTheApplicationsOwnLoggerNamesTheOrganizationOfTheDelivery(): void
+    {
+        $logger = self::getContainer()->get('monolog.logger.messenger');
+        $this->assertInstanceOf(Logger::class, $logger);
+        $records = new TestHandler();
+        $logger->pushHandler($records);
+        $rig = $this->tenantRig(
+            'in-memory',
+            static function (CorrelationProbeMessage $message) use ($logger): void {
+                $logger->info($message->step);
+            },
+        );
+
+        try {
+            $this->publishUnder(self::ORGANIZATION, $rig, 'of-an-organization');
+            $this->publishUnder(null, $rig, 'of-none');
+            $rig->consume(2);
+        } finally {
+            $logger->popHandler();
+        }
+
+        $this->assertSame(
+            [self::ORGANIZATION, null],
+            \array_map(
+                static fn (LogRecord $record): mixed => $record->extra[OrganizationIdProcessor::EXTRA_KEY] ?? null,
+                $records->getRecords(),
+            ),
+        );
     }
 
     #[Test]

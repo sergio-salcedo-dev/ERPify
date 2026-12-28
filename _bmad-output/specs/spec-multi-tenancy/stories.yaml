@@ -45,7 +45,8 @@
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-
-    Owes a recorded adversarial pass. Acceptance and stop condition in story-plan.md (mt-4); costs in
+    Owes a recorded adversarial pass. Acceptance and stop condition in story-plan.md (mt-4): if it is met,
+    stop and return to the owner; costs in
     isolation-options.md (3); checks in isolation-gates.md (G5). The application connects as a superuser
     today, which bypasses every policy: prove the runtime role by asking the server. Prove the reset
     through the running Caddy on one worker. Touches compose, CI and both test lanes: update
@@ -81,7 +82,7 @@
   invoke_dev_with: >-
     Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-7). OQ-3 is answered
     (several memberships per person, from mt-12), so the avatar rule must hold for a person in two
-    organizations.
+    organizations: decide first whose row an avatar is, which api/.tenancy-table-policy leaves open.
 - id: "mt-8"
   title: Identity plane, invitations and administrator invariants per organization
   description: >-
@@ -92,7 +93,8 @@
     Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-8). Works on today's cardinality
     (one membership per user) and must not assume it stays. Measure what inviting an address that already
     has an identity answers today before pinning the uniform answer. Repeat the concurrent
-    drain-to-zero-administrators test with two organizations. Builds on PR #1417.
+    drain-to-zero-administrators test with two organizations. An acceptance made with another
+    organization's session live writes under the invitation's organization. Builds on PR #1417.
 - id: "mt-9"
   title: Tenant-scoped audit trail
   description: >-
@@ -120,8 +122,9 @@
   done_checkpoint: true
   invoke_dev_with: >-
     OQ-8 is answered: this story owns the use case and the command line, which also bootstraps; the screen is
-    mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). The use case, not only the
-    command, refuses while either registry lists anything unscoped. Residuals go to
+    mt-17. Owes a recorded adversarial pass. Acceptance in story-plan.md (mt-11). Needs every
+    isolation story (mt-5 to mt-10). The use case, not only the command, refuses while any of the three
+    registries (tables, routes, entry points) lists anything unscoped. Residuals go to
     PRODUCTION_SECURITY_CHECKLIST.md section 7, not to comments.
 - id: "mt-12"
   title: Several memberships per person and roles per membership
@@ -182,7 +185,7 @@
 - id: "mt-15"
   title: Closure - nothing left unscoped
   description: >-
-    Assert both registries hold no unscoped line and remove that grammar, classify the rate limiters and
+    Assert the three registries (tables, routes, entry points) hold no unscoped line and remove that grammar, classify the rate limiters and
     cache consumers, drop the single-tenant placeholders and update the roadmap documents (CAP-10).
   invoke_dev_with: >-
     Runs last, after mt-16 and mt-17. Owes a recorded adversarial pass over the whole epic. Acceptance in

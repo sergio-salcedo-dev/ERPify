@@ -52,7 +52,45 @@ final class TenantEntryPointRules
             }
         }
 
+        return [...$violations, ...self::refusedTicks($entryPoints)];
+    }
+
+    /**
+     * A tick names no organization, so a scheduled message one of whose handlers acts for one is refused on
+     * every run.
+     *
+     * @param array<string, TenantEntryPoint> $entryPoints
+     *
+     * @return list<string>
+     */
+    private static function refusedTicks(array $entryPoints): array
+    {
+        $violations = [];
+
+        foreach ($entryPoints as $message => $scheduled) {
+            if (TenantEntryPoint::SCHEDULED !== $scheduled->kind) {
+                continue;
+            }
+
+            foreach ($entryPoints as $handler => $entryPoint) {
+                if ($entryPoint->declaresTenant && self::reaches($message, $entryPoint->handles)) {
+                    $violations[] = \sprintf('%s: a tick that %s, which acts for one, refuses.', $message, $handler);
+                }
+            }
+        }
+
         return $violations;
+    }
+
+    /**
+     * @param list<string> $handled
+     */
+    private static function reaches(string $message, array $handled): bool
+    {
+        return \array_any(
+            $handled,
+            static fn (string $class): bool => $message === $class || \is_a($message, $class, true),
+        );
     }
 
     private static function ofTenantBound(TenancyDeclaration $declaration, TenantEntryPoint $entryPoint): ?string

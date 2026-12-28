@@ -149,8 +149,12 @@ final class TenancyTableRules
         $violations = [];
 
         foreach ($declaration->clauses as $clause) {
-            if (1 !== \preg_match('/^(\S+) nullable$/', $clause, $parts)) {
+            if (1 !== \preg_match('/^(\S+) nullable\b(.*)$/', $clause, $parts)) {
                 continue;
+            }
+
+            if ('' !== $parts[2]) {
+                $violations[] = \sprintf('"%s" says more than its column; put the rest in a clause.', $clause);
             }
 
             if (['type' => 'uuid', 'nullable' => true] !== ($facts->columns[$parts[1]] ?? null)) {

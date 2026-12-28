@@ -11,10 +11,10 @@ One section per concern: the rule the epic adopts, the story that delivers it, a
   the PHP session bag alone and never from the client. Anonymous routes have none.
 - **Console:** `--organization=<id>` on tenant-bound commands; optional while the installation holds exactly
   one organization, required from the second.
-- **Messenger:** a stamp added on dispatch from the context and restored by a middleware before the handler,
-  following PR #1413's correlation stamp. A handler of an event read back from the log takes the tenant from
+- **Messenger:** a stamp added on dispatch from the context by a middleware and restored by a listener of the
+  worker's delivery events, following PR #1413's correlation stamp. A handler of an event read back from the log takes the tenant from
   the stored event instead. A message with no stamp reaching a tenant-bound handler is rejected to the failure
-  transport, not run tenant-less.
+  transport, not run tenant-less, and a replay of it is refused again and kept.
 - **Schedules:** ticks are tenant-less. A sweep works on rows that carry their organization; it never adopts
   one row's organization as its context to then act for a user.
 - **Tests and fixtures:** a test helper sets the context; the fixtures seed two organizations from mt-11.

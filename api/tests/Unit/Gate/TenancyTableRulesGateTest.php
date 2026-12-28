@@ -97,6 +97,9 @@ final class TenancyTableRulesGateTest extends TestCase
         yield 'an unknown clause' => ['tenant-owned :: a note', $scoped, 'unknown clause'];
         yield 'a log with no explanation' => ['shared-log', $log, 'states how'];
         yield 'a log without its column' => ['shared-log :: tenant_id nullable', $bare, 'no nullable uuid column'];
+        yield 'a column clause with a note in it' => [
+            'shared-log :: tenant_id nullable, for now', $log, 'says more than its column',
+        ];
         yield 'platform without a reason' => ['platform', $bare, 'needs its reason'];
         yield 'an unknown verdict' => ['global', $bare, 'unknown verdict'];
     }

@@ -50,14 +50,15 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
 
     /**
      * One row per index: whether it leads with the organization, and whether it is a non-primary unique one that
-     * leaves it out. A partial index covers part of the table, so it does not count as one led by it.
+     * leaves it out of its key: a column it merely `INCLUDE`s is stored and never compared. A partial index covers
+     * part of the table, so it does not count as one led by it.
      */
     private const string INDEXES = <<<'SQL'
         SELECT i.indrelid::regclass::text AS table_name, ic.relname AS index_name,
                (lead.attname = 'organization_id' AND i.indpred IS NULL) IS TRUE AS led,
                i.indisunique AND NOT i.indisprimary AND NOT EXISTS (
                    SELECT 1 FROM pg_attribute a
-                   WHERE a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey::int2[])
+                   WHERE a.attrelid = i.indrelid AND a.attnum = ANY ((i.indkey::int2[])[0:i.indnkeyatts - 1])
                      AND a.attname = 'organization_id'
                ) AS unique_without
         FROM pg_index i

@@ -93,12 +93,13 @@ organization:provision                     => platform :: creates the tenant
 iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8
 ```
 
-- `tenant-bound :: stamp` requires the message class to be dispatched with the tenant stamp and its handler to
-  run inside the restored context; `tenant-bound :: --organization` requires the command to declare the option
+- `tenant-bound :: stamp` requires the handler to carry `#[TenantBound]`, which is all the gate reads: that the
+  message was stamped and the context restored is behaviour, held by `TenantStampPropagationFunctionalTest`. A
+  message a schedule emits may not reach such a handler; `tenant-bound :: --organization` requires the command to declare the option
   and refuse to run without it when the installation holds more than one organization.
 - From mt-3, which writes `api/.tenant-bypass-allowlist` with G2: a `platform` handler or command must appear there
   if it touches a tenant-owned table.
-- **Blind:** it proves the declaration and the wiring, never that a handler uses the context it was given.
+- **Blind:** it proves the declaration, never the wiring, nor that a handler uses the context it was given.
 
 ## G5. Database enforcement (mt-4)
 

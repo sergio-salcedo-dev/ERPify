@@ -77,26 +77,40 @@ final class TenantRequestScopeFunctionalTest extends WebTestCase
     }
 
     /**
-     * @param array<string, string> $query
      * @param array<string, string> $server
      */
     #[Test]
     #[DataProvider('provideNothingAClientSendsChoosesTheOrganizationCases')]
-    public function nothingAClientSendsChoosesTheOrganization(array $query, array $server): void
-    {
+    public function nothingAClientSendsChoosesTheOrganization(
+        string $method,
+        string $uri,
+        array $server = [],
+        ?string $content = null,
+    ): void {
         $this->authenticateClient($this->client);
 
-        $this->client->request('GET', '/api/v1/sessions', $query, [], $server);
+        $this->client->request($method, $uri, [], [], $server, $content);
 
         $this->assertSame([self::FUNCTIONAL_ORGANIZATION_ID], $this->probe->atController);
     }
 
     /**
-     * @return iterable<string, array{array<string, string>, array<string, string>}>
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, string>, 3?: string}>
      */
     public static function provideNothingAClientSendsChoosesTheOrganizationCases(): iterable
     {
-        yield 'in the query' => [['organizationId' => self::FOREIGN, 'organization' => self::FOREIGN], []];
-        yield 'in a header' => [[], ['HTTP_X_ORGANIZATION_ID' => self::FOREIGN, 'HTTP_X_TENANT_ID' => self::FOREIGN]];
+        $named = ['organizationId' => self::FOREIGN, 'organization' => self::FOREIGN];
+
+        yield 'in the query' => ['GET', '/api/v1/sessions?' . \http_build_query($named)];
+        yield 'in a header' => [
+            'GET', '/api/v1/sessions', ['HTTP_X_ORGANIZATION_ID' => self::FOREIGN, 'HTTP_X_TENANT_ID' => self::FOREIGN],
+        ];
+        yield 'in the path' => ['GET', '/api/v1/backoffice/banks/' . self::FOREIGN];
+        yield 'in the body' => [
+            'POST',
+            '/api/v1/backoffice/banks',
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost'],
+            (string) \json_encode($named),
+        ];
     }
 }

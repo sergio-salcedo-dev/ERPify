@@ -82,6 +82,26 @@ final class TenantEntryPointRulesGateTest extends TestCase
     }
 
     #[Test]
+    public function aTickOneOfWhoseHandlersActsForOneOrganizationIsReported(): void
+    {
+        $violations = TenantEntryPointRules::violations(
+            [
+                TenantEntryPoint::class => new TenancyDeclaration('platform', ['housekeeping'], null),
+                'handler' => new TenancyDeclaration('tenant-bound', ['stamp'], null),
+                'other' => new TenancyDeclaration('platform', ['housekeeping'], null),
+            ],
+            [
+                TenantEntryPoint::class => new TenantEntryPoint(TenantEntryPoint::SCHEDULED, false),
+                'handler' => new TenantEntryPoint(TenantEntryPoint::HANDLER, true, [TenantEntryPoint::class]),
+                'other' => new TenantEntryPoint(TenantEntryPoint::HANDLER, false, [TenantEntryPoint::class]),
+            ],
+        );
+
+        $this->assertCount(1, $violations);
+        $this->assertStringContainsString('a tick that handler', $violations[0]);
+    }
+
+    #[Test]
     public function anUnclassifiedEntryPointAndAStaleLineAreReported(): void
     {
         $violations = TenantEntryPointRules::violations(
@@ -134,12 +154,13 @@ final class TenantEntryPointRulesGateTest extends TestCase
             }
         };
         $marked = new #[AsMessageHandler, TenantBound] class {
-            public function __invoke(): void
+            public function __invoke(TenancyDeclaration $message): string
             {
+                return $message->verdict;
             }
         };
         $methodLevel = new class {
-            #[AsMessageHandler]
+            #[AsMessageHandler(handles: TenantEntryPoint::class)]
             public function handle(): int
             {
                 return 0;
@@ -147,8 +168,12 @@ final class TenantEntryPointRulesGateTest extends TestCase
         };
 
         $this->assertDeclares('probe:optioned', TenantEntryPoint::COMMAND, true, $command::class);
-        $this->assertDeclares($marked::class, TenantEntryPoint::HANDLER, true, $marked::class);
-        $this->assertDeclares($methodLevel::class, TenantEntryPoint::HANDLER, false, $methodLevel::class);
+        $this->assertDeclares($marked::class, TenantEntryPoint::HANDLER, true, $marked::class, [
+            TenancyDeclaration::class,
+        ]);
+        $this->assertDeclares($methodLevel::class, TenantEntryPoint::HANDLER, false, $methodLevel::class, [
+            TenantEntryPoint::class,
+        ]);
     }
 
     #[Test]
@@ -183,14 +208,22 @@ final class TenantEntryPointRulesGateTest extends TestCase
 
     /**
      * @param class-string $class
+     * @param list<string> $handles
      */
-    private function assertDeclares(string $key, string $kind, bool $declaresTenant, string $class): void
-    {
+    private function assertDeclares(
+        string $key,
+        string $kind,
+        bool $declaresTenant,
+        string $class,
+        array $handles = [],
+    ): void {
         $declared = \array_map(
-            static fn (TenantEntryPoint $entryPoint): array => [$entryPoint->kind, $entryPoint->declaresTenant],
+            static fn (TenantEntryPoint $entryPoint): array => [
+                $entryPoint->kind, $entryPoint->declaresTenant, $entryPoint->handles,
+            ],
             TenantEntryPoints::declaredBy($class),
         );
 
-        $this->assertSame([$key => [$kind, $declaresTenant]], $declared);
+        $this->assertSame([$key => [$kind, $declaresTenant, $handles]], $declared);
     }
 }

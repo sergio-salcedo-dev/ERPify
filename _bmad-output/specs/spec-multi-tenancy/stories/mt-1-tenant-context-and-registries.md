@@ -23,7 +23,7 @@ every entry point, and a gate compares them with the schema and the code. No tab
 ## Decisions
 
 The owner's eight answers (OQ-1 to OQ-8) and the design decisions, each with what it discards, are in
-`docs/adr/tenancy-model.md` (D1 to D12). OQ-9 stays open and holds mt-16 and mt-17. None of the answers changes this
+`docs/adr/tenancy-model.md` (D1 to D8 the owner's, D9 to D13 the design's). OQ-9 stays open and holds mt-16 and mt-17. None of the answers changes this
 story: a platform operator has no organization in their session, so the port refuses them as it refuses anybody.
 
 Taken here, below the ADR's level:
@@ -51,11 +51,13 @@ Taken here, below the ADR's level:
 | A command takes it from `--organization`, optional with one organization, required with two | `CommandTenantFunctionalTest`, `CommandTenantListenerTest` |
 | Two messages of one worker, the second with no organization, do not share one | `TenantStampPropagationFunctionalTest::aMessageIsHandledUnderTheOrganizationThatPublishedItAndTheNextOneUnderNone`, `::twoMessagesOfOneWorkerRunDoNotShareAnOrganization` |
 | A tenant-bound handler with no stamp fails to the failure transport | `TenantStampPropagationFunctionalTest::aTenantBoundHandlerThatReceivesNoStampSendsTheMessageToTheFailureQueueAtOnce` |
+| A replay of a refused message keeps it, and the command or worker that replays it ends | `TenantlessReplayFunctionalTest` |
+| A successful login acts for the member's organization, a failed one for none | `TenantSignInFunctionalTest` |
 | The stamp survives a retry and a redelivery from `failed` | `TenantStampPropagationFunctionalTest`, `StampTenantMiddlewareTest::anEnvelopeThatAlreadyNamesAnOrganizationKeepsIt` |
 | The 29 tables are classified (G1) | `TenancyTablePolicyGateTest`, `TenancyTableRulesGateTest` |
 | 23 commands, 34 handlers and 28 schedule messages are classified (G4) | `TenantEntryPointGateTest`, `TenantEntryPointRulesGateTest` |
 | `php.lint.tenancy` runs in `php.quality` and `php.quality.dry-run` | `make/php-quality.mk` |
-| The organization id is in the logs and in Sentry | `OrganizationIdProcessorTest`, `SentryBeforeSendTest` |
+| The organization id is in the logs and in Sentry | `TenantStampPropagationFunctionalTest::aRecordOfTheApplicationsOwnLoggerNamesTheOrganizationOfTheDelivery`, `OrganizationIdProcessorTest`, `SentryBeforeSendTest` |
 | No table changes | no migration in the diff |
 
 ## Falsifications
@@ -81,9 +83,28 @@ stampless message left with the previous one's organization; the stamp or the re
 `messenger.yaml`; the refusal made retryable; a redelivery restamped; the option left optional with two organizations;
 the port answering an empty string instead of throwing.
 
+**After the review:** a unique index with `INCLUDE (organization_id)` created on `membership`, red now and green under
+the query it replaces; the stamp imported under an alias and built with `new (X::class)`; a `shared-log` column clause
+with a note in it; `#[TenantBound]` on the handler of a tick, its registry line changed to agree; a replay refused as
+unrecoverable (the four ways of replaying); the command's scope closed at priority 0; a command without the option that
+leaves the context alone; the request listener moved ahead of the gate; an organization accepted from the path or the
+body; the log processor writing nothing.
+
 ## Verification
 
-Pending the final sweep.
+Run on the final tree of the review fixes:
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `make php.unit` | 0 | 7829 tests, 85200 assertions, 19 skipped |
+| `make php.behat` | 0 | 772 scenarios, 7777 steps |
+| `make -k php.quality.dry-run` | 2 | one red member, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
+
+**Replays, measured** on the dev stack's Doctrine transports through the application's own bus, with two stampless
+`BankCreatedDomainEvent` rows in `failed`. Before the fix `messenger:failed:retry` deleted them. After it,
+`messenger:failed:retry <id> --force`, the same with no id, the interactive run answering `retry` and
+`messenger:consume failed` each ended by themselves and left both rows, re-queued and hidden for 60 seconds.
+`messenger:failed:status` reads an empty queue during that minute and lists both afterwards, aged from the last replay.
 
 ## Known limits, and where each is recorded
 
@@ -93,6 +114,29 @@ Pending the final sweep.
 - `api/.tenant-bypass-allowlist` is G2's and arrives with mt-3; G4's header says a `platform` entry point is not held
   to one yet.
 
+- A replayed message is out of the backlog count and its alarm for one minute, and its age restarts: ADR D11.
+
 ## Where the review layers ran
 
-Pending: Blind Hunter, Edge Case Hunter, Acceptance Auditor and the adversarial pass.
+On PR #1455 at `ed7c78c6`, the three layers (Blind Hunter, Edge Case Hunter, Acceptance Auditor) and a separate
+adversarial pass, each in a context that had not written the change. **No path was found that hands one organization's
+data to another.** Their findings arrived merged, so they are listed by subject; all were applied, none refused.
+
+| Finding | Outcome |
+| --- | --- |
+| A replay of a refused message destroyed it (all three layers) | Refused as recoverable on a replay; pinned; ADR D11, deployment guide |
+| The command's organization closed before the listeners that report its end | Closes last, order pinned on the container's dispatcher |
+| A command without the option kept whatever was in context | Enters with none; a nested command leaves its caller with none |
+| A unique index that only `INCLUDE`s the organization passed G1 | The query reads key columns only |
+| The ownership gate missed an alias and `new (X::class)` | Pins every file that names the stamp |
+| A `shared-log` column clause with extra words was read as a note; a tick could reach a `#[TenantBound]` handler | Both refused by the gate |
+| No proof that the container's logger carries the organization; no path or body case | Tests added |
+| Three texts said a sign-in has no organization | Corrected: a successful login does; pinned |
+| The condition for a second organization was stated four ways | One: G1, G3 and G4 empty, mt-11 after mt-5 to mt-10; ADR D12 |
+| Credential routes with another session live; whose row an avatar is | Stated in ADR D10 and owed to mt-8 and mt-7 |
+| The ADR gave the owner decisions the owner did not take | Moved to D13; mt-4's stop condition returns to the owner |
+| Stale sentences in the roadmap, the bounded contexts, the SPEC, G4 and the cross-cutting notes | Corrected |
+
+One measurement changed the first fix. Messenger's `FailedMessageProcessingMiddleware` renames the received transport
+to the original one before the refusal runs, so a replay cannot be told from the last `ReceivedStamp`; the test rig
+lacked that middleware and was green over a fix that still lost the message on the real bus. It has it now.

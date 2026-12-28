@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * suite and hands one company's data to another. So the files that can choose are listed here, and a new one is
  * a review decision.
  *
- * It matches the NAME of the writable context rather than the call, for the reason
+ * It matches the NAME of the writable context, and of the stamp, rather than the call, for the reason
  * {@see CorrelationIdOwnershipGateTest} measured: a call has many spellings and a file cannot use the class
  * without naming it. A reader that needs only the answer depends on the port and is not on the list.
  *
@@ -44,7 +44,12 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Shared/Tenancy/Infrastructure/ScopedTenantContext.php' => false,
     ];
 
-    private const array CONSTRUCTS_THE_STAMP = ['Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php'];
+    /** The files that name the stamp: its class, the middleware that writes it and the listener that reads it. */
+    private const array NAMES_THE_STAMP = [
+        'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php',
+        'Shared/Tenancy/Infrastructure/Messenger/TenantStamp.php',
+        'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php',
+    ];
 
     #[Test]
     public function onlyReviewedFilesNameTheWritableContextAndOnlyTheEntryPointsOpenIt(): void
@@ -65,17 +70,19 @@ final class TenantContextOwnershipGateTest extends TestCase
     }
 
     #[Test]
-    public function onlyTheMiddlewareConstructsTheStamp(): void
+    public function onlyReviewedFilesNameTheStamp(): void
     {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
-            if (1 === \preg_match('/new\s+[\\\A-Za-z_]*TenantStamp\s*\(/', $code)) {
+            if (1 === \preg_match('/\bTenantStamp\b/', $code)) {
                 $found[] = $file;
             }
         }
 
-        $this->assertSame(self::CONSTRUCTS_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
+        \sort($found);
+
+        $this->assertSame(self::NAMES_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
             . 'names, so a file that can stamp one can choose it.');
     }
 
