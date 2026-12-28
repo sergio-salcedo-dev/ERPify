@@ -108,6 +108,15 @@ export interface DateTimeProvider {
   formatIsoToRelative(iso: string): string;
 
   /**
+   * Render an ISO 8601 timestamp as the relative distance from now a narrow
+   * column holds on one line: whole elapsed units with no hedge ("11 hours
+   * ago", never "about 11 hours ago") and "now" under a minute. A month counts
+   * as 30 days, and twelve of them read as a year. Returns the raw input back
+   * when it is unparseable. Pair it with the absolute timestamp.
+   */
+  formatIsoToShortRelative(iso: string): string;
+
+  /**
    * Render an ISO 8601 timestamp as the local wall-clock time of day at
    * millisecond precision, `HH:mm:ss.SSS` (24-hour). For dense, day-grouped
    * timelines where the calendar day is the group header and each row needs

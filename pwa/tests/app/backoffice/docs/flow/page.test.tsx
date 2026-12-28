@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import DocsFlowPage from "@/app/backoffice/docs/flow/page";
+import { flows } from "@/app/backoffice/docs/flow/_lib/flows";
 import { renderServerWithIntl } from "../../../../_intl";
 
 vi.mock("next-intl/server", () => import("../../../../_intlServer"));
@@ -22,4 +23,19 @@ describe("DocsFlowPage legend", () => {
       labels.forEach((node) => expect(node.textContent).toBe(label));
     },
   );
+});
+
+describe("DocsFlowPage step strip", () => {
+  /** A strip that scrolls sideways hides its last steps behind an edge nothing marks. */
+  it("wraps its steps onto more lines instead of scrolling them out of sight", async () => {
+    await renderServerWithIntl(<DocsFlowPage />);
+
+    expect(flows.length).toBeGreaterThan(0);
+    flows.forEach((flow) => {
+      const strip = screen.getByTestId(`docs-flow__map-${flow.id}`);
+      expect(strip.className).not.toMatch(/\boverflow-/);
+      expect(within(strip).getByRole("list")).toHaveClass("flex-wrap");
+      expect(within(strip).getAllByRole("link")).toHaveLength(flow.steps.length);
+    });
+  });
 });

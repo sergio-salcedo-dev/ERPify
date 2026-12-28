@@ -56,6 +56,9 @@ Discarded: a second Dockerfile (it drifts, and it is what hid the missing packag
 `api/Dockerfile` (it puts one environment's network in the file production builds from, and trusting the CA does not cure the
 426 anyway); host networking for the running containers (it collides across worktrees).
 
+Undecided, and the owner's call: running the bootstrap from a `SessionStart` hook. It would leave no cloud session
+without a stack, and every cold container would pay the first image build before its session starts.
+
 ## What is still different here
 
 - **Unproven**: pulling every base image from an empty Docker, and starting the real `dockerd` from the script. That

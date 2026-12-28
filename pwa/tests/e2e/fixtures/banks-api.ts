@@ -1,19 +1,18 @@
 import type { Page, Route } from "@playwright/test";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 
-export interface BankFixture {
-  id: string;
-  name: string;
-  shortName: string;
-  createdAt: string;
-  updatedAt: string;
-  /**
-   * Associated-account count — the read-model field the API serializes on
-   * reads (GROUP_ACCOUNT_COUNT) and the list/single response guards require.
-   * Defaults to 0 (no accounts → the optimistic delete-guard stays inactive).
-   */
-  accountCount: number;
-  /** The logo id the bank holds. The API always sends it (`null` when none); omitted here means none. */
-  logoImageId?: string | null;
+type SearchResponse = ApiResponseBody<"backoffice_bank_search", 200>;
+type ReadResponse = ApiResponseBody<"backoffice_bank_get", 200>;
+type CreateResponse = ApiResponseBody<"backoffice_bank_create", 201>;
+type UpdateResponse = ApiResponseBody<"backoffice_bank_update", 200>;
+
+/** A bank as the API's read views send it, account count and logo id included. */
+export type BankFixture = ReadResponse["data"];
+
+/** What the API answers to a create or an update: the write views carry no account count and no logo id. */
+function writeView(bank: BankFixture): CreateResponse["data"] & UpdateResponse["data"] {
+  const { id, name, shortName, createdAt, updatedAt } = bank;
+  return { id, name, shortName, createdAt, updatedAt };
 }
 
 export const SAMPLE_BANK_A: BankFixture = {
@@ -23,6 +22,7 @@ export const SAMPLE_BANK_A: BankFixture = {
   createdAt: "2026-01-01T10:00:00Z",
   updatedAt: "2026-04-15T14:30:00Z",
   accountCount: 0,
+  logoImageId: null,
 };
 
 export const SAMPLE_BANK_B: BankFixture = {
@@ -32,6 +32,7 @@ export const SAMPLE_BANK_B: BankFixture = {
   createdAt: "2026-02-12T09:00:00Z",
   updatedAt: "2026-04-20T16:00:00Z",
   accountCount: 0,
+  logoImageId: null,
 };
 
 export const SAMPLE_BANK_C: BankFixture = {
@@ -41,6 +42,7 @@ export const SAMPLE_BANK_C: BankFixture = {
   createdAt: "2026-03-20T08:00:00Z",
   updatedAt: "2026-04-22T12:00:00Z",
   accountCount: 0,
+  logoImageId: null,
 };
 
 export const SAMPLE_BANK_D: BankFixture = {
@@ -50,6 +52,7 @@ export const SAMPLE_BANK_D: BankFixture = {
   createdAt: "2026-04-05T11:30:00Z",
   updatedAt: "2026-04-25T09:00:00Z",
   accountCount: 0,
+  logoImageId: null,
 };
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,6 +76,7 @@ export function makeBanks(count: number): BankFixture[] {
       createdAt: created,
       updatedAt: created,
       accountCount: 0,
+      logoImageId: null,
     };
   });
 }
@@ -323,7 +327,7 @@ export async function mockBanksApi(page: Page, scenario: BanksApiScenario): Prom
         const hasPrev = start > 0;
         const hasNext = start + limit < matched.length;
 
-        await fulfillJson(route, 200, {
+        const found: SearchResponse = {
           data: slice,
           pagination: {
             hasNext,
@@ -334,7 +338,8 @@ export async function mockBanksApi(page: Page, scenario: BanksApiScenario): Prom
               prev: hasPrev ? buildCursorLink(url, "before", Math.max(0, start - limit)) : null,
             },
           },
-        });
+        };
+        await fulfillJson(route, 200, found);
         return;
       }
 
@@ -365,9 +370,11 @@ export async function mockBanksApi(page: Page, scenario: BanksApiScenario): Prom
             return;
           }
           case "happy":
-          default:
-            await fulfillJson(route, 201, { data: bank });
+          default: {
+            const created: CreateResponse = { data: writeView(bank) };
+            await fulfillJson(route, 201, created);
             return;
+          }
         }
       }
 
@@ -415,9 +422,11 @@ export async function mockBanksApi(page: Page, scenario: BanksApiScenario): Prom
             return;
           }
           case "happy":
-          default:
-            await fulfillJson(route, 200, { data: bank });
+          default: {
+            const read: ReadResponse = { data: bank };
+            await fulfillJson(route, 200, read);
             return;
+          }
         }
       }
 
@@ -453,9 +462,11 @@ export async function mockBanksApi(page: Page, scenario: BanksApiScenario): Prom
             return;
           }
           case "happy":
-          default:
-            await fulfillJson(route, 200, { data: bank });
+          default: {
+            const updated: UpdateResponse = { data: writeView(bank) };
+            await fulfillJson(route, 200, updated);
             return;
+          }
         }
       }
 

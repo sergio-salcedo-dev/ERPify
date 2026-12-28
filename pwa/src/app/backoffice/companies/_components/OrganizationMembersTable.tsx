@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { DataTable, TruncatedText } from "@/components/erpify";
+import { DataTable, RelativeDate, TruncatedText } from "@/components/erpify";
 import type { DataTableColumn } from "@/components/erpify";
-import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { safeHref } from "@/context/shared/navigation/domain/safeHref";
 import type { OrganizationMember } from "@/context/backoffice/organization/domain/OrganizationMember";
 import { userRoutes } from "@/app/backoffice/users/_lib/userRoutes";
@@ -32,20 +31,9 @@ const renderStatusCell = (row: OrganizationMember) => (
   <UserStatusBadge status={row.status} testId={`organization-members__status-${row.userId}`} />
 );
 
-function JoinedCell({ row }: Readonly<{ row: OrganizationMember }>) {
-  const dates = useDateTimeProvider();
-  return (
-    <span
-      className="tabular-nums"
-      title={dates.formatIsoToLocalDateTime(row.joinedAt)}
-      data-testid={`organization-members__joined-${row.userId}`}
-    >
-      {dates.formatIsoToRelative(row.joinedAt)}
-    </span>
-  );
-}
-
-const renderJoinedCell = (row: OrganizationMember) => <JoinedCell row={row} />;
+const renderJoinedCell = (row: OrganizationMember) => (
+  <RelativeDate iso={row.joinedAt} testId={`organization-members__joined-${row.userId}`} />
+);
 
 export function OrganizationMembersTable({ members }: Readonly<{ members: OrganizationMember[] }>) {
   const t = useTranslations("organization");
