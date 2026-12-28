@@ -73,7 +73,7 @@
 # (enforcement); every `Email`-typed parameter or promoted property in `api/src` has a line, of either verdict
 # (completeness of the narrow automatic half); and every line's verdict is exactly `sensitive` or
 # `excluded :: <non-empty reason>` (no silent typo reading as neither). It runs via the unfiltered
-# `make php.unit` / `make php.unit.coverage` (CI gates on the latter) — like its sibling
+# `make php.unit` / `make php.unit.coverage` (CI gates on both, in two jobs) — like its sibling
 # `SensitiveRecipientAddressGateTest`, it has no dedicated `php.lint.*` target, so `make php.quality` does NOT
 # exercise it; run `make php.unit` locally, or filter with `--filter=PersonAddressParameterGateTest`.
 

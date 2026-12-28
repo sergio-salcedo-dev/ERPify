@@ -35,9 +35,9 @@ jobs:
   # -------------------------
   api-build:
     name: API Build (Docker)
-    # Skipped on dependabot pull requests, and every job downstream with it (api-test, api-lint,
-    # api-behat, pwa-e2e, the report and sonar `need` this one). Those PRs are almost
-    # never merged as opened: /deps-update re-resolves them into one batch PR, which
+    # Skipped on dependabot pull requests, and every job downstream with it (api-test,
+    # api-coverage, api-lint, api-behat, pwa-e2e, the report and sonar `need` this one).
+    # Those PRs are almost never merged as opened: /deps-update re-resolves them into one batch PR, which
     # runs this workflow in full — measured over 30 days, 43 of 44 were closed unmerged
     # while their CI billed ~1,650 minutes that decided nothing. Keyed on the PR's
     # AUTHOR rather than `github.actor`, so a human re-running one does not change the
@@ -121,11 +121,9 @@ jobs:
       # PHPUNIT_MEMORY_LIMIT (make/config.mk, 512M) with PHPUnit's strictness
       # intact — failOnWarning / failOnNotice / failOnDeprecation from
       # api/tools/phpunit/phpunit.dist.xml, and no
-      # --do-not-fail-on-phpunit-warning. It runs BEFORE the coverage step so the
-      # ceiling CI actually enforces is this 512M one rather than coverage's 1G,
-      # and so a PHPUnit warning is red here instead of merely printed there.
-      # Until it existed, both were exercised only on a developer's machine — and
-      # that is how the suite grew past the image's 128M default with CI green.
+      # --do-not-fail-on-phpunit-warning. The api-coverage job runs the same suite
+      # under 1G with PHPUnit warnings relaxed, so this step is the only one that
+      # enforces the ceiling and the only one where such a warning is red.
       - name: PHPUnit (strict gate — 512M ceiling, warnings fatal)
         run: make php.unit
 
@@ -135,11 +133,71 @@ jobs:
       - name: Page renderer (real sidecar)
         run: make php.renderer.integration
 
-      # Runs the unit suite a second time under Xdebug coverage and emits the
-      # Clover report the sonar job imports. Report generation, not the gate: the
+      - name: Debug
+        if: failure()
+        run: |
+          echo "=== ps ==="; docker compose ps
+          echo "=== database state ==="; docker inspect "$(docker compose ps -q database)" --format '{{json .State}}' || true
+          # OOMKilled and ExitCode live in .State, never in the log stream, and compose.dev.yaml caps
+          # every service: without these a container killed at its cap reads as a flake downstream.
+          for svc in php pwa messenger_worker; do
+            echo "=== $svc state ==="; docker inspect "$(docker compose ps -aq "$svc")" --format '{{json .State}}' || true
+          done
+          echo "=== php (last 50 lines) ==="; docker compose logs --tail=50 php || true
+          echo "=== database (last 50 lines) ==="; docker compose logs --tail=50 database || true
+          echo "=== messenger_worker (last 50 lines) ==="; docker compose logs --tail=50 messenger_worker || true
+
+  # -------------------------
+  # API COVERAGE (parallel)
+  # -------------------------
+  # Its own job rather than a step after the strict gate: neither pass reads anything the other
+  # leaves, and in series they outgrew the job's 15 minutes (measured on a slow runner: 4.6 min
+  # strict, 0.6 min renderer, 8.7 min instrumented, 1 min of setup). Apart, api-test takes about
+  # 6.5 min and this job about 10, so the wall time is this one's; the price is the setup paid
+  # twice, about 1.5 billed minutes a run.
+  api-coverage:
+    name: API Coverage (PHPUnit)
+    needs: api-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/docker-setup
+
+      - name: Build images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: "."
+          pull: true
+          load: true
+          # API-only job: build the php image (shared by messenger_worker); skip pwa.
+          targets: php
+          files: |
+            compose.yaml
+            compose.dev.yaml
+          set: |
+            php.cache-from=type=gha,scope=php-${{ github.ref_name }}
+            php.cache-from=type=gha,scope=php-main
+
+      - uses: ./.github/actions/api-vendor-cache
+
+      - name: Start API stack (backend only — no PWA)
+        run: make docker.up.wait.no-build.api
+
+      - name: Health check
+        run: curl -skSf https://localhost/api/v1/health
+
+      # The unit suite under Xdebug coverage, emitting the Clover report the sonar
+      # job imports. Report generation, not the strict gate (api-test): the
       # limit is raised to 1G for the instrumentation and PHPUnit's own
       # coverage-target warnings (inherent to coverage mode) are relaxed, so a
-      # green here proves less than the step above. Failures, deprecations and
+      # green here proves less than one there. Failures, deprecations and
       # notices still fail it.
       - name: PHPUnit (+ Clover coverage)
         run: make php.unit.coverage
@@ -169,13 +227,10 @@ jobs:
   # -------------------------
   # API LINT (parallel)
   # -------------------------
-  # Its own job rather than a step of api-test: the sweep and the two PHPUnit
-  # passes take about 3 minutes each (medians of the last 22 runs on main: 181 s
-  # and 56 + 138 s) and neither's verdict depends on the other — php.unit
-  # prepares its own test database — so in series they were the longest leg of
-  # the path to ci-status. Apart, the sweep finishes inside api-test's shadow.
-  # The two run independently: a red sweep does not stop the PHPUnit passes,
-  # nor the other way round.
+  # Its own job rather than a step of api-test: neither's verdict depends on the
+  # other — php.unit prepares its own test database — so in series they would
+  # only lengthen the path to ci-status. A red sweep does not stop the PHPUnit
+  # jobs, nor the other way round.
   api-lint:
     name: API Lint (PHP quality)
     needs: api-build
@@ -280,9 +335,9 @@ jobs:
       # One run, instrumented: the `coverage` profile inherits the default one whole (suite, contexts,
       # strict result interpretation — an undefined step still exits non-zero under it), so this is the
       # gate AND the Clover report the sonar job imports. Measured locally at 93 s against 46 s
-      # uninstrumented, which is cheaper than running the suite twice the way api-test does: PHPUnit
-      # needs its uninstrumented pass to enforce a memory ceiling and warnings coverage mode relaxes,
-      # and Behat has neither.
+      # uninstrumented, which is cheaper than running the suite twice the way api-test and
+      # api-coverage do: PHPUnit needs its uninstrumented pass to enforce a memory ceiling and warnings
+      # coverage mode relaxes, and Behat has neither.
       - name: Run Behat (+ Clover coverage)
         run: make php.behat.coverage
 
@@ -729,13 +784,13 @@ jobs:
   # separate Dependabot secret store, so SONAR_TOKEN resolves empty and the scan
   # can only ever fail "Not authorized". Skipping forfeits no analysis — Dependabot
   # touches lockfiles and pinned action digests, never analysed source.
-  # Imports the coverage reports produced by api-test and api-behat (Clover) and
+  # Imports the coverage reports produced by api-coverage and api-behat (Clover) and
   # pwa-node (lcov) as build artifacts, so the scan reports Coverage on New Code.
   # All three reports carry repo-root-relative file paths (api/src/…, pwa/src/…) that
   # resolve against this job's checkout. Still non-gating.
   sonar:
     name: SonarCloud
-    needs: [api-test, api-behat, pwa-node]
+    needs: [api-test, api-coverage, api-behat, pwa-node]
     if: >-
       (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository)
@@ -787,7 +842,7 @@ jobs:
   ci-status:
     name: CI Status
     if: always()
-    needs: [api-build, api-test, api-lint, api-behat, static, pwa-node, pwa-e2e, pwa-burn-in, sonar]
+    needs: [api-build, api-test, api-coverage, api-lint, api-behat, static, pwa-node, pwa-e2e, pwa-burn-in, sonar]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
@@ -797,6 +852,7 @@ jobs:
         env:
           R_API_BUILD: ${{ needs.api-build.result }}
           R_API_TEST: ${{ needs.api-test.result }}
+          R_API_COVERAGE: ${{ needs.api-coverage.result }}
           R_API_LINT: ${{ needs.api-lint.result }}
           R_API_BEHAT: ${{ needs.api-behat.result }}
           R_STATIC: ${{ needs.static.result }}
@@ -813,6 +869,7 @@ jobs:
             echo "|---|---|"
             echo "| API Build       | $R_API_BUILD |"
             echo "| API Tests       | $R_API_TEST |"
+            echo "| API Coverage    | $R_API_COVERAGE |"
             echo "| API Lint        | $R_API_LINT |"
             echo "| API Behat       | $R_API_BEHAT |"
             echo "| Static          | $R_STATIC |"
@@ -837,7 +894,8 @@ jobs:
           fi
 
           status=0
-          for pair in "api-build:$R_API_BUILD" "api-test:$R_API_TEST" "api-lint:$R_API_LINT" \
+          for pair in "api-build:$R_API_BUILD" "api-test:$R_API_TEST" \
+                      "api-coverage:$R_API_COVERAGE" "api-lint:$R_API_LINT" \
                       "api-behat:$R_API_BEHAT" \
                       "static:$R_STATIC" "pwa-node:$R_PWA_NODE" "pwa-e2e:$R_PWA_E2E"; do
             case "${pair#*:}" in
