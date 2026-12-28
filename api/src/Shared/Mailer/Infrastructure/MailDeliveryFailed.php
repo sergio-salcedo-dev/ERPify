@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Shared\Mailer\Infrastructure;
 
 use Erpify\Shared\ErrorContract\Application\EmailAddressRedaction;
+use Erpify\Shared\Mailer\Application\MailboxRefused;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
@@ -90,6 +91,18 @@ final class MailDeliveryFailed extends RuntimeException implements TransportExce
 
     private const string NO_REPLY_CODE = 'none';
 
+    /**
+     * The replies that turn down one mail over a connection that still works. A server may answer with one of them
+     * to the sender as well, and then it answers every mailbox alike, at once. `421` closes the connection and `5xx`
+     * of the session (`530`, `535`, `554`) refuses whatever comes next, so neither is here.
+     */
+    private const array REFUSES_ONE_MAIL = [450, 451, 452, 550, 551, 552, 553];
+
+    private function __construct(string $message, int $code, private readonly bool $refusedTheMailbox)
+    {
+        parent::__construct($message, $code);
+    }
+
     public static function from(
         #[SensitiveParameter]
         Throwable $throwable,
@@ -106,7 +119,7 @@ final class MailDeliveryFailed extends RuntimeException implements TransportExce
             self::enhancedStatusOf($throwable->getMessage()),
             \basename($throwable->getFile()),
             $throwable->getLine(),
-        )), (int) $throwable->getCode());
+        )), (int) $throwable->getCode(), \in_array($throwable->getCode(), self::REFUSES_ONE_MAIL, true));
     }
 
     /**
@@ -144,7 +157,13 @@ final class MailDeliveryFailed extends RuntimeException implements TransportExce
             $throwable::class,
             \basename($throwable->getFile()),
             $throwable->getLine(),
-        )));
+        )), 0, MailAssemblyField::Recipient === $field);
+    }
+
+    /** What a caller writing to several mailboxes is told: this one was refused, or no mail is leaving at all. */
+    public function asSeenByTheSender(): MailboxRefused|self
+    {
+        return $this->refusedTheMailbox ? MailboxRefused::because($this) : $this;
     }
 
     /**

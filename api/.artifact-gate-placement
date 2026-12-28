@@ -136,6 +136,8 @@ tests/Unit/Gate/TenantIsolationPolicyRulesGateTest.php :: home
 tests/Unit/Gate/TenantIsolationUniverseGateTest.php :: home
 tests/Unit/Gate/TenantPredicateGateTest.php :: home
 tests/Unit/Gate/TenantPredicateRulesGateTest.php :: home
+tests/Unit/Gate/TenantPredicateConditionRulesGateTest.php :: home
+tests/Unit/Gate/TenantPredicateBlindSpotGateTest.php :: home
 tests/Unit/Gate/TestDatabaseGuardGateTest.php :: home
 tests/Unit/Gate/AcceptedRiskTagRulesGateTest.php :: home
 tests/Unit/Gate/AdministratorSetLockStatementGateTest.php :: home

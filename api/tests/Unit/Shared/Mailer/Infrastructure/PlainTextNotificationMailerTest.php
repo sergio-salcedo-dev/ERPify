@@ -21,6 +21,7 @@ use Symfony\Component\Mime\Email;
  */
 #[CoversClass(PlainTextNotificationMailer::class)]
 #[CoversClass(NotificationField::class)]
+#[CoversClass(NotificationRecipient::class)]
 final class PlainTextNotificationMailerTest extends TestCase
 {
     #[DataProvider('provideTheMailIsWrittenInTheInstallationsLanguageCases')]

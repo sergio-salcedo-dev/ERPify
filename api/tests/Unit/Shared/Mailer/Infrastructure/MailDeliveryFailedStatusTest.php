@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
+use Erpify\Shared\Mailer\Application\MailboxRefused;
+use Erpify\Shared\Mailer\Infrastructure\MailAssemblyField;
 use Erpify\Shared\Mailer\Infrastructure\MailDeliveryFailed;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -19,6 +21,7 @@ use RuntimeException;
  * @internal
  */
 #[CoversClass(MailDeliveryFailed::class)]
+#[CoversClass(MailboxRefused::class)]
 final class MailDeliveryFailedStatusTest extends TestCase
 {
     /**
@@ -61,5 +64,38 @@ final class MailDeliveryFailedStatusTest extends TestCase
         $failure = MailDeliveryFailed::from(new RuntimeException('550-5.1.1 mailbox unavailable'));
 
         $this->assertStringContainsString('status 5.1.1', $failure->getMessage());
+    }
+
+    #[Test]
+    #[DataProvider('provideItTellsARefusedMailFromAServerThatTakesNoneCases')]
+    public function itTellsARefusedMailFromAServerThatTakesNone(int $code, bool $refused): void
+    {
+        $seen = MailDeliveryFailed::from(new RuntimeException('', $code))->asSeenByTheSender();
+
+        $this->assertSame($refused, $seen instanceof MailboxRefused);
+    }
+
+    /**
+     * @return iterable<string, array{int, bool}>
+     */
+    public static function provideItTellsARefusedMailFromAServerThatTakesNoneCases(): iterable
+    {
+        yield 'user unknown' => [550, true];
+        yield 'greylisted' => [451, true];
+        yield 'no connection' => [0, false];
+        yield 'the server is closing the channel' => [421, false];
+        yield 'authentication refused' => [535, false];
+    }
+
+    #[Test]
+    public function itTellsAnAddressNobodyCanWriteToFromASenderNobodyCanWriteFrom(): void
+    {
+        $seen = static fn (MailAssemblyField $field): RuntimeException => MailDeliveryFailed::whileAssembling(
+            $field,
+            new RuntimeException(),
+        )->asSeenByTheSender();
+
+        $this->assertInstanceOf(MailboxRefused::class, $seen(MailAssemblyField::Recipient));
+        $this->assertInstanceOf(MailDeliveryFailed::class, $seen(MailAssemblyField::From));
     }
 }

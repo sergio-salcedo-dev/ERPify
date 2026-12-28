@@ -29,4 +29,16 @@ final class CorruptEventStoreRowTest extends TestCase
         $this->assertSame('corrupt-event-store-row', $exception->type());
         $this->assertSame(['column' => 'payload', 'sequence' => 42], $exception->context());
     }
+
+    public function testARowThatNamesNoOrganizationSaysWhichItIs(): void
+    {
+        $exception = CorruptEventStoreRow::withoutOrganization('erpify.backoffice.bank.created', 42);
+
+        $this->assertSame('corrupt-event-store-row', $exception->type());
+        $this->assertStringContainsString('row 42', $exception->getMessage());
+        $this->assertSame(
+            ['event_name' => 'erpify.backoffice.bank.created', 'sequence' => 42],
+            $exception->context(),
+        );
+    }
 }

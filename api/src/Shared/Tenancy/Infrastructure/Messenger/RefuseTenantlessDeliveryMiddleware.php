@@ -4,28 +4,29 @@ declare(strict_types=1);
 
 namespace Erpify\Shared\Tenancy\Infrastructure\Messenger;
 
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Override;
 use ReflectionClass;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
-use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\Handler\HandlerDescriptor;
 use Symfony\Component\Messenger\Handler\HandlersLocatorInterface;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\StackInterface;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
-use Symfony\Component\Messenger\Stamp\SentToFailureTransportStamp;
 use Symfony\Component\Messenger\Stamp\StampInterface;
 
 /**
- * Refuses a delivery that names no organization when one of its handlers is {@see TenantBound}.
+ * Refuses a delivery that names no organization when one of its handlers is {@see TenantBound}, and an event of an
+ * organization that does not say which, whoever handles it: a release that did not record it queued the message, and
+ * the event log would refuse it in a way that loses the message.
  *
  * The refusal is unrecoverable, so the message goes to the failure queue on the first attempt: nothing a retry
  * does gives it an organization. A replay from the failure queue is refused as recoverable instead, because
  * Messenger deletes a message that fails there for good: it goes back to the queue it came from, out of sight
- * for {@see REPLAY_DELAY_MS} so that a command or a worker emptying that queue ends rather than meeting it again.
+ * for {@see TenantlessRefusal::REPLAY_DELAY_MS} so that a command or a worker emptying that queue ends rather than
+ * meeting it again.
  *
  * The refusal covers the whole message and not the one handler, because running the others first and failing
  * afterwards would leave a dead letter whose effects half happened.
@@ -35,8 +36,6 @@ use Symfony\Component\Messenger\Stamp\StampInterface;
  */
 final readonly class RefuseTenantlessDeliveryMiddleware implements MiddlewareInterface
 {
-    public const int REPLAY_DELAY_MS = 60_000;
-
     public function __construct(
         private ScopedTenantContext $tenant,
         #[Autowire(service: 'messenger.bus.default.messenger.handlers_locator')]
@@ -47,14 +46,27 @@ final readonly class RefuseTenantlessDeliveryMiddleware implements MiddlewareInt
     #[Override]
     public function handle(Envelope $envelope, StackInterface $stack): Envelope
     {
-        if (
-            $envelope->last(ReceivedStamp::class) instanceof StampInterface
-            && null === $this->tenant->organizationIdIfAny()
-        ) {
-            $this->refuseWhenTenantBound($envelope);
+        if ($envelope->last(ReceivedStamp::class) instanceof StampInterface) {
+            $this->refuseAnEventOfNobody($envelope);
+
+            if (null === $this->tenant->organizationIdIfAny()) {
+                $this->refuseWhenTenantBound($envelope);
+            }
         }
 
         return $stack->next()->handle($envelope, $stack);
+    }
+
+    private function refuseAnEventOfNobody(Envelope $envelope): void
+    {
+        $event = $envelope->getMessage();
+
+        if ($event instanceof OrganizationDomainEvent && !$event->namesAnOrganization()) {
+            throw TenantlessRefusal::of(
+                $envelope,
+                \sprintf('Refusing %s: the event names no organization.', $event::class),
+            );
+        }
     }
 
     private function refuseWhenTenantBound(Envelope $envelope): void
@@ -66,31 +78,12 @@ final readonly class RefuseTenantlessDeliveryMiddleware implements MiddlewareInt
                 continue;
             }
 
-            $refusal = \sprintf(
+            throw TenantlessRefusal::of($envelope, \sprintf(
                 'Refusing %s: it names no organization and %s acts for one.',
                 $envelope->getMessage()::class,
                 $class,
-            );
-
-            throw self::isReplay($envelope)
-                ? new RecoverableMessageHandlingException($refusal, retryDelay: self::REPLAY_DELAY_MS)
-                : new UnrecoverableMessageHandlingException($refusal);
+            ));
         }
-    }
-
-    /**
-     * Whether the failure queue delivered it: the envelope then names the transport it failed on, and was
-     * received from another. Every received stamp counts and not the last, because Messenger adds one naming the
-     * original transport before this runs. A message re-dispatched to its own transport names none it failed on.
-     */
-    private static function isReplay(Envelope $envelope): bool
-    {
-        $failedOn = $envelope->last(SentToFailureTransportStamp::class)?->getOriginalReceiverName();
-
-        return null !== $failedOn && \array_any(
-            $envelope->all(ReceivedStamp::class),
-            static fn (ReceivedStamp $received): bool => $received->getTransportName() !== $failedOn,
-        );
     }
 
     /**

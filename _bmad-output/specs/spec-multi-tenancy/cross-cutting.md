@@ -93,8 +93,8 @@ exactly as a fresh address does. mt-8 measures today's answer and pins the unifo
 
 ## Keyset cursors
 
-`QueryExecutionTrace::TENANT_SLOT` becomes the real organization (mt-3), so a cursor minted under A fails its
-fingerprint under B. This changes every fingerprint: outstanding cursors are invalidated once, which is
+The fingerprint's first member is the real organization (`QueryExecutionTrace::$organizationId`, mt-3), so a cursor
+minted under A fails its fingerprint under B. This changes every fingerprint: outstanding cursors are invalidated once, which is
 acceptable with no production. Builds on PR #1418's sealed cursor.
 
 ## Rate limiters and caches

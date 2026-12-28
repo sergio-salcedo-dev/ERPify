@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * @internal
  */
+#[CoversClass(BankCounter::class)]
 #[CoversClass(BankCountController::class)]
 final class BankCountControllerTest extends TestCase
 {

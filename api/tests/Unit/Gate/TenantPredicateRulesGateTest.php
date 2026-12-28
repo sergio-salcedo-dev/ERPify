@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\TenantPredicateRules;
+use Erpify\Tests\Support\PlantsTenantSource;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -17,9 +17,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversNothing]
 final class TenantPredicateRulesGateTest extends TestCase
 {
-    private const string ENTITY = 'Erpify\Shop\Domain\Entity\Bank';
-
-    private const string IMPORT = 'use Erpify\Shop\Domain\Entity\Bank;';
+    use PlantsTenantSource;
 
     private const string SCOPED = "\$this->em->createQueryBuilder()->from(Bank::class, 'b')"
         . "->where('b.organizationId = :organizationId')->setParameter('organizationId', \$id);";
@@ -85,6 +83,21 @@ final class TenantPredicateRulesGateTest extends TestCase
         yield 'a scoped query' => [self::SCOPED];
         yield 'scoped SQL' => ["\$this->db->fetchOne('SELECT total FROM bank WHERE organization_id = :o');"];
         yield 'an insert that names its owner' => ["'INSERT INTO bank (id, organization_id) VALUES (1, 2)';"];
+        yield 'SQL that scopes each table it joins' => [self::sql(
+            'SELECT 1 FROM bank b JOIN bank c ON c.id = b.id AND c.organization_id = :o WHERE b.organization_id = :o',
+        )];
+        yield 'an upsert keyed by the owner' => [self::sql(
+            'INSERT INTO bank (organization_id, total) VALUES (:o, 1) '
+            . 'ON CONFLICT (organization_id) DO UPDATE SET total = 2',
+        )];
+        yield 'DQL that scopes its class' => [
+            "\$this->em->createQuery('SELECT b FROM ' . Bank::class . ' b WHERE b.organizationId = :organizationId');",
+        ];
+        yield 'a scoped join' => [
+            "\$q->from(X::class, 'x')->join(Bank::class, 'b', 'WITH', "
+            . "'b.id = x.bankId AND b.organizationId = :organizationId');",
+        ];
+        yield 'a load of an entity nobody owns' => ['EntityManager::class; $em->find(X::class, $id);'];
         yield 'another table whose name begins alike' => ["'SELECT 1 FROM bank_account';"];
         yield 'another class of the same short name' => [
             "\$this->em->createQueryBuilder()->from(Bank::class, 'b');",
@@ -107,18 +120,5 @@ final class TenantPredicateRulesGateTest extends TestCase
         $source = "<?php class R { const SQL = 'DELETE FROM bank'; }";
 
         $this->assertSame(['class body'], \array_keys($this->rules()->violationsIn($source)));
-    }
-
-    /**
-     * @return array<string, list<string>>
-     */
-    private function violationsIn(string $body, string $import): array
-    {
-        return $this->rules()->violationsIn("<?php\n{$import}\nclass R { public function load() { {$body} } }");
-    }
-
-    private function rules(): TenantPredicateRules
-    {
-        return new TenantPredicateRules(['bank'], [self::ENTITY => 'bank']);
     }
 }

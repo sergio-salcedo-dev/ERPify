@@ -227,29 +227,30 @@ evento perdido/duplicado corrompe el contador hasta el rebuild; no ordena).
 ### D7 — `bank_count`: el proyector de referencia
 
 ```sql
-CREATE TABLE bank_count ( id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-                          total INT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL DEFAULT now() );
+CREATE TABLE bank_count ( organization_id UUID PRIMARY KEY REFERENCES organization (id),
+                          total INT NOT NULL DEFAULT 0, updated_at TIMESTAMPTZ NOT NULL );
 ```
 
-`BankCountProjector` (`subscribedTo = [bank.created, bank.deleted]`): `created → total+1`, `deleted → total−1`.
+`BankCountProjector` (`subscribedTo = [bank.created, bank.deleted]`): `created → total+1`, `deleted → total−1`, en la
+fila de la organización que nombra el evento, nunca la del contexto: un rebuild no tiene petición detrás.
 Read endpoint `GET /api/backoffice/banks/count` → `{ "total": N }` servido **desde el read model** (no
 `COUNT(*)`). El listado PWA de bancos muestra el total desde ese endpoint. Rebuild verificable: truncar
-`bank_count`, `rebuild`, el total cuadra con `COUNT(*)` de `bank` — prueba viva de reproducibilidad.
+`bank_count`, `rebuild`, el total de cada organización cuadra con su `COUNT(*)` de `bank` — prueba viva de reproducibilidad.
 
 **Read model raw DBAL + schema listener, no `#[ORM\Entity]`** (mismo criterio que el log en D4, otra categoría):
 una proyección es estado **derivado y desechable**, no un agregado — marcarla `#[ORM\Entity]` la disfrazaría de
 concepto de dominio (en este repo `#[ORM\Entity]` ⇒ entidad de dominio, y el read model vive en
 `Application`/`Infrastructure` `Projection`, no en `Domain/Entity`). Además el write del read model **debe
 commitar en la misma transacción** que el `advance` del checkpoint (D6): `DbalBankCountReadModel` inyecta la
-conexión DBAL **default** y un upsert `INSERT … ON CONFLICT (id) DO UPDATE SET total = total + :delta` que
+conexión DBAL **default** y un upsert `INSERT … ON CONFLICT (organization_id) DO UPDATE SET total = total + :delta` que
 resuelve *insert-or-increment* y el seed-clamp-a-0 en una sola sentencia atómica, uniéndose a esa transacción sin
 pasar por la UoW del EM. Con una entidad ORM habría que orquestar el `flush()` en el punto exacto, mezclar
 escrituras ORM-managed y DBAL-managed en una transacción, y un `total += 1` en PHP sería read-modify-write — todo
-coste sin beneficio para una fila singleton (la hidratación/DQL/change-tracking del ORM no compran nada aquí).
+coste sin beneficio para una fila que es un número (la hidratación/DQL/change-tracking del ORM no compran nada aquí).
 `BankCountSchemaListener` (`postGenerateSchema`) la mantiene schema-aware para que `make db.diff` la genere y no
 la borre — la gestión de esquema vía migración **sin** acoplar la proyección al ORM. Mismo patrón que el resto
 del backbone (`event_store`, `projection_checkpoint`, `handled_domain_event`: todos raw DBAL + schema listener).
-Descartado `#[ORM\Entity]`; se reevalúa en el trigger (h): si la proyección deja de ser un contador singleton y
+Descartado `#[ORM\Entity]`; se reevalúa en el trigger (h): si la proyección deja de ser un contador y
 se vuelve un read model **multi-fila consultable/ordenable/paginable/serializable** (p.ej. `SearchProjection`,
 `DashboardProjection`), ahí sí pesa una entidad ORM de lectura vs. un repositorio de lectura dedicado — lo
 dispara la *forma de consumo*, no la incomodidad de no tener entidad.

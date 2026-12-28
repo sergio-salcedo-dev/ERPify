@@ -15,17 +15,26 @@
 # has to reach every row, a rebuild) or for a PERSON, who belongs to none. "The caller has already checked" is not
 # a reason; the predicate is cheaper than the argument.
 #
-# Gate: `make php.lint.tenancy` (TenantPredicateGateTest over the tree, TenantPredicateRulesGateTest for the
-# falsifiability of each rule). Its subject is every table `api/.tenancy-table-policy` calls `tenant-owned` with no
-# `unscoped until` suffix, so a table joins by being isolated. A line whose method no longer needs it fails.
+# Gate: `make php.lint.tenancy` (TenantPredicateGateTest over the tree, TenantPredicateRulesGateTest and
+# TenantPredicateConditionRulesGateTest for the falsifiability of each rule). Its subject is every table
+# `api/.tenancy-table-policy` calls `tenant-owned` with no `unscoped until` suffix, so a table joins by being isolated.
+# A line whose method no longer needs it fails.
 #
-# What a green does NOT prove:
-#   - That the predicate binds the right organization, or that an `OR` beside it does not escape it. The tenant
-#     isolation harness reads behaviour.
-#   - Anything about a statement assembled from constants, `sprintf` or variables, or a table name taken from the
-#     ORM's metadata (the person-reference sources do this): a table the literals do not name is not seen.
+# What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that
+# source's alias; and an entity or a table named literally wherever a query or a load takes one.
+#
+# What a green does NOT prove. TenantPredicateBlindSpotGateTest pins each as a source that passes:
+#   - That the value bound is the right organization. The tenant isolation harness reads behaviour.
+#   - In SQL and DQL, that an `OR` beside the predicate does not escape it. A query builder's is refused.
+#   - Anything about a table name put together from variables or `sprintf`, or taken from the ORM's metadata (the
+#     person-reference sources do this), nor about a view over an owned table.
+#   - Anything about a builder another method changes, or one whose `where` is replaced through `add('where', …)`.
+#   - Anything about an owned entity reached by following an association of another one.
+#   - A load through a variable, `find($class, $id)`, in a file that names no entity manager, because `find` is a name
+#     our own ports use too; and a method called by a name held in a variable.
 #   - Anything about an entity already loaded: `lock()`, `refresh()` and `remove()` act on a row somebody read.
-#   - Anything about a table still owed to a story, or about SQL outside `api/src`.
+# Nor anything about a table still owed to a story, about SQL outside `api/src`, or, when a file declares two classes
+# with a method of the same name, which of the two a line exempts.
 
 Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php::reset => a rebuild empties the read model of every organization and refolds them all
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::deleteAllForUser => the erasure of a person ends their membership wherever it is

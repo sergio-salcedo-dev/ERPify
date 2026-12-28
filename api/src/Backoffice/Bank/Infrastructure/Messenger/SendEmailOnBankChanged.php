@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Shared\Event\Application\DomainEventHandlerDeduplicator;
+use Erpify\Shared\Mailer\Application\MailboxRefused;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
@@ -53,7 +54,7 @@ final readonly class SendEmailOnBankChanged
     ): void {
         // why: Messenger delivery is at-least-once, and an email is not idempotent — a
         // redelivery after a successful send would mail the recipients twice. Claim the
-        // (eventId, handler) pair first; an event that reached nobody releases the claim so the
+        // (eventId, handler) pair first; a notice that failed for everybody releases the claim so the
         // transport's retry can attempt it again. Residual: if send() dispatched the mail
         // and then threw, the release re-opens the claim and the retry re-sends — accepted,
         // because for a notification mail guaranteed delivery beats exactly-once.
@@ -71,43 +72,50 @@ final readonly class SendEmailOnBankChanged
     }
 
     /**
-     * Every administrator is sent to, a failed send included, so one dead mailbox never keeps the others from hearing.
-     * Reaching anyone discharges the event: a retry would mail again those already reached. Reaching nobody is the
-     * failure the transport retries.
+     * A mailbox that is refused never keeps the others from hearing. Any other failure ends the round: the server is
+     * not answering, and each further attempt would wait for it again.
      *
-     * @throws Throwable the first failure, when nobody was reached
+     * Reaching anyone discharges the event: a retry would mail again those already reached. Failing for everybody is
+     * what the transport retries. An organization with no active administrator has nobody to fail for, so its notice is
+     * discharged too, and logged.
+     *
+     * @throws Throwable the first failure, when there was somebody to tell and nobody was reached
      */
     private function sendToEveryAdministrator(
         BankCreatedDomainEvent|BankUpdatedDomainEvent $domainEvent,
         MailPhrase $subject,
     ): void {
         $fields = $this->fieldsOf($domainEvent);
-        $failures = [];
+        $administrators = $this->administrators->of($domainEvent->organizationId());
+        $failure = null;
         $reached = 0;
 
-        foreach ($this->administrators->of($domainEvent->organizationId()) as $administrator) {
+        foreach ($administrators as $administrator) {
             try {
                 $this->notificationMailer->send($administrator, $subject, $fields, $domainEvent::eventName());
                 ++$reached;
+            } catch (MailboxRefused $mailboxRefused) {
+                $failure ??= $mailboxRefused;
             } catch (Throwable $throwable) {
-                $failures[] = $throwable;
+                $failure ??= $throwable;
+
+                break;
             }
         }
 
-        if ([] === $failures) {
-            return;
+        if (0 === $reached && $failure instanceof Throwable) {
+            throw $failure;
         }
 
-        if (0 === $reached) {
-            throw $failures[0];
+        if (0 === $reached || $failure instanceof Throwable) {
+            $this->logger->warning('A bank notice did not reach every administrator of its organization.', [
+                'eventId' => $domainEvent->eventId(),
+                'organizationId' => $domainEvent->organizationId(),
+                'reached' => $reached,
+                'missed' => \count($administrators) - $reached,
+                'exception_class' => $failure instanceof Throwable ? $failure::class : null,
+            ]);
         }
-
-        $this->logger->warning('A bank notice did not reach every administrator of its organization.', [
-            'eventId' => $domainEvent->eventId(),
-            'reached' => $reached,
-            'failed' => \count($failures),
-            'exception_class' => $failures[0]::class,
-        ]);
     }
 
     /**

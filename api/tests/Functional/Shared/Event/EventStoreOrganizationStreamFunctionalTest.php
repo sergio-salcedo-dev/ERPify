@@ -16,7 +16,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use Override;
-use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -27,7 +27,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @internal
  */
-#[CoversNothing]
+#[CoversClass(DbalEventStore::class)]
+#[CoversClass(OrganizationDomainEvent::class)]
 final class EventStoreOrganizationStreamFunctionalTest extends KernelTestCase
 {
     private const string LOCK_NOT_AVAILABLE = '55P03';

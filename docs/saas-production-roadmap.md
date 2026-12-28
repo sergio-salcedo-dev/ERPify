@@ -9,7 +9,7 @@
 > Dependabot and scan-gate bullets of Phase A and the backup, restore-drill and
 > off-site-hook bullets of Phase G. **Nothing else here is implemented yet** (no image
 > publishing, no registry deploy, no staging split, no blue-green, no rollback,
-> no `organization_id` on a business table). Each phase is a short-lived branch off `main` delivered
+> `organization_id` on `bank` alone among the business tables). Each phase is a short-lived branch off `main` delivered
 > in small Conventional-Commits slices, matching the cadence used by the
 > prod-hardening work. Every phase carries its own **Status** line; flip it in the
 > PR that changes it.

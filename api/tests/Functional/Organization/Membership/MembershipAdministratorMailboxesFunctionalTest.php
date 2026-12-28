@@ -8,12 +8,13 @@ use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
+use Erpify\Organization\Membership\Infrastructure\MembershipAdministratorMailboxes;
 use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use Erpify\Shared\Mailer\Application\OrganizationAdministratorMailboxes;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\SeatsAnOrganization;
-use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -22,7 +23,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @internal
  */
-#[CoversNothing]
+#[CoversClass(MembershipAdministratorMailboxes::class)]
 final class MembershipAdministratorMailboxesFunctionalTest extends KernelTestCase
 {
     use SeatsAnOrganization;

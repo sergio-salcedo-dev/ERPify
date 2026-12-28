@@ -291,7 +291,7 @@ replay ([ADR D6](../adr/event-store-and-projections.md)).
 - Read path: `GET /api/v1/backoffice/banks/count` → `{ "total": <int> }`
   ([`BankCountController`](../../api/src/Backoffice/Bank/Infrastructure/Controller/BankCountController.php)).
 - Rebuild: `make sf c='event:projection:rebuild bank_count'` (or `--all`) — truncate + checkpoint 0 +
-  catch-up; the total then matches `COUNT(*)`, proving reproducibility.
+  catch-up; each organization's total then matches its own `COUNT(*)`, proving reproducibility.
 
 Catch-up is driven by `ProjectionRunner` under a per-projection checkpoint (`SELECT … FOR UPDATE` →
 exactly-once, ordered) — the same mechanism live and on rebuild. Live, it is fired by
@@ -306,7 +306,7 @@ delivered message — so a missed or duplicated delivery cannot corrupt a read m
 | Consumer | Kind | created | updated | deleted | Effect |
 |----------|------|:---:|:---:|:---:|--------|
 | `RefreshRealtimeOnBankChanged` | reactor | ● | ● | ● | Mercure publish (live only) |
-| `SendEmailOnBankChanged` | reactor | ● | ● | | Notification email; idempotent via `(eventId, handler)` claim |
+| `SendEmailOnBankChanged` | reactor | ● | ● | | Notification email to each active administrator of the event's organization; one `(eventId, handler)` claim for them all |
 | `BankCountProjector` | projector | ● | | ● | `bank_count` read model `±1` |
 | `RunProjectionsOnDomainEvent` | trigger | ● | ● | ● | Fires projector catch-up for any event |
 
@@ -343,11 +343,11 @@ What a `DomainEvent` becomes in the `event_store` (raw DBAL; full rationale in
 | `event_id` | UUID v7, `UNIQUE` — stable identity (idempotent re-append). |
 | `aggregate_id` | the subject's id (envelope). |
 | `aggregate_type` | e.g. `Backoffice.Bank`. |
-| `aggregate_version` | per-stream `MAX+1`, **informative only** — not a concurrency control. The stream `UNIQUE` spans `tenant_id`, which is always written `NULL`, and PostgreSQL defaults to `NULLS DISTINCT`, so it never fires and two concurrent appends may record the same version. Decision: [`event-store-and-projections.md`](../adr/event-store-and-projections.md). |
+| `aggregate_version` | per-stream `MAX+1`. **Informative** where `tenant_id` is `NULL`: the stream `UNIQUE` spans that column, PostgreSQL defaults to `NULLS DISTINCT`, and two concurrent appends may record the same version. For an event of an organization the `UNIQUE` is live and the append locks the stream first, so the versions are 1, 2, 3… with none repeated. Decision: [`event-store-and-projections.md`](../adr/event-store-and-projections.md). |
 | `event_name`, `event_version` | the canonical key. |
 | `payload` | JSONB object — `toPrimitives()` (domain state only), `{}` when empty (top-level coercion only). Rows written before the coercion hold `[]` and are accepted without backfill, as for `metadata`. |
 | `metadata` | JSONB object, `{}` when empty (top-level coercion only) — `correlation_id` (the id of the unit of work that published the event; absent on rows written before it was recorded on rows a person's erasure rewrote, and on events declared `StoredUncorrelated`); `causation_id` and actor stay reserved. Rows written before the coercion hold `[]` and are accepted without backfill (a backfill would be another sanctioned mutation, ADR D12); a reader treating it as an object bounds by `jsonb_typeof(metadata) = 'object'`. |
-| `tenant_id` | UUID, `NULL` today — reserved for multi-tenant isolation. |
+| `tenant_id` | UUID — the organization of an `OrganizationDomainEvent`, `NULL` for the rest. A `CHECK` per aggregate type (`event_store_bank_has_organization`) refuses one that should name it and does not. |
 | `occurred_on` | TIMESTAMPTZ — **domain** time (envelope). |
 | `recorded_on` | TIMESTAMPTZ — **system** time (when persisted). |
 

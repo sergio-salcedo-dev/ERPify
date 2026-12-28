@@ -19,6 +19,10 @@ use Override;
  * distinct, so while they had none two concurrent writers may have recorded the same version; with one the index refuses
  * the pair. The numbers follow `sequence`, the order the log is read in, and nothing reads the old ones.
  *
+ * From then on the log refuses a bank event that names no organization. The previous image writes them, and one that
+ * lands stops the projections, which run inside every sign-in: that image can neither create, change nor delete a bank
+ * until `down()` has run.
+ *
  * `down()` refuses while the banks or their events belong to more than one organization, whether or not two of them
  * share a short code: the version it returns to shows every bank to everybody, and the owner of an event would be
  * lost. It leaves the events renumbered.
@@ -37,7 +41,8 @@ final class Version20261228190000 extends AbstractMigration
             $this->holds("SELECT EXISTS (SELECT 1 FROM bank) OR EXISTS (SELECT 1 FROM event_store WHERE aggregate_type = 'Backoffice.Bank')")
                 && !$this->holds('SELECT COUNT(*) = 1 FROM organization'),
             'The existing banks can be given to an organization only when there is exactly one. '
-            . 'Provision it with organization:provision and migrate again.',
+            . 'With none, provision it past the entrypoint, which migrates first: '
+            . 'docker compose run --rm --entrypoint php php bin/console organization:provision "<name>". Then start again.',
         );
 
         $this->addSql('ALTER TABLE bank ADD organization_id UUID');
@@ -81,6 +86,7 @@ final class Version20261228190000 extends AbstractMigration
             ) numbered
             WHERE e.sequence = numbered.sequence
             SQL);
+        $this->addSql("ALTER TABLE event_store ADD CONSTRAINT event_store_bank_has_organization CHECK (aggregate_type <> 'Backoffice.Bank' OR tenant_id IS NOT NULL)");
     }
 
     #[Override]
@@ -96,6 +102,7 @@ final class Version20261228190000 extends AbstractMigration
             'The banks, or their history, belong to more than one organization, and the previous version shows every bank to everybody.',
         );
 
+        $this->addSql('ALTER TABLE event_store DROP CONSTRAINT event_store_bank_has_organization');
         $this->addSql("UPDATE event_store SET tenant_id = NULL WHERE aggregate_type = 'Backoffice.Bank'");
 
         $this->addSql(<<<'SQL'

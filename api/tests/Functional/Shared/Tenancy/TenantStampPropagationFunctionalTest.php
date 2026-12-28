@@ -11,6 +11,7 @@ use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentMessage;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddleware;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\StampTenantMiddleware;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantlessRefusal;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantStamp;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantWorkerDeliveryListener;
 use Erpify\Shared\Tenancy\Infrastructure\Monolog\OrganizationIdProcessor;
@@ -52,6 +53,7 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 #[CoversClass(ScopedTenantContext::class)]
 #[CoversClass(StampTenantMiddleware::class)]
 #[CoversClass(RefuseTenantlessDeliveryMiddleware::class)]
+#[CoversClass(TenantlessRefusal::class)]
 #[CoversClass(TenantWorkerDeliveryListener::class)]
 final class TenantStampPropagationFunctionalTest extends KernelTestCase
 {

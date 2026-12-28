@@ -66,13 +66,17 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
 
         $body = \implode("\n", $lines);
 
-        $this->mailer->send(
-            from: $this->mailFrom,
-            recipientEmail: $recipient->email,
-            subject: $mail->text('subject'),
-            text: $body,
-            html: $this->chrome->render('<pre>' . $this->chrome->escape($body) . '</pre>', $mail->locale),
-        );
+        try {
+            $this->mailer->send(
+                from: $this->mailFrom,
+                recipientEmail: $recipient->email,
+                subject: $mail->text('subject'),
+                text: $body,
+                html: $this->chrome->render('<pre>' . $this->chrome->escape($body) . '</pre>', $mail->locale),
+            );
+        } catch (MailDeliveryFailed $mailDeliveryFailed) {
+            throw $mailDeliveryFailed->asSeenByTheSender();
+        }
     }
 
     /**

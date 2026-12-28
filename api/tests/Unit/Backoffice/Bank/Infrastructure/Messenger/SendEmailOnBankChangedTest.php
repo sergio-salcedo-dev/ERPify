@@ -22,10 +22,6 @@ use RuntimeException;
 #[CoversClass(SendEmailOnBankChanged::class)]
 final class SendEmailOnBankChangedTest extends TestCase
 {
-    private const string ADMINISTRATOR = 'administrator@erpify.test';
-
-    private const string COLLEAGUE = 'colleague@erpify.test';
-
     public function testSendsNotificationWhenClaimSucceeds(): void
     {
         $mailer = new RecordingNotificationMailer();
@@ -105,55 +101,14 @@ final class SendEmailOnBankChangedTest extends TestCase
         }
     }
 
-    public function testEveryAdministratorOfTheOrganizationTheEventNamesIsToldAndNobodyElse(): void
-    {
-        $mailer = new RecordingNotificationMailer();
-        $handler = $this->makeHandler(
-            RecordingDomainEventHandlerDeduplicator::granting(),
-            $mailer,
-            [self::ADMINISTRATOR, self::COLLEAGUE],
-        );
-
-        $handler->onBankUpdated(BankUpdatedDomainEventMother::create());
-
-        $this->assertSame([self::ADMINISTRATOR, self::COLLEAGUE], $mailer->mailboxes);
-    }
-
-    public function testADeadMailboxNeitherSilencesTheOthersNorHasThemMailedAgain(): void
-    {
-        $deduplicator = RecordingDomainEventHandlerDeduplicator::granting();
-        $mailer = new RecordingNotificationMailer(new RuntimeException('mailbox gone'), self::ADMINISTRATOR);
-        $handler = $this->makeHandler($deduplicator, $mailer, [self::ADMINISTRATOR, self::COLLEAGUE]);
-
-        $handler->onBankCreated(BankCreatedDomainEventMother::create());
-
-        $this->assertSame([self::ADMINISTRATOR, self::COLLEAGUE], $mailer->mailboxes);
-        $this->assertSame(0, $deduplicator->releaseCalls, 'somebody was told, so a retry would only repeat it');
-    }
-
-    public function testAnOrganizationWithNoAdministratorIsToldNothing(): void
-    {
-        $mailer = new RecordingNotificationMailer();
-
-        $this->makeHandler(RecordingDomainEventHandlerDeduplicator::granting(), $mailer, [])
-            ->onBankCreated(BankCreatedDomainEventMother::create())
-        ;
-
-        $this->assertSame([], $mailer->mailboxes);
-    }
-
-    /**
-     * @param list<string>|null $administrators
-     */
     private function makeHandler(
         RecordingDomainEventHandlerDeduplicator $deduplicator,
         RecordingNotificationMailer $mailer,
-        ?array $administrators = null,
     ): SendEmailOnBankChanged {
         return new SendEmailOnBankChanged(
             $deduplicator,
             $mailer,
-            InMemoryAdministratorMailboxes::holding(...$administrators ?? [self::ADMINISTRATOR]),
+            InMemoryAdministratorMailboxes::holding('administrator@erpify.test'),
             new NullLogger(),
         );
     }

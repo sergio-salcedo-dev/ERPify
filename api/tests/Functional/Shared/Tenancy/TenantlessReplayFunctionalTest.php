@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Shared\Tenancy;
 use Closure;
 use DateTimeImmutable;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddleware;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantlessRefusal;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeRig;
@@ -28,6 +29,7 @@ use Symfony\Component\Messenger\Handler\HandlersLocator;
  * @internal
  */
 #[CoversClass(RefuseTenantlessDeliveryMiddleware::class)]
+#[CoversClass(TenantlessRefusal::class)]
 final class TenantlessReplayFunctionalTest extends KernelTestCase
 {
     use DrivesCorrelationProbes;
@@ -52,7 +54,7 @@ final class TenantlessReplayFunctionalTest extends KernelTestCase
             $after = $this->theOnlyDeadLetter();
             $this->assertNotSame($before, $after, $attempt . ' replay: the message was never attempted');
             $this->assertGreaterThanOrEqual(
-                RefuseTenantlessDeliveryMiddleware::REPLAY_DELAY_MS / 1000,
+                TenantlessRefusal::REPLAY_DELAY_MS / 1000,
                 $this->hiddenFor($after),
                 'a command emptying the queue meets the message again',
             );

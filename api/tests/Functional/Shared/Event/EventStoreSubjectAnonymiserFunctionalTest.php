@@ -276,7 +276,8 @@ final class EventStoreSubjectAnonymiserFunctionalTest extends KernelTestCase
             'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on) '
             . 'VALUES (CAST(:event_id AS UUID), CAST(:aggregate_id AS UUID), :aggregate_type, 1, :event_name, '
-            . '1, CAST(:payload AS JSONB), CAST(:metadata AS JSONB), NULL, :occurred_on, :occurred_on)',
+            . '1, CAST(:payload AS JSONB), CAST(:metadata AS JSONB), '
+            . "CASE WHEN :aggregate_type = 'Backoffice.Bank' THEN gen_random_uuid() END, :occurred_on, :occurred_on)",
             [
                 'event_id' => $eventId,
                 'aggregate_id' => $aggregateId,

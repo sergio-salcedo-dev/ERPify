@@ -30,6 +30,11 @@ abstract class OrganizationDomainEvent extends DomainEvent
         return $event;
     }
 
+    final public function namesAnOrganization(): bool
+    {
+        return null !== $this->organizationId;
+    }
+
     /**
      * @throws LogicException when nobody stated it, which is a defect of whoever recorded the event
      */

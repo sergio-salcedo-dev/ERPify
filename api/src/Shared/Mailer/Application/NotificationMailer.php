@@ -15,6 +15,8 @@ interface NotificationMailer
      * @param list<NotificationField> $fields
      * @param string|null             $correlationLabel When set (e.g. event name), implementations may show it on a
      *                                                  line of its own.
+     *
+     * @throws MailboxRefused when only this mailbox is at fault, so the next one is worth trying
      */
     public function send(
         NotificationRecipient $recipient,

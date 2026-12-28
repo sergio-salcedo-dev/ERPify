@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
+use Erpify\Iam\Session\Domain\Event\SessionStarted;
 use Erpify\Shared\Event\Application\DomainEventSerializer;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -67,6 +68,27 @@ final class DbalEventStoreAppendTest extends TestCase
         yield 'empty is an empty object' => [[], '{}'];
         yield 'keyed is an object' => [['correlation_id' => 'x'], '{"correlation_id":"x"}'];
         yield 'the coercion is top-level only' => [['x' => []], '{"x":[]}'];
+    }
+
+    public function testAnEventOfNoOrganizationTakesNoTurnAndNamesNone(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->expects($this->never())->method('transactional');
+        $connection->expects($this->once())->method('executeStatement')
+            ->with($this->stringStartsWith('INSERT'), $this->callback(
+                function (array $params): bool {
+                    $this->assertArrayHasKey('tenant_id', $params);
+                    $this->assertNull($params['tenant_id']);
+
+                    return true;
+                },
+            ))
+            ->willReturn(1)
+        ;
+
+        (new DbalEventStore($connection, $this->serializerReturning([], [])))
+            ->append(new SessionStarted(Uuid::generate(), Uuid::generate()))
+        ;
     }
 
     public function testAStreamUniqueViolationPropagatesUntranslated(): void
