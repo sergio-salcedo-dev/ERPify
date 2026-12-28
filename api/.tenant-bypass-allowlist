@@ -36,6 +36,5 @@
 # Nor anything about a table still owed to a story, about SQL outside `api/src`, or, when a file declares two classes
 # with a method of the same name, which of the two a line exempts.
 
-Backoffice/Bank/Infrastructure/Projection/DbalBankCountReadModel.php::reset => a rebuild empties the read model of every organization and refolds them all
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::deleteAllForUser => the erasure of a person ends their membership wherever it is
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet

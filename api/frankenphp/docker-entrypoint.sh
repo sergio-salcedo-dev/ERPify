@@ -137,6 +137,18 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	php bin/console -V
 
 	if grep -q ^DATABASE_URL= .env; then
+		# The php service alone is given the owner of the database: it changes the schema and provisions the role
+		# every service connects as, and the workers start once it is healthy. A server started without it would
+		# serve whatever schema and roles it finds, so it refuses; a worker or a one-off console run just connects,
+		# and is told below when its role is missing or is not one the row-level security policies hold.
+		AS_OWNER=''
+		if [ -n "${DATABASE_OWNER_URL:-}" ]; then
+			AS_OWNER='bin/as-database-owner'
+		elif [ "$1" = 'frankenphp' ]; then
+			echo '✗ DATABASE_OWNER_URL is unset — refusing to start: the schema and the database roles cannot be provisioned.'
+			exit 1
+		fi
+
 		echo 'Waiting for database to be ready...'
 		DB_WAIT_ATTEMPTS=60
 		ATTEMPTS_LEFT_TO_REACH_DATABASE=$DB_WAIT_ATTEMPTS
@@ -148,7 +160,7 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 		# These are liveness-probe failures, not application errors; suppressing them
 		# here (in dev AND prod) costs no real error fidelity — a database that never
 		# comes up still fails the loop, prints the error, and `exit 1`s the container.
-		until [ $ATTEMPTS_LEFT_TO_REACH_DATABASE -eq 0 ] || DATABASE_ERROR=$(SENTRY_DSN='' php bin/console dbal:run-sql -q "SELECT 1" 2>&1); do
+		until [ $ATTEMPTS_LEFT_TO_REACH_DATABASE -eq 0 ] || DATABASE_ERROR=$(SENTRY_DSN='' $AS_OWNER php bin/console dbal:run-sql -q "SELECT 1" 2>&1); do
 			if [ $? -eq 255 ]; then
 				# If the Doctrine command exits with 255, an unrecoverable error occurred
 				ATTEMPTS_LEFT_TO_REACH_DATABASE=0
@@ -179,8 +191,19 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 			echo 'The database is now ready and reachable'
 		fi
 
-		if [ "$(find ./migrations -iname '*.php' -print -quit)" ]; then
-			php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
+		# The roles come first so that the application can connect even when a migration refuses, which is when an
+		# operator has to run a command, and again afterwards for the tables the migrations added.
+		if [ -n "$AS_OWNER" ]; then
+			$AS_OWNER php bin/console database:roles:provision --no-interaction --quiet
+			if [ "$(find ./migrations -iname '*.php' -print -quit)" ]; then
+				$AS_OWNER php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing
+			fi
+			$AS_OWNER php bin/console database:roles:provision --no-interaction
+		fi
+
+		if ! php bin/console database:roles:assert --no-interaction; then
+			echo '✗ refusing to boot: DATABASE_URL must connect as the runtime role (see above).'
+			exit 1
 		fi
 	fi
 
@@ -198,6 +221,12 @@ if [ "$1" = 'frankenphp' ] || [ "$1" = 'php' ] || [ "$1" = 'bin/console' ]; then
 	fi
 
 	echo 'PHP app ready!'
+fi
+
+# The process that answers requests keeps neither the owner's credential nor the sweeps': both see every
+# organization's rows. Commands run in the container by `docker compose exec` still get them from its configuration.
+if [ "$1" = 'frankenphp' ]; then
+	unset DATABASE_OWNER_URL DATABASE_SWEEP_URL
 fi
 
 # The container log lives on the host (Docker's json-file driver), so nothing inside the container can read what

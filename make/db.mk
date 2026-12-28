@@ -2,19 +2,26 @@
 # Database (Doctrine migrations, fixtures, psql).
 # =============================================================================
 
-.PHONY: db.migrate db.diff db.status db.validate db.load.fixtures db.drop db.reset db.test.prepare db.test.reset db.test.shell db.shell db.tunnel db.tunnel.stop
+.PHONY: db.migrate db.roles db.diff db.status db.validate db.load.fixtures db.drop db.reset db.test.prepare db.test.reset db.test.shell db.shell db.tunnel db.tunnel.stop
 
-db.migrate: ## Run pending Doctrine migrations
-	@$(SYMFONY) doctrine:migrations:migrate --no-interaction --all-or-nothing
+# The roles are provisioned after the migrations too, so that a table a migration adds gets the same grants a
+# container boot would give it.
+db.migrate: ## Run pending Doctrine migrations as the owner, then refresh the database roles
+	@$(SYMFONY_DB_OWNER) doctrine:migrations:migrate --no-interaction --all-or-nothing
+	@$(SYMFONY_DB_OWNER) database:roles:provision --no-interaction
+
+db.roles: ## Provision the runtime and sweep database roles, then check what the application connects as
+	@$(SYMFONY_DB_OWNER) database:roles:provision --no-interaction
+	@$(SYMFONY) database:roles:assert --no-interaction
 
 db.diff: ## Generate migration from entity/schema diff
-	@$(SYMFONY) doctrine:migrations:diff
+	@$(SYMFONY_DB_OWNER) doctrine:migrations:diff
 
 db.status: ## Migration status
-	@$(SYMFONY) doctrine:migrations:status
+	@$(SYMFONY_DB_OWNER) doctrine:migrations:status
 
 db.validate: ## Validate ORM mapping against the database
-	@$(SYMFONY) doctrine:schema:validate
+	@$(SYMFONY_DB_OWNER) doctrine:schema:validate
 
 # The rebuild is not a tidy-up, it is what makes the load complete. Fixtures build aggregates through
 # their domain factories, so each records a domain event; `RecordSeededDomainEventsProcessor` appends
@@ -23,11 +30,11 @@ db.validate: ## Validate ORM mapping against the database
 # log is seeded and every projection still reads its pre-seed value. That is the exact shape of the bug
 # this replaces: a banks list header reading "0 banks total" above 31 seeded rows.
 db.load.fixtures: ## Load Hautelook Alice fixtures (purge first), then replay projections over the seeded event log
-	@$(SYMFONY) hautelook:fixtures:load --no-interaction --purge-with-truncate
+	@$(SYMFONY_DB_OWNER) hautelook:fixtures:load --no-interaction --purge-with-truncate
 	@$(SYMFONY) event:projection:rebuild --all
 
 db.drop: ## Drop DB (destructive)
-	@$(SYMFONY) doctrine:schema:drop --force --full-database --no-interaction
+	@$(SYMFONY_DB_OWNER) doctrine:schema:drop --force --full-database --no-interaction
 
 db.reset: db.drop db.migrate db.load.fixtures ## Drop DB → migrate → fixtures (destructive)
 
@@ -46,8 +53,9 @@ db.reset: db.drop db.migrate db.load.fixtures ## Drop DB → migrate → fixture
 db.test.prepare: ## Create + migrate the test database (<dbname>_test); idempotent
 	$(call guard_var_writable,db.test.prepare)
 	@$(PHP_TEST) php tools/phpunit/assert-test-database.php
-	@$(PHP_TEST) bin/console doctrine:database:create --if-not-exists --no-interaction
-	@$(PHP_TEST) bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing --allow-no-migration
+	@$(PHP_TEST) $(AS_DB_OWNER) php bin/console doctrine:database:create --if-not-exists --no-interaction
+	@$(PHP_TEST) $(AS_DB_OWNER) php bin/console doctrine:migrations:migrate --no-interaction --all-or-nothing --allow-no-migration
+	@$(PHP_TEST) $(AS_DB_OWNER) php bin/console database:roles:provision --no-interaction --quiet
 
 # The destructive counterpart. `db.drop`/`db.reset` run under APP_ENV=dev and therefore cannot reach a test
 # database at all, which leaves one state unrecoverable without this: editing a migration already applied

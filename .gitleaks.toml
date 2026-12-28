@@ -53,9 +53,11 @@ keywords = ["://"]
 description = "Committed placeholders, each by its whole value"
 regexTarget = "secret"
 regexes = [
-    '''^(pass|pw|guest|s3cr3t|hunter2|erpify_password|!ChangeMe!)$''',
+    '''^(pass|pw|guest|s3cr3t|hunter2|erpify_password|erpify_app_password|!ChangeMe!)$''',
     # `${USER:-default}:${PASSWORD:-default}`, read from the first colon on.
     '''^-erpify_user\}:\$\{POSTGRES_PASSWORD:[-]erpify_password\}$''',
+    # The same for the two roles whose name is a literal.
+    '''^\$\{DATABASE_(APP|SWEEP)_PASSWORD:[-]erpify_(app|sweep)_password\}$''',
     '''^-app\}:\$\{MYSQL_PASSWORD:-!ChangeMe!\}$''',
 ]
 

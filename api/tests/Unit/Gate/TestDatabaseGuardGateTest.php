@@ -81,7 +81,7 @@ final class TestDatabaseGuardGateTest extends TestCase
     public function testItRefusesWhenTheSuffixIsAbsentAltogether(): void
     {
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageMatches('/No `doctrine\.dbal\.dbname_suffix`/');
+        $this->expectExceptionMessageMatches('/No `doctrine\.dbal\.connections\.default\.dbname_suffix`/');
 
         RefuseRuntimeDatabaseGuard::refuseUnlessTestDatabase(self::RUNTIME_DSN, $this->configWithoutSuffix(), null);
     }
@@ -156,7 +156,7 @@ final class TestDatabaseGuardGateTest extends TestCase
 
     private function configDeclaring(string $suffix): string
     {
-        return $this->writeConfig(\sprintf("doctrine:\n    dbal:\n        dbname_suffix: %s\n", $suffix));
+        return $this->writeConfig(\sprintf("doctrine:\n    dbal:\n        connections:\n            default:\n                dbname_suffix: %s\n", $suffix));
     }
 
     private function configWithoutSuffix(): string

@@ -204,9 +204,14 @@ else
   PHP_BEHAT_COVERAGE := $(DOCKER_COMPOSE_EXEC) -e APP_ENV=test -e XDEBUG_MODE=coverage -e MINK_BASE_URL=$(MINK_BASE_URL) $(PHP_SERVICE)
 endif
 
+# Runs a command as the owner of the database: migrations, truncating loads, the roles themselves. Everything else
+# connects as the application does. Prefix of `php …`, after the environment: `$(PHP_CONT) $(AS_DB_OWNER) php …`.
+AS_DB_OWNER := bin/as-database-owner
+
 PHP       := $(PHP_CONT) php
 COMPOSER  := $(PHP_CONT) composer
 SYMFONY   := $(PHP) bin/console
+SYMFONY_DB_OWNER := $(PHP_CONT) $(AS_DB_OWNER) php bin/console
 
 # —— Route manifest ————————————————————————————————————————————————————————
 # The committed inventory of the API's PRODUCTION routes, written by

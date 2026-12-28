@@ -1,11 +1,25 @@
+parameters:
+    database_sweep_absent: 'postgresql://no-sweep-role@127.0.0.1:1/none'
+
 doctrine:
     dbal:
-        url: '%env(resolve:DATABASE_URL)%'
-        server_version: '19'
-        # Introspect jsonb as the JSONB type: DBAL otherwise maps it to JSON plus a deprecated `jsonb` platform option.
-        mapping_types:
-            jsonb: jsonb
-        profiling_collect_backtrace: '%kernel.debug%'
+        default_connection: default
+        connections:
+            default:
+                url: '%env(resolve:DATABASE_URL)%'
+                server_version: '19'
+                # Introspect jsonb as the JSONB type: DBAL otherwise maps it to JSON plus a deprecated `jsonb` platform option.
+                mapping_types:
+                    jsonb: jsonb
+                profiling_collect_backtrace: '%kernel.debug%'
+            # The connection of a platform sweep, on a role the row-level security policies do not hold. Each service
+            # that takes it is a line of .tenant-bypass-allowlist, and none may be reachable from a controller. The
+            # process that answers requests is not given its URL, so the fallback is an address nothing answers at.
+            sweep:
+                url: '%env(resolve:default:database_sweep_absent:DATABASE_SWEEP_URL)%'
+                server_version: '19'
+                mapping_types:
+                    jsonb: jsonb
         types:
             datetimetz: Erpify\Shared\Persistence\Infrastructure\DateTimeTzMicrosType
             datetimetz_immutable: Erpify\Shared\Persistence\Infrastructure\DateTimeTzMicrosType

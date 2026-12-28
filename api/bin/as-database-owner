@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs a command connected as the owner of the database, the role that may change the schema, truncate a table and
+# create a role. The application's own URL travels beside it as DATABASE_RUNTIME_URL, for the command that provisions
+# the role it names.
+#
+#   bin/as-database-owner php bin/console doctrine:migrations:migrate
+set -eu
+
+: "${DATABASE_OWNER_URL:?DATABASE_OWNER_URL is not set: only the php service is given the URL of the owner of the database}"
+
+DATABASE_RUNTIME_URL="${DATABASE_RUNTIME_URL:-${DATABASE_URL:-}}"
+DATABASE_URL="$DATABASE_OWNER_URL"
+export DATABASE_RUNTIME_URL DATABASE_URL
+
+exec "$@"
