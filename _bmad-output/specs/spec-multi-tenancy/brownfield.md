@@ -5,7 +5,7 @@ story re-measures on its own branch.
 
 ## Tables (29 live, 46 migrations)
 
-`media` was created and dropped. Classes: **T** tenant-owned, **I** identity plane (class depends on OQ-3),
+`media` was created and dropped. Classes: **T** tenant-owned, **I** identity plane (per person, OQ-3 (b)),
 **L** shared log that carries tenant rows, **P** platform or operational.
 
 | Table | Class | Context | Carries org today | Global uniques to scope | Story |
@@ -44,8 +44,8 @@ Totals: 12 tenant-owned (3 already carry the id), 7 identity plane, 5 shared log
 
 Facts that shape the plan:
 
-- The identity plane hangs off `identity_user`. Under OQ-3 (a) or (b) those seven tables stay per person and
-  reach a tenant only through `membership`; under (c) all seven become tenant-owned.
+- The identity plane hangs off `identity_user`. With OQ-3 answered (b) those seven tables stay per
+  person and reach a tenant only through `membership`.
 - `event_store.tenant_id` is reserved and written `NULL`; PostgreSQL treats `NULL`s as distinct, so the stream
   constraint has never fired. Writing a real tenant arms it, and `DbalEventStore` documents that a violation
   propagates untranslated.

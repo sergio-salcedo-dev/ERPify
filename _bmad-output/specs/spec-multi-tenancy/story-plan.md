@@ -1,7 +1,7 @@
 # Story plan
 
-Fifteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
-recorded adversarial pass besides the three review layers; fourteen of fifteen do, because the epic is
+Seventeen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; sixteen of seventeen do, because the epic is
 authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 ## Order, dependencies, blocks
@@ -10,24 +10,27 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 | --- | --- | --- | --- | --- | --- |
 | mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | none |
 | mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | none |
-| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | OQ-5 |
+| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | none |
 | mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | none |
-| mt-5 | Bank accounts and their evidence | M | yes | mt-4 | OQ-5 |
+| mt-5 | Bank accounts and their evidence | M | yes | mt-4 | none |
 | mt-6 | Documents | L | yes | mt-4 | none |
-| mt-7 | Images | M | yes | mt-4 | OQ-3 (avatar only) |
+| mt-7 | Images | M | yes | mt-4 | none |
 | mt-8 | Identity plane, invitations and administrator invariants per organization | L | yes | mt-4, PR #1417 | none |
-| mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | OQ-7 |
+| mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | none |
 | mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
-| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-8 | OQ-8 |
-| mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | OQ-3, OQ-4 |
-| mt-13 | Organization switcher in the PWA | M | no | mt-12 | OQ-3 |
-| mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | OQ-6 |
+| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-8 | none |
+| mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | none |
+| mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
+| mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
+| mt-16 | Platform operator principal | L | yes | mt-11 | OQ-9 |
+| mt-17 | Platform screen: list and register organizations | M | yes | mt-11, mt-16 | none |
 | mt-15 | Closure: nothing left unscoped | S | yes | all | none |
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
 table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after mt-8.
-mt-12 and mt-14 are serial with each other; mt-13 follows mt-12.
+mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. mt-16 then mt-17 follow mt-11 and can run beside
+mt-12 to mt-14. mt-15 closes last.
 
 **Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1 and its routes
 the same in G3; both lists only shrink. With one organization per installation, an unscoped context leaks
@@ -113,7 +116,7 @@ refuses to provision one while either list is non-empty.
 
 - `image.organization_id`; `GET /images/{imageId}` answers an image of another organization as absent;
   `docs/adr/image-read-route-contract.md` D1 amended; the bank logo and avatar write paths stamp it.
-- Avatar visibility across organizations is specified under the checkpoint, after OQ-3.
+- Avatar visibility across organizations is specified under the checkpoint, for a person with several memberships.
 - The through-Caddy probes (`BankLogoThroughCaddyTest`, `UserAvatarThroughCaddyTest`) still own only their rows.
 
 ### mt-8. Identity plane and invitations
@@ -145,8 +148,9 @@ refuses to provision one while either list is non-empty.
 
 ### mt-11. Provisioning and operations
 
-- `organization:provision` creates a further organization and refuses while G1 or G3 lists anything
-  `unscoped`; `organization:administrator:create --organization`.
+- One use case creates an organization, the first or a further one, and refuses while G1 or G3 lists anything
+  `unscoped`; `organization:provision` drives it and is also how an installation bootstraps;
+  `organization:administrator:create --organization`. mt-17 calls the same use case.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
   per-organization restore or export, installation-wide erasure ledger.
@@ -169,12 +173,36 @@ refuses to provision one while either list is non-empty.
 
 ### mt-14. Removal from one organization
 
-- A use case removes the membership and anonymises the person's references in that organization's rows;
+- A use case removes the membership, erases the account when it was the last one, and anonymises the person's references in that organization's rows;
   `PersonReferenceSource` and `identity:gdpr:reconcile-subject-references` take the organization axis.
 - Acceptance: a person in A and B is removed from A; no row of A names them; B's rows, their sign-in and their
   second factor are intact; the reconciler reports zero for both.
 - `api/.person-reference-policy`, `api/.audit-resource-types` and the audit ADR updated; the route is
   `credential-affecting`.
+
+### mt-16. Platform operator principal
+
+- What the operator is, is OQ-9's answer; nothing starts without it.
+- An authentication boundary of its own: an organization's session opens no platform route and an operator's
+  session opens no route of an organization, both proven over the route manifest rather than a hand-kept list.
+- The operator holds no `Role`, belongs to no organization and has no tenant in context, so a tenant-owned read
+  under an operator throws; a test proves no tenant-owned table is reached.
+- The second factor is required before any platform route answers. Operators are created by command line only;
+  the command is `platform` in G4 and the operator's table `platform` in G1.
+- `authorization-model-boundaries` D1 is amended: the principal exists, impersonation and support access do not.
+  `api/.credential-proof-policy`, `api/.person-reference-policy` and the person's erasure cover the operator.
+
+### mt-17. Platform screen
+
+- Two acts: list the organizations and register one, through mt-11's use case, with its refusals. No route
+  takes an organization id, so no screen opens an organization.
+- The list shows name, state and first administrator, and nothing else. `Organization` holds no state today and
+  the administrator is a member's personal data in tables the operator may not read: the story specifies where
+  the record keeps both and who erases the second.
+- Registering is `credential-affecting` (it decides who holds administrative authority) and audited; the new
+  administrator signs in and sees empty lists.
+- G3 classifies both routes `platform`; the probes of every tenant-scoped route run with an operator's session.
+- PWA: a segment of its own, route titles, copy-language and generated-types gates green.
 
 ### mt-15. Closure
 
