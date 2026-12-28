@@ -28,8 +28,27 @@ final readonly class ForeignIdProbe
     {
         yield from $this->ownersControl($route, $probe);
 
-        $noRow = TenantRouteRequests::absent($this->exchange->theirs()->value($probe->resource()));
-        $absent = $this->exchange->ask($route, $this->exchange->ours(), $probe, $noRow)->answer;
+        // A parameter of the query is a place in a list, which gives nothing away to whoever has no row after it.
+        $turns = TenantRouteProbe::QUERY === $probe->kind
+            ? $this->exchange->bothWays()
+            : [[$this->exchange->ours(), $this->exchange->theirs()]];
+
+        foreach ($turns as [$caller, $other]) {
+            yield from $this->asked($route, $probe, $caller, $other);
+        }
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    private function asked(
+        string $route,
+        TenantRouteProbe $probe,
+        SeededOrganization $caller,
+        SeededOrganization $other,
+    ): Generator {
+        $noRow = TenantRouteRequests::absent($other->value($probe->resource()));
+        $absent = $this->exchange->ask($route, $caller, $probe, $noRow)->answer;
         Assert::assertSame(
             TenantRouteProbe::FILTER === $probe->kind ? 200 : $probe->refusal,
             $absent->status,
@@ -37,7 +56,9 @@ final readonly class ForeignIdProbe
         );
 
         foreach ($probe->resources as $resource) {
-            yield from $this->foreign($route, $probe, $resource, $absent->comparable($noRow));
+            $foreign = $this->exchange->ask($route, $caller, $probe, $other->value($resource));
+
+            yield from $this->foreign($route, $probe, $resource, $other, $foreign, $absent->comparable($noRow));
         }
     }
 
@@ -79,11 +100,15 @@ final readonly class ForeignIdProbe
     /**
      * @return Generator<int, string>
      */
-    private function foreign(string $route, TenantRouteProbe $probe, string $resource, string $absent): Generator
-    {
-        $theirs = $this->exchange->theirs();
+    private function foreign(
+        string $route,
+        TenantRouteProbe $probe,
+        string $resource,
+        SeededOrganization $theirs,
+        Exchanged $foreign,
+        string $absent,
+    ): Generator {
         $theirRow = $theirs->value($resource);
-        $foreign = $this->exchange->ask($route, $this->exchange->ours(), $probe, $theirRow);
         Assert::assertTrue(
             $foreign->rows->hadRowOf($theirRow, $this->namedBy($probe, $theirRow)),
             \sprintf('%s: no row of %s was there to be compared.', $route, $resource),

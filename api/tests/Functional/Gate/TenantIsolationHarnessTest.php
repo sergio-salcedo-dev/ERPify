@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
+use Erpify\Tests\Doctrine\TestDebugDataHolder;
 use Erpify\Tests\Functional\Gate\TenantIsolation\CollectionProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\ForeignIdProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\HeldValueProbe;
@@ -48,6 +49,8 @@ final class TenantIsolationHarnessTest extends WebTestCase
     protected function tearDown(): void
     {
         $this->exchange->forget();
+        // It keeps every query with its trace, by static state that nothing in this lane empties.
+        (new TestDebugDataHolder())->resetScenario();
         parent::tearDown();
     }
 
