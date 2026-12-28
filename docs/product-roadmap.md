@@ -77,8 +77,10 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (existen `Organization` y `Membership`, pero
-  ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
+- **A medias:** multi-tenant (existen `Organization` y `Membership`, y están
+  entregados la organización en contexto, los registros de tablas, rutas y puntos de
+  entrada y el banco de pruebas con dos organizaciones; el aislamiento de los datos está
+  pendiente: ninguna tabla de negocio lleva `organization_id`; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias

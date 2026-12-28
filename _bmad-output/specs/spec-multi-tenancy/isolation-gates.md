@@ -58,18 +58,26 @@ Reads `api/src` with `token_get_all`.
 Proves behaviour, route by route, and covers a new route by construction.
 
 - **Registry** `api/.tenant-isolation-policy`, one line per route name of `api/.route-manifest.json`:
-  `tenant-scoped :: <probe>`, `identity-scoped` (acts only on the caller: `/me`, sessions), `anonymous`
-  (must also match `api/.public-access-exemptions`), `platform`, or `unscoped until mt-N`. Completeness and
-  staleness are checked against the manifest, so a new route fails until it is classified.
+  `tenant-scoped :: <probe>`, `identity-scoped` (acts only on the caller: `/me`, sessions, the caller's avatar),
+  `anonymous` (must also match `api/.public-access-exemptions`) or `platform`. A `tenant-scoped` line not isolated
+  yet keeps its probes and ends in ` :: unscoped until mt-N`. Completeness and staleness are checked against the
+  manifest, so a new route fails until it is classified. The clause grammar, and how a story moves a line, are in
+  the registry's header and nowhere else.
+- **Both directions run:** an isolated line must pass every probe, and an owed one must still fail at least one,
+  so each run shows the probes able to fail and a route isolated early loses its suffix then. The kernel-free half,
+  registry against manifest, OpenAPI and sort maps, is `TenantIsolationPolicyGateTest` in `make php.lint.tenancy`.
+- **Every probe starts with a control:** the same request, sent by the organization that owns what it names, has
+  to succeed and show something of its own.
 - **Seed:** two organizations, each with an administrator and one row of every tenant-owned aggregate, built
   through the domain factories. Sentinel ids, never counts: a purge and reload restores a count.
 - **Generic probes**, run for every `tenant-scoped` route with a data provider:
   1. **Foreign id in the path.** Organization A's session, organization B's id: the answer equals, in status,
-     `type` and body shape, the answer for an id that does not exist. Never 403.
+     headers and body, the answer for an id that does not exist. That is 404, except where the line declares what
+     the route answers about an absent id (409 for the predecessor of a version, 410 for an upload).
   2. **No effect.** After a refused `PUT`, `PATCH`, `POST` or `DELETE`, B's row, its events and its audit rows
      are unchanged, compared by content.
-  3. **Collections.** Every list and search route, every sort and each page of a cursor walk, under A: no
-     sentinel of B in the body. A cursor minted under A is refused under B.
+  3. **Collections.** Every list and search route, every sort and each page of a cursor walk, under A: every row
+     of A, no sentinel of B, and a count equal to the rows walked. A cursor minted under A is refused under B.
   4. **Foreign id in the body.** The UUID-formatted request properties are derived from `api/openapi.json`;
      each must have a probe sending B's id (a bank account naming B's bank, evidence naming B's document), and
      a new UUID property without one fails. Operations listed in `api/.openapi-untyped-operations` declare
@@ -77,8 +85,9 @@ Proves behaviour, route by route, and covers a new route by construction.
   5. **Uniqueness.** A value B already holds (bank short code, IBAN, idempotency key) is accepted under A with
      the success status, not 409.
 - **Per-route probe** only where a route has no id and no collection (an export, a counter): the registry line
-  names the test method.
-- **Blind:** side channels the response does not carry (timing, a mail, a Mercure update, a log line), a route
+  names the assertion.
+- **Blind:** side channels the response does not carry (timing, a mail, a Mercure update, a log line), a foreign
+  id in a filter of the query string, a route
   classified `identity-scoped` or `platform` wrongly, and everything that is not HTTP. Mails and realtime get
   their own assertions in mt-3, mt-8 and mt-10; commands and handlers are G4's.
 

@@ -76,7 +76,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   projector totals per organization and `event:projection:rebuild` reproduces it.
 - `TENANT_SLOT` is the session organization; a cursor of A is refused under B.
 - The bank-changed mail goes to administrators of the row's organization only.
-- G2 exists and covers Bank; G3's ten bank routes read `tenant-scoped` and pass all five probes.
+- G2 exists and covers Bank; the eight bank routes G3 owes to this story lose their suffix, and so does
+  `organization_member_search`, whose rows are already scoped and whose cursor `TENANT_SLOT` settles. The ninth,
+  the realtime authorization, is mt-10's.
 - Plan test over a seeded, `ANALYZE`d two-organization population shows the tenant-led index in use.
 - `api/.person-reference-policy`, `docs/architecture-api.md`, `docs/rules/database.md` updated.
 
@@ -100,14 +102,16 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - `bank_account` and `bank_account_evidence` carry the organization; IBAN unique per organization; an account
   cannot name a bank, nor evidence a document, of another organization (G3 probe 4).
 - `bank-account:gdpr:erase-subject` takes `--organization`; the encryption scope is unchanged.
-- Ten routes pass G3; policies added; plan test for the trigram and keyset indexes.
+- The ten routes G3 owes to this story lose their suffix (the eleventh, the realtime authorization, is mt-10's);
+  policies added; plan test for the trigram and keyset indexes.
 
 ### mt-6. Documents
 
 - `document`, `document_series`, `document_custody`, `upload_intent` carry the organization, set on insert and
   never updated; idempotency keys unique per organization.
-- Declare, content upload, read, preview, versions, erase and series routes (11) pass G3, including a content
-  `PUT` against another organization's intent and a version filed on another organization's series.
+- The nine document routes G3 owes to this story lose their suffix, a version filed on another organization's
+  series included. Declare and the content `PUT` already pass, because an upload and its idempotency key belong to
+  the person who declared it; they must go on passing when the key becomes the organization's.
 - The scan sweep, reaper, completion sweep, ledger replay and storage probe are `platform` in G4 with their
   bypass lines; `make php.lint.document-custody`, `php.lint.documents-ingest`, `php.lint.replay-erasure` and
   `php.lint.crypto-read-boundary` stay green with no new sanctioned mutation.
@@ -124,8 +128,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 ### mt-8. Identity plane and invitations
 
-- The twelve `/backoffice/users` routes list and act only on identities with a membership in the caller's
-  organization; another organization's user id is absent (G3).
+- The ten `/backoffice/users` routes G3 owes to this story and `backoffice_invitation_create` lose their suffix;
+  the other two, which set and remove an avatar, act on the caller alone. They list and act only on identities
+  with a membership in the caller's organization; another organization's user id is absent (G3).
 - Invitations: creation, resend, revoke and the three CLIs act within one organization; inviting an address
   that belongs to another organization's member answers exactly as a fresh address does.
 - Accepting an invitation, resetting a password or redeeming a recovery secret while another organization's session
@@ -144,14 +149,15 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 
 - `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
   backfilled from the sole organization by the migration.
-- Timeline, record history and every filter are tenant-scoped; both audit routes pass G3; a row with no
+- Timeline, record history and every filter are tenant-scoped; the three audit routes, the export among them, lose
+  their suffix in G3; a row with no
   organization is returned to no organization.
 - Tenant-led indexes with a plan test; `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
   `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
 
 ### mt-10. Realtime
 
-- Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
+- Both realtime authorize routes lose their suffix in G3. Topics carry the organization; the authorize routes issue a cookie for the session organization's topics
   only; the publisher reads the organization from the event.
 - Test: a subscriber of A receives nothing when B's bank changes (hub-level, not a mock).
 - PWA subscriptions use the topic the API returns; `make pwa.quality` green.
@@ -161,6 +167,11 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 - One use case creates an organization, the first or a further one, and refuses while G1, G3 or G4 lists
   anything `unscoped`, its own line in G4 going with this story; `organization:provision` drives it and is also how an installation bootstraps;
   `organization:administrator:create --organization`. mt-17 calls the same use case.
+- **The refusal needs a reader of its own in `api/src`.** The three registries are files of the `api/` root and the
+  prod image ships them (`.dockerignore` excludes `tests/`, `docs/` and Markdown, none of which they are), but
+  their parser, `TenancyRegistry`, lives in `tests/Support` and does not ship. The story decides between a runtime
+  reader and a fact computed when the image is built, and proves it inside the prod image: a registry that is not
+  found refuses, and never reads as empty.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
   per-organization restore or export, installation-wide erasure ledger.
@@ -209,7 +220,8 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   takes an organization id, so no screen opens an organization.
 - The list shows name, state and first administrator, and nothing else. `Organization` holds no state today and
   the administrator is a member's personal data in tables the operator may not read: the story specifies where
-  the record keeps both and who erases the second.
+  the record keeps both and who erases the second. It first defines them: which states an organization has and what
+  moves it between them, and who the first administrator is once that person is demoted, leaves or is erased.
 - Registering is `credential-affecting` (it decides who holds administrative authority) and audited; the new
   administrator signs in and sees empty lists.
 - G3 classifies both routes `platform`; the probes of every tenant-scoped route run with an operator's session.

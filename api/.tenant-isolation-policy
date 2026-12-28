@@ -1,0 +1,152 @@
+# Every route production serves, classified by whose data it answers with, and the probes that hold it to that.
+#
+# WHY THIS FILE EXISTS. One installation serves several organizations and none may read, change or infer another's
+# data. A route nobody classified is where that would happen with every other gate green. The universe is
+# `api/.route-manifest.json`, so a new route fails until it has a line.
+#
+# Format, one per line:
+#   <route name> => tenant-scoped :: <probe> [:: <probe>]... [:: unscoped until mt-<n>]
+#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>]]
+#   <route name> => anonymous
+#   <route name> => platform :: <reason>
+#
+#   tenant-scoped    answers with, or acts on, rows of the session's organization and no other.
+#   identity-scoped  acts on the caller alone. If it takes an id, that id may only be the caller's, and the
+#                    probe shows it.
+#   anonymous        served without a session; a pattern of `api/.public-access-exemptions` admits its path.
+#   platform         answers with nothing of any organization.
+#
+# The probes. A <resource> is a value `TwoOrganizations` seeds in each organization under that name:
+#   path <parameter>=<resource> [answers <4xx>]
+#       Another organization's id answers exactly as an id that does not exist (404 unless declared), shows nothing
+#       of theirs and leaves their rows, events and audit entries as they were. One per path parameter.
+#   fixed <parameter>=<value>
+#       A path parameter that names no row, and the value to send.
+#   body <property>=<resource>
+#       The same as `path`, for a value in the payload. One per UUID property `api/openapi.json` declares; an operation
+#       with no typed body declares its own.
+#   collection <resource>,... by <sort>,...
+#       A walk of every page under every sort shows the caller each named row and nothing of anybody else's, its
+#       count is the number of rows walked, and its cursor is refused to another organization. The sorts are
+#       compared with every `SortFieldMap` in the source.
+#   accepts <property>=<resource>
+#       A unique value another organization holds is accepted as a free one is.
+#   method <name>
+#       For a route with neither an id nor a list: an assertion of `TenantIsolationHarnessTest`.
+#
+# HOW A ROUTE BECOMES ISOLATED. A story that isolates a context does this for each of its lines here:
+#   1. Pass the organization of the session to the query, and make the row carry it. Seeding goes through the
+#      domain factories, so a factory that starts taking the organization is given it in `TwoOrganizations`.
+#   2. Delete ` :: unscoped until mt-<n>` and nothing else. While the suffix is there at least one probe has to
+#      fail, so a route that is already isolated turns `TenantIsolationHarnessTest` red until it goes. Whoever
+#      deletes the last suffix deletes `anOwedRouteStillGivesSomethingAway` with it, which has nothing left to run.
+#   3. Run `make php.unit c='--filter=TenantIsolationHarnessTest'`. Every probe of the line now has to pass. A failure
+#      names what was given away. If a probe itself is wrong, correct the probe; do not drop the clause.
+#   4. A new route gets its probes in the pull request that adds it. A new kind of row gets a resource in
+#      `TwoOrganizations`, whose values are searched for in every answer from then on.
+# A line whose probes an earlier story settled only in part keeps its suffix until the last of them passes.
+# A suffix may only be removed, or moved to another story while the route is not isolated yet.
+#
+# Gate: `make php.lint.tenancy` (TenantIsolationPolicyGateTest over this file, TenantIsolationPolicyRulesGateTest for
+# the falsifiability of each rule) reads the lines and no answer. The probes run in `make php.unit`.
+#
+# What a green does NOT prove:
+#   - That a verdict is right. `platform` or `identity-scoped` over a route that serves an organization's rows
+#     passes, and review is the only control on that direction. An `identity-scoped` line without a probe is a
+#     statement nobody checks here.
+#   - Anything an answer does not carry: its timing, a mail, a realtime update, a log line, a queued message.
+#   - A foreign id in the query string, in a filter for instance, or in a payload property that is neither a UUID
+#     nor named by a clause.
+#   - That a refusal is the same for every state a foreign row may be in; the seed has one row of each kind.
+#   - Commands, handlers and schedules, which `api/.tenant-entry-points` lists.
+
+# —— the installation ——
+backoffice_health                          => platform :: answers that the process is up
+backoffice_health_database                 => platform :: answers that the database is reachable
+frontoffice_health                         => anonymous
+
+# —— the caller's own account and sessions ——
+iam_me                                     => identity-scoped
+iam_me_change_password                     => identity-scoped
+iam_me_confirm_totp                        => identity-scoped
+iam_me_disable_totp                        => identity-scoped
+iam_me_enrol_totp                          => identity-scoped
+iam_me_generate_recovery_codes             => identity-scoped
+iam_me_get_recovery_secret                 => identity-scoped
+iam_me_mint_recovery_secret                => identity-scoped
+iam_me_preferences                         => identity-scoped
+iam_me_revoke_recovery_secret              => identity-scoped
+iam_me_update_preferences                  => identity-scoped
+iam_my_sessions                            => identity-scoped
+iam_revoke_current_session                 => identity-scoped
+iam_revoke_other_sessions                  => identity-scoped
+backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403
+backoffice_user_avatar_remove              => identity-scoped :: path id=self answers 403
+
+# —— before a session exists ——
+identity_login                             => anonymous
+identity_forgot_password                   => anonymous
+identity_reset_password                    => anonymous
+identity_redeem_recovery_secret            => anonymous
+iam_invitation_accept                      => anonymous
+
+# —— the organization ——
+# The rows are the caller's own; what the list owes is a cursor another organization cannot use.
+organization_get                           => tenant-scoped :: method theOrganizationReadIsTheCallersOwn
+organization_member_search                 => tenant-scoped :: collection administratorMembership,memberMembership by joinedAt :: unscoped until mt-3
+
+# —— banks ——
+backoffice_bank_search                     => tenant-scoped :: collection bank,emptyBank by name,shortName,createdAt,updatedAt :: unscoped until mt-3
+backoffice_bank_get                        => tenant-scoped :: path id=bank :: unscoped until mt-3
+backoffice_bank_count                      => tenant-scoped :: method theBankCountIsTheCallersOwn :: unscoped until mt-3
+backoffice_bank_create                     => tenant-scoped :: accepts name=bankName :: accepts shortName=bankShortName :: unscoped until mt-3
+backoffice_bank_update                     => tenant-scoped :: path id=bank :: accepts name=emptyBankName :: accepts shortName=emptyBankShortName :: unscoped until mt-3
+backoffice_bank_delete                     => tenant-scoped :: path id=emptyBank :: unscoped until mt-3
+backoffice_bank_logo_set                   => tenant-scoped :: path id=bank :: unscoped until mt-3
+backoffice_bank_logo_remove                => tenant-scoped :: path id=bank :: unscoped until mt-3
+backoffice_bank_realtime_authorize         => tenant-scoped :: method theBankTopicsAreTheCallersOwn :: unscoped until mt-10
+
+# —— bank accounts ——
+backoffice_bank_account_search             => tenant-scoped :: path id=bank :: collection bankAccount,closedBankAccount by holderName,createdAt,updatedAt :: unscoped until mt-5
+backoffice_bank_account_collection_search  => tenant-scoped :: collection bankAccount,closedBankAccount by holderName,createdAt,updatedAt :: unscoped until mt-5
+backoffice_bank_account_get                => tenant-scoped :: path id=bankAccount :: unscoped until mt-5
+backoffice_bank_account_create             => tenant-scoped :: body bankId=bank :: accepts iban=iban :: unscoped until mt-5
+backoffice_bank_account_update             => tenant-scoped :: path id=bankAccount :: accepts iban=closedIban :: unscoped until mt-5
+backoffice_bank_account_change_status      => tenant-scoped :: path id=bankAccount :: unscoped until mt-5
+backoffice_bank_account_delete             => tenant-scoped :: path id=closedBankAccount :: unscoped until mt-5
+backoffice_bank_account_iban_lookup        => tenant-scoped :: body iban=iban :: unscoped until mt-5
+backoffice_bank_account_evidence_list      => tenant-scoped :: path id=bankAccount :: unscoped until mt-5
+backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount :: body documentId=document :: unscoped until mt-5
+backoffice_bank_account_realtime_authorize => tenant-scoped :: method theBankAccountTopicsAreTheCallersOwn :: unscoped until mt-10
+
+# —— documents ——
+documents_list                             => tenant-scoped :: collection document,failedDocument by createdAt :: unscoped until mt-6
+documents_series                           => tenant-scoped :: path seriesId=series :: unscoped until mt-6
+documents_custody                          => tenant-scoped :: path id=document :: unscoped until mt-6
+documents_read                             => tenant-scoped :: path id=document :: unscoped until mt-6
+documents_preview                          => tenant-scoped :: path id=document :: fixed page=1 :: unscoped until mt-6
+documents_rescan                           => tenant-scoped :: path id=failedDocument :: unscoped until mt-6
+documents_erase                            => tenant-scoped :: path id=document :: unscoped until mt-6
+documents_series_erase                     => tenant-scoped :: path seriesId=series :: unscoped until mt-6
+documents_upload_declare                   => tenant-scoped :: accepts idempotencyKey=idempotencyKey
+documents_upload_content                   => tenant-scoped :: path id=upload answers 410
+documents_version_declare                  => tenant-scoped :: path id=document answers 409 :: unscoped until mt-6
+shared_image_get                           => tenant-scoped :: path imageId=image :: unscoped until mt-7
+
+# —— users and invitations ——
+backoffice_user_search                     => tenant-scoped :: collection administrator,member by email,status,createdAt,updatedAt :: unscoped until mt-8
+backoffice_user_get                        => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_avatar_get                 => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_change_roles               => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_change_status              => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_unlock                     => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_erase                      => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_reset_second_factor        => tenant-scoped :: path id=member :: unscoped until mt-8
+backoffice_user_invitation_resend          => tenant-scoped :: path userId=invitee :: unscoped until mt-8
+backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invitee :: unscoped until mt-8
+backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail :: method anInvitationJoinsTheCallersOrganization :: unscoped until mt-8
+
+# —— audit ——
+backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn :: unscoped until mt-9
+backoffice_audit_timeline_export           => tenant-scoped :: method theAuditExportHoldsTheCallersRowsOnly :: unscoped until mt-9
+backoffice_audit_event_detail              => tenant-scoped :: path id=auditRow :: unscoped until mt-9
