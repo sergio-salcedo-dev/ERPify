@@ -70,6 +70,10 @@ services:
     Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe:
         public: true
 
+    # The same for the organization in context, at the controller and in the terminate phase.
+    Erpify\Tests\Functional\Shared\Tenancy\Fixtures\RequestPhaseTenantProbe:
+        public: true
+
     # BufferingLogger captures structured log records emitted by ExceptionResponder
     # in the test environment. Public so functional tests can pull it from the container via
     # `self::getContainer()->get(BufferingLogger::class)` and assert on `cleanLogs()`.

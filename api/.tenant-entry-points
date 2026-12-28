@@ -1,0 +1,136 @@
+# Every way into the application that is not a route — console commands, message handlers and the messages a
+# schedule emits — classified by whether it acts for ONE organization. Routes have their own inventory.
+#
+# WHY THIS FILE EXISTS. A request gets its organization from the admitted session and nothing else has one by
+# nature: a command runs with no session, a worker runs whatever the queue holds, a tick comes from a clock. Each
+# is therefore either given an organization by a mechanism the code declares, or declared to act for none. An
+# entry point in neither state is one that reads across organizations without anybody having decided it.
+#
+# Format, one per line, keyed by command name or by class:
+#   <key> => tenant-bound :: --organization   a command that declares the option; the organization is resolved,
+#                                             checked and put in context before it runs, and is required from the
+#                                             second organization on
+#   <key> => tenant-bound :: stamp            a handler carrying #[TenantBound]; the organization comes from the
+#                                             stamp the message was published with, and a delivery without one
+#                                             goes to the failure queue before any handler runs
+#   <key> => tenant-bound :: unscoped until mt-<n>   it acts for one organization and has no way to know which yet
+#   <key> => platform :: <reason>             it acts for no organization: installation-wide work, or work over
+#                                             rows that carry their own. It never takes one row's organization as
+#                                             its own to then act for a user
+#
+# ` :: unscoped until mt-<n>` may close any line. After a mechanism it says the organization is in context and the
+# code behind it does not read it yet; after a reason it says the reason holds only until that story lands. The
+# story must exist in `_bmad-output/specs/spec-multi-tenancy/stories.yaml`.
+#
+# HOW TO DECIDE for the line you are about to add: would the second organization's owner accept this run touching
+# their rows? If it is somebody's act on one company's data, it is `tenant-bound`. If it is housekeeping that must
+# reach every row whoever owns it, it is `platform`. A schedule message is always `platform`: a tick has no
+# publisher to inherit an organization from, and so none of its handlers may be `tenant-bound`.
+#
+# Gate: `make php.lint.tenancy` (TenantEntryPointGateTest over the tree, TenantEntryPointRulesGateTest for the
+# falsifiability of each rule). The universe is read by reflection off the attributes that register an entry point.
+#
+# What a green does NOT prove:
+#   - That a classification is right. `platform` over something that acts for one company passes, and review is the
+#     only control on that direction.
+#   - That code given an organization uses it. The gate reads the declaration; the tenant harness and the predicate
+#     gate read behaviour.
+#   - That a `platform` entry point is entitled to the tenant-owned tables it reads. The allowlist that will hold
+#     it to a reason per file arrives with the first scoped table and does not exist yet.
+#   - Which organization a `platform` line's report names. `identity:gdpr:reconcile-subject-references` will say in
+#     whose rows a stray reference is; that is a detail of its report and not a debt of isolation, so it owes nothing.
+#   - That an owed line is still owed: a story that lands without removing its suffix leaves it here, readable and
+#     stale, because nothing in the code says "this now reads its tenant".
+#   - Anything about an entry point registered without one of the attributes read here (a service tag, a command or
+#     handler of a vendor bundle).
+
+# —— commands ——
+organization:provision                     => platform :: creates the organization
+organization:administrator:create          => tenant-bound :: unscoped until mt-11
+iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8
+iam:invitation:resend                      => tenant-bound :: unscoped until mt-8
+iam:invitation:revoke                      => tenant-bound :: unscoped until mt-8
+bank-account:gdpr:erase-subject            => tenant-bound :: unscoped until mt-5
+identity:gdpr:erase-subject                => platform :: erases the account of a person, which belongs to no organization
+identity:gdpr:reconcile-subject-references => platform :: compares every reference to a person with the accounts that exist
+identity:second-factor:reset               => platform :: acts on the account of a person, from the host
+identity:integrity:inspect                 => platform :: reports stored identities the application could not have written
+identity:password-reset-tokens:prune       => platform :: retention over the accounts' own tokens
+iam:session:prune                          => platform :: retention over every session
+audit:gdpr:erase                           => platform :: erases a person from the whole trail, from the host
+audit:gdpr:reconcile-erasures              => platform :: compares every destroyed key with the row that attests it
+documents:erasure:check-ledger             => platform :: reads the one erasure ledger of the installation
+documents:erasure:replay-ledger            => platform :: replays the installation's ledger after a restore of the whole database
+documents:erasure:set-override             => platform :: opens the installation after a restore without a ledger
+documents:erasure:clear-override           => platform :: closes that opening
+documents:storage:probe                    => platform :: measures the storage volume
+event:dedup:clear                          => platform :: clears handler claims, keyed by event
+event:projection:rebuild                   => platform :: replays the whole log
+event:transport:assert-transactional       => platform :: checks the deployment's transport
+messenger:failed:status                    => platform :: reports the failure queue
+
+# —— handlers of a published message ——
+Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged => tenant-bound :: stamp :: unscoped until mt-10
+Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged => tenant-bound :: stamp :: unscoped until mt-3
+Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged => tenant-bound :: stamp :: unscoped until mt-10
+Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentHandler => platform :: a wake-up hint naming a document; the row it leases carries the obligation
+Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent => platform :: folds the log, whose rows carry their organization :: unscoped until mt-3
+Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested => platform :: releases the one image the message names
+
+# —— schedules: each handler and the message that ticks it ——
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReapUploadIntentsHandler => platform :: expired uploads of every organization
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReapUploadIntentsMessage => platform :: expired uploads of every organization
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\RollForwardPromotionsHandler => platform :: promotions a crash left halfway
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\RollForwardPromotionsMessage => platform :: promotions a crash left halfway
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepStagedOrphansHandler => platform :: staged bytes no row names
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepStagedOrphansMessage => platform :: staged bytes no row names
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ScanDueDocumentsHandler => platform :: every document whose scan is due
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ScanDueDocumentsMessage => platform :: every document whose scan is due
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ExpireScanLeasesHandler => platform :: leases whose holder died
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ExpireScanLeasesMessage => platform :: leases whose holder died
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsHandler => platform :: documents that spent their scan attempts
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsMessage => platform :: documents that spent their scan attempts
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\PruneCommittedIntentsHandler => platform :: retention over finished uploads
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\PruneCommittedIntentsMessage => platform :: retention over finished uploads
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReleaseErasedDerivativesHandler => platform :: bytes of erased documents
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReleaseErasedDerivativesMessage => platform :: bytes of erased documents
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\DeleteErasedObjectsHandler => platform :: bytes of erased documents
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\DeleteErasedObjectsMessage => platform :: bytes of erased documents
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepOrphanDerivativesHandler => platform :: derivatives no row names
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepOrphanDerivativesMessage => platform :: derivatives no row names
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\CompleteInterruptedErasuresHandler => platform :: erasures a crash left halfway
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\CompleteInterruptedErasuresMessage => platform :: erasures a crash left halfway
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentNamesHandler => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentNamesMessage => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentScansHandler => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentScansMessage => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentStorageHandler => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentStorageMessage => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportTombstonedDocumentsHandler => platform :: a gauge over the installation
+Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportTombstonedDocumentsMessage => platform :: a gauge over the installation
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsHandler => platform :: every locked account; it mails every administrator of the installation :: unscoped until mt-8
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\AlertAdministratorsOfLockoutsMessage => platform :: every locked account; it mails every administrator of the installation :: unscoped until mt-8
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsHandler => platform :: every alert owed; it mails every administrator of the installation :: unscoped until mt-8
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\DeliverOwedAdministratorAlertsMessage => platform :: every alert owed; it mails every administrator of the installation :: unscoped until mt-8
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesHandler => platform :: every locked account; it mails the person
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifyLockedIdentitiesMessage => platform :: every locked account; it mails the person
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesHandler => platform :: every notice owed; it mails the person
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\NotifySecondStepNoticesMessage => platform :: every notice owed; it mails the person
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityHandler => platform :: identities the application could not have written
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\InspectStoredIdentityMessage => platform :: identities the application could not have written
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsHandler => platform :: retention over every session
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\PruneRetiredSessionsMessage => platform :: retention over every session
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesHandler => platform :: every reference to a person against the accounts that exist
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ReconcilePersonReferencesMessage => platform :: every reference to a person against the accounts that exist
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsHandler => platform :: erased people, across everything that named them
+Erpify\Iam\Identity\Infrastructure\Messenger\Maintenance\ResweepErasedSubjectsMessage => platform :: erased people, across everything that named them
+Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\PruneAuditLogHandler => platform :: retention over the whole trail
+Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\PruneAuditLogMessage => platform :: retention over the whole trail
+Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresHandler => platform :: every destroyed key against the row that attests it
+Erpify\Shared\Audit\Infrastructure\Messenger\Maintenance\ReconcileSubjectErasuresMessage => platform :: every destroyed key against the row that attests it
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneFailedMessagesHandler => platform :: retention over the failure queue
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneFailedMessagesMessage => platform :: retention over the failure queue
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneHandledDomainEventsHandler => platform :: retention over handler claims
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneHandledDomainEventsMessage => platform :: retention over handler claims
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogHandler => platform :: a gauge over the failure queue
+Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogMessage => platform :: a gauge over the failure queue

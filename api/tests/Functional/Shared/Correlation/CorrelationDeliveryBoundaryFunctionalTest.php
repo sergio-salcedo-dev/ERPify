@@ -14,6 +14,7 @@ use Erpify\Shared\Http\Infrastructure\CorrelationIdListener;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\FailsOnReceiptMiddleware;
@@ -198,6 +199,7 @@ final class CorrelationDeliveryBoundaryFunctionalTest extends KernelTestCase
                 new SentryEventFilter(),
                 new SentryEventScrubber(),
                 $this->correlation,
+                new ScopedTenantContext(),
             ),
         ])->setTransport($transport)->getClient());
 

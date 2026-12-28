@@ -302,4 +302,6 @@ a list").
 ## What this ADR does not decide
 
 Whether `Owner` or platform operators are ever built; when multi-tenancy lands; and how role authority migrates.
-Those are open questions with their own triggers. This document constrains only the *shape* of the answers.
+Those are open questions with their own triggers, and [`tenancy-model.md`](./tenancy-model.md) now answers part of
+them: the organization model, roles on the membership (its D4) and a platform operator (its D8). D1 here stands
+until the change that builds that operator amends it. This document constrains only the *shape* of the answers.

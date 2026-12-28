@@ -21,8 +21,8 @@ sources: []
 
 A mandate the product set for itself, with an opportunity cost that grows every week. ERPify is described as
 a multi-company SaaS, and Phase H is the stated prerequisite for a second customer; today `Organization` and
-`Membership` exist, the session carries an organization id that nothing reads, and no business table is
-scoped. One installation can serve exactly one company. Every module built before tenancy must be migrated
+`Membership` exist, the session's organization id is read into a context that no query uses yet, and no
+business table is scoped. One installation can serve exactly one company. Every module built before tenancy must be migrated
 after it: nine business tables and 204 query sites today (`brownfield.md`), twenty-four planned back-office
 modules tomorrow. The work is authorization, so a defect is one customer reading another's data.
 
@@ -37,7 +37,7 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - **CAP-3**
   - **intent:** The tenant is known at every entry point, or the entry point is declared tenant-less.
   - **success:** Every route, console command, message handler and schedule message is classified in a registry, a queued message is handled under the organization that dispatched it, and a tenant-owned repository reached with no tenant throws instead of returning rows.
-- **CAP-4** (conditional on OQ-2)
+- **CAP-4**
   - **intent:** Isolation holds when a query forgets its predicate.
   - **success:** With the predicate removed from a repository the database still returns no row of another organization, an unset context returns zero rows, every tenant-owned table has a policy, and the runtime role is neither superuser nor `BYPASSRLS`.
 - **CAP-5**
@@ -47,17 +47,20 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
   - **intent:** Asynchronous work, projections and realtime updates stay inside the tenant.
   - **success:** The banks total is per organization and survives a rebuild, a notification mail goes only to the organization of the changed row, and a Mercure subscriber of one organization receives no update about another.
 - **CAP-7**
-  - **intent:** An operator provisions a second organization and its first administrator on a running installation.
+  - **intent:** A further organization and its first administrator are provisioned on a running installation, from the host's command line; the same use case serves the platform screen (CAP-11).
   - **success:** The new administrator signs in and sees empty lists, and the first organization's data, sessions and administrators are unchanged.
-- **CAP-8** (conditional on OQ-3, OQ-4)
+- **CAP-8**
   - **intent:** A person belongs to several organizations and works in one at a time with the role held there.
   - **success:** One identity with two memberships signs in, switches organization, and each permission check answers with the role of the active membership.
-- **CAP-9** (conditional on OQ-6)
+- **CAP-9**
   - **intent:** An organization removes a person from its own data without touching another organization's records.
   - **success:** After the removal no row of that organization names the person, the other organization's rows and the person's sign-in are intact, and the reconciler reports zero divergence for both.
 - **CAP-10**
   - **intent:** A new table, route, command, handler or query cannot merge unscoped.
   - **success:** A planted unclassified table, a tenant-owned table without the column, a repository query without the tenant predicate, an unclassified route and an unclassified handler each turn a gate red in `make php.quality`.
+- **CAP-11**
+  - **intent:** A platform operator, a principal above every organization and a member of none, registers organizations from a screen and sees only their records.
+  - **success:** The operator signs in through a boundary of their own with a second factor, lists each organization's name, state and first administrator, and registers one whose administrator then signs in; every route of an organization refuses the operator, every platform route refuses an organization's administrator, and no operator request reads a bank, a document, a user or an audit row of any organization.
 
 ## Constraints
 
@@ -69,15 +72,15 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - **Every tenant-owned table carries its own column**, children included; a child cannot reference a parent of another organization. Base queries stay fixed-shape with the named placeholder the keyset invariance gate requires.
 - **Tenant-led indexes**, each asserted by a plan over a seeded and `ANALYZE`d two-tenant population.
 - **The append-only logs keep their closed mutation sets.** Giving `event_store` and `audit_log` a tenant adds no `UPDATE`, `DELETE` or upsert under `api/src`.
-- **Each story ships alone and green.** A table or route not yet scoped is recorded `unscoped until mt-N`; the lists only shrink; no second organization can be provisioned while either is non-empty.
+- **Each story ships alone and green.** A table (G1), a route (G3) or an entry point (G4) not yet scoped is recorded `unscoped until mt-N` and the lists only shrink. No second organization can be provisioned, by command or by screen, while any of the three holds such a line; what refuses one until mt-11 is `ProvisionOrganization`, which accepts one organization per installation.
 - **Reversible migrations** that refuse to backfill unless the installation holds exactly one organization. Plan in `cross-cutting.md`.
 - **No person id is queued for tenancy's sake**; `api/.persistent-transport-policy` and `api/.credential-proof-policy` stay satisfied by every new message and route.
-- **Review.** Every story owes the three review layers; fourteen owe a recorded adversarial pass (`story-plan.md`).
+- **Review.** Every story owes the three review layers; sixteen owe a recorded adversarial pass (`story-plan.md`).
 
 ## Non-goals
 
 - Self-signup, billing, plans, quotas or per-organization rate limits.
-- A platform operator principal, a platform back office or impersonation (`authorization-model-boundaries` D1).
+- For the platform operator of CAP-11: impersonation, support access to an organization's data, and anything beyond listing and registering organizations (`authorization-model-boundaries` D1). The audit rows of no organization are not shown to the operator either.
 - Legal entities beneath an organization and roles per legal entity (convergence phase 2, options A and B); per-organization settings (phase 3).
 - Schema-per-tenant or database-per-tenant.
 - Restore, export or offboarding of a single organization; moving data between organizations. Recorded as residuals by mt-11.
@@ -96,16 +99,39 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - One PostgreSQL instance and no connection pooler; adding one in transaction mode would break a per-connection setting.
 - PR #1413, PR #1417 and PR #1418 merge before the stories that build on them (mt-1, mt-8, mt-3).
 
+## Answered Questions
+
+The owner's answers, recorded in the memlog. Options and costs in full: `isolation-options.md`.
+
+- **OQ-1 — Deployment and tenancy model.** (b): one shared application for every company (2026-12-28). A
+  dedicated stack for a customer who asks for one, (c), was offered and not taken up: neither chosen nor
+  excluded.
+- **OQ-2 — Isolation mechanism.** (5): explicit column and gated predicate in the code, with row-level security
+  behind it (2026-12-28).
+- **OQ-3 — One organization per user, or several.** (b): one account per person, a membership per organization,
+  with a switcher (2026-12-28).
+- **OQ-4 — Role authority.** (b): roles per organization, on `Membership` (2026-12-28).
+- **OQ-5 — Uniqueness scopes and the bank catalogue.** Every organization keeps its own banks and accounts; two
+  may hold the same bank or IBAN without learning it (2026-12-28).
+- **OQ-6 — Erasure across organizations.** (c): each organization erases the person from its own data; the
+  account goes when no organization remains or when the person asks (2026-12-28).
+- **OQ-7 — Audit rows with no organization.** Shown to no organization and not to the platform operator;
+  attributed only when the session or the affected row clearly names one (2026-12-28).
+- **OQ-8 — Who provisions an organization.** A platform screen with a platform user above the organizations, who
+  sees only each organization's record (name, state, first administrator) and can register one (2026-12-28). The
+  recommendation had been the command line only; support access was offered and not chosen.
+
+How they are delivered (Bank first and the stop condition of mt-4, isolation before several memberships, the email
+global with the account, the command line as the bootstrap) is the design's and not the owner's: ADR D13.
+
 ## Open Questions
 
-Each is the owner's. Options and costs in full: `isolation-options.md` (OQ-1, OQ-2) and `cross-cutting.md`. A
-story named under "blocks" does not start until the memlog records the answer.
+The owner's. A story named under "blocks" does not start until the memlog records the answer.
 
-- **OQ-1 — Deployment and tenancy model.** (a) one stack per customer: no application code, strongest isolation, per-customer host, backup, upgrade and secrets; this epic is unnecessary. (b) one shared stack with application tenancy: this epic. (c) application tenancy, with a dedicated stack still available to a customer who needs one. **Recommendation: (c).** Blocks every story.
-- **OQ-2 — Isolation mechanism.** (1) explicit column and predicate; (2) Doctrine SQL filter, blind to 114 of 204 query sites; (3) row-level security alone; (4) schema or database per tenant; (5) explicit column and gated predicate with row-level security behind it. **Recommendation: (5), proven on Bank first with a stated stop condition.** Blocks mt-3 to mt-15; mt-1 and mt-2 do not depend on it.
-- **OQ-3 — One organization per user, or several** (aggregate boundary). (a) one membership per user, as today: simplest; a person working for two companies needs two addresses. (b) one global identity with a membership per organization: needs a switcher, roles per membership and a split of user administration. (c) an identity per organization, email unique per organization: sign-in must name the organization first. **Recommendation: (b), delivered after isolation.** Blocks mt-12, mt-13; shapes mt-7, mt-8, mt-14.
-- **OQ-4 — Role authority** (aggregate boundary). (a) roles stay on `User`: an administrator of one organization is an administrator of every organization they belong to. (b) roles move to `Membership`, reopening #549 as `authorization-model-boundaries` D2 foresaw. **Recommendation: follows OQ-3; (b) if OQ-3 is (b).** Blocks mt-12.
-- **OQ-5 — Uniqueness scopes and who owns the bank catalogue** (aggregate boundary). Each organization keeps its own banks, with name, short code, IBAN and idempotency keys unique per organization; or banks are one platform catalogue, which needs a maintainer that does not exist. Email stays global while the identity is. **Recommendation: per organization.** Blocks mt-3, mt-5.
-- **OQ-6 — Erasure across organizations** (who may see whose data). (a) only today's identity erasure: one organization's request would erase another's records. (b) only removal per organization: the account is never erased. (c) both: an organization erases within its own rows; the identity is erased when no membership remains or at the person's request. **Recommendation: (c).** Blocks mt-14.
-- **OQ-7 — Audit rows with no organization** (who may see whose data): failed sign-ins for an unknown address, anonymous traffic, scheduler acts. Shown to no organization, or attributed when one can be resolved. **Recommendation: nullable column; a row with none is shown to no tenant; attribution only from the acting session or the affected row.** Blocks mt-9.
-- **OQ-8 — Who provisions an organization.** CLI on the host only, or a platform principal with a screen. **Recommendation: CLI only.** Blocks mt-11.
+- **OQ-9 — What the platform operator is** (aggregate boundary). (a) An `Identity` with a flag: reuses sign-in,
+  lockout, second factor and recovery as they are; every read, session and administration route over identities
+  must then exclude it for ever, and `iam_session` requires an organization the operator does not have. (b) An
+  aggregate of its own, with its own table, firewall and session: no route of an organization can reach it by
+  construction; costs a second, narrow credential lifecycle (password, second factor, lockout; recovery by
+  command line only). (c) An `Identity` plus a separate platform grant: one person holds both with one password;
+  one stolen password then reaches both planes. **Recommendation: (b).** Blocks mt-16, and mt-17 through it.

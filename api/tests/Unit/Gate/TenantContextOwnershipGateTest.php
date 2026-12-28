@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Unit\Gate;
+
+use Erpify\Tests\Support\ApiSourceFiles;
+use Erpify\Tests\Support\PhpSource;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Static gate over who may choose the organization a unit of work acts for.
+ *
+ * The behavioural tests prove that each entry point takes it from the server: the admitted session row, an
+ * operator's option checked against the installation, the stamp this application wrote. What they cannot see is a
+ * SECOND site that puts one in context from somewhere else, a header or a request body, which is green under every
+ * suite and hands one company's data to another. So the files that can choose are listed here, and a new one is
+ * a review decision.
+ *
+ * It matches the NAME of the writable context, and of the stamp, rather than the call, for the reason
+ * {@see CorrelationIdOwnershipGateTest} measured: a call has many spellings and a file cannot use the class
+ * without naming it. A reader that needs only the answer depends on the port and is not on the list.
+ *
+ * **What a green does not prove:** where a listed file takes the value from, which is its own test's question; a
+ * class name composed at runtime; or a stamp on an envelope written into the queue table by hand.
+ *
+ * @internal
+ */
+#[CoversNothing]
+final class TenantContextOwnershipGateTest extends TestCase
+{
+    /** The files that name the writable context, and whether they open it. */
+    private const array NAMES_THE_CONTEXT = [
+        'Iam/Session/Infrastructure/Security/AdmittedTenantListener.php' => true,
+        'Organization/Organization/Infrastructure/Cli/CommandTenantListener.php' => true,
+        'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSend.php' => false,
+        'Shared/Monitoring/Infrastructure/Sentry/SentryBeforeSendTransaction.php' => false,
+        'Shared/Tenancy/Infrastructure/Messenger/RefuseTenantlessDeliveryMiddleware.php' => false,
+        'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php' => false,
+        'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php' => true,
+        'Shared/Tenancy/Infrastructure/Monolog/OrganizationIdProcessor.php' => false,
+        'Shared/Tenancy/Infrastructure/ScopedTenantContext.php' => false,
+    ];
+
+    /** The files that name the stamp: its class, the middleware that writes it and the listener that reads it. */
+    private const array NAMES_THE_STAMP = [
+        'Shared/Tenancy/Infrastructure/Messenger/StampTenantMiddleware.php',
+        'Shared/Tenancy/Infrastructure/Messenger/TenantStamp.php',
+        'Shared/Tenancy/Infrastructure/Messenger/TenantWorkerDeliveryListener.php',
+    ];
+
+    #[Test]
+    public function onlyReviewedFilesNameTheWritableContextAndOnlyTheEntryPointsOpenIt(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if (1 === \preg_match('/\bScopedTenantContext\b/', $code)) {
+                $found[$file] = 1 === \preg_match('/->\s*enter\s*\(/', $code);
+            }
+        }
+
+        \ksort($found);
+
+        $this->assertSame(self::NAMES_THE_CONTEXT, $found, 'The files able to choose, or choosing, the '
+            . 'organization in context have changed. Code that only needs the answer depends on TenantContext; one '
+            . 'that opens it decides whose data the rest of the unit of work acts on.');
+    }
+
+    #[Test]
+    public function onlyReviewedFilesNameTheStamp(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if (1 === \preg_match('/\bTenantStamp\b/', $code)) {
+                $found[] = $file;
+            }
+        }
+
+        \sort($found);
+
+        $this->assertSame(self::NAMES_THE_STAMP, $found, 'A delivery acts for the organization its envelope '
+            . 'names, so a file that can stamp one can choose it.');
+    }
+
+    /**
+     * @return iterable<string, string> the code of every source file, comments removed, by path under `src`
+     */
+    private function code(): iterable
+    {
+        $prefix = \strlen(ApiSourceFiles::root()) + 1;
+
+        foreach (ApiSourceFiles::phpFiles() as $file) {
+            yield \substr($file->getPathname(), $prefix) => PhpSource::withoutComments(
+                (string) \file_get_contents($file->getPathname()),
+            );
+        }
+    }
+}

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Behat\Context\Fixtures;
 
+use Closure;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantWorkerDeliveryListener;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Behat\Context\MessengerConsumerContext;
 use Erpify\Tests\Behat\Context\SymfonyCommandContext;
 use Erpify\Tests\Behat\Support\Execution\LastRun;
@@ -36,6 +39,17 @@ final class RunContextFactory
             new MessengerTransports(new Container()),
             $messageBus,
             $handlersLocator,
+            self::tenantDelivery(),
+        );
+    }
+
+    /**
+     * @return Closure(): TenantWorkerDeliveryListener
+     */
+    public static function tenantDelivery(): Closure
+    {
+        return static fn (): TenantWorkerDeliveryListener => new TenantWorkerDeliveryListener(
+            new ScopedTenantContext(),
         );
     }
 

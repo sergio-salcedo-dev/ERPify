@@ -43,4 +43,10 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
     {
         return $this->saved[0] ?? null;
     }
+
+    #[Override]
+    public function count(): int
+    {
+        return \count($this->saved);
+    }
 }

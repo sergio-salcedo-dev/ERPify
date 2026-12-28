@@ -9,6 +9,7 @@ use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSendTransaction;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use Erpify\Tests\Support\Dig;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -69,7 +70,11 @@ final class SentryUploadRedactionTest extends TestCase
 
         $event->setSpans([$span]);
 
-        $sent = (new SentryBeforeSendTransaction(new SentryEventScrubber(), new FixedCorrelationContext()))($event);
+        $sent = (new SentryBeforeSendTransaction(
+            new SentryEventScrubber(),
+            new FixedCorrelationContext(),
+            new ScopedTenantContext(),
+        ))($event);
 
         $this->assertStringNotContainsString(self::SECRET, $this->serialised($sent));
         $this->assertSame(
@@ -98,6 +103,7 @@ final class SentryUploadRedactionTest extends TestCase
                 new SentryEventFilter(),
                 new SentryEventScrubber(),
                 new FixedCorrelationContext(),
+                new ScopedTenantContext(),
             ),
         ])->setTransport($this->recordingTransport($sent))->getClient());
 

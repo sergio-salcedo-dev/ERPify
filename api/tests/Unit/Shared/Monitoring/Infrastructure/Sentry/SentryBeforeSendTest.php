@@ -8,8 +8,10 @@ use Erpify\Shared\Correlation\Application\CorrelationContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\Conflict;
 use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
+use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSendTransaction;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -77,7 +79,12 @@ final class SentryBeforeSendTest extends TestCase
         $correlation = $this->createMock(CorrelationContext::class);
         $correlation->expects($this->never())->method('current');
 
-        $beforeSend = new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), $correlation);
+        $beforeSend = new SentryBeforeSend(
+            new SentryEventFilter(),
+            new SentryEventScrubber(),
+            $correlation,
+            new ScopedTenantContext(),
+        );
 
         $event = Event::createEvent();
         $event->setRequest(['url' => 'https://erpify.test/api/v1/banks/1', 'method' => 'DELETE']);
@@ -85,8 +92,40 @@ final class SentryBeforeSendTest extends TestCase
         $this->assertNotInstanceOf(Event::class, $beforeSend($event, $hint));
     }
 
-    private function beforeSend(): SentryBeforeSend
+    public function testAnEventLeavesTaggedWithTheOrganizationItsWorkActsFor(): void
     {
-        return new SentryBeforeSend(new SentryEventFilter(), new SentryEventScrubber(), new FixedCorrelationContext());
+        $tenant = new ScopedTenantContext();
+        $tenant->enter('019877c2-3b4c-7dae-8f41-3c4d5e6f7a8b');
+        $hint = EventHint::fromArray(['exception' => new RuntimeException('boom')]);
+
+        $kept = $this->beforeSend($tenant)(Event::createEvent(), $hint);
+        $this->assertSame('019877c2-3b4c-7dae-8f41-3c4d5e6f7a8b', $kept?->getTags()['organization_id'] ?? null);
+
+        $transaction = (new SentryBeforeSendTransaction(
+            new SentryEventScrubber(),
+            new FixedCorrelationContext(),
+            $tenant,
+        ))(Event::createTransaction());
+        $this->assertSame('019877c2-3b4c-7dae-8f41-3c4d5e6f7a8b', $transaction->getTags()['organization_id'] ?? null);
+    }
+
+    public function testAnEventOfWorkThatActsForNoOrganizationCarriesNoSuchTag(): void
+    {
+        $hint = EventHint::fromArray(['exception' => new RuntimeException('boom')]);
+
+        $kept = $this->beforeSend()(Event::createEvent(), $hint);
+
+        $this->assertInstanceOf(Event::class, $kept);
+        $this->assertArrayNotHasKey('organization_id', $kept->getTags());
+    }
+
+    private function beforeSend(ScopedTenantContext $tenant = new ScopedTenantContext()): SentryBeforeSend
+    {
+        return new SentryBeforeSend(
+            new SentryEventFilter(),
+            new SentryEventScrubber(),
+            new FixedCorrelationContext(),
+            $tenant,
+        );
     }
 }

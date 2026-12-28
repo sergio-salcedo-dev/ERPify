@@ -10,6 +10,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\NotFound;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -122,6 +123,7 @@ final class SentryClientErrorPipelineTest extends TestCase
                 new SentryEventFilter(),
                 new SentryEventScrubber(),
                 new FixedCorrelationContext(),
+                new ScopedTenantContext(),
             ),
         ])->setTransport($this->recordingTransport())->getClient();
         $hub = new Hub($client);

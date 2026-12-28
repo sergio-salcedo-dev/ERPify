@@ -12,11 +12,13 @@ use Erpify\Shared\Event\Infrastructure\Messenger\MessengerDeadLetterReader;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\Processor\ProcessorInterface;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\DoctrineTransport;
 use Symfony\Component\Messenger\Bridge\Doctrine\Transport\PostgreSqlConnection;
+use Symfony\Component\Messenger\Command\FailedMessagesRetryCommand;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
 use Symfony\Component\Messenger\Event\WorkerRunningEvent;
@@ -25,6 +27,7 @@ use Symfony\Component\Messenger\EventListener\SendFailedMessageToFailureTranspor
 use Symfony\Component\Messenger\EventListener\StopWorkerOnMessageLimitListener;
 use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
+use Symfony\Component\Messenger\Middleware\FailedMessageProcessingMiddleware;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
@@ -94,7 +97,7 @@ final class CorrelationProbeRig
         private readonly TransportInterface $transport,
         private readonly CorrelationContext $correlation,
         private readonly EventDispatcherInterface $applicationDispatcher,
-        Connection $connection,
+        private readonly Connection $connection,
         iterable $processors,
         private readonly Closure $onHandle,
         array $ahead = [],
@@ -104,6 +107,7 @@ final class CorrelationProbeRig
         $this->failed = self::doctrineTransport($connection, self::FAILED_QUEUE);
 
         $this->bus = new MessageBus([
+            new FailedMessageProcessingMiddleware([self::FAILED_QUEUE]),
             ...$ahead,
             new StampCorrelationIdMiddleware($this->correlation),
             new SendMessageMiddleware($this->senders()),
@@ -185,6 +189,43 @@ final class CorrelationProbeRig
     }
 
     /**
+     * Consumes the failure queue as `messenger:consume failed` does, until it has nothing left to offer. Its
+     * transport is a new one, as a process's is: one that found the queue empty does not look again for a while.
+     */
+    public function consumeDeadLetters(): void
+    {
+        $dispatcher = $this->workerDispatcher();
+        $dispatcher->addListener(WorkerRunningEvent::class, static function (WorkerRunningEvent $event): void {
+            if ($event->isWorkerIdle()) {
+                $event->getWorker()->stop();
+            }
+        });
+
+        $failed = self::doctrineTransport($this->connection, self::FAILED_QUEUE);
+
+        (new Worker([self::FAILED_QUEUE => $failed], $this->bus, $dispatcher, $this->logger))
+            ->run(['sleep' => 1000, 'time_limit' => 5])
+        ;
+    }
+
+    /**
+     * `messenger:failed:retry` over the rig's failure queue.
+     */
+    public function retryCommand(): CommandTester
+    {
+        $failed = $this->failed;
+
+        return new CommandTester(new FailedMessagesRetryCommand(
+            self::FAILED_QUEUE,
+            new ServiceLocator([self::FAILED_QUEUE => static fn (): DoctrineTransport => $failed]),
+            $this->bus,
+            $this->workerDispatcher(),
+            $this->logger,
+            signals: [],
+        ));
+    }
+
+    /**
      * @return list<array{step: string, correlationId: string}>
      */
     public function handled(): array
@@ -236,9 +277,13 @@ final class CorrelationProbeRig
         $failed = $this->failed;
 
         $dispatcher->addSubscriber(new SendFailedMessageForRetryListener(
-            new ServiceLocator([self::TRANSPORT => static fn (): TransportInterface => $transport]),
+            new ServiceLocator([
+                self::TRANSPORT => static fn (): TransportInterface => $transport,
+                self::FAILED_QUEUE => static fn (): DoctrineTransport => $failed,
+            ]),
             new ServiceLocator([
                 self::TRANSPORT => static fn (): MultiplierRetryStrategy => new MultiplierRetryStrategy(1, 0),
+                self::FAILED_QUEUE => static fn (): MultiplierRetryStrategy => new MultiplierRetryStrategy(1, 0),
             ]),
             $this->logger,
         ));

@@ -39,4 +39,10 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
     {
         return $this->entityManager->getRepository(Organization::class)->findOneBy([]);
     }
+
+    #[Override]
+    public function count(): int
+    {
+        return $this->entityManager->getRepository(Organization::class)->count();
+    }
 }
