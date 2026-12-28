@@ -56,7 +56,7 @@ refuses to provision one while either list is non-empty.
 
 ### mt-2. Isolation harness
 
-- G3 registry holds all 69 routes; completeness and staleness against `api/.route-manifest.json` are red on a
+- G3 registry holds all 72 routes; completeness and staleness against `api/.route-manifest.json` are red on a
   planted route and on a removed one.
 - Two organizations are seeded through domain factories with sentinel rows.
 - Probes 1 to 5 run from data providers; UUID body properties are derived from `api/openapi.json`.
@@ -127,6 +127,10 @@ refuses to provision one while either list is non-empty.
   that belongs to another organization's member answers exactly as a fresh address does.
 - The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
   administrator alerts go to the administrators of the locked person's organization.
+- `iam_session` and `iam_invitation` gain the foreign key to `organization` and an index led by it, and lose their
+  `unscoped until mt-8` suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
+  revoke declare `--organization`. The two organization routes read
+  `TenantContext` instead of `ResolveCallerOrganizationId`.
 - `make php.lint.credential-proof` stays green; the concurrency test that drains an organization to zero
   administrators is repeated with two organizations.
 

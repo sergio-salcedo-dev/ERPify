@@ -1,8 +1,9 @@
 # The gates that hold isolation
 
 Four controls with different eyes. None is sufficient alone; each lists what a green does not prove. Engines
-live in `api/tests/Support/`, gate tests in `api/tests/Unit/Gate/`, each classified in
-`api/.artifact-gate-placement`. All are wired into `php.quality` and `php.quality.dry-run`.
+live in `api/tests/Support/`, kernel-free gate tests in `api/tests/Unit/Gate/`, each classified in
+`api/.artifact-gate-placement`; one that needs the database sits in `api/tests/Functional/Gate/`, outside that
+registry. All are wired into `php.quality` and `php.quality.dry-run`.
 
 ## G1. Table registry: `api/.tenancy-table-policy` (`make php.lint.tenancy`)
 
@@ -24,7 +25,7 @@ projection_checkpoint    => platform :: one row per projector
   database.
 - **Directions:** every table classified; no line for a table that is gone; a `tenant-owned` table has
   `organization_id uuid NOT NULL`, a foreign key to `organization`, at least one index led by it, and no unique
-  index that omits it unless the line says `global-unique :: <index> :: <reason>`; a `shared-log` line stating
+  index that omits it unless the line says `global-unique <index>: <reason>`; a `shared-log` line stating
   a nullable column has it; an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
   column, and mt-15 asserts none remains.
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
@@ -87,16 +88,16 @@ Every `#[AsCommand]`, every `#[AsMessageHandler]` and every message a schedule e
 
 ```
 Erpify\…\RefreshRealtimeOnBankChanged     => tenant-bound :: stamp
-Erpify\…\ScanDocumentMessage              => platform :: sweep over rows carrying their organization
+Erpify\…\ScanDueDocumentsMessage          => platform :: every document whose scan is due
 organization:provision                     => platform :: creates the tenant
-iam:invitation:create                      => tenant-bound :: --organization
+iam:invitation:create                      => tenant-bound :: --organization :: unscoped until mt-8
 ```
 
 - `tenant-bound :: stamp` requires the message class to be dispatched with the tenant stamp and its handler to
   run inside the restored context; `tenant-bound :: --organization` requires the command to declare the option
   and refuse to run without it when the installation holds more than one organization.
-- A `platform` handler or command must appear in `api/.tenant-bypass-allowlist` if it touches a tenant-owned
-  table.
+- From mt-3, which writes `api/.tenant-bypass-allowlist` with G2: a `platform` handler or command must appear there
+  if it touches a tenant-owned table.
 - **Blind:** it proves the declaration and the wiring, never that a handler uses the context it was given.
 
 ## G5. Database enforcement (mt-4)

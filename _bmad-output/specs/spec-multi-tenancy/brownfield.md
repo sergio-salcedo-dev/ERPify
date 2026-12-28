@@ -1,9 +1,11 @@
 # Brownfield: what the tree holds today
 
-Measured on `origin/main` `0d705a05` (2026-12-24). Counts are the starting point of each story, not targets: a
-story re-measures on its own branch.
+Measured on `origin/main` `0d705a05` (2026-12-24); re-measured by mt-1 on `d38199fb` (2026-12-28), before its own
+additions, where a figure is not marked otherwise. The table and entry-point inventories now live in
+`api/.tenancy-table-policy` and `api/.tenant-entry-points`, which a gate keeps true. Counts are the starting
+point of each story, not targets: a story re-measures on its own branch.
 
-## Tables (29 live, 46 migrations)
+## Tables (29 live, 49 migrations)
 
 `media` was created and dropped. Classes: **T** tenant-owned, **I** identity plane (per person, OQ-3 (b)),
 **L** shared log that carries tenant rows, **P** platform or operational.
@@ -49,21 +51,27 @@ Facts that shape the plan:
 - `event_store.tenant_id` is reserved and written `NULL`; PostgreSQL treats `NULL`s as distinct, so the stream
   constraint has never fired. Writing a real tenant arms it, and `DbalEventStore` documents that a violation
   propagates untranslated.
+- `iam_session` and `iam_invitation` carry `organization_id uuid NOT NULL` with no foreign key to `organization` and
+  no index led by it, so neither has the shape G1 asks of a tenant-owned table; mt-8 owes both. `membership` has it,
+  and its `UNIQUE (user_id)` is declared global until mt-12.
 - `bank_count` is one row. A per-organization total needs the organization on every bank event the projector
   replays, which is why the event store's tenant lands with Bank.
 - No role, `GRANT`, policy or trigger exists. The application connects as `POSTGRES_USER`, which the
   `postgres` image creates as a superuser: row-level security is bypassed until a separate runtime role exists.
 
-## Query surface (`api/src`, 1183 PHP files)
+## Query surface (`api/src`, 1250 PHP files)
 
 | What | Count |
 | --- | --- |
-| Files importing DBAL `Connection` | 61 |
-| Files importing ORM `EntityManagerInterface` | 33 |
+| Files importing DBAL `Connection` | 66 |
+| Files importing ORM `EntityManagerInterface` | 34 |
 | Raw DBAL execution calls | 114 in 48 files |
 | ORM query-builder or DQL sites | 52 |
 | ORM `find` / `findBy` / `findOneBy` / `getReference` | 38 |
 | Search or sort field maps | 6 files |
+
+The call and site counts below the two file counts, and the figures in the next paragraph, are the first
+measurement and were not repeated.
 
 Raw DBAL files by context: Documents 17, Iam/Identity 10, Shared/Audit 6, Shared/Event 6, Backoffice/Audit 2,
 Shared/Persistence 2, and one each in Bank, Health, Preferences, Crypto, Images. 114 of 204 query sites (56%)
@@ -75,18 +83,19 @@ built from constants and `sprintf`.
 
 | Entry point | Count | Tenant today |
 | --- | --- | --- |
-| Prod routes (`api/.route-manifest.json`) | 69 | `iam_session.organization_id` is written at sign-in and read by nothing |
-| Console commands | 23 | none |
-| Message handlers | 34 | none; no stamp crosses the queue |
-| Schedules | 4 | none; ticks come from an in-process clock |
+| Prod routes (`api/.route-manifest.json`) | 72 | the admitted session puts its organization in context (mt-1); no query reads it |
+| Console commands | 23 | `iam:invitation:create` declares `--organization` (mt-1) |
+| Message handlers | 34 | a stamp crosses the queue (mt-1); three handlers are `#[TenantBound]` |
+| Schedules | 4, emitting 28 messages | none; ticks come from an in-process clock |
 | Message classes routed `async` | 9 | none |
 
-Routes by family: banks 10, bank accounts 10, users 12, documents 11, `/me` 11, sessions 3, audit 2,
-invitations 2, images 1, anonymous credential routes 4, health 3.
+Routes by family: banks 10, bank accounts 10, users 12, documents 11, `/me` 11, sessions 3, audit 3,
+invitations 2, organization 2, images 1, anonymous credential routes 4, health 3.
 
 `SessionMintingSuccessListener` resolves the user's single membership and refuses the sign-in without one.
-`Session::organizationId()` has no reader outside the aggregate. PR #1413 (open) adds the first stamp that
-carries request context across the queue and is the pattern for the tenant.
+`Session::organizationId()` was read by nothing before mt-1. The two organization routes of PR #1417 resolve the
+caller's organization from its one membership (`ResolveCallerOrganizationId`), which stops being an answer with several.
+The correlation stamp of PR #1413 is the pattern the tenant's follows.
 
 ## Seams already cut for a tenant
 
@@ -115,9 +124,4 @@ no organization, there is no switcher, and no path or generated type names a ten
 
 FrankenPHP worker mode in dev and prod: the kernel and its database connection outlive a request. No pooler.
 Test lanes: PHPUnit on `<db>_test`, Behat on `<db>_test_behat`, the latter dropped and cloned by
-`FixturesContext`; 261 functional test files, 73 features, 138 gate tests.
-
-## In flight, not on `main`
-
-PR #1413 (correlation id across the queue), PR #1417 (organization profile and members read), PR #1418
-(sealed keyset cursor).
+`FixturesContext`; 276 functional test files, 78 features.
