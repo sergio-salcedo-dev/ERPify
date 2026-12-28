@@ -57,6 +57,8 @@ make pwa.contract                   # Regenerate the PWA's API transport types f
 make shell.lint                     # shellcheck over every tracked shell script (own CI job, not in ci.quality).
 make agent.poll                     # Unattended agents (claude/agy): issue label → PR; also agent.maintenance, agent.review PR=<n>, agent.install. Runbook: docs/runbooks/agent-automation.md.
 make composer.check.advisories      # api/composer.lock against known advisories (docker + network; CI: the static job, not in ci.quality).
+make secrets.scan.diff              # gitleaks over the commits the branch adds (docker; CI: the static job; `secrets.scan` = the whole tree, on main).
+make images.build.scan images.scan  # Build the production images and fail on a fixable HIGH/CRITICAL CVE (CI: image-scan.yml, weekly + PRs touching them; not in CI Status).
 make app.quality                    # All linters (PHP + PWA).
 make app.test                       # All tests (PHP + PWA).
 make ci                             # Full CI (ci.quality + ci.test).

@@ -1,0 +1,38 @@
+# Rules of `make secrets.scan` / `make secrets.scan.diff`: gitleaks' own ruleset, with the exceptions below. This file
+# is the only place an exception can live: both targets ignore inline `gitleaks:allow` comments and `.gitleaksignore`,
+# and there is no baseline. Every provider-specific rule stays active everywhere, tests included.
+#
+# `generic-api-key` is the one rule excepted. It reads "a high-entropy string next to a word like token, secret or key",
+# which in this repository's tests is mostly an entity id. An exception needs BOTH a test path and the whole value
+# matching a shape below, so the same value outside the tests, or any other value inside them, is still a finding.
+# A fixture that fits no shape is rewritten to look less like a credential before a line is added here.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Fixture shapes in the test trees"
+condition = "AND"
+paths = ['''^(api/(tests|features)|pwa/tests)/''']
+regexTarget = "secret"
+regexes = [
+    # An entity id under a name such as TOKEN_ID, or in `FROM identity_recovery_secret WHERE user_id = …`.
+    '''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$''',
+    # The invitation scenarios' deliberately wrong token.
+    '''^[0-9a-f-]{36}\.the-wrong-secret$''',
+    # A recovery code in its printed form; each is stored hashed and belongs to an identity a test creates.
+    '''^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$''',
+    # RFC 6238's published test seed, base32.
+    '''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''',
+    # The first line of the cursor codec's golden vector: its nonce is 24 bytes of 0x07.
+    '''^(BwcH){8}[0-9A-Za-z_-]{38}$''',
+    # The PWA's placeholder recovery secret.
+    '''^erpify-rs-0123456789abcdef$''',
+    # The Sentry org-token shape with an empty payload; a real one is caught by `sentry-org-token`.
+    '''^sntrys_eyJhIjoxfQ==_abc$''',
+    # The placeholder digest of a recovery secret whose revocation never verifies it.
+    '''^1eb66bb65a0c3db8c8bc00d65db18d26f8a7aba9e7ed643bbc2bf8ba63b6d70b$''',
+]

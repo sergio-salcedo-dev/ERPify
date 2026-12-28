@@ -309,7 +309,7 @@ jobs:
           echo "=== messenger_worker (last 50 lines) ==="; docker compose logs --tail=50 messenger_worker || true
 
   # -------------------------
-  # STATIC (ShellCheck, the ERPify Semgrep rules, the composer advisory check — no stack,
+  # STATIC (secret scan, ShellCheck, the ERPify Semgrep rules, the composer advisory check — no stack,
   # no application image)
   # -------------------------
   # One job rather than three because each takes seconds and a job is billed by the
@@ -318,7 +318,7 @@ jobs:
   # runs first so its gating verdict never waits on the scanner. The advisory check needs
   # the network (a ghcr.io pull plus the advisory feed), so it runs last.
   static:
-    name: Static (ShellCheck + Semgrep + advisories)
+    name: Static (secrets + ShellCheck + Semgrep + advisories)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -329,6 +329,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The secret scan reads the commits a pull request adds.
+          fetch-depth: 0
+
+      # First, so that no other step can hide its verdict. A pull request is scanned commit by commit, since a secret
+      # added and then removed is published all the same: checkout leaves the merge of the head into the base, whose
+      # first parent is the base. Any other event scans the whole tree.
+      - name: Secret scan
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            make secrets.scan.diff SECRETS_RANGE='HEAD^1..HEAD'
+          else
+            make secrets.scan
+          fi
 
       # Asserted rather than assumed: shellcheck ships in the runner image, and a
       # future image that drops it must fail here with a reason instead of the

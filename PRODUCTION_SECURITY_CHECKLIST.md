@@ -3687,6 +3687,25 @@ mitigated state. Accepting one means recording who accepted it and against which
       **What reopens it:** a request to make exports expire or be registered individually, or a decision to coarsen
       the instant.
 
+- [ ] **The supply-chain scans see less than "no secret, no vulnerability".** CI runs gitleaks over the commits a pull
+      request adds and over the tree on `main`, and Trivy over the two production images (`make/supply-chain.mk`). What a
+      green does not cover:
+      **Libraries copied without their package record.** `frankenphp_prod` starts from a bare Debian image and copies
+      into it the PHP binary, its extensions and every shared library its builder stage linked (`/tmp/libs` →
+      `/usr/lib`). Debian's package database in the final image does not list them, so Trivy reports nothing about them,
+      and where a copy shadows a Debian library the version reported is not the one loaded. The builder's base image was
+      clean of fixable HIGH/CRITICAL on 2026-12-28, by hand; nothing repeats that check.
+      **The other production images are not scanned:** the page renderer, clamd and Postgres.
+      **A finding without a fix, or below HIGH, is not reported.** **Up to seven days pass** between a CVE's publication
+      and the weekly run, and that run reports by opening an issue, which reaches whoever watches the repository.
+      **GitHub disables the schedule of a public repository after 60 days without activity**, and nothing here notices.
+      **The secret scan matches known shapes.** A password that looks like a word, or a generic value matching a fixture
+      shape under a test path (`.gitleaks.toml`), passes. A secret introduced only by a merge commit is seen on `main`,
+      after the merge. A pull request can edit the rules it is scanned with, so review owns that file. A finding arrives
+      after the push: in a public repository the secret is already published and is rotated, not deleted.
+      **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
+      cover the copied libraries).
+
 ## 8. Deploy & verify
 
 - [ ] `make deploy.local` (or `scripts/deploy/deploy-local.sh`) reaches a 200 on

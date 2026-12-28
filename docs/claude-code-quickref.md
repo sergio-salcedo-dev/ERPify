@@ -115,6 +115,9 @@ make ci.api                         # API only: lint + tests.
 make ci.pwa                         # PWA only: lint + unit + build (no E2E).
 make shell.lint                     # shellcheck over every tracked shell script in one pass (CI: the Static job).
 make composer.check.advisories      # api/composer.lock against known advisories (docker + network; CI: the Static job).
+make secrets.scan                   # gitleaks over every tracked file (CI: the Static job on main).
+make secrets.scan.diff              # gitleaks over the commits the branch adds (CI: the Static job on a PR); SECRETS_RANGE=….
+make images.build.scan images.scan  # Build both production images and fail on a fixable HIGH/CRITICAL CVE (CI: image-scan.yml); SCAN_SERVICES=php|pwa.
 make super-lint.full                # SuperLinter over the whole repo (requires GITHUB_TOKEN).
 make super-lint.fast                # SuperLinter on changed files only (faster).
 make super-lint.slim                # SuperLinter on changed files only (slim image).
