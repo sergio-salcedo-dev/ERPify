@@ -14,9 +14,14 @@ FROM dunglas/frankenphp:1-php8.5@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a
 
 # The erasure ledger's client (docs/adr/documents-custody-log.md D11), built here because the official 0.20.0 binary is
 # compiled with Go 1.27.4 and golang.org/x/net 0.62.0, both with known HIGH vulnerabilities and no newer restic release
-# to move to. Return to copying `/usr/bin/restic` out of the digest-pinned `restic/restic` image once a release built
-# with Go 1.27.5 and x/net 0.64.0 or later exists; `make images.scan` says whether one is clean.
+# to move to.
 #
+# Nothing uses this stage, and BuildKit skips it. It is the line dependabot's docker ecosystem reads to propose a restic
+# release. When it does, run `tools/supply-chain/scan-images.sh restic/restic:<version>` on the pulled image: if it is
+# clean, copy `/usr/bin/restic` from here again and delete `restic_builder`; if not, move `RESTIC_VERSION`, its checksum
+# and the x/net line below to the same release.
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic_release
+
 # The source is the release tarball, held to the checksum in the release's signed SHA256SUMS. Modules are verified
 # against the tarball's go.sum, and the one moved here against the Go checksum database. The tag beside the digest is
 # what lets dependabot's docker ecosystem propose a Go release instead of following `latest`.

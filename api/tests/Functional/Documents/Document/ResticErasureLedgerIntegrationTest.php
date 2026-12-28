@@ -87,7 +87,8 @@ final class ResticErasureLedgerIntegrationTest extends TestCase
         $forget = $this->restic(['forget', $id]);
         $forget->run();
 
-        // restic still exits 0 here (measured), so the proof is the repository's refusal and the entry still listed.
+        $this->assertSame(3, $forget->getExitCode(), 'restic reports a snapshot it could not remove');
+        // The refusal must be the repository's, and the entry must still be there: an exit code alone proves neither.
         $this->assertStringContainsString('403', $forget->getErrorOutput() . $forget->getOutput());
         $this->assertSame([$id], $this->snapshotIds());
         $this->assertCount(1, $this->ledger->entries());

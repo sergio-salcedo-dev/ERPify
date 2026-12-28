@@ -16,13 +16,13 @@ Measured by the spike behind D11 (rest-server and restic 0.18.1, local):
 
 | Question | Result |
 |---|---|
-| Can the write credential delete? | No. `restic forget` is answered `403` by the repository for every snapshot — **and restic still exits 0**, so the proof is the refusal text and the snapshot still being listed, never the exit code. |
+| Can the write credential delete? | No. `restic forget` is answered `403` by the repository for every snapshot. The proof is the refusal text and the snapshot still being listed, never the exit code: 0.18.1 exits 0 on that refusal, 0.20.0 exits 3. |
 | Is a read-only credential possible? | Not with a stock `rest-server`: `--append-only` is server-wide and `--private-repos` isolates users, it does not split read from write. The sweep and the restore therefore use the same credential. |
 | Does a corrupt entry fail `restic check --read-data`? | Yes, exit 1. |
 | Does it fail `restic snapshots`? | **No.** It prints `Ignoring "<id>": failed to load snapshot …` on stderr, skips the entry and exits 0 (with the local cache disabled; with it, the listing is served from the cache). "Read in full" is therefore `check --read-data` exit 0 **and** a listing with no `Ignoring` line, both with `--no-cache`. |
 | Can the write credential remove the repository key? | No: `restic key remove` is refused. |
 
-The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --tag`, `snapshots --json`, `check --read-data`, all with `--no-cache` — was re-run against a local repository on 0.19.1 and answers as the rows above say for a corrupt entry (the listing exits 0 with an `Ignoring` line, the full read exits 1). On 0.20.0 against `rest-server` 0.15.0 (`make php.ledger.integration`, 2026-12-28, the same result with the official binary and with the image's own build) a corrupt entry fails the listing too: `restic snapshots` exits 1 instead of skipping it, so the adapter refuses it by exit code and its `Ignoring` check stays as the second barrier. A `forget` there is still answered `403` and removes nothing. Run `restic init` from a workstation with the version the image pins, so the repository format is the one the ledger is read with. The table's `403` rows are the 0.18.1 measurement; restic's changelog says `forget` exits 3 from 0.19.0 when it cannot remove a snapshot, so the proof above stays the refusal text plus an unchanged count, whatever the exit code.
+The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --tag`, `snapshots --json`, `check --read-data`, all with `--no-cache` — was re-run against a local repository on 0.19.1 and answers as the rows above say for a corrupt entry (the listing exits 0 with an `Ignoring` line, the full read exits 1). On 0.20.0 against `rest-server` 0.15.0 (`make php.ledger.integration`, 2026-12-28, the same result with the official binary and with the image's own build) a corrupt entry fails the listing too: `restic snapshots` exits 1 instead of skipping it, so the adapter refuses it by exit code and its `Ignoring` check stays as the second barrier. A `forget` there is still answered `403`, removes nothing and exits 3. Run `restic init` from a workstation with the version the image pins, so the repository format is the one the ledger is read with.
 
 ## Set it up
 
@@ -33,9 +33,9 @@ The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --
    the secrets store of `docs/vps-deployment.md`.
 4. Prove it: `docker compose … exec php php bin/console documents:erasure:check-ledger` exits 0. Then prove the
    append-only property the way Gate 2 does, with the production credential against the real backend: a `restic forget` of
-   a test snapshot is refused (`403`) and the snapshot is still there. Do not read the exit code: restic exits 0 on that
-   refusal. Count the snapshots (`restic snapshots --json | jq length`) before and after, and require both the `403` text
-   and an unchanged count.
+   a test snapshot is refused (`403`) and the snapshot is still there. Do not rely on the exit
+   code: that refusal is 3 with 0.20.0 and 0 with 0.18.1. Count the snapshots (`restic snapshots --json | jq length`)
+   before and after, and require both the `403` text and an unchanged count.
 
 ## When the erase route answers 503
 
