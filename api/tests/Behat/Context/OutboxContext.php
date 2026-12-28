@@ -11,6 +11,7 @@ use Behat\Step\Given;
 use Behat\Step\Then;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantStamp;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\Support\Json\Json;
 use Erpify\Tests\Behat\Support\Messenger\Outbox;
@@ -271,7 +272,7 @@ final class OutboxContext extends AbstractContext
         $event = OutboxEventFactory::fromJson($fullyQualifiedClassName, $jsonPayload->getRaw());
 
         $this->entityManager->wrapInTransaction(function () use ($event): void {
-            $this->messageBus->dispatch($event);
+            $this->messageBus->dispatch($event, [new TenantStamp(OutboxEventFactory::PUBLISHING_ORGANIZATION)]);
         });
     }
 

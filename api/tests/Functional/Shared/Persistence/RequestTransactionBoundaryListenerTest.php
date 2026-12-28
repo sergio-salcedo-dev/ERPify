@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Persistence;
 
 use Doctrine\DBAL\Connection;
+use Erpify\Iam\Session\Infrastructure\Security\AdmittedTenantListener;
 use Erpify\Shared\Correlation\Infrastructure\Http\RequestCorrelationScopeListener;
 use Erpify\Shared\Correlation\Infrastructure\ScopedCorrelationContext;
 use Erpify\Shared\Persistence\Infrastructure\DoctrineConnectionResetListener;
 use Erpify\Shared\Persistence\Infrastructure\LeakedTransactionContainment;
 use Erpify\Shared\Persistence\Infrastructure\RequestTransactionBoundaryListener;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\RequestPhaseCorrelationProbe;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\ProbesATransactionScopedLock;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\RecordingLogger;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionMethod;
@@ -167,7 +170,7 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
                     $ours[$eventName][] = $priority;
                 } elseif ($owner instanceof DoctrineConnectionResetListener) {
                     continue;
-                } elseif (!\is_object($owner) || !$this->onlyClosesTheCorrelationScope($owner::class)) {
+                } elseif (!\is_object($owner) || !$this->onlyClosesAScopeOfTheRequest($owner::class)) {
                     $others[$eventName][] = $priority;
                 }
             }
@@ -184,35 +187,55 @@ final class RequestTransactionBoundaryListenerTest extends KernelTestCase
         $this->assertLessThan(\min($others['kernel.terminate']), \min($ours['kernel.terminate']));
     }
 
+    /**
+     * @param class-string $listener
+     * @param class-string $context
+     */
+    #[DataProvider('provideAListenerAllowedBelowTheTerminateCheckCannotReachTheConnectionCases')]
     #[Test]
-    public function theOneListenerAllowedBelowTheTerminateCheckCannotReachTheConnection(): void
-    {
-        $constructor = (new ReflectionClass(RequestCorrelationScopeListener::class))->getConstructor();
+    public function aListenerAllowedBelowTheTerminateCheckCannotReachTheConnection(
+        string $listener,
+        string $context,
+    ): void {
+        $constructor = (new ReflectionClass($listener))->getConstructor();
         $this->assertInstanceOf(ReflectionMethod::class, $constructor);
 
         $this->assertSame(
-            [ScopedCorrelationContext::class],
+            [$context],
             \array_map(
                 static fn (ReflectionParameter $parameter): string => (string) $parameter->getType(),
                 $constructor->getParameters(),
             ),
-            'the listener exempted from running above the terminate-phase check now holds a collaborator that '
+            'a listener exempted from running above the terminate-phase check now holds a collaborator that '
             . 'could open a transaction after the check has run',
         );
     }
 
     /**
-     * Exactly two listeners may run BELOW the terminate-phase check: the one that closes the request's
-     * correlation scope, and the test probe that reads it. The check reports a leak at `critical`, and that
-     * record carries the request's correlation id only while the scope is still open. What entitles the
-     * production listener to the place is that it holds nothing but the correlation context, which the case
+     * @return iterable<string, array{class-string, class-string}>
+     */
+    public static function provideAListenerAllowedBelowTheTerminateCheckCannotReachTheConnectionCases(): iterable
+    {
+        yield 'the correlation scope' => [RequestCorrelationScopeListener::class, ScopedCorrelationContext::class];
+        yield 'the tenant scope' => [AdmittedTenantListener::class, ScopedTenantContext::class];
+    }
+
+    /**
+     * The listeners that may run BELOW the terminate-phase check: the two that close the request's correlation
+     * and tenant scopes, and the test probe that reads the first. The check reports a leak at `critical`, and
+     * that record carries the request's correlation and organization ids only while both scopes are open. What
+     * entitles the production listeners to the place is that each holds nothing but its context, which the case
      * above pins; the probe exists in the test container alone.
      */
-    private function onlyClosesTheCorrelationScope(string $ownerClass): bool
+    private function onlyClosesAScopeOfTheRequest(string $ownerClass): bool
     {
         return \in_array(
             $ownerClass,
-            [RequestCorrelationScopeListener::class, RequestPhaseCorrelationProbe::class],
+            [
+                RequestCorrelationScopeListener::class,
+                RequestPhaseCorrelationProbe::class,
+                AdmittedTenantListener::class,
+            ],
             true,
         );
     }

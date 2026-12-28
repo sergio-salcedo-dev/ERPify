@@ -36,7 +36,7 @@ final class Membership extends AggregateRoot
     private string $userId;
 
     #[ORM\Column(name: 'organization_id', type: Types::GUID)]
-    private string $organizationId;
+    private readonly string $organizationId;
 
     private function __construct(string $id, string $userId, string $organizationId)
     {

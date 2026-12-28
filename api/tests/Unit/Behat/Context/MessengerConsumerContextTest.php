@@ -8,6 +8,7 @@ use Behat\Gherkin\Node\PyStringNode;
 use Erpify\Tests\Behat\Context\MessengerConsumerContext;
 use Erpify\Tests\Behat\Support\Execution\LastRun;
 use Erpify\Tests\Behat\Support\Messenger\MessengerTransports;
+use Erpify\Tests\Unit\Behat\Context\Fixtures\RunContextFactory;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\TestCase;
@@ -172,6 +173,7 @@ final class MessengerConsumerContextTest extends TestCase
             new MessengerTransports($container),
             new MessageBus(),
             $this->createStub(HandlersLocatorInterface::class),
+            RunContextFactory::tenantDelivery(),
         );
     }
 }

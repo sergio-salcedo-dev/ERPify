@@ -7,6 +7,8 @@ namespace Erpify\Tests\Behat\Context;
 use Behat\Gherkin\Node\PyStringNode;
 use Behat\Step\Then;
 use Behat\Step\When;
+use Closure;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantWorkerDeliveryListener;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Behat\Support\Execution\LastRun;
 use Erpify\Tests\Behat\Support\Messenger\MessengerTransports;
@@ -16,10 +18,13 @@ use Symfony\Component\Console\Logger\ConsoleLogger;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
 use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
+use Symfony\Component\Messenger\Event\WorkerMessageReceivedEvent;
+use Symfony\Component\Messenger\Event\WorkerRunningEvent;
 use Symfony\Component\Messenger\EventListener\StopWorkerOnMessageLimitListener;
 use Symfony\Component\Messenger\Handler\HandlerDescriptor;
 use Symfony\Component\Messenger\Handler\HandlersLocatorInterface;
@@ -84,6 +89,11 @@ final class MessengerConsumerContext extends AbstractContext
         private readonly MessageBusInterface $routableMessageBus,
         #[Autowire(service: 'messenger.bus.default.messenger.handlers_locator')]
         private readonly HandlersLocatorInterface $handlersLocator,
+        // Resolved at consume time: the client reboots the kernel between requests, which drops the services an
+        // earlier container handed out, and the bus must read the very context this listener writes.
+        /** @var Closure(): TenantWorkerDeliveryListener */
+        #[AutowireServiceClosure(TenantWorkerDeliveryListener::class)]
+        private readonly Closure $tenantDelivery,
     ) {
     }
 
@@ -281,6 +291,11 @@ final class MessengerConsumerContext extends AbstractContext
         };
         $dispatcher->addListener(WorkerMessageHandledEvent::class, $countOne);
         $dispatcher->addListener(WorkerMessageFailedEvent::class, $countOne);
+        // The one application listener wired in: without it every delivery names no organization and a handler
+        // that acts for one refuses it, so no scenario could reach the effects this context exists to observe.
+        $tenantDelivery = ($this->tenantDelivery)();
+        $dispatcher->addListener(WorkerMessageReceivedEvent::class, $tenantDelivery->onReceived(...));
+        $dispatcher->addListener(WorkerRunningEvent::class, $tenantDelivery->onRunning(...));
 
         $worker = new Worker($receivers, $this->routableMessageBus, $dispatcher, $logger);
 

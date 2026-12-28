@@ -22,4 +22,10 @@ interface OrganizationRepository
     public function findById(string $id): ?Organization;
 
     public function findTheOne(): ?Organization;
+
+    /**
+     * How many organizations the installation holds, for a caller that may assume the only one but must not
+     * pick among several.
+     */
+    public function count(): int;
 }

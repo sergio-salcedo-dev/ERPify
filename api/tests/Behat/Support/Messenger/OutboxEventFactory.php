@@ -25,6 +25,12 @@ use JsonException;
 final class OutboxEventFactory
 {
     /**
+     * What a step dispatching a rebuilt event stamps it with, since no request publishes it: `the_organization`
+     * of `tests/DataFixtures/Fixtures/Organization.yaml`.
+     */
+    public const string PUBLISHING_ORGANIZATION = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';
+
+    /**
      * @param class-string $fullyQualifiedClassName
      *
      * @throws InvalidArgumentException when the class is not a domain event

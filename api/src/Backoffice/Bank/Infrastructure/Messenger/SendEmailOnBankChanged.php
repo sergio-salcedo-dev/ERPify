@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Application\DomainEventHandlerDeduplicator;
 use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -21,6 +22,7 @@ use Throwable;
  * Bank-specific routing: recipient, subjects and the labels of the fields. Formatting is delegated to
  * {@see NotificationMailer}.
  */
+#[TenantBound]
 final readonly class SendEmailOnBankChanged
 {
     public function __construct(

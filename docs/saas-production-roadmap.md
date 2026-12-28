@@ -90,14 +90,14 @@ These gate the later phases — answers change the implementation:
    only worth it if app-level secrets must travel in the repo.
 4. **Versioning scheme** — semver git tags (`vX.Y.Z`) for prod releases +
    commit-SHA tags for every build is assumed below.
-5. **Tenancy model** — ERPify is a multi-company SaaS. The tenant aggregate
+5. **Tenancy model (answered)** — ERPify is a multi-company SaaS. The tenant aggregate
    exists (`Organization`, with `Membership` as the user↔organization link),
    but only the identity plane carries its id (`membership`, `iam_invitation`,
    `iam_session`); **no business table has a tenant discriminator yet**.
-   Decide: single DB + shared schema with an `organization_id` column
-   (assumed below — lowest operational cost on a Compose-only stack),
-   schema-per-tenant, or DB-per-tenant. The answer gates Phase H and shapes
-   every future index.
+   Decided on 2026-12-28 ([`adr/tenancy-model.md`](adr/tenancy-model.md)): one
+   shared application and schema, an `organization_id` column on every business
+   row, named by every query and backed by row-level security. Phase H is planned
+   in `_bmad-output/specs/spec-multi-tenancy/`.
 
 ---
 

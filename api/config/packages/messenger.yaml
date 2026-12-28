@@ -71,8 +71,9 @@ framework:
         # the ground that the id is harmless there.
         #
         # Enforced by api/.persistent-transport-policy and the gate over it (`make php.lint.persistent-transport`).
-        # That gate reads the message, not its stamps. The one stamp this application adds, CorrelationIdStamp,
-        # rests in both queues with the envelope: it holds a server-minted correlation id, which names an act.
+        # That gate reads the message, not its stamps. The two stamps this application adds rest in both queues
+        # with the envelope: CorrelationIdStamp holds a server-minted correlation id, which names an act, and
+        # TenantStamp an organization id, which names a company.
         # Symfony's own SendEmailMessage stays unrouted for the neighbouring reason: it would serialise the whole
         # Email, plaintext token included, into this transport and `failed`.
 
@@ -88,6 +89,10 @@ framework:
                     # place relative to the two above is free — the append reads the same id from the
                     # correlation context, not from the stamp.
                     - Erpify\Shared\Correlation\Infrastructure\Messenger\StampCorrelationIdMiddleware
+                    # Ahead of the send for the same reason. The refusal has to precede the handlers, and it
+                    # follows the correlation stamp so the dead letter it causes is still correlated.
+                    - Erpify\Shared\Tenancy\Infrastructure\Messenger\StampTenantMiddleware
+                    - Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddleware
 
 # Test env: in-memory queues. serialize=true runs messages through the Messenger serializer
 # (encode/decode) like Doctrine/AMQP would, so tests can catch non-serializable payloads or
