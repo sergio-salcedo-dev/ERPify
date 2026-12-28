@@ -10,7 +10,7 @@ means, the override, and the restore drill whose proof record unlocks reads.
 A restic repository behind `rest-server --append-only` on a **second host**, kept apart from the backup repository. One
 entry is one snapshot tagged `erased-scope:<scope id>`. The application holds the write credential and the repository
 password on the VPS (the erasure writes the entry; the completion sweep lists the ledger from there), so a VPS compromise
-yields both. The `restic` binary ships in the php image, pinned by digest (`api/Dockerfile`).
+yields both. The `restic` binary ships in the php image, built from the release source by a stage of `api/Dockerfile` whose comment says why and what ends it.
 
 Measured by the spike behind D11 (rest-server and restic 0.18.1, local):
 
@@ -22,7 +22,7 @@ Measured by the spike behind D11 (rest-server and restic 0.18.1, local):
 | Does it fail `restic snapshots`? | **No.** It prints `Ignoring "<id>": failed to load snapshot …` on stderr, skips the entry and exits 0 (with the local cache disabled; with it, the listing is served from the cache). "Read in full" is therefore `check --read-data` exit 0 **and** a listing with no `Ignoring` line, both with `--no-cache`. |
 | Can the write credential remove the repository key? | No: `restic key remove` is refused. |
 
-The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --tag`, `snapshots --json`, `check --read-data`, all with `--no-cache` — was re-run against a local repository on 0.19.1 and answers as the rows above say for a corrupt entry (the listing exits 0 with an `Ignoring` line, the full read exits 1). On 0.20.0 against `rest-server` 0.15.0 only the clean path was re-run (`init`, `backup`, `check --read-data`, `restore`); the corrupt-entry and `403` behaviours were not. Run `restic init` from a workstation with the version the image pins, so the repository format is the one the ledger is read with. The `403` rows need `rest-server` and are measured on 0.18.1 only; restic's changelog says `forget` exits 3 from 0.19.0 when it cannot remove a snapshot, so the proof above stays the refusal text plus an unchanged count, whatever the exit code.
+The image pins restic 0.20.0. What the ledger calls on it — `backup --stdin --tag`, `snapshots --json`, `check --read-data`, all with `--no-cache` — was re-run against a local repository on 0.19.1 and answers as the rows above say for a corrupt entry (the listing exits 0 with an `Ignoring` line, the full read exits 1). On 0.20.0 against `rest-server` 0.15.0 (`make php.ledger.integration`, 2026-12-28, the same result with the official binary and with the image's own build) a corrupt entry fails the listing too: `restic snapshots` exits 1 instead of skipping it, so the adapter refuses it by exit code and its `Ignoring` check stays as the second barrier. A `forget` there is still answered `403` and removes nothing. Run `restic init` from a workstation with the version the image pins, so the repository format is the one the ledger is read with. The table's `403` rows are the 0.18.1 measurement; restic's changelog says `forget` exits 3 from 0.19.0 when it cannot remove a snapshot, so the proof above stays the refusal text plus an unchanged count, whatever the exit code.
 
 ## Set it up
 
