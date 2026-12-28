@@ -6,7 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Bank } from "@/context/backoffice/bank/domain/Bank";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
-import { DataTable, ImageDisplay, StatusBadge, TruncatedText } from "@/components/erpify";
+import {
+  DataTable,
+  ImageDisplay,
+  RelativeDate,
+  StatusBadge,
+  TruncatedText,
+} from "@/components/erpify";
 import type { DataTableColumn, DataTableSelection, DataTableSort } from "@/components/erpify";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useNumberFormatter } from "@/context/shared/number-formatter/infrastructure/useNumberFormatter";
@@ -67,20 +73,11 @@ function RecencyCell({ row }: Readonly<{ row: Bank }>) {
 
 const renderStatusCell = (row: Bank) => <RecencyCell row={row} />;
 
-function RelativeCell({ iso, testId }: Readonly<{ iso: string; testId: string }>) {
-  const dates = useDateTimeProvider();
-  return (
-    <span className="tabular-nums" title={dates.formatIsoToLocalDateTime(iso)} data-testid={testId}>
-      {dates.formatIsoToRelative(iso)}
-    </span>
-  );
-}
-
 const renderCreatedAtCell = (row: Bank) => (
-  <RelativeCell iso={row.createdAt} testId={`banks-table__created-${row.id}`} />
+  <RelativeDate iso={row.createdAt} testId={`banks-table__created-${row.id}`} />
 );
 const renderUpdatedAtCell = (row: Bank) => (
-  <RelativeCell iso={row.updatedAt} testId={`banks-table__updated-${row.id}`} />
+  <RelativeDate iso={row.updatedAt} testId={`banks-table__updated-${row.id}`} />
 );
 
 function AccountsCell({ row }: Readonly<{ row: Bank }>) {

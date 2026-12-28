@@ -29,20 +29,20 @@ async function FlowMap({ flow, words }: Readonly<SpokenFlow>) {
   const t = await getTranslations("flow");
   return (
     <nav
-      className="flow__map border-border bg-card overflow-x-auto rounded-xl border p-4 shadow-sm"
+      className="flow__map border-border bg-card rounded-xl border p-4 shadow-sm"
       aria-label={t("page.map", { title: words.title })}
       data-testid={`docs-flow__map-${flow.id}`}
     >
-      <ol className="flow__map-track flex items-start gap-1.5">
+      <ol className="flow__map-track flex flex-wrap items-start gap-x-1 gap-y-3">
         {flow.steps.map((step, index) => {
           const Icon = step.icon;
           const { title } = words.steps[step.id];
           const isLast = index === flow.steps.length - 1;
           return (
-            <li key={step.id} className="flow__map-node flex items-start gap-1.5">
+            <li key={step.id} className="flow__map-node flex items-start gap-1">
               <a
                 href={`#${flow.id}-step-${index + 1}`}
-                className="hover:bg-muted/60 focus-visible:ring-ring flex w-21 flex-col items-center gap-1 rounded-lg p-1.5 text-center focus-visible:ring-2 focus-visible:outline-none"
+                className="hover:bg-muted/60 focus-visible:ring-ring flex w-19.5 flex-col items-center gap-1 rounded-lg p-1.5 text-center focus-visible:ring-2 focus-visible:outline-none"
                 title={t("page.goToStep", { number: index + 1, title })}
                 data-testid={`docs-flow__map-link-${flow.id}-${step.id}`}
               >

@@ -24,7 +24,8 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ["react", "lodash"],
     // The dev server's compilation cache on disk pays off when a later server starts over it. Writing it costs a
     // snapshot every two minutes, which adds about a gigabyte of memory at a stroke, so a server that will never be
-    // restarted turns it off.
+    // restarted turns it off. `turbopackMemoryEviction: "full"` is no substitute: it evicts after a snapshot, so the
+    // memory peak stays.
     turbopackFileSystemCacheForDev: process.env.TURBOPACK_DEV_DISK_CACHE !== "0",
   },
   // Configuration of headers for security and PWA
