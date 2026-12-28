@@ -832,3 +832,15 @@ severity: low
 - Un único colaborador en `Shared` que devuelva el id del usuario que actúa o lance, usado por los ocho.
 - Comprobar antes que `CredentialProofPolicyGateTest` sigue viendo el gasto del presupuesto y la verificación en el orden que exige, y ajustar el gate si la guarda pasa a ser una llamada.
 
+
+### DW-80: La suite e2e corre contra `next dev`, no contra la build de producción
+
+origin: #1444 (memoria del contenedor `pwa` en CI), 2026-12-28
+location: pwa/src/context/shared/dev-tools/domain/isDevToolsAvailable.ts, pwa/src/proxy.ts, pwa/Dockerfile, compose.ci.yaml, .github/workflows/ci.yml
+reason: servir la suite desde una build de producción es el estado final correcto: es lo que recibe el usuario y su memoria no crece con las rutas. Medido en #1444: `next build` tarda 42 s con un pico de 1,4 GB, el servidor se queda en 340 MiB durante toda la suite, y 241 de 251 tests pasan sin tocarlos. Nueve de los diez restantes usan `/dev-throw` y `/backoffice/dev-tools/**`, que solo existen con `NODE_ENV !== "production"`, un valor que la build deja fijado; el décimo falla igual en `next dev` en local y pasa en CI. #1444 no lo hizo porque abrir las dev tools en una build de producción reabre una frontera de seguridad: lo decide el propietario.
+status: open
+severity: low
+
+**Para cerrarla:**
+- Decisión del propietario sobre un flag de build que abra las dev tools en una build de producción, leído por `isDevToolsAvailable()` y `proxy.ts`, con un gate que compruebe que ningún compose ni imagen de producción lo define.
+- Una imagen e2e y un overlay de compose de CI que compartan los dos shards. En total, alrededor de una docena de ficheros.

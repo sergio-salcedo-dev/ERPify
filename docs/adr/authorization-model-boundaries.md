@@ -261,6 +261,10 @@ yet justifies.
 Decisions of 2026-12-24, taken by the director under the owner's delegation. The organization read surface is
 two routes under two permissions, because it exposes two kinds of fact.
 
+**Both routes only read, by decision.** There is no `PUT /organization`: the aggregate has no editable attribute
+with behaviour, its name being set once by `provision()`. Members are managed in the users register, which the list
+links to. A legal or fiscal profile belongs to the company-settings capability and waits for an owner decision.
+
 **`organization.read` is a tier verb with no declared row.** The profile is the organization's name, its id and
 when it was created — a fact about where the caller works, not about a person — so every role on the ladder
 (`VIEWER` and above) reads it, and a role outside the ladder (`AUDIT_READER` alone, or no role) does not. It costs

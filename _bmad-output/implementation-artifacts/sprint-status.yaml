@@ -464,7 +464,7 @@ development_status:
   # gh-925-repository-root-marker.md — shipped in #988; the artifact is out of the tree (git history keeps it).
   gh-925-repository-root-marker: done
 
-  # bmad-loop-board-legibility.md
+  # bmad-loop-board-legibility.md — closed in #1083; the artifact is out of the tree (git history keeps it).
   bmad-loop-board-legibility: done
 
 # Action items — retrospectiva users-admin (2026-07-21). Principio: resolver, no acumular.
