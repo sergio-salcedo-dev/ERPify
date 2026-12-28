@@ -33,11 +33,11 @@ use Throwable;
  * identifier, not a person's. restic quotes the repository URL in its own errors, so no message, exit code detail or
  * stderr leaves this class: a failure is one of three typed exceptions that carry no cause.
  *
- * **"Read in full" is two checks, because one is not enough.** `restic check --read-data` exits non-zero on a
- * corrupt snapshot file, but `restic snapshots` skips one it cannot load, prints `Ignoring "<id>": …` on stderr and
- * exits 0 — so a listing alone would call a ledger with a missing entry readable. {@see entries()} therefore refuses
- * any `Ignoring` line, and {@see verifyReadableInFull()} adds the full read. `--no-cache` on every call: a local cache
- * would answer from a copy of a file the repository no longer holds.
+ * **"Read in full" is two checks, because one is not enough.** A corrupt snapshot file fails both `restic check
+ * --read-data` and `restic snapshots` on 0.20, but releases up to 0.19 skip it in the listing, print
+ * `Ignoring "<id>": …` on stderr and exit 0 — a ledger with a missing entry would read as whole. {@see entries()}
+ * therefore refuses a failed listing and any `Ignoring` line, and {@see verifyReadableInFull()} adds the full read.
+ * `--no-cache` on every call: a local cache would answer from a copy of a file the repository no longer holds.
  *
  * It cannot delete: the server is append-only, so a `restic forget` is answered 403 by the repository, and this class
  * issues none.
@@ -185,7 +185,7 @@ final readonly class ResticErasureLedger implements ErasureLedger
             throw LedgerUnreadable::create();
         }
 
-        // `Ignoring "<id>": …` is what restic prints for a snapshot it could not load and skipped, with exit 0.
+        // `Ignoring "<id>": …` is what restic up to 0.19 prints for a snapshot it skipped, with exit 0.
         if (!$process->isSuccessful() || \str_contains($process->getErrorOutput(), 'Ignoring')) {
             throw LedgerUnreadable::create();
         }

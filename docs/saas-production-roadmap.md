@@ -5,11 +5,11 @@
 > staging/prod separation, safe migrations, zero-downtime cutover, automatic
 > rollback, and a supply-chain security baseline.
 >
-> **Status (verified 2026-11-17):** the baseline below is shipped, and so are the
-> Dependabot bullet of Phase A and the backup, restore-drill and off-site-hook
-> bullets of Phase G. **Nothing else here is implemented yet** (no image publishing,
-> no scan gates, no registry deploy, no staging split, no blue-green, no rollback,
-> no `organization_id`). Each phase is a short-lived branch off `main` delivered
+> **Status (verified 2026-12-28):** the baseline below is shipped, and so are the
+> Dependabot and scan-gate bullets of Phase A and the backup, restore-drill and
+> off-site-hook bullets of Phase G. **Nothing else here is implemented yet** (no image
+> publishing, no registry deploy, no staging split, no blue-green, no rollback,
+> no `organization_id` on a business table). Each phase is a short-lived branch off `main` delivered
 > in small Conventional-Commits slices, matching the cadence used by the
 > prod-hardening work. Every phase carries its own **Status** line; flip it in the
 > PR that changes it.
@@ -103,7 +103,7 @@ These gate the later phases — answers change the implementation:
 
 ## Phase A — Supply chain & image publishing
 
-**Status:** partial — Dependabot (`dependabot.yaml`) shipped; `release.yml`, Trivy, gitleaks, SBOM and signing not started.
+**Status:** partial — Dependabot (`dependabot.yaml`) and the scan gates (gitleaks in `ci.yml`, Trivy in `image-scan.yml`) shipped; `release.yml`, publishing, SBOM and signing not started.
 
 **Goal:** every merge to `main` and every `vX.Y.Z` tag produces immutable,
 scanned, signed prod images in the registry, addressable by Git SHA.
@@ -112,9 +112,9 @@ scanned, signed prod images in the registry, addressable by Git SHA.
   setup to build `frankenphp_prod` + the PWA prod image; tag with
   `:sha-<short>` (always) and `:X.Y.Z` + `:latest` (on tag); push to the
   registry. Gate on the existing `ci.yml` passing.
-- **Scan gates:** Trivy (image CVE scan, fail on HIGH/CRITICAL fixable),
-  gitleaks (secret scan on the repo/diff). Add SBOM (syft) + cosign signing
-  (keyless OIDC) as a follow-up slice.
+- **Scan gates** (shipped, `make/supply-chain.mk`): Trivy (image CVE scan, fail on
+  HIGH/CRITICAL fixable), gitleaks (secret scan on the repo/diff). Add SBOM (syft) +
+  cosign signing (keyless OIDC) as a follow-up slice.
 - **Dependabot** (`.github/dependabot.yaml`, shipped) for `npm`, `github-actions`,
   `composer`, `docker` and `docker-compose`.
 

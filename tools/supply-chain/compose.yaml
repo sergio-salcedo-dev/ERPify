@@ -1,0 +1,26 @@
+# The two supply-chain scanners, run by make/supply-chain.mk. They live in a compose file rather than in the `.mk`
+# because dependabot's docker-compose lane watches this directory, so a digest pinned here is a digest someone moves;
+# a pin written in a `.mk` is outside every ecosystem .github/dependabot.yaml declares.
+#
+# Pinned by digest because a scanner is itself a supply-chain target: Trivy's release credentials were stolen in
+# March 2026 and its container tags and GitHub Actions served a credential stealer (GHSA-69fq-xp46-6x23; the advisory
+# lists 0.69.4 to 0.69.6, and images referenced by digest as unaffected). For the same reason neither service gets the
+# docker socket, a credential or a capability, and the one that needs no network has none. What a scanner reads is
+# streamed or mounted read-only.
+name: supply-chain
+
+services:
+  gitleaks:
+    image: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # The network is for the vulnerability database, which the image does not carry.
+  trivy:
+    image: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    network_mode: bridge
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

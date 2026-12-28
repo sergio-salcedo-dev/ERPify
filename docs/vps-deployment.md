@@ -48,8 +48,11 @@ On a VPS with a real domain:
      below that means resizing the FrankenPHP pool and the spool tmpfs with it — the sizing and its measurements
      are in [`deployment-guide.md`](deployment-guide.md) (evidence upload capacity) and
      `PRODUCTION_SECURITY_CHECKLIST.md` §7.
-4. **Deploy:** `make deploy.local` (or
-   `ENV=prod make docker.up.wait && ENV=prod make db.migrate`). No compose edits
+4. **Deploy:** `ENV=prod make docker.build`, then `make deploy.local` (or
+   `ENV=prod make docker.up.wait && ENV=prod make db.migrate`). The first builds the
+   images from scratch (`--pull --no-cache`), which is what the weekly image scan checks;
+   the second reuses those layers. Without it the host ships whatever package versions its
+   layer cache holds, and a green scan says nothing about them. No compose edits
    — the overlay is identical. ACME needs ports 80/443 reachable from the
    internet to issue the cert on first boot. **The new image is up before the
    migration runs**, so between the two commands the new code meets the old
@@ -69,7 +72,7 @@ was green on `erpify.local` fails on the box. Tracked in #1148; tick each one th
 
 | Risk | Why it bites | Check |
 |---|---|---|
-| **The prod image has never been built by CI** | No workflow builds `frankenphp_prod`, and CI bakes `compose.yaml` + `compose.dev.yaml` only. A `composer install --no-dev` or `next build` failure therefore surfaces at the first image build on a host. | Build it on the laptop with `make deploy.local` from the exact commit you will deploy, before touching the VPS. |
+| **CI does not build the prod images for every commit** | `image-scan.yml` builds them weekly and on pull requests touching their Dockerfiles, locks or build config, not on one that changes only source, and outside `CI Status`. A `composer install --no-dev` or `next build` failure from a source change can therefore surface at the first image build on a host. | Build it on the laptop with `make deploy.local` from the exact commit you will deploy, before touching the VPS. |
 | **CPU architecture** | `api/Dockerfile` pins `dunglas/frankenphp` by digest. An arm64 VPS can only use it if that digest is a multi-arch index or an arm64 manifest. | `docker buildx imagetools inspect dunglas/frankenphp@<digest>` lists the VPS platform. |
 | **Build memory** | `next build` and `composer install` run inside the image build, outside the runtime `*_MEM_LIMIT` knobs. A 1–2 GB VPS can OOM-kill the build. Peak build memory has not been measured here. | Measure the peak on the laptop. Then build on the VPS only if it has headroom; otherwise build elsewhere and ship the image, or size the box for it. |
 | **`tls internal` → ACME** | Clearing `CADDY_SERVER_EXTRA_DIRECTIVES` changes the certificate source **and** the compose project (`erpify-prodlocal` → the checkout's own). ACME needs inbound 80/443 on first boot. Losing the `caddy_data` volume forces re-issuance, which Let's Encrypt rate-limits. | DNS resolves before the first `up`. 80/443 are reachable from outside. `caddy_data` is never removed. Never promote the laptop in place. |
@@ -621,8 +624,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
    What the restore does with it, in order:
    - `restore-prod.sh` stops `php`, `messenger_worker` **and `scheduler_worker`**, runs `pg_restore`, then
      runs `documents:erasure:replay-ledger` in a one-off container: it proves the ledger readable in full
-     (`restic check --read-data` exits 0 **and** the listing prints no `Ignoring` line — restic skips an
-     unreadable snapshot file and still exits 0), then replays every scope: the row `Erased`, the key
+     (`restic check --read-data` exits 0 **and** the listing exits 0 with no `Ignoring` line — restic up to
+     0.19 skips an unreadable snapshot file and still exits 0), then replays every scope: the row `Erased`, the key
      tombstoned, the sealed object queued for deletion, an object under a scope this database never held
      deleted.
    - **Only a successful replay restarts the writers.** A ledger that cannot be read in full, or a scope still not

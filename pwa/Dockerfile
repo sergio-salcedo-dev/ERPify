@@ -120,6 +120,10 @@ WORKDIR /app/pwa
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# The server is `node server.js`: nothing here installs a package, and npm bundles dependencies of its own that reach the
+# image with their vulnerabilities, on npm's release schedule rather than on ours.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
 COPY --from=builder --link --chmod=555 /app/pwa/public ./public
