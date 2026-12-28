@@ -1,14 +1,63 @@
-# Rules of `make secrets.scan` / `make secrets.scan.diff`: gitleaks' own ruleset, with the exceptions below. This file
-# is the only place an exception can live: both targets ignore inline `gitleaks:allow` comments and `.gitleaksignore`,
-# and there is no baseline. Every provider-specific rule stays active everywhere, tests included.
+# Rules of `make secrets.scan` / `make secrets.scan.diff`: gitleaks' own ruleset, two rules of this project and the
+# exceptions below. The exceptions we write live only here: both targets ignore inline `gitleaks:allow` comments, refuse
+# a `.gitleaksignore`, and use no baseline. The provider-specific rules stay active in the test trees too.
 #
-# `generic-api-key` is the one rule excepted. It reads "a high-entropy string next to a word like token, secret or key",
-# which in this repository's tests is mostly an entity id. An exception needs BOTH a test path and the whole value
+# gitleaks' ruleset also skips some paths outright (images, fonts, office documents, lock files, vendored trees, this
+# file), with no setting to turn that off. tools/supply-chain/scan-secrets.sh reads the textual ones a second time.
+#
+# `generic-api-key` is the one inherited rule excepted. It reads "a high-entropy string next to a word like token,
+# secret or key", which in this repository's tests is mostly an entity id. An exception needs BOTH a test path and the whole value
 # matching a shape below, so the same value outside the tests, or any other value inside them, is still a finding.
 # A fixture that fits no shape is rewritten to look less like a credential before a line is added here.
 
 [extend]
 useDefault = true
+
+# An environment variable that holds a secret, by its name, in the spellings a file sets one: `NAME=value` (dotenv, shell,
+# `docker -e`), `NAME: value` (YAML) and `${NAME:-value}` (a compose default). `generic-api-key` misses `AUDIT_KEK`,
+# whose name is in no word list, and most base64 values, whose `+` and `/` its pattern stops at.
+[[rules]]
+id = "erpify-env-secret"
+description = "A secret assigned to an environment variable"
+regex = '''\b[A-Z][A-Z0-9_]*(?:SECRET|KEK|PASSWORD|PASSPHRASE|TOKEN|_KEY)["']?(?:=|:-|:[ \t]+)["']?([^\s"'\x60$<>{}(),;]{12,})'''
+keywords = ["secret", "kek", "password", "passphrase", "token", "_key"]
+
+[[rules.allowlists]]
+description = "Committed placeholders and names, each by its whole value"
+regexTarget = "secret"
+regexes = [
+    # The template's own: `CHANGE_ME__` and a lower-case hint.
+    '''^CHANGE_ME__[a-z0-9_]{1,40}$''',
+    # Dev-only values of api/.env, api/.env.dev and the compose defaults.
+    '''^!ChangeThisMercureHubJWTSecretKey!$''',
+    '''^erpify_password$''',
+    '''^dev-audit-kek-not-a-secret-32byt$''',
+    '''^dev-documents-idempotency-not-a-secret$''',
+    '''^6b7b56845d9c3405cbbc070e16736b77$''',
+    # Problem types and routes the PWA names in constants.
+    '''^invalid-(token|secret|current-password)$''',
+    '''^/(forgot|reset)-password$''',
+    # The Sentry org-token shape with an empty payload, and the expression that reads the real one.
+    '''^sntrys_eyJhIjoxfQ==_abc$''',
+    '''^process\.env\.SENTRY_AUTH_TOKEN$''',
+]
+
+# A database, mail or broker address carrying its password.
+[[rules]]
+id = "erpify-url-password"
+description = "A password in the userinfo of a URL"
+regex = '''\b[A-Za-z][A-Za-z0-9+.-]*://[^\s:/@"'\x60<>]*:([^\s@/"'\x60<>]+)@'''
+keywords = ["://"]
+
+[[rules.allowlists]]
+description = "Committed placeholders, each by its whole value"
+regexTarget = "secret"
+regexes = [
+    '''^(pass|pw|guest|s3cr3t|hunter2|erpify_password|!ChangeMe!)$''',
+    # `${USER:-default}:${PASSWORD:-default}`, read from the first colon on.
+    '''^-erpify_user\}:\$\{POSTGRES_PASSWORD:[-]erpify_password\}$''',
+    '''^-app\}:\$\{MYSQL_PASSWORD:-!ChangeMe!\}$''',
+]
 
 [[rules]]
 id = "generic-api-key"

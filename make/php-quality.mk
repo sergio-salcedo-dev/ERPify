@@ -410,8 +410,9 @@ php.lint.volume-backup: ## Production volumes are backed up and restored, or say
 # stops compiling ("Cannot autowire ... references class Twig\Environment but no such service exists"),
 # while PHPStan, deptrac, PHPUnit, Behat, composer.check.all and the whole of CI stay green: the only
 # thing that reads the prod container is `composer run-script post-install-cmd` inside the
-# `frankenphp_prod` image build, and no workflow builds that image — CI bakes `compose.yaml` +
-# `compose.dev.yaml` only. The first reader was therefore the deploy.
+# `frankenphp_prod` image build. `image-scan.yml` builds it weekly and on pull requests that touch its
+# Dockerfile, locks or runtime config, but not on one that changes only source, and outside `CI Status`.
+# For those the first reader would be the deploy.
 #
 # A green proves the prod container COMPILES against the vendor tree that is installed here, which is
 # the dev one. It does NOT prove the prod image builds: `composer install --no-dev` prunes require-dev,

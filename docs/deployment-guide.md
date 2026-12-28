@@ -342,8 +342,15 @@ Step-by-step (incl. internal-CA trust and `/etc/hosts`) and VPS promotion:
 
 ## Deploy process (operator view)
 
-1. Build/push images (base images are **digest-pinned**: `dunglas/frankenphp:1-php8.5`, `debian:13-slim`, `node:24-alpine`; do not unpin).
-2. On the host, pull images and run:
+1. Build the images on the host, from scratch (base images are **digest-pinned** in the Dockerfiles; do not unpin):
+
+   ```bash
+   ENV=prod make docker.build
+   ```
+
+   `--pull --no-cache` is what the weekly image scan builds too. Step 2 alone would reuse the host's layer cache and
+   ship the package versions it holds, which no scan has read.
+2. Start them; the layers just built are reused:
 
    ```bash
    ENV=prod make docker.up
@@ -485,12 +492,12 @@ process, never the operator.
   - `ci.yml` — lint + test pipeline (runs `make ci.quality` + `make ci.test`).
 - Static security analysis (CodeQL): the `codeql.yml` workflow scans the PWA (JavaScript/TypeScript), the page renderer's Python server and the GitHub Actions workflows on push/PR and weekly; results land in **Security ▸ Code scanning** (needs Code Scanning enabled — GitHub Advanced Security on private repos). CodeQL has no PHP analyzer, so scan `api/` locally with `make codeql.run`.
 - SuperLinter (container-based): `make super-lint.full` (requires `GITHUB_TOKEN`).
-- Supply chain: `ci.yml`'s static job runs gitleaks over the commits a pull request adds and over the whole tree on `main`
-  (`make secrets.scan.diff`, `make secrets.scan`). `image-scan.yml` builds the two production images as a deploy does and
-  fails on a fixable HIGH/CRITICAL vulnerability (`make images.build.scan`, `make images.scan`), on pull requests that
-  touch the Dockerfiles, the locks or the scan itself, and every Monday. It is outside `CI Status`; a red Monday run
+- Supply chain: `ci.yml`'s static job runs gitleaks over the whole tree and, on a pull request, over each commit it adds
+  (`make secrets.scan`, `make secrets.scan.diff`). `image-scan.yml` builds our three production images from scratch (`php`,
+  `pwa`, `renderer`) and fails on a fixable HIGH/CRITICAL vulnerability in one or in the PWA's lock file
+  (`make images.build.scan`, `make images.scan`), on pull requests that touch what they are built from, and every Monday. It is outside `CI Status`; a red Monday run
   opens an issue. Nothing is published. Exceptions: `.gitleaks.toml` and `.trivyignore.yaml`.
-- Dependabot tracks Docker digests at `/api` and `/pwa`, the images of the root compose files and of `tools/supply-chain`,
+- Dependabot tracks Docker digests at `/api`, `/pwa` and `/renderer`, the images of the root compose files and of `tools/supply-chain`,
   and composer/npm dependency updates.
 
 ## Rollback

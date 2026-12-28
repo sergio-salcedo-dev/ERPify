@@ -1,7 +1,7 @@
 name: Production image scan
 
-# Builds the two images a deploy runs (`frankenphp_prod` and the PWA's `prod` target) the way it builds them, and fails
-# on a HIGH or CRITICAL vulnerability that has a fix available. Nothing is pushed or uploaded: the images live and die
+# Builds the three images of ours a deploy runs (`frankenphp_prod`, the PWA's `prod` target and the page renderer) from
+# scratch, and fails on a HIGH or CRITICAL vulnerability that has a fix available. Nothing is pushed or uploaded: the images live and die
 # in the runner. It is also the only workflow that builds the production targets at all; ci.yml bakes the dev ones.
 #
 # Its own workflow, and not a need of ci.yml's `CI Status`, because its verdict depends on a feed that changes
@@ -15,16 +15,30 @@ name: Production image scan
 on:
   pull_request:
     branches: [main]
+    # What the three builds copy that decides which packages an image holds, and what the two make targets read.
+    # Application source is left out: it changes on most pull requests and adds no package.
     paths:
+      - .env.prod.example
       - .github/workflows/image-scan.yml
       - .trivyignore.yaml
+      - Makefile
+      - api/.dockerignore
       - api/Dockerfile
+      - api/composer.json
       - api/composer.lock
+      - api/frankenphp/**
+      - api/symfony.lock
       - compose.yaml
       - compose.prod.yaml
+      - make/config.mk
       - make/supply-chain.mk
+      - pwa/.dockerignore
       - pwa/Dockerfile
+      - pwa/docker/**
+      - pwa/next.config.ts
+      - pwa/package.json
       - pwa/package-lock.json
+      - renderer/**
       - tools/supply-chain/**
   schedule:
     - cron: '41 4 * * 1'
@@ -50,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [php, pwa]
+        service: [php, pwa, renderer]
 
     env:
       SCAN_SERVICES: ${{ matrix.service }}
@@ -87,10 +101,9 @@ jobs:
           body="The scheduled scan failed or could not run: $RUN_URL
 
           Fix it with a base-image or package bump, or with a dated entry in \`.trivyignore.yaml\`, then re-run the workflow and close this issue."
-          open="$(gh issue list --state open --author 'app/github-actions' --json number,title \
-            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')"
-          if [ -n "$open" ]; then
-            gh issue comment "$open" --body "$body"
-          else
+          # A lookup or a comment that fails still ends in an issue: a duplicate is better than silence.
+          open="$(gh api "repos/$GH_REPO/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq 'map(select(.title == env.TITLE and (has("pull_request") | not))) | .[0].number // empty')" || open=""
+          if [ -z "$open" ] || ! gh issue comment "$open" --body "$body"; then
             gh issue create --title "$TITLE" --body "$body"
           fi
