@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Rector\Arguments\Rector\ClassMethod\ArgumentAdderRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
+use Rector\DeadCode\Rector\ClassMethod\RemoveUselessUnionReturnDocblockRector;
 use Rector\Doctrine\Orm37\Rector\MethodCall\DoctrineQueryBuilderSortDirectionRector;
 use Rector\Php83\Rector\Class_\ReadOnlyAnonymousClassRector;
 use Rector\Php84\Rector\MethodCall\NewMethodCallWithoutParenthesesRector;
@@ -113,6 +114,12 @@ return RectorConfig::configure()
         // `open` read method the assertion expects would be gone).
         RemoveEmptyClassMethodRector::class => [
             __DIR__ . '/../../tests/Unit/Gate/CryptoReadBoundaryRulesGateTest.php',
+        ],
+        // It reads `@return Type<*>|null` over a native `?Type` as a repeat of the signature, dropping
+        // the generic argument PHPStan requires (`missingType.generics`), so the two gates cannot both
+        // be green. Skipped only where that shape occurs; a new file with it belongs on this list.
+        RemoveUselessUnionReturnDocblockRector::class => [
+            __DIR__ . '/../../tests/Support/OpenApi/ResourceTyper.php',
         ],
     ])
 ;
