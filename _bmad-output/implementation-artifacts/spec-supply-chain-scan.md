@@ -66,7 +66,21 @@ sibling ignore lists now cover `.next*`.
 | One vulnerable image of two, a missing image, an unreachable database | exit 2 each |
 | restic keeps working | `restic version` prints 0.20.0 with go1.27.5; `make php.ledger.integration`: exit 0 |
 | The PWA image serves a page without npm | built here, `GET /login`: 200 |
-| Both production images are clean | the pull request's own `image-scan.yml` run |
+| Both production images are clean | the `image-scan.yml` run on the pull request: both jobs green, 0 findings in the Debian packages, `installed.json`, the FrankenPHP and restic binaries and the PWA's packages |
+
+## Measured on the runner
+
+| Job | Build | Scan | Total |
+|---|---|---|---|
+| php | 2 min 16 s (the restic stage: 58 s, in parallel with the PHP extensions' 95 s) | 16 s | 2 min 38 s |
+| pwa | 1 min 13 s | 24 s | 1 min 42 s |
+
+Five billed minutes a run. The restic stage is also part of the dev image, where CI's layer cache holds it.
+
+## Verification
+
+`make php.unit` 0, `make php.behat` 0, `npx vitest run` 0, PWA lint, graph, typecheck and format 0. `make -k php.quality`
+and `make -k php.quality.dry-run`: red only on `composer.check.missing-deps`, which needs `apcu` and is decided by CI.
 
 ## Residuals
 
