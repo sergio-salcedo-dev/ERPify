@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Support;
+
+/**
+ * What the migrated database, and the entity mapped to it, say about one table's tenancy.
+ *
+ * @internal test support
+ */
+final readonly class TenancyTableFacts
+{
+    /**
+     * @param array<string, array{type: string, nullable: bool}> $columns
+     * @param list<string>                                       $uniquesWithoutOrganization non-primary unique indexes
+     *                                                                                       that omit the organization
+     * @param bool|null                                          $entityFixesOrganization    whether the mapped entity
+     *                                                                                       holds it in a readonly
+     *                                                                                       property; `null` when no
+     *                                                                                       entity maps the table
+     */
+    public function __construct(
+        public array $columns,
+        public bool $referencesOrganization,
+        public bool $hasOrganizationLedIndex,
+        public array $uniquesWithoutOrganization,
+        public ?bool $entityFixesOrganization,
+    ) {
+    }
+}

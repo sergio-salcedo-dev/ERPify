@@ -8,6 +8,7 @@ use Erpify\Shared\ErrorContract\Infrastructure\Http\ProblemDetailsResponder;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryBeforeSend;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventFilter;
 use Erpify\Shared\Monitoring\Infrastructure\Sentry\SentryEventScrubber;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Correlation\FixedCorrelationContext;
 use Erpify\Tests\Functional\Shared\ErrorContract\Infrastructure\Http\EventListener\Fixtures\RaisedExceptionEvents;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -160,6 +161,7 @@ final class LocalisedProblemMachineContractFunctionalTest extends WebTestCase
                 new SentryEventFilter(),
                 new SentryEventScrubber(),
                 new FixedCorrelationContext(),
+                new ScopedTenantContext(),
             ),
         ])->setTransport($transport)->getClient());
     }

@@ -1,39 +1,42 @@
 # Story plan
 
-Fifteen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
-recorded adversarial pass besides the three review layers; fourteen of fifteen do, because the epic is
+Seventeen stories. Sizes: S up to a day, M two to three days, L about a week. **AP** marks a story that owes a
+recorded adversarial pass besides the three review layers; sixteen of seventeen do, because the epic is
 authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 ## Order, dependencies, blocks
 
 | Id | Title | Size | AP | Needs | Blocked on |
 | --- | --- | --- | --- | --- | --- |
-| mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | OQ-1 |
-| mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | OQ-1 |
-| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | OQ-2, OQ-5 |
-| mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | OQ-2 |
-| mt-5 | Bank accounts and their evidence | M | yes | mt-4 | OQ-5 |
+| mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | none |
+| mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | none |
+| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | none |
+| mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | none |
+| mt-5 | Bank accounts and their evidence | M | yes | mt-4 | none |
 | mt-6 | Documents | L | yes | mt-4 | none |
-| mt-7 | Images | M | yes | mt-4 | OQ-3 (avatar only) |
+| mt-7 | Images | M | yes | mt-4 | none |
 | mt-8 | Identity plane, invitations and administrator invariants per organization | L | yes | mt-4, PR #1417 | none |
-| mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | OQ-7 |
+| mt-9 | Tenant-scoped audit trail | L | yes | mt-4 | none |
 | mt-10 | Realtime topics per organization | M | yes | mt-3, mt-5 | none |
-| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-8 | OQ-8 |
-| mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | OQ-3, OQ-4 |
-| mt-13 | Organization switcher in the PWA | M | no | mt-12 | OQ-3 |
-| mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | OQ-6 |
+| mt-11 | Provision further organizations; two-organization fixtures; operations record | M | yes | mt-5 to mt-10 | none |
+| mt-12 | Several memberships per person and roles per membership | L | yes | mt-8, mt-9 | none |
+| mt-13 | Organization switcher in the PWA | M | no | mt-12 | none |
+| mt-14 | Removal of a person from one organization | L | yes | mt-9, mt-12 | none |
+| mt-16 | Platform operator principal | L | yes | mt-11 | OQ-9 |
+| mt-17 | Platform screen: list and register organizations | M | yes | mt-11, mt-16 | none |
 | mt-15 | Closure: nothing left unscoped | S | yes | all | none |
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
-table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after mt-8.
-mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. If OQ-2 answers without row-level security,
-mt-4 is dropped and mt-5 to mt-9 need mt-3 only.
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after all of mt-5 to mt-10.
+mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. mt-16 then mt-17 follow mt-11 and can run beside
+mt-12 to mt-14. mt-15 closes last.
 
-**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1 and its routes
-the same in G3; both lists only shrink. With one organization per installation, an unscoped context leaks
-nothing, so `main` is safe at every step. mt-11, which makes a second organization possible outside tests,
-refuses to provision one while either list is non-empty.
+**Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1, its routes the
+same in G3 and its commands and handlers in G4; the three lists only shrink. With one organization per
+installation, an unscoped context leaks nothing, so `main` is safe at every step. What refuses a second one today
+is `ProvisionOrganization`. mt-11, which makes it possible outside tests, therefore depends on every isolation
+story (mt-5 to mt-10) and refuses to provision one while any of the three lists holds an `unscoped` line.
 
 ## Acceptance per story
 
@@ -54,7 +57,7 @@ refuses to provision one while either list is non-empty.
 
 ### mt-2. Isolation harness
 
-- G3 registry holds all 69 routes; completeness and staleness against `api/.route-manifest.json` are red on a
+- G3 registry holds all 72 routes; completeness and staleness against `api/.route-manifest.json` are red on a
   planted route and on a removed one.
 - Two organizations are seeded through domain factories with sentinel rows.
 - Probes 1 to 5 run from data providers; UUID body properties are derived from `api/openapi.json`.
@@ -89,8 +92,8 @@ refuses to provision one while either list is non-empty.
 - Platform sweeps use a second, named connection on a bypass role; every service holding it is listed in
   `api/.tenant-bypass-allowlist` and nothing reachable from a controller is.
 - `make db.test.prepare`, `make db.test.reset` and `FixturesContext` work under the split.
-- Stop condition: if the reset cannot be made reliable, record it and continue the epic on the explicit
-  predicate alone.
+- Stop condition: if the reset cannot be made reliable the epic stops and returns to the owner. Going on with the
+  explicit predicate alone would drop the database half of what the owner decided (OQ-2).
 
 ### mt-5. Bank accounts and evidence
 
@@ -114,7 +117,9 @@ refuses to provision one while either list is non-empty.
 
 - `image.organization_id`; `GET /images/{imageId}` answers an image of another organization as absent;
   `docs/adr/image-read-route-contract.md` D1 amended; the bank logo and avatar write paths stamp it.
-- Avatar visibility across organizations is specified under the checkpoint, after OQ-3.
+- Whose row an avatar is comes first and is specified under the checkpoint: an avatar belongs to a person, who may
+  work in several organizations, so one `organization_id` on it may be the wrong shape. The same answer settles who
+  sees it and what G1's `image` line reads.
 - The through-Caddy probes (`BankLogoThroughCaddyTest`, `UserAvatarThroughCaddyTest`) still own only their rows.
 
 ### mt-8. Identity plane and invitations
@@ -123,8 +128,15 @@ refuses to provision one while either list is non-empty.
   organization; another organization's user id is absent (G3).
 - Invitations: creation, resend, revoke and the three CLIs act within one organization; inviting an address
   that belongs to another organization's member answers exactly as a fresh address does.
+- Accepting an invitation, resetting a password or redeeming a recovery secret while another organization's session
+  is live: the invitation's organization decides what is written and never the one in context. Test: a session of A,
+  an invitation of B, and every row the acceptance writes is B's.
 - The last-administrator invariant and `ActiveAdministratorDirectory` are per organization; lockout and owed
   administrator alerts go to the administrators of the locked person's organization.
+- `iam_session` and `iam_invitation` gain the foreign key to `organization` and an index led by it, and lose their
+  `unscoped until mt-8` suffix in G1; `iam:invitation:create` reads the organization in context, and resend and
+  revoke declare `--organization`. The two organization routes read
+  `TenantContext` instead of `ResolveCallerOrganizationId`.
 - `make php.lint.credential-proof` stays green; the concurrency test that drains an organization to zero
   administrators is repeated with two organizations.
 
@@ -146,8 +158,9 @@ refuses to provision one while either list is non-empty.
 
 ### mt-11. Provisioning and operations
 
-- `organization:provision` creates a further organization and refuses while G1 or G3 lists anything
-  `unscoped`; `organization:administrator:create --organization`.
+- One use case creates an organization, the first or a further one, and refuses while G1, G3 or G4 lists
+  anything `unscoped`, its own line in G4 going with this story; `organization:provision` drives it and is also how an installation bootstraps;
+  `organization:administrator:create --organization`. mt-17 calls the same use case.
 - Fixtures seed two organizations; `make db.load.fixtures` replays projections for both.
 - `docs/deployment-guide.md`, `docs/vps-deployment.md` and §7 record: whole-database backup and restore, no
   per-organization restore or export, installation-wide erasure ledger.
@@ -170,16 +183,41 @@ refuses to provision one while either list is non-empty.
 
 ### mt-14. Removal from one organization
 
-- A use case removes the membership and anonymises the person's references in that organization's rows;
-  `PersonReferenceSource` and `identity:gdpr:reconcile-subject-references` take the organization axis.
+- A use case removes the membership, erases the account when it was the last one, and anonymises the person's references in that organization's rows;
+  `PersonReferenceSource` and `identity:gdpr:reconcile-subject-references` take the organization axis. That axis is
+  a detail of the report and not an isolation debt, so the command's G4 line owes nothing to this story.
 - Acceptance: a person in A and B is removed from A; no row of A names them; B's rows, their sign-in and their
   second factor are intact; the reconciler reports zero for both.
 - `api/.person-reference-policy`, `api/.audit-resource-types` and the audit ADR updated; the route is
   `credential-affecting`.
 
+### mt-16. Platform operator principal
+
+- What the operator is, is OQ-9's answer; nothing starts without it.
+- An authentication boundary of its own: an organization's session opens no platform route and an operator's
+  session opens no route of an organization, both proven over the route manifest rather than a hand-kept list.
+- The operator holds no `Role`, belongs to no organization and has no tenant in context, so a tenant-owned read
+  under an operator throws; a test proves no tenant-owned table is reached.
+- The second factor is required before any platform route answers. Operators are created by command line only;
+  the command is `platform` in G4 and the operator's table `platform` in G1.
+- `authorization-model-boundaries` D1 is amended: the principal exists, impersonation and support access do not.
+  `api/.credential-proof-policy`, `api/.person-reference-policy` and the person's erasure cover the operator.
+
+### mt-17. Platform screen
+
+- Two acts: list the organizations and register one, through mt-11's use case, with its refusals. No route
+  takes an organization id, so no screen opens an organization.
+- The list shows name, state and first administrator, and nothing else. `Organization` holds no state today and
+  the administrator is a member's personal data in tables the operator may not read: the story specifies where
+  the record keeps both and who erases the second.
+- Registering is `credential-affecting` (it decides who holds administrative authority) and audited; the new
+  administrator signs in and sees empty lists.
+- G3 classifies both routes `platform`; the probes of every tenant-scoped route run with an operator's session.
+- PWA: a segment of its own, route titles, copy-language and generated-types gates green.
+
 ### mt-15. Closure
 
-- G1 and G3 hold no `unscoped` line; the suffix is removed from both grammars so it cannot return.
+- G1, G3 and G4 hold no `unscoped` line; the suffix is removed from the three grammars so it cannot return.
 - The 14 limiters and every `cache_items` consumer are classified; `TENANT_SLOT` and the single-organization
   backfill guard are gone.
 - `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the
@@ -193,9 +231,9 @@ refuses to provision one while either list is non-empty.
 | The bypass connection becomes the leak | mt-4, mt-6, mt-9 | Allowlist checked for liveness; nothing reachable from a controller may hold it |
 | The source gate reads text and Documents assembles SQL | mt-6 | G3 and G5 are the controls there; the story states which statements G2 cannot see |
 | Arming the event stream uniqueness surfaces a violation nobody translates | mt-3 | Handled and tested in the story that writes the first tenant |
-| Role split breaks the test lanes or CI | mt-4 | Done on one table first; stop condition stated |
+| Role split breaks the test lanes or CI | mt-4 | Done on one table first; if it fails the epic stops and returns to the owner |
 | Registry conflicts between parallel stories | mt-5 to mt-9 | One line per table or route; rebase, never a shared edit |
 | A global identity lets one organization's administrator act on another's member | mt-8, mt-12 | Membership acts split from identity acts under a checkpoint |
 | An invitation or a 409 reveals another organization's data | mt-3, mt-5, mt-8 | G3 probe 5 and the invitation test |
-| Tenancy is built and the owner later prefers a stack per customer | all | OQ-1 is asked first and blocks every story |
+| Tenancy is built and the owner later prefers a stack per customer | all | OQ-1 was asked first and answered (one shared application) |
 | Modules added while the epic runs arrive unscoped | all | From mt-1 a new table or route cannot merge unclassified |

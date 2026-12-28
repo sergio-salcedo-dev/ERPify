@@ -71,10 +71,15 @@ final class MessengerSendBoundaryGateTest extends TestCase
         \Symfony\Component\Messenger\MessageBus::class,
         \Symfony\Component\Messenger\RoutableMessageBus::class,
         \Symfony\Component\Messenger\HandleTrait::class,
-        'messenger.bus.',
         'messenger.default_bus',
         'messenger.routable_message_bus',
     ];
+
+    /**
+     * The container id of any bus. The handlers locator the framework names after one is excluded: it maps a
+     * message to the handlers it would reach and can dispatch nothing.
+     */
+    private const string BUS_ID = '#messenger\.bus\.(?!\w+\.messenger\.handlers_locator\b)#';
 
     /**
      * @var list<string>
@@ -129,7 +134,7 @@ final class MessengerSendBoundaryGateTest extends TestCase
     {
         $this->assertSame(
             self::BUS_SITES,
-            $this->filesNamingAny(self::BUS_TOKENS),
+            $this->filesNamingAny(self::BUS_TOKENS, self::BUS_ID),
             'a class outside the pinned adapters holds a message bus, so what it dispatches may bypass the '
             . 'transactional publish guard on messenger.bus.default',
         );
