@@ -8,7 +8,7 @@ Feature: Update a bank
   Scenario: Successfully update a bank
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000001', 'Original Bank', 'original bank', 'OB', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Original Bank', 'original bank', 'OB', NOW(), NOW())" on connection "seed"
     When I send a PUT request to "/backoffice/banks/ed17ed00-0000-7000-8000-000000000001" with body:
     """
     {"name": "Updated Bank", "shortName": "UB"}
@@ -21,8 +21,9 @@ Feature: Update a bank
     And the JSON node "data.createdAt" should not be null
     And the JSON node "data.updatedAt" should not be null
     And the JSON node "data.accountCount" should not exist
-    # The budget includes the regulatory change row the audit listener writes on the same transaction.
-    And 10 requests got executed only for doctrine connection "default"
+    # The budget includes the regulatory change row the audit listener writes on the same transaction, and the turn the
+    # event store takes on the bank's stream.
+    And 11 requests got executed only for doctrine connection "default"
     And the last updated "Bank" entity found by "id=ed17ed00-0000-7000-8000-000000000001" should match:
       | name      | Updated Bank |
       | shortName | UB           |
@@ -53,7 +54,7 @@ Feature: Update a bank
   Scenario: A redundant update to the stored values is an idempotent no-op with no event
     Given I add "Content-Type" header equal to "application/json"
     And I add "Accept" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000002', 'Steady Bank', 'steady bank', 'SB', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000002', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Steady Bank', 'steady bank', 'SB', '2026-01-01 10:00:00', '2026-01-01 10:00:00')" on connection "seed"
     When I send a PUT request to "/backoffice/banks/ed17ed00-0000-7000-8000-000000000002" with body:
     """
     {"name": "  Steady Bank  ", "shortName": "sb"}

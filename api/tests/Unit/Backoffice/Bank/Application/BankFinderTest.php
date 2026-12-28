@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Application;
 use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -21,7 +22,9 @@ final class BankFinderTest extends TestCase
     {
         $bank = BankMother::create();
 
-        $found = (new BankFinder(new InMemoryBankRepository($bank)))->find(BankMother::DEFAULT_ID);
+        $found = (new BankFinder(new InMemoryBankRepository($bank), new FixedTenantContext()))->find(
+            BankMother::DEFAULT_ID,
+        );
 
         $this->assertSame($bank, $found);
     }
@@ -30,14 +33,14 @@ final class BankFinderTest extends TestCase
     {
         $this->expectException(BankNotFoundException::class);
 
-        (new BankFinder(new InMemoryBankRepository()))->find(BankMother::DEFAULT_ID);
+        (new BankFinder(new InMemoryBankRepository(), new FixedTenantContext()))->find(BankMother::DEFAULT_ID);
     }
 
     public function testRejectsAMalformedIdBeforeTouchingTheRepository(): void
     {
         $this->expectException(InvalidUuidException::class);
 
-        (new BankFinder(new InMemoryBankRepository()))->find('not-a-uuid');
+        (new BankFinder(new InMemoryBankRepository(), new FixedTenantContext()))->find('not-a-uuid');
     }
 
     public function testFindForUpdateReturnsTheBankReadUnderItsLock(): void
@@ -45,7 +48,10 @@ final class BankFinderTest extends TestCase
         $bank = BankMother::create();
         $repository = new InMemoryBankRepository($bank);
 
-        $this->assertSame($bank, (new BankFinder($repository))->findForUpdate(BankMother::DEFAULT_ID));
+        $this->assertSame(
+            $bank,
+            (new BankFinder($repository, new FixedTenantContext()))->findForUpdate(BankMother::DEFAULT_ID),
+        );
         $this->assertSame(1, $repository->lockedLoads);
     }
 
@@ -56,7 +62,7 @@ final class BankFinderTest extends TestCase
 
         $this->expectException(BankNotFoundException::class);
 
-        (new BankFinder($repository))->findForUpdate(BankMother::DEFAULT_ID);
+        (new BankFinder($repository, new FixedTenantContext()))->findForUpdate(BankMother::DEFAULT_ID);
     }
 
     public function testFindForUpdateRejectsAMalformedIdBeforeTouchingTheRepository(): void
@@ -64,7 +70,7 @@ final class BankFinderTest extends TestCase
         $repository = new InMemoryBankRepository();
 
         try {
-            (new BankFinder($repository))->findForUpdate('not-a-uuid');
+            (new BankFinder($repository, new FixedTenantContext()))->findForUpdate('not-a-uuid');
             $this->fail('A malformed id must be refused.');
         } catch (InvalidUuidException) {
             $this->assertSame(0, $repository->lockedLoads);

@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Support;
+
+/**
+ * The names under which one source refers to the entities of tenant-owned tables: imported plainly, in a group or
+ * under an alias, written in full, or used from their own namespace.
+ *
+ * @internal test support
+ */
+final readonly class OwnedEntityNames
+{
+    public bool $reachAManager;
+
+    /** @var array<string, string> the class by the name the source uses for it */
+    private array $local;
+
+    /**
+     * @param array<string, string> $entities the table of each entity, by class name
+     */
+    public function __construct(string $source, private array $entities)
+    {
+        $code = PhpSource::withoutComments($source);
+        $this->reachAManager = 1 === \preg_match('/EntityManager|ObjectManager|ManagerRegistry/', $code);
+        $imported = \array_column(ClassImports::of($source), 'name');
+        $namespace = 1 === \preg_match('/^\s*namespace\s+([\w\\\]+)\s*;/m', $code, $match) ? $match[1] : '';
+        $local = [];
+
+        foreach (\array_keys($entities) as $entity) {
+            $separator = (int) \strrpos($entity, '\\');
+            $short = \substr($entity, $separator + 1);
+
+            if (\in_array($entity, $imported, true) || \substr($entity, 0, $separator) === $namespace) {
+                $local[$short] = $entity;
+                \preg_match_all('/\b' . $short . '\s+as\s+(\w+)/i', $code, $aliases);
+                $local += \array_fill_keys($aliases[1] ?? [], $entity);
+            }
+        }
+
+        $this->local = $local;
+    }
+
+    /** The full name of the entity whose `::class` is at `$index`. */
+    public function classAt(SignificantPhpTokens $tokens, int $index): ?string
+    {
+        if (T_DOUBLE_COLON !== $tokens->idAt($index + 1) || T_CLASS !== $tokens->idAt($index + 2)) {
+            return null;
+        }
+
+        $name = $tokens->textAt($index);
+
+        return $this->local[$name] ?? $this->writtenOut($name);
+    }
+
+    /** The table of the first entity the source names. */
+    public function anywhere(SignificantPhpTokens $tokens): ?string
+    {
+        foreach ($tokens->indices() as $index) {
+            $class = $this->classAt($tokens, $index);
+
+            if (null !== $class) {
+                return $this->entities[$class] ?? null;
+            }
+        }
+
+        return null;
+    }
+
+    /** A qualified name is matched by its last segment, so a partly imported namespace is not a way round. */
+    private function writtenOut(string $name): ?string
+    {
+        $separator = \strrpos($name, '\\');
+
+        if (false === $separator) {
+            return null;
+        }
+
+        $tail = \substr($name, $separator);
+
+        return \array_find(
+            \array_keys($this->entities),
+            static fn (string $entity): bool => \str_ends_with($entity, $tail),
+        );
+    }
+}

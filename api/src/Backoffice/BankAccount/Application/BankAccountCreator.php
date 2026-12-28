@@ -10,6 +10,7 @@ use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
@@ -22,12 +23,13 @@ final readonly class BankAccountCreator
         private EventBus $eventBus,
         private Validator $validator,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
     /**
-     * Guards the owning bank's existence first (a malformed bank id is rejected as 422 by the command's
-     * #[Assert\Uuid] at mapping time; a well-formed-but-absent bank is a clean 404 here, before any
+     * Guards first that the organization has the owning bank (a malformed bank id is rejected as 422 by the command's
+     * #[Assert\Uuid] at mapping time; an absent bank, another organization's included, is a clean 404 here, before any
      * INSERT touches the FK). The server mints the account id (UUID v7); IBAN uniqueness is enforced by
      * the entity's #[UniqueEntity] via Validator::ensure() (422).
      *
@@ -35,7 +37,7 @@ final readonly class BankAccountCreator
      */
     public function create(CreateBankAccountCommand $command): BankAccount
     {
-        $this->bankExistence->ensureExists($command->bankId);
+        $this->bankExistence->ensureExists($this->tenant->organizationId(), $command->bankId);
 
         $account = BankAccount::create(
             Uuid::generate(),

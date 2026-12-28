@@ -11,6 +11,8 @@ use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\ProjectionRunner;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -35,11 +37,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(ProjectionRunner::class)]
 final class BankCountDuplicateDeliveryFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string PROJECTION = 'bank_count';
 
     public function testDuplicateDeliveryOfTheSameEventIncrementsTheCounterOnce(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $eventStore = self::getContainer()->get(EventStore::class);
         $this->assertInstanceOf(EventStore::class, $eventStore);
@@ -57,9 +62,11 @@ final class BankCountDuplicateDeliveryFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
+            // Other tests leave events of organizations they have since removed.
+            $connection->executeStatement('DELETE FROM event_store');
             // Bring the projection to head so the appended event below is the only unprocessed delta.
             $projectionRunner->catchUp(self::PROJECTION);
-            $baseline = $readModel->total();
+            $baseline = $readModel->total(FixedTenantContext::ORGANIZATION_ID);
 
             $event = $this->bankCreated();
 
@@ -71,10 +78,18 @@ final class BankCountDuplicateDeliveryFunctionalTest extends KernelTestCase
             // Each delivery fires projection catch-up. The first applies the event; the second finds the
             // checkpoint already past its sequence and applies nothing.
             $projectionRunner->catchUp(self::PROJECTION);
-            $this->assertSame($baseline + 1, $readModel->total(), 'the first delivery increments the counter once');
+            $this->assertSame(
+                $baseline + 1,
+                $readModel->total(FixedTenantContext::ORGANIZATION_ID),
+                'the first delivery increments the counter once',
+            );
 
             $projectionRunner->catchUp(self::PROJECTION);
-            $this->assertSame($baseline + 1, $readModel->total(), 'the duplicate delivery is a no-op, not a second +1');
+            $this->assertSame(
+                $baseline + 1,
+                $readModel->total(FixedTenantContext::ORGANIZATION_ID),
+                'the duplicate delivery is a no-op, not a second +1',
+            );
         } finally {
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();
@@ -87,6 +102,8 @@ final class BankCountDuplicateDeliveryFunctionalTest extends KernelTestCase
         $now = '2026-06-06T00:00:00+00:00';
         $snapshot = new BankSnapshot('Duplicate Delivery Bank', 'DUP', $now, $now);
 
-        return new BankCreatedDomainEvent(Uuid::generate(), $snapshot);
+        return (new BankCreatedDomainEvent(Uuid::generate(), $snapshot))
+            ->ofOrganization(FixedTenantContext::ORGANIZATION_ID)
+        ;
     }
 }

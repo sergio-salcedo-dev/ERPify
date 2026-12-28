@@ -8,6 +8,7 @@ use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Backoffice\Bank\Application\BankUpdater;
 use Erpify\Backoffice\Bank\Application\Command\UpdateBankCommand;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -73,7 +74,7 @@ final class BankUpdaterTest extends TestCase
     ): BankUpdater {
         return new BankUpdater(
             $bankRepository,
-            new BankFinder($bankRepository),
+            new BankFinder($bankRepository, new FixedTenantContext()),
             $eventBus,
             $this->passThroughValidator(),
             $transactions,

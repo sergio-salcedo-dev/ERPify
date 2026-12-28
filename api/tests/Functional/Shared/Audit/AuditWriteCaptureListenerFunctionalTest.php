@@ -11,6 +11,8 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Audit\Infrastructure\Persistence\AuditedEntityChangeSet;
 use Erpify\Shared\Audit\Infrastructure\Persistence\AuditWriteCaptureListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -28,6 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AuditedEntityChangeSet::class)]
 final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testCreatingAnAuditedAggregateWritesAChangeRowWithItsFieldDiff(): void
     {
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
@@ -127,6 +131,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
     public function testTheChangeRowRollsBackAtomicallyWithTheBusinessWrite(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $em = $this->entityManager();
         $connection = $em->getConnection();
 
@@ -154,6 +159,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
     public function testItDoesNotAuditAWriteThatRunsOutsideATransaction(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $em = $this->entityManager();
         $connection = $em->getConnection();
 
@@ -196,6 +202,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
     private function inRolledBackTransaction(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $em = $this->entityManager();
         $connection = $em->getConnection();
 
@@ -222,7 +229,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
     {
         $token = \strtoupper(\substr(\str_replace('-', '', $id), 0, 8));
 
-        return Bank::create($id, 'Audited Bank ' . $id, 'AUD' . $token);
+        return Bank::create($id, FixedTenantContext::ORGANIZATION_ID, 'Audited Bank ' . $id, 'AUD' . $token);
     }
 
     /**

@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -67,7 +68,12 @@ final class FixedClockTest extends TestCase
     public function advancingTimeBeforeTheSubjectReadsKeepsTheEarlierStamp(): void
     {
         SystemClock::set(FixedClock::at(self::INSTANT));
-        $bank = Bank::create('0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', 'JPMorgan Chase', 'JPM');
+        $bank = Bank::create(
+            '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b',
+            FixedTenantContext::ORGANIZATION_ID,
+            'JPMorgan Chase',
+            'JPM',
+        );
 
         SystemClock::set(FixedClock::at('2026-07-10T13:00:00+00:00'));
         $injected = FixedClock::at('2026-07-10T13:00:00+00:00');

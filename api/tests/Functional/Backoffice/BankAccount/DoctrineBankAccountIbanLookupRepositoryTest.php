@@ -11,6 +11,8 @@ use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Projection\BankAccountCollectionRow;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountIbanLookupRepository;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -30,6 +32,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(DoctrineBankAccountIbanLookupRepository::class)]
 final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string BANK_NAME = 'Alpha Bank';
 
     private const string BANK_SHORT = 'ALPHA';
@@ -46,6 +50,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -60,7 +65,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $bankId = $this->seedOneAccount();
 
-            $row = $this->repository->findByIban(self::MATCHING_IBAN);
+            $row = $this->repository->findByIban(FixedTenantContext::ORGANIZATION_ID, self::MATCHING_IBAN);
 
             $this->assertInstanceOf(BankAccountCollectionRow::class, $row);
             $this->assertSame(self::MATCHING_IBAN, $row->iban);
@@ -75,7 +80,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedOneAccount();
 
-            $row = $this->repository->findByIban('GB29NWBK60161331926819');
+            $row = $this->repository->findByIban(FixedTenantContext::ORGANIZATION_ID, 'GB29NWBK60161331926819');
 
             $this->assertNotInstanceOf(BankAccountCollectionRow::class, $row);
         });
@@ -88,7 +93,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
 
             // "DE893704" is a genuine substring of MATCHING_IBAN; the lookup is an equality, not a
             // CONTAINS, so a fragment must never match.
-            $row = $this->repository->findByIban('DE893704');
+            $row = $this->repository->findByIban(FixedTenantContext::ORGANIZATION_ID, 'DE893704');
 
             $this->assertNotInstanceOf(BankAccountCollectionRow::class, $row);
         });
@@ -102,7 +107,12 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
         $this->connection->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
 
         $bankId = Uuid::v7()->toRfc4122();
-        $this->entityManager->persist(Bank::create($bankId, self::BANK_NAME, self::BANK_SHORT));
+        $this->entityManager->persist(Bank::create(
+            $bankId,
+            FixedTenantContext::ORGANIZATION_ID,
+            self::BANK_NAME,
+            self::BANK_SHORT,
+        ));
         $this->entityManager->flush();
 
         $account = BankAccount::create(

@@ -248,6 +248,7 @@ Erpify\Documents\Document\Domain\Entity\UploadIntent::$documentId => non-person
 Erpify\Documents\Document\Domain\Entity\UploadIntent::$predecessorId => non-person
 
 # References between aggregates that are not people.
+Erpify\Backoffice\Bank\Domain\Entity\Bank::$organizationId => non-person
 # The id of a bank's logo: an `Image` row, never a person; its release is a queued request, not an erasure.
 Erpify\Backoffice\Bank\Domain\Entity\Bank::$logoImageId => non-person
 # The id of a user's avatar: an `Image` row, never a person; its release is a queued request, not an erasure.

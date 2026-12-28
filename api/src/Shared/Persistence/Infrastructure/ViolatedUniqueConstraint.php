@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Documents\Document\Infrastructure\Persistence\Doctrine;
+namespace Erpify\Shared\Persistence\Infrastructure;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Throwable;

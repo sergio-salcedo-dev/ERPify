@@ -16,6 +16,7 @@ use Erpify\Documents\Document\Domain\ErasedPersonMarker;
 use Erpify\Documents\Document\Domain\Exception\DocumentNotFound;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;

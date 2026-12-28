@@ -11,6 +11,8 @@ use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBa
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -38,6 +40,8 @@ use Throwable;
 #[CoversClass(ConcurrentUniqueWrite::class)]
 final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string BANK_ID = '11111111-1111-7000-8000-000000000003';
 
     private const string IBAN = 'GB82WEST12345698765432';
@@ -52,6 +56,7 @@ final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -72,10 +77,10 @@ final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
             // The account's bank_id is a real foreign key, so the parent row has to exist for the
             // UNIQUE index to be the constraint under test rather than the FK.
             $this->connection->executeStatement(
-                'INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at)'
-                . " VALUES (:id, 'Race Bank', 'race bank', 'RCB', NOW(), NOW())"
+                'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at)'
+                . " VALUES (:id, :organizationId, 'Race Bank', 'race bank', 'RCB', NOW(), NOW())"
                 . ' ON CONFLICT (id) DO NOTHING',
-                ['id' => self::BANK_ID],
+                ['id' => self::BANK_ID, 'organizationId' => FixedTenantContext::ORGANIZATION_ID],
             );
 
             $this->repository->save($this->account());

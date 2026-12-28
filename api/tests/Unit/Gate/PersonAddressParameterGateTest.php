@@ -30,9 +30,7 @@ use Throwable;
  * **What this gate does NOT attempt, and why.** The `Email`-typed sweep is real but narrow: at the time this
  * gate was written, every site in the registry was found holding the value as a bare `string` — the exact
  * shape a type-keyed rule fails to reach (see #769's second comment, which rejected pure type-based
- * classification for this reason: `NotificationMailer::send(string $to)` cannot be soundly retyped without
- * either widening a published port's contract or losing the one caller that legitimately passes a
- * non-person address). There is no dataflow/taint engine in this toolchain (Psalm was removed; the Semgrep
+ * classification for this reason). There is no dataflow/taint engine in this toolchain (Psalm was removed; the Semgrep
  * ruleset covers three `Request`-sourced flows, not general taint — see `api/CLAUDE.md`) that could soundly
  * trace an arbitrary `string $foo` to "becomes a person's address three calls later" without false-negating
  * real sites or false-positiving every other string parameter in the tree. So the string-typed population in

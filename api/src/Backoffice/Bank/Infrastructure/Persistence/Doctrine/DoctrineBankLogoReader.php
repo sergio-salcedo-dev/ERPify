@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Repository\BankLogoReader;
@@ -23,12 +24,14 @@ final readonly class DoctrineBankLogoReader implements BankLogoReader
     }
 
     #[Override]
-    public function logoImageIdOf(string $bankId): ?string
+    public function logoImageIdOf(string $organizationId, string $bankId): ?string
     {
         $rows = $this->entityManager->createQueryBuilder()
             ->select('b.logoImageId AS logoImageId')
             ->from(Bank::class, 'b')
-            ->where('b.id = :id')
+            ->where('b.organizationId = :organizationId')
+            ->andWhere('b.id = :id')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('id', $bankId)
             ->getQuery()
             ->getScalarResult()

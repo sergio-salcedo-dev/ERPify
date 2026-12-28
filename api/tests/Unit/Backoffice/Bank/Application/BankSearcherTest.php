@@ -10,6 +10,7 @@ use Erpify\Backoffice\Bank\Application\Query\SearchBanksQuery;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +38,7 @@ final class BankSearcherTest extends TestCase
         $searcher = new BankSearcher(
             new InMemoryBankSearchRepository($page),
             new BankAccountCountEnricher($accountCounts),
+            new FixedTenantContext(),
         );
 
         $result = $searcher->search(new SearchBanksQuery(new SearchCriteria()));
@@ -63,6 +65,7 @@ final class BankSearcherTest extends TestCase
         $searcher = new BankSearcher(
             new InMemoryBankSearchRepository($page),
             new BankAccountCountEnricher($accountCounts),
+            new FixedTenantContext(),
         );
 
         $searcher->search(new SearchBanksQuery(new SearchCriteria()));
@@ -80,6 +83,7 @@ final class BankSearcherTest extends TestCase
         $searcher = new BankSearcher(
             new InMemoryBankSearchRepository($this->pageOf()),
             new BankAccountCountEnricher($accountCounts),
+            new FixedTenantContext(),
         );
 
         $result = $searcher->search(new SearchBanksQuery(new SearchCriteria()));

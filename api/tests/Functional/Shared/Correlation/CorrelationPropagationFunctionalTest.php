@@ -17,6 +17,7 @@ use Erpify\Shared\Correlation\Infrastructure\Monolog\CorrelationIdProcessor;
 use Erpify\Shared\Correlation\Infrastructure\ScopedCorrelationContext;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
 use Monolog\Logger;
@@ -248,10 +249,10 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
     #[Test]
     public function anEventStoreRowRecordsTheIdOfTheRequestThatPublishedIt(): void
     {
-        $event = new BankCreatedDomainEvent(
+        $event = (new BankCreatedDomainEvent(
             Uuid::generate(),
             new BankSnapshot('Correlated Bank', 'CORR', '2017-03-08T14:22:37+00:00', '2017-03-08T14:22:37+00:00'),
-        );
+        ))->ofOrganization(FixedTenantContext::ORGANIZATION_ID);
 
         $this->connection->beginTransaction();
 

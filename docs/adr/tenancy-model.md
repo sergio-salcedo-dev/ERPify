@@ -93,6 +93,8 @@ A handler that acts for one organization carries `#[TenantBound]`. A delivery wi
 
 A **replay** of a refused message is refused again and kept. Messenger deletes a message that fails for good while it is being replayed from the failure queue, so there the refusal is a recoverable one: the message goes back to `failed`, hidden for one minute. The minute is what makes `messenger:failed:retry` and a worker on `failed` end instead of meeting the same message for ever. Its price is that the backlog count and its alarm do not see the message during that minute, and that its age, for the alarm and for the 30-day prune alike, restarts at each replay, as it does for any message Messenger sends back.
 
+An event of an organization that does not name it is refused there too, whoever handles it, and before the event log's own middleware: the log refuses it as a plain error, which spends the retries and, on a replay, destroys the message.
+
 The cost is that the message's other work waits too. For an event of the log that is the projection it would have triggered, which catches up on the next event or on `event:projection:rebuild`; the event itself is already in the log.
 
 *Discarded:* the same unrecoverable refusal on a replay, which destroys the only copy. *Discarded:* running it with no tenant and letting the port throw, which spends the retries and depends on the handler reading the port.
@@ -112,9 +114,23 @@ The cost is that the message's other work waits too. For an event of the log tha
 - **D5: the email is the exception.** It stays unique in the installation because it belongs to the person. Inviting an address already known elsewhere must therefore answer exactly as a new one does.
 - **D8: the command line stays**, and is what bootstraps an installation: the first organization exists before any screen can be opened.
 
+### D14 — How one context is isolated
+
+Bank is the first context carried through, and the shape the others copy. The recipe is in [`docs/rules/database.md`](../rules/database.md); these are its choices.
+
+- **The organization is a parameter.** Repositories and read models take it explicitly; the use case reads the port once. *Discarded:* repositories that read the context themselves, which would make a handler or a rebuild depend on a request that is not there.
+- **An event carries its organization in the envelope** (`OrganizationDomainEvent`, `event_store.tenant_id`). *Discarded:* in the payload, which is domain content under a versioned shape; and read from the context by the store, which would stamp a rebuild or a console run with whoever happens to be in context.
+- **A query is checked for the predicate, by method.** `TenantPredicateGateTest` asks each owned source of a query for a comparison with a bound value, and refuses an entity or a table it cannot read; a method that must cross organizations is a reasoned line in `api/.tenant-bypass-allowlist`. *Discarded:* an exemption per file, which would cover the next query somebody adds to it.
+- **An account belongs to the organization of its bank** until its own column exists, so its list and its IBAN lookup are scoped through the join.
+- **A notice about a bank goes to every active administrator of the bank's organization**, each in their own language. It replaces the single configured mailbox, which belonged to the installation. One claim covers the event: once it has reached someone it is not sent again, so a mailbox that failed in the same delivery misses it. A mailbox the server turns down does not stop the rest; any other failure does, because the next one would wait for the same timeout. With nobody reached the delivery is retried, and an organization with no active administrator gets no mail and no retry: a `warning` names the event and the organization, never a person. *Discarded:* a claim per person, which would store a person's identifier in a table no erasure reaches. *Discarded:* a message per recipient, which would queue that identifier on a transport no erasure reaches either.
+
 ## Consequences
 
 - An organization id is not a person's id. The column is classified `non-person` in `api/.person-reference-policy`, and the stamp on a queued message carries nothing `api/.persistent-transport-policy` forbids.
 - The organization id is in `extra.organization_id` of every log record made under one, and in the `organization_id` tag of a Sentry event. With none the key is absent, so a search by it never matches tenant-less work.
 - The stamp's class name is part of the queue's wire format, like `CorrelationIdStamp`: drain before rolling back past it ([`deployment-guide.md`](../deployment-guide.md)).
+- A bank event with no organization cannot be logged: a constraint per aggregate type refuses it. Reading one fails every projection, and a sign-in runs them in its own transaction, so a single such row would lock everybody out.
 - A bank message queued by a release without the stamp is refused by this one. Drain `async`, and settle the bank and bank-account messages in `failed` on the old release, before deploying it. A refused message is kept, and no replay makes it succeed, because it still names no organization.
+- Existing banks and their events take the only organization there is, and the migration refuses to run when there are banks and not exactly one organization. Its `down()` refuses once two organizations have banks or bank events: without the column their short codes could collide, and the rows would be nobody's.
+- `organization_id` has no default, so the release before this column cannot create a bank against the migrated schema, nor change or delete one, because its event names no organization. Rolling back past it needs the migration's `down()` ([`deployment-guide.md`](../deployment-guide.md)).
+- A list cursor minted before the deployment answers as an invalid cursor, and the client starts again from the first page.

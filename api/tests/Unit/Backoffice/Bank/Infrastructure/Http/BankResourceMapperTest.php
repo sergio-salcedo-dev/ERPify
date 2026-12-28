@@ -11,6 +11,7 @@ use Erpify\Backoffice\Bank\Infrastructure\Http\BankResourceMapper;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -137,7 +138,7 @@ final class BankResourceMapperTest extends TestCase
     private function pinnedBank(): Bank
     {
         SystemClock::set(FixedClock::at(self::CREATED_AT));
-        $bank = Bank::create(self::BANK_ID, 'JPMorgan', 'JPMC');
+        $bank = Bank::create(self::BANK_ID, FixedTenantContext::ORGANIZATION_ID, 'JPMorgan', 'JPMC');
 
         SystemClock::set(FixedClock::at(self::UPDATED_AT));
         $bank->rename('JPMorgan Chase', 'JPM');

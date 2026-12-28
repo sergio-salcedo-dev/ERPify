@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Shared\Tenancy\Infrastructure\Messenger;
 use Closure;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddleware;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
+use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantlessRefusal;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Functional\Shared\Tenancy\Fixtures\TenantBoundProbeHandler;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -24,6 +25,7 @@ use Symfony\Component\Messenger\Stamp\ReceivedStamp;
  * @internal
  */
 #[CoversClass(RefuseTenantlessDeliveryMiddleware::class)]
+#[CoversClass(TenantlessRefusal::class)]
 #[CoversClass(TenantBound::class)]
 final class RefuseTenantlessDeliveryMiddlewareTest extends TestCase
 {

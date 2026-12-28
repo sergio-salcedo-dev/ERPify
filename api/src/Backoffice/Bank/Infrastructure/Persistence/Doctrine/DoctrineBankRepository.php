@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Repository\BankRepository;
 use Erpify\Backoffice\Bank\Domain\Repository\BankSearchRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Shared\Search\Domain\FilterOperator;
 use Erpify\Shared\Search\Domain\NavigationDirection;
 use Erpify\Shared\Search\Domain\Page;
@@ -26,6 +27,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SortFieldMap;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Throwable;
 
 /**
  * Bank persistence by COMPOSITION: implements only its domain ports with an injected
@@ -34,7 +36,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * and no filtering wiring in the constructor (the engine orchestrates filtering internally).
  *
  * The repository's sole search responsibility is to hand the engine a base query builder
- * (`SELECT`/`FROM`, no joins for Bank) plus its allow-lists ({@see SearchFieldMap()}/
+ * (`SELECT`/`FROM` and the organization's predicate, no joins for Bank) plus its allow-lists ({@see SearchFieldMap()}/
  * {@see SortFieldMap()}); ordering, limit, the keyset predicate and cursor encoding are the
  * engine's monopoly. The returned {@see Page} carries OPAQUE cursors — link materialization is
  * the responder's job, never here (W9/OQ-4).
@@ -64,8 +66,14 @@ final readonly class DoctrineBankRepository implements
         try {
             $this->entityManager->persist($bank);
             $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
-            throw ConcurrentUniqueWrite::onWrite('bank');
+        } catch (Throwable $throwable) {
+            foreach ([Bank::NAME_CONSTRAINT, Bank::SHORT_NAME_CONSTRAINT] as $constraint) {
+                if (ViolatedUniqueConstraint::is($throwable, $constraint)) {
+                    throw ConcurrentUniqueWrite::onWrite('bank');
+                }
+            }
+
+            throw $throwable;
         }
     }
 
@@ -77,26 +85,22 @@ final readonly class DoctrineBankRepository implements
     }
 
     #[Override]
-    public function findById(string $id): ?Bank
+    public function findById(string $organizationId, string $id): ?Bank
     {
-        return $this->entityManager->find(Bank::class, $id);
+        $bank = $this->bankOf($organizationId, $id)->getOneOrNullResult();
+
+        return $bank instanceof Bank ? $bank : null;
     }
 
     /**
-     * A DQL read rather than `find()`: `find()` answers from the identity map first, so a manager that already holds
-     * this bank would hand back a snapshot of a row another transaction has since changed or deleted, and the lock
-     * would freeze a state nobody read. A query always reaches the database, and `HINT_REFRESH` overwrites a managed
-     * instance with the state the lock just froze.
+     * A query always reaches the database, and `HINT_REFRESH` overwrites a managed instance with the state the lock
+     * just froze: without it the manager would keep the snapshot it already holds of a row another transaction has
+     * since changed.
      */
     #[Override]
-    public function findByIdForUpdate(string $id): ?Bank
+    public function findByIdForUpdate(string $organizationId, string $id): ?Bank
     {
-        $bank = $this->entityManager->createQueryBuilder()
-            ->select('b')
-            ->from(Bank::class, 'b')
-            ->where('b.id = :id')
-            ->setParameter('id', $id)
-            ->getQuery()
+        $bank = $this->bankOf($organizationId, $id)
             ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->setHint(Query::HINT_REFRESH, true)
             ->getOneOrNullResult()
@@ -109,14 +113,16 @@ final readonly class DoctrineBankRepository implements
      * @return Page<Bank>
      */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
-        // Base query builder only: SELECT/FROM, no joins (Bank is a single root). The engine owns
+        // Base query builder only: SELECT/FROM and the organization, no joins (Bank is a single root). The engine owns
         // ordering, the keyset predicate, the limit clamp and cursor encoding — the repo never
         // touches the applier, the codec or the predicate builder.
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('b')
             ->from(Bank::class, 'b')
+            ->where('b.organizationId = :organizationId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
         ;
 
         /** @var Page<Bank> */
@@ -129,6 +135,23 @@ final readonly class DoctrineBankRepository implements
             WirePaginationPolicy::wire(),
             $criteria->routingDirection,
         );
+    }
+
+    /**
+     * DQL and never `find()`: `find()` takes the primary key alone, and answers from the identity map before any
+     * predicate could be asked.
+     */
+    private function bankOf(string $organizationId, string $id): Query
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('b')
+            ->from(Bank::class, 'b')
+            ->where('b.organizationId = :organizationId')
+            ->andWhere('b.id = :id')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
+            ->setParameter('id', $id, Types::GUID)
+            ->getQuery()
+        ;
     }
 
     /**
@@ -168,10 +191,10 @@ final readonly class DoctrineBankRepository implements
 
     private function sortFieldMap(): SortFieldMap
     {
-        // The 4 fields the list can order by, each backed by a btree index (NFR4): name sorts by
-        // the accent-folded lower-cased nameNormalized (UNIQUE index, case/diacritic-insensitive,
-        // matching the list's expected alphabetical order); shortName by its UNIQUE column;
-        // createdAt/updatedAt by their idx_bank_* indexes. `id` is deliberately not sortable.
+        // The 4 fields the list can order by, each backed by a btree index led by the organization: name sorts
+        // by the accent-folded lower-cased nameNormalized (UNIQUE index, case/diacritic-insensitive, matching the
+        // list's expected alphabetical order); shortName by its UNIQUE index; createdAt/updatedAt by their
+        // idx_bank_organization_* indexes. `id` is deliberately not sortable.
         return new SortFieldMap([
             'name' => 'b.nameNormalized',
             'shortName' => 'b.shortName',

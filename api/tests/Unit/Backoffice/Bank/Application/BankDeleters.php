@@ -8,6 +8,7 @@ use Erpify\Backoffice\Bank\Application\BankDeleter;
 use Erpify\Backoffice\Bank\Application\BankFinder;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
  * A {@see BankDeleter} over in-memory collaborators, so a case names only what it is about — the bank, how many
@@ -31,7 +32,7 @@ final class BankDeleters
     ): BankDeleter {
         return new BankDeleter(
             $bankRepository,
-            new BankFinder($bankRepository),
+            new BankFinder($bankRepository, new FixedTenantContext()),
             new InMemoryBankAccountRepository($accountCount, $recount),
             $eventBus,
             $transactions,

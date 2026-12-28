@@ -9,6 +9,7 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Infrastructure\Controller\BankAccountIbanLookupController;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use JsonException;
 use Override;
@@ -42,6 +43,7 @@ final class BankAccountIbanLookupFunctionalTest extends WebTestCase
     protected function setUp(): void
     {
         $this->client = self::createClient();
+        $this->enterOrganization();
 
         // Isolation: no DAMA rollback in this suite, so start from a known-empty table.
         $this->entityManager()->getConnection()->executeStatement(
@@ -91,7 +93,7 @@ final class BankAccountIbanLookupFunctionalTest extends WebTestCase
     {
         $entityManager = $this->entityManager();
         $bankId = Uuid::v7()->toRfc4122();
-        $entityManager->persist(Bank::create($bankId, 'JPMorgan Chase', 'JPM'));
+        $entityManager->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'JPMorgan Chase', 'JPM'));
         $entityManager->flush();
 
         $entityManager->persist(BankAccount::create(

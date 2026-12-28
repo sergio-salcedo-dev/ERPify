@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother;
 
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 final class BankMother
 {
@@ -15,7 +16,7 @@ final class BankMother
         string $name = 'Acme Savings',
         string $shortName = 'ACME',
     ): Bank {
-        return Bank::create($id, $name, $shortName);
+        return Bank::create($id, FixedTenantContext::ORGANIZATION_ID, $name, $shortName);
     }
 
     public static function drained(

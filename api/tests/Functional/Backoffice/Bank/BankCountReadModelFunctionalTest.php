@@ -7,6 +7,8 @@ namespace Erpify\Tests\Functional\Backoffice\Bank;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
 use Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -21,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalBankCountReadModel::class)]
 final class BankCountReadModelFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testIncrementDecrementTotalAndReset(): void
     {
         self::bootKernel();
@@ -35,18 +39,23 @@ final class BankCountReadModelFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
+            $mine = $this->seatOrganization();
+            $theirs = $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
             $readModel->reset();
-            $this->assertSame(0, $readModel->total(), 'an empty read model totals 0');
+            $this->assertSame(0, $readModel->total($mine), 'an empty read model totals 0');
 
-            $readModel->increment();
-            $readModel->increment();
-            $this->assertSame(2, $readModel->total(), 'two creations total 2');
+            $readModel->increment($mine);
+            $readModel->increment($mine);
+            $readModel->increment($theirs);
+            $this->assertSame(2, $readModel->total($mine), 'two creations total 2');
+            $this->assertSame(1, $readModel->total($theirs), 'and are nothing to another organization');
 
-            $readModel->decrement();
-            $this->assertSame(1, $readModel->total(), 'a deletion brings the total back to 1');
+            $readModel->decrement($mine);
+            $this->assertSame(1, $readModel->total($mine), 'a deletion brings the total back to 1');
+            $this->assertSame(1, $readModel->total($theirs), 'and leaves the other total alone');
 
             $readModel->reset();
-            $this->assertSame(0, $readModel->total(), 'reset empties the read model');
+            $this->assertSame([0, 0], [$readModel->total($mine), $readModel->total($theirs)], 'reset empties them all');
         } finally {
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();

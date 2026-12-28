@@ -10,9 +10,10 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
 use Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine\DoctrineBankExistenceChecker;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
@@ -28,6 +29,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(DoctrineBankExistenceChecker::class)]
 final class DoctrineBankExistenceCheckerTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -36,6 +39,7 @@ final class DoctrineBankExistenceCheckerTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         /** @var EntityManagerInterface $entityManager */
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
@@ -54,15 +58,23 @@ final class DoctrineBankExistenceCheckerTest extends KernelTestCase
     }
 
     #[Test]
-    #[DoesNotPerformAssertions]
-    public function aBankThatExistsPasses(): void
+    public function aBankExistsForItsOrganizationAndForNoOther(): void
     {
         $this->connection->beginTransaction();
         $bankId = Uuid::v7()->toRfc4122();
-        $this->entityManager->persist(Bank::create($bankId, 'Existence Probe Bank', 'EXISTPROBE'));
+        $this->entityManager->persist(Bank::create(
+            $bankId,
+            FixedTenantContext::ORGANIZATION_ID,
+            'Existence Probe Bank',
+            'EXISTPROBE',
+        ));
         $this->entityManager->flush();
+        $checker = new DoctrineBankExistenceChecker($this->entityManager);
 
-        (new DoctrineBankExistenceChecker($this->entityManager))->ensureExists($bankId);
+        $checker->ensureExists(FixedTenantContext::ORGANIZATION_ID, $bankId);
+
+        $this->expectExceptionObject(BankNotFoundException::withId($bankId));
+        $checker->ensureExists(FixedTenantContext::OTHER_ORGANIZATION_ID, $bankId);
     }
 
     #[Test]
@@ -72,7 +84,10 @@ final class DoctrineBankExistenceCheckerTest extends KernelTestCase
 
         $this->expectExceptionObject(BankNotFoundException::withId($absentId));
 
-        (new DoctrineBankExistenceChecker($this->entityManager))->ensureExists($absentId);
+        (new DoctrineBankExistenceChecker($this->entityManager))->ensureExists(
+            FixedTenantContext::ORGANIZATION_ID,
+            $absentId,
+        );
     }
 
     #[Test]
@@ -83,6 +98,9 @@ final class DoctrineBankExistenceCheckerTest extends KernelTestCase
 
         $this->expectException(InvalidUuidException::class);
 
-        (new DoctrineBankExistenceChecker($entityManager))->ensureExists('not-a-uuid');
+        (new DoctrineBankExistenceChecker($entityManager))->ensureExists(
+            FixedTenantContext::ORGANIZATION_ID,
+            'not-a-uuid',
+        );
     }
 }

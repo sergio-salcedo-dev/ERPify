@@ -9,6 +9,8 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\ReferentialIntegrityViolation;
 use Erpify\Shared\Persistence\Infrastructure\DoctrineTransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -30,10 +32,13 @@ use Throwable;
 #[CoversClass(ReferentialIntegrityViolation::class)]
 final class TransactionManagerReferentialFailureTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     #[Test]
     public function aForeignKeyRejectedAtFlushArrivesAsTheConflictMarker(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $container = self::getContainer();
 
         $transactionManager = $container->get(TransactionManager::class);
@@ -74,10 +79,11 @@ final class TransactionManagerReferentialFailureTest extends KernelTestCase
         $shortName = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
 
         $banks = $connection->executeStatement(
-            'INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at)
-             VALUES (:id, :name, :normalized, :shortName, NOW(), NOW())',
+            'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at)
+             VALUES (:id, :organizationId, :name, :normalized, :shortName, NOW(), NOW())',
             [
                 'id' => $bankId,
+                'organizationId' => FixedTenantContext::ORGANIZATION_ID,
                 'name' => 'Referential Test Bank ' . $shortName,
                 'normalized' => 'referential test bank ' . \strtolower($shortName),
                 'shortName' => $shortName,

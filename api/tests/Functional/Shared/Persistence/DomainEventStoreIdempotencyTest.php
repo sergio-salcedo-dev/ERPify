@@ -11,6 +11,7 @@ use Erpify\Backoffice\Bank\Domain\Event\BankSnapshot;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -45,7 +46,9 @@ final class DomainEventStoreIdempotencyTest extends KernelTestCase
             $aggregateId = Uuid::generate();
             $now = '2026-06-06T00:00:00+00:00';
 
-            $event = new BankCreatedDomainEvent($aggregateId, new BankSnapshot('Idempotent Bank', 'IDEM', $now, $now));
+            $event = (new BankCreatedDomainEvent($aggregateId, new BankSnapshot('Idempotent Bank', 'IDEM', $now, $now)))
+                ->ofOrganization(FixedTenantContext::ORGANIZATION_ID)
+            ;
 
             $store->append($event);
             $this->assertSame(

@@ -45,7 +45,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  */
 final readonly class CursorCodec
 {
-    public const int CURRENT_VERSION = 2;
+    public const int CURRENT_VERSION = 3;
 
     /**
      * Max wire length, accepted and minted — the one number the request mapping also holds

@@ -80,19 +80,19 @@ framework:
         buses:
             messenger.bus.default:
                 middleware:
-                    # First, and before the append: a publication outside a transaction must be refused
-                    # before PersistDomainEventMiddleware leaves an autocommitted event_store row behind.
+                    # First: a publication outside a transaction must be refused before
+                    # PersistDomainEventMiddleware leaves an autocommitted event_store row behind.
                     - Erpify\Shared\Event\Infrastructure\Messenger\RequireTransactionalPublishMiddleware
-                    - Erpify\Shared\Event\Infrastructure\Messenger\PersistDomainEventMiddleware
-                    # Ahead of Messenger's own send and handle middleware, which is the only ordering it
-                    # owes: the envelope must carry the id before it is serialised onto a transport. Its
-                    # place relative to the two above is free — the append reads the same id from the
-                    # correlation context, not from the stamp.
+                    # Ahead of Messenger's own send and handle middleware: the envelope must carry the id before
+                    # it is serialised onto a transport.
                     - Erpify\Shared\Correlation\Infrastructure\Messenger\StampCorrelationIdMiddleware
-                    # Ahead of the send for the same reason. The refusal has to precede the handlers, and it
-                    # follows the correlation stamp so the dead letter it causes is still correlated.
+                    # Ahead of the send for the same reason.
                     - Erpify\Shared\Tenancy\Infrastructure\Messenger\StampTenantMiddleware
+                    # After the correlation stamp, so the dead letter it causes is still correlated, and before the
+                    # append and the handlers: the append throws a plain exception over an event that names no
+                    # organization, and a replay that fails with one is deleted instead of kept.
                     - Erpify\Shared\Tenancy\Infrastructure\Messenger\RefuseTenantlessDeliveryMiddleware
+                    - Erpify\Shared\Event\Infrastructure\Messenger\PersistDomainEventMiddleware
 
 # Test env: in-memory queues. serialize=true runs messages through the Messenger serializer
 # (encode/decode) like Doctrine/AMQP would, so tests can catch non-serializable payloads or

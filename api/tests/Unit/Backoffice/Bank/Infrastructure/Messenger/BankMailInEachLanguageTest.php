@@ -39,8 +39,8 @@ final class BankMailInEachLanguageTest extends TestCase
         $handle(new SendEmailOnBankChanged(
             RecordingDomainEventHandlerDeduplicator::granting(),
             MailBench::notifications($mailer, $locale),
+            InMemoryAdministratorMailboxes::holding('administrator@erpify.test'),
             new NullLogger(),
-            'ops@erpify.test',
         ));
 
         $this->assertSame($subject, $mailer->lastEmail?->getSubject());

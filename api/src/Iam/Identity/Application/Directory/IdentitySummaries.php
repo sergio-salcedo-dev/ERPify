@@ -14,7 +14,8 @@ namespace Erpify\Iam\Identity\Application\Directory;
  * reconciled, most often — is for the consumer to decide.
  *
  * The caller is responsible for who may see the answer: this port performs no authorization, so it is only
- * reached from a use case behind a route that already demands the users register's permission.
+ * reached from a use case behind a route that already demands the users register's permission, or from work that shows
+ * the answer to nobody.
  */
 interface IdentitySummaries
 {

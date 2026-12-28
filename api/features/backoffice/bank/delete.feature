@@ -6,13 +6,14 @@ Feature: Delete a bank
   # Seed the bank out-of-band via raw SQL on a side connection the query counter ignores, so the
   # asserted budget isolates the delete path from the cost of creating the bank.
   Scenario: Successfully delete a bank
-    Given I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('de1e7e00-0000-7000-8000-000000000001', 'Bank To Delete', 'bank to delete', 'BTD', NOW(), NOW())" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('de1e7e00-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Bank To Delete', 'bank to delete', 'BTD', NOW(), NOW())" on connection "seed"
     And there should have 1 "Bank" entities found by "id=de1e7e00-0000-7000-8000-000000000001"
     When I send a "DELETE" request to "/backoffice/banks/de1e7e00-0000-7000-8000-000000000001"
     Then the response status code should be 204
-    # The budget includes the regulatory change row the audit listener writes on the same transaction, and the
-    # locked reload of the bank (`SELECT … FOR UPDATE`) the delete takes before it reads what the bank holds.
-    And 10 requests got executed only for doctrine connection "default"
+    # The budget includes the regulatory change row the audit listener writes on the same transaction, the
+    # locked reload of the bank (`SELECT … FOR UPDATE`) the delete takes before it reads what the bank holds, and the
+    # turn the event store takes on the bank's stream.
+    And 11 requests got executed only for doctrine connection "default"
     And the "Bank" entity found by "id=de1e7e00-0000-7000-8000-000000000001" does not exist
     And there should be 1 event stored for aggregate "de1e7e00-0000-7000-8000-000000000001" named "erpify.backoffice.bank.deleted"
     And there should have 0 "Bank" entities found by "id=de1e7e00-0000-7000-8000-000000000001"

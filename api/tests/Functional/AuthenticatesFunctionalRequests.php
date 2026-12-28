@@ -17,6 +17,7 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\Uid\Uuid;
@@ -36,6 +37,8 @@ use Symfony\Component\Uid\Uuid;
  */
 trait AuthenticatesFunctionalRequests
 {
+    use SeatsAnOrganization;
+
     private const string FUNCTIONAL_USER_EMAIL = 'functional@erpify.test';
 
     private const string FUNCTIONAL_ADMIN_EMAIL = 'functional-admin@erpify.test';
@@ -43,10 +46,10 @@ trait AuthenticatesFunctionalRequests
     private const string FUNCTIONAL_SESSION_BAG_KEY = 'iamSessionId';
 
     /**
-     * A stand-in organization id for the minted session's admission context — the session references it by id
-     * with no physical FK, so it needs no seeded organization row.
+     * The organization the minted session is admitted under. The session references it with no physical FK, but the
+     * tenant-owned rows its requests write have one, so its row is seated with the session.
      */
-    private const string FUNCTIONAL_ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';
+    private const string FUNCTIONAL_ORGANIZATION_ID = FixedTenantContext::ORGANIZATION_ID;
 
     /**
      * Role sets of the administrators {@see demoteEveryAdministrator} parked, keyed by id.
@@ -214,6 +217,8 @@ trait AuthenticatesFunctionalRequests
         // so when they disagree the whole functional lane answers 401 at once.
         $clock = $container->get(Clock::class);
         self::assertInstanceOf(Clock::class, $clock);
+
+        $this->seatOrganization(self::FUNCTIONAL_ORGANIZATION_ID);
 
         $sessionId = SessionId::generate();
         $session = Session::start(

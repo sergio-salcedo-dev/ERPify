@@ -18,14 +18,17 @@ final class InMemoryBankAccountIbanLookupRepository implements BankAccountIbanLo
 {
     public ?string $askedFor = null;
 
+    public ?string $organizationId = null;
+
     public function __construct(private readonly ?BankAccountCollectionRow $row)
     {
     }
 
     #[Override]
-    public function findByIban(string $canonicalIban): ?BankAccountCollectionRow
+    public function findByIban(string $organizationId, string $canonicalIban): ?BankAccountCollectionRow
     {
         $this->askedFor = $canonicalIban;
+        $this->organizationId = $organizationId;
 
         return $this->row;
     }

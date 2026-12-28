@@ -17,18 +17,33 @@ use Erpify\Shared\Audit\Domain\AuditWriteOperation;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Erpify\Shared\Kernel\Domain\ValueObject\NormalizedText;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'bank')]
-#[ORM\Index(name: 'idx_bank_created_at_id', columns: ['created_at', 'id'])]
-#[ORM\Index(name: 'idx_bank_updated_at_id', columns: ['updated_at', 'id'])]
-#[UniqueEntity(fields: ['nameNormalized'], message: 'This bank name is already in use.', errorPath: 'name')]
-#[UniqueEntity(fields: ['shortName'], message: 'This code is already in use.')]
+#[ORM\Index(name: 'idx_bank_organization_created_at_id', columns: ['organization_id', 'created_at', 'id'])]
+#[ORM\Index(name: 'idx_bank_organization_updated_at_id', columns: ['organization_id', 'updated_at', 'id'])]
+#[ORM\UniqueConstraint(name: self::NAME_CONSTRAINT, columns: ['organization_id', 'name_normalized'])]
+#[ORM\UniqueConstraint(name: self::SHORT_NAME_CONSTRAINT, columns: ['organization_id', 'short_name'])]
+#[UniqueEntity(
+    fields: ['organizationId', 'nameNormalized'],
+    message: 'This bank name is already in use.',
+    errorPath: 'name',
+)]
+#[UniqueEntity(
+    fields: ['organizationId', 'shortName'],
+    message: 'This code is already in use.',
+    errorPath: 'shortName',
+)]
 final class Bank extends AggregateRoot implements AuditedEntity
 {
+    public const string NAME_CONSTRAINT = 'uniq_bank_organization_name_normalized';
+
+    public const string SHORT_NAME_CONSTRAINT = 'uniq_bank_organization_short_name';
+
     /**
      * Validation limit for the bank name. It matches the default `VARCHAR(255)`
      * length of the `name` / `nameNormalized` columns, so an over-long
@@ -47,6 +62,11 @@ final class Bank extends AggregateRoot implements AuditedEntity
 
     private function __construct(
         string $id,
+        /**
+         * The organization the bank belongs to, for as long as it exists: a bank is never moved to another one.
+         */
+        #[ORM\Column(name: 'organization_id', type: Types::GUID)]
+        private readonly string $organizationId,
         #[ORM\Column]
         #[Assert\NotBlank]
         #[Assert\Length(max: self::MAX_NAME_LENGTH)]
@@ -56,7 +76,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
          * order. Declared on the mapping as well as in the migration because the schema comparator compares
          * collation, so a mapping without it makes `make db.diff` generate the revert.
          */
-        #[ORM\Column(unique: true, options: ['collation' => 'C'])]
+        #[ORM\Column(options: ['collation' => 'C'])]
         private string $nameNormalized,
         /**
          * Stored canonicalized: upper-case ASCII (no diacritics) via
@@ -64,7 +84,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
          * the raw column directly — no separate normalized half needed. Byte-wise
          * collation for the same reason as `$nameNormalized`.
          */
-        #[ORM\Column(length: 50, unique: true, options: ['collation' => 'C'])]
+        #[ORM\Column(length: 50, options: ['collation' => 'C'])]
         #[Assert\NotBlank]
         #[Assert\Length(max: 50)]
         private string $shortName,
@@ -76,13 +96,17 @@ final class Bank extends AggregateRoot implements AuditedEntity
 
     public static function create(
         string $id,
+        string $organizationId,
         string $name,
         string $shortName,
     ): self {
+        Uuid::ensure($organizationId);
+
         $normalizedText = NormalizedText::from($name);
 
         $bank = new self(
             $id,
+            $organizationId,
             $normalizedText->display,
             $normalizedText->normalized,
             NormalizedText::toAsciiUpper($shortName),
@@ -90,7 +114,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
 
         $createdAt = $bank->createdAt->format(DateTimeInterface::ATOM);
 
-        $bank->record(new BankCreatedDomainEvent(
+        $bank->record((new BankCreatedDomainEvent(
             $id,
             new BankSnapshot(
                 $bank->name,
@@ -100,9 +124,14 @@ final class Bank extends AggregateRoot implements AuditedEntity
             ),
             null,
             $bank->createdAt,
-        ));
+        ))->ofOrganization($organizationId));
 
         return $bank;
+    }
+
+    public function getOrganizationId(): string
+    {
+        return $this->organizationId;
     }
 
     public function getName(): string
@@ -163,7 +192,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
         $now = SystemClock::now();
         $this->updatedAt = $now;
 
-        $this->record(new BankUpdatedDomainEvent(
+        $this->record((new BankUpdatedDomainEvent(
             $this->id(),
             new BankSnapshot(
                 $this->name,
@@ -173,7 +202,7 @@ final class Bank extends AggregateRoot implements AuditedEntity
             ),
             null,
             $now,
-        ));
+        ))->ofOrganization($this->organizationId));
     }
 
     /**
@@ -194,11 +223,13 @@ final class Bank extends AggregateRoot implements AuditedEntity
 
     public function delete(): void
     {
-        $this->record(new BankDeletedDomainEvent($this->id(), null, SystemClock::now()));
+        $this->record(
+            (new BankDeletedDomainEvent($this->id(), null, SystemClock::now()))->ofOrganization($this->organizationId),
+        );
     }
 
     /**
-     * The unique `nameNormalized` column stores the accent-folded, lower-cased
+     * The `nameNormalized` column stores the accent-folded, lower-cased
      * form of the name (e.g. "Æ" -> "ae", "ß" -> "ss"), which can be longer than
      * what the user typed. The {@see Assert\Length} on `$name` only bounds the raw
      * value, so a name within the limit can still fold to an over-long normalized

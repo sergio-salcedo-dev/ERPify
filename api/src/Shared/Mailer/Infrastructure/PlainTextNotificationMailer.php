@@ -12,9 +12,9 @@ use Erpify\Shared\Mailer\Application\MailPhrase;
 use Erpify\Shared\Mailer\Application\MailWording;
 use Erpify\Shared\Mailer\Application\NotificationField;
 use Erpify\Shared\Mailer\Application\NotificationMailer;
+use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use IntlDateFormatter;
 use Override;
-use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Throwable;
@@ -40,8 +40,7 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
      */
     #[Override]
     public function send(
-        #[SensitiveParameter]
-        string $to,
+        NotificationRecipient $recipient,
         MailPhrase $subject,
         array $fields,
         ?string $correlationLabel = null,
@@ -52,7 +51,7 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
             $phrases['field_' . $position] = $field->label;
         }
 
-        $mail = $this->wording->word($phrases, $this->locale->forInstallation());
+        $mail = $this->wording->word($phrases, $this->locale->forPerson($recipient->userId));
         $lines = null === $correlationLabel || '' === $correlationLabel
             ? []
             : [\sprintf('%s: %s', $mail->text('event'), $correlationLabel), ''];
@@ -67,13 +66,17 @@ final readonly class PlainTextNotificationMailer implements NotificationMailer
 
         $body = \implode("\n", $lines);
 
-        $this->mailer->send(
-            from: $this->mailFrom,
-            recipientEmail: $to,
-            subject: $mail->text('subject'),
-            text: $body,
-            html: $this->chrome->render('<pre>' . $this->chrome->escape($body) . '</pre>', $mail->locale),
-        );
+        try {
+            $this->mailer->send(
+                from: $this->mailFrom,
+                recipientEmail: $recipient->email,
+                subject: $mail->text('subject'),
+                text: $body,
+                html: $this->chrome->render('<pre>' . $this->chrome->escape($body) . '</pre>', $mail->locale),
+            );
+        } catch (MailDeliveryFailed $mailDeliveryFailed) {
+            throw $mailDeliveryFailed->asSeenByTheSender();
+        }
     }
 
     /**

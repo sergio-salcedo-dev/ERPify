@@ -115,6 +115,17 @@ final class MigrationColumnDefaults
     /** A method declaration, read only to find where `up()` stops. */
     private const string METHOD_DECLARATION = '/\bfunction\s+([A-Za-z_]\w*)\s*\(/';
 
+    /**
+     * The organization a row belongs to may never have a default: a default would file the row of whoever forgot to
+     * name an owner under an owner nobody chose. The refused `INSERT` is what is wanted, and an image that predates the
+     * column cannot insert into the table until `down()` has run, nor update or delete a row of it once the event log
+     * refuses its events without an organization.
+     *
+     * One column per line, and never every `organization_id`: on a table whose rows may belong to nobody, or that other
+     * writes depend on, the same shape is the defect this rule is for.
+     */
+    private const array OWNER_COLUMNS = ['bank.organization_id'];
+
     /** Statements that name no table are filed together under a name no table can have. */
     private const string UNKNOWN_TABLE = '?';
 
@@ -141,7 +152,7 @@ final class MigrationColumnDefaults
             $notNull = $definition['notNull'] || \in_array($column, $madeNotNull, true);
             $keepsADefault = $definition['hasDefault'] && !\in_array($column, $defaultDropped, true);
 
-            if ($notNull && !$keepsADefault) {
+            if ($notNull && !$keepsADefault && !\in_array($column, self::OWNER_COLUMNS, true)) {
                 $violations[] = $column;
             }
         }

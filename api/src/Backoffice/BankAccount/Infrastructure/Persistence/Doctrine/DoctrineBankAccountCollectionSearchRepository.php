@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query\Expr\Join;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
@@ -32,6 +33,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * runtime enricher. The {@see Bank} reference is a published cross-context seam (registered in
  * `.bounded-context-allowlist` + deptrac `skip_violations`).
  *
+ * An account is of the organization its bank belongs to, so the predicate is on the joined bank.
+ *
  * The JOIN is to-one (`ba.bankId = b.id`) and keeps a single FROM root, so the engine's
  * {@see \Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\RowUniquenessGuard} permits it. The
  * full `SELECT NEW` projection (not `SELECT ba, b.name AS …`) is what keeps keyset working: the cursor
@@ -54,7 +57,7 @@ final readonly class DoctrineBankAccountCollectionSearchRepository implements Ba
      * @return Page<BankAccountCollectionRow>
      */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select(\sprintf(
@@ -65,6 +68,8 @@ final readonly class DoctrineBankAccountCollectionSearchRepository implements Ba
             ))
             ->from(BankAccount::class, 'ba')
             ->join(Bank::class, 'b', Join::ON, 'ba.bankId = b.id')
+            ->where('b.organizationId = :organizationId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
         ;
 
         /** @var Page<BankAccountCollectionRow> */

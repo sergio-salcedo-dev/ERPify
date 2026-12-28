@@ -103,7 +103,7 @@ final class CursorCodecRejectionTest extends TestCase
     {
         // An unknown version would be a version failure, but the broken seal is found first.
         $token = $this->sealed([
-            'v' => 3,
+            'v' => CursorCodec::CURRENT_VERSION + 1,
             'dir' => Cursor::DIRECTION_AFTER,
             'values' => [],
             'fp' => $this->canonicalFingerprint(),
@@ -117,7 +117,11 @@ final class CursorCodecRejectionTest extends TestCase
     public function itReportsVersionBeforePayloadWhenBothAreInvalid(): void
     {
         // Missing 'values' (payload) AND an unknown version: version wins.
-        $token = $this->sealed(['v' => 3, 'dir' => Cursor::DIRECTION_AFTER, 'fp' => $this->canonicalFingerprint()]);
+        $token = $this->sealed([
+            'v' => CursorCodec::CURRENT_VERSION + 1,
+            'dir' => Cursor::DIRECTION_AFTER,
+            'fp' => $this->canonicalFingerprint(),
+        ]);
 
         $this->assertDecodeFailsWith(InvalidCursorCause::Version, $token, $this->canonicalFingerprint());
     }
@@ -161,7 +165,7 @@ final class CursorCodecRejectionTest extends TestCase
     #[Test]
     public function itRejectsACursorWithAnUnknownVersion(): void
     {
-        foreach ([1, 3] as $version) {
+        foreach ([1, CursorCodec::CURRENT_VERSION - 1, CursorCodec::CURRENT_VERSION + 1] as $version) {
             $token = $this->sealed([
                 'v' => $version,
                 'dir' => Cursor::DIRECTION_AFTER,

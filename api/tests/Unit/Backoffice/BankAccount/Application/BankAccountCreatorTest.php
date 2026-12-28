@@ -10,6 +10,7 @@ use Erpify\Backoffice\BankAccount\Application\Command\CreateBankAccountCommand;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountCreatedDomainEvent;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
@@ -43,6 +44,7 @@ final class BankAccountCreatorTest extends TestCase
         );
 
         $this->assertTrue($existence->called);
+        $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $existence->organizationId);
         $this->assertSame(BankAccountMother::DEFAULT_BANK_ID, $account->getBankId());
         $this->assertSame('DE89370400440532013000', $account->getIban());
         $this->assertSame('DEUTDEFFXXX', $account->getBic());
@@ -97,6 +99,7 @@ final class BankAccountCreatorTest extends TestCase
             $eventBus,
             $this->passThroughValidator(),
             $transactions,
+            new FixedTenantContext(),
         );
     }
 }

@@ -18,7 +18,9 @@ use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -60,6 +62,7 @@ use Throwable;
 final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private EntityManagerInterface $entityManager;
 
@@ -81,6 +84,7 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $this->entityManager = $this->service(EntityManagerInterface::class);
         $this->bankId = Uuid::generate();
@@ -213,7 +217,12 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
-            $entityManager->persist(Bank::create($this->bankId, 'Bank ' . $this->bankId, 'BNK' . $token));
+            $entityManager->persist(Bank::create(
+                $this->bankId,
+                FixedTenantContext::ORGANIZATION_ID,
+                'Bank ' . $this->bankId,
+                'BNK' . $token,
+            ));
             $entityManager->flush();
 
             $entityManager->persist(

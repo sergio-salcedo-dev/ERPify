@@ -9,6 +9,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\AppliedFilte
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\AppliedLimit;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\AppliedSort;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\QueryExecutionTrace;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 
 /**
  * Builds {@see QueryExecutionTrace} instances (with their receipts) for the
@@ -22,8 +23,10 @@ final class TraceMother
         ?AppliedSort $sort = null,
         ?AppliedLimit $limit = null,
         string $baseQuery = '',
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): QueryExecutionTrace {
         return new QueryExecutionTrace(
+            $organizationId,
             $entity,
             $filters ?? AppliedFilters::none(),
             $sort ?? new AppliedSort('name', SortDirection::ASC),

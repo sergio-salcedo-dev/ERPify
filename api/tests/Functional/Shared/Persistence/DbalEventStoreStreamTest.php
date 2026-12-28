@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\StoredEvent;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -41,7 +42,9 @@ final class DbalEventStoreStreamTest extends KernelTestCase
             $aggregateId = Uuid::generate();
             $occurredOn = '2026-06-06T08:00:00+00:00';
             $snapshot = new BankSnapshot('Stream Bank', 'STRM', $occurredOn, $occurredOn);
-            $event = new BankCreatedDomainEvent($aggregateId, $snapshot);
+            $event = (new BankCreatedDomainEvent($aggregateId, $snapshot))
+                ->ofOrganization(FixedTenantContext::ORGANIZATION_ID)
+            ;
 
             $store->append($event);
             $sequence = $this->sequenceOf($connection, $event->eventId());
@@ -56,11 +59,7 @@ final class DbalEventStoreStreamTest extends KernelTestCase
             $this->assertSame(1, $found->eventVersion);
             $this->assertSame('Stream Bank', $found->payload['name'] ?? null);
             $this->assertSame('STRM', $found->payload['shortName'] ?? null);
-            $this->assertNull(
-                $found->tenantId,
-                'the writer now stores a non-null tenant_id, which arms event_store_stream_version_uniq: revisit the '
-                . 'informative-version decision (ADR event-store-and-projections, D4 amendment) before shipping.',
-            );
+            $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $found->tenantId);
             $this->assertSame(
                 'object',
                 $connection->fetchOne(

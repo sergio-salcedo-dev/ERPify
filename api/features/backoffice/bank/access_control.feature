@@ -194,7 +194,7 @@ Feature: Restrict the bank routes to the bank permission
   Scenario: An editor updates a bank — write is granted at the EDITOR tier
     Given I am logged in as an editor
     And I add "Content-Type" header equal to "application/json"
-    And I execute the SQL query "INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000003', 'Editor Target Bank', 'editor target bank', 'ETB', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) VALUES ('ed17ed00-0000-7000-8000-000000000003', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'Editor Target Bank', 'editor target bank', 'ETB', NOW(), NOW())" on connection "seed"
     When I send a PUT request to "/backoffice/banks/ed17ed00-0000-7000-8000-000000000003" with body:
     """
     {"name": "Editor Updated Bank", "shortName": "EUB"}

@@ -10,7 +10,9 @@ use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -35,6 +37,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class BankAccountLockingReadFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private EntityManagerInterface $entityManager;
 
@@ -44,6 +47,7 @@ final class BankAccountLockingReadFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $this->entityManager = $this->service(EntityManagerInterface::class);
         $this->accounts = $this->service(BankAccountRepository::class);
@@ -59,7 +63,12 @@ final class BankAccountLockingReadFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
-            $this->entityManager->persist(Bank::create($bankId, 'Bank ' . $bankId, $this->shortCode($bankId)));
+            $this->entityManager->persist(Bank::create(
+                $bankId,
+                FixedTenantContext::ORGANIZATION_ID,
+                'Bank ' . $bankId,
+                $this->shortCode($bankId),
+            ));
             $this->entityManager->flush();
             $this->entityManager->persist(
                 BankAccount::create($accountId, $bankId, 'Juan Pérez', $this->unusedIban($accountId)),

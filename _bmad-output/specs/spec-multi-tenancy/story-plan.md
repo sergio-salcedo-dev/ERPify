@@ -236,8 +236,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-15. Closure
 
 - G1 and G4 hold no `unscoped` line and G3 no clause with `until`; the mark is removed from the three grammars so it cannot return.
-- The 14 limiters and every `cache_items` consumer are classified; `TENANT_SLOT` and the single-organization
-  backfill guard are gone.
+- The 14 limiters and every `cache_items` consumer are classified; the single-organization backfill guard is gone.
 - `docs/saas-production-roadmap.md` Phase H, `docs/product-roadmap.md`, `docs/bounded-contexts.md` and the
   roadmap page state the delivered status.
 

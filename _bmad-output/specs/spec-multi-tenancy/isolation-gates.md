@@ -37,21 +37,20 @@ projection_checkpoint    => platform :: one row per projector
 
 Reads `api/src` with `token_get_all`.
 
-- **ORM:** a file that builds a query (`createQueryBuilder`, `createQuery`) over an entity G1 maps to a
-  tenant-owned table must bind `:organizationId` in that query. `find(`, `findBy(`, `findOneBy(` and
-  `getReference(` on such an entity are refused outright: a lookup by id alone is the cross-tenant read, so a
-  repository loads by `(organizationId, id)` through a query.
-- **Raw SQL:** a string literal containing `FROM`, `JOIN`, `INTO`, `UPDATE`, `DELETE FROM` or `TRUNCATE`
-  followed by a tenant-owned table name must sit in a statement whose literals also contain `organization_id`.
-- **Exemptions:** `api/.tenant-bypass-allowlist`, one line per file and reason (platform sweeps: the scan
-  sweep, prunes, projections, reconcilers, erasure). The gate rejects a line that is not live: the file must
+- **ORM:** each owned source of a query (`from`, `join`, `update`, `delete`, whoever made the builder) owes a condition of
+  its own, `<alias>.organizationId = :organizationId`, that no `OR`, `NOT` or later call weakens. `find()`,
+  `getReference()` and `getRepository()` on such an entity are refused outright: a lookup by id alone is the cross-tenant
+  read, so a repository loads by `(organizationId, id)` through a query. An entity named through a constant or a variable
+  is refused as if it were owned.
+- **SQL and DQL:** each owned table a statement names, wherever it names it, owes a comparison of its own column with a
+  bound value. An insert names the column instead, and an upsert may only meet a row of the same owner.
+- **Exemptions:** `api/.tenant-bypass-allowlist`, one line per **method** and reason, so a second query added beside an exempt one is still refused (platform sweeps: the scan
+  sweep, prunes, projections, reconcilers, erasure). The gate rejects a line that is not live: the method must
   exist and still hold a tenant-owned statement without the predicate.
 - **Falsified on the tree** when written: a planted query without the predicate, a predicate in a comment, a
   `find()` on a tenant-owned entity, a grouped import alias and a stale allowlist line each red it.
-- **Blind, by construction:** a statement assembled from constants, `sprintf` or concatenation across
-  literals (Documents does this; the per-table grep is a lower bound); a table name taken from metadata; a
-  predicate that binds the wrong value; an `OR` that escapes the predicate's precedence; a query in a file the
-  walk does not classify as touching a tenant-owned table. G3 and G4 exist for these.
+- **Blind:** the header of `api/.tenant-bypass-allowlist`, each line pinned in `TenantPredicateBlindSpotGateTest`. G3 and
+  G4 exist for these.
 
 ## G3. Two-tenant functional harness (`make php.unit`, functional suite)
 
@@ -110,8 +109,8 @@ iam:invitation:create                      => tenant-bound :: --organization :: 
   message was stamped and the context restored is behaviour, held by `TenantStampPropagationFunctionalTest`. A
   message a schedule emits may not reach such a handler; `tenant-bound :: --organization` requires the command to declare the option
   and refuse to run without it when the installation holds more than one organization.
-- From mt-3, which writes `api/.tenant-bypass-allowlist` with G2: a `platform` handler or command must appear there
-  if it touches a tenant-owned table.
+- What a `platform` handler or command does to a tenant-owned table is G2's to judge and not this gate's: G2 reads the
+  method that holds the query, whoever calls it, and that method is what `api/.tenant-bypass-allowlist` exempts.
 - **Blind:** it proves the declaration, never the wiring, nor that a handler uses the context it was given.
 
 ## G5. Database enforcement (mt-4)

@@ -8,6 +8,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Shared\Uuid\Domain\Uuid as DomainUuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
@@ -28,9 +30,12 @@ use Symfony\Component\Uid\UuidV7;
 #[CoversClass(Bank::class)]
 final class BankCreateEventIdMatchesPersistedPkTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testPersistedBankPrimaryKeyEqualsCreateEventIdAndBothAreV7(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
@@ -43,7 +48,12 @@ final class BankCreateEventIdMatchesPersistedPkTest extends KernelTestCase
             // Suffix name/short-name with the id so the row is unique regardless of any seeded fixtures.
             $suffix = \strtoupper(\substr(\str_replace('-', '', $id), 0, 8));
 
-            $bank = Bank::create($id, 'Round Trip Savings ' . $suffix, 'RTS' . $suffix);
+            $bank = Bank::create(
+                $id,
+                FixedTenantContext::ORGANIZATION_ID,
+                'Round Trip Savings ' . $suffix,
+                'RTS' . $suffix,
+            );
 
             $events = $bank->pullDomainEvents();
             $this->assertCount(1, $events);

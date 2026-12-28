@@ -11,6 +11,8 @@ use Erpify\Backoffice\BankAccount\Application\Command\AttachBankAccountEvidenceC
 use Erpify\Backoffice\BankAccount\Application\Evidence\AttachBankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,6 +33,8 @@ use Throwable;
 #[CoversClass(AttachBankAccountEvidence::class)]
 final class BankAccountEvidenceAttachLockFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string LOCK_NOT_AVAILABLE = '55P03';
 
     private ?Connection $outside = null;
@@ -43,6 +47,7 @@ final class BankAccountEvidenceAttachLockFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $this->bankId = Uuid::generate();
         $this->accountId = Uuid::generate();
@@ -68,10 +73,11 @@ final class BankAccountEvidenceAttachLockFunctionalTest extends KernelTestCase
         $outside = $this->outsideConnection();
         $token = \strtoupper(\substr(\str_replace('-', '', $this->bankId), 0, 8));
         $outside->executeStatement(
-            'INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at) '
-            . 'VALUES (:id, :name, :normalized, :short, NOW(), NOW())',
+            'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at) '
+            . 'VALUES (:id, :organizationId, :name, :normalized, :short, NOW(), NOW())',
             [
                 'id' => $this->bankId,
+                'organizationId' => FixedTenantContext::ORGANIZATION_ID,
                 'name' => 'Bank ' . $token,
                 'normalized' => 'bank ' . \strtolower($token),
                 'short' => 'BNK' . $token,

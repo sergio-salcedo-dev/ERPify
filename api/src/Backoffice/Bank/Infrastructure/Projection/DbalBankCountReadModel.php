@@ -10,9 +10,10 @@ use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@link BankCountReadModel} on the singleton `bank_count` row (`id = 1`) via the default DBAL
+ * {@link BankCountReadModel} on the organization's row of `bank_count` via the default DBAL
  * connection, so the write commits in the projection runner's transaction with the checkpoint advance.
- * The singleton invariant is enforced by always upserting on `id = 1`.
+ * That checkpoint is locked before the first total is touched, so two runs never write two organizations' rows in
+ * opposite orders.
  */
 #[AsAlias(BankCountReadModel::class)]
 final readonly class DbalBankCountReadModel implements BankCountReadModel
@@ -22,21 +23,24 @@ final readonly class DbalBankCountReadModel implements BankCountReadModel
     }
 
     #[Override]
-    public function increment(): void
+    public function increment(string $organizationId): void
     {
-        $this->applyDelta(1);
+        $this->applyDelta($organizationId, 1);
     }
 
     #[Override]
-    public function decrement(): void
+    public function decrement(string $organizationId): void
     {
-        $this->applyDelta(-1);
+        $this->applyDelta($organizationId, -1);
     }
 
     #[Override]
-    public function total(): int
+    public function total(string $organizationId): int
     {
-        $value = $this->connection->fetchOne('SELECT total FROM bank_count WHERE id = 1');
+        $value = $this->connection->fetchOne(
+            'SELECT total FROM bank_count WHERE organization_id = :organizationId',
+            ['organizationId' => $organizationId],
+        );
 
         return \is_numeric($value) ? (int) $value : 0;
     }
@@ -47,14 +51,14 @@ final readonly class DbalBankCountReadModel implements BankCountReadModel
         $this->connection->executeStatement('DELETE FROM bank_count');
     }
 
-    private function applyDelta(int $by): void
+    private function applyDelta(string $organizationId, int $by): void
     {
         // Seed clamps to 0 so a first event that is a decrement (never happens in a consistent log:
-        // a delete cannot precede its create) cannot seed a negative singleton.
+        // a delete cannot precede its create) cannot seed a negative total.
         $this->connection->executeStatement(
-            'INSERT INTO bank_count (id, total, updated_at) VALUES (1, :seed, now()) '
-            . 'ON CONFLICT (id) DO UPDATE SET total = bank_count.total + :delta, updated_at = now()',
-            ['seed' => \max(0, $by), 'delta' => $by],
+            'INSERT INTO bank_count (organization_id, total, updated_at) VALUES (:organizationId, :seed, now()) '
+            . 'ON CONFLICT (organization_id) DO UPDATE SET total = bank_count.total + :delta, updated_at = now()',
+            ['organizationId' => $organizationId, 'seed' => \max(0, $by), 'delta' => $by],
         );
     }
 }

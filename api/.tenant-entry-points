@@ -35,8 +35,8 @@
 #     only control on that direction.
 #   - That code given an organization uses it. The gate reads the declaration; the tenant harness and the predicate
 #     gate read behaviour.
-#   - That a `platform` entry point is entitled to the tenant-owned tables it reads. The allowlist that will hold
-#     it to a reason per file arrives with the first scoped table and does not exist yet.
+#   - That a `platform` entry point is entitled to the tenant-owned tables it reads. `api/.tenant-bypass-allowlist`
+#     holds each statement without an organization to a reason, for the tables that are isolated already.
 #   - Which organization a `platform` line's report names. `identity:gdpr:reconcile-subject-references` will say in
 #     whose rows a stray reference is; that is a detail of its report and not a debt of isolation, so it owes nothing.
 #   - That an owed line is still owed: a story that lands without removing its suffix leaves it here, readable and
@@ -71,10 +71,10 @@ messenger:failed:status                    => platform :: reports the failure qu
 
 # —— handlers of a published message ——
 Erpify\Backoffice\Bank\Infrastructure\Messenger\RefreshRealtimeOnBankChanged => tenant-bound :: stamp :: unscoped until mt-10
-Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged => tenant-bound :: stamp :: unscoped until mt-3
+Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged => tenant-bound :: stamp
 Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged => tenant-bound :: stamp :: unscoped until mt-10
 Erpify\Documents\Document\Infrastructure\Messenger\ScanDocumentHandler => platform :: a wake-up hint naming a document; the row it leases carries the obligation
-Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent => platform :: folds the log, whose rows carry their organization :: unscoped until mt-3
+Erpify\Shared\Event\Infrastructure\Messenger\RunProjectionsOnDomainEvent => platform :: folds the log, whose rows carry their organization
 Erpify\Shared\Images\Infrastructure\Messenger\DeleteImageOnDeletionRequested => platform :: releases the one image the message names
 
 # —— schedules: each handler and the message that ticks it ——

@@ -16,6 +16,7 @@ use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Crypto\Domain\Exception\DecryptionFailed;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -33,12 +34,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(PiiDiffSealer::class)]
 final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testABankAccountWriteSealsItsPersonalFieldsAndReferencesTheScope(): void
     {
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, $this->seatOrganization(), 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush(); // the bank must exist before the account's foreign key
 
             $accountId = Uuid::generate();
@@ -111,7 +114,7 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (EntityManagerInterface $em, Connection $connection): void {
             $bankId = Uuid::generate();
             $token = \strtoupper(\substr(\str_replace('-', '', $bankId), 0, 8));
-            $em->persist(Bank::create($bankId, 'Bank ' . $bankId, 'BNK' . $token));
+            $em->persist(Bank::create($bankId, $this->seatOrganization(), 'Bank ' . $bankId, 'BNK' . $token));
             $em->flush(); // the bank must exist before either account's foreign key
 
             $firstId = Uuid::generate();
@@ -252,6 +255,7 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
     private function inRolledBackTransaction(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);

@@ -43,7 +43,6 @@ Defined in `compose.prod.yaml` on top of the base stack:
 - `APP_SECRET` — at least 32 characters (`openssl rand -hex 16`) and never a value committed to the repository: the container entrypoint refuses to start a PHP service under a weaker one, and `make prod.env.check` refuses the env file first.
 - `CADDY_MERCURE_JWT_SECRET`
 - `POSTGRES_PASSWORD`
-- `DEFAULT_NOTIFICATION_EMAIL`
 
 Plus SMTP credentials and the `SERVER_NAME` / `NEXT_PUBLIC_API_BASE_URL`
 origin for the deployment host.
@@ -505,7 +504,7 @@ process, never the operator.
 - Images are immutable (digest-pinned). Redeploy the previous image tag.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
 - **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Three** shapes break under that, and they break different parts of the application:
-  - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it).
+  - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, `bank.organization_id` today, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
@@ -556,3 +555,37 @@ process, never the operator.
 - DNS, CORS origins, and Mercure cookie/CORS config: see [`pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
 - Backups: `make backup.prod` takes a verified Postgres dump and a verified archive of the stored images; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
 - Xdebug must be disabled in prod images.
+- **The release that gives banks an organization** (migration `Version20261228190000`):
+  - **Check before starting the new image.** The entrypoint migrates first, and the migration refuses an installation that
+    has banks, or bank events, and not exactly one organization: the containers then restart for ever and serve nothing.
+
+    ```sql
+    SELECT (SELECT COUNT(*) FROM organization) AS organizations,
+           (SELECT COUNT(*) FROM bank) AS banks,
+           (SELECT COUNT(*) FROM event_store WHERE aggregate_type = 'Backoffice.Bank') AS bank_events;
+    ```
+
+    One organization, or neither banks nor bank events: go on. No organization: provision it on the **old** release
+    (`ENV=prod make sf c='organization:provision "<name>"'`) and ask again.
+  - If the new image is already restarting on that refusal, provision past the entrypoint, with this deployment's own
+    compose files, and start again:
+
+    ```bash
+    docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
+      run --rm --entrypoint php php bin/console organization:provision "<name>"
+    ```
+  - Before it, drain `async` and settle the bank messages in `failed` on the old release. A bank event that names no
+    organization is refused before it is logged or handled, and kept in `failed`; no replay makes it succeed.
+  - Open pages holding a list cursor get `invalid-cursor` once and restart from the first page.
+  - `DEFAULT_NOTIFICATION_EMAIL` is no longer read; bank notices go to the organization's active administrators.
+  - **The previous image does not serve banks on the migrated schema.** It reads them and people sign in, but it cannot
+    create one (`bank.organization_id` has no default), and it cannot change or delete one either: the event it writes names
+    no organization, `event_store_bank_has_organization` refuses it and the whole transaction fails. `GET …/banks/count`
+    fails too, because it reads `bank_count.id`, a column that is gone; and a bank event it had not yet projected would
+    fail its projector, and with it every sign-in on that image. So run `down()` **before** starting it:
+
+    ```bash
+    ENV=prod make sf c='doctrine:migrations:execute "DoctrineMigrations\Version20261228190000" --down --no-interaction'
+    ```
+
+    `down()` refuses once two organizations have banks or bank events; from then on this release is not rolled back.

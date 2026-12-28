@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -74,6 +75,7 @@ final class BankAccountSearcherTest extends TestCase
             new InMemoryBankExistenceChecker(BankNotFoundException::withId(self::BANK_ID)),
             $repository,
             $auditLogger,
+            new FixedTenantContext(),
         );
 
         try {
@@ -93,6 +95,7 @@ final class BankAccountSearcherTest extends TestCase
             new InMemoryBankExistenceChecker(new InvalidUuidException()),
             $repository,
             $auditLogger,
+            new FixedTenantContext(),
         );
 
         $this->expectException(InvalidUuidException::class);
@@ -114,6 +117,7 @@ final class BankAccountSearcherTest extends TestCase
             new InMemoryBankExistenceChecker(),
             new InMemoryBankAccountSearchRepository($page),
             $auditLogger,
+            new FixedTenantContext(),
         );
     }
 

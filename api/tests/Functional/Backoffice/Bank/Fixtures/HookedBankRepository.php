@@ -39,9 +39,9 @@ final class HookedBankRepository implements BankRepository
     }
 
     #[Override]
-    public function findById(string $id): ?Bank
+    public function findById(string $organizationId, string $id): ?Bank
     {
-        $bank = $this->inner->findById($id);
+        $bank = $this->inner->findById($organizationId, $id);
 
         if (!$this->fired) {
             $this->fired = true;
@@ -52,8 +52,8 @@ final class HookedBankRepository implements BankRepository
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?Bank
+    public function findByIdForUpdate(string $organizationId, string $id): ?Bank
     {
-        return $this->inner->findByIdForUpdate($id);
+        return $this->inner->findByIdForUpdate($organizationId, $id);
     }
 }

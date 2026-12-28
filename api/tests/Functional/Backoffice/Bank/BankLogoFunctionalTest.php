@@ -11,6 +11,7 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
 use Erpify\Backoffice\Bank\Domain\Repository\BankRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BankLogoRig;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BeforeNthUnitTransactionManager;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\HookedBankRepository;
@@ -217,7 +218,10 @@ final class BankLogoFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
-            $this->assertInstanceOf(Bank::class, $this->service(BankRepository::class)->findByIdForUpdate($bankId));
+            $this->assertInstanceOf(Bank::class, $this->service(BankRepository::class)->findByIdForUpdate(
+                FixedTenantContext::ORGANIZATION_ID,
+                $bankId,
+            ));
             $this->assertSame('55P03', $this->lockStateFromOutside($bankId), 'the locking read took no row lock');
         } finally {
             $connection->rollBack();

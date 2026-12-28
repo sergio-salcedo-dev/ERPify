@@ -12,12 +12,11 @@ use Doctrine\ORM\Tools\ToolEvents;
 use Erpify\Shared\Persistence\Infrastructure\InjectedTableSchemaListener;
 
 /**
- * Injects the singleton `bank_count` read-model table into Doctrine's in-memory schema. Written
+ * Injects the `bank_count` read-model table, one row per organization, into Doctrine's in-memory schema. Written
  * through plain DBAL ({@see \Erpify\Backoffice\Bank\Infrastructure\Projection\DbalBankCountReadModel}),
- * no ORM entity. The singleton `CHECK (id = 1)` of the ADR is not modelled (Doctrine's schema
- * abstraction cannot express it); the invariant is enforced by the read model always upserting `id = 1`.
+ * no ORM entity. It runs before {@see BankCountOrganizationForeignKeySchemaListener}, which needs the table.
  */
-#[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
+#[AsDoctrineListener(event: ToolEvents::postGenerateSchema, priority: 10)]
 final class BankCountSchemaListener extends InjectedTableSchemaListener
 {
     public function __construct()
@@ -29,11 +28,13 @@ final class BankCountSchemaListener extends InjectedTableSchemaListener
     {
         return $table
             ->setColumns(
-                $this->column('id', Types::SMALLINT)->setDefaultValue(1)->create(),
+                $this->column('organization_id', Types::GUID)->create(),
                 $this->column('total', Types::INTEGER)->setDefaultValue(0)->create(),
                 $this->column('updated_at', Types::DATETIMETZ_IMMUTABLE)->create(),
             )
-            ->setPrimaryKeyConstraint(PrimaryKeyConstraint::editor()->setUnquotedColumnNames('id')->create())
+            ->setPrimaryKeyConstraint(
+                PrimaryKeyConstraint::editor()->setUnquotedColumnNames('organization_id')->create(),
+            )
         ;
     }
 }

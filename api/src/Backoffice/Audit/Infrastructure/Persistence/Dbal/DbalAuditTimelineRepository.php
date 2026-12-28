@@ -36,8 +36,6 @@ use UnexpectedValueException;
 #[AsAlias(AuditEventDetailRepository::class)]
 final readonly class DbalAuditTimelineRepository implements AuditTimelineRepository, AuditEventDetailRepository
 {
-    private const string TABLE = 'audit_log';
-
     private const string ALIAS = 'a';
 
     public function __construct(
@@ -72,7 +70,7 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
                 'a.actor_erased',
                 'a.resource_erased',
             )
-            ->from(self::TABLE, self::ALIAS)
+            ->from('audit_log', self::ALIAS)
         ;
 
         /** @phpstan-var Page<AuditTimelineEntry> */
@@ -97,7 +95,7 @@ final readonly class DbalAuditTimelineRepository implements AuditTimelineReposit
         $row = $this->connection->fetchAssociative(
             'SELECT id, occurred_on, level, action, actor_type, actor_id, correlation_id, '
             . 'resource_type, resource_id, actor_erased, resource_erased, metadata '
-            . 'FROM ' . self::TABLE . ' WHERE id = CAST(:id AS UUID)',
+            . 'FROM audit_log WHERE id = CAST(:id AS UUID)',
             ['id' => $id],
         );
 

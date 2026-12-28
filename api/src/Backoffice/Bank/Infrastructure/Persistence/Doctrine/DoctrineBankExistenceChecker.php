@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\Bank\Infrastructure\Persistence\Doctrine;
 
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
@@ -20,7 +21,7 @@ final readonly class DoctrineBankExistenceChecker implements BankExistenceChecke
     }
 
     #[Override]
-    public function ensureExists(string $bankId): void
+    public function ensureExists(string $organizationId, string $bankId): void
     {
         // Shape first: a malformed id is a 400 request-target error, raised before any query touches
         // the database (the 0-query guarantee the endpoint contract pins).
@@ -29,7 +30,9 @@ final readonly class DoctrineBankExistenceChecker implements BankExistenceChecke
         $exists = (int) $this->entityManager->createQueryBuilder()
             ->select('COUNT(b.id)')
             ->from(Bank::class, 'b')
-            ->where('b.id = :id')
+            ->where('b.organizationId = :organizationId')
+            ->andWhere('b.id = :id')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('id', $bankId)
             ->getQuery()
             ->getSingleScalarResult()

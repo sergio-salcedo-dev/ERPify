@@ -16,6 +16,7 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineO
 use Erpify\Shared\Search\Domain\Exception\InvalidCursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\FieldMapDerivedRequests;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\KeysetHolders;
 use Erpify\Tests\Functional\Shared\Persistence\Fixtures\KeysetRepositoryHarness;
@@ -53,6 +54,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversNothing]
 final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** @var list<class-string> the services that seal a base query's text into a cursor fingerprint */
     private const array ENTRY_POINTS = [AuditTimelineKeysetPaginator::class, DoctrineSearchEngine::class];
 
@@ -85,6 +88,7 @@ final class KeysetBaseQueryRequestInvarianceGateTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $this->reads = new QueryTextReads();
         $this->connection = ReadRecordingConnection::like($this->service(Connection::class), $this->reads);

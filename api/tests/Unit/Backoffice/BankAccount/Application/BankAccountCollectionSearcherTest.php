@@ -14,6 +14,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -29,11 +30,12 @@ final class BankAccountCollectionSearcherTest extends TestCase
     {
         $auditLogger = new RecordingAuditLogger();
         $repository = new InMemoryBankAccountCollectionSearchRepository($this->pageWithOneRow());
-        $searcher = new BankAccountCollectionSearcher($repository, $auditLogger);
+        $searcher = new BankAccountCollectionSearcher($repository, $auditLogger, new FixedTenantContext());
 
         $page = $searcher->search(new SearchBankAccountsQuery(new SearchCriteria()));
 
         $this->assertTrue($repository->called);
+        $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $repository->organizationId);
         $this->assertCount(1, $page->items);
         $this->assertCount(1, $auditLogger->records);
 
@@ -54,6 +56,7 @@ final class BankAccountCollectionSearcherTest extends TestCase
         $searcher = new BankAccountCollectionSearcher(
             new InMemoryBankAccountCollectionSearchRepository($this->emptyPage()),
             $auditLogger,
+            new FixedTenantContext(),
         );
 
         $page = $searcher->search(new SearchBankAccountsQuery(new SearchCriteria()));

@@ -19,6 +19,9 @@ final class InMemoryBankLogoReader implements BankLogoReader
     /** @var list<string> the ids asked about, in order */
     public array $asked = [];
 
+    /** @var list<string> the organization each was asked for, in order */
+    public array $organizations = [];
+
     /**
      * @param array<string, string> $logos
      */
@@ -38,9 +41,10 @@ final class InMemoryBankLogoReader implements BankLogoReader
     }
 
     #[Override]
-    public function logoImageIdOf(string $bankId): ?string
+    public function logoImageIdOf(string $organizationId, string $bankId): ?string
     {
         $this->asked[] = $bankId;
+        $this->organizations[] = $organizationId;
 
         return $this->logos[$bankId] ?? null;
     }

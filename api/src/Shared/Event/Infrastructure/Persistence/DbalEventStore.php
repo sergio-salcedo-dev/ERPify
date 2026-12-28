@@ -12,30 +12,29 @@ use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Application\StoredEvent;
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * {@link EventStore} on the permanent `event_store` table — append-only, with a closed set of sanctioned
- * mutations, of which the GDPR erasure ({@see DbalEventStoreSubjectAnonymiser}) is the only one today — via
- * plain DBAL on the **default**
- * connection, so {@see append()} joins the use-case write transaction (aggregate row + this row +
- * outbox commit atomically). It is a log of infrastructure with no domain invariants and no ORM
- * entity — the `IDENTITY` sequence and the `aggregate_version` sub-select sit outside the ORM unit of
- * work (ADR D4). `tenant_id` is reserved and written `NULL`; `payload` carries the event's primitives and
- * `metadata` the serializer's envelope metadata (the publisher's correlation id), and both are always written as
- * a JSON object,
- * `{}` when empty — PHP encodes an empty array as `[]`, a JSON array in a column every reader treats as an
- * object. The coercion is top-level only, so a nested value keeps whatever shape it carries; it changes
- * nothing a reader of {@see stream()} sees for a nested value. On the way back in the top level is held to an
- * object (an empty list from before the coercion aside): any other JSON root is refused as a corrupt row.
+ * {@link EventStore} on the permanent `event_store` table — append-only, with a closed set of sanctioned mutations,
+ * of which the GDPR erasure ({@see DbalEventStoreSubjectAnonymiser}) is the only one today — via plain DBAL on the
+ * **default** connection, so {@see append()} joins the use-case write transaction (aggregate row + this row + outbox
+ * commit atomically). It is a log of infrastructure with no domain invariants and no ORM entity — the `IDENTITY`
+ * sequence and the `aggregate_version` sub-select sit outside the ORM unit of work (ADR D4). `tenant_id` is the
+ * organization of an {@see OrganizationDomainEvent} and `NULL` for an event that belongs to none; `payload` carries
+ * the event's primitives and `metadata` the serializer's envelope metadata (the publisher's correlation id), and both
+ * are always written as a JSON object, `{}` when empty — PHP encodes an empty array as `[]`, a JSON array in a column
+ * every reader treats as an object. The coercion is top-level only, so a nested value keeps whatever shape it
+ * carries; it changes nothing a reader of {@see stream()} sees for a nested value. On the way back in the top level
+ * is held to an object (an empty list from before the coercion aside): any other JSON root is refused as a corrupt
+ * row.
  *
- * `aggregate_version` is informative, not a concurrency control: it is `MAX+1` over the stream at insert
- * time with no serialisation guaranteed (most publishers hold no row lock on the aggregate they publish
- * for), and the stream UNIQUE spans `tenant_id`, which is always `NULL` — PostgreSQL treats NULLs as
- * distinct, so the index never fires and two concurrent appends may record the same version. Should a
- * UNIQUE violation ever surface (a non-null `tenant_id` arms the index), it propagates untranslated,
- * aborting the write transaction (a 500): nothing here promises a retryable answer the schema does not back.
+ * `aggregate_version` is `MAX+1` over the stream at insert time. **With no organization it is informative**: most
+ * publishers hold no lock on the aggregate they publish for, and the stream UNIQUE spans `tenant_id`, whose nulls
+ * PostgreSQL compares as distinct, so two concurrent appends may record the same version. **With one the UNIQUE is
+ * live**, and the second of two concurrent appends would abort its transaction, so {@see append()} takes them in turn:
+ * the versions of such a stream are 1, 2, 3… with none repeated.
  */
 #[AsAlias(EventStore::class)]
 final readonly class DbalEventStore implements EventStore
@@ -51,10 +50,34 @@ final readonly class DbalEventStore implements EventStore
     #[Override]
     public function append(DomainEvent $event): void
     {
+        if (!$event instanceof OrganizationDomainEvent) {
+            $this->insert($event, null);
+
+            return;
+        }
+
+        // Inside the caller's transaction the lock needs no savepoint of its own, which would be two more round trips.
+        if ($this->connection->isTransactionActive()) {
+            $this->appendInTurn($event);
+
+            return;
+        }
+
+        $this->connection->transactional(fn () => $this->appendInTurn($event));
+    }
+
+    private function appendInTurn(OrganizationDomainEvent $event): void
+    {
+        $this->takeTurnOnTheStream($event->aggregateId());
+        $this->insert($event, $event->organizationId());
+    }
+
+    private function insert(DomainEvent $event, ?string $organizationId): void
+    {
         $envelope = $this->serializer->serialize($event);
 
-        // aggregate_version = MAX(version)+1 per (tenant_id, aggregate_id), informative only (see the class
-        // docblock). `sequence`/identity is assigned by the database.
+        // aggregate_version = MAX(version)+1 per (tenant_id, aggregate_id) (see the class docblock).
+        // `sequence`/identity is assigned by the database.
         //
         // ON CONFLICT (event_id) DO NOTHING makes a re-append a silent no-op: the persist middleware
         // also runs when the worker re-dispatches the message on consume, and at-least-once redelivery
@@ -79,9 +102,21 @@ final readonly class DbalEventStore implements EventStore
                 'event_version' => $event::eventVersion(),
                 'payload' => $this->encodeObject($envelope['payload']),
                 'metadata' => $this->encodeObject($envelope['metadata']),
-                'tenant_id' => null,
+                'tenant_id' => $organizationId,
                 'occurred_on' => $event->occurredOn()->format('Y-m-d H:i:s.uP'),
             ],
+        );
+    }
+
+    /**
+     * Held to the end of the outermost transaction, the caller's when it has one, and taken in a statement of its
+     * own: the insert then runs on a snapshot that sees the version the previous writer committed.
+     */
+    private function takeTurnOnTheStream(string $aggregateId): void
+    {
+        $this->connection->executeStatement(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:stream, 0))',
+            ['stream' => 'event-stream:' . \strtolower($aggregateId)],
         );
     }
 

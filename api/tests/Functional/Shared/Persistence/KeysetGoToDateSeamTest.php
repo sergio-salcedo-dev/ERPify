@@ -37,6 +37,8 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use LogicException;
 use Override;
@@ -66,6 +68,8 @@ use Symfony\Component\PropertyAccess\PropertyAccess;
 #[CoversClass(DoctrineKeysetSource::class)]
 final class KeysetGoToDateSeamTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** Above the dataset size, so a landing page exposes the full remainder in one fetch. */
     private const int PAGE_LIMIT = 25;
 
@@ -82,6 +86,7 @@ final class KeysetGoToDateSeamTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -98,6 +103,7 @@ final class KeysetGoToDateSeamTest extends KernelTestCase
             new CursorPositionExtractor(PropertyAccess::createPropertyAccessor()),
             new RowUniquenessGuard(),
             new KeysetPaginator($codec),
+            new FixedTenantContext(),
         );
     }
 
@@ -431,7 +437,7 @@ final class KeysetGoToDateSeamTest extends KernelTestCase
 
         foreach ([...\array_slice($rows, 3), ...\array_slice($rows, 0, 3)] as $row) {
             SystemClock::set(new FixedClock($row['createdAt']));
-            $bank = Bank::create($row['id'], $row['name'], $row['shortName']);
+            $bank = Bank::create($row['id'], FixedTenantContext::ORGANIZATION_ID, $row['name'], $row['shortName']);
 
             $this->entityManager->persist($bank);
             $ids[] = $row['id'];

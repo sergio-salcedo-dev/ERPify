@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Backoffice\Bank\Application\Projection;
 use Erpify\Backoffice\Bank\Application\Projection\BankCountProjector;
 use Erpify\Backoffice\Bank\Application\Projection\BankCountReadModel;
 use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankDeletedDomainEventMother;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,7 +37,7 @@ final class BankCountProjectorTest extends TestCase
     public function itIncrementsTheTotalOnBankCreation(): void
     {
         $readModel = $this->readModel();
-        $readModel->expects($this->once())->method('increment');
+        $readModel->expects($this->once())->method('increment')->with(FixedTenantContext::ORGANIZATION_ID);
         $readModel->expects($this->never())->method('decrement');
 
         (new BankCountProjector($readModel))->project(BankCreatedDomainEventMother::create());
@@ -46,7 +47,7 @@ final class BankCountProjectorTest extends TestCase
     public function itDecrementsTheTotalOnBankDeletion(): void
     {
         $readModel = $this->readModel();
-        $readModel->expects($this->once())->method('decrement');
+        $readModel->expects($this->once())->method('decrement')->with(FixedTenantContext::ORGANIZATION_ID);
         $readModel->expects($this->never())->method('increment');
 
         (new BankCountProjector($readModel))->project(BankDeletedDomainEventMother::create());

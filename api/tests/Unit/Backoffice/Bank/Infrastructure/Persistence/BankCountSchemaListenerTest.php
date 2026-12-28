@@ -31,7 +31,7 @@ final class BankCountSchemaListenerTest extends TestCase
     private const string TABLE = 'bank_count';
 
     #[Test]
-    public function itInjectsTheSingletonReadModelTable(): void
+    public function itInjectsOneRowPerOrganization(): void
     {
         $args = new GenerateSchemaEventArgs(
             $this->createStub(EntityManagerInterface::class),
@@ -44,7 +44,7 @@ final class BankCountSchemaListenerTest extends TestCase
 
         $this->assertSame($this->expectedColumns(), SchemaShape::columnsOf($table));
         $this->assertSame([], SchemaShape::indexesOf($table));
-        $this->assertSame(['id'], SchemaShape::primaryKeyOf($table));
+        $this->assertSame(['organization_id'], SchemaShape::primaryKeyOf($table));
     }
 
     #[Test]
@@ -68,7 +68,7 @@ final class BankCountSchemaListenerTest extends TestCase
     private function expectedColumns(): array
     {
         return ColumnShape::toArrays([
-            'id' => ColumnShape::of(Types::SMALLINT)->defaultValue(1),
+            'organization_id' => ColumnShape::of(Types::GUID),
             'total' => ColumnShape::of(Types::INTEGER)->defaultValue(0),
             'updated_at' => ColumnShape::of(Types::DATETIMETZ_IMMUTABLE),
         ]);

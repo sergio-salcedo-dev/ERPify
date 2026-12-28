@@ -15,5 +15,5 @@ interface BankLogoReader
      * `bank.updated` handled after a delete resolves null and the `bank.deleted` row follows. The answer comes from
      * the database, never from a manager's identity map.
      */
-    public function logoImageIdOf(string $bankId): ?string;
+    public function logoImageIdOf(string $organizationId, string $bankId): ?string;
 }

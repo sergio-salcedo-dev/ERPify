@@ -21,6 +21,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\WirePaginationPolicy;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use LogicException;
 
 /**
@@ -44,6 +45,10 @@ use LogicException;
  *
  * The fingerprint derives EXCLUSIVELY from the sealed trace (step 4), never from raw request input,
  * and no validation output mutates the trace post-sealing (AR22).
+ *
+ * The organization in context is sealed into it here and not passed by each repository, so a cursor of one organization
+ * is refused under another on every list, and a search with no organization in context throws. It binds the cursor and
+ * scopes no row: whose rows a query returns is its repository's own predicate.
  *
  * This engine is the single runtime query-shaper for the ORM filterable-search read-path: the HTTP
  * layer hands it a base query builder plus allow-lists and receives an immutable {@see Page} with
@@ -70,6 +75,7 @@ final readonly class DoctrineSearchEngine
         private CursorPositionExtractor $positionExtractor,
         private RowUniquenessGuard $rowUniquenessGuard,
         private KeysetPaginator $paginator,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -105,7 +111,14 @@ final readonly class DoctrineSearchEngine
 
         // Step 4: seal the trace, derive the fingerprint, and guard the Row Uniqueness Contract.
         $entity = $this->rootEntity($queryBuilder);
-        $trace = new QueryExecutionTrace($entity, $appliedFilters, $appliedSort, $appliedLimit, $baseQuery);
+        $trace = new QueryExecutionTrace(
+            $this->tenant->organizationId(),
+            $entity,
+            $appliedFilters,
+            $appliedSort,
+            $appliedLimit,
+            $baseQuery,
+        );
         $fingerprint = $this->fingerprintCanonicalizer->fingerprint($trace);
         $this->rowUniquenessGuard->assert($queryBuilder);
 
@@ -193,6 +206,7 @@ final readonly class DoctrineSearchEngine
         // it accompanies, so both trace-construction sites must derive it in lockstep.
         $fingerprint = $this->fingerprintCanonicalizer->fingerprint(
             new QueryExecutionTrace(
+                $this->tenant->organizationId(),
                 $this->rootEntity($queryBuilder),
                 $appliedFilters,
                 $appliedSort,

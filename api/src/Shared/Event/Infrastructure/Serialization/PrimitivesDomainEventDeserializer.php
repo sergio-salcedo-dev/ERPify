@@ -9,6 +9,8 @@ use Erpify\Shared\Event\Application\StoredEvent;
 use Erpify\Shared\Event\Application\Upcaster;
 use Erpify\Shared\Event\Domain\DomainEvent;
 use Erpify\Shared\Event\Domain\DomainEventMapper;
+use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -18,6 +20,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@see DomainEvent::fromPrimitives()}. Schema evolution never rewrites the stored payload — it is
  * transformed on read (ADR D5); the GDPR erasure, which does write that column, only substitutes an
  * identifier and leaves the shape a deserializer depends on untouched.
+ *
+ * An event of an organization gets it back from the row's column. A row of one that names none is refused rather than
+ * skipped: a projector that passed over it would go on with a total nobody could explain.
  */
 #[AsAlias(DomainEventDeserializer::class)]
 final readonly class PrimitivesDomainEventDeserializer implements DomainEventDeserializer
@@ -35,11 +40,20 @@ final readonly class PrimitivesDomainEventDeserializer implements DomainEventDes
         $targetVersion = $this->upcaster->targetVersion($storedEvent->eventName, $storedEvent->eventVersion);
         $class = $this->mapper->classFor($storedEvent->eventName, $targetVersion);
 
-        return $class::fromPrimitives(
+        $event = $class::fromPrimitives(
             $storedEvent->aggregateId,
             $payload,
             $storedEvent->eventId,
             $storedEvent->occurredOn,
+        );
+
+        if (!$event instanceof OrganizationDomainEvent) {
+            return $event;
+        }
+
+        return $event->ofOrganization(
+            $storedEvent->tenantId
+                ?? throw CorruptEventStoreRow::withoutOrganization($storedEvent->eventName, $storedEvent->sequence),
         );
     }
 }

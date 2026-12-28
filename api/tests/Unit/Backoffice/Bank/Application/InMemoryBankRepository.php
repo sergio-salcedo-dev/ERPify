@@ -46,16 +46,21 @@ final class InMemoryBankRepository implements BankRepository
     }
 
     #[Override]
-    public function findById(string $id): ?Bank
+    public function findById(string $organizationId, string $id): ?Bank
     {
-        return $this->bank;
+        return $this->heldBy($organizationId);
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?Bank
+    public function findByIdForUpdate(string $organizationId, string $id): ?Bank
     {
         ++$this->lockedLoads;
 
-        return $this->vanishesBeforeTheLock ? null : $this->bank;
+        return $this->vanishesBeforeTheLock ? null : $this->heldBy($organizationId);
+    }
+
+    private function heldBy(string $organizationId): ?Bank
+    {
+        return $organizationId === $this->bank?->getOrganizationId() ? $this->bank : null;
     }
 }

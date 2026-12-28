@@ -10,6 +10,8 @@ use Erpify\Backoffice\Bank\Domain\Event\BankCreatedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Event\BankUpdatedDomainEvent;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
@@ -60,6 +62,22 @@ final class BankTest extends TestCase
         $event = $events[0];
         $this->assertInstanceOf(BankUpdatedDomainEvent::class, $event);
         $this->assertSame(BankMother::DEFAULT_ID, $event->aggregateId());
+    }
+
+    public function testEveryEventNamesTheOrganizationTheBankBelongsTo(): void
+    {
+        $bank = BankMother::create();
+        $bank->rename('Acme Renamed', 'ACME');
+        $bank->delete();
+
+        $organizations = \array_map(
+            static fn (DomainEvent $event): ?string => $event instanceof OrganizationDomainEvent
+                ? $event->organizationId()
+                : null,
+            $bank->pullDomainEvents(),
+        );
+
+        $this->assertSame(\array_fill(0, 3, $bank->getOrganizationId()), $organizations);
     }
 
     public function testCreateStampsTimestampsAndEventOccurredOnFromTheAmbientClock(): void

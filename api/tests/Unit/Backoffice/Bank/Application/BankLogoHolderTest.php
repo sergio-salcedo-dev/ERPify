@@ -9,6 +9,7 @@ use Erpify\Backoffice\Bank\Application\BankLogoHolder;
 use Erpify\Backoffice\Bank\Domain\Exception\BankNotFoundException;
 use Erpify\Shared\ErrorContract\Domain\Exception\NotFound;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -78,6 +79,6 @@ final class BankLogoHolderTest extends TestCase
 
     private function holder(InMemoryBankRepository $repository): BankLogoHolder
     {
-        return new BankLogoHolder($repository, new BankFinder($repository));
+        return new BankLogoHolder($repository, new BankFinder($repository, new FixedTenantContext()));
     }
 }

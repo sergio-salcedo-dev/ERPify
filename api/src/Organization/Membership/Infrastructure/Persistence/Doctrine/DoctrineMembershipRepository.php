@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
@@ -97,6 +98,14 @@ final readonly class DoctrineMembershipRepository implements MembershipRepositor
     #[Override]
     public function findByOrganizationId(string $organizationId): array
     {
-        return $this->entityManager->getRepository(Membership::class)->findBy(['organizationId' => $organizationId]);
+        /** @var list<Membership> */
+        return $this->entityManager->createQueryBuilder()
+            ->select('m')
+            ->from(Membership::class, 'm')
+            ->where('m.organizationId = :organizationId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
+            ->getQuery()
+            ->getResult()
+        ;
     }
 }

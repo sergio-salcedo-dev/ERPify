@@ -43,8 +43,8 @@
 #   - Anything about a table a migration creates outside the `public` schema.
 
 # —— tenant-owned ——
-bank                            => tenant-owned :: unscoped until mt-3
-bank_count                      => tenant-owned :: unscoped until mt-3
+bank                            => tenant-owned
+bank_count                      => tenant-owned
 bank_account                    => tenant-owned :: unscoped until mt-5
 bank_account_evidence           => tenant-owned :: unscoped until mt-5
 document                        => tenant-owned :: unscoped until mt-6
@@ -69,7 +69,7 @@ iam_user_preferences            => identity
 
 # —— shared logs ——
 audit_log                       => shared-log :: one trail, no column yet :: unscoped until mt-9
-event_store                     => shared-log :: tenant_id nullable :: unscoped until mt-3
+event_store                     => shared-log :: tenant_id nullable
 messenger_messages              => shared-log :: the organization travels in the envelope's stamp
 handled_domain_event            => shared-log :: keyed by event id
 dek_keystore                    => shared-log :: keyed by scope, which one row of its owner names

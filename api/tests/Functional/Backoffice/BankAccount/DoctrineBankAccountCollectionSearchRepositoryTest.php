@@ -23,6 +23,8 @@ use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -49,6 +51,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(BankAccountCollectionRow::class)]
 final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string BANK_ALPHA_NAME = 'Alpha Bank';
 
     private const string BANK_ALPHA_SHORT = 'ALPHA';
@@ -71,6 +75,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -92,7 +97,10 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $banks = $this->seedDataset();
 
-            $page = $this->repository->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
+            $page = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(limit: 2, sort: 'createdAt'),
+            );
 
             $this->assertSame(['Account One', 'Account Two'], $this->holders($page));
 
@@ -128,7 +136,10 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $this->seedDataset();
 
-            $page = $this->repository->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
+            $page = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(limit: 2, sort: 'createdAt'),
+            );
 
             $this->assertCount(2, $page->items);
             $this->assertTrue($page->hasNext);
@@ -142,10 +153,13 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $this->seedDataset();
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
+            $page1 = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(limit: 2, sort: 'createdAt'),
+            );
             $this->assertNotNull($page1->nextCursor);
 
-            $page2 = $this->repository->search(new SearchCriteria(
+            $page2 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page1->nextCursor,
                 limit: 2,
                 sort: 'createdAt',
@@ -168,15 +182,18 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $this->seedDataset();
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 2, sort: 'createdAt'));
-            $page2 = $this->repository->search(new SearchCriteria(
+            $page1 = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(limit: 2, sort: 'createdAt'),
+            );
+            $page2 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page1->nextCursor,
                 limit: 2,
                 sort: 'createdAt',
             ));
             $this->assertNotNull($page2->prevCursor);
 
-            $back = $this->repository->search(new SearchCriteria(
+            $back = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page2->prevCursor,
                 routingDirection: NavigationDirection::Before,
                 limit: 2,
@@ -192,7 +209,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $banks = $this->seedDataset();
 
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 limit: 10,
                 filters: Filters::fromList([Filter::eq('bankId', $banks['alpha'])]),
                 sort: 'createdAt',
@@ -215,7 +232,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
 
             // A lower-case term matches the mixed-case bank name AND the upper-case short code through
             // the single CONTAINS over the folded name and code: "beta" hits "Beta Bank"/"BETA".
-            $byBeta = $this->repository->search(new SearchCriteria(
+            $byBeta = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 limit: 10,
                 filters: Filters::fromList([Filter::contains('bank', 'beta')]),
                 sort: 'createdAt',
@@ -223,7 +240,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
             $this->assertSame(['Account Two'], $this->holders($byBeta));
 
             // A partial term is a valid substring (unlike an exact id): "alph" narrows to Alpha's two.
-            $byAlpha = $this->repository->search(new SearchCriteria(
+            $byAlpha = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 limit: 10,
                 filters: Filters::fromList([Filter::contains('bank', 'alph')]),
                 sort: 'createdAt',
@@ -242,7 +259,12 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
             $this->connection->executeStatement('TRUNCATE bank_account, bank RESTART IDENTITY CASCADE');
 
             $bankId = Uuid::v7()->toRfc4122();
-            $this->entityManager->persist(Bank::create($bankId, 'Crédit Agricole', 'ACA'));
+            $this->entityManager->persist(Bank::create(
+                $bankId,
+                FixedTenantContext::ORGANIZATION_ID,
+                'Crédit Agricole',
+                'ACA',
+            ));
             $this->entityManager->flush();
             $this->persistAccount(
                 $bankId,
@@ -255,7 +277,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
             FreezeSystemClockExtension::pin();
 
             foreach (['munoz ibanez', 'MUÑOZ', 'JoSé'] as $term) {
-                $page = $this->repository->search(new SearchCriteria(
+                $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                     limit: 10,
                     filters: Filters::fromList([Filter::contains('holderName', $term)]),
                     sort: 'createdAt',
@@ -264,7 +286,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
             }
 
             foreach (['credit agricole', 'CRÉDIT', 'aca'] as $term) {
-                $page = $this->repository->search(new SearchCriteria(
+                $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                     limit: 10,
                     filters: Filters::fromList([Filter::contains('bank', $term)]),
                     sort: 'createdAt',
@@ -279,7 +301,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         $this->inRolledBackTransaction(function (): void {
             $this->seedDataset();
 
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 limit: 10,
                 sort: 'createdAt',
                 direction: SortDirection::DESC,
@@ -308,9 +330,19 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
         // construction order alone orders nothing. No choice of pinned instant fixes that — only saying when
         // each row was created does.
         SystemClock::set(FixedClock::at('2026-01-01 09:00:00'));
-        $this->entityManager->persist(Bank::create($alphaId, self::BANK_ALPHA_NAME, self::BANK_ALPHA_SHORT));
+        $this->entityManager->persist(Bank::create(
+            $alphaId,
+            FixedTenantContext::ORGANIZATION_ID,
+            self::BANK_ALPHA_NAME,
+            self::BANK_ALPHA_SHORT,
+        ));
         SystemClock::set(FixedClock::at('2026-01-01 09:30:00'));
-        $this->entityManager->persist(Bank::create($betaId, self::BANK_BETA_NAME, self::BANK_BETA_SHORT));
+        $this->entityManager->persist(Bank::create(
+            $betaId,
+            FixedTenantContext::ORGANIZATION_ID,
+            self::BANK_BETA_NAME,
+            self::BANK_BETA_SHORT,
+        ));
         $this->entityManager->flush();
 
         $this->persistAccount(

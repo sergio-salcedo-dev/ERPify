@@ -19,6 +19,7 @@ use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\Keyset\AppliedFilte
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,6 +48,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AppliedFilters::class)]
 final class FilterApplierTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private FilterApplier $filterApplier;
@@ -55,7 +58,6 @@ final class FilterApplierTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
-
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
@@ -418,8 +420,7 @@ final class FilterApplierTest extends KernelTestCase
 
     private function createBank(string $name, string $shortName): Bank
     {
-        $bank = Bank::create(Uuid::generate(), $name, $shortName);
-
+        $bank = Bank::create(Uuid::generate(), $this->seatOrganization(), $name, $shortName);
         $this->entityManager->persist($bank);
         $this->entityManager->flush();
 

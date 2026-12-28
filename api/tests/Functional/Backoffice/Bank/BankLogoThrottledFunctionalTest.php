@@ -142,9 +142,16 @@ final class BankLogoThrottledFunctionalTest extends WebTestCase
         // one millisecond would share a prefix and collide on the unique normalized name.
         $token = \strtoupper(\substr(\str_replace('-', '', $id), -12));
         $this->connection()->executeStatement(
-            'INSERT INTO bank (id, name, name_normalized, short_name, created_at, updated_at, logo_image_id) '
-            . 'VALUES (?, ?, ?, ?, NOW(), NOW(), ?)',
-            [$id, 'Throttled Bank ' . $token, 'throttled bank ' . \strtolower($token), 'TH' . $token, $logo],
+            'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, created_at, updated_at, '
+            . 'logo_image_id) VALUES (?, ?, ?, ?, ?, NOW(), NOW(), ?)',
+            [
+                $id,
+                $this->seatOrganization(),
+                'Throttled Bank ' . $token,
+                'throttled bank ' . \strtolower($token),
+                'TH' . $token,
+                $logo,
+            ],
         );
 
         return $id;

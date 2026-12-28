@@ -31,6 +31,15 @@ final class CorruptEventStoreRow extends DomainException
         );
     }
 
+    public static function withoutOrganization(string $eventName, int $sequence): self
+    {
+        return new self(
+            type: 'corrupt-event-store-row',
+            title: \sprintf('The stored "%s" of row %d names no organization.', $eventName, $sequence),
+            context: ['event_name' => $eventName, 'sequence' => $sequence],
+        );
+    }
+
     public static function malformedPayloadMember(string $eventName, string $member, string $expected): self
     {
         return new self(
