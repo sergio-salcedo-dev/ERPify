@@ -99,7 +99,7 @@ iam:invitation:create                      => tenant-bound :: --organization
   table.
 - **Blind:** it proves the declaration and the wiring, never that a handler uses the context it was given.
 
-## G5. Database enforcement (mt-4, conditional on OQ-2)
+## G5. Database enforcement (mt-4)
 
 - **Presence:** `pg_policies` holds a policy for every `tenant-owned` table of G1 and each has row security
   forced; the runtime role answers `rolsuper = false` and `rolbypassrls = false` (asked of the server, since a

@@ -8,10 +8,10 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 | Id | Title | Size | AP | Needs | Blocked on |
 | --- | --- | --- | --- | --- | --- |
-| mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | OQ-1 |
-| mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | OQ-1 |
-| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | OQ-2, OQ-5 |
-| mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | OQ-2 |
+| mt-1 | Tenancy ADR, tenant context, entry-point and table registries | M | yes | PR #1413 | none |
+| mt-2 | Two-tenant isolation harness over the route manifest | M | yes | mt-1 | none |
+| mt-3 | Bank scoped end to end | L | yes | mt-2, PR #1418 | OQ-5 |
+| mt-4 | Runtime database role and row-level security, proven on Bank | L | yes | mt-3 | none |
 | mt-5 | Bank accounts and their evidence | M | yes | mt-4 | OQ-5 |
 | mt-6 | Documents | L | yes | mt-4 | none |
 | mt-7 | Images | M | yes | mt-4 | OQ-3 (avatar only) |
@@ -27,8 +27,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
 table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after mt-8.
-mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. If OQ-2 answers without row-level security,
-mt-4 is dropped and mt-5 to mt-9 need mt-3 only.
+mt-12 and mt-14 are serial with each other; mt-13 follows mt-12.
 
 **Shippable alone:** until a context's story lands, its tables read `unscoped until mt-N` in G1 and its routes
 the same in G3; both lists only shrink. With one organization per installation, an unscoped context leaks
@@ -197,5 +196,5 @@ refuses to provision one while either list is non-empty.
 | Registry conflicts between parallel stories | mt-5 to mt-9 | One line per table or route; rebase, never a shared edit |
 | A global identity lets one organization's administrator act on another's member | mt-8, mt-12 | Membership acts split from identity acts under a checkpoint |
 | An invitation or a 409 reveals another organization's data | mt-3, mt-5, mt-8 | G3 probe 5 and the invitation test |
-| Tenancy is built and the owner later prefers a stack per customer | all | OQ-1 is asked first and blocks every story |
+| Tenancy is built and the owner later prefers a stack per customer | all | OQ-1 was asked first and answered (one shared application) |
 | Modules added while the epic runs arrive unscoped | all | From mt-1 a new table or route cannot merge unclassified |

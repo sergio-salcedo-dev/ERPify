@@ -37,7 +37,7 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - **CAP-3**
   - **intent:** The tenant is known at every entry point, or the entry point is declared tenant-less.
   - **success:** Every route, console command, message handler and schedule message is classified in a registry, a queued message is handled under the organization that dispatched it, and a tenant-owned repository reached with no tenant throws instead of returning rows.
-- **CAP-4** (conditional on OQ-2)
+- **CAP-4**
   - **intent:** Isolation holds when a query forgets its predicate.
   - **success:** With the predicate removed from a repository the database still returns no row of another organization, an unset context returns zero rows, every tenant-owned table has a policy, and the runtime role is neither superuser nor `BYPASSRLS`.
 - **CAP-5**
@@ -96,13 +96,21 @@ modules tomorrow. The work is authorization, so a defect is one customer reading
 - One PostgreSQL instance and no connection pooler; adding one in transaction mode would break a per-connection setting.
 - PR #1413, PR #1417 and PR #1418 merge before the stories that build on them (mt-1, mt-8, mt-3).
 
+## Answered Questions
+
+The owner's answers, recorded in the memlog. Options and costs in full: `isolation-options.md`.
+
+- **OQ-1 — Deployment and tenancy model.** (b): one shared application for every company (2026-12-28). A
+  dedicated stack for a customer who asks for one, (c), was offered and not taken up: neither chosen nor
+  excluded.
+- **OQ-2 — Isolation mechanism.** (5): explicit column and gated predicate in the code, with row-level security
+  behind it (2026-12-28). Proven on Bank first, with the stop condition mt-4 states.
+
 ## Open Questions
 
-Each is the owner's. Options and costs in full: `isolation-options.md` (OQ-1, OQ-2) and `cross-cutting.md`. A
-story named under "blocks" does not start until the memlog records the answer.
+Each is the owner's. Options and costs in full: `cross-cutting.md`. A story named under "blocks" does not start
+until the memlog records the answer.
 
-- **OQ-1 — Deployment and tenancy model.** (a) one stack per customer: no application code, strongest isolation, per-customer host, backup, upgrade and secrets; this epic is unnecessary. (b) one shared stack with application tenancy: this epic. (c) application tenancy, with a dedicated stack still available to a customer who needs one. **Recommendation: (c).** Blocks every story.
-- **OQ-2 — Isolation mechanism.** (1) explicit column and predicate; (2) Doctrine SQL filter, blind to 114 of 204 query sites; (3) row-level security alone; (4) schema or database per tenant; (5) explicit column and gated predicate with row-level security behind it. **Recommendation: (5), proven on Bank first with a stated stop condition.** Blocks mt-3 to mt-15; mt-1 and mt-2 do not depend on it.
 - **OQ-3 — One organization per user, or several** (aggregate boundary). (a) one membership per user, as today: simplest; a person working for two companies needs two addresses. (b) one global identity with a membership per organization: needs a switcher, roles per membership and a split of user administration. (c) an identity per organization, email unique per organization: sign-in must name the organization first. **Recommendation: (b), delivered after isolation.** Blocks mt-12, mt-13; shapes mt-7, mt-8, mt-14.
 - **OQ-4 — Role authority** (aggregate boundary). (a) roles stay on `User`: an administrator of one organization is an administrator of every organization they belong to. (b) roles move to `Membership`, reopening #549 as `authorization-model-boundaries` D2 foresaw. **Recommendation: follows OQ-3; (b) if OQ-3 is (b).** Blocks mt-12.
 - **OQ-5 — Uniqueness scopes and who owns the bank catalogue** (aggregate boundary). Each organization keeps its own banks, with name, short code, IBAN and idempotency keys unique per organization; or banks are one platform catalogue, which needs a maintainer that does not exist. Email stays global while the identity is. **Recommendation: per organization.** Blocks mt-3, mt-5.

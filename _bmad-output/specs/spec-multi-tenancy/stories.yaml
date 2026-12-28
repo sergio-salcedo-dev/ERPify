@@ -7,8 +7,7 @@
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-
-    BLOCKED on OQ-1: do not start until the memlog records the owner's answer; if it is a stack per
-    customer, stop and report. Owes a recorded adversarial pass. Read brownfield.md, isolation-gates.md
+    Owes a recorded adversarial pass. Read brownfield.md, isolation-gates.md
     (G1, G4), cross-cutting.md (Tenant context) and story-plan.md (mt-1) first. Build on PR #1413's
     correlation stamp; if it is not merged, say so and stop. Re-measure the table and entry-point counts on
     the branch, do not copy them. Write the ADR from the memlog answers only: persistence strategy,
@@ -20,7 +19,7 @@
     generic probes derived from api/.route-manifest.json and api/openapi.json (CAP-2, CAP-10). Every
     route starts classified, the business ones as unscoped with the story that owes them.
   invoke_dev_with: >-
-    BLOCKED on OQ-1. Owes a recorded adversarial pass: this is the control every later story is judged
+    Owes a recorded adversarial pass: this is the control every later story is judged
     by. Acceptance in story-plan.md (mt-2), design in isolation-gates.md (G3). Assert on sentinel ids and
     row content, never on counts. Demonstrate the harness red on Bank's real crossing and record that
     output before returning the lines to unscoped. A second organization may exist only in tests.
@@ -33,7 +32,7 @@
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-
-    BLOCKED on OQ-2 and OQ-5: extending an aggregate and choosing the mechanism are the owner's. Owes a
+    BLOCKED on OQ-5: the uniqueness scopes are the owner's. The mechanism is settled (OQ-2). Owes a
     recorded adversarial pass. Acceptance in story-plan.md (mt-3); gate G2 in isolation-gates.md. Needs
     PR #1418 merged for the cursor. Handle the event stream uniqueness that a non-null tenant arms. One
     reversible migration that refuses to backfill unless exactly one organization exists.
@@ -46,8 +45,7 @@
   spec_checkpoint: true
   done_checkpoint: true
   invoke_dev_with: >-
-    BLOCKED on OQ-2; skip this story if the answer excludes row-level security. Owes a recorded
-    adversarial pass. Acceptance and stop condition in story-plan.md (mt-4); costs in
+    Owes a recorded adversarial pass. Acceptance and stop condition in story-plan.md (mt-4); costs in
     isolation-options.md (3); checks in isolation-gates.md (G5). The application connects as a superuser
     today, which bypasses every policy: prove the runtime role by asking the server. Prove the reset
     through the running Caddy on one worker. Touches compose, CI and both test lanes: update
