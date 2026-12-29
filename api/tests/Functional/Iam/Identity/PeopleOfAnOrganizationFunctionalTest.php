@@ -121,6 +121,19 @@ final class PeopleOfAnOrganizationFunctionalTest extends KernelTestCase
         $this->assertReachedOnlyByUs($person);
     }
 
+    /** The invitation goes on saying who provisioned the identity, which is reached only while it is withdrawn. */
+    #[Test]
+    public function whoeverProvisionedAnIdentityReachesItOnlyWhileItIsWithdrawn(): void
+    {
+        $person = $this->invite();
+        $this->service(RevokeInvitation::class)->revokeForInvitedUser($person);
+        $this->owner->executeStatement("UPDATE identity_user SET status = 'ACTIVE' WHERE id = ?", [$person]);
+
+        $this->assertSame([], $this->service(OrganizationPeople::class)->ids());
+        $this->expectException(UserNotFound::class);
+        $this->service(OrganizationPeople::class)->ensureIncludes($person);
+    }
+
     /** @return string the id of whoever has the address now */
     private function invite(): string
     {

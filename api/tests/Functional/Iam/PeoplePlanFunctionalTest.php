@@ -44,10 +44,6 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 
-    private const int PEOPLE_HERE = 100;
-
-    private const int PEOPLE_ELSEWHERE = 9900;
-
     /** Either finds the few invitations of one person, at the same cost, so the planner may take any of the two. */
     private const string INVITATIONS_OF_A_PERSON = 'idx_iam_invitation_invited_user_id or '
         . 'idx_iam_invitation_organization_invited_user';
@@ -58,9 +54,9 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
 
     private BufferingLogger $sent;
 
-    private string $organizationId;
+    private string $organizationId = '';
 
-    private string $userId;
+    private string $userId = '';
 
     #[Override]
     protected function setUp(): void
@@ -77,14 +73,6 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         );
         $this->entityManager = new EntityManager($this->connection, $manager->getConfiguration());
         $this->connection->beginTransaction();
-
-        $this->organizationId = Uuid::generate();
-        $this->userId = $this->seed($this->organizationId, self::PEOPLE_HERE);
-        $this->seed(Uuid::generate(), self::PEOPLE_ELSEWHERE);
-
-        foreach (['identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
-            OwnerConnection::letAnalyze($this->connection, $table);
-        }
     }
 
     protected function tearDown(): void
@@ -99,6 +87,7 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     #[Test]
     public function whatIsReadBeforeTheOrganizationIsKnownComesFromAnIndex(): void
     {
+        $this->seedTwoOrganizations(here: 5000, elsewhere: 5000);
         $this->service(ScopedTenantContext::class)->reset();
         $sessionId = $this->idIn('iam_session', 'user_id');
         $invitationId = $this->idIn('iam_invitation', 'invited_user_id');
@@ -146,11 +135,12 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
     #[Test]
     public function thePageOfTheRegisterReadsTheNamedPeopleAndNobodyElse(): void
     {
+        $this->seedTwoOrganizations(here: 100, elsewhere: 9900);
         $this->service(ScopedTenantContext::class)->enter($this->organizationId);
         $memberships = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
         $register = new DoctrineUserSearchRepository($this->entityManager, $this->service(DoctrineSearchEngine::class));
         $people = $memberships->userIdsOf($this->organizationId);
-        $this->assertCount(self::PEOPLE_HERE, $people);
+        $this->assertCount(100, $people);
 
         $plans = $this->plansOf(
             static fn (): mixed => $register->search(new SearchCriteria(limit: 25, sort: 'createdAt'), $people),
@@ -247,6 +237,17 @@ final class PeoplePlanFunctionalTest extends KernelTestCase
         $this->assertIsString($id);
 
         return $id;
+    }
+
+    private function seedTwoOrganizations(int $here, int $elsewhere): void
+    {
+        $this->organizationId = Uuid::generate();
+        $this->userId = $this->seed($this->organizationId, $here);
+        $this->seed(Uuid::generate(), $elsewhere);
+
+        foreach (['identity_user', 'membership', 'iam_session', 'iam_invitation'] as $table) {
+            OwnerConnection::letAnalyze($this->connection, $table);
+        }
     }
 
     /** @return string one of the people it seeded */
