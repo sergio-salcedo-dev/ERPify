@@ -71,15 +71,10 @@ final class TenancyTableRules
     {
         $said = TenancyPolicyClauses::of($declaration);
         [$allowed, $violations] = self::globalUniques($said->rest, $facts);
-        $violations = [...$violations, ...self::disagreeOnProvenKeys($said, $facts)];
+        $violations = [...$violations, ...self::disagreeOnPolicies($said, $facts)];
         $missing = self::missingFrom($facts, $allowed, null !== $said->nobodysKeyColumn);
-        $holdsRows = self::holdItsRows($facts);
 
-        if ($said->policyIsOwed && $holdsRows) {
-            $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
-        }
-
-        if (!$said->policyIsOwed && !$holdsRows) {
+        if (!$said->policyIsOwed && !self::holdItsRows($facts)) {
             $missing[] = 'no forced row-level security policy on the organization.';
         }
 
@@ -101,9 +96,13 @@ final class TenancyTableRules
     /**
      * @return list<string>
      */
-    private static function disagreeOnProvenKeys(TenancyPolicyClauses $said, TenancyTableFacts $facts): array
+    private static function disagreeOnPolicies(TenancyPolicyClauses $said, TenancyTableFacts $facts): array
     {
         $violations = [];
+
+        if ($said->policyIsOwed && self::holdItsRows($facts)) {
+            $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
+        }
 
         if ($said->provenKeyColumns !== $facts->provenKeyColumns) {
             $violations[] = \sprintf(
