@@ -81,7 +81,7 @@ final class RepositoryUniqueViolationTest extends TestCase
         string $resource,
         string $column,
         string $offendingValue,
-        string $constraint = 'uniq_53a23e0afad56e62',
+        string $constraint = 'uniq_a_name_the_caller_does_not_ask_for',
     ): void {
         $entityManager = $this->createStub(EntityManagerInterface::class);
         $entityManager->method('flush')->willThrowException($this->driverViolation(
@@ -117,7 +117,7 @@ final class RepositoryUniqueViolationTest extends TestCase
      */
     public static function provideARefusedWriteBecomesAConflictThatNamesNoValueCases(): iterable
     {
-        yield 'bank account' => ['bank-account', 'iban', self::IBAN];
+        yield 'bank account' => ['bank-account', 'iban', self::IBAN, BankAccount::IBAN_CONSTRAINT];
         yield 'bank name' => ['bank', 'name_normalized', 'bnk', Bank::NAME_CONSTRAINT];
         yield 'bank short name' => ['bank', 'short_name', 'BNK', Bank::SHORT_NAME_CONSTRAINT];
         yield 'identity user' => ['identity-user', 'email', UserMother::DEFAULT_EMAIL];
@@ -135,6 +135,18 @@ final class RepositoryUniqueViolationTest extends TestCase
         $this->expectExceptionObject($violation);
 
         $this->save('bank', $entityManager);
+    }
+
+    #[Test]
+    public function aUniqueTheAccountDoesNotStateIsNotAConflict(): void
+    {
+        $violation = $this->driverViolation('bank_account_pkey', 'id', self::IMAGE_ID);
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('flush')->willThrowException($violation);
+
+        $this->expectExceptionObject($violation);
+
+        $this->save('bank-account', $entityManager);
     }
 
     private function save(string $resource, EntityManagerInterface $entityManager): void

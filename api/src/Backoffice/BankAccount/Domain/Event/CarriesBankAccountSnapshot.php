@@ -10,8 +10,8 @@ use Override;
 /**
  * Shared envelope for the bank-account lifecycle events that carry a {@see BankAccountSnapshot}
  * (created, updated, deleted) — otherwise byte-identical bar their event name. Horizontal composition
- * keeps each event a direct DomainEvent child with no common supertype, while the snapshot still owns
- * the payload serialization contract.
+ * keeps each event a direct {@see \Erpify\Shared\Event\Domain\OrganizationDomainEvent} child with no common
+ * supertype, while the snapshot still owns the payload serialization contract.
  */
 trait CarriesBankAccountSnapshot
 {

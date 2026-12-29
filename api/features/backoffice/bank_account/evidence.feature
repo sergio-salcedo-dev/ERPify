@@ -132,7 +132,7 @@ Feature: Attach evidence documents to a bank account
     And the response should not contain "secret-certificate.pdf"
 
   Scenario: A closed account is not deleted while its evidence is live, and is once every document is erased
-    Given I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1de00-0000-7000-8000-0000000000e1', '11111111-1111-7000-8000-000000000003', 'Evidence Holder', 'FR7630006000011234567890190', NULL, NULL, 'EUR', 'CLOSED', NOW(), NOW())"
+    Given I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1de00-0000-7000-8000-0000000000e1', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Evidence Holder', 'FR7630006000011234567890190', NULL, NULL, 'EUR', 'CLOSED', NOW(), NOW())"
     And a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e07" named "kept-certificate.pdf" in state "ready" created 100 seconds ago
     And I am logged in as an administrator
     And I send a "POST" request to "/backoffice/bank-accounts/acc1de00-0000-7000-8000-0000000000e1/evidence" with body:
@@ -161,7 +161,7 @@ Feature: Attach evidence documents to a bank account
   # account holds: each pair asserts ONE number, so a query issued per link makes the larger list cost more.
   Scenario: The evidence list of one document
     Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f01" named "one.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f01', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f01', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f01', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f01', 'ownership-certificate', NOW())" on connection "seed"
     And I am logged in as an administrator
     When I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
     Then the response status code should be 200
@@ -173,10 +173,10 @@ Feature: Attach evidence documents to a bank account
     And a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f12" named "doc-2.pdf" in state "ready" created 300 seconds ago
     And a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f13" named "doc-3.pdf" in state "ready" created 200 seconds ago
     And a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f14" named "doc-4.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f11', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f11', 'ownership-certificate', NOW())" on connection "seed"
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f12', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f12', 'ownership-certificate', NOW())" on connection "seed"
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f13', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f13', 'ownership-certificate', NOW())" on connection "seed"
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f14', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f14', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f11', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f11', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f12', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f12', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f13', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f13', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2f14', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f14', 'ownership-certificate', NOW())" on connection "seed"
     And I am logged in as an administrator
     When I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"
     Then the response status code should be 200
@@ -185,7 +185,7 @@ Feature: Attach evidence documents to a bank account
 
   Scenario: While the erasure ledger override is set the listing answers 410 and opens no name, empty or not
     Given a document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e08" named "restored-certificate.pdf" in state "ready" created 100 seconds ago
-    And I execute the SQL query "INSERT INTO bank_account_evidence (id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e08', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e08', 'ownership-certificate', NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account_evidence (id, organization_id, bank_account_id, document_id, kind, attached_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e2e08', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '33333333-3333-7000-8000-000000000002', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e08', 'ownership-certificate', NOW())" on connection "seed"
     And the erasure ledger override is set
     And I am logged in as an administrator
     When I send a "GET" request to "/backoffice/bank-accounts/33333333-3333-7000-8000-000000000002/evidence"

@@ -84,9 +84,14 @@ final class BankAccountEvidenceAttachLockFunctionalTest extends KernelTestCase
             ],
         );
         $outside->executeStatement(
-            'INSERT INTO bank_account (id, bank_id, holder_name, iban, currency, status, created_at, updated_at) '
-            . "VALUES (:id, :bank, 'Lock Holder', :iban, 'EUR', 'ACTIVE', NOW(), NOW())",
-            ['id' => $this->accountId, 'bank' => $this->bankId, 'iban' => 'XX' . \substr($token, 0, 8)],
+            'INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, currency, status, created_at, '
+            . "updated_at) VALUES (:id, :organization, :bank, 'Lock Holder', :iban, 'EUR', 'ACTIVE', NOW(), NOW())",
+            [
+                'id' => $this->accountId,
+                'organization' => FixedTenantContext::ORGANIZATION_ID,
+                'bank' => $this->bankId,
+                'iban' => 'XX' . \substr($token, 0, 8),
+            ],
         );
 
         $outside->beginTransaction();

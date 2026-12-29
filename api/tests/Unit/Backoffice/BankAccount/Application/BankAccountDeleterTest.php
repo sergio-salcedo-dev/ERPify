@@ -14,6 +14,7 @@ use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountHasLiveEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotClosedException;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotFoundException;
 use Erpify\Documents\Document\Domain\DocumentState;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
@@ -182,6 +183,7 @@ final class BankAccountDeleterTest extends TestCase
     {
         return BankAccountEvidence::attach(
             $id,
+            FixedTenantContext::ORGANIZATION_ID,
             BankAccountMother::DEFAULT_ID,
             $documentId,
             EvidenceKind::OwnershipCertificate,
@@ -200,6 +202,7 @@ final class BankAccountDeleterTest extends TestCase
             new LiveEvidenceGuard($evidence, $documents->seam()),
             $eventBus,
             $transactions,
+            new FixedTenantContext(),
         );
     }
 }

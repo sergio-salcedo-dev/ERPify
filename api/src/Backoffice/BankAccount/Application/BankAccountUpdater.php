@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\BankAccount\Application;
 
 use Erpify\Backoffice\BankAccount\Application\Command\UpdateBankAccountCommand;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotFoundException;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
@@ -32,13 +33,13 @@ final readonly class BankAccountUpdater
     {
         $account = $this->bankAccountFinder->find($id);
 
-        $account->update(
+        $account->update(new BankAccountDetails(
             $command->holderName,
             $command->iban,
             $command->bic,
             $command->alias,
             $command->currency,
-        );
+        ));
 
         $this->validator->ensure($account);
 

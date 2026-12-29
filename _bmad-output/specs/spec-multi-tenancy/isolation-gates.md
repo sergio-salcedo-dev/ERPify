@@ -12,7 +12,8 @@ One line per table:
 ```
 bank                     => tenant-owned
 document_custody         => tenant-owned
-bank_account             => tenant-owned :: unscoped until mt-5
+bank_account             => tenant-owned
+image                    => tenant-owned :: unscoped until mt-7
 identity_user            => identity
 audit_log                => shared-log :: organization_id nullable :: held by policy
 dek_keystore             => shared-log :: keyed by scope

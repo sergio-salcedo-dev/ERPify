@@ -4,7 +4,7 @@ parameters:
         - ../../src
         - ../../tests
 
-    # Read, not analysed: a test runs a migration, and no autoloader knows where those are.
+    # Migrations live outside the autoloader; a test that loads one needs its class known here.
     scanDirectories:
         - ../../migrations
 

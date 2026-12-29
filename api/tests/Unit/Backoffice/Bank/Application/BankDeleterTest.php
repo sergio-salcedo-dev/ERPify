@@ -8,6 +8,7 @@ use Erpify\Backoffice\Bank\Application\BankDeleter;
 use Erpify\Backoffice\Bank\Domain\Event\BankDeletedDomainEvent;
 use Erpify\Backoffice\Bank\Domain\Exception\BankInUseException;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\FailingTransactionManager;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
@@ -16,6 +17,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the use case, its refusal and the doubles of every collaborator
  */
 #[CoversClass(BankDeleter::class)]
 #[CoversClass(BankInUseException::class)]
@@ -167,6 +170,27 @@ final class BankDeleterTest extends TestCase
             $this->assertSame(
                 ['bankId' => BankMother::DEFAULT_ID, 'accountCount' => 1],
                 $bankInUseException->context(),
+            );
+        }
+    }
+
+    public function testBothCountsAreOfTheOrganizationOfTheBank(): void
+    {
+        $accounts = new InMemoryBankAccountRepository(0, 1);
+        $bankDeleter = $this->makeBankDeleter(
+            new InMemoryBankRepository(BankMother::drained()),
+            accountCount: 0,
+            transactions: FailingTransactionManager::referentialIntegrityAtCommit(),
+            accounts: $accounts,
+        );
+
+        try {
+            $bankDeleter->delete(BankMother::DEFAULT_ID);
+            $this->fail('Expected BankInUseException to be thrown.');
+        } catch (BankInUseException) {
+            $this->assertSame(
+                [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::ORGANIZATION_ID],
+                $accounts->receivedOrganizationIds,
             );
         }
     }

@@ -121,7 +121,7 @@ guide asks for `down()` first. The production image itself was not rolled back.
 
 | Check | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` (whole) | 0 | 8296 tests, 91016 assertions, 19 skipped |
+| `make php.unit` (whole) | 0 | 8363 tests, 91610 assertions, 19 skipped |
 | `make php.behat` (whole) | 0 | 779 scenarios, 7827 steps |
 | `make -k php.quality`, then `make -k php.quality.dry-run` | 2, 2 | one red in each, `composer.check.missing-deps`: this container has no `apcu`. Everything else green, PHPStan, PHPMD, deptrac and the gates included |
 | migration up, down, up over 1.5 million rows | 0 | and refused, exit 1, in both directions with two organizations |

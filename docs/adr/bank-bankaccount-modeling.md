@@ -60,6 +60,10 @@ que `make db.diff` no intente dropear una FK que el ORM ya no conoce, se registr
 `GenerateSchemaEventArgs::setSchema()`: Doctrine queda *ORM-unaware* (dominio limpio) pero *schema-aware* (diffs
 limpios, sin migración manual recurrente).
 
+La FK cubre también la organización, `(organization_id, bank_id)` → `bank (organization_id, id)`: PostgreSQL comprueba una
+FK por encima de las políticas de fila, así que una sobre `bank_id` solo aceptaría el banco de otra organización
+([`tenancy-model.md`](tenancy-model.md) D14).
+
 El doble check de `BankDeleter` (count para el 409 limpio + catch de
 `ForeignKeyConstraintViolationException` para la carrera TOCTOU) **se mantiene tal cual**: son dos
 capas con propósitos distintos (UX del error vs corrección bajo concurrencia), no consistencia

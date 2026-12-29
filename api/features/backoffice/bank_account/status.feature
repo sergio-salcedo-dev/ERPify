@@ -9,7 +9,7 @@ Feature: Change a bank account's status
 
   # Seed the account out-of-band via raw SQL on a side connection the query counter ignores.
   Scenario: Successfully transition an account's status
-    Given I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc57a70-0000-7000-8000-000000000001', '11111111-1111-7000-8000-000000000003', 'Lifecycle Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc57a70-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Lifecycle Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
     When I send a PATCH request to "/backoffice/bank-accounts/acc57a70-0000-7000-8000-000000000001/status" with body:
     """
     {
@@ -44,7 +44,7 @@ Feature: Change a bank account's status
     And The Mercure update property "bankId" should be equal to "11111111-1111-7000-8000-000000000003"
 
   Scenario: A redundant transition to the current status is an idempotent no-op with no event
-    Given I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc57a70-0000-7000-8000-000000000002', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'GB82WEST12345698765432', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc57a70-0000-7000-8000-000000000002', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Steady Holder', 'GB82WEST12345698765432', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
     And the stored events are cleared
     When I send a PATCH request to "/backoffice/bank-accounts/acc57a70-0000-7000-8000-000000000002/status" with body:
     """

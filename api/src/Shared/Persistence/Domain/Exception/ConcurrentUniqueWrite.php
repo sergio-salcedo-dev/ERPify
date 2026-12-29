@@ -15,10 +15,9 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  * then hits the unique index, and Postgres decides.
  *
  * **Why 409 and not the 422 the check would have produced.** Not because the field cannot be known —
- * the driver names the constraint, and `bank_account` has exactly one unique index anyway. Because a
- * `DomainException` cannot carry `violations`: the key is reserved and stripped from the body, so a
- * 422 without them would be a worse 422. Answering the status that describes what happened beats
- * fabricating the shape of a check that never ran.
+ * the driver names the constraint. Because a `DomainException` cannot carry `violations`: the key is
+ * reserved and stripped from the body, so a 422 without them would be a worse 422. Answering the
+ * status that describes what happened beats fabricating the shape of a check that never ran.
  *
  * The driver's own message is deliberately not carried, not even as `previous` — the shape both
  * siblings in this namespace use on purpose. It names the offending value

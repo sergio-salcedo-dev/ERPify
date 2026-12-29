@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity;
 
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -31,7 +31,7 @@ final class BankAccountCanonicalEquivalenceTest extends TestCase
     {
         $account = $this->storedAccount();
 
-        $account->update(self::HOLDER_NAME, "DE89\u{00A0}3704\u{202F}0044 0532 0130 00", null, null, Currency::EUR);
+        $account->update(new BankAccountDetails(self::HOLDER_NAME, "DE89\u{00A0}3704\u{202F}0044 0532 0130 00"));
 
         $this->assertSame(self::IBAN, $account->getIban());
         $this->assertNoOp($account);
@@ -47,7 +47,7 @@ final class BankAccountCanonicalEquivalenceTest extends TestCase
     {
         $account = $this->storedAccount(bic: 'DEUTDEFF');
 
-        $account->update(self::HOLDER_NAME, self::IBAN, 'DEUT DEFF', null, Currency::EUR);
+        $account->update(new BankAccountDetails(self::HOLDER_NAME, self::IBAN, 'DEUT DEFF'));
 
         $this->assertSame('DEUTDEFF', $account->getBic());
         $this->assertNoOp($account);
@@ -64,7 +64,7 @@ final class BankAccountCanonicalEquivalenceTest extends TestCase
     {
         $account = $this->storedAccount();
 
-        $account->update(self::HOLDER_NAME, self::IBAN, '   ', null, Currency::EUR);
+        $account->update(new BankAccountDetails(self::HOLDER_NAME, self::IBAN, '   '));
 
         $this->assertNull($account->getBic());
         $this->assertNoOp($account);

@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine;
 
-use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Exception\EvidenceAlreadyAttached;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountEvidenceRepository;
+use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Override;
 use SortDirection as NativeSortDirection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Throwable;
 
 #[AsAlias(BankAccountEvidenceRepository::class)]
 final readonly class DoctrineBankAccountEvidenceRepository implements BankAccountEvidenceRepository
@@ -26,7 +28,11 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
         try {
             $this->entityManager->persist($evidence);
             $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
+        } catch (Throwable $throwable) {
+            if (!ViolatedUniqueConstraint::is($throwable, BankAccountEvidence::DOCUMENT_CONSTRAINT)) {
+                throw $throwable;
+            }
+
             // The attach checks first, but the document is not locked: a link of the same document committed by an
             // attach to ANOTHER account (another row lock) in between reaches here. Same answer, no account named.
             throw EvidenceAlreadyAttached::create();
@@ -34,12 +40,14 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
     }
 
     #[Override]
-    public function findByBankAccountId(string $bankAccountId): array
+    public function findByBankAccountId(string $organizationId, string $bankAccountId): array
     {
         return $this->onlyLinks($this->entityManager->createQueryBuilder()
             ->select('e')
             ->from(BankAccountEvidence::class, 'e')
-            ->where('e.bankAccountId = :bankAccountId')
+            ->where('e.organizationId = :organizationId')
+            ->andWhere('e.bankAccountId = :bankAccountId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('bankAccountId', \strtolower($bankAccountId))
             ->orderBy('e.attachedAt', NativeSortDirection::Ascending)
             ->addOrderBy('e.id', NativeSortDirection::Ascending)
@@ -61,12 +69,14 @@ final readonly class DoctrineBankAccountEvidenceRepository implements BankAccoun
     }
 
     #[Override]
-    public function findByDocumentId(string $documentId): ?BankAccountEvidence
+    public function findByDocumentId(string $organizationId, string $documentId): ?BankAccountEvidence
     {
         $link = $this->entityManager->createQueryBuilder()
             ->select('e')
             ->from(BankAccountEvidence::class, 'e')
-            ->where('e.documentId = :documentId')
+            ->where('e.organizationId = :organizationId')
+            ->andWhere('e.documentId = :documentId')
+            ->setParameter('organizationId', $organizationId, Types::GUID)
             ->setParameter('documentId', \strtolower($documentId))
             ->getQuery()
             ->getOneOrNullResult()

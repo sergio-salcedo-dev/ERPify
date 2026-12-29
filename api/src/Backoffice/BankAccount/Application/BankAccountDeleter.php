@@ -11,6 +11,7 @@ use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotFoundException;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 
@@ -21,6 +22,7 @@ final readonly class BankAccountDeleter
         private LiveEvidenceGuard $liveEvidence,
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -43,10 +45,12 @@ final readonly class BankAccountDeleter
     {
         Uuid::ensure($id);
 
+        $organizationId = $this->tenant->organizationId();
+
         // remove + publish in one transaction (closes the dual-write window).
         // See docs/adr/event-store-and-projections.md.
-        $this->transactionManager->transactional(function () use ($id): void {
-            $account = $this->bankAccountRepository->findByIdForUpdate($id)
+        $this->transactionManager->transactional(function () use ($organizationId, $id): void {
+            $account = $this->bankAccountRepository->findByIdForUpdate($organizationId, $id)
                 ?? throw BankAccountNotFoundException::withId($id);
 
             $account->delete();
@@ -54,7 +58,7 @@ final readonly class BankAccountDeleter
             // Pull events before removal so the aggregate is still intact when captured.
             $domainEvents = $account->pullDomainEvents();
 
-            $this->liveEvidence->releaseAll($id);
+            $this->liveEvidence->releaseAll($organizationId, $id);
             $this->bankAccountRepository->remove($account);
             $this->eventBus->publish(...$domainEvents);
         });

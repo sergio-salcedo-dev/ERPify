@@ -653,9 +653,16 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
      that log is where "who" lives.
    - The other erasures (identity, bank account, audit) have no such ledger. Until they do, the runbook for
      them is unchanged: keep an operator log of confirmed erasures **off the VPS** (an opaque subject
-     reference and a date, never a name), and after a restore re-run
+     reference and a date, never a name, and for a bank account the **id of its organization** beside it, which the
+     command needs and a restore may no longer be able to tell you), and after a restore re-run
      `docker compose … run --rm php bin/console identity:gdpr:erase-subject <id>` (and
-     `bank-account:gdpr:erase-subject` / `audit:gdpr:erase` where they apply) for every subject in it. The person's
+     `bank-account:gdpr:erase-subject <id> --organization=<organization id>` / `audit:gdpr:erase` where they apply) for
+     every subject in it, **with `--force` when nobody is there to answer**. **An entry whose command exits non-zero is not
+     done**: keep it open and read what it says. For a bank account, 2 means the id is not of an account that organization
+     held: check the entry's organization first, and only once it is right does 2 mean the account was opened after the
+     backup and is not in it, which leaves nothing to erase; 1 means the erasure failed, or there is a live key
+     and no event says whose it is: find out before anybody destroys it, because it may seal another organization's data.
+     A key already destroyed exits 0 and says so, and that entry is done. The person's
      **avatar** comes back with them, row and bytes; the identity erasure deletes both again, which it can because the
      restore leaves no picture without a row. An avatar its owner **removed or replaced** since the backup comes back
      too, and there is nothing to re-run for it: no log lists those, and erasing the identity would delete the account
