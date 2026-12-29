@@ -12,9 +12,8 @@ use LogicException;
 
 /**
  * Read use case for the organization the caller works in: the one in context, which their session was admitted to, and
- * never the one {@see OrganizationRepository::findTheOne()} would give. "The installation's organization" and "the
- * caller's organization" are the same row only while there is one, and a read that answered with the former would hand
- * every caller the same tenant the day there are two.
+ * never the one {@see OrganizationRepository::findTheOnlyOne()} would give: that one exists only while the
+ * installation holds a single organization, and says nothing of who is asking.
  */
 final readonly class OrganizationProfileFinder
 {

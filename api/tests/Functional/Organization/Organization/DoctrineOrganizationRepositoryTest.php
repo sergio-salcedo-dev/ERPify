@@ -10,13 +10,14 @@ use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Proves the adapter against REAL Postgres: an organization round-trips through `save`/`findById`, and
- * `findTheOne` returns the single provisioned organization (or null before bootstrap).
+ * `findTheOnlyOne` returns the single provisioned organization (or null before bootstrap).
  *
  * Each test runs inside a transaction that truncates the organization graph and always rolls back (shared
  * dev DB).
@@ -61,17 +62,30 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testFindTheOneReturnsNullBeforeBootstrapAndTheOrganizationAfter(): void
+    public function testFindTheOnlyOneReturnsNullBeforeBootstrapAndTheOrganizationAfter(): void
     {
         $this->inRolledBackTransaction(function (): void {
-            $this->assertNotInstanceOf(Organization::class, $this->repository->findTheOne());
+            $this->assertNotInstanceOf(Organization::class, $this->repository->findTheOnlyOne());
 
             $this->repository->save(Organization::provision(Uuid::generate(), 'ACME Corp'));
             $this->entityManager->clear();
 
-            $found = $this->repository->findTheOne();
+            $found = $this->repository->findTheOnlyOne();
             $this->assertInstanceOf(Organization::class, $found);
             $this->assertSame('ACME Corp', $found->name());
+        });
+    }
+
+    public function testNoneOfTwoOrganizationsIsTheOnlyOne(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->repository->save(Organization::provision(Uuid::generate(), 'ACME Corp'));
+            $this->repository->save(Organization::provision(Uuid::generate(), 'Other Corp'));
+
+            $this->assertEqualsCanonicalizing(['ACME Corp', 'Other Corp'], $this->repository->names());
+            $this->expectException(LogicException::class);
+
+            $this->repository->findTheOnlyOne();
         });
     }
 

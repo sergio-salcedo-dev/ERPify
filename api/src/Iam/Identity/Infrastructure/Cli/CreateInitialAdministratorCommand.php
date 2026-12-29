@@ -13,6 +13,9 @@ use Erpify\Iam\Identity\Infrastructure\Security\PasswordPolicyCheck;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Application\TenantNotInContext;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Override;
 use RuntimeException;
 use SensitiveParameter;
@@ -25,13 +28,12 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Bootstraps the installation's first administrator: creates the identity carrying ADMIN and, in the same
- * transaction, its membership in the already-provisioned organization — so nobody comes into service without
- * a membership, and the organization satisfies its "at least one active ADMIN" invariant from the start.
- * The role is written to the identity alone, which is where authorization is read from; the membership
- * carries the belonging and nothing else. There is no public sign-up; subsequent members arrive by
- * invitation. The plaintext password is hashed here in Infrastructure and never printed or logged; prefer
- * the hidden prompt over the visible argument.
+ * Gives an organization an administrator who can sign in at once, from the host: the identity carrying ADMIN, its
+ * membership in the organization the command acts for and the row of that organization's trail, in one transaction.
+ *
+ * It is how an installation that cannot send a mail gets its first administrator, and how an organization that lost
+ * every one of its own gets another. The plaintext password is hashed here in Infrastructure and never printed or
+ * logged; prefer the hidden prompt over the visible argument.
  *
  * The coupling is the shape of a composition root, not a smell to refactor away. This command is the one
  * place that joins two bounded contexts — `CreateUser` in Identity and `GrantMembership` in Organization —
@@ -43,7 +45,7 @@ use Throwable;
  */
 #[AsCommand(
     name: 'organization:administrator:create',
-    description: "Create the installation's first administrator (ADMIN identity + organization membership)",
+    description: 'Create an administrator of an organization (ADMIN identity + organization membership)',
 )]
 final class CreateInitialAdministratorCommand extends Command
 {
@@ -53,6 +55,7 @@ final class CreateInitialAdministratorCommand extends Command
         private readonly PasswordHasher $passwordHasher,
         private readonly EntityManagerInterface $entityManager,
         private readonly PasswordPolicyCheck $passwordPolicyCheck,
+        private readonly TenantContext $tenant,
     ) {
         parent::__construct();
     }
@@ -60,6 +63,7 @@ final class CreateInitialAdministratorCommand extends Command
     #[Override]
     protected function configure(): void
     {
+        $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
             ->addArgument('email', InputArgument::REQUIRED, 'The administrator email (identifier)')
             ->addArgument(
@@ -133,8 +137,12 @@ final class CreateInitialAdministratorCommand extends Command
                 $user = $this->createUser->create($email, $hashedPassword, Role::ADMIN);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $this->grantMembership->grant($userId);
+                $this->grantMembership->grantIn($this->tenant->organizationId(), $userId);
             });
+        } catch (TenantNotInContext) {
+            $io->error('There is no organization to administer yet. Create it with organization:provision.');
+
+            return Command::FAILURE;
         } catch (Throwable $throwable) {
             $io->error(\sprintf('Could not create the administrator: %s', ThrowableSummary::of($throwable)));
 

@@ -32,6 +32,9 @@ final class DevStackUploadRows
 
     public const string PASSWORD = 'e2ePassword123';
 
+    /** The e2e suite's own, beside whatever other organizations the stack holds (`E2E_ORG_ID` in `make/pwa.mk`). */
+    private const string ORGANIZATION_ID = '0190e2e5-5050-7050-8050-0000000000e2';
+
     private const string ORGANIZATION = 'E2E-Test-Organization';
 
     private const string ORIGIN = 'https://localhost';
@@ -39,22 +42,26 @@ final class DevStackUploadRows
     private ?Connection $connection = null;
 
     /**
-     * Seeds the e2e administrator the way `make pwa.test.e2e` does — idempotently: a second provision or an existing
-     * administrator fails, and is fine — and deletes that identity's own declare budget from the dev application's
-     * rate-limiter pool, since the budget outlives a run. No other bucket is touched.
+     * Seeds the e2e administrator the way `make pwa.test.e2e` does — idempotently: an administrator who
+     * exists is not created again, and is fine — and deletes that identity's own declare budget from the dev
+     * application's rate-limiter pool, since the budget outlives a run. No other bucket is touched.
      */
     public static function prepare(): void
     {
-        foreach (
-            [
-                ['organization:provision', self::ORGANIZATION],
-                ['organization:administrator:create', self::EMAIL, self::PASSWORD],
-            ] as $command
-        ) {
-            self::console($command);
-        }
+        $connection = (new self())->connection();
+        $connection->executeStatement(
+            'INSERT INTO organization (id, name, created_at, updated_at) VALUES (:id, :name, NOW(), NOW()) '
+            . 'ON CONFLICT (id) DO NOTHING',
+            ['id' => self::ORGANIZATION_ID, 'name' => self::ORGANIZATION],
+        );
+        self::console([
+            'organization:administrator:create',
+            self::EMAIL,
+            self::PASSWORD,
+            '--organization=' . self::ORGANIZATION_ID,
+        ]);
 
-        $actor = (new self())->connection()->fetchOne('SELECT id FROM identity_user WHERE email = :email', [
+        $actor = $connection->fetchOne('SELECT id FROM identity_user WHERE email = :email', [
             'email' => self::EMAIL,
         ]);
 

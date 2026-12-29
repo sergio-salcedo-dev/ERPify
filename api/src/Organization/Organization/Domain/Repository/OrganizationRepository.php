@@ -5,15 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Organization\Organization\Domain\Repository;
 
 use Erpify\Organization\Organization\Domain\Entity\Organization;
+use LogicException;
 
 /**
  * Aggregate-lifecycle port for {@see Organization}.
- *
- * {@see OrganizationRepository::findTheOne()} materializes the "one organization per installation"
- * assumption: it returns the single provisioned organization (or null before bootstrap). The provisioning
- * use case reads it to reject a second organization; the membership use case reads it to resolve the
- * organization a new member belongs to. Both stay honest the day tenancy opens — the method becomes a
- * lookup by tenant rather than a singleton, without touching its callers' shape.
  */
 interface OrganizationRepository
 {
@@ -21,11 +16,27 @@ interface OrganizationRepository
 
     public function findById(string $id): ?Organization;
 
-    public function findTheOne(): ?Organization;
+    /**
+     * The installation's organization while it holds one, or `null` before it has any.
+     *
+     * @throws LogicException when it holds several: none of them is the installation's
+     */
+    public function findTheOnlyOne(): ?Organization;
 
     /**
      * How many organizations the installation holds, for a caller that may assume the only one but must not
      * pick among several.
      */
     public function count(): int;
+
+    /**
+     * Holds the names of the installation until the transaction ends. MUST run inside one, and before the names are
+     * read: whatever creates or renames an organization takes it, so two of them cannot both find a name free.
+     */
+    public function holdNames(): void;
+
+    /**
+     * @return list<string> the name of every organization
+     */
+    public function names(): array;
 }

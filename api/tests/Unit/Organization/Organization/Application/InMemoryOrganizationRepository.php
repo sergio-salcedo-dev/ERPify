@@ -6,12 +6,11 @@ namespace Erpify\Tests\Unit\Organization\Organization\Application;
 
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use LogicException;
 use Override;
 
 /**
- * In-memory {@see OrganizationRepository} that records saves, so a test can assert what a use case
- * provisions. {@see findTheOne()} returns the first saved organization, mirroring the one-per-installation
- * lookup the provisioning and membership use cases rely on.
+ * In-memory {@see OrganizationRepository} that records saves, and whether the names were held when they were read.
  *
  * @internal
  */
@@ -19,6 +18,8 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
 {
     /** @var list<Organization> */
     public array $saved = [];
+
+    private bool $namesAreHeld = false;
 
     #[Override]
     public function save(Organization $organization): void
@@ -39,8 +40,12 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
     }
 
     #[Override]
-    public function findTheOne(): ?Organization
+    public function findTheOnlyOne(): ?Organization
     {
+        if (\count($this->saved) > 1) {
+            throw new LogicException('several');
+        }
+
         return $this->saved[0] ?? null;
     }
 
@@ -48,5 +53,21 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
     public function count(): int
     {
         return \count($this->saved);
+    }
+
+    #[Override]
+    public function holdNames(): void
+    {
+        $this->namesAreHeld = true;
+    }
+
+    #[Override]
+    public function names(): array
+    {
+        if (!$this->namesAreHeld) {
+            throw new LogicException('The names were read before they were held.');
+        }
+
+        return \array_map(static fn (Organization $organization): string => $organization->name(), $this->saved);
     }
 }

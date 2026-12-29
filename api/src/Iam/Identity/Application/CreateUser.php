@@ -8,6 +8,9 @@ use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Audit\Application\AuditLogger;
+use Erpify\Shared\Audit\Domain\AuditLevel;
+use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 use SensitiveParameter;
@@ -20,12 +23,19 @@ use SensitiveParameter;
  * committed in between still reaches the unique index; the port answers that with a conflict carrying no
  * address, rather than the driver's own message, which names one. The credential arrives already hashed;
  * hashing stays in Infrastructure.
+ *
+ * The roles it gives are recorded as {@see InviteUser} records the ones an invitation carries, so one query answers
+ * "every role this person was ever given" however the account came to be. The row goes to the organization the unit
+ * of work acts for, because the person belongs to none yet.
  */
 final readonly class CreateUser
 {
+    private const string ROLES_GRANTED_ACTION = 'USER_ROLES_GRANTED';
+
     public function __construct(
         private UserRepository $users,
         private Validator $validator,
+        private AuditLogger $auditLogger,
     ) {
     }
 
@@ -35,6 +45,15 @@ final readonly class CreateUser
 
         $this->validator->ensure($user);
         $this->users->save($user);
+
+        $granted = \array_map(static fn (Role $role): string => $role->value, $user->roles());
+        \sort($granted);
+        $this->auditLogger->log(
+            self::ROLES_GRANTED_ACTION,
+            AuditLevel::SECURITY,
+            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, (string) $user->getId()),
+            ['previous_roles' => [], 'new_roles' => $granted],
+        );
 
         return $user;
     }

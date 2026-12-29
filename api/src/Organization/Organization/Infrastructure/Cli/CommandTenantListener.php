@@ -67,7 +67,7 @@ final readonly class CommandTenantListener
             ));
         }
 
-        return $this->organizations->findTheOne()?->getId();
+        return $this->organizations->findTheOnlyOne()?->getId();
     }
 
     private function existing(mixed $named): string

@@ -7,6 +7,7 @@ namespace Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use LogicException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -35,14 +36,37 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
     }
 
     #[Override]
-    public function findTheOne(): ?Organization
+    public function findTheOnlyOne(): ?Organization
     {
-        return $this->entityManager->getRepository(Organization::class)->findOneBy([]);
+        $found = $this->entityManager->getRepository(Organization::class)->findBy([], limit: 2);
+
+        if (\count($found) > 1) {
+            throw new LogicException('The installation holds several organizations, so none of them is the only one.');
+        }
+
+        return $found[0] ?? null;
     }
 
     #[Override]
     public function count(): int
     {
         return $this->entityManager->getRepository(Organization::class)->count();
+    }
+
+    #[Override]
+    public function holdNames(): void
+    {
+        $this->entityManager->getConnection()->executeStatement(
+            "SELECT pg_advisory_xact_lock(hashtextextended('organization-names', 0))",
+        );
+    }
+
+    #[Override]
+    public function names(): array
+    {
+        /** @var list<string> $names */
+        $names = $this->entityManager->getConnection()->fetchFirstColumn('SELECT name FROM organization');
+
+        return $names;
     }
 }

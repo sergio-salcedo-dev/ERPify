@@ -20,8 +20,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * why a second copy of it would drift in the direction nothing can observe.
  *
  * It is a sequential scan and a sort: neither `locked_until` nor `lockout_notified_at` is indexed, and none
- * is added. One organization per installation puts the table in the tens-to-hundreds of rows and this runs
- * once per tick, so an index would be cost with no measurement behind it. Said plainly here because the
+ * is added. The table holds a row per person of the whole installation and this runs once per tick, so an
+ * index would be cost with no measurement behind it. Said plainly here because the
  * sibling directories' "indexed" phrasing is true of a primary-key probe and would not travel to this query.
  *
  * The instant is bound as `DATETIME_IMMUTABLE` rather than pre-formatted, so the comparison happens in the

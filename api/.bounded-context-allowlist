@@ -68,11 +68,6 @@ src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccou
 # an equality lookup instead of a keyset search — so it joins the same Bank entity for the same reason (see #426).
 src/Backoffice/BankAccount/Infrastructure/Persistence/Doctrine/DoctrineBankAccountIbanLookupRepository.php => Erpify\Backoffice\Bank\Domain\Entity\Bank
 
-# Membership → Organization single-org resolution. GrantMembership (Membership/Application) reads the
-# installation's organization through the published OrganizationRepository port to resolve the org a new
-# member belongs to — same intra-`Organization/` cross-module seam family as Bank ↔ BankAccount above.
-src/Organization/Membership/Application/GrantMembership.php => Erpify\Organization\Organization\Domain\Repository\OrganizationRepository
-
 # Iam bootstrap → Organization membership service. CreateInitialAdministratorCommand (Iam/Identity
 # Infrastructure) creates the first admin identity and, atomically, its membership via the published
 # GrantMembership use case — the single cross-context seam the bootstrap needs (password hashing and user
@@ -269,3 +264,9 @@ src/Iam/Identity/Application/DeliverOwedAdministratorAlerts.php => Erpify\Organi
 # An address some other organization knows is invited like a fresh one, and one this organization already has is refused:
 # the membership is half of the difference.
 src/Iam/Invitation/Application/SendInvitation.php => Erpify\Organization\Membership\Application\OrganizationMembers
+
+# Creating an organization invites its first administrator in the same transaction, and accounts are Iam's: Organization
+# publishes the port and this adapter answers it with the ordinary invitation.
+src/Iam/Invitation/Infrastructure/InvitedFirstAdministrator.php => Erpify\Organization\Organization\Application\FirstAdministrator
+src/Iam/Invitation/Infrastructure/InvitedFirstAdministrator.php => Erpify\Organization\Organization\Application\FirstAdministratorInvitation
+src/Iam/Invitation/Infrastructure/InvitedFirstAdministrator.php => Erpify\Iam\Identity\Application\InviteUser

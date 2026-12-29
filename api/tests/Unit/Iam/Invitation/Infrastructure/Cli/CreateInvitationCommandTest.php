@@ -11,7 +11,6 @@ use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
@@ -22,7 +21,6 @@ use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -110,8 +108,6 @@ final class CreateInvitationCommandTest extends TestCase
     private function invite(bool $mailerFails, bool $showToken): array
     {
         $memberships = new InMemoryMembershipRepository();
-        $organizations = new InMemoryOrganizationRepository();
-        $organizations->save(Organization::provision(self::ORG_ID, 'ACME'));
 
         $emailSender = $mailerFails
             ? CapturingInvitationEmailSender::refusing()
@@ -124,7 +120,7 @@ final class CreateInvitationCommandTest extends TestCase
                 new RecordingAuditLogger(),
                 new RecordingIdentityAddressLock(),
             ),
-            new GrantMembership($memberships, $organizations),
+            new GrantMembership($memberships),
             new InMemoryInvitationRepository(),
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
             new RecordingEventBus(),

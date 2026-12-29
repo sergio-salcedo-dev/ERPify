@@ -69,24 +69,37 @@ final readonly class SendInvitation
 
     public function invite(#[SensitiveParameter] string $email, Role ...$roles): IssuedInvitation
     {
+        $written = $this->transactionManager->transactional(
+            fn (): WrittenInvitation => $this->write($email, ...$roles),
+        );
+
+        return new IssuedInvitation($written->acceptToken, $this->mail($written));
+    }
+
+    /**
+     * Everything but the mail, for a caller whose own transaction creates more than the invitation. MUST run inside
+     * one; {@see mail()} follows its commit.
+     */
+    public function write(#[SensitiveParameter] string $email, Role ...$roles): WrittenInvitation
+    {
         $invitationId = Uuid::generate();
         $generated = SingleUseToken::mint($this->clock->now()->add(new DateInterval(Invitation::TTL_SPEC)));
 
-        $recipientEmail = $this->transactionManager->transactional(
-            function () use ($invitationId, $email, $generated, $roles): string {
-                [$invitation, $address] = $this->issue($invitationId, $email, $generated->token, ...$roles);
-                $invitation->markSent();
+        [$invitation, $address] = $this->issue($invitationId, $email, $generated->token, ...$roles);
+        $invitation->markSent();
 
-                $this->invitations->save($invitation);
-                $this->eventBus->publish(...$invitation->pullDomainEvents());
+        $this->invitations->save($invitation);
+        $this->eventBus->publish(...$invitation->pullDomainEvents());
 
-                return $address;
-            },
-        );
+        return new WrittenInvitation($invitationId, $address, $invitationId . '.' . $generated->plaintext());
+    }
 
-        $acceptToken = $invitationId . '.' . $generated->plaintext();
-
-        return new IssuedInvitation($acceptToken, $this->emailSender->send($recipientEmail, $acceptToken));
+    /**
+     * @return bool whether the mailer took it
+     */
+    public function mail(WrittenInvitation $written): bool
+    {
+        return $this->emailSender->send($written->address, $written->acceptToken);
     }
 
     /**

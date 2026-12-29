@@ -9,11 +9,9 @@ use Erpify\Shared\Kernel\Domain\Aggregate\AggregateRoot;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * The tenant aggregate: an installation's single organization, owner of the identities and memberships
- * created against it. Multi-tenant-ready by design (every membership carries this `organizationId`), but
- * tenancy is not yet operated — there is exactly one organization per installation today, bootstrapped by
- * CLI. The "one organization per installation" rule is enforced by the application service that provisions
- * it, not by a schema constraint, so the day tenancy opens the invariant relaxes without a migration.
+ * The tenant aggregate: a company that uses this installation. Its id is what every row that belongs to it carries.
+ *
+ * One use case creates it and keeps its name apart from every other one's.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'organization')]
@@ -26,7 +24,7 @@ final class Organization extends AggregateRoot
         #[ORM\Column]
         #[Assert\NotBlank]
         #[Assert\Length(max: self::MAX_NAME_LENGTH)]
-        private string $name,
+        private readonly string $name,
     ) {
         parent::__construct();
 

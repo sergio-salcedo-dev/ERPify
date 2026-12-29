@@ -19,7 +19,6 @@ use Erpify\Iam\Invitation\Infrastructure\Http\CreateInvitationController;
 use Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
@@ -35,7 +34,6 @@ use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Invitation\Application\SpyInvitationEmailSender;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -345,8 +343,6 @@ final class CreateInvitationControllerTest extends TestCase
         InMemoryInvitationRepository $invitations,
     ): SendInvitation {
         $memberships = new InMemoryMembershipRepository();
-        $organizations = new InMemoryOrganizationRepository();
-        $organizations->save(Organization::provision(self::ORG_ID, 'ACME'));
 
         return new SendInvitation(
             new InviteUser(
@@ -355,7 +351,7 @@ final class CreateInvitationControllerTest extends TestCase
                 new RecordingAuditLogger(),
                 new RecordingIdentityAddressLock(),
             ),
-            new GrantMembership($memberships, $organizations),
+            new GrantMembership($memberships),
             $invitations,
             new SendInvitationEmailBestEffort(new SpyInvitationEmailSender(), new NullLogger()),
             new RecordingEventBus(),

@@ -91,6 +91,7 @@ GDPR_SUBJECT_ERASED            => evidence
 INVALID_CURRENT_PASSWORD       => ordinary
 INVITATION_RESENT              => ordinary
 INVITATION_REVOKED             => ordinary
+ORGANIZATION_PROVISIONED       => ordinary
 PASSWORD_RECOVERY_THROTTLED    => ordinary
 RECOVERY_SECRET_MINTED         => ordinary
 RECOVERY_SECRET_REDEEMED       => ordinary

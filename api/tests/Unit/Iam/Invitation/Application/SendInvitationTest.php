@@ -14,7 +14,6 @@ use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
@@ -26,7 +25,6 @@ use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
-use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -63,9 +61,6 @@ final class SendInvitationTest extends TestCase
     #[Test]
     public function itInvitesFunnelsThroughMembershipMintsTheInvitationAndEmailsTheToken(): void
     {
-        $organizations = new InMemoryOrganizationRepository();
-        $organizations->save(Organization::provision(self::ORG_ID, 'ACME'));
-
         $memberships = new InMemoryMembershipRepository();
         $users = new InMemoryUserRepository();
         $invitations = new InMemoryInvitationRepository();
@@ -79,7 +74,7 @@ final class SendInvitationTest extends TestCase
                 new RecordingAuditLogger(),
                 new RecordingIdentityAddressLock(),
             ),
-            new GrantMembership($memberships, $organizations),
+            new GrantMembership($memberships),
             $invitations,
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
             $eventBus,
@@ -196,7 +191,7 @@ final class SendInvitationTest extends TestCase
     ): SendInvitation {
         return new SendInvitation(
             new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock()),
-            new GrantMembership($memberships, new InMemoryOrganizationRepository()),
+            new GrantMembership($memberships),
             $invitations,
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
             new RecordingEventBus(),
