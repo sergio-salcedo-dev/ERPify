@@ -35,6 +35,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -67,6 +68,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class PreviewDocumentFunctionalTest extends KernelTestCase
 {
     use PlantsPreviewableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

@@ -22,6 +22,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Erasure\SlowClosingVersionSlots;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -43,6 +44,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
 {
     use PlantsVersionSeries;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** A write within the ledger's own bound: one leaves the budget unspent and two spend it. */
     private const int HALF_THE_BUDGET = 8;

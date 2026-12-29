@@ -35,6 +35,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
@@ -68,6 +69,7 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
 {
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** @var list<string> */
     private array $scopes = [];
@@ -208,25 +210,8 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
         $poisoned = $this->receivedWithStagedObject();
         $healthy = $this->receivedWithStagedObject();
         $storage = (new ScriptedDocumentStorage($this->storage()))->failPromoteFor($poisoned[1]);
-        $documents = $this->service(DocumentRepository::class);
-        $wakeUp = new RecordingScanWakeUp();
 
-        (new RollForwardPromotions(
-            $documents,
-            $this->service(UploadBacklog::class),
-            new PromoteDocument(
-                $storage,
-                $documents,
-                $wakeUp,
-                $this->service(TransactionManager::class),
-                $this->service(TenantContext::class),
-            ),
-            $wakeUp,
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
+        $this->rollForward($storage)->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
 
         $this->assertNotNull($this->promotedAtOf($healthy[0]), 'the document behind the poisoned one is promoted');
         $this->assertNull($this->promotedAtOf($poisoned[0]), 'the poisoned document waits for the next tick');
@@ -281,25 +266,8 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
             ->failPromoteFor($first[1])
             ->failPromoteFor($second[1])
         ;
-        $documents = $this->service(DocumentRepository::class);
-        $wakeUp = new RecordingScanWakeUp();
 
-        $promoted = (new RollForwardPromotions(
-            $documents,
-            $this->service(UploadBacklog::class),
-            new PromoteDocument(
-                $storage,
-                $documents,
-                $wakeUp,
-                $this->service(TransactionManager::class),
-                $this->service(TenantContext::class),
-            ),
-            $wakeUp,
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 1);
+        $promoted = $this->rollForward($storage)->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 1);
 
         $this->assertSame(1, $promoted);
         $this->assertNotNull($this->promotedAtOf($healthy[0]), 'the document behind two failing ones is promoted');
@@ -353,25 +321,8 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
         $this->service(RollForwardPromotions::class)->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 10_000);
         $received = \array_map($this->receivedWithStagedObject(...), \range(1, 8));
         $storage = (new ScriptedDocumentStorage($this->storage()))->failEveryPromote();
-        $documents = $this->service(DocumentRepository::class);
-        $wakeUp = new RecordingScanWakeUp();
 
-        $promoted = (new RollForwardPromotions(
-            $documents,
-            $this->service(UploadBacklog::class),
-            new PromoteDocument(
-                $storage,
-                $documents,
-                $wakeUp,
-                $this->service(TransactionManager::class),
-                $this->service(TenantContext::class),
-            ),
-            $wakeUp,
-            $this->service(TransactionManager::class),
-            $this->service(TenantContext::class),
-            $this->service(OrganizationScope::class),
-            $this->logger(),
-        ))->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 100);
+        $promoted = $this->rollForward($storage)->run(UploadLimits::ROLL_FORWARD_AGE_SECONDS, 100);
 
         $this->assertSame(0, $promoted);
         $this->assertSame(5, $this->logged('could not be rolled forward'));
@@ -477,5 +428,24 @@ final class UploadSweepsFunctionalTest extends KernelTestCase
     private function storage(): DocumentStorage
     {
         return $this->service(DocumentStorage::class);
+    }
+
+    private function rollForward(DocumentStorage $storage): RollForwardPromotions
+    {
+        $documents = $this->service(DocumentRepository::class);
+        $wakeUp = new RecordingScanWakeUp();
+        $transactions = $this->service(TransactionManager::class);
+        $tenant = $this->service(TenantContext::class);
+
+        return new RollForwardPromotions(
+            $documents,
+            $this->service(UploadBacklog::class),
+            new PromoteDocument($storage, $documents, $wakeUp, $transactions, $tenant),
+            $wakeUp,
+            $transactions,
+            $tenant,
+            $this->service(OrganizationScope::class),
+            $this->logger(),
+        );
     }
 }

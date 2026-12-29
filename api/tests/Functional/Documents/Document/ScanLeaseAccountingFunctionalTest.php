@@ -30,6 +30,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -64,6 +65,7 @@ final class ScanLeaseAccountingFunctionalTest extends KernelTestCase
 {
     use BuildsScanServices;
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void

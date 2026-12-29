@@ -43,6 +43,8 @@ use Throwable;
  * past it by id until `$limit` intents were ended or the candidates ran out — a candidate that keeps failing would
  * otherwise head every tick's page and, by the hundred, starve all the others behind it. {@see SweepBudget} bounds
  * how many candidates a run looks at and stops it after a run of failures in a row.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the two locks, what each protects, and whose upload it is
  */
 final readonly class ReapUploadIntents
 {

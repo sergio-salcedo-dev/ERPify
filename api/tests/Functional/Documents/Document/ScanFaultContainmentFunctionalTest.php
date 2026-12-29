@@ -26,6 +26,7 @@ use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use InvalidArgumentException;
 use LogicException;
 use Monolog\Handler\TestHandler;
@@ -60,6 +61,7 @@ final class ScanFaultContainmentFunctionalTest extends KernelTestCase
 {
     use BuildsScanServices;
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void

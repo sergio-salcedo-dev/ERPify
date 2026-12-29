@@ -45,6 +45,7 @@ use Erpify\Tests\Functional\Documents\Document\PlantsUploadIntents;
 use Erpify\Tests\Functional\Documents\Document\ProbingDocumentCustodyRepository;
 use Erpify\Tests\Functional\Documents\Document\ProbingDocumentRepository;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -101,6 +102,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
     use PlantsDocumentRows;
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
 

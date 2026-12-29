@@ -29,6 +29,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -61,6 +62,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ReadDocumentFunctionalTest extends KernelTestCase
 {
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

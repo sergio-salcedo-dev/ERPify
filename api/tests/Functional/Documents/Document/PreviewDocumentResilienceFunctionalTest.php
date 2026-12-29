@@ -40,6 +40,7 @@ use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -69,6 +70,7 @@ use Throwable;
 final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
 {
     use PlantsPreviewableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

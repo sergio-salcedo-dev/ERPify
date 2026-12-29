@@ -20,6 +20,7 @@ use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,6 +48,7 @@ final class DocumentErasureFunctionalTest extends KernelTestCase
 {
     use PlantsDocumentRows;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void

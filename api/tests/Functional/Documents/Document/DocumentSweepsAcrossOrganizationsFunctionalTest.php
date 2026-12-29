@@ -58,6 +58,7 @@ use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -96,9 +97,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(SweepPage::class)]
 final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCase
 {
-    use PlantsNamedDocuments;
     use PlantsScannableDocuments;
     use PlantsUploadIntents;
+    use SeatsAnOrganization;
 
     private const string MINE = FixedTenantContext::ORGANIZATION_ID;
 
@@ -115,12 +116,10 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         $this->seatOrganization(self::THEIRS);
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->discardScannableObjects();
         FakeErasureLedger::reset();
-
         parent::tearDown();
     }
 
@@ -149,7 +148,7 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
     #[Test]
     public function theUploadSweepsServeBothOrganizationsAndOnlyReadOnTheSweepConnection(): void
     {
-        $abandoned = $this->forEachOrganization(
+        $this->forEachOrganization(
             fn (string $organizationId): string => $this->plantIntent(
                 Uuid::generate(),
                 UploadIntentState::Expired,
@@ -158,11 +157,11 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         );
         $staged = $this->forEachOrganization(fn (): string => $this->fileUnpromotedDocument('staged'));
         $this->change($staged, "next_scan_at = NOW() - INTERVAL '1 hour'");
-        $committed = $this->forEachOrganization(
+        $this->forEachOrganization(
             fn (string $organizationId): string => $this->plantIntent(
                 Uuid::generate(),
                 UploadIntentState::Committed,
-                documentId: $staged[$organizationId],
+                documentId: $staged[self::MINE === $organizationId ? self::MINE : self::THEIRS],
                 organizationId: $organizationId,
             )->id,
         );
@@ -170,14 +169,13 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
             "UPDATE upload_intent SET committed_at = NOW() - make_interval(secs => :age) WHERE state = 'committed'",
             ['age' => UploadLimits::COMMITTED_RETENTION_SECONDS + 3_600],
         );
+        $this->assertSame(4, $this->rowsIn('upload_intent'), 'two of each organization');
 
         $this->tick(static fn (self $test) => $test->service(ReapUploadIntentsHandler::class)(new ReapUploadIntentsMessage()));
         $this->tick(static fn (self $test) => $test->service(RollForwardPromotionsHandler::class)(new RollForwardPromotionsMessage()));
         $this->tick(static fn (self $test) => $test->service(PruneCommittedIntentsHandler::class)(new PruneCommittedIntentsMessage()));
 
         $this->assertSame(0, $this->rowsIn('upload_intent'), 'abandoned and committed intents of both are gone');
-        $this->assertCount(2, $abandoned);
-        $this->assertCount(2, $committed);
         $this->assertSame(
             2,
             $this->intOf($this->connection()->fetchOne('SELECT COUNT(*) FROM document WHERE promoted_at IS NOT NULL')),
@@ -188,10 +186,10 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
     public function theErasureSweepsAndTheLedgerServeBothOrganizationsAndOnlyReadOnTheSweepConnection(): void
     {
         $interrupted = $this->forEachOrganization(function (string $organizationId): string {
-            $document = $this->plantNamedDocument('plan.pdf', organizationId: $organizationId);
-            FakeErasureLedger::plant($document['scope'], SystemClock::now()->modify('-1 hour'));
+            $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: $organizationId);
+            FakeErasureLedger::plant($this->scopeOf($id), SystemClock::now()->modify('-1 hour'));
 
-            return $document['id'];
+            return $id;
         });
 
         $this->tick(static fn (self $test) => $test->service(CompleteInterruptedErasuresHandler::class)(new CompleteInterruptedErasuresMessage()));
@@ -214,10 +212,10 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
 
         // Older ids first: the queue is in id order, so every one of these is ahead of the other organization's.
         for ($row = 0; $row < SweepBudget::MAX_CONSECUTIVE_FAILURES + 3; ++$row) {
-            $failing[] = $this->plantNamedDocument(null, DocumentState::Erased, organizationId: self::MINE)['scope'];
+            $failing[] = $this->scopeOf($this->plantErased(self::MINE));
         }
 
-        $served = $this->plantNamedDocument(null, DocumentState::Erased, organizationId: self::THEIRS);
+        $served = $this->plantErased(self::THEIRS);
         $storage = new ScriptedDocumentStorage($this->service(DocumentStorage::class));
 
         foreach ($failing as $scope) {
@@ -236,7 +234,7 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
         ))->run($limit);
 
         $this->assertSame(1, $done, 'the other organization is served in the same tick');
-        $this->assertContains(StorageArea::Final->value . ':' . $served['scope'], $storage->deletes);
+        $this->assertContains(StorageArea::Final->value . ':' . $this->scopeOf($served), $storage->deletes);
         $this->assertSame([self::MINE], $log->getRecords()[SweepBudget::MAX_CONSECUTIVE_FAILURES]->context['organizationIds'] ?? null);
     }
 
@@ -276,28 +274,41 @@ final class DocumentSweepsAcrossOrganizationsFunctionalTest extends KernelTestCa
      */
     public static function provideAListReadByARoleThePoliciesHoldIsAnErrorAndNotAnEmptyQueueCases(): iterable
     {
-        yield 'due scans' => [static fn (Connection $sweep) => (new DbalDocumentScanBacklog($sweep))->dueCandidates(5)];
-        yield 'uploads to reap' => [static fn (Connection $sweep) => (new DbalUploadBacklog($sweep))->reapCandidates(5)];
+        yield 'due scans' => [static fn (Connection $sweep): array => (new DbalDocumentScanBacklog($sweep))->dueCandidates(5)];
+        yield 'uploads to reap' => [static fn (Connection $sweep): array => (new DbalUploadBacklog($sweep))->reapCandidates(5)];
         yield 'objects to delete' => [
-            static fn (Connection $sweep) => (new DbalDocumentErasureBacklog($sweep))->awaitingObjectDeletion(5),
+            static fn (Connection $sweep): array => (new DbalDocumentErasureBacklog($sweep))->awaitingObjectDeletion(5),
         ];
         yield 'derivatives to release' => [
-            static fn (Connection $sweep) => (new DbalDerivativeReleaseBacklog($sweep))->awaitingDerivativeRelease(60, 5),
+            static fn (Connection $sweep): array => (new DbalDerivativeReleaseBacklog($sweep))->awaitingDerivativeRelease(60, 5),
         ];
     }
 
     #[Test]
     public function aPageLeavesOutWhatItsRunAlreadyReadAndTheOrganizationsItSetAside(): void
     {
-        $first = $this->plantNamedDocument(null, DocumentState::Erased, organizationId: self::MINE)['id'];
-        $second = $this->plantNamedDocument(null, DocumentState::Erased, organizationId: self::THEIRS)['id'];
-        $third = $this->plantNamedDocument(null, DocumentState::Erased, organizationId: self::MINE)['id'];
+        $first = $this->plantErased(self::MINE);
+        $second = $this->plantErased(self::THEIRS);
+        $third = $this->plantErased(self::MINE);
         $backlog = $this->service(DocumentErasureBacklog::class);
         $ids = static fn (array $page): array => \array_column($page, 'documentId');
 
         $this->assertSame([$first, $second, $third], $ids($backlog->awaitingObjectDeletion(10)));
         $this->assertSame([$second, $third], $ids($backlog->awaitingObjectDeletion(10, $first)));
         $this->assertSame([$first, $third], $ids($backlog->awaitingObjectDeletion(10, null, [self::THEIRS])));
+    }
+
+    private function plantErased(string $organizationId): string
+    {
+        return $this->plantDocument(Uuid::generate(), DocumentState::Erased, organizationId: $organizationId);
+    }
+
+    private function scopeOf(string $documentId): string
+    {
+        return $this->stringOf($this->connection()->fetchOne(
+            'SELECT scope_id FROM document WHERE id = CAST(:id AS UUID)',
+            ['id' => $documentId],
+        ));
     }
 
     /**

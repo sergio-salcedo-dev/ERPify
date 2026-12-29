@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Crypto\Infrastructure\Persistence\DbalKeystore;
 use Erpify\Shared\Crypto\Infrastructure\ScopeKeyring;
 use Erpify\Shared\Crypto\Infrastructure\SodiumEnvelopeEncryptor;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Shared\Crypto\CountingKeystore;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -31,6 +32,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class DocumentNameOpenerFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void

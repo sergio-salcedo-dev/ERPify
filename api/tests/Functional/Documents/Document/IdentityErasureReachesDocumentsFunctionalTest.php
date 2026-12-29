@@ -28,6 +28,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Privacy\Application\Double\RecordingPersonReferenceErasure;
 use Override;
@@ -55,6 +56,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
 {
     use PlantsDocumentRows;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private string $subjectId;
 

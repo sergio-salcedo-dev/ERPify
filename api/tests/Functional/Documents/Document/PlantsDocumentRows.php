@@ -10,7 +10,6 @@ use Erpify\Documents\Document\Domain\CustodyEvent;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Symfony\Component\Uid\Uuid as RandomUuid;
 
@@ -25,11 +24,10 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
  * transactions. Both are the Documents context's own, so no other suite shares them.
  *
  * @phpstan-require-extends \Symfony\Bundle\FrameworkBundle\Test\KernelTestCase
+ * The class that uses it seats the organizations too ({@see \Erpify\Tests\Functional\SeatsAnOrganization}).
  */
 trait PlantsDocumentRows
 {
-    use SeatsAnOrganization;
-
     /**
      * Sees and writes the rows of every organization, whichever one the application acts for. What the application's
      * own session has to be asked — a lock it waits for, a transaction it has open — is asked of {@see application()}.

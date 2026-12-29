@@ -123,6 +123,8 @@ final class UploadIntent
 
     /**
      * @throws DeclaredSizeOutOfRange when the size is zero, negative or above the cap
+     *
+     * @SuppressWarnings("PHPMD.ExcessiveParameterList") the facts of one row, which only this method files
      */
     public static function declare(
         string $id,

@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentNamesHandler;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentNamesMessage;
 use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Dig;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -31,6 +32,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ReportDocumentNamesFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

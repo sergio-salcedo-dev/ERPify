@@ -30,6 +30,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -57,6 +58,7 @@ final class UploadFailureFunctionalTest extends KernelTestCase
 {
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const int SIZE = 300_000;
 

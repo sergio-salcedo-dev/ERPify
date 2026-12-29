@@ -50,6 +50,7 @@ use Throwable;
  * propagates, like a fault of the server's own (a sink that cannot be written, a database error).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the orchestrator of the four phases
+ * @SuppressWarnings("PHPMD.ExcessiveParameterList") the same phases, a collaborator each
  */
 final readonly class UploadEvidence
 {

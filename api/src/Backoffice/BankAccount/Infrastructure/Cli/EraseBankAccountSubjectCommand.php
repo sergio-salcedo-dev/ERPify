@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\BankAccount\Infrastructure\Cli;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -58,6 +59,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
     #[Override]
     protected function configure(): void
     {
+        $this->getDefinition()->addOption(OrganizationOption::definition());
         $this
             ->addArgument('bank-account-id', InputArgument::REQUIRED, 'The bank account id (UUID) to erase')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Report the target without mutating anything')

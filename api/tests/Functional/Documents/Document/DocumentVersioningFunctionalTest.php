@@ -43,6 +43,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -79,6 +80,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 {
     use PlantsVersionSeries;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void

@@ -18,6 +18,7 @@ use Erpify\Documents\Document\Domain\Exception\UploadGone;
 use Erpify\Documents\Document\Domain\FilenameSubmission;
 use Erpify\Documents\Document\Domain\Repository\UploadIntentRepository;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
+use Erpify\Documents\Document\Domain\Scanning\ScanClaim;
 use Erpify\Documents\Document\Domain\Upload\LegalBasis;
 use Erpify\Documents\Document\Domain\Upload\RetentionReason;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
@@ -31,6 +32,7 @@ use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantOrganizationScope;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -58,6 +60,7 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
     use PlantsUploadIntents;
+    use SeatsAnOrganization;
 
     private const string MINE = FixedTenantContext::ORGANIZATION_ID;
 
@@ -74,11 +77,9 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
         $this->service(ScopedTenantContext::class)->enter(null);
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->connection()->executeStatement('DELETE FROM upload_intent');
-
         parent::tearDown();
     }
 
@@ -110,13 +111,16 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
         $theirs = $this->plantScannable(self::THEIRS);
 
         try {
-            $this->within(self::MINE, function () use ($mine): never {
-                $this->claimAndRecord(self::MINE, $mine);
+            $this->within(self::MINE, function () use ($mine): bool {
+                if ($this->claimAndRecord(self::MINE, $mine)) {
+                    throw new RuntimeException('the transaction fails after both writes');
+                }
 
-                throw new RuntimeException('the transaction fails after both writes');
+                return false;
             });
             $this->fail('the fault reaches the caller');
         } catch (RuntimeException) {
+            $this->addToAssertionCount(1);
         }
 
         $this->assertNull($this->service(ScopedTenantContext::class)->organizationIdIfAny());
@@ -208,9 +212,9 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
         $command = new DeclareUploadCommand(
             size: 10,
             sha256: \hash('sha256', '0123456789'),
+            idempotencyKey: 'one-key-for-two-organizations',
             retentionReason: RetentionReason::ContractExecution,
             legalBasis: LegalBasis::LegitimateInterests,
-            idempotencyKey: 'one-key-for-two-organizations',
         );
         $declare = fn (): ?string => $this->service(DeclareUpload::class)->declare($command, $actor)->intentId();
 
@@ -221,6 +225,8 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
         $this->assertSame($first, $this->scope()->within(self::MINE, $declare), 'and still names the first one there');
 
         $this->expectException(UploadGone::class);
+        $body = \fopen('php://memory', 'r');
+        $this->assertIsResource($body);
         $this->scope()->within(
             self::THEIRS,
             fn (): mixed => $this->service(ClaimUpload::class)->claim(new UploadEvidenceCommand(
@@ -228,7 +234,7 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
                 $actor,
                 10,
                 FilenameSubmission::fromQueryValues(['plan.pdf']),
-                null,
+                $body,
             )),
         );
     }
@@ -247,7 +253,7 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
 
     private function claimAndRecord(string $organizationId, string $documentId): bool
     {
-        $this->assertNotNull($this->service(DocumentScanLeases::class)->claim($organizationId, $documentId));
+        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($organizationId, $documentId));
         $this->service(AppendCustody::class)->append($documentId, CustodyEvent::ScanClaimed, null);
 
         return true;

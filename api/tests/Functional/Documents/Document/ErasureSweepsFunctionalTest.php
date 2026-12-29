@@ -55,6 +55,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -109,6 +110,7 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
 final class ErasureSweepsFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

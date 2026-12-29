@@ -23,6 +23,7 @@ use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityMiddleware;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,6 +48,7 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
 {
     use PlantsNamedDocuments;
+    use SeatsAnOrganization;
 
     private const int DOCUMENTS_EACH = 10_000;
 
@@ -70,14 +72,12 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         $this->logged->beginTransaction();
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         $this->logged->rollBack();
         $this->logged->close();
         // The logger prints whatever it still holds.
         $this->sent->cleanLogs();
-
         parent::tearDown();
     }
 
@@ -119,7 +119,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
     {
         yield 'a page of the list, in order' => [
             static fn (self $test, string $organizationId): mixed => (new DoctrineDocumentListingRepository(
-                $test->entityManager(),
+                new EntityManager($test->logged, $test->service(EntityManagerInterface::class)->getConfiguration()),
                 $test->service(DoctrineSearchEngine::class),
             ))->search($organizationId, new SearchCriteria(limit: 25)),
             'created_at',
@@ -136,7 +136,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         ];
         yield 'a custody trail' => [
             static fn (self $test, string $organizationId, string $documentId): mixed => (new DoctrineDocumentCustodyRepository(
-                $test->entityManager(),
+                new EntityManager($test->logged, $test->service(EntityManagerInterface::class)->getConfiguration()),
                 $test->logged,
                 $test->service(EachOrganization::class),
             ))->trailAfter($organizationId, $documentId, 0, 25),
@@ -146,7 +146,7 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         ];
         yield 'the upload a retry names' => [
             static fn (self $test, string $organizationId): mixed => (new DoctrineUploadIntentRepository(
-                $test->entityManager(),
+                new EntityManager($test->logged, $test->service(EntityManagerInterface::class)->getConfiguration()),
                 $test->logged,
                 $test->service(EachOrganization::class),
             ))->findByKeyHash($organizationId, \hash('sha256', '7')),
@@ -236,11 +236,6 @@ final class DocumentPlansUnderThePolicyFunctionalTest extends KernelTestCase
         $this->assertIsString($id);
 
         return $id;
-    }
-
-    private function entityManager(): EntityManagerInterface
-    {
-        return new EntityManager($this->logged, $this->service(EntityManagerInterface::class)->getConfiguration());
     }
 
     private function planOfTheLastStatementOver(string $condition, ?Connection $connection = null): string

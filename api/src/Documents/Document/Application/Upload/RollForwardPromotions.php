@@ -29,6 +29,8 @@ use Throwable;
  * A row whose object is in neither namespace is left as it is and counted: the scheduled report alarms on it.
  * A row that fails for any other reason is logged by its id and passed over, and the run pages past such rows by id
  * until `$limit` rows were promoted or the candidates ran out, so they never starve the rows behind them.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the row, its object, the wake-up, and whose document it is
  */
 final readonly class RollForwardPromotions
 {

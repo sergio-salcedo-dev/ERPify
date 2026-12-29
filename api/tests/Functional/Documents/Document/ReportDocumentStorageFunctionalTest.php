@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumen
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -36,6 +37,7 @@ final class ReportDocumentStorageFunctionalTest extends KernelTestCase
 {
     use PlantsDocumentRows;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

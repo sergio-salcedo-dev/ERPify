@@ -142,7 +142,9 @@ Feature: Erase an identity (GDPR right to erasure)
     # The alerts still owed to the other administrators are +1, measured in CI: one directed DQL DELETE of
     # `identity_owed_administrator_alert` by `user_id`, a single statement whether it matches a row or none.
     # The preferences row is +1 on the same terms: one DQL DELETE of `iam_user_preferences` by `user_id`.
-    And 35 requests got executed for doctrine connection "default"
+    # The Documents references are +3: uploads, documents and custody rows are rewritten organization by
+    # organization, in that order, and each of the three asks which organizations there are.
+    And 38 requests got executed for doctrine connection "default"
 
   Scenario: No row an erasure anonymises or writes keeps the id of a request
     # The subject holds an avatar, so the erase request also publishes the release of its image: an event that names

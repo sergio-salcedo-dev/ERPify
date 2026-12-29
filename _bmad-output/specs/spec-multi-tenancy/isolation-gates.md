@@ -137,6 +137,8 @@ As built, all three in `make php.lint.tenancy`:
 - **Holders** (`DatabaseRoleHoldersGateTest`): who names the `sweep` connection, by any spelling of its injection, the driver's
   native handle, the setting or the owner's URL in `api/src` and `api/config`, and that the server process drops both
   credentials. `SweepConnectionHoldersGateTest` asks the compiled container the same question, service locators included.
+- **No filtered queue**: the `sweep` connection sets `row_security = off`, so a role the policies hold gets 42501 and not an
+  empty list (`DocumentSweepsAcrossOrganizationsFunctionalTest`, which also makes that connection read-only while the sweeps run).
 - **Boot** (`DatabaseRoleBootGateTest`): runs the entrypoint with a stand-in `php`: provision, migrate, provision again, then the
   check as the application itself, whose refusal starts no server; and no start without the owner's URL.
 - **Blind:** a pooler in transaction mode, the sweep connection, a database-side writer, an SQL injection that sets the organization itself, and a policy

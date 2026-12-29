@@ -38,6 +38,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -76,6 +77,7 @@ final class EraseDocumentFunctionalTest extends KernelTestCase
     use InterleavesWithASecondConnection;
     use PlantsNamedDocuments;
     use PlantsUploadIntents;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 

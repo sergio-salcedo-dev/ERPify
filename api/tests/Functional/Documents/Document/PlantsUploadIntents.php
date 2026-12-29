@@ -11,7 +11,6 @@ use Erpify\Shared\Crypto\Application\EnvelopeEncryptor;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
-use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use PHPUnit\Framework\Attributes\After;
@@ -24,11 +23,10 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
  * Every planted intent is deleted after its test. The suite shares one database and the streaming caps count
  * live rows across all actors, so a planted `Streaming` intent left behind would hold a slot of the global cap
  * for the rest of its lease and refuse the next test's claim.
+ * The class that uses it seats the organizations too ({@see \Erpify\Tests\Functional\SeatsAnOrganization}).
  */
 trait PlantsUploadIntents
 {
-    use SeatsAnOrganization;
-
     /** @var list<string> */
     private array $plantedIntentIds = [];
 

@@ -29,6 +29,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * costs one read however many documents it holds.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(ReadCustodyTrail::class)]
 #[CoversClass(ListDocuments::class)]

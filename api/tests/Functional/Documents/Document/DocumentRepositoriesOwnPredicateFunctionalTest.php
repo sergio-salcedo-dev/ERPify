@@ -16,13 +16,18 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentEr
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentOriginGuard;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentPromotions;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentScanLeases;
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentSeriesRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentVersionSlots;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentCustodyRepository;
+use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentListingRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentRepository;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUploadIntentRepository;
+use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use LogicException;
 use Override;
@@ -44,7 +49,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalDocumentOriginGuard::class)]
 #[CoversClass(DbalDocumentPromotions::class)]
 #[CoversClass(DbalDocumentScanLeases::class)]
+#[CoversClass(DbalDocumentSeriesRepository::class)]
 #[CoversClass(DbalDocumentVersionSlots::class)]
+#[CoversClass(DoctrineDocumentListingRepository::class)]
 #[CoversClass(DoctrineDocumentCustodyRepository::class)]
 #[CoversClass(DoctrineDocumentRepository::class)]
 #[CoversClass(DoctrineUploadIntentRepository::class)]
@@ -52,6 +59,7 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
 {
     use PlantsNamedDocuments;
     use PlantsUploadIntents;
+    use SeatsAnOrganization;
 
     private const string MINE = FixedTenantContext::ORGANIZATION_ID;
 
@@ -73,15 +81,12 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
         $this->unheld->beginTransaction();
     }
 
-    #[Override]
     protected function tearDown(): void
     {
         if ($this->unheld->isTransactionActive()) {
             $this->unheld->rollBack();
         }
-
         $this->unheld->close();
-
         parent::tearDown();
     }
 
@@ -103,6 +108,7 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
             $documents->lockForUpdate(self::MINE, $id);
             $this->fail("another organization's document is absent");
         } catch (DocumentNotFound) {
+            $this->addToAssertionCount(1);
         }
 
         $this->assertSame($id, $documents->findById(self::THEIRS, $id)?->documentId());
@@ -110,6 +116,36 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
         $this->assertTrue($documents->existsForScope(self::THEIRS, $scope));
         $this->assertTrue($documents->markPromoted(self::THEIRS, $id));
         $this->assertSame($id, $documents->lockForUpdate(self::THEIRS, $id)->documentId());
+    }
+
+    #[Test]
+    public function aListAndASeriesAreReadInTheirOwnOrganizationAlone(): void
+    {
+        $id = $this->plantDocument(Uuid::generate(), DocumentState::Ready, organizationId: self::THEIRS);
+        $listing = new DoctrineDocumentListingRepository(
+            $this->entityManager,
+            $this->service(DoctrineSearchEngine::class),
+        );
+        $series = new DbalDocumentSeriesRepository($this->unheld);
+
+        $this->assertSame([0, 1], $this->bothCounts(
+            function (string $organization) use ($listing): int {
+                $this->enterOrganization($organization);
+
+                return \count($listing->search($organization, new SearchCriteria())->items);
+            },
+        ));
+        $this->assertSame([0, 1], $this->bothCounts(
+            static fn (string $organization): int => \count($listing->findMany($organization, [$id])),
+        ));
+        $this->assertNull($listing->find(self::MINE, $id));
+        $this->assertSame($id, $listing->find(self::THEIRS, $id)?->id);
+        $this->assertFalse($series->exists(self::MINE, $id));
+        $this->assertTrue($series->exists(self::THEIRS, $id));
+        $this->assertSame([], $series->versionsOf(self::MINE, $id, null, 10));
+        $this->assertCount(1, $series->versionsOf(self::THEIRS, $id, null, 10));
+        $this->assertSame([], $series->unerasedNewestFirst(self::MINE, $id));
+        $this->assertSame([$id], $series->unerasedNewestFirst(self::THEIRS, $id));
     }
 
     #[Test]
@@ -160,6 +196,7 @@ final class DocumentRepositoriesOwnPredicateFunctionalTest extends KernelTestCas
             $slots->lockSeries(self::MINE, $id);
             $this->fail("another organization's series is absent");
         } catch (LogicException) {
+            $this->addToAssertionCount(1);
         }
 
         $this->unheld->executeStatement(

@@ -33,6 +33,7 @@ use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -67,6 +68,7 @@ final class UploadLockOrderPairsFunctionalTest extends KernelTestCase
     use InterleavesWithASecondConnection;
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** @var list<string> */
     private array $scopes = [];
