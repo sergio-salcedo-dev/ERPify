@@ -34,8 +34,8 @@ use Symfony\Component\Mime\Email;
 /**
  * The administrators' lockout alert over the real tick handler, real Postgres and the container's mailer: a failing
  * sign-in that locks an `ADMIN` stamps its own row and mails nothing, and the tick then alerts every other active
- * administrator — one whose own sign-in is locked included — once per locked identity per day, also when the lock was
- * lifted before the tick, and again for a later lockout past the window — a later lockout tripped in the very second
+ * administrator — one whose own sign-in is locked included — once per lockout, also when the lock was lifted before
+ * the tick, and again for a later one once the wait is over — a later lockout tripped in the very second
  * of the reported one included, since each lockout is an ordinal rather than a stored instant; a member's lockout
  * alerts nobody; each delivered alert leaves its row on the trail.
  *
@@ -48,6 +48,7 @@ use Symfony\Component\Mime\Email;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the handler, its directory, the aggregate and the mail capture
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") every outcome of a lockout, over the same committed seeds
  */
 #[CoversClass(AlertAdministratorsOfLockoutsHandler::class)]
 #[CoversClass(AlertAdministratorsOfLockouts::class)]
@@ -374,15 +375,9 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
      */
     private function mailedAmong(array $among, ?string $subject = null): array
     {
-        $logger = self::getContainer()->get('mailer.message_logger_listener');
-        $this->assertInstanceOf(MessageLoggerListener::class, $logger);
         $recipients = [];
 
-        foreach ($logger->getEvents()->getMessages() as $message) {
-            if (!$message instanceof Email || (null !== $subject && $subject !== $message->getSubject())) {
-                continue;
-            }
-
+        foreach ($this->mails($subject) as $message) {
             foreach ($message->getTo() as $address) {
                 if (\in_array($address->getAddress(), $among, true)) {
                     $recipients[] = $address->getAddress();
@@ -395,18 +390,24 @@ final class PrivilegedLockoutAlertFunctionalTest extends KernelTestCase
 
     private function lastAlertText(): string
     {
+        $body = \array_last($this->mails(self::ALERT_SUBJECT))?->getTextBody();
+
+        return \is_string($body) ? \preg_replace('/\s+/', ' ', $body) ?? '' : '';
+    }
+
+    /**
+     * @return list<Email> every mail sent, or those titled `$subject`, in order
+     */
+    private function mails(?string $subject): array
+    {
         $logger = self::getContainer()->get('mailer.message_logger_listener');
         $this->assertInstanceOf(MessageLoggerListener::class, $logger);
-        $text = '';
 
-        foreach ($logger->getEvents()->getMessages() as $message) {
-            if ($message instanceof Email && self::ALERT_SUBJECT === $message->getSubject()) {
-                $body = $message->getTextBody();
-                $text = \is_string($body) ? $body : '';
-            }
-        }
-
-        return \preg_replace('/\s+/', ' ', $text) ?? '';
+        return \array_values(\array_filter(
+            $logger->getEvents()->getMessages(),
+            static fn (object $message): bool => $message instanceof Email
+                && (null === $subject || $subject === $message->getSubject()),
+        ));
     }
 
     /**

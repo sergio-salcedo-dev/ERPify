@@ -761,8 +761,8 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
   administrator gets a mail naming no account: for a **sign-in lockout**, at once and then at most after 1, 2, 4, 8
-  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for and when the latest was; for a **second-step lock**, once per lock; and
-  for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
+  and 16 hours and once a day while the lockouts go on, each mail saying how many it stands for
+  and when the latest was; for a **second-step lock**, once per lock; and for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
   organization names the account
   (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,

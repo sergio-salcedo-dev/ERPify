@@ -41,13 +41,18 @@ The owner's rule stands: an owed notice is retried, never dropped.
 
 ## Verification
 
-| Check | Exit |
+| Check | Result |
 |---|---|
-| `make php.unit` whole (8845 tests, 19 skipped) | 0 |
-| `make php.behat` whole (786 scenarios) | 0 |
-| `make php.stan`, `make php.md`, `make php.cs-fixer.dry-run`, `make php.cs.dry-run`, `make php.rector.dry-run` | 0 |
-| `make -k php.quality`, `make -k php.quality.dry-run` | 2: the only red is `composer.check.missing-deps`, which this container cannot run (no `apcu`); no new package is imported |
-| The migration up, down and up, its backfill read back over five seeded rows, and `make db.diff` after it | 0, no changes |
+| `make php.unit`, whole (9057 tests, 19 skipped), `main` merged | 0 |
+| `make php.behat`, whole (787 scenarios), `main` merged | 0 |
+| `make php.stan`, `php.md`, `php.cs-fixer.dry-run`, `php.cs.dry-run`, `php.rector.dry-run`, final tree | 0 |
+| `make -k php.quality`, before `main` was merged | 2: a line-length warning, since fixed, and `composer.check.missing-deps` |
+| `make -k php.quality.dry-run`, `main` merged | 2: a class over 400 lines, since fixed and `php.md` run again, and `composer.check.missing-deps` |
+| The migration up, down and up, its backfill read back over five seeded rows; `make db.diff` with `main` merged | 0; no changes |
+
+`composer.check.missing-deps` cannot run in this container (no `apcu`). The change imports no package that `api/src` did
+not import before; CI decides. After those runs only one test file and one line of `docs/deployment-guide.md` changed;
+that test was run again and passes.
 
 The PWA suites were not run: `pwa/` does not change.
 
