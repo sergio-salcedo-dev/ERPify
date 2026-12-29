@@ -6,8 +6,8 @@ namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\SwitchOrganization;
 use Erpify\Iam\Identity\Infrastructure\Http\SwitchOrganizationRequest;
-use Erpify\Iam\Identity\Infrastructure\Security\OrganizationChoice;
 use Erpify\Iam\Session\Infrastructure\Security\AdmittedSessionProvider;
+use Erpify\Iam\Session\Infrastructure\Security\SessionCookieLeavesOnPurpose;
 use Erpify\Shared\Http\Infrastructure\StrictRequestPayload;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,9 +41,8 @@ final readonly class SwitchOrganizationController
             $current->session->organizationId(),
         );
 
-        OrganizationChoice::settle($request);
-
         if ($switched) {
+            SessionCookieLeavesOnPurpose::declare($request);
             $request->getSession()->migrate(true);
         }
 

@@ -84,7 +84,6 @@ final readonly class ChangeUserStatus
         private TransactionManager $transactionManager,
         private ActorContextFactory $actorContext,
         private AdministrationLock $administrationLock,
-        private AdministeredOrganizations $administered,
     ) {
     }
 
@@ -134,7 +133,7 @@ final readonly class ChangeUserStatus
      * @throws AccountNotManageable             when the account is not only this organization's (409)
      * @throws AdministrationNoLongerHeld       when the acting person no longer administers the organization (403)
      * @throws SelfStatusChangeForbidden        when the acting administrator targets their own identity (409)
-     * @throws LastActiveAdministratorProtected when an organization has no other active administrator (409)
+     * @throws LastActiveAdministratorProtected when this is the last active administrator (409)
      * @throws InvalidIdentityTransition        when the account is not in service (409)
      * @throws UserNotFound                     when the id resolves to nobody of the organization (404)
      */
@@ -143,10 +142,10 @@ final readonly class ChangeUserStatus
         $this->refuseSelf($userId);
 
         $this->transactionManager->transactional(function () use ($userId): void {
-            $held = $this->administered->hold($userId);
+            $this->administrationLock->take();
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
             $this->accountActs->ensureSoleOrganization($userId);
-            $this->administered->ensureSurvive($userId, $held);
+            $this->ensureAdministratorsSurvive($userId);
 
             $user->deactivate();
             $this->users->save($user);

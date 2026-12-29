@@ -204,23 +204,23 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   const logout = useCallback(
     async (budgetMs?: number): Promise<void> => {
-      clearSessionRedeemed();
       probeSeqRef.current += 1;
       try {
         await sessionsRepository.revokeCurrent(budgetMs);
+        clearSessionRedeemed();
+        setSession(null);
+        setUnavailableAt(null);
       } catch (error) {
-        // Best-effort: the gate 401s the stale session on its next use regardless,
-        // so a failed server-side revoke must never trap the user signed in.
+        // The browser may still hold a session that works, so the page does not go on as if it had none.
         telemetry.warn("Failed to revoke the session on sign-out", {
           scope: apiScope("sessions-revoke-current"),
           cause: error,
         });
+        throw error;
       } finally {
         // Again on settling: a probe started while the revoke was in flight read a session
-        // this sign-out is ending, and the local session is always cleared.
+        // this sign-out is ending.
         probeSeqRef.current += 1;
-        setSession(null);
-        setUnavailableAt(null);
         setHydrated(true);
       }
     },

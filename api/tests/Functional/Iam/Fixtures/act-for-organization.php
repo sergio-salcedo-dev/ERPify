@@ -17,11 +17,14 @@ declare(strict_types=1);
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
+use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SwitchOrganization;
+use Erpify\Iam\Identity\Application\UnlockUserAccount;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
+use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Iam\Session\Domain\Entity\Session as LiveSession;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
@@ -103,6 +106,9 @@ try {
         'reinstate' => $container->service(ChangeUserStatus::class)->reinstate($subject),
         'deactivate' => $container->service(ChangeUserStatus::class)->deactivate($subject),
         'erase' => $container->service(FulfilIdentityErasure::class)->execute($subject),
+        'unlock' => $container->service(UnlockUserAccount::class)->run($subject),
+        'reset-second-factor' => $container->service(ResetSecondFactor::class)->run($subject),
+        'end-sessions' => $container->service(RevokeAllSessions::class)->revoke($subject),
         'switch' => $switchTheSession($subject),
         default => throw new InvalidArgumentException("There is no act \"{$act}\" here."),
     };

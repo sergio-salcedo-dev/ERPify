@@ -176,7 +176,6 @@ final class ChangeUserStatusActorTest extends TestCase
             new InlineTransactionManager(),
             $actor,
             new AdministrationLock($directory, $actor),
-            AdministrationHolds::by(ActorContext::forUser($actorId), $directory, $this->memberships),
         );
     }
 }

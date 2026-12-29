@@ -7,12 +7,12 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SecondStep;
-use Erpify\Iam\Identity\Application\SignInOrganization;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Session\Application\StartSession;
+use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable;
 use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible;
@@ -94,37 +94,42 @@ final readonly class SessionMintingSuccessListener
         try {
             $this->ensureTheSecondStepStillHolds($event, $userId);
 
-            $left = SessionAdmissionGate::admittedSession($request)?->organizationId();
+            $renewed = $this->sessionItRenews($request, $userId);
+            $left = $renewed?->organizationId();
             $chosen = $this->organizations->choose($userId, $left)
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
 
-            $opened = $this->startSession->start($userId, $chosen->id, $device, $request->getClientIp());
+            // Renewing a session answers nothing, so a question that was open stays open.
+            $choiceOwed = $chosen->isAGuess || true === $renewed?->isChoiceOwed();
+
+            $opened = $this->startSession->start(
+                $userId,
+                $chosen->id,
+                $device,
+                $request->getClientIp(),
+                $choiceOwed,
+            );
         } catch (Throwable $throwable) {
             $request->getSession()->invalidate();
 
             throw $this->answerFor($throwable);
         }
 
-        $this->askWhereToWorkIfItWasAGuess($request, $chosen, null !== $left);
-
         if (null === $left || 0 === \strcasecmp($left, $chosen->id)) {
             SessionTagHeader::announce($request, $opened);
         }
     }
 
-    /** Renewing a session answers nothing, so a question that was open stays open. */
-    private function askWhereToWorkIfItWasAGuess(Request $request, SignInOrganization $chosen, bool $renews): void
+    /**
+     * The browser may be signed in as somebody else: a link opened on a computer that is not one's own. Where that
+     * person works, and what they were asked, says nothing about this one.
+     */
+    private function sessionItRenews(Request $request, string $userId): ?Session
     {
-        if ($chosen->isAGuess) {
-            OrganizationChoice::owe($request);
+        $admitted = SessionAdmissionGate::admittedSession($request);
 
-            return;
-        }
-
-        if (!$renews) {
-            OrganizationChoice::settle($request);
-        }
+        return $admitted?->userId() === $userId ? $admitted : null;
     }
 
     /**

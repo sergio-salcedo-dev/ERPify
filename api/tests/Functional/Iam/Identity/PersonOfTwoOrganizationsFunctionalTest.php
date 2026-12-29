@@ -7,9 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\AccountActPolicy;
-use Erpify\Iam\Identity\Application\AdministeredOrganizations;
-use Erpify\Iam\Identity\Application\ChangeUserStatus;
-use Erpify\Iam\Identity\Domain\Exception\LastActiveAdministratorProtected;
 use Erpify\Iam\Identity\Infrastructure\Http\RefusedAccountActAuditListener;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
@@ -30,7 +27,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * What the administrator of one organization, and the operator, may do to somebody who belongs to two: a viewer of the
+ * What the administrator of one organization may do to somebody who belongs to two: a viewer of the
  * first and the only administrator of the second, signed in to both.
  *
  * @internal
@@ -38,7 +35,6 @@ use Symfony\Component\HttpFoundation\Request;
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(AccountActPolicy::class)]
-#[CoversClass(AdministeredOrganizations::class)]
 #[CoversClass(DbalOrganizationSessions::class)]
 #[CoversClass(RefusedAccountActAuditListener::class)]
 final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
@@ -107,6 +103,28 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
         ));
     }
 
+    #[Test]
+    public function changingTheirRolesHereLeavesThemWhatTheyAreElsewhere(): void
+    {
+        $this->send(
+            Request::METHOD_PATCH,
+            \sprintf('/api/v1/backoffice/users/%s/roles', $this->person),
+            ['roles' => [Role::EDITOR->value]],
+        );
+
+        self::assertResponseIsSuccessful();
+        $this->assertSame(
+            [self::FIRST . ' ["EDITOR"]', self::SECOND . ' ["ADMIN"]'],
+            $this->column(
+                "SELECT concat_ws(' ', organization_id, roles) FROM membership WHERE user_id = CAST(? AS uuid) "
+                . 'ORDER BY organization_id',
+            ),
+        );
+        $this->assertSame([self::SECOND], $this->column(
+            "SELECT organization_id FROM iam_session WHERE status = 'ACTIVE' AND user_id = CAST(? AS uuid)",
+        ));
+    }
+
     /** The trail of the organization that tried keeps that it tried and not on whom. */
     #[Test]
     #[DataProvider('provideAnActOnTheirWholeAccountIsRefusedAndRecordedCases')]
@@ -152,39 +170,6 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
         yield 'reset the second factor' => [Request::METHOD_POST, $user . '/second-factor/reset', ''];
     }
 
-    #[Test]
-    public function theOperatorIsToldWhichOrganizationWouldBeLeftWithNoAdministrator(): void
-    {
-        try {
-            $this->service(ChangeUserStatus::class)->deactivate($this->person);
-            $this->fail('An organization was left with nobody to administer it.');
-        } catch (LastActiveAdministratorProtected $refusal) {
-            $this->assertSame([self::SECOND], $refusal->organizationIds());
-        }
-
-        $this->assertSame(['ACTIVE'], $this->column('SELECT status FROM identity_user WHERE id = CAST(? AS uuid)'));
-        $another = Uuid::generate();
-        $this->connection->executeStatement(
-            'INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) '
-            . "VALUES (CAST(:id AS uuid), :email, NULL, 'ACTIVE', 0, NOW(), NOW())",
-            ['id' => $another, 'email' => $another . '@erpify.test'],
-        );
-        $this->seatMember($another, self::SECOND, [Role::ADMIN->value]);
-
-        $this->service(ChangeUserStatus::class)->deactivate($this->person);
-
-        $this->assertSame(
-            ['DEACTIVATED'],
-            $this->column('SELECT status FROM identity_user WHERE id = CAST(? AS uuid)'),
-        );
-        $this->assertSame([], $this->column(
-            "SELECT organization_id FROM iam_session WHERE status = 'ACTIVE' AND user_id = CAST(? AS uuid)",
-        ));
-        $this->assertSame([null], $this->column(
-            "SELECT organization_id FROM audit_log WHERE action = 'USER_DEACTIVATED' AND resource_id = ?",
-        ), 'neither organization reads in its trail what the operator did for the installation');
-    }
-
     private function changeStatusTo(string $status): void
     {
         $this->send(
@@ -195,7 +180,7 @@ final class PersonOfTwoOrganizationsFunctionalTest extends WebTestCase
     }
 
     /**
-     * @param array<string, string> $payload
+     * @param array<string, string|list<string>> $payload
      */
     private function send(string $method, string $path, array $payload): void
     {

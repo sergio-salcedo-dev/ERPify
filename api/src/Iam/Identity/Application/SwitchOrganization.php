@@ -43,6 +43,8 @@ final readonly class SwitchOrganization
         ) ?? throw new MembershipNotFound();
 
         if ($chosen->isOf($activeOrganizationId)) {
+            $this->moveSession->stay($current);
+
             return false;
         }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Session\Application;
 
-use Erpify\Iam\Session\Application\OrganizationsLastUsed;
+use Erpify\Iam\Session\Application\OrganizationsLastOpened;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
@@ -18,8 +18,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * @internal
  */
-#[CoversClass(OrganizationsLastUsed::class)]
-final class OrganizationsLastUsedTest extends TestCase
+#[CoversClass(OrganizationsLastOpened::class)]
+final class OrganizationsLastOpenedTest extends TestCase
 {
     public function testTheLatestComesFirstWhateverBecameOfTheSession(): void
     {
@@ -29,7 +29,7 @@ final class OrganizationsLastUsedTest extends TestCase
 
         $this->assertSame(
             [FixedTenantContext::OTHER_ORGANIZATION_ID, FixedTenantContext::ORGANIZATION_ID],
-            (new OrganizationsLastUsed(new InMemorySessionRepository($later, $earlier)))
+            (new OrganizationsLastOpened(new InMemorySessionRepository($later, $earlier)))
                 ->by(SessionMother::DEFAULT_USER_ID),
         );
     }
@@ -38,7 +38,7 @@ final class OrganizationsLastUsedTest extends TestCase
     {
         $this->expectException(InvalidUuidException::class);
 
-        (new OrganizationsLastUsed(new InMemorySessionRepository()))->by('nobody');
+        (new OrganizationsLastOpened(new InMemorySessionRepository()))->by('nobody');
     }
 
     private function startedAt(string $instant, string $organizationId): Session

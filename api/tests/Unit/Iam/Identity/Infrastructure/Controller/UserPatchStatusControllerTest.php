@@ -25,7 +25,6 @@ use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\AccountActs;
-use Erpify\Tests\Unit\Iam\Identity\Application\AdministrationHolds;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -174,11 +173,6 @@ final class UserPatchStatusControllerTest extends TestCase
                 new AdministrationLock(
                     new InMemoryActiveAdministratorDirectory([]),
                     new FixedActorContextFactory(ActorContext::system()),
-                ),
-                AdministrationHolds::by(
-                    ActorContext::system(),
-                    new InMemoryActiveAdministratorDirectory([]),
-                    $this->memberships,
                 ),
             ),
             new ListedOrganizationPeople(self::TARGET_ID),

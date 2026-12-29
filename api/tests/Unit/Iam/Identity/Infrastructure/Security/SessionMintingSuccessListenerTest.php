@@ -10,12 +10,11 @@ use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
-use Erpify\Iam\Identity\Infrastructure\Security\OrganizationChoice;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionMintingSuccessListener;
 use Erpify\Iam\Identity\Infrastructure\Security\SessionTagHeader;
-use Erpify\Iam\Session\Application\OrganizationsLastUsed;
+use Erpify\Iam\Session\Application\OrganizationsLastOpened;
 use Erpify\Iam\Session\Application\StartSession;
 use Erpify\Iam\Session\Domain\Entity\Session as LiveSession;
 use Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable;
@@ -83,6 +82,8 @@ final class SessionMintingSuccessListenerTest extends TestCase
 
     private const string ELSEWHERE = FixedTenantContext::OTHER_ORGANIZATION_ID;
 
+    private const string SOMEBODY_ELSE = '0190f500-0000-7000-8000-0000000000fe';
+
     private InMemorySessionRepository $sessions;
 
     private RecordingSessionSubjectLock $subjectLock;
@@ -114,36 +115,53 @@ final class SessionMintingSuccessListenerTest extends TestCase
 
     public function testAFirstSignInAmongSeveralOrganizationsOpensOneAndOwesTheChoice(): void
     {
-        $request = $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE));
+        $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE));
 
         $this->assertSame(self::HERE, $this->opened()->organizationId());
-        $this->assertTrue(OrganizationChoice::isOwed($request));
+        $this->assertTrue($this->opened()->isChoiceOwed());
     }
 
-    public function testASignInThatKnowsWhereToGoSettlesTheChoiceLeftOpen(): void
+    public function testASignInThatKnowsWhereToGoAsksNothing(): void
     {
         $this->sessions = new InMemorySessionRepository(
             SessionMother::active(userId: UserMother::DEFAULT_ID, organizationId: self::ELSEWHERE),
         );
-        $request = $this->request();
-        OrganizationChoice::owe($request);
 
-        $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE), $request);
+        $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE));
 
         $this->assertSame(self::ELSEWHERE, $this->opened()->organizationId());
-        $this->assertFalse(OrganizationChoice::isOwed($request));
+        $this->assertFalse($this->opened()->isChoiceOwed());
     }
 
     /** Replacing a password signs the device in again, and that says nothing about where the person wants to work. */
     public function testRenewingASessionStaysInItsOrganizationAndLeavesTheChoiceOpen(): void
     {
-        $request = $this->admittedIn(self::ELSEWHERE);
-        OrganizationChoice::owe($request);
+        $request = $this->admittedIn(self::ELSEWHERE, owed: true);
 
         $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE), $request);
 
         $this->assertSame(self::ELSEWHERE, $this->opened()->organizationId());
-        $this->assertTrue(OrganizationChoice::isOwed($request));
+        $this->assertTrue($this->opened()->isChoiceOwed());
+    }
+
+    /** The link was opened on a computer where somebody else is signed in, to an organization both belong to. */
+    public function testWhereAnotherPersonWorksSaysNothingAboutThisOne(): void
+    {
+        $request = $this->admittedIn(self::ELSEWHERE, self::SOMEBODY_ELSE);
+
+        $this->signIn($this->memberOf(self::HERE, self::ELSEWHERE), $request);
+
+        $this->assertSame(self::HERE, $this->opened()->organizationId());
+        $this->assertTrue($this->opened()->isChoiceOwed());
+    }
+
+    public function testTheChoiceAnotherPersonOwesIsNotInherited(): void
+    {
+        $request = $this->admittedIn(self::ELSEWHERE, self::SOMEBODY_ELSE, owed: true);
+
+        $this->signIn($this->memberOf(self::HERE), $request);
+
+        $this->assertFalse($this->opened()->isChoiceOwed());
     }
 
     /**
@@ -338,13 +356,19 @@ final class SessionMintingSuccessListenerTest extends TestCase
         return $request;
     }
 
-    private function admittedIn(string $organizationId): Request
-    {
+    private function admittedIn(
+        string $organizationId,
+        string $userId = UserMother::DEFAULT_ID,
+        ?bool $owed = null,
+    ): Request {
+        $session = SessionMother::active(userId: $userId, organizationId: $organizationId);
+
+        if (true === $owed) {
+            $session->oweChoice();
+        }
+
         $request = $this->request();
-        $request->attributes->set(
-            SessionAdmissionGate::ADMITTED_SESSION_ATTRIBUTE,
-            SessionMother::active(userId: UserMother::DEFAULT_ID, organizationId: $organizationId),
-        );
+        $request->attributes->set(SessionAdmissionGate::ADMITTED_SESSION_ATTRIBUTE, $session);
 
         return $request;
     }
@@ -395,7 +419,7 @@ final class SessionMintingSuccessListenerTest extends TestCase
                 new FixedClock(SystemClock::now()),
                 $this->subjectLock,
             ),
-            new ChooseSignInOrganization($memberships, new OrganizationsLastUsed($this->sessions)),
+            new ChooseSignInOrganization($memberships, new OrganizationsLastOpened($this->sessions)),
             $this->factors,
         );
     }

@@ -54,6 +54,7 @@ final class StartSessionTest extends TestCase
             SessionMother::DEFAULT_ORG_ID,
             'Chrome on macOS',
             '203.0.113.7',
+            false,
         );
 
         $this->assertCount(1, $sessions->saved);
@@ -91,6 +92,7 @@ final class StartSessionTest extends TestCase
             SessionMother::DEFAULT_ORG_ID,
             'Chrome on macOS',
             null,
+            true,
         );
 
         $reference = $currentSession->get();

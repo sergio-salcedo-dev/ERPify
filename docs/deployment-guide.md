@@ -547,11 +547,12 @@ Further back, this `down()` goes right after the one of `Version20261229130000`,
 
 ### The release that lets a person belong to several organizations
 
-`Version20261229130000` replaces the unique on `membership.user_id` with one on the person and the organization. The
+`Version20261229130000` replaces the unique on `membership.user_id` with one on the person and the organization, and
+adds `iam_session.choice_owed`, whose default is what the previous image writes: a session that owes no choice. The
 previous image works over it while everybody belongs to one organization, so the image can be rolled back alone until
 somebody belongs to two. From then on that image answers 500 to every sign-in of that person, and to nobody else's.
 
-This `down()` refuses while somebody belongs to several, and says how many. It goes before that of
+This `down()` drops the column, and with it the questions nobody has answered. It refuses while somebody belongs to several, and says how many. It goes before that of
 `Version20261229110000`:
 
 ```bash

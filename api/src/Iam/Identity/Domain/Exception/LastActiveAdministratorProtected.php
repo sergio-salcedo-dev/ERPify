@@ -22,9 +22,6 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  */
 final class LastActiveAdministratorProtected extends DomainException implements Conflict
 {
-    /** @var list<string> for the operator, who acts for every one; an administrator is never told of another */
-    private array $organizationIds = [];
-
     public static function forUser(string $userId): self
     {
         return new self(
@@ -32,23 +29,5 @@ final class LastActiveAdministratorProtected extends DomainException implements 
             title: 'The organization cannot be left without its last active administrator.',
             context: ['userId' => $userId],
         );
-    }
-
-    public static function in(string $userId, string ...$organizationIds): self
-    {
-        $refusal = self::forUser($userId);
-        $refusal->organizationIds = \array_values($organizationIds);
-
-        return $refusal;
-    }
-
-    /**
-     * Which organizations it is about. It stays out of the problem's context, so no response carries it.
-     *
-     * @return list<string>
-     */
-    public function organizationIds(): array
-    {
-        return $this->organizationIds;
     }
 }

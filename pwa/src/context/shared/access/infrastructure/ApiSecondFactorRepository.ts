@@ -20,6 +20,7 @@ import {
 } from "../domain/SecondFactor";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { SecondFactorRepository } from "../domain/SecondFactorRepository";
+import { oneSessionChangeAtATime } from "./sessionChange";
 
 /** A 2xx whose body the transport could not parse: the act committed, only its answer is unreadable. */
 function isUnreadableSuccess(error: unknown): boolean {
@@ -112,10 +113,8 @@ export class ApiSecondFactorRepository implements SecondFactorRepository {
   async confirm(code: string): Promise<EnabledSecondFactor> {
     const body: ApiRequestBody<"iam_me_confirm_totp"> = { code: code.trim() };
     try {
-      const { data } = await this.httpClient.post(
-        API_ENDPOINTS.IDENTITY.SECOND_FACTOR_CONFIRM,
-        body,
-        isEnabledEnvelope,
+      const { data } = await oneSessionChangeAtATime(() =>
+        this.httpClient.post(API_ENDPOINTS.IDENTITY.SECOND_FACTOR_CONFIRM, body, isEnabledEnvelope),
       );
       const accessSuspended = leftWithoutAccess({ data });
       // Without access no cookie took the place of the old one, so there is no other session to reload into.

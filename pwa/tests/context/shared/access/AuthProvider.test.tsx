@@ -715,7 +715,7 @@ describe("AuthProvider", () => {
     expect(revokeCurrent).toHaveBeenCalledWith(undefined);
   });
 
-  it("logout() still clears the local session when the server revoke fails", async () => {
+  it("logout() keeps the session, and says so, when nobody confirmed that it is over", async () => {
     me.mockResolvedValue(ADMIN);
     revokeCurrent.mockRejectedValueOnce(new Error("network down"));
 
@@ -723,11 +723,11 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
 
     await act(async () => {
-      await result.current.logout();
+      await expect(result.current.logout()).rejects.toThrow("network down");
     });
 
-    expect(result.current.session).toBeNull();
-    expect(result.current.status).toBe(AuthStatus.UNAUTHENTICATED);
+    expect(result.current.session?.user.email).toBe("admin@erpify.dev");
+    expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
   });
 
   it("override() can downgrade the user to a non-active status (unauthenticated)", async () => {
@@ -847,17 +847,17 @@ describe("AuthProvider — the redeemed-session mark", () => {
     expect(isSessionRedeemed()).toBe(false);
   });
 
-  it("is cleared by logout() even when the server revoke fails", async () => {
+  it("survives a logout() nobody confirmed, since the session it speaks of goes on", async () => {
     revokeCurrent.mockRejectedValue(new Error("network down"));
     const { result } = renderAuth();
     await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
     markSessionRedeemed();
 
     await act(async () => {
-      await result.current.logout();
+      await expect(result.current.logout()).rejects.toThrow("network down");
     });
 
-    expect(isSessionRedeemed()).toBe(false);
+    expect(isSessionRedeemed()).toBe(true);
   });
 
   it("survives refresh(), which re-reads the same session rather than starting one", async () => {

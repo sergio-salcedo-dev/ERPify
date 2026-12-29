@@ -64,6 +64,21 @@ final class SwitchOrganizationTest extends TestCase
         $this->assertSame([], $this->sessions->saved);
     }
 
+    public function testWhateverTheyNameNothingIsLeftToAsk(): void
+    {
+        foreach ([self::HERE, self::THERE] as $named) {
+            $owing = SessionMother::active(organizationId: FixedTenantContext::ORGANIZATION_ID);
+            $owing->oweChoice();
+            $this->sessions = new InMemorySessionRepository($owing);
+
+            $this->switchTo($named);
+
+            $live = $this->sessions->findByUserId(SessionMother::DEFAULT_USER_ID);
+            $this->assertCount(1, $live);
+            $this->assertFalse($live[0]->isChoiceOwed());
+        }
+    }
+
     /** One answer for all of them: which of the two it was is nobody's to learn. */
     #[DataProvider('provideAMembershipTheyMayNotWorkUnderIsNotFoundCases')]
     public function testAMembershipTheyMayNotWorkUnderIsNotFound(string $membershipId): void

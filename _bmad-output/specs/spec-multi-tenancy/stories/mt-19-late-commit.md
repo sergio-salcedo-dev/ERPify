@@ -2,7 +2,7 @@
 title: 'mt-19: No event is lost to a late commit'
 type: 'bugfix'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: '93127990'
 route: 'dispatch'
 context:

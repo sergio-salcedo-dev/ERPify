@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import type { SessionSummary } from "@/context/shared/access/domain/SessionSummary";
 
@@ -69,5 +70,43 @@ describe("ApiSessionsRepository", () => {
       undefined,
       { timeoutMs: 1_500 },
     );
+  });
+
+  describe("when the cookie the sign-out left with opens nothing any more", () => {
+    const refused = (status: number): HttpError =>
+      new HttpError({ type: "x", title: "x", status, instance: "i", "correlation-id": "c" });
+
+    it("asks once more, with the cookie the browser holds by then", async () => {
+      const post = vi.fn().mockRejectedValueOnce(refused(401)).mockResolvedValue(undefined);
+
+      await new ApiSessionsRepository(httpClient({ post })).revokeCurrent(1_500);
+
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
+    });
+
+    it("is signed out when that one opens nothing either", async () => {
+      const post = vi.fn().mockRejectedValue(refused(401));
+
+      await new ApiSessionsRepository(httpClient({ post })).revokeCurrent();
+
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([0, 403, 503])("does not call a %i signed out", async (status) => {
+      const first = vi.fn().mockRejectedValue(refused(status));
+      await expect(
+        new ApiSessionsRepository(httpClient({ post: first })).revokeCurrent(),
+      ).rejects.toBeInstanceOf(HttpError);
+      expect(first).toHaveBeenCalledTimes(1);
+
+      const second = vi
+        .fn()
+        .mockRejectedValueOnce(refused(401))
+        .mockRejectedValueOnce(refused(status));
+      await expect(
+        new ApiSessionsRepository(httpClient({ post: second })).revokeCurrent(),
+      ).rejects.toBeInstanceOf(HttpError);
+    });
   });
 });

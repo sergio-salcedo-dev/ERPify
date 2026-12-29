@@ -75,11 +75,13 @@ final readonly class SeededOrganization
     }
 
     /**
+     * Not who belongs to both: each of the two knows them.
+     *
      * @return array<string, string> what nobody but this organization may be shown, and what nobody at all may
      */
     public function hiddenFromOthers(): array
     {
-        return [...$this->own(), ...$this->unowned];
+        return \array_diff_key([...$this->own(), ...$this->unowned], [TwoOrganizations::PERSON => true]);
     }
 
     /**
@@ -95,13 +97,26 @@ final readonly class SeededOrganization
     }
 
     /**
+     * Whether an item of one of its lists is about a row of its own, somebody of another organization too included.
+     */
+    public function lists(string $item): bool
+    {
+        return self::anyIn($this->own(), $item);
+    }
+
+    /**
      * Whether a row carries a value of the organization.
      */
     public function holds(string $row): bool
     {
-        return \array_any(
-            $this->hiddenFromOthers(),
-            static fn (string $value): bool => false !== \stripos($row, $value),
-        );
+        return self::anyIn($this->hiddenFromOthers(), $row);
+    }
+
+    /**
+     * @param array<string, string> $values
+     */
+    private static function anyIn(array $values, string $text): bool
+    {
+        return \array_any($values, static fn (string $value): bool => false !== \stripos($text, $value));
     }
 }

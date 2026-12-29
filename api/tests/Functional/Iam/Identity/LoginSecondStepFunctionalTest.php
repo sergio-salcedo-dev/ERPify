@@ -9,6 +9,7 @@ use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondFactorCodeThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\SecondStepLoginGate;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
@@ -96,9 +97,17 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
         $this->assertSame(0, $this->failedCodeAttemptsOf($this->userId), 'a missing code is not a refusal');
         $this->assertSame(0, $this->failedPasswordAttempts(), 'the correct password counts no failure');
 
+        $this->assertStringNotContainsStringIgnoringCase(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->content() . $this->client->getResponse()->headers,
+            'where they belong is told once they have proven who they are',
+        );
+        $this->assertStringNotContainsStringIgnoringCase('membership', $this->content());
+
         // The cookie the refusal carried authenticates nothing.
         $this->client->request(Request::METHOD_GET, '/api/v1/me');
         $this->assertStatus(Response::HTTP_UNAUTHORIZED);
+        $this->assertStringNotContainsStringIgnoringCase('membership', $this->content());
     }
 
     public function testAnAcceptedCodeSignsTheDeviceIn(): void

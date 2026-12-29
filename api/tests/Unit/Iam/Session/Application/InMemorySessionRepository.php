@@ -276,12 +276,12 @@ final class InMemorySessionRepository implements OrganizationSessions, RetiredSe
     }
 
     #[Override]
-    public function lastUsedBy(string $userId): array
+    public function lastOpenedBy(string $userId): array
     {
         $last = [];
 
         foreach ($this->byId as $session) {
-            if (0 === \strcasecmp($session->userId(), $userId)) {
+            if (0 === \strcasecmp($session->userId(), $userId) && !$session->isChoiceOwed()) {
                 $organizationId = $session->organizationId();
                 $opened = [$session->getCreatedAt(), $session->getId()];
                 $last[$organizationId] = \max($last[$organizationId] ?? [], $opened);

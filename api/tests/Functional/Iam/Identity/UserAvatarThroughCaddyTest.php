@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use CurlHandle;
+use CurlMultiHandle;
 use Erpify\Tests\Functional\Shared\Monitoring\DevStackLogs;
 use Erpify\Tests\Functional\Shared\Monitoring\DevStackUploadRows;
 use Erpify\Tests\Support\Dig;
@@ -18,11 +19,15 @@ use RuntimeException;
  * The avatar `PUT`, sent through the RUNNING Caddy: what the Caddyfile does to an image body, which no kernel test
  * can show because the kernel never runs a Caddy directive.
  *
- * Two facts, each the reason a matcher exists:
+ * Three facts. The first two are each the reason a matcher exists:
  *  - a valid image over 1 MB is stored whole and answered `200`, so the 1 MB bound every other route carries is NOT
  *    applied to an image write (`@imageWrite` lifts it to `erpify.images.max_input_bytes`);
  *  - a body that ends short of its declared length is a `400` and stores nothing, so a truncated image is never filed:
  *    FrankenPHP raises an exception from the read and answers the request itself.
+ *
+ *  - a write that lets go of the browser's session while it reads, answered after that session was replaced, says
+ *    nothing of the session cookie: the framework had started another one, and only a real server and its session files
+ *    show it.
  *
  * The avatar is the e2e administrator's OWN, which is the only one anybody may write: the probe signs in as that
  * identity, sets its avatar through the API and removes it through the API afterwards, which queues the release of the
@@ -151,6 +156,77 @@ final class UserAvatarThroughCaddyTest extends TestCase
 
         [, $detail] = $this->get('/api/v1/backoffice/users/' . $this->ownId());
         $this->assertFalse(Dig::value(\json_decode($detail, true), 'data', 'hasAvatar'));
+    }
+
+    #[Test]
+    public function anAnswerThatComesAfterAnotherSignInLeavesTheGoodCookieAlone(): void
+    {
+        $said = '';
+        $upload = $this->uploadInCourse($this->noisePng(40), $said);
+        $running = \curl_multi_init();
+        \curl_multi_add_handle($running, $upload);
+        $this->drive($running, 1.0);
+
+        $replaced = (string) self::$session;
+        self::$session = DevStackUploadRows::signIn((string) self::$cookieJar);
+        DevStackUploadRows::forgetSession($replaced);
+
+        \curl_pause($upload, CURLPAUSE_CONT);
+        $this->drive($running, 20.0);
+
+        $code = \curl_getinfo($upload, CURLINFO_RESPONSE_CODE);
+        $this->assertSame(200, $code, 'the upload was not under way: ' . $said);
+        $this->assertStringNotContainsStringIgnoringCase('set-cookie: PHPSESSID', $said);
+        [$status] = $this->get('/api/v1/me');
+        $this->assertSame(200, $status);
+    }
+
+    /**
+     * Sends its body but for the end, and waits to be told to go on. It has the cookie of now, and no jar to write to.
+     *
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter") curl hands its own handle first
+     */
+    private function uploadInCourse(string $image, string &$said): CurlHandle
+    {
+        $upload = $this->handle(self::ORIGIN . '/api/v1/backoffice/users/' . $this->ownId() . '/avatar');
+        $sent = 0;
+        $paused = false;
+        \curl_setopt_array($upload, [
+            CURLOPT_COOKIEJAR => '/dev/null',
+            CURLOPT_UPLOAD => true,
+            CURLOPT_INFILESIZE => \strlen($image),
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_HTTPHEADER => ['Content-Type: image/png', 'Origin: ' . self::ORIGIN, 'Expect:'],
+            CURLOPT_HEADERFUNCTION => static function (CurlHandle $curl, string $line) use (&$said): int {
+                $said .= $line;
+
+                return \strlen($line);
+            },
+            CURLOPT_READFUNCTION => static function () use ($image, &$sent, &$paused): int|string {
+                if (!$paused && $sent > 0) {
+                    $paused = true;
+
+                    return CURL_READFUNC_PAUSE;
+                }
+
+                $chunk = \substr($image, $sent, 1_000);
+                $sent += \strlen($chunk);
+
+                return $chunk;
+            },
+        ]);
+
+        return $upload;
+    }
+
+    private function drive(CurlMultiHandle $running, float $seconds): void
+    {
+        $until = \microtime(true) + $seconds;
+
+        do {
+            \curl_multi_exec($running, $active);
+            \curl_multi_select($running, 0.05);
+        } while ($active > 0 && \microtime(true) < $until);
     }
 
     /**

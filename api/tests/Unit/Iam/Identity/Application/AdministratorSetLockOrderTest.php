@@ -156,7 +156,6 @@ final class AdministratorSetLockOrderTest extends TestCase
             new InlineTransactionManager(),
             new FixedActorContextFactory(ActorContext::system()),
             $this->administrationLock(),
-            AdministrationHolds::by(ActorContext::system(), $this->directory, $this->memberships),
         );
     }
 
