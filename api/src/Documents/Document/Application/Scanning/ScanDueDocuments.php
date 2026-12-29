@@ -19,8 +19,7 @@ use Throwable;
  *
  * A scanner that fails its probe leaves every `Received` row untouched: no claim, no epoch, no attempt, no custody
  * row, so an outage never moves a document toward `ScanFailed`. {@see WatchScanner} is told either way, and is what
- * says so. Once a return finds the scanner down the run claims
- * nothing more.
+ * says so. Once a return finds the scanner down the run claims nothing more.
  *
  * A pass is bounded in documents and in the time it may START another, because the scheduler worker that runs it
  * also owns the upload reaper's one-minute cadence, whose margin is computed on it.

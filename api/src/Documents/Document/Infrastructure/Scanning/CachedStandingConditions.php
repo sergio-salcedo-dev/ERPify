@@ -33,15 +33,7 @@ final readonly class CachedStandingConditions implements StandingConditions
     #[Override]
     public function find(ScannerCondition $condition): ?StandingCondition
     {
-        $stored = $this->pool->get(
-            $condition->value,
-            static function (ItemInterface $_, bool &$save): null {
-                $save = false;
-
-                return null;
-            },
-        );
-
+        $stored = $this->stored($condition);
         $since = \is_array($stored) ? self::instant($stored['since'] ?? null) : null;
 
         return $since instanceof DateTimeImmutable
@@ -63,6 +55,23 @@ final readonly class CachedStandingConditions implements StandingConditions
     public function forget(ScannerCondition $condition): void
     {
         $this->pool->delete($condition->value);
+    }
+
+    /**
+     * What an earlier pass, or an earlier release, left: nothing vouches for its shape.
+     *
+     * @SuppressWarnings("PHPMD.UnusedFormalParameter") the contract hands the item before the flag that refuses it
+     */
+    private function stored(ScannerCondition $condition): mixed
+    {
+        return $this->pool->get(
+            $condition->value,
+            static function (ItemInterface $item, bool &$save): null {
+                $save = false;
+
+                return null;
+            },
+        );
     }
 
     private static function instant(mixed $stored): ?DateTimeImmutable
