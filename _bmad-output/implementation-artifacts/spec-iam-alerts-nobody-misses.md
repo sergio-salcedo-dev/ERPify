@@ -45,7 +45,15 @@ Decided by the director under the owner's delegation, 2026-12-29. The record, wi
 
 ## Verification
 
-@@CHECKS@@
+| Check | Exit |
+|---|---|
+| `make php.unit`, whole (9146 tests, 21 skipped), `main` at `2bb311de` merged | 0 |
+| `make php.behat`, whole (787 scenarios), same tree | 0 |
+| `make -k php.quality.dry-run`, same tree | 2, `composer.check.missing-deps` alone |
+| The migration down and up again; `make db.diff` finds no changes; the schema is valid (before that merge, which brings no migration) | 0 |
+
+`composer.check.missing-deps` cannot run in this container (no `apcu`); CI decides. Each new test was seen red by
+breaking the production line it guards. The PWA suites were not run: nothing under `pwa/` changes.
 
 ## Where the review layers ran
 
