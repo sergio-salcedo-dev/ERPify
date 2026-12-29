@@ -196,6 +196,28 @@ Two invariants live in `FetchHttpClient` because it is the only place that can h
 
 Both the bounce and the sign-out navigation go through `navigation/infrastructure/hardNavigate`, which exists because a full-document navigation has three outcomes and only one is observable by catching: it can be **refused** (throws), **commit** (the document is discarded), or be **ignored** — a sandboxed navigable drops it silently, raising nothing. Keying recovery on the throw left both callers latched for the life of the document. `hardNavigate` reads the missing signal by elimination: a document that committed never observes its own budget elapsing, so a budget that does elapse (with no `pagehide`) means the document stayed, and the caller releases whatever it latched. The reading is deliberately one-sided — a real-but-slow navigation reports the same way — which is why the budget is generous, why every caller treats the report as "assume nothing left, make the affordance usable again", and why the sign-out message states the _wait_ rather than the _outcome_: announcing a failure there would be a lie told to the one user who cannot see the page change under them. `pagehide` is read with its `persisted` flag, because it states two different facts: `false` is the document being discarded (this navigation committed), `true` is bfcache entry or a freeze — iOS Safari fires it whenever the app is backgrounded — from which the document can come back, and treating that as a commit disarms the caller's only bound permanently. The destination is refused rather than trusted: `hardNavigate` is the one line the navigation linter will never look at again, so it puts every candidate through `safeInternalPath` and reports a non-internal one as `refused`.
 
+### Changing the organization
+
+A person may belong to several organizations, and a session is in one. `GET /me` lists them (`Identity.memberships`), and the back-office shell always names the active one: plain text with one membership, a button that opens the list with several.
+
+**The switch is a new document, never an update in place.** `useOrganizationSwitch(destination)` (`context/shared/access/application/`) claims the departure (`ORGANIZATION_SWITCH`) before it asks, so the refusals of whatever was in flight under the ended session start no navigation of their own, and `useMercureRealtime` closes its streams while that claim is held. When the server agrees it loads `/backoffice` with `hardNavigate`. The page it was on may name a record the other organization does not have. After a refusal, or no answer, it releases the claim and asks `/me` again (`revalidate()`): the switch may have happened with its answer lost. When the server agreed and the document stayed, the claim is kept and a dialog that cannot be closed covers the page.
+
+| State of the client | What a switch does to it |
+| --- | --- |
+| Component state, stores held by modules, the Next router cache, the session tag, open streams | gone with the document |
+| Filters, sort and cursor in the URL | left behind with it |
+| Theme, density, sidebar, views and columns in `localStorage`; the language cookie | kept: they are the person's, and hold no data of an organization |
+| `erpify:credential-replaced` in `localStorage` | written, for the other tabs |
+| Pictures in the HTTP cache | kept by the browser under `Vary: Cookie`, so the new session's cookie does not match them |
+
+There is no query cache, `sessionStorage`, IndexedDB, saved draft or service worker. **Whoever adds one adds its line here and its clearing to the switch.**
+
+**What is not saved.** `registerUnsavedWork()` / `useUnsavedWork()` (`context/shared/navigation/application/`) answer "would leaving lose something". `useZodForm` registers every form; a control with a draft of its own, an upload in progress and a secret shown once register themselves. The switch asks before it discards.
+
+**The other tabs** share the cookie, so their session moved with it. `<MovedSessionNotice>` hears the marker (`watchCredentialReplacedElsewhere`: the storage event, and a look when the tab is shown again, for one the browser froze) and revalidates, which loads the page again. An answer about another organization or person than the page was drawn for is never applied in place. With something unsaved it says so and waits: the server refuses to save it from there, but it can still be copied. Should a tab miss all that, its next request is refused with 409 `active-membership-changed` and `FetchHttpClient` loads the page again.
+
+**A choice that is owed.** When a sign-in cannot tell where the person wants to work, `/me` says `chooseOrganization`. `<OrganizationChoiceGate>` then draws nothing of the back office and sends them to `/choose-organization?next=<path>`, which lists the organizations, offers to sign out and goes on to the path that was asked for, without its query. With fewer than two memberships there is nothing to ask, so nobody is held there.
+
 ### Server-driven filtered search
 
 Filterable lists are **server-driven**: filtering, sorting, and keyset pagination are resolved by the API, not in the browser. The shared vocabulary mirrors the API's generic `filters[]` contract:

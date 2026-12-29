@@ -19,6 +19,8 @@ export const DepartureReason = {
    * again. Ends on a reload of the current page.
    */
   SESSION_MOVED: "session-moved",
+  /** The user is going on in another of their organizations. Ends on the start of the back office. */
+  ORGANIZATION_SWITCH: "organization-switch",
 } as const;
 
 export type DepartureReason = (typeof DepartureReason)[keyof typeof DepartureReason];

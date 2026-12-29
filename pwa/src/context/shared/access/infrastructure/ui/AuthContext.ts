@@ -65,6 +65,13 @@ export interface AuthContextValue {
    */
   refresh: () => Promise<Session | null>;
   /**
+   * Ask `/me` again without putting anything at risk: only an answer that decides is applied, so a network failure or
+   * an outage leaves the person signed in where they are. An answer about another organization, or another person, than
+   * the page was drawn for loads the page again instead of renaming it over old data. Any other probe, sign-in or
+   * sign-out that starts meanwhile wins over this one.
+   */
+  revalidate: () => Promise<void>;
+  /**
    * Sign out: revoke the current server-side session (so the server drops its
    * cookie) and clear the in-memory session. The server call is best-effort —
    * the local session is always cleared, so a failed revoke never leaves the

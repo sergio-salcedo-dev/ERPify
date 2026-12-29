@@ -1,7 +1,12 @@
 import { inject, injectable } from "inversify";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
-import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
+import type {
+  ApiRequestBody,
+  ApiResponseBody,
+} from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
+import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import type { Membership } from "../domain/Identity";
 import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 
@@ -30,6 +35,7 @@ const isSessionsEnvelope: ResponseGuard<SessionsEnvelope> = (body): body is Sess
  *  - `GET /sessions` → `{ data: [...] }` envelope of active sessions.
  *  - `POST /sessions/revoke-others` → 204 (revokes every session but the current).
  *  - `POST /sessions/revoke-current` → 204 (revokes this session; the server drops the cookie).
+ *  - `POST /sessions/switch-organization` → 204 (this session ends and another takes its place).
  */
 @injectable()
 export class ApiSessionsRepository implements SessionsRepository {
@@ -54,5 +60,17 @@ export class ApiSessionsRepository implements SessionsRepository {
       undefined,
       budgetMs === undefined ? undefined : { timeoutMs: budgetMs },
     );
+  }
+
+  async switchOrganization(membership: Membership, budgetMs: number): Promise<void> {
+    const body: ApiRequestBody<"iam_switch_organization"> = { membershipId: membership.id };
+    await this.httpClient.post<typeof body, void>(
+      API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION,
+      body,
+      undefined,
+      { timeoutMs: budgetMs },
+    );
+    // Naming the organization the session is already in confirms it and replaces nothing.
+    if (!membership.active) markCredentialReplaced();
   }
 }

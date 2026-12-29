@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
+import { DepartureReason } from "@/context/shared/navigation/application/departure";
+import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
 import type { TelemetryScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { addressesOf, type RealtimeTopic } from "@/context/shared/real-time/domain/RealtimeTopic";
@@ -87,6 +89,8 @@ export const REOPEN_PAUSE_MS = 30 * 1000;
  * cookie on stream error so the EventSource's automatic reconnect stays
  * authorized, opens it again when the API answers other topics or the hub refused
  * it, and abandons it when that re-mint is refused for good.
+ * Closed while the person goes on in another organization, whose feeds are not this page's, and opened again if the page
+ * stays.
  * Reusable across every entity's realtime feed; failures are routed through
  * `telemetry` (never user-facing). No-op on the server and when `topics` is empty.
  */
@@ -160,11 +164,21 @@ export function useMercureRealtime<E>({
     onReconnect?.();
   });
 
+  const changingOrganization = useDeparture() === DepartureReason.ORGANIZATION_SWITCH;
+  const interrupted = useRef(false);
+
   useEffect(() => {
+    if (changingOrganization) {
+      interrupted.current = true;
+      return;
+    }
     const topicList = JSON.parse(topicsKey) as RealtimeTopic[];
     if (topicList.length === 0 || globalThis.window === undefined) {
       return;
     }
+
+    const afterGap = interrupted.current;
+    interrupted.current = false;
 
     let subscription: { close(): void } | undefined;
     let openAddresses: readonly string[] = [];
@@ -319,7 +333,7 @@ export function useMercureRealtime<E>({
         if (addresses === null) {
           waitForTopics();
         } else {
-          openStream(addresses, false);
+          openStream(addresses, afterGap);
         }
       } catch (error) {
         // Best-effort: a missing cookie, an absent EventSource (SSR/test), or a
@@ -336,5 +350,5 @@ export function useMercureRealtime<E>({
     };
     // `authorizePath` / `scope` are stable per call site, so this preserves the
     // "topicsKey is effectively the only trigger" behavior.
-  }, [topicsKey, authorizePath, scope]);
+  }, [topicsKey, authorizePath, scope, changingOrganization]);
 }

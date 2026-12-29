@@ -11,10 +11,22 @@ export const CREDENTIAL_REPLACEMENT_WINDOW_MS = 30_000;
 // for the others.
 let actedOn: number | null = null;
 
+// Per document: the last marker it knows of, so it can tell another tab's from its own and from an old one.
+let known: number | null = null;
+
+function readMark(): number | null {
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY);
+    const markedAt = raw === null ? Number.NaN : Number(raw);
+    return Number.isFinite(markedAt) ? markedAt : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Called by the flows that replace the signed-in credential (change password, complete a reset, enable a second
- * factor),
- * which revoke every session and mint a new one onto the requesting tab. The cookie is shared, so
+ * Called by the flows that replace the session under every tab: change password, complete a reset, enable a second
+ * factor, and go on in another organization. Each ends the session in use and mints a new one onto the requesting tab. The cookie is shared, so
  * every other tab keeps working with the new one — except for requests that were already in flight
  * with the old one, whose 401 is not "the session ended".
  *
@@ -22,6 +34,7 @@ let actedOn: number | null = null;
  * that is unavailable (private mode, blocked) degrades to the previous behaviour.
  */
 export function markCredentialReplaced(now: number = Date.now()): void {
+  known = now;
   try {
     globalThis.localStorage.setItem(STORAGE_KEY, String(now));
   } catch {
@@ -46,19 +59,37 @@ function isInsideWindow(markedAt: number, now: number): boolean {
  * reloading in a loop.
  */
 export function takeCredentialReplacement(now: number = Date.now()): boolean {
-  let raw: string | null;
-  try {
-    raw = globalThis.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return false;
-  }
-  if (raw === null) return false;
-  const markedAt = Number(raw);
-  if (!Number.isFinite(markedAt)) return false;
+  const markedAt = readMark();
+  if (markedAt === null) return false;
   if (!isInsideWindow(markedAt, now)) return false;
   if (actedOn === markedAt) return false;
   actedOn = markedAt;
   return true;
+}
+
+/**
+ * Calls `onReplaced` once for each marker another tab leaves from now on. A tab in the background hears the storage
+ * event; one the browser froze hears nothing, so it looks again when it is shown.
+ */
+export function watchCredentialReplacedElsewhere(onReplaced: () => void): () => void {
+  known = readMark();
+  const look = (): void => {
+    const mark = readMark();
+    if (mark === null || mark === known) return;
+    known = mark;
+    onReplaced();
+  };
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === STORAGE_KEY) look();
+  };
+  globalThis.addEventListener("storage", onStorage);
+  globalThis.addEventListener("pageshow", look);
+  document.addEventListener("visibilitychange", look);
+  return () => {
+    globalThis.removeEventListener("storage", onStorage);
+    globalThis.removeEventListener("pageshow", look);
+    document.removeEventListener("visibilitychange", look);
+  };
 }
 
 // Per document: how many surfaces are holding the reload, and the reload a 401 asked for while they were.
@@ -105,6 +136,7 @@ export function credentialReplacementReloadIsOwed(now: number = Date.now()): boo
 /** Test seam: a fresh document has acted on nothing and holds nothing. */
 export function resetCredentialReplacementForTests(): void {
   actedOn = null;
+  known = null;
   holds = 0;
   deferredReload = null;
 }

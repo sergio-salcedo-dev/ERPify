@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   afterEach,
   beforeEach,
@@ -16,6 +16,11 @@ import {
 } from "@/context/shared/real-time/infrastructure/useMercureRealtime";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import {
+  claimDeparture,
+  DepartureReason,
+  releaseDeparture,
+} from "@/context/shared/navigation/application/departure";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { mercureSubscriber } from "@/context/shared/real-time/infrastructure/BrowserMercureSubscriber";
@@ -83,6 +88,26 @@ afterEach(() => {
 });
 
 describe("useMercureRealtime", () => {
+  it("closes its stream while the organization changes, and catches up if the page stays", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => void claimDeparture(DepartureReason.ORGANIZATION_SWITCH));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+
+    act(() => releaseDeparture());
+    await waitFor(() => expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(mercureSubscriber.subscribe).mock.lastCall?.[2]?.afterGap).toBe(true);
+  });
+
+  it("keeps its stream through any other departure", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => void claimDeparture(DepartureReason.SIGN_OUT));
+    expect(close).not.toHaveBeenCalled();
+    act(() => releaseDeparture());
+  });
+
   it("routes an authorize failure through telemetry.warn", async () => {
     authorizeCall.mockRejectedValue(refusal(HttpStatus.UNAUTHORIZED));
     const warn = vi.spyOn(telemetry, "warn").mockImplementation(() => {});

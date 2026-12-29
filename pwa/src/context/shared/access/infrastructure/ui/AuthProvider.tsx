@@ -14,6 +14,8 @@ import { telemetry } from "@/context/shared/observability/infrastructure";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { AuthContext, AuthStatus, type AuthContextValue } from "./AuthContext";
 import { SessionExpiryCurtain } from "./SessionExpiryCurtain";
+import { reloadForMovedSession } from "@/context/shared/navigation/infrastructure/movedSession";
+import { worksElsewhere } from "../../domain/memberships";
 import { clearSessionRedeemed } from "../redeemedSession";
 
 const IDENTITY_REPOSITORY_KEY = "IdentityRepository";
@@ -76,6 +78,10 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   // no protected content can flash before `/me` resolves. `hydrated` flips once
   // the probe (or a login re-probe) has settled.
   const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   const [hydrated, setHydrated] = useState(false);
   // The route an unavailable verdict was observed on (or VERDICT_BEING_REPROBED once a re-probe
   // for it started elsewhere), or null when the last probe decided. Bound to the route rather than
@@ -196,6 +202,18 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     return probe.session;
   }, [sequencedProbe, applyProbe, winningSession]);
 
+  const revalidate = useCallback(async (): Promise<void> => {
+    const ticket = probeSeqRef.current;
+    const probe = await resolveSession();
+    if (!probe.decided || ticket !== probeSeqRef.current) return;
+    const held = sessionRef.current;
+    if (held && probe.session && worksElsewhere(held.user, probe.session.user)) {
+      reloadForMovedSession();
+      return;
+    }
+    applyProbe(probe);
+  }, [resolveSession, applyProbe]);
+
   // A sign-in starts a session of its own, so whatever the previous one was opened by is not its to inherit.
   const login = useCallback((): Promise<Session | null> => {
     clearSessionRedeemed();
@@ -258,8 +276,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   }, [hydrated, unavailableAt, route, session]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, session, login, refresh, logout, override }),
-    [status, session, login, refresh, logout, override],
+    () => ({ status, session, login, refresh, revalidate, logout, override }),
+    [status, session, login, refresh, revalidate, logout, override],
   );
 
   return (

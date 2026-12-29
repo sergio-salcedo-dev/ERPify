@@ -19,6 +19,10 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 vi.mock("@/context/shared/observability/infrastructure", () => ({
   telemetry: { warn: vi.fn(), error: vi.fn() },
 }));
+const reloadForMovedSession = vi.hoisted(() => vi.fn());
+vi.mock("@/context/shared/navigation/infrastructure/movedSession", () => ({
+  reloadForMovedSession,
+}));
 // The provider binds a 503 verdict to the route it was observed on, so the tests drive the route.
 const nav = vi.hoisted(() => ({ pathname: "/backoffice" as string | null }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
@@ -870,5 +874,106 @@ describe("AuthProvider — the redeemed-session mark", () => {
     });
 
     expect(isSessionRedeemed()).toBe(true);
+  });
+});
+
+describe("AuthProvider — revalidate()", () => {
+  const north = { id: "0190a001-0000-7000-8000-0000000000a1", organizationName: "Norte" };
+  const south = { id: "0190a001-0000-7000-8000-0000000000a2", organizationName: "Sur" };
+  const inNorth: Identity = {
+    ...ADMIN,
+    memberships: [
+      { ...north, active: true },
+      { ...south, active: false },
+    ],
+  };
+
+  async function signedIn(identity: Identity = inNorth) {
+    me.mockResolvedValueOnce(identity);
+    const rendered = renderAuth();
+    await waitFor(() => expect(rendered.result.current.status).toBe(AuthStatus.AUTHENTICATED));
+    return rendered.result;
+  }
+
+  beforeEach(() => reloadForMovedSession.mockReset());
+
+  it("takes the list the server answers", async () => {
+    const result = await signedIn();
+    me.mockResolvedValueOnce({ ...inNorth, memberships: [{ ...north, active: true }] });
+
+    await act(() => result.current.revalidate());
+
+    expect(result.current.session?.user.memberships).toHaveLength(1);
+    expect(reloadForMovedSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the network fails", new Error("offline")],
+    ["the server cannot decide", unavailable()],
+  ])("keeps the person signed in when %s", async (_what, failure) => {
+    const result = await signedIn();
+    me.mockRejectedValueOnce(failure);
+
+    await act(() => result.current.revalidate());
+
+    expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
+    expect(result.current.session?.user.memberships).toHaveLength(2);
+  });
+
+  it("signs out when the server says the session is over", async () => {
+    const result = await signedIn();
+    me.mockResolvedValueOnce(null);
+
+    await act(() => result.current.revalidate());
+
+    expect(result.current.status).toBe(AuthStatus.UNAUTHENTICATED);
+  });
+
+  it.each([
+    [
+      "another organization",
+      {
+        ...inNorth,
+        memberships: [
+          { ...north, active: false },
+          { ...south, active: true },
+        ],
+      },
+    ],
+    ["another person", { ...inNorth, id: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5d" }],
+  ])("loads the page again for %s, and never renames it in place", async (_what, answer) => {
+    const result = await signedIn();
+    me.mockResolvedValueOnce(answer);
+
+    await act(() => result.current.revalidate());
+
+    expect(reloadForMovedSession).toHaveBeenCalledTimes(1);
+    expect(result.current.session?.user).toEqual(inNorth);
+  });
+
+  it("gives way to a sign-out that starts while it asks", async () => {
+    const result = await signedIn();
+    const answer = pending();
+    me.mockReturnValueOnce(answer.promise);
+
+    await act(async () => {
+      const asked = result.current.revalidate();
+      await result.current.logout();
+      answer.settle(inNorth);
+      await asked;
+    });
+
+    expect(result.current.session).toBeNull();
+  });
+
+  it("does not take the place of the first probe", async () => {
+    const first = pending();
+    me.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error("offline"));
+    const { result } = renderAuth();
+
+    await act(() => result.current.revalidate());
+    await act(async () => first.settle(inNorth));
+
+    expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
   });
 });

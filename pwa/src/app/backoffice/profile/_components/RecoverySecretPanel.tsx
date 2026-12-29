@@ -22,6 +22,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 import { useDateTimeProvider } from "@/context/shared/date-time-provider/infrastructure/useDateTimeProvider";
 import { useRecoverySecret } from "@/context/shared/access/application/useRecoverySecret";
 import { useFieldError } from "@/context/backoffice/user/infrastructure/ui/useFieldError";
@@ -190,6 +191,8 @@ export function MintedSecretNotice({
   onAcknowledge,
 }: Readonly<{ minted: MintedRecoverySecret; onAcknowledge: () => void }>) {
   const t = useTranslations("profile");
+  // Shown once: leaving the page loses it.
+  useUnsavedWork(true);
   return (
     <div
       className="recovery-secret__minted border-border bg-card space-y-3 rounded-lg border p-4"

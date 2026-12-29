@@ -38,6 +38,7 @@ export function WithSession({
     session,
     login: () => Promise.resolve(session),
     refresh: () => Promise.resolve(session),
+    revalidate: () => Promise.resolve(),
     logout: () => Promise.resolve(),
     override: () => undefined,
   };

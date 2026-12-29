@@ -90,5 +90,33 @@
     "planned": "{count, plural, one {Hay # módulo más previsto, marcado como «Pronto» en el menú.} other {Hay # módulos más previstos, marcados como «Pronto» en el menú.}}",
     "roadmapHint": "Abrir la hoja de ruta del producto",
     "roadmap": "Ver la hoja de ruta"
+  },
+  "organization": {
+    "label": "Organización:",
+    "change": "Cambiar de organización",
+    "instructions": "Elige dónde quieres trabajar. Se abrirá el inicio de esa organización.",
+    "list": "Tus organizaciones",
+    "filter": "Filtrar organizaciones",
+    "found": "{count, plural, one {# organización encontrada.} other {# organizaciones encontradas.}}",
+    "none": "Ninguna organización coincide con «{query}».",
+    "current": "Estás aquí",
+    "switching": "Abriendo {name}…",
+    "unconfirmed": "No se ha podido confirmar el cambio de organización",
+    "unsaved": {
+      "title": "Perderás lo que no has guardado",
+      "body": "En esta página hay cambios sin guardar o una operación en curso. Se perderán si cambias a {name}.",
+      "stay": "Quedarme aquí",
+      "discard": "Descartar y cambiar"
+    },
+    "stalled": {
+      "title": "Ya trabajas en {name}",
+      "body": "El cambio se ha hecho, pero la página de esa organización no se ha cargado.",
+      "load": "Cargar la página"
+    },
+    "moved": {
+      "title": "Esta página ya no está al día",
+      "body": "En otra pestaña has cambiado de organización o has renovado tu acceso. Lo que no has guardado aquí ya no se puede guardar: cópialo si lo necesitas y vuelve a cargar la página.",
+      "reload": "Volver a cargar"
+    }
   }
 }

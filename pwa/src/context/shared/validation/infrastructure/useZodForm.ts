@@ -10,6 +10,7 @@ import {
   type UseFormReturn,
 } from "react-hook-form";
 import type { ZodType } from "zod";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
 
 /**
  * `useZodForm` is the canonical bridge between a bounded context's Zod
@@ -29,6 +30,9 @@ import type { ZodType } from "zod";
  * });
  * ```
  *
+ * A form somebody has typed into counts as unsaved work while it is mounted, so whoever is about to discard the page can
+ * ask first.
+ *
  * Implementation note: zod 4's `ZodType<T>` and the latest
  * `@hookform/resolvers/zod` use slightly different generic shapes for the
  * "input" type, so we cast the schema once at this boundary. The contract
@@ -41,10 +45,12 @@ export function useZodForm<TValues extends FieldValues>(
 ): UseFormReturn<TValues> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const resolver = zodResolver(schema as any) as unknown as Resolver<TValues>;
-  return useForm<TValues>({
+  const form = useForm<TValues>({
     mode: "onSubmit",
     reValidateMode: "onChange",
     ...options,
     resolver,
   });
+  useUnsavedWork(form.formState.isDirty);
+  return form;
 }

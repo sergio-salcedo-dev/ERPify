@@ -90,5 +90,33 @@
     "planned": "{count, plural, one {# more module is planned and marked “Soon” in the menu.} other {# more modules are planned and marked “Soon” in the menu.}}",
     "roadmapHint": "Open the product roadmap",
     "roadmap": "See the roadmap"
+  },
+  "organization": {
+    "label": "Organization:",
+    "change": "Switch organization",
+    "instructions": "Choose where you want to work. The home page of that organization will open.",
+    "list": "Your organizations",
+    "filter": "Filter organizations",
+    "found": "{count, plural, one {# organization found.} other {# organizations found.}}",
+    "none": "No organization matches “{query}”.",
+    "current": "You are here",
+    "switching": "Opening {name}…",
+    "unconfirmed": "The change of organization could not be confirmed",
+    "unsaved": {
+      "title": "You will lose what you have not saved",
+      "body": "This page holds unsaved changes or something still in progress. They will be lost if you switch to {name}.",
+      "stay": "Stay here",
+      "discard": "Discard and switch"
+    },
+    "stalled": {
+      "title": "You now work in {name}",
+      "body": "The change is done, but the page of that organization did not load.",
+      "load": "Load the page"
+    },
+    "moved": {
+      "title": "This page is out of date",
+      "body": "In another tab you changed organization or renewed your access. What you have not saved here can no longer be saved: copy it if you need it, then load the page again.",
+      "reload": "Load again"
+    }
   }
 }

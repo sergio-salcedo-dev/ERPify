@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSessionsRepository } from "@/context/shared/access/infrastructure/ApiSessionsRepository";
 import { API_ENDPOINTS } from "@/context/shared/http-client/infrastructure/ApiEndpoints";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
@@ -69,5 +69,51 @@ describe("ApiSessionsRepository", () => {
       undefined,
       { timeoutMs: 1_500 },
     );
+  });
+
+  describe("switchOrganization()", () => {
+    const MARK = "erpify:credential-replaced";
+    const elsewhere = {
+      id: "0190a001-0000-7000-8000-0000000000b1",
+      organizationName: "Sur",
+      active: false,
+    };
+
+    beforeEach(() => localStorage.clear());
+
+    it("names the membership, gives the caller's budget and tells the other tabs", async () => {
+      const post = vi.fn().mockResolvedValue(undefined);
+
+      await new ApiSessionsRepository(httpClient({ post })).switchOrganization(elsewhere, 1_500);
+
+      expect(post).toHaveBeenCalledWith(
+        API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION,
+        { membershipId: elsewhere.id },
+        undefined,
+        { timeoutMs: 1_500 },
+      );
+      expect(localStorage.getItem(MARK)).not.toBeNull();
+    });
+
+    it("tells no other tab when the session stays where it was", async () => {
+      const post = vi.fn().mockResolvedValue(undefined);
+
+      await new ApiSessionsRepository(httpClient({ post })).switchOrganization(
+        { ...elsewhere, active: true },
+        1_500,
+      );
+
+      expect(localStorage.getItem(MARK)).toBeNull();
+    });
+
+    it("tells no other tab when it is refused, and hands the refusal on", async () => {
+      const refusal = new Error("refused");
+      const post = vi.fn().mockRejectedValue(refusal);
+
+      await expect(
+        new ApiSessionsRepository(httpClient({ post })).switchOrganization(elsewhere, 1_500),
+      ).rejects.toBe(refusal);
+      expect(localStorage.getItem(MARK)).toBeNull();
+    });
   });
 });

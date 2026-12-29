@@ -11,6 +11,11 @@ import {
   serverFieldError,
 } from "@/components/erpify";
 import { Button } from "@/components/ui/button";
+import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsavedWork";
+import {
+  currentDeparture,
+  DepartureReason,
+} from "@/context/shared/navigation/application/departure";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import type { ProblemDetails } from "@/context/shared/error/domain/ProblemDetails";
@@ -541,12 +546,15 @@ function RecoveryCodesNotice({
   onAcknowledge,
 }: Readonly<{ codes: readonly string[]; onAcknowledge: () => void }>) {
   const t = useTranslations("profile");
+  useUnsavedWork(true);
   // While the codes are on screen nothing may discard them unasked: the activation that issued them replaced the
   // session cookie, so a request still in flight with the old one would otherwise reload the page under the new
   // one — held until they are acknowledged — and leaving the page asks first.
   useEffect(() => {
     const release = holdCredentialReplacementReload();
     const warn = (event: BeforeUnloadEvent): void => {
+      // Whoever changes organization was asked before it began, and cannot take it back by staying.
+      if (currentDeparture() === DepartureReason.ORGANIZATION_SWITCH) return;
       event.preventDefault();
     };
     globalThis.addEventListener("beforeunload", warn);
