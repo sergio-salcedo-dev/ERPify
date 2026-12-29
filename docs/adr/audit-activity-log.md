@@ -331,9 +331,9 @@ NOT NULL) ORDER BY id FOR UPDATE)`.
 - Adquiere en `id` ascendente —el orden que el `DELETE` y el pase de actor se imponen a sí mismos y que
   `DbalAuditSubjectRowLock` impone al de recurso en los caminos que lo toman— y no escribe `level`,
   `occurred_on` ni `action`, así que no acorta un lote del `DELETE`. Sin `LIMIT`: tras el `DELETE` de su nivel
-  sólo las filas exentas quedan más allá del umbral. Medido en PostgreSQL 18 sobre población sembrada y
-  `ANALYZE`ada: bitmap scan de `audit_log_level_idx` y sort por `id`, nunca un seq scan; por eso no hay índice
-  parcial atado a `ACTIONS`, que exigiría una migración cada vez que el conjunto cambie.
+  sólo las filas exentas quedan más allá del umbral. Medido en PostgreSQL 19 sobre población sembrada y
+  `ANALYZE`ada: scan de `audit_log_organization_action_idx`, un descenso por organización, y sort por `id`, nunca un
+  seq scan; por eso no hay índice parcial atado a `ACTIONS`, que exigiría una migración cada vez que el conjunto cambie.
 - Los niveles corren en el orden de `AuditLevel::cases()`: un nivel cuya sentencia falle una y otra vez detiene
   el `DELETE` y el vaciado de todos los posteriores hasta que se arregle (la forma ya existía para el `DELETE`).
 Dentro de la ventana la única vía de eliminación sigue siendo el pase de actor, que casa por `actor_id`: la
@@ -978,15 +978,21 @@ under the owner's delegation), 2026-12-29.
   policy compares with, so a row cannot name an organization other than the one its connection acts for. No producer
   chooses, and `AuditMetadataKey` gains no key. Discarded: passing the id from PHP, a second source that can
   disagree with the first, which the policy would turn into a failed write.
-- **What carries no organization**, traced over the whole acceptance suite: a refused or throttled sign-in and recovery
-  (`USER_LOCKED`, `PASSWORD_RECOVERY_THROTTLED`, a second-factor code presented at sign-in), anonymous requests, every schedule (`ACCOUNT_LOCKOUT_NOTIFIED`,
-  `STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's evidence) and every command that does not declare `--organization`
-  (`audit:gdpr:erase`, `bank-account:gdpr:erase-subject`, creating the first administrator). A
-  row about an identity is not attributed through its memberships: a person may have several. Whatever later puts an
-  organization in context for one of these is followed without a change here. **The cost:** an administrator no
-  longer finds these in the timeline, a lockout included; the mail about it is unaffected.
-- **Rows older than the column** go to the only organization when an account did them or they describe a change, and to
-  nobody otherwise. Discarded: giving it every row, which would publish to it the traffic D7 hides.
+- **A row about a person takes that person's organization**, not the one of whoever's request or tick it is. A lockout, a
+  throttled recovery, a second-factor code, a redeemed recovery secret and the notices a schedule sends about one account are
+  written through `RecordIdentityAudit`, which reads the membership and writes the row inside `OrganizationScope::within()`.
+  Their administrators are who has to act on them. A person with no membership, or with several, names none, and the row
+  stays whose the unit of work is. The lookup is one statement that only a known address would pay, so on a sign-in the row
+  of a lockout is written after the response, as that of a throttled recovery already was. Discarded: leaving them to nobody,
+  which hides from an organization that one of its accounts was locked; one row per membership, which counts one event
+  several times.
+- **What carries no organization**: a refused sign-in or recovery that resolved to nobody, an anonymous request, a
+  schedule's row about the installation (`STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's evidence) and what a command
+  that does not declare `--organization` writes about anything but one member (`audit:gdpr:erase`,
+  `bank-account:gdpr:erase-subject`). The routes that answer before anybody is identified act for nobody even when a
+  session of the browser is live, and `PreIdentityRoutes` lists them.
+- **Rows older than the column** go to the only organization when an account did them, they describe a change or they are
+  about a member, and to nobody otherwise. Discarded: giving it every row, which would publish to it the traffic D7 hides.
 - **The query names the organization and the policy holds it**, over the timeline, a record's history, the export and the
   detail; the row of another organization answers like an id that does not exist. The export's own connection is given
   its organization by the same middleware. The cursor seals the organization, so one of another, or one issued before,
@@ -1002,9 +1008,15 @@ under the owner's delegation), 2026-12-29.
   the application's they would find nothing and report success. Each is a line of `api/.tenant-bypass-allowlist`.
 - **The insert names no conflict target.** `ON CONFLICT (id)` makes PostgreSQL ask whether the writer may read the row, so
   it refuses every row of nobody.
-- **Indexes led by the organization** for what a page is read by: the timeline, the action and the kind of actor. The
-  actor, the resource, the correlation and the level keep theirs, which narrow to a few rows first. Over 1.5 million rows,
-  beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+- **Indexes led by the organization** for what a page is read by: the timeline, the action, the level and the kind of
+  actor. The actor, the resource and the correlation keep theirs, whose values name a few rows whoever holds them. Over
+  1.5 million rows, beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+  A level an organization rarely has took 200 to 240 ms by the timeline, and takes under 0.1 ms.
+  The one by level replaces `(level, occurred_on)`: kept beside it, the planner took the old one for the timeline
+  and discarded the rows of the others. The prune reads the new one, one descent for each organization: at most 15 ms a
+  batch over 500 of them, against 0.5 to 7 ms.
+- **One export at a time for each organization**, under the two of the whole deployment (D5.2), so one cannot keep the
+  others from exporting. That somebody else is exporting still shows when both places are taken.
 - **`action contains` is answered from the organization's vocabulary.** `LIKE` is not leakproof, so the policy runs before
   it and a trigram index is never used. Over the same rows, a fragment that matches nothing:
 
@@ -1122,9 +1134,9 @@ y ninguna consulta usa operadores CIDR/subred — solo se almacena como evidenci
 string-backed (`EnumType` es una constraint de Symfony Validator, no un Doctrine `Type`; no se usan
 enums nativos de Postgres). Los conjuntos cerrados de `actor_type` y de `level` los refuerza cada uno un `CHECK` (D7).
 
-Índices previstos: `(actor_id, occurred_on)` (jornada), `(correlation_id)` (request), `(level,
-occurred_on)` (retención/prune), `(resource_type, resource_id)` (investigación por recurso), y los tres encabezados por
-`organization_id` con los que se lee una página (D5.3).
+Índices previstos: `(actor_id, occurred_on)` (jornada), `(correlation_id)` (request), `(resource_type, resource_id)`
+(investigación por recurso), y los cuatro encabezados por `organization_id` con los que se lee una página (D5.3); el de
+`level` sirve además a la retención.
 
 ## Alcance de captura — Fase 1
 

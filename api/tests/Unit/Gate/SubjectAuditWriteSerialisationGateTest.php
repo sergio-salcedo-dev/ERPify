@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\IdentityRowLock;
+use Erpify\Iam\Identity\Application\RecordIdentityAudit;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\SubjectAuditWriteMechanisms;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -14,14 +15,15 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Every audit row the identity module writes naming its subject — `AuditResource::of(FulfilIdentityErasure::
- * SUBJECT_RESOURCE_TYPE, …)` under `Iam/Identity/Application` — is serialised with that subject's
+ * SUBJECT_RESOURCE_TYPE, …)`, or a `->record(` of a property typed {@see RecordIdentityAudit}, which writes that row
+ * for its caller, under `Iam/Identity/Application` — is serialised with that subject's
  * `identity_user` row, so it cannot commit after an erasure's pass over the trail has run. A row that does is
  * residue nothing clears: the erasure redacts only what is committed when it passes.
  *
  * A site is serialised in one of three ways, and the sweep names which ({@see SubjectAuditWriteMechanisms}):
  *  - `row-lock` — the site, or a private method every call of which, sits inside the closure handed to
  *    {@see IdentityRowLock::whileHeld()} or {@see IdentityRowLock::whileHeldByEmail()};
- *  - `locking-read` — every call of the method holding the site sits inside a `->transactional(` closure, after
+ *  - `locking-read` — the site, or every call of the method holding it, sits inside a `->transactional(` closure, after
  *    a `->…ForUpdate(` read in that same closure;
  *  - `creates-subject` — every call of it follows a `User::invite(` in the same method, so the audited identity
  *    is created in the transaction that writes the row and no erasure can hold or reach it first;
@@ -40,6 +42,8 @@ use PHPUnit\Framework\TestCase;
  * ({@see FulfilIdentityErasure}) spells the constant through `self::` and is outside the sweep by construction.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversNothing]
 final class SubjectAuditWriteSerialisationGateTest extends TestCase
@@ -56,6 +60,8 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'EnrolTotpFactor.php' => 'locking-read',
         'GenerateRecoveryCodes.php' => 'locking-read',
         'InviteUser.php' => 'creates-subject',
+        // Holds no lock itself: each of its callers does, and is a site of its own here.
+        'RecordIdentityAudit.php' => 'unserialised',
         'RecordInvitationAudit.php' => 'locking-read',
         'RecordLockoutAuditBestEffort.php' => 'row-lock',
         'RecordLockoutNoticeAuditBestEffort.php' => 'row-lock',
@@ -69,7 +75,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 15;
+    private const int SITES = 16;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void
@@ -103,6 +109,40 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
             'A row naming the identity subject must be written under IdentityRowLock or after a locking read in '
             . 'the same transaction; a new writer is listed here once it is.',
         );
+    }
+
+    /** The sweep reads one directory, so a caller elsewhere would write unseen. */
+    #[Test]
+    public function onlyTheSweptDirectoryWritesThroughTheRecorder(): void
+    {
+        $callers = [];
+
+        foreach (ApiSourceFiles::phpFiles(ApiSourceFiles::root()) as $file) {
+            $path = $file->getPathname();
+
+            if (\str_contains((string) \file_get_contents($path), 'RecordIdentityAudit')) {
+                $callers[] = \str_contains($path, self::SCOPE) ? self::SCOPE : $path;
+            }
+        }
+
+        $this->assertSame([self::SCOPE], \array_values(\array_unique($callers)));
+    }
+
+    #[Test]
+    public function aWriteThroughTheRecorderIsReadAsOneOfItsCaller(): void
+    {
+        $this->assertSame(['row-lock', 'unserialised'], $this->mechanismsOf(<<<'PHP'
+            <?php
+            final class A {
+                public function __construct(private RecordIdentityAudit $audit, private Other $other) {}
+                public function record(string $id): void {
+                    $this->rows->whileHeld($id, function () use ($id): void { $this->audit->record('X', $id); });
+                    $this->audit->record('X', $id);
+                    $this->other->record('X', $id);
+                    $this->audit->recordOfNobody('X');
+                }
+            }
+            PHP));
     }
 
     #[Test]
@@ -197,6 +237,24 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
                 }
                 private function audit(string $id): void {
                     $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $id));
+                }
+            }
+            PHP));
+    }
+
+    #[Test]
+    public function aWriteDirectlyInTheClosureIsJudgedByItsOwnPlace(): void
+    {
+        $this->assertSame(['unserialised', 'locking-read'], $this->mechanismsOf(<<<'PHP'
+            <?php
+            final class A {
+                public function __construct(private RecordIdentityAudit $audit) {}
+                public function run(string $id): void {
+                    $this->tx->transactional(function () use ($id): void {
+                        $this->audit->record('X', $id);
+                        $user = $this->users->findByIdForUpdate($id);
+                        $this->audit->record('X', $id);
+                    });
                 }
             }
             PHP));

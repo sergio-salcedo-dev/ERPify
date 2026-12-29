@@ -30,6 +30,7 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -183,7 +184,7 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
             new ProbingTotpFactorRepository($this->service(TotpFactorRepository::class), $afterFactorLock(...)),
             $this->service(Keystore::class),
             $this->service(RevokeAllSessions::class),
-            $audit ?? new RecordingAuditLogger(),
+            IdentityAudits::to($audit ?? new RecordingAuditLogger()),
             $this->service(ActorContextFactory::class),
             $this->service(OwedAdministratorAlertRepository::class),
             $this->service(SendSecondStepNoticeEmailBestEffort::class),

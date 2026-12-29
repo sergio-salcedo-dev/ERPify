@@ -94,7 +94,6 @@ final class AuditLogSchemaListenerTest extends TestCase
         return [
             'audit_log_actor_idx' => SchemaShape::regularIndex('actor_id', 'occurred_on'),
             'audit_log_correlation_idx' => SchemaShape::regularIndex('correlation_id'),
-            'audit_log_level_idx' => SchemaShape::regularIndex('level', 'occurred_on'),
             'audit_log_organization_action_idx' => SchemaShape::regularIndex(
                 'organization_id',
                 'action',
@@ -104,6 +103,12 @@ final class AuditLogSchemaListenerTest extends TestCase
             'audit_log_organization_actor_type_idx' => SchemaShape::regularIndex(
                 'organization_id',
                 'actor_type',
+                'occurred_on',
+                'id',
+            ),
+            'audit_log_organization_level_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'level',
                 'occurred_on',
                 'id',
             ),

@@ -331,7 +331,7 @@ final class ResetSecondFactorTest extends TestCase
                 new FixedClock(SystemClock::now()),
                 new RecordingSessionSubjectLock(),
             ),
-            $this->audit,
+            IdentityAudits::to($this->audit),
             new FixedActorContextFactory($actor ?? ActorContext::forUser(self::ACTOR_ID)),
             new InMemoryOwedAdministratorAlertRepository(),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),

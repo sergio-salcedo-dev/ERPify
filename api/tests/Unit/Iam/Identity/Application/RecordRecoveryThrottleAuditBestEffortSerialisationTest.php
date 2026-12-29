@@ -24,6 +24,8 @@ use RuntimeException;
  * {@see \Erpify\Tests\Functional\Iam\Identity\LateAuditWriterErasureSerialisationFunctionalTest}.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(RecordRecoveryThrottleAuditBestEffort::class)]
 final class RecordRecoveryThrottleAuditBestEffortSerialisationTest extends TestCase
@@ -125,7 +127,7 @@ final class RecordRecoveryThrottleAuditBestEffortSerialisationTest extends TestC
         return new RecordRecoveryThrottleAuditBestEffort(
             $budget ?? new FixedRecoveryThrottleAuditBudget(granted: true),
             $identityRows,
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             $logger ?? new RecordingLogger(),
         );
     }

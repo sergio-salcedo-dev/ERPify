@@ -61,8 +61,9 @@ final readonly class SymfonyAccountLockedEmailSender implements AccountLockedEma
     }
 
     /**
-     * The alert to the other administrators says what kind of account was locked and nothing about which: no name,
-     * no address, no time — the audit trail holds those for an administrator who signs in to look.
+     * The alert to the other administrators says what kind of account was locked and nothing about which: no name, no
+     * address, no time — the audit trail of that account's organization holds those for an administrator who signs in
+     * to look, and the copy says whom to ask when it is not listed there.
      */
     #[Override]
     public function sendAdministratorAlert(#[SensitiveParameter] MailRecipient $recipient): void

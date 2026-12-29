@@ -26,6 +26,7 @@ use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\SubjectRowLockProbingAuditLogger;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -460,31 +461,35 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
         $logger = new Logger('late-audit-writer', [$this->reports]);
 
         return match ($writer) {
-            'lockout' => fn () => (new RecordLockoutAuditBestEffort($identityRows, $auditLogger, $logger))
+            'lockout' => fn () => (new RecordLockoutAuditBestEffort(
+                $identityRows,
+                IdentityAudits::to($auditLogger),
+                $logger,
+            ))
                 ->record($this->subjectId),
             'lockout notice' => fn () => (
-                new RecordLockoutNoticeAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordLockoutNoticeAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->record($this->subjectId, null),
             'recovery throttle' => fn () => (new RecordRecoveryThrottleAuditBestEffort(
                 $this->alwaysGrantedBudget(),
                 $identityRows,
-                $auditLogger,
+                IdentityAudits::to($auditLogger),
                 $logger,
             ))->record($this->subjectEmail),
             'recovery secret' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordMinted($this->subjectId),
             'recovery secret redeemed' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedeemed($this->subjectId),
             'recovery secret revoked' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRevoked($this->subjectId),
             'recovery secret redemption compensated' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedemptionCompensated($this->subjectId),
             'recovery secret redemption interrupted' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedemptionInterrupted($this->subjectId),
             default => $this->fail("unknown writer {$writer}"),
         };

@@ -20,6 +20,8 @@ use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SortFieldMap;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
@@ -87,9 +89,47 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
     }
 
     /**
-     * The base query of both is the same text. A cursor minted before the organization entered the fingerprint is
-     * refused the same way, because its fingerprint is one no organization's query has.
+     * The release before the trail was scoped bound a cursor to everything but the organization. A page left open over
+     * the deploy asks with one of those.
      */
+    #[Test]
+    public function aCursorThatNamesNoOrganizationIsRejected(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seedTimeline();
+            $page = $this->paginate($this->plainQuery());
+            $this->assertNotNull($page->nextCursor);
+
+            $bound = [
+                'table' => 'audit_log',
+                'sort' => 'occurred_on',
+                'direction' => 'DESC',
+                'limit' => self::PAGE_LIMIT,
+                'filters' => [],
+                'baseQuery' => $this->plainQuery()->getSQL(),
+            ];
+            $codec = self::getContainer()->get(CursorCodec::class);
+            $this->assertInstanceOf(CursorCodec::class, $codec);
+            // Opening the current one with the same parts and the organization shows that nothing else differs.
+            $current = $codec->decode(
+                $page->nextCursor,
+                $this->fingerprintOf(['organization' => FixedTenantContext::ORGANIZATION_ID] + $bound),
+                Cursor::DIRECTION_AFTER,
+            );
+            $earlier = $codec->encode(
+                new Cursor($current->version, $current->direction, $current->values, $this->fingerprintOf($bound)),
+            );
+
+            try {
+                $this->paginate($this->plainQuery(), $earlier);
+                $this->fail('A cursor that names no organization must be rejected.');
+            } catch (InvalidCursor $invalidCursor) {
+                $this->assertSame(InvalidCursorCause::Fingerprint, $invalidCursor->cause);
+            }
+        });
+    }
+
+    /** The base query of both is the same text. */
     #[Test]
     public function aCursorOfOneOrganizationIsRejectedByAnother(): void
     {
@@ -167,6 +207,14 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
                 return $entry;
             },
         );
+    }
+
+    /**
+     * @param array<string, mixed> $bound
+     */
+    private function fingerprintOf(array $bound): string
+    {
+        return \hash('xxh128', \json_encode($bound, JSON_THROW_ON_ERROR));
     }
 
     private function plainQuery(): QueryBuilder

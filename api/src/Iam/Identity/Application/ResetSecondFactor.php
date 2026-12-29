@@ -18,9 +18,6 @@ use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -73,7 +70,7 @@ final readonly class ResetSecondFactor
         private TotpFactorRepository $factors,
         private Keystore $keystore,
         private RevokeAllSessions $revokeAllSessions,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
         private ActorContextFactory $actorContext,
         private OwedAdministratorAlertRepository $administratorAlerts,
         private SendSecondStepNoticeEmailBestEffort $notices,
@@ -113,7 +110,7 @@ final readonly class ResetSecondFactor
             $this->factors->remove($factor);
             $this->keystore->destroy(TotpSecretVault::scopeOf($factor->scopeId()), DestroyReason::CredentialRetired);
             $this->revokeAllSessions->revoke($userId);
-            $this->auditReset($userId);
+            $this->audit->record(self::RESET_ACTION, $userId);
 
             if (\in_array(Role::ADMIN, $user->roles(), true)) {
                 $this->administratorAlerts->owe(
@@ -134,14 +131,5 @@ final readonly class ResetSecondFactor
         if ($this->actorContext->current()->isUser($userId)) {
             throw SelfSecondFactorResetForbidden::forActor($userId);
         }
-    }
-
-    private function auditReset(string $userId): void
-    {
-        $this->auditLogger->log(
-            self::RESET_ACTION,
-            AuditLevel::SECURITY,
-            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-        );
     }
 }

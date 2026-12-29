@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 
 use Doctrine\DBAL\Connection;
+use Override;
+use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * The distinct actions one organization's audit trail holds, searched by a fragment of their name.
+ * Reads the actions from the trail itself, name by name along an index.
  *
  * It exists because a pattern cannot be answered by an index here. `LIKE` is not leakproof, so PostgreSQL evaluates it
  * only on rows the row-level security policy has already admitted, and a trigram index over `action` is never used: a
@@ -18,15 +20,14 @@ use Doctrine\DBAL\Connection;
  * The caller reads the names before it asks for the rows, rather than embedding this query in that one: the planner
  * cannot estimate a list it has not seen, and walks the whole trail for the empty one.
  */
-final readonly class OrganizationActions
+#[AsAlias(AuditActions::class)]
+final readonly class OrganizationActions implements AuditActions
 {
     public function __construct(private Connection $connection)
     {
     }
 
-    /**
-     * @return list<string> the actions whose name contains the text, whatever its case
-     */
+    #[Override]
     public function containing(string $organizationId, string $text): array
     {
         /** @var list<string> */

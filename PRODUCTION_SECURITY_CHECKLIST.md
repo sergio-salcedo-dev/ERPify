@@ -1649,10 +1649,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`LoginThrottleSpendFunctionalTest`).
 - [ ] **What a failed login for an existing identity still pays that an unknown address does not is UNMEASURED.**
       An `ACTIVE` identity below the threshold pays the counter's UPDATE (plus its `event_store`/outbox rows on
-      the attempt that trips the lock, and on that same attempt the lockout projection's own transaction —
-      BEGIN, a `SELECT … FOR KEY SHARE` of the row and the `audit_log` INSERT, since that projection
-      serialises on the subject's row against an erasure; pinned as the only extra round trips in
-      `LoginAttemptRegistrarExistenceShapeTest`); every existing identity pays the hydration of its row inside
+      the attempt that trips the lock, and nothing else: that lockout's audit row is written after the
+      response by `LockoutAuditListener`, and `LoginAttemptRegistrarExistenceShapeTest` holds the attempt to
+      no further read or transaction); every existing identity pays the hydration of its row inside
       the locked read; and its locked read can WAIT behind another transaction holding that row — a concurrent failed
       attempt against the same address, a successful login's clear, an unlock or a redemption — where a read
       over no row never waits. An attacker controls that concurrency, though each wait is short because the
@@ -3753,6 +3752,14 @@ mitigated state. Accepting one means recording who accepted it and against which
       `set_config` first. Parameterised queries remain the control for that.
       **The workers hold the sweep role's password** for the retention prune and the reconcilers of the audit
       trail, which are the only holders of that connection. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
+      exports are running" tells the third to ask that others are.
+      **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
+      secret in a browser where somebody else is signed in writes the row in the trail of the person it is about,
+      with the signed-in one as its actor: an id that organization cannot resolve to anybody.
+      **An erasure's evidence counts rows of every organization**, and the one it was asked from reads that count.
+      No second organization can be created until it is bounded: `identity:gdpr:erase-subject` is marked in
+      `api/.tenant-entry-points`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every bank id, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR

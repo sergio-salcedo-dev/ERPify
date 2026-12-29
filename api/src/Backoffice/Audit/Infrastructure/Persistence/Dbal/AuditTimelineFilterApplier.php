@@ -6,6 +6,7 @@ namespace Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Erpify\Shared\Search\Domain\Exception\InvalidSearchValue;
 use Erpify\Shared\Search\Domain\Exception\UnknownSearchField;
@@ -33,8 +34,14 @@ final readonly class AuditTimelineFilterApplier
 {
     private const string ACTION = 'a.action';
 
-    public function __construct(private OrganizationActions $actions)
+    public function __construct(private AuditActions $actions)
     {
+    }
+
+    /** Reads the snapshot's vocabulary, once for each fragment, because nothing changes in it. */
+    public static function overSnapshotOf(Connection $connection): self
+    {
+        return new self(new RememberedAuditActions(new OrganizationActions($connection)));
     }
 
     public function apply(

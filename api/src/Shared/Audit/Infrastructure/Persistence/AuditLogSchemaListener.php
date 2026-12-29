@@ -95,15 +95,18 @@ final class AuditLogSchemaListener extends InjectedTableSchemaListener
             ->setIndexes(
                 $this->index('audit_log_actor_idx', 'actor_id', 'occurred_on')->create(),
                 $this->index('audit_log_correlation_idx', 'correlation_id')->create(),
-                $this->index('audit_log_level_idx', 'level', 'occurred_on')->create(),
                 $this->index('audit_log_resource_idx', 'resource_type', 'resource_id')->create(),
                 // The timeline's own indexes lead with the organization, whose predicate every read of it carries.
-                // Together with the key they serve the keyset order in both directions, unfiltered, by action and by
-                // kind of actor: a rare value is found without walking the rest of the organization's trail. The
-                // actor, resource and correlation filters keep the indexes above, because a value of theirs is an id
-                // that one organization's rows hold and the predicate discards next to nothing.
+                // Together with the key they serve the keyset order in both directions, unfiltered, by action, by
+                // level and by kind of actor: a rare value is found without walking the rest of the organization's
+                // trail. The actor, resource and correlation filters keep the indexes above, because a value of
+                // theirs is an id whose rows are few whoever holds them. The prune reads the one by level over every
+                // organization, one descent for each; a second index by level alone would serve it, and would be
+                // taken for the timeline too, where it reads and discards the rows of the others.
                 $this->index('audit_log_organization_timeline_idx', 'organization_id', 'occurred_on', 'id')->create(),
                 $this->index('audit_log_organization_action_idx', 'organization_id', 'action', 'occurred_on', 'id')
+                    ->create(),
+                $this->index('audit_log_organization_level_idx', 'organization_id', 'level', 'occurred_on', 'id')
                     ->create(),
                 $this->index(
                     'audit_log_organization_actor_type_idx',

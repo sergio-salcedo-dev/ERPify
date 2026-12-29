@@ -327,7 +327,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                 ],
             ),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($users),
+                IdentityAudits::to($this->audit),
+                new NullLogger(),
+            ),
             FixedClock::at(self::NOW),
             $logger,
         );
@@ -381,7 +385,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($users),
+                IdentityAudits::to($this->audit),
+                new NullLogger(),
+            ),
             $clock,
             new NullLogger(),
         );

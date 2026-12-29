@@ -92,7 +92,7 @@ final class VerifySecondStepLockAlertTest extends TestCase
             new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             new RecordingSecondFactorCodeBudget(),
-            new RecordingAuditLogger(),
+            IdentityAudits::to(new RecordingAuditLogger()),
             $this->transactions,
             FixedClock::at(self::NOW),
             $this->alerts,

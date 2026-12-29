@@ -712,6 +712,8 @@ deptrac:
             - Erpify\Iam\Identity\Infrastructure\Security\SecurityUser
         Erpify\Iam\Invitation\Infrastructure\Http\InviteUserRequest:
             - Erpify\Iam\Identity\Infrastructure\Http\ExistingCredential
+        Erpify\Iam\Identity\Application\RecordIdentityAudit:
+            - Erpify\Organization\Membership\Application\FindUserOrganizationId
         Erpify\Iam\Identity\Application\RevokeSessionsBestEffort:
             - Erpify\Iam\Session\Application\RevokeAllSessions
         Erpify\Iam\Identity\Application\ResetSecondFactor:

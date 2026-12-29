@@ -159,12 +159,17 @@ final class MailNamedStepsGateTest extends TestCase
                     'second_step.administrator_reset.contact',
                 ],
             ],
+            'users' => [
+                '/name: routes\("users"\),\s+path: `\$\{BASE\}\/users`,\s+icon: \w+,\s+'
+                    . 'permission: Permission\.USERS_READ,/',
+                ['second_step.administrator_locked.contact'],
+            ],
         ];
 
         foreach (Locale::cases() as $locale) {
             foreach ($pages as $route => [$entry, $phrases]) {
                 foreach ($phrases as $phrase) {
-                    yield $locale->value . ': ' . $phrase => [$locale, $phrase, $route, $entry];
+                    yield $locale->value . ': ' . $phrase . ', in ' . $route => [$locale, $phrase, $route, $entry];
                 }
             }
         }
@@ -185,6 +190,29 @@ final class MailNamedStepsGateTest extends TestCase
             Permission::fromString('auditTrail.read'),
             [Role::ADMIN->value],
         ));
+    }
+
+    /**
+     * A person's page shows a locked second step and never a sign-in lock, so only the alert about the first sends
+     * its reader there.
+     */
+    #[Test]
+    public function thePageOfAPersonShowsALockedSecondStep(): void
+    {
+        $this->assertStringContainsString(
+            '<UserSecondFactorControl user={user}',
+            $this->read('pwa/src/app/backoffice/users/_components/UserDetailView.tsx'),
+        );
+        $control = $this->read('pwa/src/app/backoffice/users/_components/UserSecondFactorControl.tsx');
+        $this->assertStringContainsString('const locked = user.secondFactorLocked', $control);
+        $this->assertStringContainsString('t("factor.locked")', $control);
+
+        foreach (Locale::cases() as $locale) {
+            $this->assertStringNotContainsString(
+                $this->labelOf($locale, 'routes', 'users'),
+                $this->sentence($locale, 'administrator_locked.contact'),
+            );
+        }
     }
 
     /** The page both ways back are on is called what the client calls it elsewhere. */

@@ -39,6 +39,11 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
 
     private const int RARE_ROWS = 40;
 
+    /** Several pages of them, so that sorting them all is dearer than reading the first page in order. */
+    private const int SMALL_ROWS = 400;
+
+    private const int OTHER_ROWS = 5000;
+
     private const int PAGE_SIZE = 26;
 
     private Connection $connection;
@@ -60,9 +65,12 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
         $this->enterOrganization($this->large);
         $this->plant('PLAN_FREQUENT', 'user', self::FREQUENT_ROWS, "g * interval '30 seconds'");
-        $this->plant('PLAN_RARE', 'system', self::RARE_ROWS, "interval '3 years' + g * interval '1 day'");
+        $this->plant('PLAN_RARE', 'system', self::RARE_ROWS, "interval '3 years' + g * interval '1 day'", 'security');
         $this->enterOrganization($this->small);
-        $this->plant('PLAN_SMALL', 'user', self::RARE_ROWS, "interval '3 years' + g * interval '1 day'");
+        $this->plant('PLAN_SMALL', 'user', self::SMALL_ROWS, "interval '3 years' + g * interval '1 day'");
+        // The level that is rare in the large one is what most rows of another are.
+        $this->enterOrganization(Uuid::generate());
+        $this->plant('PLAN_OTHER', 'user', self::OTHER_ROWS, "g * interval '1 minute'", 'security');
         OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 
@@ -104,6 +112,41 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
         yield 'a rare kind of actor' => [
             false, new Filters(Filter::eq('actorType', 'system')), 'audit_log_organization_actor_type_idx',
         ];
+        yield 'a level that is rare in this organization alone' => [
+            false, new Filters(Filter::eq('level', 'security')), 'audit_log_organization_level_idx',
+        ];
+    }
+
+    /**
+     * Neither index is led by the organization, and none is needed: an id names few rows whoever holds them, so what
+     * the other organization adds is read and discarded by the handful.
+     */
+    #[DataProvider('provideTheRowsOfOneIdAreFoundByTheIndexOfThatIdCases')]
+    #[Test]
+    public function theRowsOfOneIdAreFoundByTheIndexOfThatId(string $field, string $column, string $index): void
+    {
+        $this->enterOrganization($this->small);
+        $id = $this->connection->fetchOne(
+            \sprintf('SELECT %s FROM audit_log WHERE organization_id = ? LIMIT 1', $column),
+            [$this->small],
+        );
+        $this->assertIsString($id);
+
+        $filters = new Filters(Filter::eq($field, $id));
+        [$rows] = $this->firstAndLastStatementOfAPage($this->small, $filters, 1, expected: 1);
+        $plan = $this->planOf($this->connection, $rows);
+
+        $this->assertStringContainsString(\sprintf('"Index Name": "%s"', $index), $plan);
+        $this->assertStringNotContainsString('"Seq Scan"', $plan);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideTheRowsOfOneIdAreFoundByTheIndexOfThatIdCases(): iterable
+    {
+        yield 'an actor' => ['actorId', 'actor_id', 'audit_log_actor_idx'];
+        yield 'a correlation' => ['correlationId', 'correlation_id', 'audit_log_correlation_idx'];
     }
 
     /**
@@ -167,14 +210,19 @@ final class AuditTimelinePlanFunctionalTest extends KernelTestCase
     }
 
     /** Rows of the organization in context, which is the default of their column. */
-    private function plant(string $action, string $actorType, int $rows, string $age): void
-    {
+    private function plant(
+        string $action,
+        string $actorType,
+        int $rows,
+        string $age,
+        string $level = 'activity',
+    ): void {
         $this->connection->executeStatement(
             'INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, metadata, occurred_on) '
-            . "SELECT gen_random_uuid(), 'activity', :action, :actor, "
+            . 'SELECT gen_random_uuid(), :level, :action, :actor, '
             . "CASE WHEN CAST(:actor AS TEXT) = 'user' THEN gen_random_uuid() END, gen_random_uuid(), '{}'::jsonb, "
             . 'now() - (' . $age . ') FROM generate_series(1, ' . $rows . ') g',
-            ['action' => $action, 'actor' => $actorType],
+            ['action' => $action, 'actor' => $actorType, 'level' => $level],
         );
     }
 }

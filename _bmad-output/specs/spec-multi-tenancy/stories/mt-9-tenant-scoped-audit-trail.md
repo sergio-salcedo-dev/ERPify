@@ -30,8 +30,13 @@ All are (decision by director under the owner's delegation), in the memlog. The 
    work with nobody in context writes one.
 3. An erasure reaches the rows that name the person through a second arm of the policy, on its own connection and transaction.
 4. The prune, the two reconcilers and the count of correlated entries use the sweep connection.
-5. Older rows go to the only organization when an account did them or they describe a change. The rest are of nobody.
+5. Older rows go to the only organization when an account did them, they describe a change or they are about a member. The
+   rest are of nobody.
 6. `contains` reads the organization's vocabulary first. The trigram index is dropped.
+7. A row about a person takes the organization of their only membership (`RecordIdentityAudit`). A lockout's is written after the response.
+8. The index by level is led by the organization and replaces the old one, which the retention prune no longer needs.
+9. One export at a time for each organization, under the two of the deployment.
+10. An erasure's evidence still counts every organization's rows. mt-14 bounds it, and its mark in G4 keeps mt-11 refusing until then.
 
 ## Who writes a row, and whose it is
 
@@ -42,9 +47,10 @@ Traced over the whole acceptance suite with a probe in the writer, and read in t
 | everything a signed-in person does: access log, `AUDIT_TRAIL_READ`/`_EXPORTED`, `ACCESS_DENIED`, searches, IBAN lookup, document reads and previews, avatar, second factor, recovery codes, wrong current password, self-targeted refusals, invitations, roles, status, unlock, second-factor reset, a colleague's erasure | the session's organization | the session was admitted under it |
 | change capture (`AuditWriteCaptureListener`) in a request | the session's | it writes in the transaction of the row it describes |
 | change capture in a handler or a command | the organization in context, or nobody's | a write to a table held by a policy already needs one |
-| `USER_LOCKED`, `PASSWORD_RECOVERY_THROTTLED`, `SECOND_FACTOR_*` codes presented at sign-in, anonymous `ACCESS_DENIED` | nobody's | nobody was admitted, and the address may name nobody. The identity row names no organization, and a person may have several |
-| `RECOVERY_SECRET_REDEEMED`, an accepted invitation, a password reset | nobody's, or that of a session live in the same browser | the context is the session's. What mt-8 puts in context is followed |
-| schedules: `ACCOUNT_LOCKOUT_NOTIFIED`, `STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's `GDPR_ERASURE_EXECUTED` | nobody's | they act for the installation |
+| `USER_LOCKED`, `PASSWORD_RECOVERY_THROTTLED`, `SECOND_FACTOR_*`, `RECOVERY_SECRET_REDEEMED`, `ACCOUNT_LOCKOUT_NOTIFIED` and the other notices about one account | the organization of the person's only membership | the row is about them, whoever's request or tick it is. With none or several, whoever the unit of work acts for |
+| a throttled recovery for an unknown address, anonymous `ACCESS_DENIED` | nobody's | they name nobody |
+| an accepted invitation, a password reset | nobody's | routes that answer before anybody is identified act for nobody. What mt-8 puts in context is followed |
+| schedules: `STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's `GDPR_ERASURE_EXECUTED` | nobody's | they act for the installation |
 | `iam:invitation:create` | the organization named or the only one | it declares `--organization` |
 | the other commands, `audit:gdpr:erase` and `bank-account:gdpr:erase-subject` among them | nobody's | they act for none. Their evidence is exempt from the prune and the reconciler reads it on the sweep connection |
 
@@ -63,7 +69,7 @@ Each of those tests plants, as the owner, one row of an organization, one of ano
 
 ## Measured
 
-**The migration**, over 1.5 million rows (361 MB, 588 MB of indexes; one row in ten of nobody): up 14 to 17 s, down 10 to 13 s over three rounds,
+**The migration**, over 1.5 million rows (361 MB, 588 MB of indexes; one row in ten of nobody): up 14 to 17 s, down 10 to 13 s over three rounds (with the final indexes, over 2 million: 9 s each way),
 under `ACCESS EXCLUSIVE` until it commits. A plain `UPDATE` of every row took 54.6 s; a default evaluated once and then clearing the rows of
 nobody, 8.0 s, is what it does. The schema after `down()` is identical to the one before. `up()` refuses rows to attribute unless there is
 exactly one organization, and `down()` refuses in every state from which `up()` could not run again: both tried with two
@@ -71,7 +77,7 @@ organizations, one of which held no row.
 
 **Reads**, as `erpify_app`, an organization of 1.35 million rows beside one of 20000 and 150000 of nobody: the timeline, an action and a
 kind of actor in under 1 ms on the indexes led by the organization. Without its own, the kind of actor took 350 ms. The worst actor
-took 4.2 ms on the existing index. `contains`: ADR D5.3.
+took 4.2 ms on the existing index. `contains`, the level and the prune: ADR D5.3.
 
 **Rolling back.** The previous release's own statements, run as `erpify_app` over the new schema: a row with nobody in context is
 refused with 42501 (`ON CONFLICT (id)`), and with that statement in the writer five acceptance scenarios lose their audit row while
@@ -83,7 +89,8 @@ guide asks for `down()` first. The production image itself was not rolled back.
 | Criterion | Test |
 | --- | --- |
 | the column, nullable, stamped by the single writer | `AuditRowOrganizationFunctionalTest`, `AuditLogSchemaListenerTest` |
-| rows before the migration | measured above; the statement's shape by the migration gates |
+| rows before the migration | `AuditTrailAttributionMigrationTest`, down and up over one row of each kind |
+| rows about a person | `IdentityAuditOrganizationFunctionalTest`, `RecordIdentityAuditTest` |
 | timeline, history, filters, detail and export scoped; G3 owes nothing | `TenantIsolationHarnessTest` (three routes), `AuditTimelineBaseQueryScopeTest`, `timeline.feature` |
 | the cursor carries the organization; an old one is refused, not a 500 | `AuditTimelineBaseQueryScopeTest`, the harness's cursor probe |
 | a row of nobody is returned to nobody | `timeline.feature` (list, `contains`, detail, export), the harness (`unownedAuditRow`) |
@@ -103,7 +110,8 @@ guide asks for `down()` first. The production image itself was not rolled back.
 
 ## Known limits, and where each is recorded
 
-- Lockouts, throttled recoveries and second-factor codes presented at sign-in are no longer in the timeline: ADR D5.3, a consequence of D7.
+- What still belongs to nobody, and where one action's history splits: ADR D5.3 and `docs/deployment-guide.md`.
+- Exports, foreign actor ids and the counts of an erasure: `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 - SQL that sets `app.organization_id` or `app.erased_people` itself: `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 - `event_store.tenant_id` has no foreign key and no policy. Its line in G1 is untouched; the count of correlated entries reads it on the
   sweep connection. No other story of this wave owns its policy.
@@ -113,15 +121,16 @@ guide asks for `down()` first. The production image itself was not rolled back.
 
 | Check | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` (whole) | 0 | 8252 tests, 90515 assertions, 19 skipped |
+| `make php.unit` (whole) | 0 | 8296 tests, 91016 assertions, 19 skipped |
 | `make php.behat` (whole) | 0 | 779 scenarios, 7827 steps |
 | `make -k php.quality`, then `make -k php.quality.dry-run` | 2, 2 | one red in each, `composer.check.missing-deps`: this container has no `apcu`. Everything else green, PHPStan, PHPMD, deptrac and the gates included |
 | migration up, down, up over 1.5 million rows | 0 | and refused, exit 1, in both directions with two organizations |
-| `make db.diff` | 0 | no changes detected |
+| `make db.diff` | 2 | `No changes detected in your mapping information`, no file written |
 | `make secrets.scan`, `make secrets.scan.diff` | 0 | no leaks |
 
 Not run: the PWA checks (`pwa/` is untouched) and the production image rolled back.
 
 ## Where the review layers ran
 
-Pending.
+Blind, edge case and acceptance layers over 519d6452, outside this branch: no GRAVE; their findings are applied here. The
+medium ones: rows about a person hidden from their organization, a session's organization on routes before identification, the migration untested.

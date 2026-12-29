@@ -41,26 +41,25 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * `DbalAuditSubjectRowLock` imposes on the resource pass on the paths that take it. It carries no `LIMIT`:
  * after the `DELETE` of its level the only rows past the threshold are exempt ones, so it writes the evidence
  * rows that crossed the threshold since the last run and reads every evidence row of that level past it —
- * through `audit_log_level_idx`, as `AuditPrunePlanFunctionalTest` measures.
+ * through `audit_log_organization_action_idx`, as `AuditPrunePlanFunctionalTest` measures.
  *
  * Two production-shaping concerns, both for a write-heavy table rather than a measured hotspot (the app is
  * pre-production):
- * - **Chunked**: each level is drained in `id`-keyed batches (`DELETE … WHERE id IN (SELECT … LIMIT n)`), so
- *   no single statement holds a long lock or generates a large dead-tuple burst. What a batch costs turns on
- *   one premise — whether `id` order tracks `occurred_on` order — and `audit_log_level_idx
- *   (level, occurred_on)` served no regime measured. UUID v7 orders by **mint** time, so the two coincide
- *   only while rows are written as they occur. Measured on PostgreSQL 18 over 2M rows seeded that way: a
- *   large sweep (~1.2M eligible) is an `audit_log_pkey` scan at ~4 ms a batch, because the oldest ids ARE
- *   the eligible rows; the drain tail (~8k eligible) sorted a scan of an index led by `occurred_on` instead, ~7 ms
- *   against ~2 ms unordered, which is where the ordering is paid for in the steady state.
+ * - **Chunked**: each level is drained in `id`-keyed batches (`DELETE … WHERE id IN (SELECT … LIMIT n)`), so no
+ *   single statement holds a long lock or generates a large dead-tuple burst. What a batch costs turns on one premise
+ *   — whether `id` order tracks `occurred_on` order: UUID v7 orders by **mint** time, so the two coincide only while
+ *   rows are written as they occur. Measured on PostgreSQL 19 over 2M rows seeded that way, as the role the prune
+ *   connects as: a large sweep (1.2M eligible) is an `audit_log_pkey` scan at 14 ms a batch, because the oldest ids
+ *   ARE the eligible rows; the drain tail sorts what `audit_log_organization_level_idx` finds, 25 to 39 ms for 8k
+ *   rows, which is where the ordering is paid for in the steady state. That index is led by the organization, so the
+ *   tail descends it once for each: 15 ms over 500 of them.
  * - **A backfill breaks that premise, and it — not the steady state — is the exposure.** Historical rows
  *   imported behind a prefix of recent ineligible ones hold the largest ids and the smallest `occurred_on`,
- *   so the ascending scan crosses the whole ineligible prefix on every batch. Measured with 1.5M eligible
- *   behind 500k ineligible: ~134 ms a batch, discarding 500k rows each time, against ~4 ms correlated.
+ *   so the ascending scan crosses the whole ineligible prefix on every batch. Measured with 1.2M eligible
+ *   behind 500k ineligible: 133 to 206 ms a batch, discarding the 500k each time.
  *   Ordering on `(occurred_on, id)` would fix it and an index on them would serve it — and it is
  *   refused, because the prune would stop acquiring in the `id` order the erasure paths use and the deadlock
- *   comes back. The backfill cost is the price of the lock order, paid deliberately. A `(level, id)` index
- *   was built and measured in both regimes and declined in both: the planner chose it in neither.
+ *   comes back. The backfill cost is the price of the lock order, paid deliberately.
  * - **Serialised**: the whole sweep runs under one session-level advisory lock, so a second prune (e.g. an
  *   accidentally-scaled scheduler) is skipped rather than racing — defence in depth, not a correctness
  *   need (the delete is idempotent and prod runs a single-replica scheduler).
