@@ -129,16 +129,16 @@ deploy: the old worker's publish is reproduced at the hub, the old image was not
 
 | Check | Exit | Result |
 | --- | --- | --- |
-| `make php.unit` (whole) | 0 | 8470 tests, 98248 assertions, 19 skipped |
+| `make php.unit` (whole) | 0 | 8587 tests, 101148 assertions, 19 skipped |
 | `make php.behat` (whole) | 0 | 779 scenarios |
-| `make php.stan` | 0 | no errors |
+| `make php.stan`, `make php.lint.openapi` | 0 | |
 | `make -k php.quality`, then `make -k php.quality.dry-run` | 2, 2 | one red in each, `composer.check.missing-deps`: this container has no `apcu`. Every other member green; the packages the new code imports were checked by hand in `composer.json` |
-| `npx vitest run` | 0 | 416 files, 4149 tests, 1 skipped |
+| `npx vitest run` | 0 | 416 files, 4154 tests, 1 skipped |
 | `lint`, `lint:graph`, `typecheck`, `format` in `pwa/` | 0 | the members of `make pwa.quality`, run on the host |
 | `make pwa.contract.dry-run`, `make secrets.scan`, `make secrets.scan.diff` | 0 | |
 
-All over `f4840ec9`. Behat ran before the last changes, which touch test support and two gates alone.
-Not run locally: Playwright, the production image.
+All after the review fixes, with main at `23d8b8c8` merged.
+Not run locally: Playwright, which needs the page and the API on one origin (CI runs it), and the production image.
 
 ## Where the review layers ran
 
