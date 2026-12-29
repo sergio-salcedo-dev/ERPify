@@ -8,7 +8,8 @@ use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Runs the administrators' lockout alert on each scheduled tick. A pure edge: the sweep owns the policy and the clock.
+ * Works out, on each scheduled tick, whose administrators are owed an alert of a lockout. A pure edge: the sweep owns
+ * the policy and the clock.
  *
  * A message of its own rather than a second call in {@see NotifyLockedIdentitiesHandler}: both sweeps write
  * `identity_user` through the one EntityManager, and a failed commit closes it, so a fault in the owners' sweep would
@@ -25,6 +26,6 @@ final readonly class AlertAdministratorsOfLockoutsHandler
     {
         unset($message);
 
-        $this->alerts->alertAdministrators();
+        $this->alerts->oweAlerts();
     }
 }

@@ -18,11 +18,14 @@ trait RunsARivalProcess
 {
     private const int RIVAL_DEADLINE_SECONDS = 60;
 
-    private function rival(string $act, string $organizationId, string $subject): Process
+    /**
+     * @param string|null $actorId who is signed in on the other side, or nobody for the console
+     */
+    private function rival(string $act, string $organizationId, string $subject, ?string $actorId = null): Process
     {
         return $this->rivalRunning(
             [__DIR__ . '/Fixtures/act-for-organization.php', $act],
-            ['organization' => $organizationId, 'subject' => $subject],
+            ['organization' => $organizationId, 'subject' => $subject, 'actor' => $actorId],
         );
     }
 

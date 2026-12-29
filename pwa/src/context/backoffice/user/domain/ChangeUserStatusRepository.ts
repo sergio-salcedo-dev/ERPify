@@ -3,14 +3,15 @@ import type { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import type { User } from "./User";
 
 /**
- * The statuses an administrator may move an identity to. Every other one is reached by the invitation
- * lifecycle, and the identity lifecycle has no way back to ACTIVE.
+ * The statuses an administrator may move a member to. ACTIVE lifts a suspension and nothing else: a deactivated
+ * account is not brought back, and the other statuses are reached by the invitation lifecycle.
  */
-export type UserStatusTransition = typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;
+export type UserStatusTransition =
+  typeof UserStatus.ACTIVE | typeof UserStatus.SUSPENDED | typeof UserStatus.DEACTIVATED;
 
 /**
  * Identity-shaped write port for the lifecycle transition, the sibling of {@link InviteUserRepository}: the
- * console suspends/deactivates through a dedicated use case, never the generic `CrudRepository.update()` (which
+ * console suspends, reinstates and deactivates through a dedicated use case, never the generic `CrudRepository.update()` (which
  * stays a typed no-op — identity administration is not CRUD). `changeStatus` resolves to the transitioned
  * {@link User} so the detail surface can reflect the new status in place. The transition is proved with the
  * CALLER's current password, so a borrowed session cannot suspend or retire another identity on its own; a wrong

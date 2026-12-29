@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Organization\Membership\Application;
 
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -45,10 +46,13 @@ final class GrantMembershipTest extends TestCase
         $memberships = new InMemoryMembershipRepository();
         $granter = new GrantMembership($memberships);
 
-        $membership = $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, Uuid::generate());
+        $membership = $granter->grantIn(FixedTenantContext::OTHER_ORGANIZATION_ID, Uuid::generate(), Role::EDITOR);
 
         $this->assertSame([$membership], $memberships->saved);
         $this->assertSame(FixedTenantContext::OTHER_ORGANIZATION_ID, $membership->organizationId());
+        $this->assertSame([Role::EDITOR], $membership->standing()->roles);
+        $this->assertTrue($membership->standing()->isActive());
+        $this->assertSame([Role::EDITOR], $membership->standing()->roles);
     }
 
     public function testRejectsAMembershipForSomebodyWhoBelongsToAnotherOrganization(): void

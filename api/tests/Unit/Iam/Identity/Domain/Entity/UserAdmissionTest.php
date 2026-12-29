@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Domain\Entity;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
-use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -32,16 +31,6 @@ final class UserAdmissionTest extends TestCase
         $this->expectNotToPerformAssertions();
 
         $user = UserMother::create();
-
-        $user->ensureActive();
-    }
-
-    public function testASuspendedIdentityIsWalledWithItsOwnReason(): void
-    {
-        $user = UserMother::create();
-        $user->suspend();
-
-        $this->expectException(AccountSuspended::class);
 
         $user->ensureActive();
     }

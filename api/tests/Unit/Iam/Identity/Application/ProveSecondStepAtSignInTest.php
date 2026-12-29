@@ -58,20 +58,20 @@ final class ProveSecondStepAtSignInTest extends TestCase
     }
 
     /**
-     * The flow's own status wall ran before the step, on a read the step does not trust: an identity suspended in
+     * The flow's own status wall ran before the step, on a read the step does not trust: an identity deactivated in
      * between is caught under the step's row lock and answered like a refused code, before any factor is read.
      */
     #[Test]
     public function anIdentityNoLongerActiveUnderTheLockAnswersTheUniformRefusal(): void
     {
-        $suspended = UserMother::create();
-        $suspended->suspend();
+        $deactivated = UserMother::create();
+        $deactivated->deactivate();
 
         $budget = new RecordingSecondFactorCodeBudget();
         $prover = new ProveSecondStepAtSignIn(SecondStepDoubles::verifier(
             new InMemoryTotpFactorRepository(TotpFactorMother::enabledFor()),
             budget: $budget,
-            users: new InMemoryUserRepository($suspended),
+            users: new InMemoryUserRepository($deactivated),
         ));
 
         try {

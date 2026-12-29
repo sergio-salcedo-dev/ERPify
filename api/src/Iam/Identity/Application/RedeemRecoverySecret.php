@@ -136,7 +136,8 @@ final readonly class RedeemRecoverySecret
      *
      * @throws InvalidRecoverySecret       when the presentation is malformed, unknown, lapsed, wrong or already
      *                                     consumed (uniform)
-     * @throws AccountSuspended            when the identity is SUSPENDED (403); the row is not consumed
+     * @throws AccountSuspended            when the organization the person would sign in to suspended them (403),
+     *                                     raised by the sign-in; the row is not consumed
      * @throws AccountDeactivated          when the identity is DEACTIVATED, INVITED or REVOKED (403); likewise
      * @throws SecondFactorRequired        when the identity holds an enabled factor and no code came (401);
      *                                     nothing is established and the secret stays live
@@ -175,7 +176,7 @@ final readonly class RedeemRecoverySecret
 
         try {
             $consumed = $this->consume($userId, $selector, $secret, $now);
-        } catch (AccountDeactivated|AccountSuspended|InvalidRecoverySecret $failure) {
+        } catch (AccountDeactivated|InvalidRecoverySecret $failure) {
             $this->compensate($userId);
 
             throw $failure;
@@ -206,10 +207,10 @@ final readonly class RedeemRecoverySecret
      * two writes are in different transactions and no ordering makes them one.
      *
      * It covers BOTH refusals the locked pass can raise, and the second one is the reason this is a containment
-     * path rather than a status check. A status wall means an administrator suspended the identity mid-flight;
+     * path rather than a status check. A status wall means an administrator retired the identity mid-flight;
      * the opaque refusal means the row was retired mid-flight, and the caller cannot tell a rival redemption
      * from the owner REVOKING the secret — `findBySelectorForUpdate` answers `null` to both. Revocation is the
-     * act by which an owner cuts a leaked recovery edge, so treating it like a suspension is what keeps
+     * act by which an owner cuts a leaked recovery edge, so treating it like a retirement is what keeps
      * `POST /me/recovery-secret/revoke` from being a race an attacker retries until it lands. Answering the
      * refusal while leaving the session standing would break the promise the revoke surface makes in as many
      * words: the secret stops working immediately.
@@ -246,8 +247,8 @@ final readonly class RedeemRecoverySecret
      * Extracted from the caller so the status wall it can raise has somewhere to be caught — the session is
      * already committed by the time this runs, and the caller has to undo it.
      *
-     * @throws InvalidRecoverySecret               when the row was retired or changed under the lock
-     * @throws AccountSuspended|AccountDeactivated when the identity stopped being admissible
+     * @throws InvalidRecoverySecret when the row was retired or changed under the lock
+     * @throws AccountDeactivated    when the identity stopped being admissible
      *
      * @return bool whether the secret was consumed; `false` means the eviction committed without it, because
      *              the session the caller established had already been revoked

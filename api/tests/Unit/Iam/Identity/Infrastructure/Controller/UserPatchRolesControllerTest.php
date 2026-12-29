@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
@@ -16,12 +17,14 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Iam\Session\Application\RevokeAllSessions;
+use Erpify\Organization\Membership\Application\ChangeMembership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
@@ -33,6 +36,7 @@ use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Http\RecordingAuthorizationChecker;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -67,9 +71,13 @@ final class UserPatchRolesControllerTest extends TestCase
 
     private const string TARGET_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d';
 
+    private InMemoryMembershipRepository $memberships;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->memberships = new InMemoryMembershipRepository();
+        $this->memberships->join(self::TARGET_ID, FixedTenantContext::ORGANIZATION_ID, Role::VIEWER);
         SystemClock::set(FixedClock::at('2026-11-05T12:00:00+00:00'));
     }
 
@@ -83,7 +91,7 @@ final class UserPatchRolesControllerTest extends TestCase
             $controller($this->caller(), self::TARGET_ID, new ChangeUserRolesRequest([Role::ADMIN->value], 'not-it'));
             $this->fail('A wrong current password must be refused.');
         } catch (InvalidCurrentPassword) {
-            $this->assertSame([], $users->saved, 'a role change was written for a caller who failed the proof');
+            $this->assertNothingWasWritten($users, 'a role change was written for a caller who failed the proof');
         }
     }
 
@@ -112,7 +120,7 @@ final class UserPatchRolesControllerTest extends TestCase
                 new ChangeUserRolesRequest([Role::EDITOR->value], self::PASSWORD),
             );
         } finally {
-            $this->assertSame([], $users->saved, 'the roles changed while the caller was over budget');
+            $this->assertNothingWasWritten($users, 'the roles changed while the caller was over budget');
         }
     }
 
@@ -138,6 +146,12 @@ final class UserPatchRolesControllerTest extends TestCase
         $this->throttle($limiter)->ensureWithinBudget(UserMother::DEFAULT_ID);
     }
 
+    private function assertNothingWasWritten(InMemoryUserRepository $users, string $message): void
+    {
+        $this->assertSame([], $users->saved, $message);
+        $this->assertSame(0, $this->memberships->saves, $message);
+    }
+
     private function caller(): SecurityUser
     {
         return new SecurityUser(UserMother::create(password: HashedPassword::fromHash(self::PASSWORD)));
@@ -147,7 +161,7 @@ final class UserPatchRolesControllerTest extends TestCase
     {
         // The preset is what the use case locks and writes (the target); the actor is only READ by the proof.
         $users = new InMemoryUserRepository(
-            UserMother::create(id: self::TARGET_ID, email: 'target@erpify.test', roles: [Role::VIEWER]),
+            UserMother::create(id: self::TARGET_ID, email: 'target@erpify.test'),
         );
         $users->seeded[] = UserMother::create(password: HashedPassword::fromHash(self::PASSWORD));
 
@@ -187,12 +201,16 @@ final class UserPatchRolesControllerTest extends TestCase
         return new UserPatchRolesController(
             new ChangeUserRoles(
                 $users,
+                new ChangeMembership($this->memberships, new RecordingEventBus(), new FixedTenantContext()),
                 new InMemoryActiveAdministratorDirectory([]),
                 $revoke,
-                new RecordingEventBus(),
                 new RecordingAuditLogger(),
                 new InlineTransactionManager(),
                 new FixedActorContextFactory(ActorContext::system()),
+                new AdministrationLock(
+                    new InMemoryActiveAdministratorDirectory([]),
+                    new FixedActorContextFactory(ActorContext::system()),
+                ),
             ),
             new ListedOrganizationPeople(self::TARGET_ID),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),

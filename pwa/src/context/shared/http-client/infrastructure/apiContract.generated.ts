@@ -147,7 +147,7 @@ export interface ApiSchemas {
     code?: string | null;
   };
   ChangeUserStatusRequest: {
-    status: "SUSPENDED" | "DEACTIVATED";
+    status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
     currentPassword: string;
     code?: string | null;
   };
@@ -284,7 +284,6 @@ export interface ApiSchemas {
   HeldImageResource: {
     imageId: string;
   };
-  IdentityStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "REVOKED";
   InviteUserRequest: {
     email: string;
     roles: string[];
@@ -335,6 +334,7 @@ export interface ApiSchemas {
     };
   };
   PaginationMode: "detailed" | "light";
+  PersonStatus: "INVITED" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED" | "REVOKED";
   ProblemDetails: {
     type: string;
     title: string;
@@ -386,6 +386,9 @@ export interface ApiSchemas {
     seriesId: string;
     erased: string[];
     remaining: string[];
+  };
+  SessionNotOpenedResource: {
+    reason: string;
   };
   SessionResource: {
     id: string;
@@ -1060,6 +1063,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["AcceptInvitationRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };
@@ -1078,6 +1084,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["ChangeMyPasswordRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };
@@ -1222,6 +1231,9 @@ export interface ApiOperations {
     query: never;
     requestBody: ApiSchemas["ResetPasswordRequest"];
     responses: {
+      200: {
+        data: ApiSchemas["SessionNotOpenedResource"];
+      };
       204: undefined;
     };
   };

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
+use Erpify\Organization\Membership\Application\StoredMembershipRoles;
+use Erpify\Organization\Membership\Application\StoredMembershipRolesUnreadable;
+
 /**
  * Asks every stored-identity probe once and returns what they found, as one value.
  *
@@ -14,8 +17,10 @@ namespace Erpify\Iam\Identity\Application;
  */
 final readonly class InspectStoredIdentity
 {
-    public function __construct(private StoredIdentityIntegrity $storedIdentities)
-    {
+    public function __construct(
+        private StoredIdentityIntegrity $storedIdentities,
+        private StoredMembershipRoles $storedRoles,
+    ) {
     }
 
     /**
@@ -23,9 +28,16 @@ final readonly class InspectStoredIdentity
      */
     public function __invoke(): StoredIdentityDrift
     {
+        try {
+            $orphanRoleValues = $this->storedRoles->valuesOutsideTheEnum();
+            $malformedRoles = $this->storedRoles->malformed();
+        } catch (StoredMembershipRolesUnreadable $exception) {
+            throw StoredIdentityProbeFailed::reading('membership.roles', $exception);
+        }
+
         return new StoredIdentityDrift(
-            $this->storedIdentities->roleValuesOutsideTheEnum(),
-            $this->storedIdentities->identitiesWithMalformedRoles(),
+            $orphanRoleValues,
+            $malformedRoles,
             $this->storedIdentities->identitiesWithAnUnreadableCredential(),
             $this->storedIdentities->admittedIdentitiesWithoutACredential(),
         );

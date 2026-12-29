@@ -18,7 +18,6 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab1'
                 - 'olga@erpify.test'
                 - '<seedPasswordHash("olga-password")>'
-                - ['ADMIN']
     user_oscar:
         # Somebody who only reads there.
         __factory:
@@ -26,18 +25,19 @@ Erpify\Iam\Identity\Domain\Entity\User:
                 - '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4ab2'
                 - 'oscar@erpify.test'
                 - '<seedPasswordHash("oscar-password")>'
-                - ['VIEWER']
 Erpify\Organization\Membership\Domain\Entity\Membership:
     membership_olga:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_olga'
                 - '@second_organization'
+                - ['ADMIN']
     membership_oscar:
         __factory:
             'Erpify\Tests\DataFixtures\MembershipFixtureFactory::create':
                 - '@user_oscar'
                 - '@second_organization'
+                - ['VIEWER']
 Erpify\Backoffice\Bank\Domain\Entity\Bank:
     second_bank_jpmorgan_chase:
         # The same bank as `bank_jpmorgan_chase`, kept by the other company: names and codes are unique in each.

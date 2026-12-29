@@ -7,7 +7,6 @@ namespace Erpify\Tests\DataFixtures;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\HashedPassword;
-use Erpify\Shared\Access\Domain\Role;
 
 /**
  * Fixture factory for {@see User}. Unlike `Bank::create`, `User::register` takes a {@see HashedPassword}
@@ -24,8 +23,9 @@ use Erpify\Shared\Access\Domain\Role;
  * ({@see \Erpify\Tests\Functional\Iam\Identity\SeededCredentialCostFunctionalTest}).
  *
  * `$status` seeds the lifecycle state: `INVITED` and `REVOKED` are built credential-less (the seed hash is
- * unused), the second by withdrawing the first; `SUSPENDED` / `DEACTIVATED` are built as an active identity
- * then transitioned, so they hold a credential that the admission wall refuses before verifying it.
+ * unused), the second by withdrawing the first; `DEACTIVATED` is built as an active identity then transitioned, so it
+ * holds a credential that the admission wall refuses before verifying it. What a person may do, and whether an
+ * organization suspended them, are seeded with their membership ({@see MembershipFixtureFactory}).
  */
 final class UserFixtureFactory
 {
@@ -36,52 +36,40 @@ final class UserFixtureFactory
      */
     public const int TEST_ENVIRONMENT_BCRYPT_COST = 4;
 
-    /**
-     * @param list<string> $roleValues
-     */
     public static function create(
         string $id,
         string $email,
         string $plainPassword,
-        array $roleValues = [],
         string $status = 'ACTIVE',
     ): User {
         $passwordHash = \password_hash($plainPassword, PASSWORD_BCRYPT, ['cost' => self::TEST_ENVIRONMENT_BCRYPT_COST]);
 
-        return self::createWithPasswordHash($id, $email, $passwordHash, $roleValues, $status);
+        return self::createWithPasswordHash($id, $email, $passwordHash, $status);
     }
 
-    /**
-     * @param list<string> $roleValues
-     */
     public static function createWithPasswordHash(
         string $id,
         string $email,
         string $passwordHash,
-        array $roleValues = [],
         string $status = 'ACTIVE',
     ): User {
         $identityStatus = IdentityStatus::from($status);
-        $roles = \array_map(Role::from(...), $roleValues);
 
         // Both matches are exhaustive on purpose. An `if` chain here fails OPEN: a status it does not name
         // falls through to a credentialed `ACTIVE` identity, so a scenario seeding the new state would silently
         // assert against the wrong subject and pass. A `match` with no default turns that into a failed build.
         $user = match ($identityStatus) {
-            IdentityStatus::INVITED, IdentityStatus::REVOKED => User::invite($id, $email, ...$roles),
+            IdentityStatus::INVITED, IdentityStatus::REVOKED => User::invite($id, $email),
             IdentityStatus::ACTIVE,
-            IdentityStatus::SUSPENDED,
             IdentityStatus::DEACTIVATED => User::register(
                 $id,
                 $email,
                 HashedPassword::fromHash($passwordHash),
-                ...$roles,
             ),
         };
 
         match ($identityStatus) {
             IdentityStatus::REVOKED => $user->revokeInvitation(),
-            IdentityStatus::SUSPENDED => $user->suspend(),
             IdentityStatus::DEACTIVATED => $user->deactivate(),
             IdentityStatus::ACTIVE, IdentityStatus::INVITED => null,
         };

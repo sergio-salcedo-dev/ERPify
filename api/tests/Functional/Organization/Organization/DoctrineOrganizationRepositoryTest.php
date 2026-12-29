@@ -89,6 +89,25 @@ final class DoctrineOrganizationRepositoryTest extends KernelTestCase
         });
     }
 
+    /** A statement that finds nothing locks nothing, and the caller would go on as if everybody else waited for it. */
+    public function testAnOrganizationThatIsNotThereIsNotHeld(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessageIsOrContains('is not there');
+
+            $this->repository->hold(Uuid::generate());
+        });
+    }
+
+    public function testAnOrganizationIsNotHeldOutsideATransaction(): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains('called outside');
+
+        $this->repository->hold(Uuid::generate());
+    }
+
     /**
      * @param callable(): void $testBody
      */

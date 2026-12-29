@@ -114,6 +114,7 @@ final class FulfilIdentityErasureResweepSchedulingTest extends TestCase
             $transactions ?? new InlineTransactionManager(),
             $resweeps,
             new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 }

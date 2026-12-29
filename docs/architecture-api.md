@@ -61,7 +61,7 @@ api/src/
 │   └── Document/     { Application, Domain, Infrastructure }   # Document snapshot + append-only document_custody log (one transaction, seq under the row lock), DocumentStorage port + native-filesystem adapter, DocumentNameOpener (batch-opens sealed names, one keystore query per page), PurgeUserDocumentReferences behind Shared\Privacy\PersonReferenceErasure — adr/documents-custody-log.md
 ├── Organization/                                               # tenancy — the tenant and its members; isolation in progress (adr/tenancy-model.md)
 │   ├── Organization/ { Application, Domain, Infrastructure }   # tenant aggregate — several per installation, created from the CLI (organization:provision / :administrator:create); GET /organization
-│   └── Membership/   { Application, Domain, Infrastructure }   # authoritative user↔org link (belonging only — roles are authoritative on User); references User/Organization by id; GET /organization/members
+│   └── Membership/   { Application, Domain, Infrastructure }   # authoritative user↔org link (belonging, with the roles and the status — ACTIVE or SUSPENDED — a person has in it); references User/Organization by id; GET /organization/members
 └── Shared/                                                       # kernel trio + capability modules — adr/shared-module-organization.md
     ├── Application/    { Problem, UseCase }                      # kernel: RFC 9457 mapping + use-case Result
     ├── Domain/         { Aggregate, Entity, Enum, Exception, Uuid, ValueObject }   # kernel primitives
@@ -355,19 +355,19 @@ Full reference (mapping table, header rules, observability, code map, test surfa
   refuses a blank, no-reply or reserved-domain sender, and `DeliverableSecurityTransport` refuses the
   `null://` discard transport outside dev/test, since that transport reports success for mail it drops and
   would otherwise let the sweep record a notice that was never transmitted. **An administrator's lockout has a second
-  audience**: the failing attempt that locks an identity holding `ADMIN` also counts the lockout on its row
-  (`privileged_lockout_seq`, an ordinal, so two lockouts in one stored second are two; no extra statement, no mail),
+  audience**: the failing attempt that locks an identity also counts the lockout on its row
+  (`lockout_seq`, an ordinal, so two lockouts in one stored second are two; no extra statement, no mail),
   and `AlertAdministratorsOfLockouts`, on its own five-minute `AlertAdministratorsOfLockoutsMessage` of the same
-  schedule, mails every other active administrator of the person's organization (`AdministratorAddressBook`, which never reads `locked_until`) at
-  most once per locked identity per day. Behind a send that reached someone it discharges the lockout it read
-  (`privileged_lockout_reported_seq`), opens the window (`privileged_lockout_alerted_at`) and records
-  `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`. The count, not the lock, is the obligation, so a lock lifted before the
+  schedule, reads the person's memberships and writes one owed alert for each organization they are an active
+  administrator of, at most once per locked identity per day, discharging the lockout it read
+  (`lockout_reported_seq`) and opening the window (`lockout_alerted_at`) in the same transaction; a lockout of
+  anybody else is discharged with no mail. The count, not the lock, is the obligation, so a lock lifted before the
   tick is still alerted, and a lockout tripped in flight or inside the window is held for the next one; the mail
-  names no account. **The other alerts the administrators are owed are rows**: `identity_owed_administrator_alert`
-  (id, `user_id`, `kind`, `created_at`, `attempts`, `next_attempt_at`), one per owed alert — a second step that
+  names no account. **Every alert the administrators are owed is a row**: `identity_owed_administrator_alert`
+  (id, `user_id`, `organization_id`, `kind`, `created_at`, `attempts`, `next_attempt_at`), one per owed alert — that sign-in lockout, a second step that
   locked, written by the locking refusal, and an administrator's factor reset, written by the reset — delivered by
   `DeliverOwedAdministratorAlerts` on `DeliverOwedAdministratorAlertsMessage`: a delivery that reached someone
-  deletes the row and records `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or
+  deletes the row and records `ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED` or
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`, one that reached nobody counts an attempt and puts the row off
   (5 minutes doubling to 6 hours), a row whose delivery throws is reported on `observability` by class and put off
   the same way, and the identity erasure deletes what is still owed. Every send of the four mail sweeps is checked

@@ -28,8 +28,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
 /**
- * Gives an organization an administrator who can sign in at once, from the host: the identity carrying ADMIN, its
- * membership in the organization the command acts for and the row of that organization's trail, in one transaction.
+ * Gives an organization an administrator who can sign in at once, from the host: the identity, its membership carrying
+ * ADMIN in the organization the command acts for and the row of that organization's trail, in one transaction.
  *
  * It is how an installation that cannot send a mail gets its first administrator, and how an organization that lost
  * every one of its own gets another. The plaintext password is hashed here in Infrastructure and never printed or
@@ -137,7 +137,7 @@ final class CreateInitialAdministratorCommand extends Command
                 $user = $this->createUser->create($email, $hashedPassword, Role::ADMIN);
                 $userId = $user->getId() ?? throw IdentityProvisionedWithoutId::afterCreation();
 
-                $this->grantMembership->grantIn($this->tenant->organizationId(), $userId);
+                $this->grantMembership->grantIn($this->tenant->organizationId(), $userId, Role::ADMIN);
             });
         } catch (TenantNotInContext) {
             $io->error('There is no organization to administer yet. Create it with organization:provision.');

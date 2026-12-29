@@ -8,6 +8,7 @@ use DateInterval;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -200,6 +201,7 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
             $this->service(TransactionManager::class),
             $this->service(ErasureResweepRepository::class),
             $this->service(PersonReferenceErasure::class),
+            $this->service(AccountActPolicy::class),
         );
     }
 
@@ -209,7 +211,6 @@ final class ErasureWaitsForAnInFlightSessionRevocationFunctionalTest extends Ker
             $this->subjectId,
             'session-race-' . $this->subjectId . '@erpify.test',
             HashedPassword::fromHash('hashed-password-placeholder'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);

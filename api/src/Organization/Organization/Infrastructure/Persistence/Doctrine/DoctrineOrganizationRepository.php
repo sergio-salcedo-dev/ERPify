@@ -69,4 +69,27 @@ final readonly class DoctrineOrganizationRepository implements OrganizationRepos
 
         return $names;
     }
+
+    /**
+     * `FOR NO KEY UPDATE` conflicts with itself and not with the `KEY SHARE` the check of a foreign key takes, so an
+     * insert that names the organization does not wait for it.
+     */
+    #[Override]
+    public function hold(string $id): void
+    {
+        $connection = $this->entityManager->getConnection();
+
+        if (!$connection->isTransactionActive()) {
+            throw new LogicException("An organization is held for its caller's transaction; it was called outside.");
+        }
+
+        $held = $connection->fetchOne(
+            'SELECT 1 FROM organization WHERE id = CAST(:id AS uuid) FOR NO KEY UPDATE',
+            ['id' => $id],
+        );
+
+        if (false === $held) {
+            throw new LogicException('The organization to hold is not there, so nobody would wait for this caller.');
+        }
+    }
 }

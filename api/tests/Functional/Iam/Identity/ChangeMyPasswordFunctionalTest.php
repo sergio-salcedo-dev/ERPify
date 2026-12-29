@@ -130,6 +130,48 @@ final class ChangeMyPasswordFunctionalTest extends WebTestCase
         }
     }
 
+    /**
+     * Suspended while the security notice is being sent, which is the window between the committed change and the
+     * sign-in after it. One suspended any earlier is refused before the route runs.
+     */
+    public function testAPersonSuspendedMeanwhileIsToldThatNoSessionWasOpened(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+
+        $userId = Uuid::generate();
+        $email = \sprintf('meanwhile-%s@erpify.test', \str_replace('-', '', $userId));
+        $this->seedAnOrganizationMember($userId, $email, self::CURRENT_PASSWORD);
+        $owner = OwnerConnection::beside($this->functionalConnection());
+
+        self::getContainer()->set('mailer.mailer', new SuspendsTheReaderMailer($owner, $userId));
+
+        try {
+            $client->request(
+                Request::METHOD_POST,
+                self::LOGIN_ENDPOINT,
+                server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'http://localhost'],
+                content: (string) \json_encode(['email' => $email, 'password' => self::CURRENT_PASSWORD]),
+            );
+            $this->assertTrue($client->getResponse()->isSuccessful(), (string) $client->getResponse()->getContent());
+
+            $this->postChange($client);
+
+            $this->assertSame(
+                Response::HTTP_OK,
+                $client->getResponse()->getStatusCode(),
+                (string) $client->getResponse()->getContent(),
+            );
+            $this->assertJsonStringEqualsJsonString(
+                '{"data":{"reason":"access-suspended"}}',
+                (string) $client->getResponse()->getContent(),
+            );
+        } finally {
+            $owner->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $userId]);
+            $this->forgetTheOrganizationMember($userId, $email);
+        }
+    }
+
     public function testAWrongCurrentPasswordIsRefusedWithoutTouchingTheCredential(): void
     {
         $client = self::createClient();

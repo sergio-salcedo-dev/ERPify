@@ -19,6 +19,9 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
     /** @var list<Organization> */
     public array $saved = [];
 
+    /** @var list<string> */
+    public array $held = [];
+
     private bool $namesAreHeld = false;
 
     #[Override]
@@ -69,5 +72,15 @@ final class InMemoryOrganizationRepository implements OrganizationRepository
         }
 
         return \array_map(static fn (Organization $organization): string => $organization->name(), $this->saved);
+    }
+
+    #[Override]
+    public function hold(string $id): void
+    {
+        if (!$this->findById($id) instanceof Organization) {
+            throw new LogicException('The organization to hold is not there.');
+        }
+
+        $this->held[] = $id;
     }
 }

@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Security;
 
 use Erpify\Iam\Identity\Infrastructure\Security\PermissionVoter;
-use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\Access\Domain\Role;
-use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * An attribute shaped like a permission that no catalog publishes, decided by the real, wired voter set: no
@@ -25,6 +22,8 @@ use Symfony\Component\Uid\Uuid;
 #[CoversClass(PermissionVoter::class)]
 final class UnpublishedPermissionAttributeDecisionTest extends WebTestCase
 {
+    use SignsInHoldingARole;
+
     /**
      * Dotted, published by nobody. The tier policy would grant it to an ADMIN (`ADMIN => ['*']`), so a voter
      * claiming it by shape would answer GRANT and, under `affirmative`, overrule any voter that owns the
@@ -35,13 +34,7 @@ final class UnpublishedPermissionAttributeDecisionTest extends WebTestCase
     {
         $client = self::createClient();
 
-        $admin = UserFixtureFactory::create(
-            Uuid::v7()->toRfc4122(),
-            'unpublished-admin@erpify.test',
-            'unpublished-admin-password',
-            [Role::ADMIN->value],
-        );
-        $client->loginUser(new SecurityUser($admin), 'main');
+        $this->signIn($client, Role::ADMIN);
 
         $authorizationChecker = self::getContainer()->get(AuthorizationCheckerInterface::class);
         $this->assertInstanceOf(AuthorizationCheckerInterface::class, $authorizationChecker);

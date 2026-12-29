@@ -7,8 +7,10 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 use Erpify\Iam\Identity\Application\SecondStep;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDevice;
 use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticateDeviceBestEffort;
+use Erpify\Iam\Identity\Infrastructure\Security\ReauthenticationOutcome;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryTotpFactorRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
@@ -27,7 +29,7 @@ use Symfony\Bundle\SecurityBundle\Security;
  * do not — so this is where "a failed re-login never decides the status code" is actually asserted.
  *
  * The refusal is provoked through the real collaborator rather than a double of it: `ReauthenticateDevice` is
- * `final readonly`, and a suspended identity behind an in-memory repository reproduces exactly the throw the
+ * `final readonly`, and a deactivated identity behind an in-memory repository reproduces exactly the throw the
  * production path would raise.
  *
  * @internal
@@ -41,7 +43,7 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
     public function testARefusedReLoginIsSwallowedAndRecordedAsCritical(): void
     {
         $user = UserMother::create();
-        $user->suspend();
+        $user->deactivate();
 
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects($this->once())->method('critical');
@@ -51,7 +53,11 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
         $security->expects($this->never())->method('login');
 
         // No exception escapes: the mutation this follows has already committed.
-        $this->bestEffort($user, $logger, $security)->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired());
+        $outcome = $this->bestEffort($user, $logger, $security)
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())
+        ;
+
+        $this->assertSame(ReauthenticationOutcome::Failed, $outcome);
     }
 
     public function testAnIdentityThatVanishedIsContainedToo(): void
@@ -73,9 +79,27 @@ final class ReauthenticateDeviceBestEffortTest extends TestCase
         $security = $this->createMock(Security::class);
         $security->expects($this->once())->method('login');
 
-        $this->bestEffort(UserMother::create(), $logger, $security)
+        $outcome = $this->bestEffort(UserMother::create(), $logger, $security)
             ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())
         ;
+
+        $this->assertSame(ReauthenticationOutcome::SignedIn, $outcome);
+    }
+
+    public function testASuspendedPersonIsToldApartAndNothingIsLogged(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('critical');
+
+        // The refusal is the session mint's, which the programmatic login reaches through its listener.
+        $security = $this->createStub(Security::class);
+        $security->method('login')->willThrowException(new AccountSuspended());
+
+        $outcome = $this->bestEffort(UserMother::create(), $logger, $security)
+            ->reauthenticate(UserMother::DEFAULT_EMAIL, $this->notRequired())
+        ;
+
+        $this->assertSame(ReauthenticationOutcome::AccessSuspended, $outcome);
     }
 
     /**

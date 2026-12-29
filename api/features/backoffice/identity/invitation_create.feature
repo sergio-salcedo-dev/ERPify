@@ -82,7 +82,7 @@ Feature: Invite a member from the console
     And the response should be empty
     # `roles::text LIKE` rather than a jsonb containment test, because the step matcher reads its argument
     # from a double-quoted string and a JSON array literal would have to embed quotes inside it.
-    And I execute the SQL query "SELECT id FROM identity_user WHERE email = 'second-admin@erpify.test' AND status = 'INVITED' AND roles::text LIKE '%ADMIN%'"
+    And I execute the SQL query "SELECT id FROM membership WHERE roles::text LIKE '%ADMIN%' AND user_id = (SELECT id FROM identity_user WHERE email = 'second-admin@erpify.test' AND status = 'INVITED')"
     And there should have 1 records in SQL result
     And there should be 1 event stored named "erpify.iam.invitation.sent"
 

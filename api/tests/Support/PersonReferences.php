@@ -6,7 +6,6 @@ namespace Erpify\Tests\Support;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping\Column;
-use Doctrine\ORM\Mapping\Entity;
 use Erpify\Shared\Privacy\Domain\PersonSubjectReference;
 use Error;
 use ReflectionAttribute;
@@ -89,7 +88,8 @@ final class PersonReferences
     }
 
     /**
-     * Every persisted identifier column in the tree, as `<Fqcn>::$<property>`.
+     * Every persisted identifier column in the tree, as `<Fqcn>::$<property>`, but those of
+     * {@see TableEntities::MAPPED_VIEWS}.
      *
      * The key is the property, not the entity: the lesson the persistent-transport registry paid for is that
      * a key coarser than the fact it classifies gives a green light to whatever the key averages over. The
@@ -273,7 +273,7 @@ final class PersonReferences
             // Only the UNIVERSE is restricted to concrete entities — an abstract class backs no table. The
             // declaration sweep deliberately covers every class, because an attribute on something that is
             // not a persisted column has to surface as a failure rather than fall silently outside it.
-            $isEntity = !$reflection->isAbstract() && [] !== $reflection->getAttributes(Entity::class);
+            $isEntity = TableEntities::includes($reflection);
 
             foreach ($this->propertiesOf($reflection) as $property) {
                 $key = \sprintf('%s::$%s', $fqcn, $property->getName());
@@ -289,8 +289,7 @@ final class PersonReferences
         }
 
         $universe = \array_values(\array_unique($universe));
-        // Determinism: the directory walk has no guaranteed order across machines, and a failure message
-        // that reorders between runs is the cheapest route to a red CI that reproduces nowhere.
+        // The directory walk has no guaranteed order across machines, and a failure message must have one.
         \sort($universe);
         \ksort($declaredOwners);
 

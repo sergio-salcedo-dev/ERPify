@@ -515,6 +515,37 @@ refuses it here too, and the writers then stay stopped; the way out is that migr
 release or a later one: the ones before ran `pg_restore --clean`, which fails over a schema newer than the dump
 (`cannot drop constraint organization_pkey`) and leaves the live database as it was.
 
+### The release that puts roles and suspension on the membership
+
+`Version20261229110000` copies the roles and the suspension of each person to their membership and drops
+`identity_user.roles`. Its output counts the accounts that belong to no organization: they have nowhere to keep a role, so
+they lose it, and a suspended one becomes deactivated. None of them could sign in. Both directions stop before touching
+anything if the role that runs them is held by the row policies, and before dropping anything if a copy differs.
+`identity:membership:missing` lists them and `identity:membership:grant <userId> --organization=<id> --role=<ROLE>` gives one
+its roles again.
+
+**Deploying.** No `php` and no worker of the previous image works once it has migrated: they read a column that is gone, so
+every request of a signed-in person and every sign-in fails until the new `php` serves. Nothing is lost and nobody is
+let in. `make docker.up` under `ENV=prod` and `scripts/deploy/deploy.sh` stop the workers; with anything else,
+`ENV=prod make docker.workers.stop` first.
+
+**Rolling back**, the image alone or the whole release: stop the workers, run this migration's `down()`, and only then start
+the previous image:
+
+```bash
+ENV=prod make docker.workers.stop
+ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229110000" --down --no-interaction'
+```
+
+It puts the roles and the suspensions back on the accounts. An alert to administrators that was still to be sent goes
+back to the account as a lockout not yet reported, so the previous image tells them, and nobody without `ADMIN` is
+announced. It refuses with more than one organization, because a role held in one of them would become a role in all.
+The previous image cannot undo a suspension. Suspensions, reinstatements and changes of role made meanwhile stay in the
+event log under names it does not read, and it ignores them.
+
+The order is newest first: `Version20261229120000` (the guard of the projections' checkpoint), then this one, and further
+back the one of `Version20261229075429` (the event log) after it.
+
 ### Several `php` replicas starting at once
 
 Roles belong to the server and the lock that orders two provisionings to one database, so two replicas can meet. One waits
@@ -796,10 +827,10 @@ process, never the operator.
 - Roll back DB changes only if the migration is reversible — otherwise restore from the most recent Postgres backup and replay.
 - **Redeploying the previous image does not undo its migrations — `down()` never runs**, so the old code meets the new schema. **Four** shapes break under that, and they break different parts of the application:
   - **A `NOT NULL` column added without a `DEFAULT` breaks the old *writer*.** Every `INSERT` from code that predates the column fails. It needs no rolling deploy and no second replica; one replica rolled back is enough. On `audit_log` the consequence is tiered by how the write is issued — the `change` tier writes inside `onFlush` with no `catch`, so the **business** write fails with the audit write. A `NOT NULL` column therefore keeps a persistent `DEFAULT`; if a `postGenerateSchema` listener is the table's source of truth, declare it there so `make db.diff` stays clean instead of dropping the default to silence the diff. Gate: `MigrationColumnDefaultGateTest` (a closed exemption list of the four migrations that predate it, plus the owner columns, named one by one in `MigrationColumnDefaults::OWNER_COLUMNS`: a default there would be a guess at whose row it is, so those releases need `down()` before the previous image serves).
-  - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
+  - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it. `Version20261229110000` drops `identity_user.roles` with the same effect, on purpose (§ *The release that puts roles and suspension on the membership*).
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
   - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above). `Version20261229075429` holds the event log, and the previous image cannot sign anybody in over it: `down()` first in both shapes too (*The release that holds the event log to an organization*).
-- **With more than one organization, no image from before `Version20261229075429` may run, and there is no going back past it without a restore.** Such an image sees part of the event log and would move a projection's checkpoint past the rest, which is then lost to every total with no error.
+- **With more than one organization, no image from before `Version20261229110000` may run, and there is no going back past it without a restore.** One from before it reads the roles from a column that is gone and serves nobody. One from before `Version20261229075429` also sees part of the event log and would move a projection's checkpoint past the rest, which is then lost to every total with no error.
   - **The database refuses that one step.** `Version20261229120000` puts a trigger on `projection_checkpoint`: over more than one organization, a session that never named the events it projects cannot advance it. Measured with the release before both over three organizations: without the trigger its worker moved the checkpoint, with it the message failed with `SQLSTATE[55000] … this release may not run over more than one organization` and the checkpoint stayed.
   - **What people see is the intent**: whatever has an event to project fails, a message by going to retry and then to the dead letter, a request that projects in its own transaction with a 500 and nothing written. Signing in already answered 500 there. Deploy the current release again: messages still waiting are handled, those in `failed` are retried, and no total is wrong.
   - **It guards against an accident and is not a boundary**: any session can set `app.projected_events`. It costs a release that sets it a comparison, and an older one over a single organization under 0.05 ms for each advance.
@@ -973,8 +1004,9 @@ process, never the operator.
 
     `down()` refuses once there are two organizations, whatever they hold: that release shows everybody all of them, and
     this migration could not be applied again.
-    Coming back from a later release, the order is newest first: documents (`Version20261229040000`), bank accounts
-    (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
+    Coming back from a later release, the order is newest first: the guard of the projections' checkpoint
+    (`Version20261229120000`), roles on the membership (`Version20261229110000`), the event log (`Version20261229075429`),
+    images (`Version20261229053000`), documents (`Version20261229040000`), bank accounts (`Version20261229020000`), this one, the audit trail (`Version20261229014252`), and then those of the banks.
   - `iam_invitation.provisions_identity` keeps `DEFAULT FALSE` on purpose. A writer that does not know the column then
     creates an invitation that shows its organization nobody and cannot be accepted, which is the safe answer, where no
     default would turn each invitation of that writer into a 500.

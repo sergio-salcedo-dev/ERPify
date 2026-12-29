@@ -8,8 +8,8 @@ use DateTimeImmutable;
 use SensitiveParameter;
 
 /**
- * One member of an organization as the member list reads it: the membership's own facts — whom it binds and
- * when it was granted — composed with the identity's display data. A read model assembled per page by
+ * One member of an organization as the member list reads it: the membership's own facts — whom it binds,
+ * with which roles and since when — composed with the identity's display data. A read model assembled per page by
  * {@see OrganizationMemberSearcher}, never persisted and never the aggregate.
  */
 final readonly class OrganizationMember

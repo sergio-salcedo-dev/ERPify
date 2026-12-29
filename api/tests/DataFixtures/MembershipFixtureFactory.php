@@ -6,7 +6,9 @@ namespace Erpify\Tests\DataFixtures;
 
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Organization\Membership\Domain\Enum\MembershipStatus;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 
@@ -17,11 +19,29 @@ use LogicException;
  */
 final class MembershipFixtureFactory
 {
-    public static function create(User $user, Organization $organization): Membership
-    {
+    /**
+     * @param list<string> $roleValues what the person may do in the organization
+     */
+    public static function create(
+        User $user,
+        Organization $organization,
+        array $roleValues = [],
+        string $status = 'ACTIVE',
+    ): Membership {
         $userId = $user->getId() ?? throw new LogicException('Fixture user must have an id.');
         $organizationId = $organization->getId() ?? throw new LogicException('Fixture organization must have an id.');
 
-        return Membership::grant(Uuid::generate(), $userId, $organizationId);
+        $membership = Membership::grant(
+            Uuid::generate(),
+            $userId,
+            $organizationId,
+            ...\array_map(Role::from(...), $roleValues),
+        );
+
+        if (MembershipStatus::SUSPENDED === MembershipStatus::from($status)) {
+            $membership->suspend();
+        }
+
+        return $membership;
     }
 }

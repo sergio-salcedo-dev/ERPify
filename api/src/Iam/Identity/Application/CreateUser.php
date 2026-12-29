@@ -17,16 +17,16 @@ use SensitiveParameter;
 
 /**
  * Registers a new user: the server mints the id (UUID v7), the aggregate enforces its invariants (canonical
- * email, distinct roles) and {@see Validator::ensure()} runs the entity constraints — `#[Assert\Email]` and
+ * email) and {@see Validator::ensure()} runs the entity constraints — `#[Assert\Email]` and
  * the `#[UniqueEntity(email)]` uniqueness guard — before persisting, propagating its validation failure (e.g.
  * a duplicate email) to the caller. That guard is a SELECT and the write is an INSERT, so an address
  * committed in between still reaches the unique index; the port answers that with a conflict carrying no
  * address, rather than the driver's own message, which names one. The credential arrives already hashed;
  * hashing stays in Infrastructure.
  *
- * The roles it gives are recorded as {@see InviteUser} records the ones an invitation carries, so one query answers
- * "every role this person was ever given" however the account came to be. The row goes to the organization the unit
- * of work acts for, because the person belongs to none yet.
+ * The roles are held by the membership, which the caller grants in the same transaction; they are named here to be
+ * recorded, as {@see InviteUser} records the ones an invitation carries, so one query answers "every role this person
+ * was ever given" however the account came to be. The row goes to the organization the unit of work acts for.
  */
 final readonly class CreateUser
 {
@@ -41,12 +41,13 @@ final readonly class CreateUser
 
     public function create(#[SensitiveParameter] string $email, HashedPassword $password, Role ...$roles): User
     {
-        $user = User::register(Uuid::generate(), $email, $password, ...$roles);
+        $user = User::register(Uuid::generate(), $email, $password);
 
         $this->validator->ensure($user);
         $this->users->save($user);
 
-        $granted = \array_map(static fn (Role $role): string => $role->value, $user->roles());
+        $granted = \array_map(static fn (Role $role): string => $role->value, $roles);
+        $granted = \array_values(\array_unique($granted));
         \sort($granted);
         $this->auditLogger->log(
             self::ROLES_GRANTED_ACTION,

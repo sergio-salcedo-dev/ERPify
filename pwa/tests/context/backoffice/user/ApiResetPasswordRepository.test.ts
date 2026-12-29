@@ -49,6 +49,16 @@ describe("ApiResetPasswordRepository.reset", () => {
     );
   });
 
+  it("maps a 200 that opened no session to its own outcome, leaving no marker of a new cookie", async () => {
+    localStorage.removeItem("erpify:credential-replaced");
+    const post = vi.fn().mockResolvedValue({ data: { reason: "access-suspended" } });
+
+    const outcome = await new ApiResetPasswordRepository(httpClientPosting(post)).reset(COMMAND);
+
+    expect(outcome.kind).toBe(ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS);
+    expect(localStorage.getItem("erpify:credential-replaced")).toBeNull();
+  });
+
   it("sends the CSRF nonce as a header, never as a body member", async () => {
     const post = vi.fn().mockResolvedValue(undefined);
 

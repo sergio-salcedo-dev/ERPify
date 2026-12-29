@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Iam\Identity\Application\AccountActPolicy;
 use Erpify\Iam\Identity\Application\ResetSecondFactor;
 use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
@@ -21,7 +22,7 @@ use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Iam\Session\Domain\SessionId;
-use Erpify\Shared\Access\Domain\Role;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Clock\Domain\Clock;
@@ -77,7 +78,6 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
             $this->userId,
             \sprintf('reset-lock-%s@erpify.test', \str_replace('-', '', $this->userId)),
             HashedPassword::fromHash('$2y$04$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
 
@@ -188,6 +188,8 @@ final class SecondFactorResetLockFunctionalTest extends KernelTestCase
             $this->service(ActorContextFactory::class),
             $this->service(OwedAdministratorAlertRepository::class),
             $this->service(SendSecondStepNoticeEmailBestEffort::class),
+            $this->service(AccountActPolicy::class),
+            $this->service(FindMembershipStanding::class),
             $this->service(TransactionManager::class),
         );
     }

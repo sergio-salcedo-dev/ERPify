@@ -104,13 +104,15 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         self::assertEmailCount(1);
 
         $userId = $this->owner->fetchOne(
-            "SELECT id FROM identity_user WHERE email = ? AND status = 'INVITED' AND roles::text = '[\"ADMIN\"]'",
+            "SELECT id FROM identity_user WHERE email = ? AND status = 'INVITED'",
             [self::ADDRESS],
         );
         $this->assertIsString($userId);
         $this->assertSame(
-            [['user_id' => $userId, 'organization_id' => $organization->id]],
-            $this->owner->fetchAllAssociative('SELECT user_id, organization_id FROM membership'),
+            [[$userId, $organization->id, '["ADMIN"]', 'ACTIVE']],
+            \array_map(\array_values(...), $this->owner->fetchAllAssociative(
+                'SELECT user_id, organization_id, roles::text, status FROM membership',
+            )),
         );
         $this->assertSame(
             [['id' => $organization->invitationId, 'organization_id' => $organization->id, 'status' => 'SENT']],
@@ -229,9 +231,8 @@ final class ProvisionOrganizationFunctionalTest extends KernelTestCase
         ));
         $this->assertSame(
             ['["' . Role::ADMIN->value . '"]'],
-            $this->owner->fetchFirstColumn('SELECT roles FROM identity_user'),
+            $this->owner->fetchFirstColumn('SELECT roles FROM membership'),
         );
-        $this->assertSame(1, $this->owner->fetchOne('SELECT COUNT(*) FROM membership'));
         $this->assertSame(2, $this->owner->fetchOne('SELECT COUNT(*) FROM iam_invitation'));
     }
 

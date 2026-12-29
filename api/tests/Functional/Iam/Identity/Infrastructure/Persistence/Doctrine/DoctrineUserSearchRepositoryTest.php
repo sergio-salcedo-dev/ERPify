@@ -7,13 +7,11 @@ namespace Erpify\Tests\Functional\Iam\Identity\Infrastructure\Persistence\Doctri
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
+use Erpify\Iam\Identity\Domain\Enum\PersonStatus;
 use Erpify\Iam\Identity\Domain\Projection\UserRow;
 use Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine\DoctrineUserSearchRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Persistence\Infrastructure\IsOneOfUuids;
-use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\Page;
@@ -23,6 +21,7 @@ use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
@@ -49,8 +48,6 @@ use Symfony\Component\Uid\Uuid;
  */
 #[CoversClass(DoctrineUserSearchRepository::class)]
 #[CoversClass(UserRow::class)]
-#[CoversClass(IsOneOfUuids::class)]
-#[CoversClass(UuidArray::class)]
 final class DoctrineUserSearchRepositoryTest extends KernelTestCase
 {
     use SeatsAnOrganization;
@@ -98,7 +95,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             $this->assertSame(['AUDIT_READER', 'MANAGER'], $row->roles);
             // The enum CASE hydrates (a backing string 'ACTIVE' could never be identical to the enum), and
             // the timestamp is a DateTimeImmutable whose value round-trips.
-            $this->assertSame(IdentityStatus::ACTIVE, $row->status);
+            $this->assertSame(PersonStatus::ACTIVE, $row->status);
             $this->assertSame('2026-01-01 10:00:00', $row->createdAt->format('Y-m-d H:i:s'));
             $this->assertSame('admin@erpify.test', $row->email);
         });
@@ -125,7 +122,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
             ));
 
             $this->assertSame(['invited@erpify.test'], $this->emails($page));
-            $this->assertSame(IdentityStatus::INVITED, $this->firstRow($page)->status);
+            $this->assertSame(PersonStatus::INVITED, $this->firstRow($page)->status);
         });
     }
 
@@ -243,40 +240,60 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testNobodyOutsideTheGivenPeopleIsListedOrCounted(): void
+    public function testNobodyOfAnotherOrganizationIsListedOrCounted(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $this->truncate();
             $at = $this->atTime('2026-01-01 10:00:00');
             $this->persistUser('ours@erpify.test', $at, [Role::VIEWER->value]);
-            $this->flushAndClear();
-            $ours = $this->everybody();
-            $this->persistUser('theirs@erpify.test', $at, [Role::VIEWER->value]);
+            $this->persistUser(
+                'theirs@erpify.test',
+                $at,
+                [Role::VIEWER->value],
+                organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID,
+            );
             $this->flushAndClear();
             $criteria = new SearchCriteria(limit: 10, paginationMode: PaginationMode::DETAILED, sort: 'email');
 
-            $page = $this->repository->search($criteria, $ours);
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, $criteria);
             $this->assertSame(['ours@erpify.test'], $this->emails($page));
             $this->assertSame(1, $page->count);
-            $this->assertSame([], $this->repository->search($criteria, [])->items, 'nobody, and not everybody');
         });
     }
 
-    /** One parameter each would stop at the 65535 of the protocol. */
-    public function testAnOrganizationMayHaveMorePeopleThanAStatementHasParameters(): void
+    public function testAPersonOfNoOrganizationIsInNobodysRegister(): void
     {
         $this->inRolledBackTransaction(function (): void {
             $this->truncate();
-            $this->persistUser('ours@erpify.test', $this->atTime('2026-01-01 10:00:00'), [Role::VIEWER->value]);
+            $this->entityManager->persist(
+                UserFixtureFactory::create(Uuid::v7()->toRfc4122(), 'nobodys@erpify.test', 'seed-password'),
+            );
             $this->flushAndClear();
-            $people = [
-                ...\array_map(static fn (): string => Uuid::v7()->toRfc4122(), \range(1, 65536)),
-                ...$this->everybody(),
-            ];
 
-            $page = $this->repository->search(new SearchCriteria(limit: 10, sort: 'email'), $people);
+            $this->assertSame([], $this->emails($this->search(new SearchCriteria(limit: 10, sort: 'email'))));
+        });
+    }
 
-            $this->assertSame(['ours@erpify.test'], $this->emails($page));
+    /**
+     * One word for the account and the membership: what the account is while it is not active, and only then what the
+     * organization decided.
+     */
+    public function testAnAccountThatWorksNowhereIsNotShownAsSuspended(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->truncate();
+            $at = $this->atTime('2026-01-01 10:00:00');
+            $this->persistUser('suspended@erpify.test', $at, [Role::VIEWER->value], 'SUSPENDED');
+            $this->persistUser('closed@erpify.test', $at, [Role::VIEWER->value], 'DEACTIVATED');
+            $this->connection->executeStatement("UPDATE membership SET status = 'SUSPENDED'");
+            $this->flushAndClear();
+
+            $page = $this->search(new SearchCriteria(limit: 10, sort: 'email'));
+
+            $this->assertSame(
+                [PersonStatus::DEACTIVATED, PersonStatus::SUSPENDED],
+                \array_map(static fn (UserRow $row): PersonStatus => $row->status, $page->items),
+            );
         });
     }
 
@@ -285,16 +302,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
      */
     private function search(SearchCriteria $criteria): Page
     {
-        return $this->repository->search($criteria, $this->everybody());
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function everybody(): array
-    {
-        /** @var list<string> */
-        return $this->connection->fetchFirstColumn('SELECT id FROM identity_user');
+        return $this->repository->search(FixedTenantContext::ORGANIZATION_ID, $criteria);
     }
 
     private function atTime(string $time): DateTimeImmutable
@@ -303,7 +311,7 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
     }
 
     /**
-     * Builds the identity under the ambient clock frozen at `$createdAt`, which is what stamps it, then
+     * Seats the person under the ambient clock frozen at `$createdAt`, which is what stamps the membership, then
      * restores the suite's instant.
      *
      * @param list<string> $roleValues
@@ -313,17 +321,24 @@ final class DoctrineUserSearchRepositoryTest extends KernelTestCase
         DateTimeImmutable $createdAt,
         array $roleValues,
         string $status = 'ACTIVE',
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): void {
         SystemClock::set(new FixedClock($createdAt));
-        $user = UserFixtureFactory::create(Uuid::v7()->toRfc4122(), $email, 'seed-password', $roleValues, $status);
+        $id = Uuid::v7()->toRfc4122();
+        $suspended = 'SUSPENDED' === $status;
+        $this->entityManager->persist(
+            UserFixtureFactory::create($id, $email, 'seed-password', $suspended ? 'ACTIVE' : $status),
+        );
+        $this->entityManager->flush();
+        $this->seatMember($id, $organizationId, $roleValues, $suspended ? 'SUSPENDED' : 'ACTIVE');
         FreezeSystemClockExtension::pin();
-
-        $this->entityManager->persist($user);
     }
 
     private function truncate(): void
     {
-        OwnerConnection::beside($this->connection)->executeStatement('TRUNCATE identity_user RESTART IDENTITY CASCADE');
+        OwnerConnection::beside($this->connection)
+            ->executeStatement('TRUNCATE identity_user, membership RESTART IDENTITY CASCADE')
+        ;
     }
 
     private function flushAndClear(): void

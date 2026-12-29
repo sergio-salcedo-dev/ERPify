@@ -110,10 +110,12 @@ final readonly class DoctrineKeysetSource implements KeysetSource
             return null;
         }
 
-        $identifier = $this->queryBuilder->getEntityManager()
-            ->getClassMetadata($this->rootEntity)
-            ->getSingleIdentifierFieldName()
-        ;
+        // Any identifier column counts the rows, a composite one's first included: none of them is ever null.
+        $identifier = \array_first(
+            $this->queryBuilder->getEntityManager()
+                ->getClassMetadata($this->rootEntity)
+                ->getIdentifierFieldNames(),
+        );
 
         $countQuery = (clone $this->queryBuilder)
             ->select(\sprintf('COUNT(%s.%s)', $this->alias, $identifier))

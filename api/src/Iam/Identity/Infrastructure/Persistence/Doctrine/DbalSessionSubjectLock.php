@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Session\Application\SessionSubjectLock;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use LogicException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -25,8 +26,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * row takes — the erasure's, a `FOR UPDATE` read, and the `FOR NO KEY UPDATE` a plain `UPDATE` takes on its own —
  * so a write in flight is waited for, and the status the statement returns is the committed one (a locking read
  * under `READ COMMITTED` follows the row to its latest version once the wait ends). Measured with
- * `FOR KEY SHARE` in its place, a suspension committed while the mint was in flight, its revoke-everything ran
- * before the new row existed, and the mint then committed an `ACTIVE` session for a `SUSPENDED` identity.
+ * `FOR KEY SHARE` in its place, a change of status committed while the mint was in flight, its revoke-everything ran
+ * before the new row existed, and the mint then committed an `ACTIVE` session for an identity no longer in service.
  *
  * **What the stronger mode costs.** The status writers (`ChangeUserStatus`, the role, password, reset, recovery
  * and unlock flows) and the failed-login counter (`LoginAttemptRegistrar`, through `findByEmailForUpdate`) take
@@ -40,6 +41,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * earlier writes of the row (clearing the lockout, rehashing the password) commit in their own transactions
  * before the mint begins.
  *
+ * **The membership is read after the identity, without a lock of its own.** Whoever suspends or removes a member takes
+ * the identity `FOR UPDATE` first, which this lock waits for, so the statement that follows it sees what they
+ * committed.
+ *
  * **The admission rule lives twice**, here and in `User::ensureActive()`, because the session context may not
  * read the identity aggregate. `DbalSessionSubjectLockAdmissionTest` holds the two in agreement over every
  * status, and reds when a status is added.
@@ -47,7 +52,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(SessionSubjectLock::class)]
 final readonly class DbalSessionSubjectLock implements SessionSubjectLock
 {
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private FindMembershipStanding $memberships)
     {
     }
 
@@ -72,7 +77,7 @@ final readonly class DbalSessionSubjectLock implements SessionSubjectLock
     }
 
     #[Override]
-    public function holdForAdmission(string $userId): SubjectAdmission
+    public function holdForAdmission(string $userId, string $organizationId): SubjectAdmission
     {
         if (!$this->connection->isTransactionActive()) {
             throw new LogicException(
@@ -95,11 +100,19 @@ final readonly class DbalSessionSubjectLock implements SessionSubjectLock
         }
 
         return match (IdentityStatus::from($status)) {
-            IdentityStatus::ACTIVE => SubjectAdmission::Admissible,
-            IdentityStatus::SUSPENDED => SubjectAdmission::Suspended,
+            IdentityStatus::ACTIVE => $this->admissionTo($organizationId, $userId),
             IdentityStatus::INVITED,
             IdentityStatus::DEACTIVATED,
             IdentityStatus::REVOKED => SubjectAdmission::Deactivated,
+        };
+    }
+
+    private function admissionTo(string $organizationId, string $userId): SubjectAdmission
+    {
+        return match ($this->memberships->in($organizationId, $userId)?->isActive()) {
+            true => SubjectAdmission::Admissible,
+            false => SubjectAdmission::Suspended,
+            null => SubjectAdmission::Gone,
         };
     }
 }

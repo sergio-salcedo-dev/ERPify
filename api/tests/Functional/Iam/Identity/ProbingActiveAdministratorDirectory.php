@@ -38,9 +38,15 @@ final readonly class ProbingActiveAdministratorDirectory implements ActiveAdmini
     }
 
     #[Override]
-    public function lockActiveAdministrators(): void
+    public function lockAdministration(): void
     {
-        $this->inner->lockActiveAdministrators();
+        $this->inner->lockAdministration();
+    }
+
+    #[Override]
+    public function includes(string $userId): bool
+    {
+        return $this->inner->includes($userId);
     }
 
     #[Override]

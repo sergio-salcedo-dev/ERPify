@@ -18,6 +18,18 @@ use Erpify\Shared\ErrorContract\Domain\Exception\DomainException;
  */
 final class InvalidIdentityTransition extends DomainException implements Conflict
 {
+    /**
+     * For an act on somebody's membership that needs their account to be in service: a person who has not accepted yet,
+     * or whose account is retired, is refused everywhere already.
+     */
+    public static function notInService(IdentityStatus $status): self
+    {
+        return new self(
+            type: 'invalid-identity-transition',
+            title: \sprintf('An identity that is %s cannot be suspended or reinstated.', $status->value),
+        );
+    }
+
     public static function from(IdentityStatus $from, IdentityStatus $to): self
     {
         return new self(

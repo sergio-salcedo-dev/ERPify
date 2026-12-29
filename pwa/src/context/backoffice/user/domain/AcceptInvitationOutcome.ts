@@ -21,6 +21,7 @@ export type AcceptInvitationProblemType =
  */
 export const AcceptInvitationOutcomeKind = {
   ACCEPTED: "accepted",
+  ACCEPTED_WITHOUT_ACCESS: "accepted-without-access",
   INVALID_LINK: "invalid-link",
   VALIDATION_ERROR: "validation-error",
 } as const;
@@ -32,6 +33,8 @@ export type AcceptInvitationOutcomeKind =
  * the adapter so the UI never inspects a status code.
  *
  *  - `accepted` — 204; the httpOnly session cookie is set server-side.
+ *  - `accepted-without-access` — the account is active and the link spent, and no
+ *    session was opened: an administrator suspended the person in between.
  *  - `invalid-link` — the token is dead; the screen shows the neutral access
  *    wall. Deliberately indistinguishable across every dead-token reason.
  *  - `validation-error` — the password failed the server policy (422); the
@@ -42,6 +45,7 @@ export type AcceptInvitationOutcomeKind =
  */
 export type AcceptInvitationOutcome =
   | { kind: typeof AcceptInvitationOutcomeKind.ACCEPTED }
+  | { kind: typeof AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS }
   | { kind: typeof AcceptInvitationOutcomeKind.INVALID_LINK }
   | {
       kind: typeof AcceptInvitationOutcomeKind.VALIDATION_ERROR;

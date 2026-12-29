@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\UserFinder;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -22,7 +21,7 @@ final class UserFinderTest extends TestCase
 
     public function testReturnsTheUserWhenAWellFormedIdResolvesToARow(): void
     {
-        $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password', [Role::ADMIN->value]);
+        $user = UserFixtureFactory::create(self::USER_ID, 'admin@erpify.test', 'admin-password');
 
         $found = (new UserFinder(new InMemoryUserRepository($user)))->find(self::USER_ID);
 

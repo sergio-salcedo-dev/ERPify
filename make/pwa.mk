@@ -137,10 +137,9 @@ E2E_ORG_NAME ?= E2E-Test-Organization
 # ADMIN, so suspending it hits the last-active-admin guard (409). There is no create-active-user CLI (only
 # invite→INVITED and admin-create), so this login-less e2e fixture is seeded via raw SQL, exactly as the Behat
 # and functional suites seed identity rows. It NEVER authenticates (only the admin logs in and transitions it),
-# so `password_hash` is deliberately NULL. The identity lifecycle is unidirectional (no reinstate), so the
-# suspend spec would leave it SUSPENDED and un-reseedable — `ON CONFLICT DO UPDATE SET status='ACTIVE'`
-# re-activates it every run, keeping the smoke repeatable. The same row is the role-re-grant target, whose spec
-# leaves it on MANAGER, so the upsert resets `roles` to VIEWER too. `json_build_array` builds the roles JSON
+# so `password_hash` is deliberately NULL. What a spec does to it, a suspension or the MANAGER role the
+# re-grant spec leaves, is on its membership, so both rows are upserted: the smoke starts from an ACTIVE VIEWER on
+# every run. `json_build_array` builds the roles JSON
 # without embedded double quotes, so the SQL carries through the make→console layers with no escaping.
 E2E_SUSPENDABLE_EMAIL ?= e2e-suspendable@erpify.test
 E2E_SUSPENDABLE_ID ?= 0190e2e5-5050-7050-8050-000000000001
@@ -180,8 +179,8 @@ E2E_LANGUAGE_PASSWORD ?= e2eLanguagePassword123
 
 # An administrator reaches only the people of their organization, so the seeded member needs a membership too. The check
 # divides by the number of memberships, because an insert that selected nobody succeeds.
-E2E_SUSPENDABLE_IDENTITY_SQL = INSERT INTO identity_user (id, email, password_hash, roles, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, json_build_array('VIEWER'), 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', roles = json_build_array('VIEWER'), updated_at = NOW()
-E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, created_at, updated_at) SELECT gen_random_uuid(), id, '$(E2E_ORG_ID)', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id) DO NOTHING
+E2E_SUSPENDABLE_IDENTITY_SQL = INSERT INTO identity_user (id, email, password_hash, status, failed_attempts, created_at, updated_at) VALUES ('$(E2E_SUSPENDABLE_ID)', '$(E2E_SUSPENDABLE_EMAIL)', NULL, 'ACTIVE', 0, NOW(), NOW()) ON CONFLICT (email) DO UPDATE SET status = 'ACTIVE', updated_at = NOW()
+E2E_SUSPENDABLE_MEMBERSHIP_SQL = INSERT INTO membership (id, user_id, organization_id, roles, status, created_at, updated_at) SELECT gen_random_uuid(), id, '$(E2E_ORG_ID)', json_build_array('VIEWER'), 'ACTIVE', NOW(), NOW() FROM identity_user WHERE email = '$(E2E_SUSPENDABLE_EMAIL)' ON CONFLICT (user_id) DO UPDATE SET roles = EXCLUDED.roles, status = EXCLUDED.status, updated_at = NOW()
 E2E_ORGANIZATION_SQL = INSERT INTO organization (id, name, created_at, updated_at) VALUES ('$(E2E_ORG_ID)', '$(E2E_ORG_NAME)', NOW(), NOW()) ON CONFLICT (id) DO NOTHING
 # $(1) = email. The account exists, and it is a member of the suite's organization.
 e2e_member_sql = SELECT 1 / COUNT(*) AS seeded FROM membership m JOIN identity_user u ON u.id = m.user_id WHERE u.email = '$(1)' AND m.organization_id = '$(E2E_ORG_ID)'

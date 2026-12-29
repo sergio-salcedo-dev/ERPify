@@ -18,7 +18,6 @@ use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -66,7 +65,6 @@ final class RecoveryCodeSpendLockFunctionalTest extends KernelTestCase
             $this->userId,
             \sprintf('recovery-spend-%s@erpify.test', \str_replace('-', '', $this->userId)),
             HashedPassword::fromHash('$2y$04$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012'),
-            Role::AUDIT_READER,
         );
         $user->pullDomainEvents();
 

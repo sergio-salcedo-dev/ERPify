@@ -11,14 +11,21 @@ namespace Erpify\Iam\Identity\Domain\Enum;
 enum AdministratorAlertKind: string
 {
     /**
+     * The identity's sign-in locked at its tenth consecutive failure, while it was an active administrator of the
+     * organization the alert names.
+     */
+    case SignInLock = 'sign-in-lock';
+
+    /**
      * The identity's second step locked at its tenth consecutive refused code. Owed from the refusal that tripped
-     * it, whatever happens to the factor afterwards; delivered only while the identity holds `ADMIN`.
+     * it, whatever happens to the factor afterwards; delivered to each organization the identity is then an active
+     * administrator of.
      */
     case SecondStepLock = 'second-step-lock';
 
     /**
      * Another administrator, or the operator's command line, reset the second factor of an identity holding
-     * `ADMIN`. Owed from the reset's own transaction.
+     * `ADMIN` in the organization the alert names. Owed from the reset's own transaction.
      */
     case FactorReset = 'factor-reset';
 }

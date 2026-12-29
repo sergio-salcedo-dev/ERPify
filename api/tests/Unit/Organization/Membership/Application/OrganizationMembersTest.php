@@ -38,9 +38,25 @@ final class OrganizationMembersTest extends TestCase
         );
         $members = new OrganizationMembers($memberships, new FixedTenantContext());
 
-        $this->assertSame([self::FIRST, self::SECOND], $members->ids());
         $this->assertTrue($members->include(self::FIRST), 'a member of two organizations');
         $this->assertFalse($members->include(self::OF_ANOTHER), 'a member of another organization');
         $this->assertFalse($members->include(Uuid::generate()), 'a member of none');
+    }
+
+    #[Test]
+    public function itTellsWhetherAPersonBelongsToAnotherOrganization(): void
+    {
+        $memberships = new InMemoryMembershipRepository();
+        $memberships->join(self::SECOND, FixedTenantContext::ORGANIZATION_ID);
+        $memberships->join(self::FIRST, FixedTenantContext::ORGANIZATION_ID);
+        $memberships->join(self::FIRST, FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $memberships->join(self::OF_ANOTHER, FixedTenantContext::OTHER_ORGANIZATION_ID);
+
+        $members = new OrganizationMembers($memberships, new FixedTenantContext());
+
+        $this->assertTrue($members->belongsElsewhere(self::FIRST), 'here and elsewhere');
+        $this->assertTrue($members->belongsElsewhere(self::OF_ANOTHER), 'elsewhere alone');
+        $this->assertFalse($members->belongsElsewhere(self::SECOND), 'here alone');
+        $this->assertFalse($members->belongsElsewhere(Uuid::generate()), 'nowhere');
     }
 }

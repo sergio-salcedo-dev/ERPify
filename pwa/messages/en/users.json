@@ -171,15 +171,20 @@
   },
   "transition": {
     "self": "You cannot suspend or deactivate your own account. Another administrator has to make this change.",
-    "purpose": "Block this member's access while preserving their history. Suspend is reversible policy; deactivate retires the account. Neither can be undone from here.",
+    "purpose": "Block this member's access while preserving their history. A suspension can be lifted later; deactivating retires the account and cannot be undone from here.",
     "label": "Status transition",
     "save": "Change status",
     "saveHint": "Change {email} status",
     "done": "Status updated",
+    "reinstate": {
+      "name": "Reinstate",
+      "title": "Reinstate this member",
+      "body": "Enter your password to lift the suspension of {email}. They can sign in again with the roles they have."
+    },
     "suspend": {
       "name": "Suspend",
       "title": "Suspend this member",
-      "body": "Enter your password to suspend {email}. This cannot be undone from here."
+      "body": "Enter your password to suspend {email}. They are signed out and cannot work here until the suspension is lifted."
     },
     "deactivate": {
       "name": "Deactivate",

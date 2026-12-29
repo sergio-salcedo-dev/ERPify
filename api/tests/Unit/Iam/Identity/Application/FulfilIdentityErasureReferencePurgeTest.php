@@ -192,6 +192,7 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
             new InlineTransactionManager(),
             new InMemoryErasureResweepRepository(),
             $documents ?? new RecordingPersonReferenceErasure(),
+            AccountActs::onAPersonOfNoOtherOrganization(),
         );
     }
 

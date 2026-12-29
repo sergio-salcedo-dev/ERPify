@@ -85,7 +85,8 @@ final readonly class StartSession
     }
 
     /**
-     * @throws SessionSubjectNotAdmissible when the identity is gone or no longer `ACTIVE` once its row is held
+     * @throws SessionSubjectNotAdmissible when, once its row is held, the identity is gone or not `ACTIVE`, or is
+     *                                     no active member of the organization
      */
     public function start(string $userId, string $organizationId, string $device, ?string $ip): SessionId
     {
@@ -96,8 +97,8 @@ final readonly class StartSession
         $previousId = $this->currentSession->get();
 
         $admission = $this->transactionManager->transactional(
-            function () use ($userId, $session, $previousId): SubjectAdmission {
-                $admission = $this->subjectLock->holdForAdmission($userId);
+            function () use ($userId, $organizationId, $session, $previousId): SubjectAdmission {
+                $admission = $this->subjectLock->holdForAdmission($userId, $organizationId);
                 $revoked = $this->revokePrevious($previousId);
 
                 if (SubjectAdmission::Admissible !== $admission) {

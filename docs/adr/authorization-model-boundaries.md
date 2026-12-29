@@ -82,9 +82,8 @@ is gateable with one explicit grant; a governance *role* is only justified once 
 Until that person can be named, `OWNER` is a synonym for `ADMIN` with more ceremony, and `ADMIN` remains the highest
 organization role.
 
-**Known interaction:** roles are authoritative on `User` (#549). Genuinely organization-scoped ownership argues for
-`Membership` as the role authority, so acting on this decision may reopen that one. That is a reason to record the
-link, not a reason to pre-empt either.
+**Known interaction:** `Membership` is the role authority ([`tenancy-model.md`](./tenancy-model.md) D20), so an
+ownership flag would sit beside the roles it qualifies and be read by the same statement.
 
 ## D3 — `ADMIN` keeps `auditTrail.read`; separation of duties is a revisit trigger, not a default
 

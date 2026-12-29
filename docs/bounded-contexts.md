@@ -173,11 +173,12 @@ Dos caras del mismo núcleo compartido:
   tenant. Upstream de todos.
 - **Implementado** ([`adr/identity-invitation-lifecycle.md`](adr/identity-invitation-lifecycle.md)
   D1–D2): ⬢ `Organization` (solo `name`, única en la instalación; varias por instalación, `organization:provision`)
-  · `Membership(userId, organizationId)` — pertenencia sin roles, `user_id` único.
+  · `Membership(userId, organizationId, roles, status)` — pertenencia, roles y estado
+  (`ACTIVE`/`SUSPENDED`) de la persona en esa organización, `user_id` único.
   La identidad (`User`), la invitación, la sesión y las preferencias de la persona
   (`UserPreferences`, el tema y el idioma) viven en `Iam/` (`Identity`, `Invitation`,
-  `Session`, `Preferences`); el rol es `identity_user.roles` (`Shared/Access` `Role`),
-  no de la membership.
+  `Session`, `Preferences`); el rol (`Shared/Access` `Role`) y la suspensión son de la
+  membership, y la baja definitiva (`DEACTIVATED`) es de la cuenta.
 - **Superficie HTTP (solo lectura):** `GET /api/v1/organization` (perfil de la
   organización de quien llama, `organization.read`) y
   `GET /api/v1/organization/members` (sus miembros con email, roles y estado,
@@ -196,7 +197,7 @@ Dos caras del mismo núcleo compartido:
 - **Diseño pendiente** (modelo de tenancy en [`adr/tenancy-model.md`](adr/tenancy-model.md)): `Team`; value objects
   `OrganizationName` (NormalizedText), `TaxId` (NIF/CIF), `Locale` (es/en),
   `PermissionSet`; email único por organización y ≥1 owner, cuando haya varias
-  organizaciones y autoridad org-scoped
+  organizaciones
   ([`adr/authorization-model-boundaries.md`](adr/authorization-model-boundaries.md));
   `organization_id` obligatorio en todo agregado tenant-owned del resto de
   contextos — hoy solo lo llevan `membership`, `iam_invitation` e `iam_session`.

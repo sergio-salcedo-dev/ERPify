@@ -14,7 +14,6 @@ use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Domain\Repository\PasswordResetTokenRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Http\CompletePasswordResetController;
-use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -97,7 +96,7 @@ final class ResetPasswordDeadTokenOpacityFunctionalTest extends WebTestCase
         $email = \sprintf('reset-opacity-%s@erpify.test', \str_replace('-', '', $userId));
 
         $this->service(UserRepository::class)->save(
-            User::register($userId, $email, HashedPassword::fromHash('an-opaque-precomputed-hash'), Role::VIEWER),
+            User::register($userId, $email, HashedPassword::fromHash('an-opaque-precomputed-hash')),
         );
         $this->seededUserIds = [$userId];
 

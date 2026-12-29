@@ -76,7 +76,7 @@ final readonly class InspectStoredIdentityHandler
                 // probe's WHERE leaves it claiming a column the run no longer covers. Deriving it from the
                 // probes actually invoked would need each one to declare its column, which is a change to
                 // StoredIdentityIntegrity rather than to this line.
-                'columnsChecked' => ['identity_user.roles', 'identity_user.password_hash'],
+                'columnsChecked' => ['membership.roles', 'identity_user.password_hash'],
                 'repairWith' => 'identity:integrity:inspect',
             ],
         );

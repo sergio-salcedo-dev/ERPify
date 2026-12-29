@@ -203,7 +203,7 @@ No domain event: nothing would consume it.
 
 | Lands | What this story does then |
 | --- | --- |
-| mt-12, first pull request | the fixtures give roles to memberships; `grantIn` takes the role |
+| mt-12, first pull request | done: the fixtures give roles to memberships, `grantIn` takes the role, and inviting the first administrator holds the new organization's row, which the console is let through |
 | mt-12, second | the refusal of a known address goes; the adapter follows the new invitation; the person of two organizations is seeded |
 | mt-14 | its line goes from the registry |
 | mt-18 | its line is checked |
@@ -245,7 +245,7 @@ lines 96 and 252, and the roadmap page's copy.
 - Each registry ends with `# end`, so a file cut short refuses.
 - The name's refusal says "Choose one that tells the two apart, such as the name with its city". `Organization::$name` is readonly, and a gate holds it.
 - `findTheOne()` is `findTheOnlyOne()`: it answers only while there is a single one.
-- `CreateUser` writes `USER_ROLES_GRANTED` itself, so no caller can create a privileged account without the row.
+- `CreateUser` is told the roles the membership will hold and writes `USER_ROLES_GRANTED`, as `InviteUser` does; the command grants both in one transaction.
 - The e2e seed creates its organization by SQL and not with `organization:provision`, which refuses a further one while something is owed and would mail somebody.
 
 **In a `prod` container** (`APP_ENV=prod`, debug off), assembled by Docker from the real context, `.dockerignore` and the two `COPY` lines of
@@ -256,7 +256,7 @@ and the same name again is refused. **The production image itself was not built*
 **The seed**, loaded three times in a row: 31 banks and a total of 31 for `ERPify`, 3 and 3 for `Nordwind`, the same over HTTP signed in to each.
 
 **Counts that needed their predicate**: `users/roles.feature` and `users/status.feature` counted the administrators of the installation and now count
-those of `ERPify`. `users/erase.feature` allows 44 queries and not 41, because the erasure runs three Documents statements once per organization.
+those of `ERPify`. `users/erase.feature` allows 46 queries and not 43, because the erasure runs three Documents statements once per organization.
 
 ## The guard against an older release
 

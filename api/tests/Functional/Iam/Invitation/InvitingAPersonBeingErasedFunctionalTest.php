@@ -61,7 +61,7 @@ final class InvitingAPersonBeingErasedFunctionalTest extends KernelTestCase
         $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
         $this->enterOrganization();
         $this->person = Uuid::generate();
-        $user = UserFixtureFactory::create($this->person, self::ADDRESS, 'a-password', [Role::VIEWER->value]);
+        $user = UserFixtureFactory::create($this->person, self::ADDRESS, 'a-password');
         $user->pullDomainEvents();
         $this->service(UserRepository::class)->save($user);
     }

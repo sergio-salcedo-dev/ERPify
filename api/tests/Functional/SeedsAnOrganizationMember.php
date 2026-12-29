@@ -13,6 +13,7 @@ use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
+use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -41,7 +42,7 @@ use Erpify\Tests\Support\Database\OwnerConnection;
  */
 trait SeedsAnOrganizationMember
 {
-    private function seedAnOrganizationMember(string $userId, string $email, string $password): void
+    private function seedAnOrganizationMember(string $userId, string $email, string $password, Role ...$roles): void
     {
         $this->forgetTheOrganizationMember($userId, $email);
 
@@ -65,7 +66,9 @@ trait SeedsAnOrganizationMember
 
         $memberships = $container->get(MembershipRepository::class);
         self::assertInstanceOf(MembershipRepository::class, $memberships);
-        $memberships->save(Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID));
+        $memberships->save(
+            Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID, ...$roles),
+        );
 
         $entityManager->flush();
         $entityManager->clear();

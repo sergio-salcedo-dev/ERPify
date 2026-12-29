@@ -69,7 +69,8 @@ persistence or of an aggregate boundary came up. No migration.
    asks again after the re-arm delay. A page open for days re-authorizes on each reconnect, and reopens its stream when the topics changed.
 8. **Rolling deploy.** The previous worker publishes on the old topics, privately. No new cookie names them, and nobody without a cookie receives a private update.
    An old cookie dies in 15 minutes, and there is one organization until mt-11. An open page of the previous release is live again once reloaded
-   (`docs/deployment-guide.md`); accepted by the director, there is no live deployment.
+   (`docs/deployment-guide.md`); there is no live deployment.
+   **Accepted by:** nobody yet; it is the owner's to accept, and they would be accepting that such a page shows no change until then.
 9. **Everything else that publishes.** Only the two handlers. FrankenPHP's hot reload has a topic of its own, public, in dev alone. `RealtimeOwnershipGateTest` refuses the
    Mercure library, `mercure_publish()` and a literal `urn:erpify:` outside `Shared/Realtime`.
 10. **The hub's log** now holds an organization's id beside the record's. It names a company. §7 and `CLAUDE.md` say so.

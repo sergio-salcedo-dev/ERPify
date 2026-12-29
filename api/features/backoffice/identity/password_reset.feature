@@ -78,18 +78,20 @@ Feature: Reset a forgotten password uniformly
     And The notification email subject should be equal to "Restablece tu contraseña de ERPify"
     And The notification email body should contain "Si no has solicitado este cambio, puedes ignorar este mensaje: tu contraseña no cambiará."
 
-  Scenario: A valid token for a suspended identity is walled and not consumed
+  # The password is the person's, so an organization that suspended them does not bar them from changing it. It bars the
+  # session the change would otherwise open.
+  Scenario: A member suspended by their organization resets the password and is not signed in
     Given I execute the SQL query "INSERT INTO identity_password_reset_token (id, user_id, token_hash, expires_at, created_at, updated_at) VALUES ('0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e03', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61', '293faa10ffcf0a61669a7b47a1761ae5a07bfecfbbc2e69e3f90a2723c287948', NOW() + INTERVAL '1 hour', NOW(), NOW())"
     When I send a POST request to "/backoffice/reset-password" with body:
     """
     { "token": "0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e03.behat-suspended-reset-secret", "password": "brand-new-strong-password" }
     """
-    Then the response status code should be 403
-    And the header "Content-Type" should contain "application/problem+json"
-    And the JSON node "type" should be equal to "account-suspended"
-    And the header "Set-Cookie" should not exist
-    And I execute the SQL query "SELECT id FROM identity_password_reset_token WHERE id = '0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e03'"
-    And there should have 1 records in SQL result
+    Then the response status code should be 200
+    And the JSON node "data.reason" should be equal to "access-suspended"
+    And I execute the SQL query "SELECT id FROM iam_session WHERE user_id = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61'"
+    And there should have 0 records in SQL result
+    And I send a "GET" request to "/me"
+    And the response status code should be 401
 
   Scenario: A valid token for a deactivated identity is walled by a specific 403
     Given I execute the SQL query "INSERT INTO identity_password_reset_token (id, user_id, token_hash, expires_at, created_at, updated_at) VALUES ('0190e1f2-a3b4-7c5d-8e6f-1a2b3c4d5e04', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a62', '3d13deaeba930a5a7b3e4be6a0ec97cf75b569cef039df85f2d29d972610a022', NOW() + INTERVAL '1 hour', NOW(), NOW())"

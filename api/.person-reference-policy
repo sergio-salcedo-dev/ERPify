@@ -54,6 +54,8 @@
 #   - It does not reach references born in CONFIGURATION. A person id that arrives through a route default, a
 #     service argument or a YAML parameter is declared by no property, so no reflection over properties sees
 #     it. Open in PRODUCTION_SECURITY_CHECKLIST.md §7 ("A person's id persisted through configuration").
+#   - A class mapped over a VIEW is left out (`TableEntities::MAPPED_VIEWS`, `organization_people` alone): it holds
+#     no row, and each table it reads has its own lines here.
 #   - It does not reach TABLES WITH NO DOCTRINE ENTITY. `audit_log.actor_id`, `audit_log.resource_id`,
 #     `audit_log.metadata` and `event_store.aggregate_id` are injected by `postGenerateSchema` listeners and
 #     written through raw SQL: no domain property declares them, so this sweep is structurally blind to all
@@ -74,7 +76,7 @@
 #     already returned twelve. A number nobody re-measures is what lets an argument resting on it go stale
 #     without ever going red — the argument here does NOT rest on the count, but on each site's content.)
 #     ONE of those sites writes content that is neither a constant, a route name nor a reviewed id:
-#     `InspectStoredIdentityIntegrityCommand` puts role values read verbatim out of `identity_user.roles`
+#     `InspectStoredIdentityIntegrityCommand` puts role values read verbatim out of `membership.roles`
 #     into `metadata`. It is admitted because those values are the FINDING — a role is not a person, and the
 #     identities carrying them are deliberately reported as a count so no id is ever in scope — but it is the
 #     first of its kind and is named here so the next one is not waved through by analogy.
@@ -264,6 +266,7 @@ Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$organizationId
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$bankAccountId => non-person
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$documentId => non-person
 Erpify\Organization\Membership\Domain\Entity\Membership::$organizationId => non-person
+Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert::$organizationId => non-person
 Erpify\Iam\Invitation\Domain\Entity\Invitation::$organizationId => non-person
 Erpify\Iam\Session\Domain\Entity\Session::$organizationId => non-person
 

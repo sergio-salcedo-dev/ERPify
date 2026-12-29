@@ -13,7 +13,15 @@ import { UserStatus } from "../domain/UserStatus";
 import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain/Permission";
 import type { Identity } from "../domain/Identity";
 import { IdentityUnavailableError } from "../domain/IdentityUnavailableError";
-import type { ChangePasswordCommand, IdentityRepository } from "../domain/IdentityRepository";
+import {
+  PasswordChange,
+  type ChangePasswordCommand,
+  type IdentityRepository,
+} from "../domain/IdentityRepository";
+import {
+  leftWithoutAccess,
+  type CredentialReplacedBody,
+} from "@/context/shared/access/infrastructure/sessionNotOpened";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
 
 type MeResponse = Tolerant<
@@ -125,12 +133,17 @@ export class ApiIdentityRepository implements IdentityRepository {
    * is the contract — a wrong current password is a 403, not a 401, so the transport
    * never mistakes it for an expired session.
    */
-  async changePassword(command: ChangePasswordCommand): Promise<void> {
+  async changePassword(command: ChangePasswordCommand): Promise<PasswordChange> {
     const body: ApiRequestBody<"iam_me_change_password"> = {
       ...passwordProofBody(command),
       newPassword: command.newPassword,
     };
-    await this.httpClient.post(API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD, body);
+    const answer = await this.httpClient.post<typeof body, CredentialReplacedBody>(
+      API_ENDPOINTS.IDENTITY.CHANGE_PASSWORD,
+      body,
+    );
+    if (leftWithoutAccess(answer)) return PasswordChange.ACCESS_SUSPENDED;
     markCredentialReplaced();
+    return PasswordChange.SIGNED_IN;
   }
 }

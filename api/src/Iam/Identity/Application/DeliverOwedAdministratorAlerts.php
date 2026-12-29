@@ -12,34 +12,40 @@ use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
-use Erpify\Shared\Access\Domain\Role;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
+use Erpify\Organization\Membership\Domain\MembershipStanding;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
 
 /**
- * Delivers the alerts the other active administrators are owed ({@see OwedAdministratorAlert}), from the identity
- * maintenance tick: a second step that locked, and the administrative reset of an `ADMIN`'s factor. The act that
- * owes each one wrote its row in its own transaction, so nothing it does afterwards — a recovery code lifting the
- * lock, a disable or a reset deleting the factor, a fault after its commit — can lose the alert.
+ * Delivers the alerts the active administrators of an organization are owed ({@see OwedAdministratorAlert}), from the
+ * identity maintenance tick: an administrator's sign-in that locked, a second step that locked, and the administrative
+ * reset of an `ADMIN`'s factor. What owes each one wrote its row in its own transaction, so nothing done afterwards — a
+ * recovery code lifting the lock, a disable or a reset deleting the factor, a fault after its commit — can lose it.
  *
- * **Recipients** are {@see AdministratorAddressBook}'s, asked inside the organization the person the alert is about
- * belongs to: every `ACTIVE` administrator of it but that person, a locked one included, the acting administrator of a
- * reset included (owner, 2026-11-30). The mail names no account and carries nothing exercisable. **A second-step lock
- * is alerted only while its identity holds `ADMIN`**, read here, at delivery: the refusal that locked does the same
- * work for every identity, and a lock is lifted only by a recovery code or a reset, so it cannot be amplified. A reset
- * was decided privileged by the act that owed it.
+ * **Each alert is one organization's**, and everything about it happens acting for that one: who is told, and the row
+ * of the trail. **One that names no organization is first given its own** ({@see self::organizationsOf()}): one alert
+ * for each organization it concerns, in one transaction. The refusal that locks a second step names none, because it
+ * does the same work for every identity and asking there would tell an administrator's from anybody else's.
+ *
+ * **Recipients** are {@see AdministratorAddressBook}'s: every `ACTIVE` administrator of the organization but the person
+ * the alert is about, a locked one included, since filtering on `locked_until` would let whoever locks the others out
+ * choose who hears about it; the acting administrator of a reset included (owner, 2026-11-30). The mail names no
+ * account and carries nothing exercisable. **A second-step lock is alerted only while the person administers the
+ * organization**, read here, at delivery: a lock is lifted only by a recovery code or a reset, so it cannot be
+ * amplified. The other two were decided privileged when they were owed, and hold while the person is a member at all.
  *
  * **One row, one outcome.** A delivery that reached at least one administrator discharges the row and records the
- * kind's own action on the identity ({@see RecordLockoutNoticeAuditBestEffort}), after the discharge committed, as
- * the sign-in alert does; a delivery that reached nobody counts an attempt and puts the row off
+ * kind's own action on the identity ({@see RecordLockoutNoticeAuditBestEffort}), after the discharge committed; a
+ * delivery that reached nobody counts an attempt and puts the row off
  * ({@see OwedAdministratorAlert::recordFailedDelivery()}); an alert nobody can be told — no other active
- * administrator, a person of no organization, an identity no longer privileged or gone — is discharged with no row. A
- * discharge whose delete then fails leaves the row due, so the next tick sends it again: at least once, the side every
- * sweep here takes.
+ * administrator, a person who left the organization, an identity no longer privileged or gone — is discharged with no
+ * row. A discharge whose delete then fails leaves the row due, so the next tick sends it again: at least once, the side
+ * every sweep here takes.
  *
  * Rows are served earliest due first, at most {@see BATCH} a tick, so one that keeps failing moves behind the others
  * instead of being retried ahead of them. **Every send is within a {@see MailSweepBudget}**, read before it: a row the
@@ -68,8 +74,10 @@ final readonly class DeliverOwedAdministratorAlerts
         private OwedAdministratorAlertRepository $alerts,
         private UserRepository $users,
         private AdministratorAddressBook $administrators,
-        private FindUserOrganizationId $organizations,
+        private FindMembershipStanding $memberships,
         private OrganizationScope $scope,
+        private TransactionManager $transactions,
+        private SendAccountLockedEmailBestEffort $lockedSender,
         private SendSecondStepNoticeEmailBestEffort $sender,
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
@@ -97,29 +105,81 @@ final readonly class DeliverOwedAdministratorAlerts
 
     private function deliverOne(OwedAdministratorAlert $alert, DateTimeImmutable $now, MailSweepBudget $budget): void
     {
-        $userId = $alert->userId();
-        $subject = $this->users->findById($userId);
+        $standings = $this->users->findById($alert->userId()) instanceof User
+            ? $this->memberships->allOf($alert->userId())
+            : [];
 
-        if (!$subject instanceof User || !$this->stillOwed($alert, $subject)) {
+        $organizationIds = $this->organizationsOf($alert, $standings);
+
+        if ([] === $organizationIds) {
             $this->alerts->remove($alert);
 
             return;
         }
 
-        $organizationId = $this->organizations->of($userId);
+        foreach ($this->oneForEach($alert, $organizationIds) as $organizationId => $owed) {
+            if ($budget->refusedASend()) {
+                return;
+            }
 
-        if (null === $organizationId) {
-            $this->alerts->remove($alert);
+            $this->scope->within($organizationId, fn () => $this->deliverTo(
+                $this->administrators->activeAdministratorsOtherThan($owed->userId()),
+                $owed,
+                $now,
+                $budget,
+            ));
+        }
+    }
 
-            return;
+    /**
+     * The organizations whose administrators have to hear of it: the one it names, or every one the person is something
+     * in that makes the alert theirs.
+     *
+     * @param array<string, MembershipStanding> $standings
+     *
+     * @return list<string>
+     */
+    private function organizationsOf(OwedAdministratorAlert $alert, array $standings): array
+    {
+        $named = $alert->organizationId();
+        $concerned = null === $named ? $standings : \array_intersect_key($standings, [$named => true]);
+
+        return \array_keys(\array_filter($concerned, static fn (MembershipStanding $standing): bool => match (true) {
+            AdministratorAlertKind::SecondStepLock === $alert->kind() => $standing->administers(),
+            null === $named => $standing->holdsAdministration(),
+            default => true,
+        }));
+    }
+
+    /**
+     * The same alert as one row for each of the organizations. They commit together, so a fault between two of them
+     * never leaves an organization without its own.
+     *
+     * @param non-empty-list<string> $organizationIds
+     *
+     * @return array<string, OwedAdministratorAlert> by organization
+     */
+    private function oneForEach(OwedAdministratorAlert $alert, array $organizationIds): array
+    {
+        $named = $alert->organizationId();
+
+        if (null !== $named) {
+            return [$named => $alert];
         }
 
-        $this->scope->within($organizationId, fn () => $this->deliverTo(
-            $this->administrators->activeAdministratorsOtherThan($userId),
-            $alert,
-            $now,
-            $budget,
-        ));
+        return $this->transactions->transactional(function () use ($alert, $organizationIds): array {
+            $first = \array_shift($organizationIds);
+            $alert->oweTo($first);
+            $this->alerts->save($alert);
+            $owed = [$first => $alert];
+
+            foreach ($organizationIds as $organizationId) {
+                $owed[$organizationId] = OwedAdministratorAlert::owe($alert->kind(), $alert->userId(), $organizationId);
+                $this->alerts->owe($owed[$organizationId]);
+            }
+
+            return $owed;
+        });
     }
 
     /**
@@ -201,15 +261,10 @@ final readonly class DeliverOwedAdministratorAlerts
         }
     }
 
-    private function stillOwed(OwedAdministratorAlert $alert, User $subject): bool
-    {
-        return AdministratorAlertKind::FactorReset === $alert->kind()
-            || \in_array(Role::ADMIN, $subject->roles(), true);
-    }
-
     private function send(AdministratorAlertKind $kind, #[SensitiveParameter] MailRecipient $recipient): bool
     {
         return match ($kind) {
+            AdministratorAlertKind::SignInLock => $this->lockedSender->sendAdministratorAlert($recipient),
             AdministratorAlertKind::SecondStepLock => $this->sender->sendAdministratorAlert($recipient),
             AdministratorAlertKind::FactorReset => $this->sender->sendFactorResetAdministratorAlert($recipient),
         };

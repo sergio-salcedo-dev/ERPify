@@ -6,6 +6,10 @@ import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { HttpClient } from "@/context/shared/http-client/domain/HttpClient";
 import { uuidV7 } from "@/context/shared/uuid/infrastructure/uuidV7";
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import {
+  leftWithoutAccess,
+  type CredentialReplacedBody,
+} from "@/context/shared/access/infrastructure/sessionNotOpened";
 import type { ResetPasswordCommand } from "../domain/ResetPasswordCommand";
 import type { ResetPasswordRepository } from "../domain/ResetPasswordRepository";
 import {
@@ -18,6 +22,8 @@ import {
  * Maps the reset-password HTTP contract to a {@link ResetPasswordOutcome}:
  *
  *  - 204 → reset (httpOnly session cookie set server-side).
+ *  - 200 → reset-without-access (the password changed; the organization suspended the
+ *    person, so no session was opened).
  *  - type `invalid-token` → invalid-link (dead token — routed by type, never the
  *    status alone).
  *  - 403 + type `account-suspended` → suspended.
@@ -54,9 +60,16 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
       ? { token: command.token, password: command.password, code }
       : { token: command.token, password: command.password };
     try {
-      await this.httpClient.post(API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD, request, undefined, {
-        headers: { "X-CSRF-Token": uuidV7() },
-      });
+      const body = await this.httpClient.post<typeof request, CredentialReplacedBody>(
+        API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD,
+        request,
+        undefined,
+        { headers: { "X-CSRF-Token": uuidV7() } },
+      );
+      // No marker: it tells the other tabs a new cookie replaced theirs, and here none did.
+      if (leftWithoutAccess(body)) {
+        return { kind: ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS };
+      }
       markCredentialReplaced();
       return { kind: ResetPasswordOutcomeKind.RESET };
     } catch (error) {

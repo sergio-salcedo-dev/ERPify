@@ -5,22 +5,26 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli;
 
 use DateTimeImmutable;
+use Erpify\Iam\Identity\Application\AdministrationLock;
 use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
 use Erpify\Iam\Invitation\Infrastructure\Cli\CreateInvitationCommand;
 use Erpify\Organization\Membership\Application\GrantMembership;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryActiveAdministratorDirectory;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Invitation\Application\InMemoryInvitationRepository;
 use Erpify\Tests\Unit\Iam\Invitation\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
+use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -128,6 +132,10 @@ final class CreateInvitationCommandTest extends TestCase
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new FixedTenantContext(self::ORG_ID),
             new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
+            new AdministrationLock(
+                new InMemoryActiveAdministratorDirectory([]),
+                new FixedActorContextFactory(ActorContext::system()),
+            ),
         ));
 
         $tester = new CommandTester($command);

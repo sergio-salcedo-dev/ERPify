@@ -51,7 +51,7 @@ export function TokenActionScreen() {
   const online = useOnlineStatus();
   const purposeId = useId();
   const [accepted, setAccepted] = useState(false);
-  const [invalidLink, setInvalidLink] = useState(false);
+  const [wall, setWall] = useState<AccessWallVariant | null>(null);
   const [requestFailed, setRequestFailed] = useState(false);
   const {
     register,
@@ -91,7 +91,11 @@ export function TokenActionScreen() {
       return;
     }
     if (outcome.kind === AcceptInvitationOutcomeKind.INVALID_LINK) {
-      setInvalidLink(true);
+      setWall(AccessWallVariant.INVALID_LINK);
+      return;
+    }
+    if (outcome.kind === AcceptInvitationOutcomeKind.ACCEPTED_WITHOUT_ACCESS) {
+      setWall(AccessWallVariant.PASSWORD_SET_SUSPENDED);
       return;
     }
     // Validation error: map each password violation onto the same RHF error
@@ -107,8 +111,12 @@ export function TokenActionScreen() {
     if (!mappedAny) setRequestFailed(true);
   });
 
-  if (!token || invalidLink) {
+  if (!token) {
     return <AccessWall variant={AccessWallVariant.INVALID_LINK} />;
+  }
+
+  if (wall) {
+    return <AccessWall variant={wall} />;
   }
 
   if (accepted) {

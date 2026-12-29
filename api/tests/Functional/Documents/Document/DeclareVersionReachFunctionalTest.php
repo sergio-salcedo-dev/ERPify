@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Infrastructure\Controller\DeclareVersionController;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -206,8 +207,8 @@ final class DeclareVersionReachFunctionalTest extends WebTestCase
 
     private function demote(string $userId, Role $role): void
     {
-        $this->connection()->executeStatement(
-            'UPDATE identity_user SET roles = CAST(:roles AS json) WHERE id = CAST(:id AS uuid)',
+        OwnerConnection::beside($this->connection())->executeStatement(
+            'UPDATE membership SET roles = CAST(:roles AS json) WHERE user_id = CAST(:id AS uuid)',
             ['roles' => (string) \json_encode([$role->value]), 'id' => $userId],
         );
         $this->reseatSessionFromStoredIdentity($this->client, $userId);

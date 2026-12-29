@@ -4,7 +4,10 @@ import { useCallback, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
-import type { IdentityRepository } from "@/context/shared/access/domain/IdentityRepository";
+import {
+  PasswordChange,
+  type IdentityRepository,
+} from "@/context/shared/access/domain/IdentityRepository";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type {
@@ -86,7 +89,7 @@ export function ChangePasswordForm() {
   const t = useTranslations("profile");
   const fieldError = useFieldError();
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
-  const [changed, setChanged] = useState(false);
+  const [changed, setChanged] = useState<PasswordChange | null>(null);
   // A failure that is not an `HttpError` is not this form's to explain — a broken container binding is not a
   // rejected password. Throwing it from the submit callback only rejects a promise nobody awaits, so the
   // button appears to do nothing; parking it here and re-throwing during render hands it to the segment
@@ -179,11 +182,11 @@ export function ChangePasswordForm() {
     }
     try {
       const identities = container.get<IdentityRepository>(IDENTITY_REPOSITORY_KEY);
-      await identities.changePassword(
+      const change = await identities.changePassword(
         asksForCode ? { currentPassword, newPassword, code } : { currentPassword, newPassword },
       );
       setProblem(null);
-      setChanged(true);
+      setChanged(change);
     } catch (error) {
       if (!(error instanceof HttpError)) {
         setFatal(() => error);
@@ -210,7 +213,8 @@ export function ChangePasswordForm() {
   // The sign-out of the other sessions is requested best-effort and the 204 carries no word on whether it
   // landed, so the copy states the request and points at the surface that shows the truth — the same reason
   // the notification email declines to claim the sessions were closed.
-  if (changed) {
+  if (changed !== null) {
+    const suspended = changed === PasswordChange.ACCESS_SUSPENDED;
     return (
       <div
         className="change-password-form__success border-border bg-card space-y-3 rounded-lg border p-4"
@@ -221,22 +225,34 @@ export function ChangePasswordForm() {
             className="change-password-form__success-dot bg-success size-2 shrink-0 rounded-full"
             aria-hidden="true"
           />
-          {t("password.changed")}
+          {suspended ? t("password.changedWithoutAccess") : t("password.changed")}
         </output>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          title={t("password.againHint")}
-          aria-label={t("password.again")}
-          data-testid="change-password-form__change-again"
-          onClick={() => {
-            reset();
-            setChanged(false);
-          }}
-        >
-          {t("password.again")}
-        </Button>
+        {suspended ? (
+          <Link
+            href={safeHref(Routes.LOGIN)}
+            className="change-password-form__sign-in text-foreground text-sm font-medium underline underline-offset-4"
+            aria-label={t("password.signIn")}
+            title={t("password.signIn")}
+            data-testid="change-password-form__sign-in"
+          >
+            {t("password.signIn")}
+          </Link>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            title={t("password.againHint")}
+            aria-label={t("password.again")}
+            data-testid="change-password-form__change-again"
+            onClick={() => {
+              reset();
+              setChanged(null);
+            }}
+          >
+            {t("password.again")}
+          </Button>
+        )}
       </div>
     );
   }

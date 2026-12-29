@@ -56,6 +56,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
      */
     private const array POPULATION = [
         'ChangeUserRoles.php' => 'locking-read',
+        'ChangeUserStatus.php' => 'locking-read',
         'ConfirmTotpFactor.php' => 'locking-read',
         'CreateUser.php' => 'creates-subject',
         'DisableTotpFactor.php' => 'locking-read',
@@ -78,7 +79,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 18;
+    private const int SITES = 19;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void

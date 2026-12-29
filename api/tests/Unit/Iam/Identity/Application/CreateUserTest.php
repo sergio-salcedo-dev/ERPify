@@ -26,18 +26,12 @@ final class CreateUserTest extends TestCase
     public function testRegistersAndPersistsTheUser(): void
     {
         $users = new InMemoryUserRepository();
-        $auditLogger = new RecordingAuditLogger();
-        $creator = new CreateUser($users, $this->passingValidator(), $auditLogger);
+        $creator = new CreateUser($users, $this->passingValidator(), new RecordingAuditLogger());
 
-        $user = $creator->create(
-            'Alice@Erpify.Test',
-            HashedPassword::fromHash('a-precomputed-hash'),
-            Role::AUDIT_READER,
-        );
+        $user = $creator->create('Alice@Erpify.Test', HashedPassword::fromHash('a-precomputed-hash'));
 
         $this->assertSame([$user], $users->saved);
         $this->assertSame('alice@erpify.test', $user->email());
-        $this->assertSame([Role::AUDIT_READER], $user->roles());
     }
 
     public function testRecordsTheRolesItGaveAgainstThePerson(): void
@@ -61,18 +55,6 @@ final class CreateUserTest extends TestCase
         $this->assertSame(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $record['resource']->type);
         $this->assertSame($user->getId(), $record['resource']->id);
         $this->assertSame(['previous_roles' => [], 'new_roles' => ['ADMIN', 'EDITOR']], $record['metadata']);
-    }
-
-    public function testAllowsARolelessUser(): void
-    {
-        $users = new InMemoryUserRepository();
-        $auditLogger = new RecordingAuditLogger();
-        $creator = new CreateUser($users, $this->passingValidator(), $auditLogger);
-
-        $user = $creator->create('bob@erpify.test', HashedPassword::fromHash('another-hash'));
-
-        $this->assertSame([], $user->roles());
-        $this->assertCount(1, $users->saved);
     }
 
     private function passingValidator(): Validator
