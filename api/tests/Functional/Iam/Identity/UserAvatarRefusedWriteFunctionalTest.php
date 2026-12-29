@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserAvatarDeleteController;
@@ -16,6 +15,7 @@ use Erpify\Shared\Audit\Application\PersonResourceReferences;
 use Erpify\Shared\Images\Infrastructure\Http\ImageRequestThrottle;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -70,7 +70,7 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
         $this->client = self::createClient();
         $this->client->disableReboot();
         $this->authenticateClient($this->client);
-        $this->outside = DriverManager::getConnection($this->connection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->connection());
         $this->userId = $this->ownId();
         $this->clear();
     }

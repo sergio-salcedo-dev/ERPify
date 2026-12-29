@@ -41,8 +41,10 @@ use Symfony\Component\Routing\Attribute\Route;
  * router answer 404 for a malformed identifier, conflating "you asked wrongly" with "there is nothing
  * there". It reaches the controller and `ImageId::fromString()` answers 400 `invalid-uuid`.
  *
- * **No `#[IsGranted]`.** The firewall's `^/api` catch-all is the whole boundary of this slice; there is no
- * relation yet to vote on, so a voter here would be a permission invented ahead of the thing it governs.
+ * **No `#[IsGranted]`.** The firewall and the organization in context are the whole boundary: the finder names
+ * that organization, so an image of another one, or a person's, is as absent as an id nobody minted. Within an
+ * organization there is no relation to vote on, so a voter here would be a permission invented ahead of the thing it
+ * governs.
  *
  * What this slice does not implement, said rather than left to be discovered: `Range` is ignored and no
  * `Accept-Ranges` is advertised, because announcing a capability that is not there is worse than silence;

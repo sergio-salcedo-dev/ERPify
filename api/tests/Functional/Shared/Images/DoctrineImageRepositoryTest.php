@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Shared\Images;
 
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
@@ -11,6 +12,8 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -25,6 +28,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineImageRepository::class)]
 final class DoctrineImageRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testItSavesAnImageAndFindsItBackByItsIdentity(): void
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
@@ -52,20 +57,68 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testRemovingAnImageLeavesNoRowBehind(): void
+    public function testAnImageOfAnotherOrganizationReadsAsOneThatDoesNotExist(): void
+    {
+        $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
+            $theirs = ImageId::generate();
+            $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $this->rowSecurity()->actingFor(
+                FixedTenantContext::OTHER_ORGANIZATION_ID,
+                static fn () => $repository->save(self::image($theirs, FixedTenantContext::OTHER_ORGANIZATION_ID)),
+            );
+            $entityManager->clear();
+
+            $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $theirs));
+            // Under the policy alone: the predicate names the owner and the connection acts for somebody else.
+            $this->assertNotInstanceOf(
+                Image::class,
+                $repository->find(FixedTenantContext::OTHER_ORGANIZATION_ID, $theirs),
+            );
+            $this->assertNotInstanceOf(Image::class, $repository->findOfNobody($theirs), 'nor is it a person\'s');
+        });
+    }
+
+    public function testAnImageOfNobodyIsReadAsSuchAndNeverAsAnOrganizations(): void
     {
         $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
             $imageId = ImageId::generate();
-            $repository->save(new Image($imageId, FixedTenantContext::ORGANIZATION_ID, \str_repeat('d', 64), 'image/webp', 16, 16, 256));
-
-            $entityManager->clear();
-            $persisted = $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId);
-            $this->assertInstanceOf(Image::class, $persisted, 'assert the row exists before asserting it is gone');
-
-            $repository->remove($persisted);
+            $repository->save(self::image($imageId, null));
             $entityManager->clear();
 
+            $found = $repository->findOfNobody($imageId);
+
+            $this->assertInstanceOf(Image::class, $found);
+            $this->assertNull($found->organizationId());
+            $entityManager->clear();
             $this->assertNotInstanceOf(Image::class, $repository->find(FixedTenantContext::ORGANIZATION_ID, $imageId));
+            $this->assertSame([], $entityManager->getConnection()->fetchFirstColumn(
+                'SELECT id FROM image WHERE id = ?',
+                [$imageId->toString()],
+            ), 'the policy shows it to no statement that has not proven its id');
+        });
+    }
+
+    public function testAnImageOfNobodyIsRefusedWhileAnythingElseWaitsToBeWritten(): void
+    {
+        $this->withRepository(function (ImageRepository $repository, EntityManagerInterface $entityManager): void {
+            $entityManager->persist(self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID));
+
+            $this->expectException(LogicException::class);
+            $this->expectExceptionMessage('An image of nobody is written alone');
+
+            $repository->save(self::image(ImageId::generate(), null));
+        });
+    }
+
+    public function testAnOrganizationsImageIsRefusedOnAConnectionThatActsForNobody(): void
+    {
+        $this->withRepository(function (ImageRepository $repository): void {
+            $this->expectException(DriverException::class);
+            $this->expectExceptionMessage('row-level security');
+
+            $this->rowSecurity()->actingForNobody(
+                static fn () => $repository->save(self::image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID)),
+            );
         });
     }
 
@@ -88,17 +141,23 @@ final class DoctrineImageRepositoryTest extends KernelTestCase
         });
     }
 
+    private static function image(ImageId $id, ?string $organizationId): Image
+    {
+        return new Image($id, $organizationId, \str_repeat('d', 64), 'image/webp', 16, 16, 256);
+    }
+
     /**
      * @param callable(ImageRepository, EntityManagerInterface): void $work
      */
     private function withRepository(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
-        $repository = new DoctrineImageRepository($entityManager);
+        $repository = new DoctrineImageRepository($entityManager, $this->rowSecurity());
         $connection = $entityManager->getConnection();
         $connection->beginTransaction();
 

@@ -118,7 +118,7 @@ final class UserAvatarControllerOrderTest extends TestCase
                 'imageRequestThrottle->ensureWithinReadBudget(',
                 'userFinder->find(',
                 'getAvatarImageId(',
-                'canonicalImageFinder->find(',
+                'canonicalImageFinder->findOfNobody(',
             ],
         );
     }

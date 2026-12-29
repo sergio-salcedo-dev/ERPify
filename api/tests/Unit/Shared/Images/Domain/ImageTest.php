@@ -9,6 +9,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Images\Domain\DerivativeOrigin;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -135,6 +136,30 @@ final class ImageTest extends TestCase
         }
     }
 
+    public function testAnImageIsOfAnOrganizationOrOfNobody(): void
+    {
+        $this->assertSame(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->ownedBy(FixedTenantContext::ORGANIZATION_ID)->organizationId(),
+        );
+        $this->assertNull($this->ownedBy(null)->organizationId());
+
+        $this->expectException(InvalidUuidException::class);
+        $this->ownedBy('not-a-uuid');
+    }
+
+    public function testADerivativeAlwaysHasAnOrganization(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->ownedBy(null, new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01'));
+    }
+
+    private function ownedBy(?string $organizationId, ?DerivativeOrigin $origin = null): Image
+    {
+        return new Image(ImageId::generate(), $organizationId, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin);
+    }
+
     private function imageOf(?DerivativeOrigin $origin, ?int $part): Image
     {
         return new Image(ImageId::generate(), FixedTenantContext::ORGANIZATION_ID, \str_repeat('a', 64), 'image/png', 1, 1, 1, $origin, $part);
@@ -156,7 +181,7 @@ final class ImageTest extends TestCase
         );
 
         $this->assertSame(
-            ['id', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin', 'originPart'],
+            ['id', 'organizationId', 'digest', 'mediaType', 'width', 'height', 'byteSize', 'origin', 'originPart'],
             $parameterNames,
         );
 
@@ -174,13 +199,14 @@ final class ImageTest extends TestCase
                 'height',
                 'id',
                 'mediaType',
+                'organizationId',
                 'originId',
                 'originPart',
                 'originType',
                 'width',
             ],
             $propertyNames,
-            'the persisted state is exactly the ten fields (the origin pair is ADR D8, its part D9); a new property '
+            'the persisted state is exactly the eleven fields (the origin pair is ADR D8, its part D9); a new property '
             . 'is a column',
         );
 
@@ -200,12 +226,13 @@ final class ImageTest extends TestCase
                 'id',
                 'isDependent',
                 'mediaType',
+                'organizationId',
                 'origin',
                 'originPart',
                 'width',
             ],
             $methodNames,
-            'ten readers and the constructor — no mutator, and no method that reclassifies the image',
+            'eleven readers and the constructor — no mutator, and no method that reclassifies the image',
         );
     }
 }

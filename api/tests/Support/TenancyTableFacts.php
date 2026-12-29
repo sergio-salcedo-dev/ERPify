@@ -27,6 +27,10 @@ final readonly class TenancyTableFacts
      * @param list<string>                                       $provenKeyColumns           those a second policy, for
      *                                                                                       reads alone, compares with
      *                                                                                       the proven key
+     * @param string|null                                        $nobodysKeyColumn           the one a proven key shows
+     *                                                                                       a row of nobody by, where
+     *                                                                                       the policies are those of a
+     *                                                                                       table that has such rows
      */
     public function __construct(
         public array $columns,
@@ -36,6 +40,7 @@ final readonly class TenancyTableFacts
         public ?bool $entityFixesOrganization,
         public bool $holdsRowsToOrganization,
         public array $provenKeyColumns = [],
+        public ?string $nobodysKeyColumn = null,
     ) {
     }
 }

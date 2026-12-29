@@ -299,6 +299,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
                 $entities[$table] ?? null,
                 isset($policies[$table]) && $policies[$table]->holdRowsToOrganization(),
                 isset($policies[$table]) ? $policies[$table]->provenKeyColumns() : [],
+                isset($policies[$table]) ? $policies[$table]->nobodysKeyColumn() : null,
             );
         }
 

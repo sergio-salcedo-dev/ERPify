@@ -55,7 +55,7 @@ final class UploadImageTest extends TestCase
      * only two arguments {@see UploadImage::upload()} declares are bytes and an optional declared
      * media type.
      */
-    public function testUploadAcceptsOnlyBytesAndAnOptionalDeclaredMediaType(): void
+    public function testUploadAcceptsOnlyWhoseItIsTheBytesAndAnOptionalDeclaredMediaType(): void
     {
         $reflection = new ReflectionMethod(UploadImage::class, 'upload');
 
@@ -64,7 +64,7 @@ final class UploadImageTest extends TestCase
             $reflection->getParameters(),
         );
 
-        $this->assertSame(['bytes', 'declaredMediaType'], $parameterNames);
+        $this->assertSame(['organizationId', 'bytes', 'declaredMediaType'], $parameterNames);
     }
 
     public function testForwardsTheDeclaredMediaTypeToTheProcessorUnchanged(): void

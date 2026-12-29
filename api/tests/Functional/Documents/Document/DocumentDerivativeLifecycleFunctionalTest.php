@@ -29,6 +29,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -135,7 +136,8 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
 
         $this->readImage($derivative);
         $this->assertStatus(Response::HTTP_NOT_FOUND, 'and it stays unreachable');
-        $this->assertNull($this->service(ImageRepository::class)->findById(ImageId::fromString($derivative)));
+        $this->assertNull($this->service(ImageRepository::class)
+            ->find(FixedTenantContext::ORGANIZATION_ID, ImageId::fromString($derivative)));
 
         $this->assertInstanceOf(
             ImageBytesNotFound::class,
@@ -235,6 +237,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
                 $this->service(TransactionManager::class),
                 $this->service(EventBus::class),
                 new NullLogger(),
+                $this->service(TenantContext::class),
             ),
             new DbalDocumentOriginGuard($this->application(), $this->service(TenantContext::class)),
         );

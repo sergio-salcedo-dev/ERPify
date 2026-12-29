@@ -61,9 +61,18 @@ final readonly class DoctrineImageRepository implements ImageRepository
     #[Override]
     public function find(string $organizationId, ImageId $id): ?Image
     {
-        return $this->entityManager->getRepository(Image::class)
-            ->findOneBy(['id' => $id->toString(), 'organizationId' => $organizationId])
+        $image = $this->entityManager->createQueryBuilder()
+            ->select('i')
+            ->from(Image::class, 'i')
+            ->where('i.organizationId = :organizationId')
+            ->andWhere('i.id = :id')
+            ->setParameter('organizationId', $organizationId)
+            ->setParameter('id', $id->toString())
+            ->getQuery()
+            ->getOneOrNullResult()
         ;
+
+        return $image instanceof Image ? $image : null;
     }
 
     #[Override]
@@ -79,12 +88,22 @@ final readonly class DoctrineImageRepository implements ImageRepository
     #[Override]
     public function findByOriginPart(string $organizationId, DerivativeOrigin $origin, int $part): ?Image
     {
-        return $this->entityManager->getRepository(Image::class)->findOneBy([
-            'organizationId' => $organizationId,
-            'originType' => $origin->type,
-            'originId' => $origin->id,
-            'originPart' => $part,
-        ]);
+        $image = $this->entityManager->createQueryBuilder()
+            ->select('i')
+            ->from(Image::class, 'i')
+            ->where('i.organizationId = :organizationId')
+            ->andWhere('i.originType = :type')
+            ->andWhere('i.originId = :origin')
+            ->andWhere('i.originPart = :part')
+            ->setParameter('organizationId', $organizationId)
+            ->setParameter('type', $origin->type)
+            ->setParameter('origin', $origin->id)
+            ->setParameter('part', $part)
+            ->getQuery()
+            ->getOneOrNullResult()
+        ;
+
+        return $image instanceof Image ? $image : null;
     }
 
     #[Override]

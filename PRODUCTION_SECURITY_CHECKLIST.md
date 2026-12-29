@@ -2331,14 +2331,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       role — was measured and refused: it answers 403 to every caller, which deletes the slice rather than
       deferring the decision. The gate matches a property NAME (or an ORM column name) ending in `image_id`, so a
       reference under another spelling, in a join table or in a JSON column is still invisible to it.
-      The first consumer, `Bank::$logoImageId`, is registered under `D1:logo`: audience is the authenticated session,
+      The first consumer, `Bank::$logoImageId`, is registered under `D1:logo`: audience is a session of the bank's organization,
       the read is unaudited and the one-hour window stands. The second, `User::$avatarImageId`, is registered under
       `D1:avatar` and is the case the gate was written for: no Resource DTO carries the id (`hasAvatar` only), the
       avatar is read through an owner-scoped route that takes no image id from the request, its audience is the user or
-      a holder of `users.read`, and it is served `no-store`. **What stays open is the id itself:** a leaked or enumerated
-      avatar id (a Postman export, a copied log line, a screenshot of a network tab) still reaches the shared route
-      for any session, with its one-hour cache, because closing it needs a kind on `Image`, which the module refuses by
-      construction.
+      a holder of `users.read`, and it is served `no-store`. A leaked or enumerated avatar id reaches nothing: its row
+      belongs to no organization, and the shared route serves those of the caller's.
       **And the conditional request inverts the usual self-limiting.** A `304` is gated on the same verified
       read as a `200` — the full object off disk plus its SHA-256 — because the storage port exposes no
       existence predicate; the cost is declared at the controller. What is NOT declared there is that the
@@ -2363,8 +2361,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       governing the viewer's own browser cache is an INTERPRETATION — if that reading is confirmed, no finite
       window satisfies it and the answer is `no-store`. **The avatar took that answer** (`D1:avatar`): the owner
       route is `no-store`, so a client that fetched one keeps nothing the cache layer is allowed to reuse. What it does
-      not cover is the same list as above (a download, a screenshot, a page already open), and the shared route, which
-      still serves an avatar whose id someone holds for up to an hour.
+      not cover is the same list as above (a download, a screenshot, a page already open).
       **The bank logo adds a second cost of the same kind, accepted on 2026-11-17 (Sergio): a logo-only change pushes
       nothing.** `Bank::changeLogo()` records no domain event (a decision, not a business fact: the trace is the
       `BANK_UPDATED` audit diff and the release is `ImageDeletionRequested`), so another client with the bank open

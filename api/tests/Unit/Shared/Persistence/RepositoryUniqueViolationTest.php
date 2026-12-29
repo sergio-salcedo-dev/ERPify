@@ -18,6 +18,8 @@ use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\AsciiUpperTextFieldNormalizer;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSearchEngine;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\NormalizedTextFieldNormalizer;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
@@ -165,7 +167,7 @@ final class RepositoryUniqueViolationTest extends TestCase
         }
 
         if ('image' === $resource) {
-            (new DoctrineImageRepository($entityManager))->save($this->image());
+            (new DoctrineImageRepository($entityManager, new RowSecurityOrganization(new ScopedTenantContext())))->save($this->image());
 
             return;
         }

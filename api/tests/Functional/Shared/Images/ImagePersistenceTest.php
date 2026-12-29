@@ -11,6 +11,7 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -19,7 +20,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * The aggregate against real Postgres. Two properties live here that nothing else can observe: that a
  * row round-trips without the constructor running again, and that the table holds exactly the seven
- * fields the contract allows plus the origin pair of a dependent image (ADR D8).
+ * fields the contract allows, the organization it is of and the origin pair of a dependent image (ADR D8).
  *
  * Each case runs inside a transaction that is always rolled back — the suite has no DAMA auto-rollback
  * and shares the dev database connection.
@@ -29,6 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(Image::class)]
 final class ImagePersistenceTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /**
      * Hydration must not re-run the constructor, which would stamp `createdAt` with the wall clock of
      * the read instead of the write.
@@ -108,11 +111,12 @@ final class ImagePersistenceTest extends KernelTestCase
                 ['column_name' => 'height', 'data_type' => 'integer', 'is_nullable' => 'NO'],
                 ['column_name' => 'id', 'data_type' => 'uuid', 'is_nullable' => 'NO'],
                 ['column_name' => 'media_type', 'data_type' => 'character varying', 'is_nullable' => 'NO'],
+                ['column_name' => 'organization_id', 'data_type' => 'uuid', 'is_nullable' => 'YES'],
                 ['column_name' => 'origin_id', 'data_type' => 'uuid', 'is_nullable' => 'YES'],
                 ['column_name' => 'origin_part', 'data_type' => 'integer', 'is_nullable' => 'YES'],
                 ['column_name' => 'origin_type', 'data_type' => 'character varying', 'is_nullable' => 'YES'],
                 ['column_name' => 'width', 'data_type' => 'integer', 'is_nullable' => 'NO'],
-            ], $columns, 'seven fields, the origin pair and its part: no updated_at, owner_id, filename or url');
+            ], $columns, 'seven fields, whose it is, the origin pair and its part: no updated_at, filename or url');
         });
     }
 
@@ -141,15 +145,20 @@ final class ImagePersistenceTest extends KernelTestCase
 
             $this->assertNotSame([], $indexes, 'the table must exist, or this proves nothing');
             $this->assertSame(
-                ['idx_image_origin', 'image_pkey', 'uniq_image_origin_part'],
+                [
+                    'idx_image_organization_origin',
+                    'idx_image_origin',
+                    'image_pkey',
+                    'uniq_image_organization_origin_part',
+                ],
                 \array_keys($indexes),
-                'no unique digest index; the extra ones are the release re-query by origin (ADR D8) and one '
-                . 'derivative per part of an origin (ADR D9)',
+                'no unique digest index; the extra ones are the release re-query by origin, of one organization and of '
+                . 'all (ADR D8), and one derivative per part of an origin (ADR D9)',
             );
-            $part = $indexes['uniq_image_origin_part'] ?? null;
+            $part = $indexes['uniq_image_organization_origin_part'] ?? null;
             $this->assertIsString($part);
             $this->assertStringContainsString('UNIQUE INDEX', $part);
-            $this->assertStringContainsString('(origin_type, origin_id, origin_part)', $part);
+            $this->assertStringContainsString('(organization_id, origin_type, origin_id, origin_part)', $part);
             $this->assertStringContainsString('WHERE (origin_part IS NOT NULL)', $part, 'images with no part stay out');
             $origin = $indexes['idx_image_origin'] ?? null;
             $this->assertIsString($origin);
@@ -169,7 +178,11 @@ final class ImagePersistenceTest extends KernelTestCase
                 ['table' => 'image'],
             );
 
-            $this->assertSame(['PRIMARY KEY'], $constraints, 'no foreign key: this module references nobody');
+            $this->assertSame(
+                ['FOREIGN KEY', 'PRIMARY KEY'],
+                $constraints,
+                'the organization is the only thing this module references',
+            );
 
             $this->assertSame(
                 ['CHECK ((origin_type IS NULL) = (origin_id IS NULL))'],
@@ -219,6 +232,7 @@ final class ImagePersistenceTest extends KernelTestCase
     private function withEntityManager(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);

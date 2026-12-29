@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity\Fixtures;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\UserAvatarHolder;
@@ -19,11 +18,13 @@ use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Images\Application\ImageAttachment;
 use Erpify\Shared\Images\Application\UploadImage;
+use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Infrastructure\InterventionImageProcessor;
 use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Psr\Log\NullLogger;
 
@@ -53,7 +54,7 @@ trait UserAvatarRig
         self::bootKernel();
         $this->entityManager = $this->service(EntityManagerInterface::class);
         // A second connection: only COMMITTED rows are visible from it.
-        $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         $this->root = \sys_get_temp_dir() . '/erpify-user-avatar-' . \bin2hex(\random_bytes(6));
         \mkdir($this->root, 0o755, true);
 
@@ -139,7 +140,7 @@ trait UserAvatarRig
             new UploadImage(
                 $this->processor(),
                 LocalImageStorages::rootedAt($this->root),
-                new DoctrineImageRepository($this->entityManager),
+                $this->service(ImageRepository::class),
                 $transactions,
             ),
             $transactions,

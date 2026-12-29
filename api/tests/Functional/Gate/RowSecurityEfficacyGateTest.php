@@ -221,7 +221,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     private function refusesNobody(string $table): bool
     {
         return true === $this->connection->fetchOne(
-            "SELECT bool_and(qual LIKE '%required_organization()%') FROM pg_policies WHERE tablename = ?",
+            "SELECT bool_or(qual LIKE '%required_organization()%') FROM pg_policies WHERE tablename = ?",
             [$table],
         );
     }

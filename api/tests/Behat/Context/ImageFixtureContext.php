@@ -16,6 +16,7 @@ use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -60,6 +61,7 @@ final class ImageFixtureContext extends AbstractContext
         private readonly ImageStorage $storage,
         private readonly TransactionManager $transactionManager,
         private readonly EntityManagerInterface $entityManager,
+        private readonly RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -128,7 +130,8 @@ final class ImageFixtureContext extends AbstractContext
 
     /**
      * The user twin of the bank step: makes an identity the holder of the image this scenario seeded, so a scenario
-     * that replaces, removes or erases it can follow THAT identifier afterwards.
+     * that replaces, removes or erases it can follow THAT identifier afterwards. The image is the person's from then on
+     * and of no organization, as one they uploaded is.
      */
     #[Given('the user :userId holds that image as its avatar')]
     public function theUserHoldsThatImageAsItsAvatar(string $userId): void
@@ -141,6 +144,11 @@ final class ImageFixtureContext extends AbstractContext
         if (1 !== $updated) {
             throw new RuntimeException(\sprintf('No user %s was seeded, so it cannot hold that image.', $userId));
         }
+
+        OwnerConnection::beside($this->entityManager->getConnection())->executeStatement(
+            'UPDATE image SET organization_id = NULL WHERE id = :image',
+            ['image' => $this->identifier()->toString()],
+        );
     }
 
     #[When('I send a :method request for that image')]
@@ -209,9 +217,12 @@ final class ImageFixtureContext extends AbstractContext
             \strlen(self::CANONICAL_BYTES),
         );
 
-        $this->transactionManager->transactional(function () use ($image): void {
-            $this->images->save($image);
-        });
+        $this->rowSecurity->actingFor(
+            FixedTenantContext::ORGANIZATION_ID,
+            fn () => $this->transactionManager->transactional(function () use ($image): void {
+                $this->images->save($image);
+            }),
+        );
 
         $this->storedImageId = $image->id();
 

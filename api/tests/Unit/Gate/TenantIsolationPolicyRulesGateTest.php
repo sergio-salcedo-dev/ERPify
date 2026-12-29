@@ -116,6 +116,11 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         $naming = new TenantRoute('thing', [], ['bankId', 'alias'], ['bankId']);
 
         yield 'the caller, by session' => ['identity-scoped', $bare, null];
+        yield 'the caller, whose row nobody owns' => [
+            'identity-scoped :: path id=self answers 403 files image of nobody',
+            $byId,
+            null,
+        ];
         yield 'the caller, by id' => ['identity-scoped :: path id=self answers 403', $byId, null];
         yield 'the caller, by an id left out' => ['identity-scoped', $byId, 'path parameter `id` has no clause'];
         yield 'somebody else as the caller' => [
@@ -169,6 +174,7 @@ final class TenantIsolationPolicyRulesGateTest extends TestCase
         yield 'a kind left out' => ['id=bank'];
         yield 'a walk without its sorts' => ['collection bank'];
         yield 'an answer that is no refusal' => ['path id=bank answers 200'];
+        yield 'a row of nobody outside a path' => ['accepts name=bankName files image of nobody'];
         yield 'an answer nobody reads' => ['accepts name=bankName answers 409'];
         yield 'a walk that declares an answer' => ['filter id=bank answers 200'];
         yield 'two values where one is sent' => ['accepts name=bankName,emptyBankName'];

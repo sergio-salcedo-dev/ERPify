@@ -12,6 +12,9 @@ namespace Erpify\Tests\Support;
  * rows the connection has proven a key for, shown to a `SELECT` and to nothing else. Anything more, and either of
  * the two in another shape, is not a table held to an organization.
  *
+ * A table some rows of which belong to nobody has both in a shape of their own: the first also accepts a row of nobody
+ * from a connection that acts for nobody, and the second shows such a row, and never one of an organization.
+ *
  * @internal test support
  */
 final readonly class RowSecurityPolicies
@@ -22,7 +25,13 @@ final readonly class RowSecurityPolicies
         '(organization_id = ( SELECT required_organization() AS required_organization))',
     ];
 
+    /** What is written may belong to nobody, and then only for a connection that acts for nobody. */
+    private const string ORGANIZATION_OR_NOBODY = '(NOT (organization_id IS DISTINCT FROM ( SELECT '
+        . 'current_organization() AS current_organization)))';
+
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
+
+    private const string PROVEN_OF_NOBODY = '/^\(\(organization_id IS NULL\) AND ' . self::PROVEN . '\)$/';
 
     /**
      * @param list<array{permissive: bool, command: string, roles: string, using: ?string, check: ?string}> $policies
@@ -33,11 +42,36 @@ final readonly class RowSecurityPolicies
 
     public function holdRowsToOrganization(): bool
     {
-        $others = \array_filter($this->policies, static fn (array $policy): bool => !self::isOfOrganization($policy));
+        $others = \array_filter($this->policies, static fn (array $policy): bool => !self::isOfOrganization($policy, $policy['using']));
 
         return $this->forced
             && 1 === \count($this->policies) - \count($others)
             && \count($others) === ([] === $this->provenKeyColumns() ? 0 : 1);
+    }
+
+    /**
+     * The column a proven key shows a row of nobody by, when the two policies are the ones of a table that has such
+     * rows; null for any other table.
+     */
+    public function nobodysKeyColumn(): ?string
+    {
+        if (!$this->forced || 2 !== \count($this->policies)) {
+            return null;
+        }
+
+        foreach ([$this->policies, \array_reverse($this->policies)] as [$organization, $arm]) {
+            $using = (string) $arm['using'];
+
+            if (
+                self::isOfOrganization($organization, self::ORGANIZATION_OR_NOBODY)
+                && self::isReadOnly($arm)
+                && 1 === \preg_match(self::PROVEN_OF_NOBODY, $using, $match)
+            ) {
+                return $match[1];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -59,14 +93,28 @@ final readonly class RowSecurityPolicies
     /**
      * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
      */
-    private static function isOfOrganization(array $policy): bool
+    private static function isOfOrganization(array $policy, ?string $check): bool
     {
         return \in_array($policy['using'], self::ORGANIZATION, true) && [
             'permissive' => true,
             'command' => '*',
             'roles' => '{0}',
             'using' => $policy['using'],
-            'check' => $policy['using'],
+            'check' => $check,
+        ] === $policy;
+    }
+
+    /**
+     * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
+     */
+    private static function isReadOnly(array $policy): bool
+    {
+        return [
+            'permissive' => true,
+            'command' => 'r',
+            'roles' => '{0}',
+            'using' => $policy['using'],
+            'check' => null,
         ] === $policy;
     }
 
@@ -78,10 +126,9 @@ final readonly class RowSecurityPolicies
     private static function comparedWithProvenKey(array $policy): array
     {
         $using = (string) $policy['using'];
-        $isReadOnly = ['permissive' => true, 'command' => 'r', 'roles' => '{0}', 'using' => $using, 'check' => null];
 
         if (
-            $isReadOnly !== $policy
+            !self::isReadOnly($policy)
             || 1 !== \preg_match(\sprintf('/^(?:%1$s|\(%1$s(?: OR %1$s)+\))$/', self::PROVEN), $using)
         ) {
             return [];

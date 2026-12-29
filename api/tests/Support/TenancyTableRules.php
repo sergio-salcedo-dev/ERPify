@@ -26,6 +26,8 @@ final class TenancyTableRules
 
     private const string NO_POLICY = '/^no policy until mt-\d+: .+$/';
 
+    private const string ROWS_OF_NOBODY = '/^with rows of nobody, shown by proven key (\w+): .+$/';
+
     private const string READ_BY_PROVEN_KEY = '/^read by proven key (\w+(?:, \w+)*): .+$/';
 
     /**
@@ -70,10 +72,12 @@ final class TenancyTableRules
     {
         [$declaration, $policyIsOwed] = self::withoutPolicyClause($declaration);
         [$declaration, $readBy] = self::withoutProvenKeyClause($declaration);
+        [$declaration, $nobodysKey] = self::withoutRowsOfNobodyClause($declaration);
         [$allowed, $violations] = self::globalUniques($declaration, $facts);
-        $missing = self::missingFrom($facts, $allowed);
+        $missing = self::missingFrom($facts, $allowed, null !== $nobodysKey);
+        $holdsRows = $facts->holdsRowsToOrganization || null !== $facts->nobodysKeyColumn;
 
-        if ($policyIsOwed && $facts->holdsRowsToOrganization) {
+        if ($policyIsOwed && $holdsRows) {
             $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
         }
 
@@ -85,7 +89,15 @@ final class TenancyTableRules
             );
         }
 
-        if (!$policyIsOwed && !$facts->holdsRowsToOrganization) {
+        if ($nobodysKey !== $facts->nobodysKeyColumn) {
+            $violations[] = \sprintf(
+                'the line says a proven key shows its rows of nobody by [%s], and its policies say [%s].',
+                $nobodysKey ?? '',
+                $facts->nobodysKeyColumn ?? '',
+            );
+        }
+
+        if (!$policyIsOwed && !$holdsRows) {
             $missing[] = 'no forced row-level security policy on the organization.';
         }
 
@@ -153,18 +165,41 @@ final class TenancyTableRules
     }
 
     /**
+     * @return array{TenancyDeclaration, string|null} the line without the clause that declares its rows of nobody, and
+     *                                                the column that clause names
+     */
+    private static function withoutRowsOfNobodyClause(TenancyDeclaration $declaration): array
+    {
+        $column = null;
+        $rest = [];
+
+        foreach ($declaration->clauses as $clause) {
+            if (1 === \preg_match(self::ROWS_OF_NOBODY, $clause, $match)) {
+                $column = $match[1];
+
+                continue;
+            }
+
+            $rest[] = $clause;
+        }
+
+        return [new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo), $column];
+    }
+
+    /**
      * Everything that stands between a table and being scoped to an organization.
      *
-     * @param list<string> $allowed unique indexes the line declares global
+     * @param list<string> $allowed         unique indexes the line declares global
+     * @param bool         $hasRowsOfNobody whether the line says some rows have no organization
      *
      * @return list<string>
      */
-    private static function missingFrom(TenancyTableFacts $facts, array $allowed): array
+    private static function missingFrom(TenancyTableFacts $facts, array $allowed, bool $hasRowsOfNobody): array
     {
         $missing = [];
 
-        if (['type' => 'uuid', 'nullable' => false] !== ($facts->columns[self::COLUMN] ?? null)) {
-            $missing[] = 'no `organization_id uuid NOT NULL`.';
+        if (['type' => 'uuid', 'nullable' => $hasRowsOfNobody] !== ($facts->columns[self::COLUMN] ?? null)) {
+            $missing[] = $hasRowsOfNobody ? 'no `organization_id uuid` that may be null.' : 'no `organization_id uuid NOT NULL`.';
         }
 
         if (!$facts->referencesOrganization) {

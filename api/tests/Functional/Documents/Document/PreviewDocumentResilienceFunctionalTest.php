@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Documents\Document;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Application\Derivative\MaterialiseDocumentDerivative;
 use Erpify\Documents\Document\Application\Preview\DocumentPreview;
@@ -42,6 +41,7 @@ use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -82,7 +82,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
         self::bootKernel();
         $this->enterOrganization();
         $this->beginPreviewCase();
-        $this->outside = DriverManager::getConnection($this->connection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->connection());
         ImageReleaseRig::purge($this->outside);
         $this->log = new TestHandler();
     }
@@ -308,6 +308,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
                     $this->service(ImageRepository::class),
                     $this->service(TransactionManager::class),
                     $bus,
+                    $this->service(TenantContext::class),
                 ),
                 $lock,
                 $logger,
@@ -328,6 +329,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
                 $this->service(TransactionManager::class),
                 $bus,
                 new NullLogger(),
+                $this->service(TenantContext::class),
             ),
             new DbalDocumentOriginGuard($this->application(), $this->service(TenantContext::class)),
         );

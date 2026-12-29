@@ -158,8 +158,8 @@ final readonly class TwoOrganizations
     private function people(string $organizationId, string $token): array
     {
         $roles = \array_column(Role::cases(), 'value');
-        $image = $this->service(UploadImage::class)->upload($this->picture())->id()->toString();
-        $portrait = $this->service(UploadImage::class)->upload($this->picture())->id()->toString();
+        $image = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
+        $portrait = $this->service(UploadImage::class)->upload(null, $this->picture())->id()->toString();
         $administrator = $this->user('administrator-' . $token, $roles, 'ACTIVE', $portrait);
         $colleague = $this->user('colleague-' . $token, $roles, 'ACTIVE');
         $member = $this->user('member-' . $token, [Role::VIEWER->value], 'ACTIVE', $image);
@@ -200,7 +200,7 @@ final readonly class TwoOrganizations
             'invitee' => $invitee,
             'invitation' => $invitation,
             'withdrawn' => $this->withdrawn($organizationId, $token),
-            'image' => $image,
+            'avatar' => $image,
             ...$memberships,
         ];
     }
@@ -280,7 +280,7 @@ final readonly class TwoOrganizations
             'emptyBank' => Uuid::generate(),
             'emptyBankName' => 'Empty ' . $token,
             'emptyBankShortName' => 'EM' . $token,
-            'logo' => $this->service(UploadImage::class)->upload($this->picture())->id()->toString(),
+            'logo' => $this->service(UploadImage::class)->upload($organizationId, $this->picture())->id()->toString(),
         ];
         $bank = Bank::create($values['bank'], $organizationId, $values['bankName'], $values['bankShortName']);
         $bank->changeLogo($values['logo']);

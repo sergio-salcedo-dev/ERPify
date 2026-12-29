@@ -6,7 +6,7 @@
 #
 # Format, one per line:
 #   <route name> => tenant-scoped :: <clause> [until mt-<n>] [:: <clause> [until mt-<n>]]...
-#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>]]
+#   <route name> => identity-scoped [:: path <parameter>=self [answers <4xx>] [files <table> of nobody]]
 #   <route name> => anonymous
 #   <route name> => platform :: <reason>
 #
@@ -20,11 +20,13 @@
 # to pass, and one with it has to FAIL: each clause is judged alone, so one story may settle part of a line.
 #
 # The clauses. A <resource> is a value `TwoOrganizations` seeds in each organization under that name:
-#   path <parameter>=<resource>[,<resource>]... [answers <4xx>]
+#   path <parameter>=<resource>[,<resource>]... [answers <4xx>] [files <table> of nobody]
 #       Another organization's id answers exactly as an id that does not exist (404 unless declared), shows nothing of
 #       theirs and leaves as they were their rows, events, audit entries, keys, erasure-ledger entries and
 #       stored documents. One clause per parameter. Its owner first succeeds with the first resource; the others are
 #       rows in a state the route treats apart, so that the refusal of a state is not taken for that of an organization.
+#       `files <table> of nobody` says the owner's request leaves there a row that no organization owns, a person's
+#       image: without it such a row is a failure, and with it its absence is.
 #   body <property>=<resource>[,...] [answers <4xx>]
 #       The same for a value in the payload. One per UUID property `api/openapi.json` declares.
 #   query <parameter>=<resource>[,...] [answers <2xx|4xx>]
@@ -101,7 +103,7 @@ iam_me_update_preferences                  => identity-scoped
 iam_my_sessions                            => identity-scoped
 iam_revoke_current_session                 => identity-scoped
 iam_revoke_other_sessions                  => identity-scoped
-backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403
+backoffice_user_avatar_set                 => identity-scoped :: path id=self answers 403 files image of nobody
 backoffice_user_avatar_remove              => identity-scoped :: path id=self answers 403
 
 # —— before a session exists ——
@@ -152,7 +154,7 @@ documents_series_erase                     => tenant-scoped :: path seriesId=ser
 documents_upload_declare                   => tenant-scoped :: accepts idempotencyKey=idempotencyKey
 documents_upload_content                   => tenant-scoped :: path id=upload answers 410
 documents_version_declare                  => tenant-scoped :: path id=document,failedDocument,evidenceDocument answers 409 :: accepts idempotencyKey=versionKey
-shared_image_get                           => tenant-scoped :: path imageId=image,logo until mt-7
+shared_image_get                           => tenant-scoped :: path imageId=logo,avatar
 
 # —— users and invitations ——
 backoffice_user_search                     => tenant-scoped :: collection administrator,colleague,member,invitee,withdrawn by email,status,createdAt,updatedAt :: count :: cursor

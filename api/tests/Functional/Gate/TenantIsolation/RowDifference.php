@@ -54,16 +54,30 @@ final readonly class RowDifference
     /**
      * Every row that has a column for its organization is filed under the one that wrote it.
      *
+     * @param string|null $unowned the table where this request files a row no organization owns, and has to
+     *
      * @return Generator<int, string>
      */
-    public function misfiledBy(SeededOrganization $caller): Generator
+    public function misfiledBy(SeededOrganization $caller, ?string $unowned = null): Generator
     {
+        $filedForNobody = false;
+
         foreach (\array_diff($this->after, $this->before) as $row) {
             $organization = self::filedUnder($row);
+
+            if ('' === $organization && null !== $unowned && \str_starts_with($row, $unowned . ' ')) {
+                $filedForNobody = true;
+
+                continue;
+            }
 
             if (null !== $organization && $caller->id !== $organization) {
                 yield \sprintf('it filed a row under "%s", not its caller: %s', $organization, \substr($row, 0, 300));
             }
+        }
+
+        if (null !== $unowned && !$filedForNobody) {
+            yield \sprintf('it filed no row of nobody in %s.', $unowned);
         }
     }
 

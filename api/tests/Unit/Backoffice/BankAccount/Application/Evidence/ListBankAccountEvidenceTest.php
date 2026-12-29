@@ -53,7 +53,7 @@ final class ListBankAccountEvidenceTest extends TestCase
                 \array_map(static fn (AttachedEvidence $evidence): ?string => $evidence->document?->state, $listed),
             ),
         );
-        $this->assertSame(1, $documents->findManyCalls());
+        $this->assertSame([FixedTenantContext::ORGANIZATION_ID], $documents->askedFor());
     }
 
     #[Test]
