@@ -152,12 +152,16 @@ jobs:
   # -------------------------
   # Its own job rather than a step after the strict gate: neither pass reads anything the other
   # leaves, and in series they outgrew the job's 15 minutes (measured on a slow runner: 4.6 min
-  # strict, 0.6 min renderer, 8.7 min instrumented, 1 min of setup). Apart, api-test takes about
-  # 6.5 min and this job about 10, so the wall time is this one's; the price is the setup paid
-  # twice, about 1.5 billed minutes a run.
+  # strict, 0.6 min renderer, 8.7 min instrumented, 1 min of setup). The instrumented pass alone
+  # reached 12.6, so it runs in two halves, the test suites of phpunit.dist.xml, and SonarCloud
+  # merges their reports. The price of each job is its setup, about 1.5 billed minutes a run.
   api-coverage:
-    name: API Coverage (PHPUnit)
+    name: API Coverage (PHPUnit, ${{ matrix.suite }})
     needs: api-build
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [functional, rest]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -200,13 +204,15 @@ jobs:
       # green here proves less than one there. Failures, deprecations and
       # notices still fail it.
       - name: PHPUnit (+ Clover coverage)
-        run: make php.unit.coverage
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: make php.unit.coverage c="--testsuite $SUITE" COVERAGE_CLOVER="var/coverage/$SUITE-clover.xml"
 
       - name: Upload PHP coverage (clover)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: php-coverage
-          path: api/var/coverage/clover.xml
+          name: php-coverage-${{ matrix.suite }}
+          path: api/var/coverage/${{ matrix.suite }}-clover.xml
           retention-days: 1
           if-no-files-found: error
 
@@ -801,7 +807,7 @@ jobs:
   # touches lockfiles and pinned action digests, never analysed source.
   # Imports the coverage reports produced by api-coverage and api-behat (Clover) and
   # pwa-node (lcov) as build artifacts, so the scan reports Coverage on New Code.
-  # All three reports carry repo-root-relative file paths (api/src/…, pwa/src/…) that
+  # Every report carries repo-root-relative file paths (api/src/…, pwa/src/…) that
   # resolve against this job's checkout. Still non-gating.
   sonar:
     name: SonarCloud
@@ -825,7 +831,8 @@ jobs:
       - name: Download PHP coverage (clover)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: php-coverage
+          pattern: php-coverage-*
+          merge-multiple: true
           path: api/var/coverage
 
       - name: Download Behat coverage (clover)
