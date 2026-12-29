@@ -283,8 +283,9 @@ describe("<SecondFactorPanel>", () => {
     });
 
     await screen.findByTestId("second-factor__codes");
+    // The codes register in an effect, which may run after they are on screen.
+    await waitFor(() => expect(recoveryCodesWaitToBeRead()).toBe(true));
     expect(leave).not.toHaveBeenCalled();
-    expect(recoveryCodesWaitToBeRead()).toBe(true);
 
     fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
     expect(leave).toHaveBeenCalledTimes(1);

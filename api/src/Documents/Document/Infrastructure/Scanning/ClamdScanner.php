@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Documents\Document\Infrastructure\Scanning;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Erpify\Documents\Document\Application\Scanning\WriteCallbackStream;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
 use Erpify\Documents\Document\Domain\Scanning\ScanInterrupted;
@@ -36,6 +38,9 @@ final readonly class ClamdScanner implements MalwareScanner
 {
     private const string LIMIT_SIGNATURE_PREFIX = 'Heuristics.Limits.Exceeded';
 
+    private const string SIGNATURE_DATE = '~^ClamAV [^/]+/\d+/\w{3} (?<month>\w{3}) +(?<day>\d{1,2}) '
+        . '(?<time>\d{2}:\d{2}:\d{2}) (?<year>\d{4})$~D';
+
     /** Seconds past clamd's own `MaxScanTime` the wait for a verdict is allowed. */
     private const int WAIT_MARGIN_SECONDS = 30;
 
@@ -49,17 +54,47 @@ final readonly class ClamdScanner implements MalwareScanner
     #[Override]
     public function probe(): bool
     {
+        return 'PONG' === $this->ask('PING');
+    }
+
+    /**
+     * clamd names its newest database and when that was built, in the container's zone, which is UTC:
+     * `ClamAV 1.5.1/27850/Mon Dec 29 10:26:41 2026`. With no database, or with `EnableVersionCommand no`, the answer
+     * has no such part.
+     */
+    #[Override]
+    public function signaturesPublishedAt(): ?DateTimeImmutable
+    {
+        $dated = \preg_match(self::SIGNATURE_DATE, $this->ask('VERSION') ?? '', $parts);
+
+        if (1 !== $dated) {
+            return null;
+        }
+
+        $publishedAt = DateTimeImmutable::createFromFormat(
+            '!M j H:i:s Y',
+            \sprintf('%s %s %s %s', $parts['month'], $parts['day'], $parts['time'], $parts['year']),
+            new DateTimeZone('UTC'),
+        );
+
+        return $publishedAt instanceof DateTimeImmutable ? $publishedAt : null;
+    }
+
+    /** The answer to a command that takes no argument, or `null` when there is none in time. */
+    private function ask(string $command): ?string
+    {
         $socket = ClamdSocket::open($this->address, ScanPolicy::PROBE_TIMEOUT_SECONDS);
 
         if (!$socket instanceof ClamdSocket) {
-            return false;
+            return null;
         }
 
         try {
             $socket->setReadTimeout(ScanPolicy::PROBE_TIMEOUT_SECONDS);
 
-            return $socket->send("zPING\0")
-                && 'PONG' === $socket->answer(static fn (): bool => false, ScanPolicy::PROBE_TIMEOUT_SECONDS);
+            return $socket->send('z' . $command . "\0")
+                ? $socket->answer(static fn (): bool => false, ScanPolicy::PROBE_TIMEOUT_SECONDS)
+                : null;
         } finally {
             $socket->close();
         }

@@ -36,3 +36,7 @@ framework:
         pools:
             cache.scheduler_checkpoint:
                 adapter: cache.adapter.doctrine_dbal
+            # What the scan sweep left standing about the scanner itself (since when it is silent, when that was last
+            # said). Two workers run that sweep and a deploy recreates both, so it needs the same store.
+            cache.documents_scanner_conditions:
+                adapter: cache.adapter.doctrine_dbal

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
+namespace Erpify\Tests\Double\Mailer;
 
 use Erpify\Shared\Mailer\Application\NotificationRecipient;
 use Erpify\Shared\Mailer\Application\OrganizationAdministratorMailboxes;
@@ -24,7 +24,7 @@ final readonly class InMemoryAdministratorMailboxes implements OrganizationAdmin
     {
     }
 
-    /** Mailboxes of the organization the mothers' events name, beside one of another that must never be reached. */
+    /** Mailboxes of {@see ORGANIZATION_ID}, beside one of another that must never be reached. */
     public static function holding(string ...$mailboxes): self
     {
         return new self([

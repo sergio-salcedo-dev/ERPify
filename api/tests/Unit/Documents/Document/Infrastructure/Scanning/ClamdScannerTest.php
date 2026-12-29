@@ -212,6 +212,37 @@ final class ClamdScannerTest extends TestCase
         $this->assertTrue($this->scannerAnswering('ok')->probe());
     }
 
+    #[Test]
+    #[DataProvider('provideTheDateOfTheSignaturesIsReadFromTheVersionCases')]
+    public function theDateOfTheSignaturesIsReadFromTheVersion(string $version, ?string $published): void
+    {
+        $this->assertSame(
+            $published,
+            $this->scannerAnswering($version)->signaturesPublishedAt()?->format(DATE_ATOM),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function provideTheDateOfTheSignaturesIsReadFromTheVersionCases(): iterable
+    {
+        yield 'a two-digit day' => ['ClamAV 1.5.1/27850/Mon Dec 29 10:26:41 2026', '2026-12-29T10:26:41+00:00'];
+        yield 'a day padded with a space' => [
+            'ClamAV 1.4.6/27460/Sat Nov  7 08:41:02 2026', '2026-11-07T08:41:02+00:00',
+        ];
+        yield 'no database' => ['ClamAV 1.5.1', null];
+        yield 'a date nobody can read' => ['ClamAV 1.5.1/27850/yesterday', null];
+        yield 'the command switched off' => ['COMMAND UNAVAILABLE', null];
+        yield 'no answer' => ['ok', null];
+    }
+
+    #[Test]
+    public function anUnreachableScannerDoesNotSayWhenItsSignaturesWerePublished(): void
+    {
+        $this->assertNull((new ClamdScanner('tcp://127.0.0.1:1'))->signaturesPublishedAt());
+    }
+
     private function scannerAnswering(string $mode, int $readTimeoutSeconds = 20): ClamdScanner
     {
         $this->clamd = new FakeClamd($mode);

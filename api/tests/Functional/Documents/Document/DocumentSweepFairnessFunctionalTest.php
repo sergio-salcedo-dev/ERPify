@@ -15,6 +15,7 @@ use Erpify\Documents\Document\Application\Erasure\ReplayErasure;
 use Erpify\Documents\Document\Application\Scanning\ExpireScanLeases;
 use Erpify\Documents\Document\Application\Scanning\ScanDueDocuments;
 use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
+use Erpify\Documents\Document\Application\Scanning\WatchScanner;
 use Erpify\Documents\Document\Application\Upload\PromoteDocument;
 use Erpify\Documents\Document\Application\Upload\PruneCommittedIntents;
 use Erpify\Documents\Document\Application\Upload\ReapUploadIntents;
@@ -378,6 +379,7 @@ final class DocumentSweepFairnessFunctionalTest extends KernelTestCase
             $scanner,
             $this->scanner($scanner),
             $organizations,
+            $this->service(WatchScanner::class),
             $this->logger(),
         );
     }

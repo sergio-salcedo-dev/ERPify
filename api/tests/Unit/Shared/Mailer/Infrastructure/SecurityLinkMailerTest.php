@@ -6,6 +6,7 @@ namespace Erpify\Tests\Unit\Shared\Mailer\Infrastructure;
 
 use Erpify\Shared\I18n\Domain\Locale;
 use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Infrastructure\AppBaseUrl;
 use Erpify\Shared\Mailer\Infrastructure\BulletproofEmailChrome;
 use Erpify\Shared\Mailer\Infrastructure\DeliverableSecurityTransport;
 use Erpify\Shared\Mailer\Infrastructure\RedactingMailer;
@@ -78,7 +79,12 @@ final class SecurityLinkMailerTest extends TestCase
         // Defence in depth: a misconfigured production base URL must never emit a credential-bearing link
         // over plaintext http — the send aborts before any mail is built.
         $mailer = new CapturingMailer();
-        $sut = $this->mailer($mailer, baseUrl: 'http://app.erpify.example', environment: 'prod');
+        $sut = $this->mailer(
+            $mailer,
+            from: 'seguridad@erpify.com',
+            baseUrl: 'http://app.erpify.example',
+            environment: 'prod',
+        );
 
         $this->expectException(SecurityMailerMisconfigured::class);
 
@@ -129,9 +135,8 @@ final class SecurityLinkMailerTest extends TestCase
         return new SecurityLinkMailer(
             new RedactingMailer($mailer),
             new SecuritySenderAddress($from, $environment),
-            $baseUrl,
+            new AppBaseUrl($baseUrl, $environment),
             new BulletproofEmailChrome(),
-            $environment,
             new DeliverableSecurityTransport('smtp://localhost', $environment),
             MailBench::wording(),
         );

@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Unit\Backoffice\Bank\Infrastructure\Messenger;
+namespace Erpify\Tests\Unit\Shared\Mailer\Application;
 
-use Erpify\Backoffice\Bank\Infrastructure\Messenger\SendEmailOnBankChanged;
+use Erpify\Shared\Mailer\Application\AdministratorNotice;
 use Erpify\Shared\Mailer\Application\MailboxRefused;
-use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankCreatedDomainEventMother;
+use Erpify\Shared\Mailer\Application\MailPhrase;
+use Erpify\Shared\Mailer\Application\SendAdministratorNotice;
+use Erpify\Tests\Double\Mailer\InMemoryAdministratorMailboxes;
+use Erpify\Tests\Double\Mailer\RecordingNotificationMailer;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingLogger;
 use Erpify\Tests\Unit\Shared\Event\Application\RecordingDomainEventHandlerDeduplicator;
 use Override;
@@ -16,13 +19,20 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Who of an organization hears of a bank, and what is said of whoever does not.
+ * Who of an organization hears a notice, once, and what is said of whoever does not.
  *
  * @internal
  */
-#[CoversClass(SendEmailOnBankChanged::class)]
-final class BankNoticeRecipientsTest extends TestCase
+#[CoversClass(SendAdministratorNotice::class)]
+#[CoversClass(AdministratorNotice::class)]
+final class SendAdministratorNoticeTest extends TestCase
 {
+    private const string ID = '0190e9c2-7b5a-7d40-9c8f-aabbccddeeff';
+
+    private const string HANDLER = 'the handler';
+
+    private const string EVENT = 'erpify.something.happened';
+
     private const string FIRST = 'first@erpify.test';
 
     private const string SECOND = 'second@erpify.test';
@@ -40,7 +50,7 @@ final class BankNoticeRecipientsTest extends TestCase
         $this->deduplicator = RecordingDomainEventHandlerDeduplicator::granting();
     }
 
-    public function testEveryAdministratorOfTheOrganizationTheEventNamesIsToldAndNobodyElse(): void
+    public function testEveryAdministratorOfTheOrganizationOfTheNoticeIsToldAndNobodyElse(): void
     {
         $mailer = new RecordingNotificationMailer();
 
@@ -48,6 +58,40 @@ final class BankNoticeRecipientsTest extends TestCase
 
         $this->assertSame([self::FIRST, self::SECOND], $mailer->mailboxes);
         $this->assertSame([], $this->logger->records);
+    }
+
+    public function testANoticeIsClaimedByItsIdAndItsHandler(): void
+    {
+        $this->notify(new RecordingNotificationMailer(), self::FIRST);
+
+        $this->assertSame([[self::ID, self::HANDLER]], $this->deduplicator->claims);
+        $this->assertSame(0, $this->deduplicator->releaseCalls);
+    }
+
+    public function testANoticeAlreadyClaimedIsSentToNobody(): void
+    {
+        $this->deduplicator = RecordingDomainEventHandlerDeduplicator::rejecting();
+        $mailer = new RecordingNotificationMailer();
+
+        $this->notify($mailer, self::FIRST);
+
+        $this->assertSame([], $mailer->mailboxes);
+        $this->assertSame([], $this->logger->records);
+    }
+
+    public function testAClaimThatCannotBeReleasedDoesNotHideWhyTheSendFailed(): void
+    {
+        $this->deduplicator = RecordingDomainEventHandlerDeduplicator::failingToRelease(
+            new RuntimeException('claim store unreachable'),
+        );
+        $failure = new RuntimeException('no answer');
+
+        $this->assertSame(
+            $failure,
+            $this->failureOfNotifying(new RecordingNotificationMailer($failure), self::FIRST),
+        );
+        $this->assertCount(1, $this->logger->records);
+        $this->assertSame(self::HANDLER, $this->logger->records[0]['context']['handler'] ?? null);
     }
 
     public function testARefusedMailboxNeitherSilencesTheOthersNorHasThemMailedAgain(): void
@@ -104,12 +148,19 @@ final class BankNoticeRecipientsTest extends TestCase
 
     private function notify(RecordingNotificationMailer $mailer, string ...$administrators): void
     {
-        (new SendEmailOnBankChanged(
+        (new SendAdministratorNotice(
             $this->deduplicator,
             $mailer,
             InMemoryAdministratorMailboxes::holding(...$administrators),
             $this->logger,
-        ))->onBankCreated(BankCreatedDomainEventMother::create());
+        ))->send(new AdministratorNotice(
+            self::ID,
+            self::HANDLER,
+            InMemoryAdministratorMailboxes::ORGANIZATION_ID,
+            self::EVENT,
+            new MailPhrase('bank.created.subject'),
+            [],
+        ));
     }
 
     private function failureOfNotifying(RecordingNotificationMailer $mailer, string ...$administrators): Throwable
@@ -129,16 +180,14 @@ final class BankNoticeRecipientsTest extends TestCase
         $record = $this->logger->records[0];
         $this->assertSame('warning', $record['level']);
 
-        $context = $record['context'];
-        $this->assertNotSame('', $context['eventId'] ?? '');
-        unset($context['eventId']);
-
         $this->assertSame([
+            'event' => self::EVENT,
+            'eventId' => self::ID,
             'organizationId' => InMemoryAdministratorMailboxes::ORGANIZATION_ID,
             'reached' => $reached,
             'missed' => $missed,
             'exception_class' => $because,
-        ], $context);
+        ], $record['context']);
         $this->assertStringNotContainsString('@', (string) \json_encode($record), 'the log names nobody');
     }
 
