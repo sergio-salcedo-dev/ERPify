@@ -52,7 +52,7 @@ Feature: Create a bank
     And The notification email body should contain "Test Bank"
     And 1 Mercure update was published
     And The Mercure update should have 1 topic
-    And The Mercure update topic 1 should be equal to "urn:erpify:backoffice:banks"
+    And The Mercure update topic 1 should be equal to "urn:erpify:org:0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50:backoffice:banks"
     And The Mercure update property "type" should be equal to "bank.created"
     And The Mercure update property "bank.name" should be equal to "Test Bank"
     And The Mercure update property "bank.shortName" should be equal to "TB"

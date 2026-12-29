@@ -427,8 +427,24 @@
             "get": {
                 "operationId": "backoffice_bank_account_realtime_authorize",
                 "responses": {
-                    "204": {
-                        "description": "No body."
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankAccountRealtimeTopicsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
@@ -847,8 +863,24 @@
             "get": {
                 "operationId": "backoffice_bank_realtime_authorize",
                 "responses": {
-                    "204": {
-                        "description": "No body."
+                    "200": {
+                        "description": "The resource, inside the `data` envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankRealtimeTopicsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     },
                     "default": {
                         "$ref": "#/components/responses/Problem"
@@ -3354,6 +3386,26 @@
                 ],
                 "additionalProperties": false
             },
+            "BankAccountRealtimeTopicsResource": {
+                "type": "object",
+                "properties": {
+                    "collection": {
+                        "type": "string"
+                    },
+                    "bankCollection": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "collection",
+                    "bankCollection",
+                    "detail"
+                ],
+                "additionalProperties": false
+            },
             "BankAccountResource": {
                 "type": "object",
                 "properties": {
@@ -3531,6 +3583,22 @@
                     "updatedAt",
                     "accountCount",
                     "logoImageId"
+                ],
+                "additionalProperties": false
+            },
+            "BankRealtimeTopicsResource": {
+                "type": "object",
+                "properties": {
+                    "collection": {
+                        "type": "string"
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "collection",
+                    "detail"
                 ],
                 "additionalProperties": false
             },

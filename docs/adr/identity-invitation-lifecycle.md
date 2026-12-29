@@ -113,6 +113,9 @@ Adding the `invalid-token` marker and the account-status types updates [`../api-
 
 ### D13 — One acquisition order over the identity plane's three write tables, and the erasure is the member that conforms
 
+> **Extended** — 2026-12-29: an act that can leave an organization without an administrator also locks the organization's
+> row, between the invitation and the identity, and the membership comes after both ([`tenancy-model.md`](./tenancy-model.md) D20).
+
 Five write paths lock more than one of `iam_invitation`, `identity_user` and `identity_password_reset_token`
 inside one transaction, and two pairs disagreed — an ABBA in each, surfacing as `40P01` and a 503 with nothing
 in the code to explain it. The order is fixed at **`iam_invitation` → `identity_user` →

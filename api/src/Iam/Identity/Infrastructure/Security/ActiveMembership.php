@@ -33,6 +33,11 @@ final readonly class ActiveMembership
         $request->attributes->set(self::ATTRIBUTE, [\strtolower($userId), $standing]);
     }
 
+    public static function isBoundTo(Request $request): bool
+    {
+        return $request->attributes->has(self::ATTRIBUTE);
+    }
+
     /**
      * The roles of that person, as the bare tokens the policy speaks; none when what is bound is about somebody else.
      *

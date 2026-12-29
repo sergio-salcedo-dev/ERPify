@@ -238,7 +238,7 @@
                   "host": ["{{base_url}}"],
                   "path": ["api", "v1", "backoffice", "banks", "realtime", "authorize"]
                 },
-                "description": "Returns 204 and sets the Mercure authorization cookie for the bank topics (collection + detail)."
+                "description": "Answers the bank topics (collection + detail) in the session's organization and sets the Mercure authorization cookie."
               },
               "response": []
             }

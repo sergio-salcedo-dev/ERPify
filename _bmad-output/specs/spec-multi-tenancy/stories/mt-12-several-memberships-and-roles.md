@@ -64,8 +64,18 @@ By the director under the owner's delegation, 2026-12-29.
 - **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
 - **The event log refuses an event of a membership that names no organization**, by a constraint
   (`event_store_membership_has_organization`). mt-18 replaces the constraints of that kind and has to drop it with the others.
+- **A role taken away used to end the session, and with it the realtime cookie.** It ends no session now, so the cookie would
+  have named the feeds of the lost role for up to 15 minutes. The browser's session remembers what the cookie was given for,
+  and `NarrowedRealtimeCookieListener` takes it away in the first answer after one of those permissions is gone. A suspension
+  or a membership that ends still gives the browser another session, which clears it.
 - Suspending or reinstating somebody whose account is not in service answers 409 `invalid-identity-transition`, and an act on a
   person who is no longer a member 409 `not-a-member`.
+
+### What the stories merged meanwhile add to the second
+
+- From mt-7: one person's avatar is read from each of the two organizations they belong to, and a logo the browser keeps for an
+  hour is looked at across a switch.
+- From mt-10: a switch that keeps the session id calls `RealtimeSubscription::end()` itself.
 
 ## Intent
 

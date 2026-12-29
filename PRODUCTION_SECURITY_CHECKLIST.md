@@ -1976,11 +1976,12 @@ mitigated state. Accepting one means recording who accepted it and against which
       `?REDACTED` **and**, on stderr, `http.handlers.mercure … "topics": ["<value>"]`. They are separate
       loggers, which is why the site's `format filter` reaches one and not the other — and why they land in
       different sinks: the access line in `/var/log/caddy/access.log`, the hub's line in the container log.
-      `api/frankenphp/Caddyfile` enables `anonymous` and `subscriptions` unconditionally, so this is
-      unauthenticated. The application's own topics are bank and bank-account UUIDs, so normal operation
-      leaks nothing — this is an injection channel into the container's json-file sink, rotated by volume
-      only, with no TTL and no erasure path, and it is pre-existing rather than introduced. Closing it needs
-      a `log` override for the `http.handlers.mercure` logger, or dropping `subscriptions`.
+      It needs a valid cookie: a deployed hub admits no anonymous stream (`RealtimeOwnershipGateTest`,
+      `RealtimeIsolationAtTheHubTest`), and it answers 401 before it reads a topic. The application's own topics
+      are the ids of an organization and of its banks and bank accounts, which name a company's records and no
+      person. What is left is that **a signed-in caller** can write any text into the container's json-file sink,
+      rotated by volume only, with no TTL and no erasure path. Closing it needs
+      a `log` override for the `http.handlers.mercure` logger.
 - [ ] **The embedded Mercure 1.x hub runs in compatibility mode, which accepts more than the
       application speaks.** The FrankenPHP image has embedded dunglas/mercure 1.x since PHP 8.5.12
       (CVE-2026-109618 / CVE-2026-109619, #1072) and holds v1.1.9 with FrankenPHP 1.14.2; it refuses top-level
@@ -1991,13 +1992,13 @@ mitigated state. Accepting one means recording who accepted it and against which
       mercure v1.1.4 (FrankenPHP 1.13.2): a `mercure`-claim token is validated with no `aud` and no
       `exp` required, as the 0.x hub did; a wrong key, a missing token, an expired `exp` and a foreign
       `Origin` on a cookie publish are refused; a private update reaches the `mercureAuthorization` cookie
-      on `?topic=` and never an anonymous subscriber, across both servers. The refusals and the private update
+      on `?topic=`, across both servers. The refusals and the private update
       were measured again on v1.1.9; what follows was not. **What it accepts beyond that:**
       a well-formed protocol-1.0 token (`typ at+jwt`, `authorization_details`) whose `aud` names the hub,
       for publish and for subscribe, through the `__Secure-mercure_access_token` cookie it reads first.
       **What it serves beyond that:** an unauthenticated
       `/.well-known/oauth-protected-resource/.well-known/mercure` on every server, prod included, stating
-      the resource URL, the 1.0 cookie name and that the subscriptions API is on — informational, no
+      the resource URL and the 1.0 cookie name — informational, no
       `Cache-Control`. Closing it means moving the keys into an `issuer` block, the bundle to protocol 1.0
       and the PWA subscriber in one change; any half alone may break publish or subscribe **partially and
       silently**, depending on the `aud` the bundle mints against the host the hub derives. Open; not
@@ -2786,18 +2787,27 @@ mitigated state. Accepting one means recording who accepted it and against which
       browsers without `'strict-dynamic'` fall back to `'self'`. Not verified: the Docker/Caddy path, the dev
       server (HMR with `'unsafe-eval'`), or `/monitoring` delivering a real event to Sentry.
 
-- [x] **The Mercure subscriber cookie outlives the session that obtained it — closed.** The two realtime
+- [ ] **The Mercure subscriber cookie outlives the session that obtained it — bounded to 15 minutes, pending the
+      owner's acceptance.** The two realtime
       authorize controllers set `mercureAuthorization`, a JWT the hub accepts without checking revocation.
-      `POST /sessions/revoke-current` now expires it (`Authorization::createClearCookie()`, best-effort so a
-      logout never fails), and `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
+      `RealtimeCookieListener` takes it away with any answer that changes or ends the session the browser came
+      with: a sign-in, a sign-out, a sign-in withheld at the second step, and the first request of a session that
+      was revoked, whose identity changed its status, password or address or was erased, or whose person is suspended in
+      or gone from the organization. A role taken away ends no session: the cookie goes with the next answer once it names a
+      feed the caller may no longer read (`NarrowedRealtimeCookieListener`). Each is
+      best-effort, so a sign-out never fails for it. `mercure.default_cookie_lifetime` is pinned to 900 s (it was unset: with
       `session.cookie_lifetime` at 0 symfony/mercure 0.9 issued a session cookie whose JWT `exp` was +1 hour).
-      **Residual:** revoking *other* sessions, a suspension or a deactivation cannot reach another browser's
-      cookie, so that holder can open new private bank and bank-account streams (ids only, no IBAN or holder
-      name) for up to 15 minutes, and a stream already open keeps delivering until it closes (the hub checks
-      the JWT only at connect time); the PWA's re-authorise is refused once the session is gone. The
-      15-minute value is set in `mercure.yaml` and no test pins it. Both authorize
-      endpoints write the same cookie name and path and `createCookie()` does not merge, so authorising one
-      channel replaces the other's topics — harmless while only one stream is open per page.
+      **Residual:** revoking *other* sessions, a suspension, a deactivation, a role taken away or a membership
+      that ends reaches another browser only with that browser's next request to the API. One that makes none,
+      or a holder who kept the cookie on purpose, goes on receiving the private updates of the organization it
+      was issued for, and can also replay the history the hub retains of it (its last 10000 updates, shared by
+      all organizations). An update holds, of a bank, its id, name, short code, both dates, number of accounts
+      and logo id; of an account, its id and its bank's; no IBAN and no holder name. This lasts until the token
+      expires: 15 minutes after the last authorization, pinned by
+      `MercureSubscriberCookieLifetimeFunctionalTest`. A stream already open ends there too, or at the hub's
+      600 s write limit if that comes first; the PWA's re-authorise is refused once the session is gone.
+      Closing it needs the hub to ask the application, or a topic for each session. The cookie never names
+      another organization's topics, and every route issues it over every feed the caller may read.
 
 - [ ] **A minted session can still end unreachable, in two narrow ways, and the mint's admission rule lives
       twice.** `StartSession` retires the session the device's cookie carried in the same transaction that

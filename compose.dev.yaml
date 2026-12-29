@@ -186,7 +186,10 @@ services:
       FRANKENPHP_SITE_CONFIG: "${FRANKENPHP_SITE_CONFIG-hot_reload /app/api/src/**/*.php /app/api/config/**/*.yaml /app/api/config/**/*.php}"
       # `debugger`, not `playground`: the playground also opens publishing to every origin and renames the
       # default cookie, which is not the hub the application talks to anywhere else.
-      MERCURE_EXTRA_DIRECTIVES: debugger
+      # `anonymous` is for the page hot reload refreshes, which holds no cookie; a deployed hub admits no such stream.
+      MERCURE_EXTRA_DIRECTIVES: |
+        debugger
+        anonymous
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
       PHP_IDE_CONFIG: "serverName=${PHP_IDE_SERVER_NAME:-dev}"
       APP_ENV: "${APP_ENV:-dev}"

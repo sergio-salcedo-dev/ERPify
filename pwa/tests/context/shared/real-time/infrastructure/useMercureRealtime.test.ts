@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import {
   REARM_DELAY_MS,
+  REOPEN_PAUSE_MS,
   useMercureRealtime,
 } from "@/context/shared/real-time/infrastructure/useMercureRealtime";
 import { container } from "@/context/shared/dependency-injection/infrastructure/Container";
@@ -24,6 +25,8 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 }));
 
 const authorizeCall = vi.fn();
+
+const ANSWER = { data: { collection: "urn:test:topic" } };
 
 /** The two refusals no retry can recover from, each named for its real-world cause. */
 const TERMINAL_CASES: ReadonlyArray<[string, number]> = [
@@ -44,7 +47,7 @@ function refusal(status: number): HttpError {
 function renderFeed(): void {
   renderHook(() =>
     useMercureRealtime<unknown>({
-      topics: ["urn:test:topic"],
+      topics: [{ name: "collection" }],
       authorizePath: "/api/v1/test/realtime/authorize",
       parse: () => null,
       onEvent: () => {},
@@ -70,7 +73,7 @@ async function renderOpenFeed(): Promise<{ onError: () => void; close: ReturnTyp
 }
 
 beforeEach(() => {
-  authorizeCall.mockResolvedValue(undefined);
+  authorizeCall.mockResolvedValue(ANSWER);
   vi.mocked(container.get).mockImplementation(() => ({ get: authorizeCall }));
 });
 
@@ -242,7 +245,7 @@ describe("useMercureRealtime", () => {
 
     const { unmount } = renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null,
         onEvent: () => {},
@@ -286,7 +289,7 @@ describe("useMercureRealtime", () => {
 
     renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null, // never recognises the payload
         onEvent,
@@ -311,7 +314,7 @@ describe("useMercureRealtime", () => {
 
     renderHook(() =>
       useMercureRealtime<unknown>({
-        topics: ["urn:test:topic"],
+        topics: [{ name: "collection" }],
         authorizePath: "/api/v1/test/realtime/authorize",
         parse: () => null,
         onEvent: () => {},
@@ -324,6 +327,186 @@ describe("useMercureRealtime", () => {
     onReconnect?.();
 
     expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the stream again on the topics the API answers now, and reconciles", async () => {
+    const close = vi.fn();
+    const opened: (readonly string[])[] = [];
+    let onError: (() => void) | undefined;
+    const afterGap: unknown[] = [];
+    vi.spyOn(mercureSubscriber, "subscribe").mockImplementation((topics, _message, opts) => {
+      opened.push(topics);
+      afterGap.push(opts?.afterGap);
+      onError = opts?.onError;
+      return { close };
+    });
+    const reconnect = vi.fn();
+    renderHook(() =>
+      useMercureRealtime<unknown>({
+        topics: [{ name: "collection" }],
+        authorizePath: "/api/v1/test/realtime/authorize",
+        parse: () => null,
+        onEvent: () => {},
+        onReconnect: reconnect,
+        scope: "realtime:test",
+      }),
+    );
+    await waitFor(() => expect(opened).toHaveLength(1));
+
+    // The same topics leave the stream alone.
+    onError?.();
+    await waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(close).not.toHaveBeenCalled();
+
+    authorizeCall.mockResolvedValue({ data: { collection: "urn:other:topic" } });
+    await waitFor(() => {
+      onError?.();
+      expect(opened).toEqual([["urn:test:topic"], ["urn:other:topic"]]);
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    // The refetch waits for the new stream: before it opens, it could miss what comes in between.
+    expect(afterGap).toEqual([false, true]);
+    expect(reconnect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stream when a re-authorize answers no topics, and says so", async () => {
+    const warn = vi.spyOn(telemetry, "warn").mockImplementation(() => {});
+    const { onError, close } = await renderOpenFeed();
+
+    authorizeCall.mockResolvedValue(undefined);
+    onError();
+
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledWith("realtime answered no topics", { scope: "realtime:test" }),
+    );
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  describe("a stream the hub refuses", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    type StreamOptions = NonNullable<Parameters<typeof mercureSubscriber.subscribe>[2]>;
+
+    async function renderCountingStreams(): Promise<{
+      close: Mock<() => void>;
+      streams: StreamOptions[];
+    }> {
+      const close = vi.fn();
+      const streams: StreamOptions[] = [];
+      vi.spyOn(mercureSubscriber, "subscribe").mockImplementation((_topics, _message, opts) => {
+        streams.push(opts ?? {});
+        return { close };
+      });
+      vi.spyOn(telemetry, "warn").mockImplementation(() => {});
+      renderFeed();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(streams).toHaveLength(1);
+
+      return { close, streams };
+    }
+
+    it("is authorized and opened again at once, and paced while the hub goes on refusing", async () => {
+      const { close, streams } = await renderCountingStreams();
+
+      await vi.advanceTimersByTimeAsync(REOPEN_PAUSE_MS);
+      streams[0]?.onRefused?.();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(authorizeCall).toHaveBeenCalledTimes(2);
+      expect(streams).toHaveLength(2);
+      expect(streams[1]?.afterGap).toBe(true);
+
+      streams[1]?.onRefused?.();
+      await vi.advanceTimersByTimeAsync(REOPEN_PAUSE_MS - 1);
+      expect(streams).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(streams).toHaveLength(3);
+    });
+
+    it("keeps its pause, and is opened once, when it is refused while its cookie is being renewed", async () => {
+      const { streams } = await renderCountingStreams();
+      authorizeCall.mockResolvedValue({ data: { collection: "urn:other:topic" } });
+
+      streams[0]?.onError?.();
+      streams[0]?.onRefused?.();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(streams).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(REOPEN_PAUSE_MS);
+
+      expect(streams).toHaveLength(2);
+    });
+
+    it("is not opened again once the session is over", async () => {
+      const { streams } = await renderCountingStreams();
+      authorizeCall.mockRejectedValue(refusal(HttpStatus.UNAUTHORIZED));
+
+      streams[0]?.onRefused?.();
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS * 10);
+
+      expect(streams).toHaveLength(1);
+      expect(authorizeCall).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe("an API that answers no topics", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("opens no stream, says so, and asks again until there are some, then reconciles", async () => {
+      const warn = vi.spyOn(telemetry, "warn").mockImplementation(() => {});
+      let opened: (() => void) | undefined;
+      const subscribe = vi
+        .spyOn(mercureSubscriber, "subscribe")
+        .mockImplementation((_topics, _message, opts) => {
+          opened = opts?.afterGap ? opts.onReconnect : undefined;
+          return { close: () => {} };
+        });
+      const reconnect = vi.fn();
+      authorizeCall.mockResolvedValue(undefined);
+
+      renderHook(() =>
+        useMercureRealtime<unknown>({
+          topics: [{ name: "collection" }],
+          authorizePath: "/api/v1/test/realtime/authorize",
+          parse: () => null,
+          onEvent: () => {},
+          onReconnect: reconnect,
+          scope: "realtime:test",
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith("realtime answered no topics", {
+          scope: "realtime:test",
+        }),
+      );
+
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS);
+      await vi.waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(2));
+      expect(subscribe).not.toHaveBeenCalled();
+
+      authorizeCall.mockRejectedValue(refusal(HttpStatus.INTERNAL_SERVER_ERROR));
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS);
+      await vi.waitFor(() => expect(authorizeCall).toHaveBeenCalledTimes(3));
+
+      authorizeCall.mockResolvedValue(ANSWER);
+      await vi.advanceTimersByTimeAsync(REARM_DELAY_MS);
+      await vi.waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1));
+      expect(reconnect).not.toHaveBeenCalled();
+      opened?.();
+      expect(reconnect).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("re-arm after a terminal denial", () => {
@@ -348,7 +531,7 @@ describe("useMercureRealtime", () => {
         });
       const { unmount } = renderHook(() =>
         useMercureRealtime<unknown>({
-          topics: ["urn:test:topic"],
+          topics: [{ name: "collection" }],
           authorizePath: "/api/v1/test/realtime/authorize",
           parse: () => null,
           onEvent: () => {},
@@ -360,7 +543,7 @@ describe("useMercureRealtime", () => {
       (onError as () => void)();
       await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
       // Fake timers are installed by the caller before this point.
-      authorizeCall.mockResolvedValue(undefined);
+      authorizeCall.mockResolvedValue(ANSWER);
 
       return { subscribe, close, onError: onError as () => void, unmount };
     }

@@ -1,6 +1,6 @@
 # ADR — Tenancy model: one shared application, an organization on every row, and one way to know which is acting
 
-> **Status:** accepted; the tenant context, the registries and the database half (D15) are implemented; Bank, the people, sessions and invitations of an organization and the audit trail are isolated by both; the other contexts are not yet · **Date:** 2026-12-28 · **Last reviewed:** 2026-12-29 (D15 to D18: a log with rows of nobody, the reach of an erasure, and roles and suspension on the membership) · **Scope:** how ERPify serves several organizations from one installation. It is the dedicated tenancy ADR that [`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D2 deferred to. The work is planned in `_bmad-output/specs/spec-multi-tenancy/`; which table and which entry point is isolated today is read in `api/.tenancy-table-policy` and `api/.tenant-entry-points`, never here.
+> **Status:** accepted; the tenant context, the registries and the database half (D15) are implemented; Bank, the people, sessions and invitations of an organization and the audit trail are isolated by both; the other contexts are not yet · **Date:** 2026-12-28 · **Last reviewed:** 2026-12-29 (D15 to D20: a log with rows of nobody, the reach of an erasure, and roles and suspension on the membership) · **Scope:** how ERPify serves several organizations from one installation. It is the dedicated tenancy ADR that [`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D2 deferred to. The work is planned in `_bmad-output/specs/spec-multi-tenancy/`; which table and which entry point is isolated today is read in `api/.tenancy-table-policy` and `api/.tenant-entry-points`, never here.
 
 ## Context
 
@@ -28,7 +28,7 @@ A person signs in with one email and works in as many organizations as they are 
 
 ### D4 — Roles belong to the membership
 
-The same person may administer one organization and only read in another, so the role is held on `Membership`. It supersedes the single role authority of #549 (`identity_user.roles`), as D2 of [`authorization-model-boundaries.md`](./authorization-model-boundaries.md) anticipated. How it is held: D18.
+The same person may administer one organization and only read in another, so the role is held on `Membership`. It supersedes the single role authority of #549 (`identity_user.roles`), as D2 of [`authorization-model-boundaries.md`](./authorization-model-boundaries.md) anticipated. How it is held: D20.
 
 *Discarded:* roles on the account, under which an administrator of one organization administers all of theirs.
 
@@ -140,7 +140,7 @@ The stop of D13 did not come: under one FrankenPHP worker with a persistent conn
 - **The erasure of a person crosses organizations on the application's connection.** A second setting, `app.erased_people`, opens the rows that name the people an erasure is about, for the length of the work (`RowSecurityOrganization::reachingRowsNaming()`), because a request has no other credential and the passes belong to the erasure's transaction. A log whose rows name people joins it by adding the same arm to its policy. *Discarded:* the sweep connection in a request, which would give the process that answers the public a way past every policy, and could not see the open transaction.
 - **A use case that acts for another organization runs inside `OrganizationScope::within()`**, which puts it in `TenantContext`, and so on the connection, for the length of the work: an invitation accepted while another organization's session is live, a sweep that goes through several. Its callers are pinned by a gate and never pass an id a client sent. *Discarded:* `actingFor()` around a use case, for the reason above. *Discarded:* a message per organization, which loses the transaction of the caller.
 - **A platform sweep lists on the `sweep` connection and writes inside `within()`** on the application's, one row at a time, so the policies judge every write. That connection sets `row_security = off`: a role the policies hold is refused instead of shown an empty queue. The worked case is [`documents-custody-log.md`](documents-custody-log.md) D14.
-- **Nothing in `public` reads a table as its owner.** A view without `security_invoker`, a materialized view and a `SECURITY DEFINER` function each answer with the rights of whoever created them, a superuser here, and the policies are not applied. The gate refuses all three. `organization_people` (D18) is the first view, with `security_invoker`.
+- **Nothing in `public` reads a table as its owner.** A view without `security_invoker`, a materialized view and a `SECURITY DEFINER` function each answer with the rights of whoever created them, a superuser here, and the policies are not applied. The gate refuses all three. `organization_people` (D20) is the first view, with `security_invoker`.
 - **The container provisions the roles at boot**, before and after the migrations, from the URLs it is given. It works on an empty volume, on one that predates the roles, on a restored dump and in both test lanes. *Discarded:* `docker-entrypoint-initdb.d`, which runs on an empty volume only; a migration, which would hold passwords and belongs to one database where a role belongs to the server; a service of its own, which is one more thing to order.
 - **It fails closed.** Every PHP process that starts through the entrypoint asks the server what it is connected as and refuses to boot when a policy would not hold it. The process that answers requests is started without the other two credentials.
 - **What is read before the organization is known has a second policy, for reads alone** (D16).
@@ -179,7 +179,20 @@ Three rows are what a request learns its organization from: the session of the c
 
 *Discarded:* the organization in context at the upload, because a person of two has one face, and leaving that organization would take it away. *Discarded:* the organization of the person's membership, for the same reason and because it changes. *Discarded:* a table of avatars, which would double the pipeline, the release and the backup for one column. *Discarded:* a policy that also lets rows of nobody be deleted, which would let any request delete a face.
 
-### D18 — Roles and suspension are the membership's, and every request reads them
+### D19 — A realtime topic names its organization, and one cookie names every feed
+
+The hub knows nothing of organizations and asks this application nothing: it hands a private update to whoever holds a cookie that names its topic. The topic is therefore all there is.
+
+- **A topic cannot be spelled without its organization.** `RealtimeTopic` becomes a string only through `inOrganization()`, and `RealtimePublisher` takes one organization, the event's, for all the topics of an update. The application's own token publishes on `urn:erpify:org:{organization}:{+topic}` alone, so the hub refuses the rest. *Discarded:* a gate over the spelling of literals, which reads what a type can refuse.
+- **One cookie for every feed the caller may read.** A browser holds one, and an open stream shows it again when it reconnects: a cookie for each feed would take the other's topics away. *Discarded:* reading the old cookie to add to it, which carries a grant past the authorization that gave it.
+- **The API tells the client its topics.** *Discarded:* giving the client the organization to compose them with, which is two places that know the shape.
+
+- **No stream without a cookie**, except in development, where hot reload publishes in public. An anonymous stream could receive nothing of an organization, but it let anybody write into the hub's log, and it left a page whose cookie was late on a stream that said nothing and raised no error. A refusal is an error the page acts on. *Discarded:* keeping anonymous streams because only private updates are published, which leaves one mistaken update enough to reach everybody.
+- **A limit of streams for one cookie and in all, and none for one address.** *Discarded:* the last, since an office shares one address.
+
+What an organization receives is asked of a real hub by `RealtimeIsolationAtTheHubTest`. The answer that ends or changes a session takes the cookie with it, and so does the first answer after a role it was given for is withdrawn, which ends no session; one held by a browser that asks nothing more goes on working for up to 15 minutes (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
+
+### D20 — Roles and suspension are the membership's, and every request reads them
 
 *Decided by the director under the owner's delegation. What an administrator may do to somebody's whole account is pending the owner.*
 

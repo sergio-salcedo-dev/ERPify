@@ -131,7 +131,7 @@ message, writes one owed alert (D10) for each organization where the locked pers
 once per locked identity per day**; in the same transaction it discharges the lockout it read (`lockout_reported_seq`)
 and opens the window (`lockout_alerted_at`), so a lockout tripped in flight or inside the window waits for the next tick.
 A lockout of anybody else is discharged with no mail. Privilege was read at the trip while roles were on the account;
-they are the membership's since ([`tenancy-model.md`](./tenancy-model.md) D18), and an attempt has no organization to ask. *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
+they are the membership's since ([`tenancy-model.md`](./tenancy-model.md) D20), and an attempt has no organization to ask. *Second-step lock.* Owner notice and alert stay **once per lock** (Db), each
 audience on its own record (D10), privilege read at delivery: only a recovery code or a reset lifts it, so it cannot be
 amplified, and sharing the sign-in window would let a cheap lockout silence the alert about a known password for a day.
 *Lifted before the tick.* An unlock, reset link, recovery secret or password change leaves the lockout counted; a

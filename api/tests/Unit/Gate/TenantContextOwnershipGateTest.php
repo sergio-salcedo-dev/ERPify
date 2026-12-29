@@ -51,6 +51,7 @@ final class TenantContextOwnershipGateTest extends TestCase
      * adapter, and each caller with the server's own row it takes the organization from.
      */
     private const array NAMES_THE_SCOPE = [
+        'Backoffice/Bank/Infrastructure/Messenger/RefreshRealtimeOnBankChanged.php' => 'the event being told',
         'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document it cleans up',
         'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document it releases',
         'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the row that holds the scope of a ledger entry',
@@ -61,8 +62,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
-        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships of whom it is '
-            . 'about',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the owed alert, or the memberships behind it',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',

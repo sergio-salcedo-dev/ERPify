@@ -111,6 +111,7 @@ final class BestEffortReportChannelGateTest extends TestCase
         'ProblemLocaliser.php',
         'PruneCommittedIntents.php',
         'ReadDocument.php',
+        'RealtimeSubscription.php',
         'ReapUploadIntents.php',
         'ReauthenticateDeviceBestEffort.php',
         'ReconcilePersonReferencesHandler.php',

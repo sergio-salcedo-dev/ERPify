@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Controller;
 
-use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
+use Erpify\Backoffice\BankAccount\Application\Resource\BankAccountRealtimeTopicsResource;
+use Erpify\Backoffice\BankAccount\Infrastructure\Realtime\BankAccountRealtimeFeed;
 use Erpify\Backoffice\BankAccount\Infrastructure\Security\BankAccountPermission;
+use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
+use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mercure\Authorization;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Issues the Mercure subscriber authorization cookie scoped to the back-office bank-account topics
- * (the global collection topic + the per-bank accounts collection template + the per-account
- * template). The PWA calls this with credentials before opening the same-origin EventSource so the
- * hub delivers the private account updates. No account data is returned here.
+ * Authorizes the browser at the realtime hub and tells it the topics of its organization's bank accounts. The PWA
+ * calls it before it opens the same-origin EventSource, and again each time that stream drops.
  *
  * The two-segment `/bank-accounts/{id}` placeholder never captures this three-segment path, so the
  * route needs no priority over the detail route.
@@ -24,7 +24,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final readonly class BankAccountRealtimeAuthorizeController
 {
     public function __construct(
-        private Authorization $authorization,
+        private RealtimeSubscription $subscription,
+        private BankAccountRealtimeFeed $feed,
+        private ResourceResponder $resourceResponder,
     ) {
     }
 
@@ -36,15 +38,8 @@ final readonly class BankAccountRealtimeAuthorizeController
     #[IsGranted(BankAccountPermission::READ)]
     public function __invoke(Request $request): Response
     {
-        $cookie = $this->authorization->createCookie($request, [
-            MercureBankAccountTopic::COLLECTION,
-            MercureBankAccountTopic::COLLECTION_TEMPLATE,
-            MercureBankAccountTopic::DETAIL_TEMPLATE,
-        ]);
-
-        $response = new Response(null, Response::HTTP_NO_CONTENT);
-        $response->headers->setCookie($cookie);
-
-        return $response;
+        return $this->resourceResponder->respond(
+            new BankAccountRealtimeTopicsResource(...$this->subscription->authorize($request, $this->feed)),
+        );
     }
 }

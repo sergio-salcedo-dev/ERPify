@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Infrastructure\Messenger;
 
-use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
 use Erpify\Backoffice\BankAccount\Infrastructure\Messenger\RefreshRealtimeOnBankAccountChanged;
+use Erpify\Shared\Realtime\Infrastructure\MercureRealtimePublisher;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Event\Mother\BankAccountCreatedDomainEventMother;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Event\Mother\BankAccountDeletedDomainEventMother;
@@ -30,6 +31,8 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
 
     private const string BANK_ID = BankAccountMother::DEFAULT_BANK_ID;
 
+    private const string PREFIX = 'urn:erpify:org:' . FixedTenantContext::ORGANIZATION_ID;
+
     private ?Update $captured = null;
 
     public function testPublishesCreatedToCollectionBankAndAccountTopicsAsPrivateWithMinimalPayload(): void
@@ -42,9 +45,9 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
         $update = $this->capturedUpdate();
         $this->assertSame(
             [
-                MercureBankAccountTopic::COLLECTION,
-                MercureBankAccountTopic::forBank(self::BANK_ID),
-                MercureBankAccountTopic::forAccount(self::ACCOUNT_ID),
+                self::PREFIX . ':backoffice:bankaccounts',
+                self::PREFIX . ':backoffice:bank:' . self::BANK_ID . ':accounts',
+                self::PREFIX . ':backoffice:bankaccount:' . self::ACCOUNT_ID,
             ],
             $update->getTopics(),
         );
@@ -65,9 +68,9 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
         $update = $this->capturedUpdate();
         $this->assertSame(
             [
-                MercureBankAccountTopic::COLLECTION,
-                MercureBankAccountTopic::forBank(self::BANK_ID),
-                MercureBankAccountTopic::forAccount(self::ACCOUNT_ID),
+                self::PREFIX . ':backoffice:bankaccounts',
+                self::PREFIX . ':backoffice:bank:' . self::BANK_ID . ':accounts',
+                self::PREFIX . ':backoffice:bankaccount:' . self::ACCOUNT_ID,
             ],
             $update->getTopics(),
         );
@@ -87,9 +90,9 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
         $update = $this->capturedUpdate();
         $this->assertSame(
             [
-                MercureBankAccountTopic::COLLECTION,
-                MercureBankAccountTopic::forBank(self::BANK_ID),
-                MercureBankAccountTopic::forAccount(self::ACCOUNT_ID),
+                self::PREFIX . ':backoffice:bankaccounts',
+                self::PREFIX . ':backoffice:bank:' . self::BANK_ID . ':accounts',
+                self::PREFIX . ':backoffice:bankaccount:' . self::ACCOUNT_ID,
             ],
             $update->getTopics(),
         );
@@ -116,7 +119,7 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
             })
         ;
 
-        $handler = new RefreshRealtimeOnBankAccountChanged($hub);
+        $handler = new RefreshRealtimeOnBankAccountChanged(new MercureRealtimePublisher($hub));
         $event = BankAccountUpdatedDomainEventMother::create(
             self::ACCOUNT_ID,
             BankAccountSnapshotMother::create(self::BANK_ID),
@@ -141,7 +144,7 @@ final class RefreshRealtimeOnBankAccountChangedTest extends TestCase
             })
         ;
 
-        return new RefreshRealtimeOnBankAccountChanged($hub);
+        return new RefreshRealtimeOnBankAccountChanged(new MercureRealtimePublisher($hub));
     }
 
     private function capturedUpdate(): Update

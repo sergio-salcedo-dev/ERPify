@@ -53,7 +53,7 @@ browser → localhost ──▶│     FrankenPHP (Caddy)      │
 | 6 | Symfony → PostgreSQL | Doctrine DBAL | TCP (Compose network) | — |
 | 7 | Symfony → Messenger transport | Internal | Doctrine transport | At-least-once delivery; handlers must be idempotent. |
 | 8 | `messenger_worker` → Mailer | Async | Symfony Messenger + Mailer | Email is async — see [`architecture-api.md`](./architecture-api.md#async--messaging). |
-| 9 | Symfony → Mercure Hub | Publish | HTTP + JWT | Server-side publish; topics scoped per bounded context. |
+| 9 | Symfony → Mercure Hub | Publish | HTTP + JWT | Server-side publish; every topic names its organization, and the token publishes nowhere else. |
 | 10 | Symfony → Browser/PWA | Error contract | HTTP (`application/problem+json`) | All `/api/*` non-2xx responses are RFC 9457 Problem Details with stable `type`, per-request `correlation-id`, per-error `instance`. PWA routes UI by `type` only. See [`api-error-contract.md`](./api-error-contract.md). |
 
 ## Realtime (Mercure): same-origin requirement
@@ -73,13 +73,21 @@ no visible error. That layout is **unsupported**. Supporting it would be a
 deliberate future deployment feature (`SameSite=None` cookie + hub CORS with
 credentials), not a config tweak.
 
+The `authorize` answer names the topics to open, already in the session's organization; the PWA composes none itself. An answer without
+them, which an API one release behind gives, is said in telemetry every time. A page with no stream stays on its reads and asks again later;
+one that is renewing its cookie keeps the stream it has.
+
+The hub admits no stream without a cookie, except in development, where hot reload needs it. `EventSource` never retries a refusal, so the PWA
+authorizes and opens the stream again itself: at once the first time, then no sooner than 30 seconds after the last. Whenever a stream opens
+after a gap the page refetches, once the stream is open, so nothing published in between is lost.
+
 ## Authentication / authorization flow
 
 _(Quick scan — not read from source. Cross-check against `api/src/**` controllers and Symfony security config before relying on details.)_
 
 - CORS: `nelmio_cors.yaml` / `nelmio_cors.php` — same-origin default; no wildcard `*` for credentialed requests.
 - Auth checks performed at the **Application layer** (use cases), not only at controller `#[IsGranted]`.
-- Mercure subscriptions require the JWT configured via `CADDY_MERCURE_JWT_SECRET` in prod.
+- What a Mercure subscriber receives is what its cookie names, never what it asks for. Subscriptions require the JWT configured via `CADDY_MERCURE_JWT_SECRET` in prod.
 
 ## Data flow: domain event → email (example)
 
