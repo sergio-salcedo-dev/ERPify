@@ -10,6 +10,7 @@ use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
 use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Infrastructure\Persistence\OrderedAuditSubjectTrailErasure;
@@ -210,6 +211,6 @@ final class EraseIdentitySubjectCommandConfirmationTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure(),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ));
+        ), new FindMembershipStanding(new InMemoryMembershipRepository()));
     }
 }

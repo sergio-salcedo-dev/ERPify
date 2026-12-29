@@ -17,6 +17,7 @@ import {
   ResetPasswordProblemType,
   type ResetPasswordOutcome,
 } from "../domain/ResetPasswordOutcome";
+import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/sessionChange";
 
 /**
  * Maps the reset-password HTTP contract to a {@link ResetPasswordOutcome}:
@@ -60,18 +61,20 @@ export class ApiResetPasswordRepository implements ResetPasswordRepository {
       ? { token: command.token, password: command.password, code }
       : { token: command.token, password: command.password };
     try {
-      const body = await this.httpClient.post<typeof request, CredentialReplacedBody>(
-        API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD,
-        request,
-        undefined,
-        { headers: { "X-CSRF-Token": uuidV7() } },
-      );
-      // No marker: it tells the other tabs a new cookie replaced theirs, and here none did.
-      if (leftWithoutAccess(body)) {
-        return { kind: ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS };
-      }
-      markCredentialReplaced();
-      return { kind: ResetPasswordOutcomeKind.RESET };
+      return await oneSessionChangeAtATime(async () => {
+        const body = await this.httpClient.post<typeof request, CredentialReplacedBody>(
+          API_ENDPOINTS.BACKOFFICE.RESET_PASSWORD,
+          request,
+          undefined,
+          { headers: { "X-CSRF-Token": uuidV7() } },
+        );
+        // No marker: it tells the other tabs a new cookie replaced theirs, and here none did.
+        if (leftWithoutAccess(body)) {
+          return { kind: ResetPasswordOutcomeKind.RESET_WITHOUT_ACCESS };
+        }
+        markCredentialReplaced();
+        return { kind: ResetPasswordOutcomeKind.RESET };
+      });
     } catch (error) {
       if (error instanceof HttpError) {
         return this.toOutcome(error, code !== undefined && code !== "");

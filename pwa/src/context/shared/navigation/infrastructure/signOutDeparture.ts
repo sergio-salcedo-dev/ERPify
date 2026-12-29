@@ -13,6 +13,8 @@ export interface SignOutDeparture {
    * here; the departure this sign-out owns is released after it returns.
    */
   leave(url: string, onStayed: (failure: HardNavigationFailure) => void): void;
+  /** The user is not leaving after all: the departure this sign-out owns is released. */
+  stay(): void;
 }
 
 /**
@@ -40,6 +42,10 @@ export function beginSignOutDeparture(): SignOutDeparture {
   });
 
   return {
+    stay() {
+      stopWaiting();
+      if (owned) releaseDeparture();
+    },
     leave(url, onStayed) {
       hardNavigate(url, (failure) => {
         stopWaiting();

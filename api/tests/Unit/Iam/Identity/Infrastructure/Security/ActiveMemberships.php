@@ -26,7 +26,7 @@ final readonly class ActiveMemberships
     public static function bound(string $userId, MembershipStanding $standing): ActiveMembership
     {
         $request = new Request();
-        ActiveMembership::bind($request, $userId, $standing);
+        ActiveMembership::bind($request, $userId, $standing, false);
 
         $requests = new RequestStack();
         $requests->push($request);

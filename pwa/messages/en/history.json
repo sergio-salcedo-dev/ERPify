@@ -22,6 +22,7 @@
     "gdprSubjectErased": "Gdpr Subject Erased",
     "invalidCurrentPassword": "Invalid Current Password",
     "selfTargetedActRefused": "Self Targeted Act Refused",
+    "accountActRefused": "Account Act Refused",
     "storedIdentityDriftDetected": "Stored Identity Drift Detected",
     "invitationResent": "Invitation Resent",
     "invitationRevoked": "Invitation Revoked",

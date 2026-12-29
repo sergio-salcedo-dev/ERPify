@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Email;
 use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Iam\Identity\Infrastructure\Security\SessionTagHeader;
 use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Infrastructure\Http\AcceptInvitationController;
@@ -76,6 +77,7 @@ final class AcceptUnderAnotherSessionFunctionalTest extends WebTestCase
 
         $response = $this->client->getResponse();
         $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
+        $this->assertTrue($response->headers->has(SessionTagHeader::NAME), 'the page goes on with its old tag');
         $invitee = $this->service(UserRepository::class)->findByEmail(Email::from(self::INVITEE));
         $this->assertInstanceOf(User::class, $invitee);
 
@@ -113,6 +115,10 @@ final class AcceptUnderAnotherSessionFunctionalTest extends WebTestCase
                 [$invitee->getId()],
             ),
         );
+        // The cookie the browser was left with is theirs.
+        $this->client->request(\Symfony\Component\HttpFoundation\Request::METHOD_GET, '/api/v1/me');
+        self::assertResponseIsSuccessful();
+        $this->assertStringContainsString(self::INVITEE, (string) $this->client->getResponse()->getContent());
     }
 
     private function accept(string $token): void
@@ -124,6 +130,7 @@ final class AcceptUnderAnotherSessionFunctionalTest extends WebTestCase
                 'CONTENT_TYPE' => 'application/json',
                 'HTTP_ORIGIN' => 'http://localhost',
                 'HTTP_X_CSRF_TOKEN' => 'a-32-char-stateless-csrf-nonce!!',
+                'HTTP_X_SESSION_TAG' => 'of the page of whoever is signed in',
             ],
             content: (string) \json_encode(['token' => $token, 'password' => 'a-valid-password']),
         );

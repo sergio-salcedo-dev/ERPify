@@ -34,8 +34,8 @@ final class PurgeUserMembershipTest extends TestCase
         $deleted = (new PurgeUserMembership($memberships))->purge($userId);
 
         $this->assertSame(1, $deleted);
-        $this->assertNotInstanceOf(Membership::class, $memberships->findByUserId($userId));
-        $this->assertInstanceOf(Membership::class, $memberships->findByUserId($other));
+        $this->assertSame([], $memberships->standingsOf($userId));
+        $this->assertCount(1, $memberships->standingsOf($other));
     }
 
     public function testIsIdempotentForAUserWithNoMembership(): void

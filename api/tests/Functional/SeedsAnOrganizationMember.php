@@ -79,7 +79,7 @@ trait SeedsAnOrganizationMember
         // The member has to be readable through the same ports the request will use, or the failure surfaces
         // as a 503 at the login route and points at the firewall instead of at the seed.
         self::assertInstanceOf(User::class, $users->findByEmail(Email::from($email)));
-        self::assertInstanceOf(Membership::class, $memberships->findByUserId($userId));
+        self::assertNotSame([], $memberships->standingsOf($userId));
     }
 
     /**

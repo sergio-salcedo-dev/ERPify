@@ -50,3 +50,15 @@ export const E2E_LANGUAGE_USER_PASSWORD = "e2eLanguagePassword123";
 
 export const VIEWPORT_DESKTOP = { width: 1280, height: 720 } as const;
 export const VIEWPORT_MOBILE = { width: 390, height: 844 } as const;
+
+/**
+ * Two people who belong to the two seeded organizations, by the `E2E_TWO_ORGS_*` and `E2E_CHOOSER_*` lines of
+ * `make/pwa.mk` — keep the values in sync. The first is an administrator of the first organization and a viewer of the
+ * second, and signs in to the first without being asked. The second is an administrator of both and is asked where to
+ * work at their first sign-in of a run, and at no later one: a retried spec finds the question answered.
+ */
+export const E2E_TWO_ORGS_USER_EMAIL = "e2e-two-orgs@erpify.test";
+export const E2E_TWO_ORGS_USER_PASSWORD = "e2eTwoOrgsPassword123";
+export const E2E_CHOOSER_USER_EMAIL = "e2e-chooser@erpify.test";
+export const E2E_CHOOSER_USER_PASSWORD = "e2eChooserPassword123";
+export const E2E_SECOND_ORGANIZATION_NAME = "E2E-Second-Organization";

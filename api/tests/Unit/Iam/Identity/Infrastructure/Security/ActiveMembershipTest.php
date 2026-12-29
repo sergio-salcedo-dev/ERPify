@@ -70,7 +70,8 @@ final class ActiveMembershipTest extends TestCase
     public function nothingIsCarriedIntoTheNextRequest(): void
     {
         $first = new Request();
-        ActiveMembership::bind($first, self::PERSON, new MembershipStanding(MembershipStatus::ACTIVE, [Role::ADMIN]));
+        $standing = new MembershipStanding(MembershipStatus::ACTIVE, [Role::ADMIN]);
+        ActiveMembership::bind($first, self::PERSON, $standing, false);
         $requests = new RequestStack([$first]);
         $membership = new ActiveMembership($requests);
 

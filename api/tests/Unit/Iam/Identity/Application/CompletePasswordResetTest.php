@@ -7,7 +7,6 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 use Closure;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\CompletePasswordReset;
-use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Application\SendPasswordChangedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\PasswordResetToken;
 use Erpify\Iam\Identity\Domain\Entity\User;
@@ -20,7 +19,6 @@ use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -241,16 +239,7 @@ final class CompletePasswordResetTest extends TestCase
         return new CompletePasswordReset(
             $users,
             $tokens,
-            new RevokeSessionsBestEffort(
-                new RevokeAllSessions(
-                    $sessions,
-                    new RecordingEventBus(),
-                    new InlineTransactionManager(),
-                    $clock,
-                    new RecordingSessionSubjectLock(),
-                ),
-                new NullLogger(),
-            ),
+            SessionRevocations::bestEffort($sessions),
             new SendPasswordChangedEmailBestEffort(
                 $emails ?? new RecordingPasswordChangedEmailSender(),
                 new NullLogger(),

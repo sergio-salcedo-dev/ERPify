@@ -106,6 +106,7 @@
     "off": "Desactivada",
     "invite": "Al iniciar sesión solo se pide tu contraseña. Activa la verificación en dos pasos para que una contraseña robada no baste para entrar en esta cuenta.",
     "unreadable": "Es muy probable que la verificación en dos pasos ya esté activada, pero sus códigos de recuperación no se han podido mostrar. Genera códigos de recuperación nuevos ahora, para no quedarte sin forma de volver a entrar.",
+    "withoutAccess": "La verificación en dos pasos está activada. Mientras tanto se ha suspendido tu acceso y se ha cerrado la sesión en este dispositivo. Guarda estos códigos de recuperación, pide a tu administrador que restablezca tu acceso y después inicia sesión.",
     "closed": "Esa configuración ya no está abierta: se cierra a los diez minutos de empezar o tras cinco códigos incorrectos. Empieza de nuevo para obtener un secreto nuevo.",
     "enrol": {
       "action": "Configurar",

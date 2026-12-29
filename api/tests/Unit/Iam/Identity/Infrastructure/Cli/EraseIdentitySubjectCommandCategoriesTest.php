@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Infrastructure\Cli\EraseIdentitySubjectCommand;
 use Erpify\Iam\Invitation\Application\PurgeUserInvitations;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Session\Application\PurgeUserSessions;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Application\PurgeUserMembership;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Audit\Domain\ActorContext;
@@ -280,6 +281,6 @@ final class EraseIdentitySubjectCommandCategoriesTest extends TestCase
             new InMemoryErasureResweepRepository(),
             new RecordingPersonReferenceErasure($documentReferences),
             AccountActs::onAPersonOfNoOtherOrganization(),
-        ));
+        ), new FindMembershipStanding(new InMemoryMembershipRepository()));
     }
 }

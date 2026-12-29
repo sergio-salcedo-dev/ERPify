@@ -11,6 +11,7 @@ use Erpify\Iam\Identity\Infrastructure\Http\ConfirmTotpFactorRequest;
 use Erpify\Iam\Identity\Infrastructure\Http\EnrolTotpFactorRequest;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Http\WhenAdmitted;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
@@ -189,6 +190,34 @@ final class TotpEnrolmentFunctionalTest extends WebTestCase
             );
             $this->forgetTheOrganizationMember($userId, $email);
         }
+    }
+
+    /**
+     * The codes are shown once and the factor is on, so the answer carries them and says that no session was opened.
+     */
+    public function testSomebodySuspendedWhileTheyConfirmGetsTheirCodesAndNoSession(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        $this->purgeIdentity();
+        $this->authenticateAs($client, self::EMAIL, [Role::VIEWER->value]);
+        $secret = $this->enrol($client);
+        $meanwhile = self::getContainer()->get(WhenAdmitted::class);
+        $this->assertInstanceOf(WhenAdmitted::class, $meanwhile);
+        $meanwhile->meanwhile(function (): void {
+            OwnerConnection::beside($this->functionalConnection())->executeStatement(
+                "UPDATE membership SET status = 'SUSPENDED' WHERE user_id = CAST(:id AS uuid)",
+                ['id' => $this->identityId()],
+            );
+        });
+
+        $this->post($client, self::CONFIRM_ENDPOINT, ['code' => $this->currentCode($secret)]);
+
+        $this->assertStatus($client, Response::HTTP_OK);
+        $this->assertSame('access-suspended', $this->jsonBody($client)['reason'] ?? null);
+        $this->assertActivationShowedTenRecoveryCodesOnce($client);
+        $this->assertSame(['enabled'], $this->storedFactorStates());
+        $this->assertSame(0, $this->activeSessionCount());
     }
 
     public function testConfirmingWithNoEnrolmentIsAConflict(): void

@@ -28,6 +28,7 @@ import {
   type HardNavigationFailure,
 } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  credentialReplacedSince,
   credentialReplacementReloadIsOwed,
   deferCredentialReplacementReload,
   takeCredentialReplacement,
@@ -38,6 +39,13 @@ import {
   DepartureReason,
 } from "@/context/shared/navigation/application/departure";
 import { API_ENDPOINTS } from "./ApiEndpoints";
+import {
+  ACTIVE_MEMBERSHIP_CHANGED,
+  askWhoIsSignedIn,
+  currentSessionTag,
+  rememberSessionTag,
+  SESSION_TAG_HEADER,
+} from "./sessionTag";
 
 function trimBase(url: string): string {
   return url.replace(/\/$/, "");
@@ -141,6 +149,27 @@ function isAuthHandshakeEndpoint(input: string): boolean {
   );
 }
 
+// The page of somebody who is not signed in yet, or is about to be as somebody else. It holds what they typed, or the
+// token of a link that is in no other place, and nothing of the session the browser may hold: no answer about that
+// session is a reason to take it away.
+const CREDENTIAL_PAGES: ReadonlySet<string> = new Set([
+  Routes.LOGIN,
+  Routes.FORGOT_PASSWORD,
+  Routes.RESET_PASSWORD,
+  Routes.ACCEPT_INVITATION,
+  Routes.RECOVERY,
+]);
+
+function isOnACredentialPage(): boolean {
+  return CREDENTIAL_PAGES.has(globalThis.location.pathname);
+}
+
+function reloadUnderTheNewCookie(): void {
+  if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
+  const here = `${globalThis.location.pathname}${globalThis.location.search}`;
+  hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
+}
+
 // Browser-only: bounce an expired session to /login once, preserving the blocked
 // target in `?next=` (open-redirect-guarded) and flagging the reason. No-op during
 // SSR (no document/location) and for the auth-handshake endpoints above.
@@ -151,26 +180,34 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // module state that a fresh document resets — so a 401 raised from this screen could
   // reload it for as long as the call keeps failing.
   if (globalThis.location.pathname === Routes.LOGIN) return;
+  if (isOnACredentialPage()) {
+    askWhoIsSignedIn();
+    return;
+  }
   if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
   // A 401 right after this browser replaced its own credential is the old cookie meeting the new
   // session, not an expiry: reload under the new cookie instead of sending the user to a login screen
   // that tells them the change they just made threw them out. Taken at most once per replacement, so a
   // document that keeps getting 401 falls through to the bounce below instead of reloading for ever.
   if (takeCredentialReplacement()) {
-    const reload = (): void => {
-      if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
-      const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-      hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
-    };
     // A surface showing a once-only credential holds the reload until it is acknowledged.
-    if (deferCredentialReplacementReload(reload)) return;
-    reload();
+    if (deferCredentialReplacementReload(reloadUnderTheNewCookie)) return;
+    reloadUnderTheNewCookie();
     return;
   }
   // A surface is still holding the reload an earlier 401 of this replacement asked for, and the
   // replacement is recent enough for this 401 to be the same stale cookie. Bouncing it would put a
   // login screen saying the session expired over the content the hold protects.
   if (credentialReplacementReloadIsOwed()) return;
+  // What a surface shows once is lost with the document here too, so the bounce waits for it to be acknowledged. Whoever
+  // was left without access by the very change that issued it has no other session to load. A change of session still on
+  // its way holds it too, and then its outcome says what this 401 was.
+  const answeredAt = Date.now();
+  const onceReleased = (): void => {
+    if (credentialReplacedSince(answeredAt)) reloadUnderTheNewCookie();
+    else redirectToLoginOnSessionExpiry(input);
+  };
+  if (deferCredentialReplacementReload(onceReleased)) return;
   // Losing the claim is not a failure to report. Either a sign-out is already leaving — and it is
   // going somewhere better than "session expired" — or another 401 in this same burst already
   // started the bounce. Both are the single flight working.
@@ -194,6 +231,40 @@ function redirectToLoginOnSessionExpiry(input: string): void {
     if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
     releaseDeparture();
   });
+}
+
+// The server refused this page because the browser's session is not the one it was drawn for any more. Whatever the
+// page shows, and holds unsaved, belongs to the session left behind, so the document is loaded again. The new one
+// starts with no tag and learns the current one, so it cannot be refused for the same reason and reload for ever.
+//
+// It keeps the path and drops the query, because a cursor or a filter there may carry an id of the organization left.
+// A surface showing a once-only credential holds it, as it holds the reload of a replaced credential. A page for whoever
+// has no session yet shows nothing of the one left behind, so it stays and asks who is signed in now.
+function reloadForTheCurrentSession(): void {
+  if (globalThis.window === undefined) return;
+  if (isOnACredentialPage()) {
+    askWhoIsSignedIn();
+    return;
+  }
+  const reload = (): void => {
+    if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
+    hardNavigate(
+      safeInternalPath(globalThis.location.pathname, Routes.BACKOFFICE),
+      releaseDeparture,
+    );
+  };
+  if (deferCredentialReplacementReload(reload)) return;
+  reload();
+}
+
+function isRefusedAsStale(res: Response, raw: string): boolean {
+  if (res.status !== HttpStatus.CONFLICT) return false;
+  try {
+    const problem: unknown = JSON.parse(raw);
+    return isProblemDetails(problem) && problem.type === ACTIVE_MEMBERSHIP_CHANGED;
+  } catch {
+    return false;
+  }
 }
 
 function browserApiBase(): string {
@@ -362,6 +433,8 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
     const locale = documentLocale();
     const headers = new Headers(init.headers);
     if (locale !== null) headers.set("Accept-Language", locale);
+    const tag = currentSessionTag();
+    if (tag !== null) headers.set(SESSION_TAG_HEADER, tag);
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     // An AbortController rather than `AbortSignal.timeout()`: the abort has to be
     // distinguishable from an offline/DNS failure once fetch rejects, and reading the
@@ -382,6 +455,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
         options?.onUploadProgress,
         options?.onUploadSent,
       );
+      rememberSessionTag(res.headers.get(SESSION_TAG_HEADER));
       const token = res.headers.get("X-Debug-Token");
       if (token) {
         this.debugTokens.publish({ token, profilerUrl: res.headers.get("X-Debug-Token-Link") });
@@ -402,6 +476,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
       const raw = await readBody(res);
+      if (isRefusedAsStale(res, raw)) reloadForTheCurrentSession();
       return { res, raw };
     } catch (cause) {
       if (options?.signal?.aborted) throw cause;

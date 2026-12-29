@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\AccountActPolicy;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -33,9 +34,18 @@ final readonly class AccountActs
         return self::over($memberships);
     }
 
-    private static function over(InMemoryMembershipRepository $memberships): AccountActPolicy
+    /** The person left the organization after the route had asked for them. */
+    public static function onAPersonWhoLeft(): AccountActPolicy
     {
+        return self::over(new InMemoryMembershipRepository(), new ListedOrganizationPeople());
+    }
+
+    private static function over(
+        InMemoryMembershipRepository $memberships,
+        ?OrganizationPeople $people = null,
+    ): AccountActPolicy {
         return new AccountActPolicy(
+            $people ?? new EverybodyIsOfTheOrganization(),
             new OrganizationMembers($memberships, new FixedTenantContext()),
             new FixedActorContextFactory(ActorContext::forUser(Uuid::generate())),
         );

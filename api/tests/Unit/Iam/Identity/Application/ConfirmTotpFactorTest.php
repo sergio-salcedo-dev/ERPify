@@ -8,7 +8,6 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Application\ConfirmedTotpFactor;
 use Erpify\Iam\Identity\Application\ConfirmTotpFactor;
-use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
 use Erpify\Iam\Identity\Application\SendSecondFactorEnabledEmailBestEffort;
 use Erpify\Iam\Identity\Application\TotpSecretVault;
 use Erpify\Iam\Identity\Domain\Entity\TotpFactor;
@@ -20,7 +19,6 @@ use Erpify\Iam\Identity\Domain\Exception\SecondFactorIntegrityFailure;
 use Erpify\Iam\Identity\Domain\Exception\SecondFactorNotEnrolled;
 use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\Exception\DecryptionFailed;
@@ -31,7 +29,6 @@ use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\TotpFactorMother;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use Erpify\Tests\Unit\Iam\Session\Domain\Entity\Mother\SessionMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Erpify\Tests\Unit\Shared\Crypto\InMemoryKeystore;
@@ -397,16 +394,7 @@ final class ConfirmTotpFactorTest extends TestCase
             new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $audit,
-            new RevokeSessionsBestEffort(
-                new RevokeAllSessions(
-                    $this->sessions,
-                    new RecordingEventBus(),
-                    new InlineTransactionManager(),
-                    $clock,
-                    new RecordingSessionSubjectLock(),
-                ),
-                new NullLogger(),
-            ),
+            SessionRevocations::bestEffort($this->sessions),
             new SendSecondFactorEnabledEmailBestEffort($this->emails, new NullLogger()),
             $this->transactions,
             $clock,

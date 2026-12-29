@@ -76,8 +76,8 @@ final class FulfilIdentityErasureReferencePurgeTest extends TestCase
         $this->assertSame(1, $result->membershipsDeleted);
         $this->assertSame(2, $result->invitationsDeleted);
         // Scoped to the subject: another person's link and invitation survive their neighbour's erasure.
-        $this->assertNotInstanceOf(Membership::class, $memberships->findByUserId(UserMother::DEFAULT_ID));
-        $this->assertInstanceOf(Membership::class, $memberships->findByUserId($other));
+        $this->assertSame([], $memberships->standingsOf(UserMother::DEFAULT_ID));
+        $this->assertCount(1, $memberships->standingsOf($other));
         $this->assertSame(1, $invitations->deleteAllForInvitedUser($other));
 
         // Two rows in order: the identity erasure's own, then the orchestrator's combined record. Counts and

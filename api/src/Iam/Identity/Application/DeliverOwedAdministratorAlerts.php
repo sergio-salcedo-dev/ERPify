@@ -92,18 +92,46 @@ final readonly class DeliverOwedAdministratorAlerts
 
         foreach ($this->alerts->due($now, self::BATCH) as $alert) {
             try {
-                $this->deliverOne($alert, $now, $budget);
+                $owed = $this->owedBy($alert);
             } catch (Throwable $throwable) {
                 $this->putOff($alert, $now, $throwable);
+
+                continue;
             }
 
-            if ($budget->refusedASend()) {
-                return;
+            foreach ($owed as $organizationId => $one) {
+                $this->deliverIn($organizationId, $one, $now, $budget);
+
+                if ($budget->refusedASend()) {
+                    return;
+                }
             }
         }
     }
 
-    private function deliverOne(OwedAdministratorAlert $alert, DateTimeImmutable $now, MailSweepBudget $budget): void
+    /** A delivery that throws puts off the alert of the organization it was for, and no other one's. */
+    private function deliverIn(
+        string $organizationId,
+        OwedAdministratorAlert $alert,
+        DateTimeImmutable $now,
+        MailSweepBudget $budget,
+    ): void {
+        try {
+            $this->scope->within($organizationId, fn () => $this->deliverTo(
+                $this->administrators->activeAdministratorsOtherThan($alert->userId()),
+                $alert,
+                $now,
+                $budget,
+            ));
+        } catch (Throwable $throwable) {
+            $this->putOff($alert, $now, $throwable);
+        }
+    }
+
+    /**
+     * @return array<string, OwedAdministratorAlert> by organization; none when nobody has to be told any more
+     */
+    private function owedBy(OwedAdministratorAlert $alert): array
     {
         $standings = $this->users->findById($alert->userId()) instanceof User
             ? $this->memberships->allOf($alert->userId())
@@ -114,21 +142,10 @@ final readonly class DeliverOwedAdministratorAlerts
         if ([] === $organizationIds) {
             $this->alerts->remove($alert);
 
-            return;
+            return [];
         }
 
-        foreach ($this->oneForEach($alert, $organizationIds) as $organizationId => $owed) {
-            if ($budget->refusedASend()) {
-                return;
-            }
-
-            $this->scope->within($organizationId, fn () => $this->deliverTo(
-                $this->administrators->activeAdministratorsOtherThan($owed->userId()),
-                $owed,
-                $now,
-                $budget,
-            ));
-        }
+        return $this->oneForEach($alert, $organizationIds);
     }
 
     /**

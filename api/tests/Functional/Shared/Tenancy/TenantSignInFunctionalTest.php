@@ -60,7 +60,9 @@ final class TenantSignInFunctionalTest extends WebTestCase
     #[Test]
     public function aSuccessfulSignInActsForTheMembersOrganization(): void
     {
-        $organizationId = $this->service(MembershipRepository::class)->findByUserId(self::MEMBER)?->organizationId();
+        $organizationId = \array_key_first(
+            $this->service(MembershipRepository::class)->standingsOf(self::MEMBER),
+        );
         $this->assertNotNull($organizationId);
 
         $this->signIn(self::PASSWORD);

@@ -66,7 +66,7 @@ final readonly class UnlockUserAccount
     /**
      * @throws SelfUnlockForbidden  when the acting administrator targets their own identity (409)
      * @throws AccountNotManageable when the person is a member of another organization too (409)
-     * @throws UserNotFound         when the id resolves to no identity (404)
+     * @throws UserNotFound         when the id resolves to nobody of the organization (404)
      */
     public function run(string $userId): UnlockUserAccountResult
     {
@@ -75,6 +75,7 @@ final readonly class UnlockUserAccount
 
         return $this->transactionManager->transactional(function () use ($userId): UnlockUserAccountResult {
             $user = $this->users->findByIdForUpdate($userId) ?? throw UserNotFound::withId($userId);
+            $this->accountActs->ensureIncluded($userId);
 
             $unlocked = $user->clearLockout();
 

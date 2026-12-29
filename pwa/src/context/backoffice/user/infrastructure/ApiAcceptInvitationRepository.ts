@@ -15,6 +15,7 @@ import {
   AcceptInvitationProblemType,
   type AcceptInvitationOutcome,
 } from "../domain/AcceptInvitationOutcome";
+import { oneSessionChangeAtATime } from "@/context/shared/access/infrastructure/sessionChange";
 
 /**
  * Maps the accept-invitation HTTP contract to an {@link AcceptInvitationOutcome}:
@@ -46,11 +47,13 @@ export class ApiAcceptInvitationRepository implements AcceptInvitationRepository
       password: command.password,
     };
     try {
-      const body = await this.httpClient.post<typeof request, CredentialReplacedBody>(
-        API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT,
-        request,
-        undefined,
-        { headers: { "X-CSRF-Token": uuidV7() } },
+      const body = await oneSessionChangeAtATime(() =>
+        this.httpClient.post<typeof request, CredentialReplacedBody>(
+          API_ENDPOINTS.BACKOFFICE.INVITATIONS.ACCEPT,
+          request,
+          undefined,
+          { headers: { "X-CSRF-Token": uuidV7() } },
+        ),
       );
       return {
         kind: leftWithoutAccess(body)
