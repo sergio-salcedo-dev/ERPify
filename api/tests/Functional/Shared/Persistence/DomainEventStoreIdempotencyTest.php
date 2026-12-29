@@ -12,6 +12,7 @@ use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -30,9 +31,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalEventStore::class)]
 final class DomainEventStoreIdempotencyTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testDoubleAppendOfTheSameEventWritesExactlyOneRow(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $store = self::getContainer()->get(EventStore::class);
         $this->assertInstanceOf(EventStore::class, $store);
 

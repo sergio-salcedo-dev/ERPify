@@ -45,10 +45,9 @@ By the director under the owner's delegation, 2026-12-29, except where the table
   roles move then. `BankCountProjector` is the only projector and reads no event of a person. `UserRolesChanged` and
   `UserSuspended` keep their classes so stored rows decode; nothing writes them. None of the two is routed, so no queued
   message carries one. The previous worker cannot read an identity, and is stopped first, as for mt-6.
-  **The view broke the restore of an older dump**: `pg_restore --clean` drops only what its dump holds, and PostgreSQL refuses
-  to drop `membership` while `organization_people` reads it, so everything rolled back. `restore-prod.sh` now drops the views
-  first, in the same transaction. Run against PostgreSQL 19 with the command of the script: a dump without the view over a
-  database with it, the reverse, the same dump twice, and a truncated and an unreadable one, which change nothing and exit 75.
+  The view would have
+  broken the restore of an older dump, since `pg_restore --clean` drops only what its dump holds. mt-18 made `restore-prod.sh` replace the
+  schema whole, and `RestoreOverNewerSchemaGateTest` restores a dump from before the view over a database that has it.
 - **c. The organization's row, `FOR NO KEY UPDATE`.** Only `ProvisionOrganization` writes that table, by insert. A foreign key
   takes `KEY SHARE`, which does not conflict. `erpify_app` has the `UPDATE` the lock needs. Two processes prove the three:
   two acts on the last two administrators, in both orders, a demotion against a suspension among them; somebody joining while
@@ -69,8 +68,8 @@ By the director under the owner's delegation, 2026-12-29, except where the table
   suspended or gone in between is not reported.
 - **The refusal of `AccountActPolicy` leaves no audit row yet**: nobody can meet it while a person has one membership.
 - **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
-- **The event log refuses an event of a membership that names no organization**, by a constraint
-  (`event_store_membership_has_organization`). mt-18 replaces the constraints of that kind and has to drop it with the others.
+- **The event log refuses an event of a membership that names no organization** by the one closed constraint of mt-18, which lists
+  the aggregates that never name one: this story adds nothing to it.
 - **A change of roles still ends every session of the person**, although the next request would already read the new roles:
   it is the safer of the two, and the director's decision. The revoke is best-effort, so one that fails leaves a live session
   whose realtime cookie names the feeds of a lost role for up to 15 minutes. That is what `NarrowedRealtimeCookieListener`
@@ -480,7 +479,6 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 | the refusal of a suspended member on each request | `ActiveMembershipFunctionalTest`, `ActiveMembershipListenerTest` |
 | the lock of the organization's row | the race of the last two administrators |
 | the renewal of the realtime cookie after a role is lost (seen before it was written) | `RealtimeCookieEndsWithTheSessionFunctionalTest` |
-| the views dropped before a restore (run against PostgreSQL) | the restore of a dump older than the view |
 | the second question to whoever acts, or asked before the lock and not after | the races where they lose `ADMIN` meanwhile |
 | the lock call of the administrator directory | 12 of the 14 races |
 | in `down()`, the lockout given back; the reset of who is no administrator | `goingBackOwesTheAlertsInFlightAgain…` |

@@ -46,9 +46,8 @@ final class EraseAnotherOrganizationsSubjectFunctionalTest extends KernelTestCas
         self::bootKernel();
         $em = $this->service(EntityManagerInterface::class);
         $this->connection = $em->getConnection();
-        $this->connection->beginTransaction();
-
         $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+        $this->connection->beginTransaction();
         $bankId = Uuid::generate();
         $em->persist(Bank::create($bankId, FixedTenantContext::OTHER_ORGANIZATION_ID, 'Theirs', 'THEIRS'));
         $em->flush();
@@ -62,6 +61,7 @@ final class EraseAnotherOrganizationsSubjectFunctionalTest extends KernelTestCas
     protected function tearDown(): void
     {
         $this->connection->rollBack();
+        $this->forgetLoggedAccounts($this->connection);
         parent::tearDown();
     }
 

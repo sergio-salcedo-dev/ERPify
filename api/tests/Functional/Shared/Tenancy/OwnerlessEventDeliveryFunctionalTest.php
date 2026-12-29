@@ -12,6 +12,7 @@ use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantStamp;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +31,8 @@ use Throwable;
  * middlewares answers decides whether Messenger keeps the message or deletes it.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(RefuseTenantlessDeliveryMiddleware::class)]
 #[CoversClass(TenantlessRefusal::class)]
@@ -54,7 +57,7 @@ final class OwnerlessEventDeliveryFunctionalTest extends KernelTestCase
             $this->assertInstanceOf($kept, $throwable);
         }
 
-        $this->assertSame(0, $this->service(Connection::class)->fetchOne(
+        $this->assertSame(0, OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             'SELECT COUNT(*) FROM event_store WHERE event_id = :id',
             ['id' => $event->eventId()],
         ));

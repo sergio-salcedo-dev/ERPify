@@ -6,8 +6,8 @@
 # The inverse of backup-prod.sh: restores the db-<stamp>.dump and the
 # images-<stamp>.tar produced by `make backup.prod`.
 #
-# DESTRUCTIVE: runs pg_restore (in a single transaction) over the live database,
-# and replaces the whole image store with the archive's.
+# DESTRUCTIVE: empties the live database and loads the dump into it, in one
+# transaction, and replaces the whole image store with the archive's.
 # It is meant first for the **restore drill and pre-prod verification** — prove a
 # backup restores on the erpify.local rehearsal (project erpify-prodlocal)
 # before you ever need it for real. The dump is fully verified up front, so a
@@ -63,6 +63,8 @@ STAMP="${1:-${STAMP:-}}"
 source "$REPO_ROOT/scripts/deploy/lib/common.sh"
 # shellcheck source=scripts/deploy/lib/images.sh
 source "$REPO_ROOT/scripts/deploy/lib/images.sh"
+# shellcheck source=scripts/deploy/lib/database.sh
+source "$REPO_ROOT/scripts/deploy/lib/database.sh"
 
 list_stamps() {
   find "$BACKUP_DIR" -maxdepth 1 -name 'db-*.dump' -printf '%f\n' 2>/dev/null \
@@ -254,7 +256,7 @@ if [[ "$IS_PROD" == "1" ]]; then
   fi
 elif [[ "${RESTORE_YES:-}" != "1" ]]; then
   log_warn "This DESTROYS current data in project '$COMPOSE_PROJECT_NAME':"
-  log_warn "  • pg_restore --clean over the current database (db-$STAMP.dump)"
+  log_warn "  • the database is emptied and loaded from db-$STAMP.dump"
   log_warn "  • the image store is replaced (images-$STAMP.tar)${images_case:+ — override: $images_case}"
   confirm_tty "$COMPOSE_PROJECT_NAME" \
     "Type the project name ($COMPOSE_PROJECT_NAME) to proceed: "
@@ -322,41 +324,11 @@ log_info "Stopping writers (${writers[*]}) …"
 writers_stopped=1
 compose stop "${writers[@]}"
 
-# One transaction holds the whole restore, the --clean DROPs included: any error rolls the database back to its
-# pre-restore state instead of leaving it half-restored. COMMIT is sent only when pg_restore has read the whole archive,
-# and the word after it is the only proof that it was reached: psql leaves with 0 when its input merely ends.
-#
-# The views go first. A dump older than a view does not drop it, and PostgreSQL refuses to drop a table a view reads, so
-# the restore could never go back past the release that added one. A dump that has them creates them again. The views of
-# an extension are the extension's.
-# shellcheck disable=SC2016
-drop_views='DO $$
-DECLARE dropped text;
-BEGIN
-  FOR dropped IN
-    SELECT format('\''DROP VIEW IF EXISTS public.%I CASCADE'\'', c.relname) FROM pg_class c
-    WHERE c.relkind = '\''v'\'' AND c.relnamespace = '\''public'\''::regnamespace AND NOT EXISTS (
-      SELECT FROM pg_depend d WHERE d.classid = '\''pg_class'\''::regclass AND d.objid = c.oid AND d.deptype = '\''e'\'')
-  LOOP EXECUTE dropped; END LOOP;
-END $$;'
+# One transaction, whatever schema the live database has (lib/database.sh): an error leaves it as it was.
 log_info "Restoring database from $db_file …"
-# The single quotes are load-bearing: $POSTGRES_USER and $POSTGRES_DB are the
-# container's environment, expanded by the shell inside it. Expanding them here
-# would pass the host's empty values.
-# The dump's grants name roles this server may not have, and one missing role would roll the whole restore back.
-# Neither they nor the owners are taken from it: the one-off php container below provisions the roles and their grants
-# before anything connects as them.
 hold_reason="the outcome of pg_restore is unknown"
 status=0
-# shellcheck disable=SC2016
-compose exec -T -e DROP_VIEWS="$drop_views" database sh -c '
-  proof=$({
-    printf "%s\n" "BEGIN;" "$DROP_VIEWS"
-    pg_restore --clean --if-exists --no-owner --no-privileges -f - && printf "%s\n" "COMMIT;" "\\echo committed"
-  } | psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U "$POSTGRES_USER" -d "$POSTGRES_DB")
-  status=$?
-  [ "$proof" = committed ] && exit 0
-  [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
+compose exec -T database sh -c "$DATABASE_RESTORE" < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
   log_error "pg_restore failed and rolled back: the database is what it was before this run."

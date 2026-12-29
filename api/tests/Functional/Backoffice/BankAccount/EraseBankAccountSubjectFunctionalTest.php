@@ -336,6 +336,8 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();
             }
+
+            $this->forgetLoggedAccounts($connection);
         }
     }
 

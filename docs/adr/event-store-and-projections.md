@@ -109,6 +109,10 @@ CREATE TABLE event_store (
     PRIMARY KEY (sequence),
     CONSTRAINT event_store_event_id_uniq UNIQUE (event_id),
     CONSTRAINT event_store_stream_version_uniq UNIQUE (tenant_id, aggregate_id, aggregate_version),
+    CONSTRAINT fk_event_store_organization FOREIGN KEY (tenant_id) REFERENCES organization (id),
+    -- lista cerrada de los agregados cuyos eventos no son de ninguna organización (D4)
+    CONSTRAINT event_store_organization_presence
+        CHECK ((aggregate_type IN ('Iam.Identity', 'Iam.Session', 'Shared.Image')) = (tenant_id IS NULL)),
     -- añadidas por migración (D4): objeto, o la lista vacía de las filas viejas
     CONSTRAINT event_store_payload_is_object  CHECK (jsonb_typeof(payload)  = 'object' OR payload  = '[]'::jsonb),
     CONSTRAINT event_store_metadata_is_object CHECK (jsonb_typeof(metadata) = 'object' OR metadata = '[]'::jsonb)
@@ -174,7 +178,40 @@ CREATE INDEX event_store_recorded_idx  ON event_store (recorded_on);
   array. Quien consulte cualquiera de las dos como objeto en SQL acota por `jsonb_typeof(…) = 'object'`, nunca
   asume la forma.
 - **`tenant_id`** es nullable: lo lleva todo evento de una organización y ninguno de los demás. Es candidato a
-  partition key y RLS. Mismo patrón que `actor_id` en `audit_log` (nullable→not-null con auth).
+  partition key.
+
+  *Enmienda (2026-12-29, el log por organización; decision by director under the owner's delegation).* La base de datos
+  sujeta el log a la organización de la conexión (`Version20261229075429`); ningún evento se reescribe.
+  - **Quién puede no tener organización es una lista cerrada**, un solo `CHECK`: `Iam.Identity`, `Iam.Session` y
+    `Shared.Image` no la llevan nunca y todos los demás siempre. `EventStoreOrganizationConstraintFunctionalTest` la compara
+    con las clases de evento en los dos sentidos. Descartado: un `CHECK` por agregado, que acepta por omisión el que nadie
+    recordó.
+  - **Un tipo sin organización que no está en la lista se rechaza** y la transacción de quien publica falla. Descartado:
+    archivarlo como de nadie, porque ninguna organización lo vería y nadie lo sabría. La release siguiente no llega a escribir
+    antes que su migración: el contenedor `php` migra antes de servir y los workers esperan a que esté sano. Un volcado
+    anterior trae sus restricciones: `restore-prod.sh` vacía la base de datos y lo carga en una sola transacción, porque
+    `pg_restore --clean` solo borra lo que el volcado lista, y después ejecuta `up()`. Este se niega, nombrando los agregados, si alguno no
+    cumple la lista o si un evento nombra una organización que no existe.
+  - **Una política por comando.** Leer muestra las filas de la organización, los nombres que se están proyectando (D6), el
+    stream de nadie cuyo id está probado y las filas que nombran a una persona que se está borrando (D12). Anexar acepta una
+    fila de la organización en contexto, o de nadie. Reescribir es solo del borrado: sin nadie a quien borrar lanza 42501.
+    `DELETE` no tiene ni política ni permiso.
+  - **Por qué no una sola, como `audit_log`.** Los operadores del predicado del borrado no son *leakproof*, así que detrás de
+    una política solo puede usar los índices GIN la expresión de la propia política. Si esa expresión incluye además la
+    organización en contexto, el plan recorre todas las filas de ella. Medido con 1.000.000 de eventos, el borrado de una
+    persona pedido por un administrador: **15.047 ms con una sola política, 25 ms con una por comando** (20 ms sin ninguna;
+    31 ms con 2.000 organizaciones). Lo fija `EventStoreSubjectAnonymiserPlanFunctionalTest`, con una organización en contexto.
+  - **La versión de un stream de nadie** se lee en `append()` dentro de `RowSecurityOrganization::provenBy()` con el
+    `aggregate_id` del evento que se escribe, abierto solo para ese `INSERT` y devolviendo la clave que hubiera fuera. Sin
+    ella todas serían 1 y la repetición de un `event_id` daría 42501. Descartado: `ON CONFLICT` sin objetivo, que deja la
+    versión en 1; mostrar a todos las filas de nadie, que enseñaría a cualquier organización los accesos de los demás.
+  - **Quién puede leer un stream de nadie:** `append()` (el máximo de su versión, que no sale de la sentencia), el anonimizador
+    durante un borrado y su re-barrido, y `DbalCorrelatedErasureEntries` por la conexión de barrido, desde un comando y una
+    tarea programada. Ninguna búsqueda, ruta ni pantalla lee `event_store`: con una sesión iniciada en una organización no se
+    alcanza. `TenantContextOwnershipGateTest` fija quién abre cada alcance.
+  - **`DbalBankAccountHistory` lee por la conexión de barrido**, porque su pregunta es si una cuenta es de otra organización.
+    Solo la usa el comando de borrado; `SweepConnectionHoldersGateTest` lo fija, y el proceso HTTP no tiene esa credencial.
+  - Coste, medido a través de la aplicación: mediana de `append()` 1,33 ms con organización y 1,37 ms sin ella.
 - **`occurred_on`/`recorded_on` `TIMESTAMPTZ`** y **separados** (dominio vs sistema): catch-up y BI necesitan
   *cuándo se persistió*, no solo *cuándo ocurrió*. `JSONB` (no `JSON`) e indexable. `payload` ⊥ `metadata`.
 
@@ -223,6 +260,27 @@ mecanismo. **Live**: un reactor mínimo (`RunProjectionsOnDomainEvent`) dispara 
 contador `+1/−1` no es idempotente por naturaleza; el checkpoint es lo que lo hace seguro (nunca se aplica una
 `sequence ≤ checkpoint`). Descartado: proyector como handler de delta con idempotencia por claim (frágil — un
 evento perdido/duplicado corrompe el contador hasta el rebuild; no ordena).
+
+*Enmienda (2026-12-29, la proyección y las políticas; decision by director under the owner's delegation).* El checkpoint es
+uno para todas las organizaciones, así que un catch-up que solo viera la que está en contexto avanzaría por encima de los
+eventos de las demás y los perdería. Reproducido: pendientes B, A, B, A, leídos con A en contexto, dan dos filas y el
+checkpoint pasa las cuatro. Por eso `DbalEventStore::stream()`, y nadie más, abre `app.projected_events` con los nombres
+suscritos durante su única sentencia, y la política de lectura los muestra sean de quien sean.
+
+- **Qué hace legible entre organizaciones al proceso que proyecta:** las filas de `erpify.backoffice.bank.created` (nombre,
+  nombre corto y fechas del banco) y `erpify.backoffice.bank.deleted` (payload vacío), con sus `metadata`. Solo llegan al
+  proyector, que escribe la fila de la organización del evento.
+- **Los nombres salen de los proyectores registrados**, nunca de quien llama. `ProjectedPersonEventGateTest` fija quién abre la
+  lectura y rechaza un proyector suscrito a un evento cuyo agregado es una persona según `api/.persistent-transport-policy`.
+- Descartado: la conexión de barrido, que una petición no tiene y que no vería la transacción en curso; no proyectar dentro de
+  una petición, que quita la reconciliación de D11; un checkpoint por organización, que rompe el orden global.
+
+**Defecto conocido y sin corregir: un commit tardío queda por debajo del checkpoint.** `sequence` se toma al insertar y se ve al
+hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
+checkpoint pasa a 11 y la 10 no se proyecta nunca: `bank_count` queda mal hasta un `event:projection:rebuild`. Reproducido, es
+anterior a las políticas y no depende de ellas; más organizaciones escribiendo a la vez lo hacen más probable. Lo corrige una
+historia propia de la misma épica (mt-19), que compara dos remedios: guardar en la fila el id de su transacción y detener la
+página en el `xmin` de la instantánea, o un advisory lock compartido al anexar. Incluye un catch-up programado.
 
 ### D7 — `bank_count`: el proyector de referencia
 
@@ -468,6 +526,16 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
   del árbol y `stream()` filtra por `event_name`, así que esas filas nunca se devuelven. Suscribir un
   proyector a esos nombres exige tratar antes las filas v1.
 
+*Enmienda (2026-12-29, el borrado detrás de las políticas).* El conjunto no crece. La sentencia corre dentro de
+`reachingRowsNaming([sujeto, seudónimo])`, que abre las filas que nombran a la persona en cualquier organización y en
+ninguna (D4). Fuera de un borrado la política de `UPDATE` lanza en vez de responder cero filas: la imagen anterior, que no
+nombra a nadie, daría a la persona por borrada con su id todavía en el log.
+La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` era el id de la persona —lo elige el
+cliente— se quedaba sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ahí la sentencia deja el
+seudónimo en vez de quitarla; no es el id de ninguna petición y `DbalCorrelatedErasureEntries` no lo cuenta. Descartado:
+relajar la comprobación de la política, porque la fila nueva también pasa por la de lectura, que tendría que mostrar todos los
+eventos a cualquier sentencia de un borrado.
+
 **Alternativas descartadas:**
 
 - **Crypto-shredding del `aggregate_id`.** No aplica: una clave indexada no se cifra. Y es **peor que
@@ -692,7 +760,7 @@ observabilidad de eventos repuntado a `event_store`.
 
 ## Triggers de revisita
 
-(a) Todos los eventos con organización → se evalúan `tenant_id` `NOT NULL` y partición/RLS por tenant. (b) Primer sink
+(a) Todos los eventos con organización → se evalúan `tenant_id` `NOT NULL` y partición por tenant. (b) Primer sink
 externo (CRM/BI/DW/API pública) → relay aguas abajo del `event_store` por `sequence`. (c) Primer agregado
 event-sourced o per-stream replay → se consume `aggregate_version`, que exige serializar antes el *append* (enmienda de D4). (d) Primera evolución de `eventVersion` →
 primer `Upcaster` real. (e) Volumen → particionado por `recorded_on`. (f) Adopción de `CommandBus` (#263) → el

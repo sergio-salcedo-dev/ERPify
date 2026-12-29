@@ -9,6 +9,8 @@ use Erpify\Shared\Event\Application\DomainEventSerializer;
 use Erpify\Shared\Event\Application\StoredEvent;
 use Erpify\Shared\Event\Domain\Exception\CorruptEventStoreRow;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -87,7 +89,11 @@ final class DbalEventStoreDecodeTest extends TestCase
             'recorded_on' => '2026-01-01 00:00:00+00',
         ]]);
 
-        $store = new DbalEventStore($connection, $this->createStub(DomainEventSerializer::class));
+        $store = new DbalEventStore(
+            $connection,
+            $this->createStub(DomainEventSerializer::class),
+            new RowSecurityOrganization(new ScopedTenantContext()),
+        );
 
         foreach ($store->stream(0, ['erpify.backoffice.bank.deleted'], 10) as $event) {
             return $event;

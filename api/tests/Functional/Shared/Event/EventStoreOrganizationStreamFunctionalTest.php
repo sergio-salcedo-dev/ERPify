@@ -14,6 +14,7 @@ use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use Override;
@@ -34,6 +35,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(OrganizationDomainEvent::class)]
 final class EventStoreOrganizationStreamFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string LOCK_NOT_AVAILABLE = '55P03';
 
     private Connection $first;
@@ -46,9 +49,11 @@ final class EventStoreOrganizationStreamFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
-        $parameters = $this->service(Connection::class)->getParams();
-        $this->first = DriverManager::getConnection($parameters);
-        $this->second = DriverManager::getConnection($parameters);
+        $this->enterOrganization();
+        $application = $this->service(Connection::class);
+        // With the application's configuration, whose middleware tells the database which organization is in context.
+        $this->first = DriverManager::getConnection($application->getParams(), $application->getConfiguration());
+        $this->second = DriverManager::getConnection($application->getParams(), $application->getConfiguration());
         $this->bankId = Uuid::generate();
     }
 
@@ -141,7 +146,7 @@ final class EventStoreOrganizationStreamFunctionalTest extends KernelTestCase
 
     private function storeOn(Connection $connection): DbalEventStore
     {
-        return new DbalEventStore($connection, $this->service(DomainEventSerializer::class));
+        return new DbalEventStore($connection, $this->service(DomainEventSerializer::class), $this->rowSecurity());
     }
 
     /**

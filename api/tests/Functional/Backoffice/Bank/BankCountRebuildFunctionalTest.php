@@ -16,6 +16,7 @@ use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Event\Mother\BankSnapshotMother;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -32,8 +33,9 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
     private const string PROJECTION = 'bank_count';
 
+    #[DataProvider('provideARebuildGivesEachOrganizationTheTotalItHadCases')]
     #[Test]
-    public function aRebuildGivesEachOrganizationTheTotalItHad(): void
+    public function aRebuildGivesEachOrganizationTheTotalItHad(bool $isSomebodyInContext): void
     {
         self::bootKernel();
         $connection = $this->service(Connection::class);
@@ -53,9 +55,12 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
             $this->created($mine);
             $this->deleted($mine, $deleted);
 
+            $context = $this->service(ScopedTenantContext::class);
+            $context->enter($isSomebodyInContext ? $mine : null);
             $runner->catchUp(self::PROJECTION);
             $this->assertSame([2, 1], $this->totals($mine, $theirs));
 
+            $context->enter($isSomebodyInContext ? $mine : null);
             $runner->rebuild(self::PROJECTION);
             $this->assertSame([2, 1], $this->totals($mine, $theirs));
             $this->assertSame([0], $this->totals(Uuid::generate()), 'an organization with no banks has none');
@@ -64,8 +69,18 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideARebuildGivesEachOrganizationTheTotalItHadCases(): iterable
+    {
+        yield 'an administrator, or the worker of one event' => [true];
+        yield 'a command' => [false];
+    }
+
     private function created(string $organizationId, ?string $bankId = null): void
     {
+        $this->service(ScopedTenantContext::class)->enter($organizationId);
         $this->service(EventStore::class)->append(
             (new BankCreatedDomainEvent($bankId ?? Uuid::generate(), BankSnapshotMother::create()))
                 ->ofOrganization($organizationId),
@@ -74,6 +89,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
     private function deleted(string $organizationId, string $bankId): void
     {
+        $this->service(ScopedTenantContext::class)->enter($organizationId);
         $this->service(EventStore::class)->append(
             (new BankDeletedDomainEvent($bankId))->ofOrganization($organizationId),
         );

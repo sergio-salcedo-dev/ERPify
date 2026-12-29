@@ -8,9 +8,11 @@ use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantOrganizationScope;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
+use InvalidArgumentException;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -18,6 +20,8 @@ use RuntimeException;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(RowSecurityOrganization::class)]
 #[UsesClass(ScopedTenantContext::class)]
@@ -134,5 +138,57 @@ final class RowSecurityOrganizationTest extends TestCase
         $this->expectException(InvalidUuidException::class);
 
         $this->rows->provenBy('nope', $this->rows->provenKey(...));
+    }
+
+    #[Test]
+    public function theEventsOfAProjectionAreOpenForItsReadAlone(): void
+    {
+        $this->context->enter(self::FIRST);
+
+        $inside = $this->rows->projecting(['erpify.a.created', 'erpify.a.invitation-revoked'], fn (): array => [
+            $this->rows->projectedEvents(),
+            $this->rows->projecting(['erpify.b.status_changed'], $this->rows->projectedEvents(...)),
+            $this->rows->projectedEvents(),
+            $this->rows->current(),
+        ]);
+
+        $both = '{erpify.a.created,erpify.a.invitation-revoked}';
+        $this->assertSame([$both, '{erpify.b.status_changed}', $both, self::FIRST], $inside);
+        $this->assertSame(RowSecurityOrganization::NONE, $this->rows->projectedEvents());
+    }
+
+    #[Test]
+    public function theEventsOfAProjectionAreClosedWhenItsReadThrows(): void
+    {
+        try {
+            $this->rows->projecting(['erpify.a'], static fn (): never => throw new RuntimeException('the read failed'));
+        } catch (RuntimeException $runtimeException) {
+            $this->assertSame('the read failed', $runtimeException->getMessage());
+        }
+
+        $this->assertSame(RowSecurityOrganization::NONE, $this->rows->projectedEvents());
+    }
+
+    #[DataProvider('provideNothingButANameIsProjectedCases')]
+    #[Test]
+    public function nothingButANameIsProjected(string $name): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->rows->projecting(['erpify.a', $name], $this->rows->projectedEvents(...));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideNothingButANameIsProjectedCases(): iterable
+    {
+        yield 'nothing' => [''];
+        yield 'two in one' => ['a,b'];
+        yield 'the end of an array' => ['a}'];
+        yield 'a quote' => ['"a"'];
+        yield 'a line end' => ["erpify.a\n"];
+        yield 'an empty part' => ['erpify..a'];
+        yield 'what an array reads as no value' => ['null'];
     }
 }

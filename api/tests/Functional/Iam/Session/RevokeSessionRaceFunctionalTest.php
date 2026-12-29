@@ -178,7 +178,7 @@ final class RevokeSessionRaceFunctionalTest extends KernelTestCase
 
     private function revokedEventCount(): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT count(*) FROM event_store WHERE aggregate_id = CAST(:id AS uuid) AND event_name = :name',
             ['id' => $this->sessionId, 'name' => self::REVOKED_EVENT],
         );

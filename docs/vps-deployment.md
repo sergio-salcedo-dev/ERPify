@@ -448,21 +448,25 @@ the pattern without taking the lock.
 
 ### Restore — `make restore.prod`
 
-Restore is destructive: it runs `pg_restore` over the live database and replaces the image store.
+Restore is destructive: it empties the live database, loads the dump into it and replaces the image store.
 `make restore.prod` wraps the procedure with up-front artifact verification
 (PGDMP header + a full `pg_restore` read-back of the whole dump, so a corrupt or
 truncated backup is caught *before* any live data is touched), a typed
-confirmation, an **atomic DB restore**
-(`--single-transaction` — any error rolls back rather than leaving a half-restored
-database), and an automatic **writer restart on any failure** so a botched
+confirmation, an **atomic DB restore** (the database is emptied and loaded in one transaction, and an error leaves it
+as it was), and an automatic **writer restart on any failure** so a botched
 restore never leaves the app headless — with one deliberate exception, the
 **erasure ledger**: after `pg_restore` the script replays the ledger over the
 restored database in a one-off container (`documents:erasure:replay-ledger`) and
 restarts the writers only when that succeeds (see gate 3).
 
+**A dump older than the live schema restores.** The live one is dropped whole, not table by table from the dump's
+list, so a key or a function that a later release added is not in the way; the one-off php container then migrates the
+restored database to the release that is checked out. The limit is the `image` table (*A dump older than…*, above).
+
 **Two more cases keep the writers stopped.** Writers that were *already* stopped when the run began are not started
 by a run that fails: an earlier restore may be holding them over a database with no ledger replayed, and a rollback
-returns to that same database. And a run interrupted inside `pg_restore` cannot know whether it committed. Both end
+returns to that same database. And a run interrupted inside `pg_restore`, or whose connection to
+the server is lost there, cannot know whether it committed. Both end
 the same way: clear the cause and run the restore again until it completes, which starts the writers.
 
 **The images come back with the rows.** Before anything stops, the script reads the archive back against the dump
@@ -534,14 +538,27 @@ substitute the project name the backup ran under for `erpify`, and on the
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
   stop php messenger_worker scheduler_worker
 
-# 1) database — restore the stamp's dump (--single-transaction: wrap the whole
-#    restore in one BEGIN/COMMIT so an error rolls back to the pre-restore state
-#    instead of leaving a half-restored DB that only looks intact; --no-owner
-#    --no-privileges: the grants name roles a new server does not have, and the
-#    php entrypoint provisions roles and grants before anything connects)
+# 1) database — in one transaction: empty it, whatever schema it has, and load the dump. An error leaves it as it
+#    was (exit 75). Any other failure: the outcome is unknown. The command is DATABASE_RESTORE of
+#    scripts/deploy/lib/database.sh, where each part of it is explained
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
-  exec -T database sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner --no-privileges --single-transaction' \
-  < /var/backups/erpify/db-<stamp>.dump
+  exec -T database sh -c '(set -o pipefail) 2>/dev/null || { echo "this shell has no pipefail" >&2; exit 75; }
+set -o pipefail
+{
+  cat <<"SQL"
+BEGIN;
+SET LOCAL client_min_messages = warning;
+SELECT format($$DROP SCHEMA %I CASCADE$$, nspname) FROM pg_namespace
+WHERE nspname !~ $$^pg_$$ AND nspname <> $$information_schema$$ \gexec
+CREATE SCHEMA public AUTHORIZATION pg_database_owner;
+GRANT USAGE ON SCHEMA public TO PUBLIC;
+COMMENT ON SCHEMA public IS $$standard public schema$$;
+SQL
+  pg_restore -f - --no-owner --no-privileges && echo "COMMIT;"
+} | psql -X -q -o /dev/null -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" && exit 0
+status=$?
+if [ "$status" -eq 2 ] || [ "$status" -ge 128 ]; then exit "$status"; fi
+exit 75' < /var/backups/erpify/db-<stamp>.dump
 
 # 2) images — drop the page previews (no archive holds them), then replace the store with the archive's
 docker compose -p erpify --env-file .env.prod.local -f compose.yaml -f compose.prod.yaml \
@@ -612,9 +629,8 @@ ticked with their evidence before the first customer: gates 1 and 2 are boxes in
    restore.
 2. **Restore from the offsite repository alone**, on a host that has never seen the VPS, using only the
    independently custodied repository password and the secrets backup below. A recovery that needs the
-   failed host is not a recovery. The code must be reachable without the VPS too: check out the git ref the
-   dump was taken under before restoring, because `restore-prod.sh` runs no migrations and a dump restored
-   onto a different schema version is not a recovery. On any host that is not the VPS: stop
+   failed host is not a recovery. The code must be reachable without the VPS too: the ref the dump was taken under,
+   or a later one, whose migrations the restore runs. On any host that is not the VPS: stop
    `messenger_worker` and `scheduler_worker` (or point the mailer at mailpit) so nobody real is emailed from
    restored data, use a neutral `SERVER_NAME` so Caddy does not request a certificate for the production
    domain, and destroy the database afterwards — it holds the resurrected keys of gate 3.

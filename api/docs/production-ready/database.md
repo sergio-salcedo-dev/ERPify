@@ -123,9 +123,8 @@ dump and restore, in this order:
 1. **Close writes first.** `backup-prod.sh` dumps a live database from an MVCC snapshot, so a write
    accepted after it is lost. Stop public traffic and drain the writers and workers of the old stack, keep
    its `database` service running, then take the final backup.
-2. **Prepare the target before confirming anything.** `restore-prod.sh` runs
-   `pg_restore --clean --if-exists` in one transaction against the `database` service of the Compose
-   project it selects, so pointing it at the old project overwrites the old database. Bring the new
+2. **Prepare the target before confirming anything.** `restore-prod.sh` empties and
+   reloads the `database` service of the Compose project it selects, so pointing it at the old project overwrites the old database. Bring the new
    image up on a **new** volume with an empty database, check which project and volume the script will
    address, and keep the document storage volume: its files are in neither artifact of the backup. The
    image store is replaced from `images-<stamp>.tar`. The
@@ -148,7 +147,7 @@ dump and restore, in this order:
    and that proves nothing for another one.
 
 Rehearsed on 2026-12-13 for 18.7 → 19.0 with the repository's migrations, 200 bank rows and 300 audit rows:
-`pg_dump -Fc` on 18, then the exact `pg_restore` of `restore-prod.sh` into 19 — onto an empty and onto an
+`pg_dump -Fc` on 18, then the `pg_restore --clean` that `restore-prod.sh` ran at that date into 19 — onto an empty and onto an
 already populated database — gave identical row counts and the trigram index `audit_log` had then was still
 chosen by the planner. Not rehearsed: production-sized data, `pg_upgrade`, and the scripts themselves.
 
@@ -176,20 +175,9 @@ docker compose -f compose.yaml -f compose.prod.yaml exec database \
 - Ship the file to off-site storage (S3, GCS, Backblaze B2, etc.).
 - Test restores regularly — a backup you have never restored is not a backup.
 
-Restore from a `.pgdump` file:
-
-```console
-docker compose -f compose.yaml -f compose.prod.yaml exec -T database \
-  pg_restore \
-    --username="${POSTGRES_USER}" \
-    --dbname="${POSTGRES_DB}" \
-    --clean --if-exists \
-    --no-owner --no-privileges \
-    < backup-<timestamp>.pgdump
-```
-
-Over a database that has a view the dump does not know, drop the view first (`DROP VIEW public.<name>;`): PostgreSQL
-refuses to drop a table a view reads. `make restore.prod` does it by itself, in the transaction of the restore.
+Restore with `make restore.prod`, or by hand with the command in
+[`docs/vps-deployment.md`](../../../docs/vps-deployment.md) § Backups. `pg_restore --clean` alone is not enough: it drops
+only what the dump lists, so it fails over a schema that a later release added a key or a function to.
 
 ---
 

@@ -29,7 +29,7 @@ final class ProdVolumeBackupGateTest extends TestCase
 
     /** Volume => the command that takes it into the backup, and the one that brings it back. */
     private const array BACKED_UP = [
-        'database_data' => ['pg_dump -U', 'pg_restore --clean'],
+        'database_data' => ['pg_dump -U', 'sh -c "$DATABASE_RESTORE"'],
         'image_storage' => ['images_archive "', 'images_install_staged'],
     ];
 

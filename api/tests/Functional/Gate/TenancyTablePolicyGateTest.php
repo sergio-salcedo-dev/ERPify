@@ -8,14 +8,13 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
-use Erpify\Tests\Support\RowSecurityPolicies;
+use Erpify\Tests\Support\Database\TablePolicies;
 use Erpify\Tests\Support\TenancyDeclaration;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableFacts;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -48,7 +47,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         SELECT DISTINCT c.conrelid::regclass::text
         FROM pg_constraint c
         JOIN pg_attribute a ON a.attrelid = c.conrelid AND c.conkey = ARRAY[a.attnum]
-        WHERE c.contype = 'f' AND c.confrelid = 'organization'::regclass AND a.attname = 'organization_id'
+        WHERE c.contype = 'f' AND c.confrelid = 'organization'::regclass
+          AND a.attname IN ('organization_id', 'tenant_id')
         SQL;
 
     /**
@@ -58,26 +58,17 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
      */
     private const string INDEXES = <<<'SQL'
         SELECT i.indrelid::regclass::text AS table_name, ic.relname AS index_name,
-               (lead.attname = 'organization_id' AND i.indpred IS NULL) IS TRUE AS led,
+               (lead.attname IN ('organization_id', 'tenant_id') AND i.indpred IS NULL) IS TRUE AS led,
                i.indisunique AND NOT i.indisprimary AND NOT EXISTS (
                    SELECT 1 FROM pg_attribute a
                    WHERE a.attrelid = i.indrelid AND a.attnum = ANY ((i.indkey::int2[])[0:i.indnkeyatts - 1])
-                     AND a.attname = 'organization_id'
+                     AND a.attname IN ('organization_id', 'tenant_id')
                ) AS unique_without
         FROM pg_index i
         JOIN pg_class ic ON ic.oid = i.indexrelid
         JOIN pg_namespace n ON n.oid = ic.relnamespace AND n.nspname = 'public'
         LEFT JOIN pg_attribute lead ON lead.attrelid = i.indrelid AND lead.attnum = i.indkey[0]
         ORDER BY 1, 2
-        SQL;
-
-    private const string POLICIES = <<<'SQL'
-        SELECT c.relname, c.relrowsecurity AND c.relforcerowsecurity AS forced, p.polpermissive AS permissive,
-               p.polcmd AS command, p.polroles::text AS roles, pg_get_expr(p.polqual, p.polrelid) AS "using",
-               pg_get_expr(p.polwithcheck, p.polrelid) AS "check"
-        FROM pg_class c
-        JOIN pg_policy p ON p.polrelid = c.oid
-        WHERE c.relnamespace = 'public'::regnamespace
         SQL;
 
     /**
@@ -136,6 +127,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
         $this->assertTrue($facts['audit_log']->holdsSharedRows);
+        $this->assertArrayHasKey('event_store', $facts);
+        $this->assertTrue($facts['event_store']->holdsSharedRows);
         $this->assertFalse($facts['audit_log']->holdsRowsToOrganization);
         $this->assertFalse($facts['bank']->holdsSharedRows);
     }
@@ -195,107 +188,6 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         });
     }
 
-    /** What each way of widening the read arm does to a table whose line stays as it is. */
-    #[DataProvider('provideAWiderReadArmIsNotOneCases')]
-    #[Test]
-    public function aWiderReadArmIsNotOne(string $statement): void
-    {
-        $this->andUndone(function (Connection $owner) use ($statement): void {
-            $this->assertTrue($this->isHeld($owner, 'membership'));
-            $owner->executeStatement('DROP POLICY membership_proven_key ON membership');
-            $this->assertTrue($this->isHeld($owner, 'membership'));
-
-            foreach (\explode(';', $statement) as $one) {
-                $owner->executeStatement($one);
-            }
-
-            $this->assertFalse($this->isHeld($owner, 'membership'));
-        });
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideAWiderReadArmIsNotOneCases(): iterable
-    {
-        $arm = 'CREATE POLICY arm ON membership FOR SELECT USING (user_id = (SELECT proven_key()))';
-
-        yield 'for every command' => [
-            'CREATE POLICY arm ON membership USING (user_id = (SELECT proven_key())) WITH CHECK (false)',
-        ];
-        yield 'for every command, with no check' => [\str_replace(' FOR SELECT', '', $arm)];
-        yield 'for update' => [\str_replace('SELECT USING', 'UPDATE USING', $arm)];
-        yield 'for insert' => [
-            'CREATE POLICY arm ON membership FOR INSERT WITH CHECK (user_id = (SELECT proven_key()))',
-        ];
-        yield 'for one role' => [\str_replace(' USING', ' TO CURRENT_USER USING', $arm)];
-        yield 'of another expression' => [\str_replace('USING (', 'USING (true OR ', $arm)];
-        yield 'beside another' => [$arm . ';' . \str_replace('arm', 'second', $arm)];
-        yield 'beside a third' => [$arm . '; CREATE POLICY third ON membership FOR DELETE USING (true)'];
-        yield 'instead of the first' => [$arm . '; DROP POLICY membership_organization ON membership'];
-        yield 'over a table not forced' => [$arm . '; ALTER TABLE membership NO FORCE ROW LEVEL SECURITY'];
-    }
-
-    /** A key is proven with nobody in context, whom the policy of these tables answers with an error. */
-    #[Test]
-    public function aTableThatRefusesNobodyHasNoReadArm(): void
-    {
-        $this->andUndone(function (Connection $owner): void {
-            $this->assertTrue($this->isHeld($owner, 'document'));
-            $owner->executeStatement(
-                'CREATE POLICY arm ON document FOR SELECT USING (uploader_id = (SELECT proven_key()))',
-            );
-            $this->assertFalse($this->isHeld($owner, 'document'));
-        });
-    }
-
-    /**
-     * What each way of loosening the two policies of a table with rows of nobody does to its line.
-     *
-     * @param 'image_organization'|'image_proven_key' $policy
-     */
-    #[DataProvider('provideALooserPolicyOverRowsOfNobodyIsNotOneCases')]
-    #[Test]
-    public function aLooserPolicyOverRowsOfNobodyIsNotOne(string $policy, string $was, string $becomes): void
-    {
-        $policies = [
-            'image_organization' => 'USING (organization_id = (SELECT required_organization())) '
-                . 'WITH CHECK (organization_id IS NOT DISTINCT FROM (SELECT current_organization()))',
-            'image_proven_key' => 'FOR SELECT USING (organization_id IS NULL AND id = (SELECT proven_key()))',
-        ];
-
-        $this->andUndone(function (Connection $owner) use ($policies, $policy, $was, $becomes): void {
-            foreach ([$policies[$policy], \str_replace($was, $becomes, $policies[$policy])] as $turn => $body) {
-                $owner->executeStatement(\sprintf('DROP POLICY %s ON image', $policy));
-                $owner->executeStatement(\sprintf('CREATE POLICY %s ON image %s', $policy, $body));
-
-                $this->assertSame(
-                    0 === $turn ? 'id' : null,
-                    (self::policies($owner)['image'] ?? null)?->nobodysKeyColumn(),
-                    $body,
-                );
-            }
-
-            $this->assertFalse($this->isHeld($owner, 'image'), 'nor is it a table with no such rows');
-        });
-    }
-
-    /**
-     * @return iterable<string, array{'image_organization'|'image_proven_key', string, string}>
-     */
-    public static function provideALooserPolicyOverRowsOfNobodyIsNotOneCases(): iterable
-    {
-        yield 'a write that may forget the organization' => [
-            'image_organization', 'IS NOT DISTINCT FROM', 'IS NULL OR organization_id =',
-        ];
-        yield 'rows of nobody beside those of the organization' => [
-            'image_organization', 'USING (', 'USING (organization_id IS NULL OR ',
-        ];
-        yield 'the row of an organization, by its key' => ['image_proven_key', 'organization_id IS NULL AND ', ''];
-        yield 'every row of nobody' => ['image_proven_key', ' AND id = (SELECT proven_key())', ''];
-        yield 'a write by the key' => ['image_proven_key', 'FOR SELECT ', ''];
-    }
-
     /**
      * Runs work on the schema as its owner, and takes back whatever it did.
      *
@@ -312,11 +204,6 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
             $owner->rollBack();
             $owner->close();
         }
-    }
-
-    private function isHeld(Connection $connection, string $table): bool
-    {
-        return (self::policies($connection)[$table] ?? null)?->holdRowsToOrganization() ?? false;
     }
 
     /**
@@ -355,7 +242,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
-        $policies = self::policies($this->connection);
+        $policies = TablePolicies::of($this->connection);
         $entities = $this->organizationFixedByEntity();
         $facts = [];
 
@@ -376,37 +263,6 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         return $facts;
-    }
-
-    /**
-     * @return array<string, RowSecurityPolicies> by table, for the tables that have one
-     */
-    private static function policies(Connection $connection): array
-    {
-        $forced = [];
-        $policies = [];
-        /**
-         * @var list<array{
-         *     relname: string, forced: bool, permissive: bool, command: string, roles: string, using: ?string,
-         *     check: ?string
-         * }> $rows
-         */
-        $rows = $connection->fetchAllAssociative(self::POLICIES);
-
-        foreach ($rows as $row) {
-            $table = $row['relname'];
-            $forced[$table] = $row['forced'];
-            unset($row['relname'], $row['forced']);
-            $policies[$table][] = $row;
-        }
-
-        $judged = [];
-
-        foreach ($forced as $table => $isForced) {
-            $judged[$table] = new RowSecurityPolicies($isForced, $policies[$table] ?? []);
-        }
-
-        return $judged;
     }
 
     /**

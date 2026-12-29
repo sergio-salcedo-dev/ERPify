@@ -42,12 +42,14 @@ final class RefreshRealtimeCountsItsOrganizationFunctionalTest extends KernelTes
         self::bootKernel();
         RecordingHub::reset();
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
+        $this->enterOrganization();
         $this->connection->beginTransaction();
     }
 
     protected function tearDown(): void
     {
         $this->connection->rollBack();
+        $this->forgetLoggedAccounts($this->connection);
         RecordingHub::reset();
         parent::tearDown();
     }
@@ -55,7 +57,6 @@ final class RefreshRealtimeCountsItsOrganizationFunctionalTest extends KernelTes
     #[Test]
     public function theCountIsOfTheOrganizationOfTheEvent(): void
     {
-        $this->enterOrganization();
         $em = $this->service(EntityManagerInterface::class);
         $bankId = Uuid::generate();
         $em->persist(Bank::create($bankId, FixedTenantContext::ORGANIZATION_ID, 'Counted Bank', 'COUNTED'));

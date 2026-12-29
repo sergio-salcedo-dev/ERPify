@@ -103,8 +103,6 @@ final class Version20261229110000 extends AbstractMigration
         $this->addSql('ALTER TABLE identity_user RENAME privileged_lockout_alerted_at TO lockout_alerted_at');
         $this->addSql('ALTER TABLE identity_owed_administrator_alert ADD organization_id UUID DEFAULT NULL');
 
-        $this->addSql("ALTER TABLE event_store ADD CONSTRAINT event_store_membership_has_organization CHECK (aggregate_type <> 'Organization.Membership' OR tenant_id IS NOT NULL)");
-
         $this->addSql(<<<'SQL'
             CREATE VIEW organization_people WITH (security_invoker = true) AS
             SELECT
@@ -152,7 +150,6 @@ final class Version20261229110000 extends AbstractMigration
         );
 
         $this->addSql('DROP VIEW organization_people');
-        $this->addSql('ALTER TABLE event_store DROP CONSTRAINT event_store_membership_has_organization');
 
         $this->addSql(<<<'SQL'
             UPDATE identity_user

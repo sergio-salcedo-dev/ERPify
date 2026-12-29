@@ -382,7 +382,11 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
      */
     private function rowCount(string $sql, array $parameters = []): int
     {
-        $count = $this->connection->fetchOne($sql, $parameters);
+        // The rows are not committed, and the application is shown those of the event log by the id they are about.
+        $count = $this->rowSecurity()->provenBy(
+            $parameters['id'] ?? $parameters['p'] ?? $this->subjectId,
+            fn (): mixed => $this->connection->fetchOne($sql, $parameters),
+        );
         $this->assertIsNumeric($count);
 
         return (int) $count;

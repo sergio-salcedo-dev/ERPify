@@ -41,7 +41,7 @@ final class DatabaseRoleHoldersGateTest extends TestCase
     private const string TAKES_EVERY_CONNECTION = '/\bgetConnection(?:s|Names)\b/';
 
     /** `SET`, `set_config()` and `RESET` all have to name it. */
-    private const string NAMES_THE_SETTING = '/\bapp\.(?:organization_id|proven_key|erased_people)\b/';
+    private const string NAMES_THE_SETTING = '/\bapp\.(?:organization_id|proven_key|erased_people|projected_events)\b/';
 
     private const string TAKES_THE_NATIVE_HANDLE = '/\bgetNativeConnection\b/';
 
