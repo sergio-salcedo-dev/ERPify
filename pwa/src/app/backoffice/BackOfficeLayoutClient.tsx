@@ -142,6 +142,45 @@ const SIGN_OUT_OUTCOME: Record<HardNavigationFailure, SignOut> = {
   "not-committed": SignOut.STALLED,
 };
 
+function isUnderWay(signOut: SignOut): boolean {
+  return signOut === SignOut.LEAVING || signOut === SignOut.WAITING;
+}
+
+/**
+ * The only signal of a sign-out that survives the click. Both menus close on activation, so on every path but the
+ * expanded sidebar the relabelled entry is unmounted before it can say anything, and meanwhile the in-flight guard drops
+ * every menu-driven navigation.
+ *
+ * While it leaves it is `sr-only`: the sighted affordance is the relabelled entry. One that waits for its turn can take
+ * much longer, so there it is shown. A failure is an action error, so it is visible and `assertive` per DESIGN.md: a
+ * silent revert cannot tell "failed" from "never started". `superseded` is a failure too, because it arrives only once
+ * nobody left. The outcome is also a toast, which does not depend on this guarded subtree still being mounted.
+ *
+ * `<output>` carries the `status` role natively; `aria-live` is spelled out for the assistive technology that reads the
+ * attribute and not the implicit mapping.
+ */
+function SignOutStatus({ signOut, message }: Readonly<{ signOut: SignOut; message: string }>) {
+  const isWaiting = signOut === SignOut.WAITING;
+  const isFailure = signOut !== SignOut.IDLE && !isUnderWay(signOut);
+
+  return (
+    <output
+      aria-live={isFailure ? "assertive" : "polite"}
+      data-testid="bo-layout__leaving-status"
+      className={cn(
+        "bo-layout__leaving-status",
+        isFailure || isWaiting
+          ? "fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
+          : "sr-only",
+        isFailure && "border-destructive/30 bg-destructive/10 text-destructive",
+        isWaiting && "border-border bg-card text-foreground",
+      )}
+    >
+      {message}
+    </output>
+  );
+}
+
 /**
  * The standing warning an administrator without a live recovery secret sees on every back-office
  * page. Without one, the email-keyed lockout an attacker can hold has no way back for the one
@@ -285,18 +324,7 @@ export default function BackOfficeLayoutClient({
   // Sign-out is in flight. State rather than a ref because the click closes the menu, so a
   // second attempt needs it reopened — an asynchronous gap a re-render always wins.
   const [signOut, setSignOut] = useState<SignOut>(SignOut.IDLE);
-  const isWaiting = signOut === SignOut.WAITING;
-  const isLeaving = signOut === SignOut.LEAVING || isWaiting;
-  // A failure is an action error, so it is `assertive` per DESIGN.md and — unlike the busy
-  // window, whose sighted affordance is the relabelled entry — it is VISIBLE. Every surface
-  // but the expanded sidebar closes over that entry on activation, and on the sidebar a
-  // silent revert cannot distinguish "failed" from "never started", so an sr-only-only
-  // failure is the silent dismissal pwa/CLAUDE.md forbids.
-  // `SUPERSEDED` belongs here now, and its absence was a real gap rather than a nuance: it
-  // rendered `sr-only` and `polite`, so the only person who learned the sign-out had not happened
-  // was one using a screen reader. That was defensible while the report meant "someone else is
-  // leaving with the document" — it is not, now that it arrives only once nobody left.
-  const isSignOutFailure = signOut !== SignOut.IDLE && !isLeaving;
+  const isLeaving = isUnderWay(signOut);
 
   const handleNavigation = (path: string, action?: NavAction) => {
     // Read before closing: this is the only signal, once the Sheet is shut, of whether it WAS
@@ -464,33 +492,7 @@ export default function BackOfficeLayoutClient({
 
   return (
     <RequireAuth>
-      {/* The only signal that survives the click. Both menus close on activation, so on every
-          path but the expanded sidebar the relabelled entry is unmounted before it can say
-          anything — and meanwhile the in-flight guard drops every menu-driven navigation. This
-          announces that window to assistive technology, which is the surface that otherwise gets
-          nothing at all. It is `sr-only`, so it states the window without showing it: the sighted
-          affordance is the relabelled entry, which survives on the expanded sidebar and not on the
-          two menus that close over it. A sign-out that waits for its turn can take much longer, and
-          there it is shown. It only has to reach
-          the pre-outcome WAIT state — the outcome itself is a toast, which does not depend on
-          this guarded subtree still being mounted once it is known.
-          `<output>` carries the `status` role natively, so spelling it out would be redundant;
-          `aria-live` is spelled out anyway, for the assistive technology that reads the attribute
-          and not the implicit mapping. */}
-      <output
-        aria-live={isSignOutFailure ? "assertive" : "polite"}
-        data-testid="bo-layout__leaving-status"
-        className={cn(
-          "bo-layout__leaving-status",
-          isSignOutFailure || isWaiting
-            ? "fixed top-4 left-1/2 z-60 -translate-x-1/2 rounded-md border px-3 py-2 text-sm font-medium shadow-sm"
-            : "sr-only",
-          isSignOutFailure && "border-destructive/30 bg-destructive/10 text-destructive",
-          isWaiting && "border-border bg-card text-foreground",
-        )}
-      >
-        {signOutMessages[signOut]}
-      </output>
+      <SignOutStatus signOut={signOut} message={signOutMessages[signOut]} />
       <RecoveryReadinessProvider>
         <TooltipProvider>
           <div className="bo-layout min-h-screen bg-background flex font-sans">

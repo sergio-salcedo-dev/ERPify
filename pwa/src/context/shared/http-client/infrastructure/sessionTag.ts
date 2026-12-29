@@ -32,7 +32,9 @@ const askers = new Set<() => void>();
 /** Calls `ask` when this page learns that the session it knew is not the browser's any more, and stays on screen. */
 export function onSessionLeftBehind(ask: () => void): () => void {
   askers.add(ask);
-  return () => void askers.delete(ask);
+  return () => {
+    askers.delete(ask);
+  };
 }
 
 /** For a page that goes on whoever is signed in: it forgets the session it knew and asks who there is now. */
