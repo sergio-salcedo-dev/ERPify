@@ -15,14 +15,12 @@ use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Support\MercureClaims;
 use Erpify\Tests\Support\RealtimeHub\HubServer;
 use Erpify\Tests\Support\RealtimeHub\HubStreams;
+use Erpify\Tests\Support\RealtimeHub\HubTokens;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Mercure\Debug\TraceableHub;
 use Symfony\Component\Mercure\HubRegistry;
-use Symfony\Component\Mercure\Jwt\Grant;
-use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 
 /**
  * Who receives what, asked of the hub: two organizations with a real sign-in, the cookie of the real authorize route, a
@@ -202,11 +200,13 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
             $this->first->id,
             $this->first->value('bank'),
         );
-        $this->streams->open('banks only', [...$topics, $accounts, '*'], $this->token('subscribe', ...$topics));
-        $this->streams->open('the accounts of the bank', [$accounts], $this->token('subscribe', $accounts));
+        $forBanks = $this->tokens()->allowing('subscribe', ...$topics);
+        $forAccounts = $this->tokens()->allowing('subscribe', $accounts);
+        $this->streams->open('banks only', [...$topics, $accounts, '*'], $forBanks);
+        $this->streams->open('the accounts of the bank', [$accounts], $forAccounts);
         $this->streams->statuses();
 
-        $this->assertSame(200, $this->publish($this->applicationToken(), $accounts));
+        $this->assertSame(200, $this->server->publish($this->tokens()->application(), $accounts));
         $received = $this->streams->received('the accounts of the bank', 1);
         $this->assertSame(['{}'], $received['the accounts of the bank'] ?? null);
         $this->assertSame([], $received['banks only'] ?? null);
@@ -221,18 +221,15 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     private function aSubscriberPublishesNothing(string $cookie, array $topics, array $theirTopics): void
     {
         foreach ([...$topics, ...$theirTopics, self::OLD_TOPIC] as $topic) {
-            $this->assertSame(403, $this->publish($cookie, $topic), $topic);
-            $this->assertSame(403, $this->publish($cookie, $topic, private: false), $topic);
+            $this->assertSame(403, $this->server->publish($cookie, $topic), $topic);
+            $this->assertSame(403, $this->server->publishInPublic($cookie, $topic), $topic);
         }
     }
 
     /** @param list<string> $topics */
     private function aStreamEndsWithItsToken(array $topics): void
     {
-        $token = $this->tokenFactory()->create(
-            [new Grant(['subscribe'], $topics)],
-            ['exp' => new DateTimeImmutable('+3 seconds')],
-        );
+        $token = $this->tokens()->until(new DateTimeImmutable('+3 seconds'), ...$topics);
         $this->streams->open('for three seconds', $topics, $token);
         $this->assertSame(200, $this->streams->statuses()['for three seconds'] ?? null);
 
@@ -243,11 +240,12 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     private function aPreviousReleaseReachesNobody(string $cookie): void
     {
         $this->streams->open('a page of that release', [self::OLD_TOPIC], $cookie);
-        $this->streams->open('its own cookie', [self::OLD_TOPIC], $this->token('subscribe', self::OLD_TOPIC));
+        $its = $this->tokens()->allowing('subscribe', self::OLD_TOPIC);
+        $this->streams->open('its own cookie', [self::OLD_TOPIC], $its);
         $this->streams->statuses();
         $before = $this->streams->received('ours', 1);
 
-        $this->assertSame(200, $this->publish($this->token('publish', '*'), self::OLD_TOPIC));
+        $this->assertSame(200, $this->server->publish($this->tokens()->allowing('publish', '*'), self::OLD_TOPIC));
         $after = $this->streams->received('its own cookie', 1);
 
         $this->assertSame(['{}'], $after['its own cookie'] ?? null);
@@ -269,14 +267,14 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
 
     private function theApplicationPublishesOnlyInsideAnOrganization(): void
     {
-        $own = $this->applicationToken();
+        $own = $this->tokens()->application();
         $this->assertSame([], MercureClaims::of($own)->subscribe);
 
         $inside = \sprintf('urn:erpify:org:%s:backoffice:banks', $this->first->id);
-        $this->assertSame(200, $this->publish($own, $inside));
-        $this->assertSame(403, $this->publish($own, self::OLD_TOPIC));
-        $this->assertSame(403, $this->publish($own, self::OLD_TOPIC, private: false));
-        $this->assertSame(403, $this->publish($own, '*'));
+        $this->assertSame(200, $this->server->publish($own, $inside));
+        $this->assertSame(403, $this->server->publish($own, self::OLD_TOPIC));
+        $this->assertSame(403, $this->server->publishInPublic($own, self::OLD_TOPIC));
+        $this->assertSame(403, $this->server->publish($own, '*'));
     }
 
     private function nobodyListsTheSubscriptions(string $cookie): void
@@ -350,43 +348,9 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
         $this->server->deliver(1);
     }
 
-    private function publish(string $token, string $topic, bool $private = true): int
+    private function tokens(): HubTokens
     {
-        $request = \curl_init($this->server->hub());
-        $this->assertInstanceOf(CurlHandle::class, $request);
-        \curl_setopt_array($request, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
-            CURLOPT_POSTFIELDS => \http_build_query(
-                ['topic' => $topic, 'data' => '{}', ...($private ? ['private' => 'on'] : [])],
-            ),
-        ]);
-        \curl_exec($request);
-
-        return \curl_getinfo($request, CURLINFO_RESPONSE_CODE);
-    }
-
-    /** The one the application publishes with. */
-    private function applicationToken(): string
-    {
-        $hub = $this->service(HubRegistry::class)->getHub();
-        $this->assertInstanceOf(TraceableHub::class, $hub);
-
-        return $hub->getProvider()->getJwt();
-    }
-
-    /** A token the application does not make, signed as the hub accepts it. */
-    private function token(string $action, string ...$topics): string
-    {
-        return $this->tokenFactory()->create([new Grant([$action], \array_values($topics))]);
-    }
-
-    private function tokenFactory(): TokenFactoryInterface
-    {
-        $factory = $this->service(HubRegistry::class)->getHub()->getFactory();
-        $this->assertInstanceOf(TokenFactoryInterface::class, $factory);
-
-        return $factory;
+        return new HubTokens($this->service(HubRegistry::class));
     }
 
     /**

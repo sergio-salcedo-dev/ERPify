@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support\RealtimeHub;
 
+use CurlHandle;
 use RuntimeException;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Process\Process;
 
 /**
@@ -51,7 +53,8 @@ final readonly class HubServer
         $this->origin = 'http://localhost:' . $port;
         $this->directory = \sys_get_temp_dir() . '/' . \uniqid('realtime-hub-', true);
         $this->environment = [
-            ...\array_fill_keys(\array_map(\strval(...), \array_keys([...$_ENV, ...\getenv()])), false),
+            // Dotenv sets its variables there and not for `getenv()`, and `Process` hands both to its child.
+            ...\array_fill_keys(\array_map(\strval(...), Request::createFromGlobals()->server->keys()), false),
             ...self::committedDefaults(),
             ...\array_intersect_key(\getenv(), \array_flip(self::INHERITED)),
             'APP_ENV' => 'prod',
@@ -74,7 +77,11 @@ final readonly class HubServer
         $files->dumpFile($this->directory . '/Caddyfile', $this->configuration($port));
         // To a file: a pipe nobody reads fills up and stalls the server.
         $this->server = Process::fromShellCommandline(
-            \sprintf('exec frankenphp run --config "$%1$s/Caddyfile" >"$%1$s/%2$s" 2>&1', HubKernel::CACHE_DIR, self::LOG),
+            \sprintf(
+                'exec frankenphp run --config "$%1$s/Caddyfile" >"$%1$s/%2$s" 2>&1',
+                HubKernel::CACHE_DIR,
+                self::LOG,
+            ),
             env: $this->environment,
             timeout: null,
         );
@@ -88,12 +95,24 @@ final readonly class HubServer
         return $this->origin . '/.well-known/mercure';
     }
 
+    /** The hub's answer to a private update, sent by whoever holds the token. */
+    public function publish(string $token, string $topic): int
+    {
+        return $this->post($token, ['topic' => $topic, 'data' => '{}', 'private' => 'on']);
+    }
+
+    public function publishInPublic(string $token, string $topic): int
+    {
+        return $this->post($token, ['topic' => $topic, 'data' => '{}']);
+    }
+
     /** @return array<string, string> the environment the running server holds, as the system tells it */
     public function environment(): array
     {
+        $environment = (string) \file_get_contents('/proc/' . $this->server->getPid() . '/environ');
         $held = [];
 
-        foreach (\explode("\0", (string) \file_get_contents('/proc/' . $this->server->getPid() . '/environ')) as $line) {
+        foreach (\explode("\0", $environment) as $line) {
             [$name, $value] = \explode('=', $line, 2) + ['', ''];
             $held[$name] = $value;
         }
@@ -101,12 +120,13 @@ final readonly class HubServer
         return \array_diff_key($held, ['' => '']);
     }
 
-    /** @return array<string, string> the values of `api/.env`, which the repository holds and every environment starts from */
+    /** @return array<string, string> the values of `api/.env`, which the repository holds */
     public static function committedDefaults(): array
     {
         $values = [];
+        $file = (string) \file_get_contents(\dirname(__DIR__, 3) . '/.env');
 
-        foreach ((new Dotenv())->parse((string) \file_get_contents(\dirname(__DIR__, 3) . '/.env')) as $name => $value) {
+        foreach ((new Dotenv())->parse($file) as $name => $value) {
             if (\is_string($value)) {
                 $values[(string) $name] = $value;
             }
@@ -203,6 +223,21 @@ final readonly class HubServer
         $this->stop();
 
         throw new RuntimeException('The server did not answer: ' . $said);
+    }
+
+    /** @param array<string, string> $update */
+    private function post(string $token, array $update): int
+    {
+        $request = \curl_init($this->hub());
+        \assert($request instanceof CurlHandle);
+        \curl_setopt_array($request, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
+            CURLOPT_POSTFIELDS => \http_build_query($update),
+        ]);
+        \curl_exec($request);
+
+        return \curl_getinfo($request, CURLINFO_RESPONSE_CODE);
     }
 
     private static function freePort(): int

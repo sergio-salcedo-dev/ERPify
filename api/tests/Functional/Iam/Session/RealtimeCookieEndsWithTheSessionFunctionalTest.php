@@ -66,8 +66,9 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
             $id,
         );
         $owner->executeStatement(
-            'WITH factor AS (DELETE FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid) RETURNING scope_id::text AS scope)'
-            . ' DELETE FROM dek_keystore WHERE encryption_scope_id IN (SELECT scope FROM factor)',
+            'WITH factor AS (DELETE FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid)'
+            . ' RETURNING scope_id::text AS scope) DELETE FROM dek_keystore'
+            . ' WHERE encryption_scope_id IN (SELECT scope FROM factor)',
             $id,
         );
         $owner->executeStatement('DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)', $id);
