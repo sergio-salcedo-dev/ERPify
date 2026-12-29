@@ -101,7 +101,9 @@ Each scenario says what the new ones are.
 | Alerts go to the locked person's administrators | `WorkWithNobodyInContextFunctionalTest`, `AlertAdministratorsOfLockoutsTest`, `DeliverOwedAdministratorAlertsTest` |
 | A withdrawn person is still listed and erased by whoever provisioned them, and by nobody else | `PeopleOfAnOrganizationFunctionalTest` |
 | Policies, foreign keys, suffixes gone | `TenancyTablePolicyGateTest`, `RowSecurityEfficacyGateTest` |
-| Neither the organization nor the key outlives a request | `RowSecurityResetGateTest`, seven endings each |
+| Neither the organization, the key nor the people of an erasure outlive a request | `RowSecurityResetGateTest`, seven endings each |
+| The key and the reach of an erasure live at once, nested either way, through a rollback | `RowSecurityReachFunctionalTest`, as `erpify_app` |
+| A row of the trail about a person is in their organization's, found with nobody in context | `IdentityAuditOrganizationFunctionalTest`, as `erpify_app` |
 | The organization routes read the context | the harness; Behat `organization/read.feature` |
 | An invitation racing the erasure of the person invited leaves no row that names them, in both orders | `InvitingAPersonBeingErasedFunctionalTest`, two processes |
 | An account of no organization is counted by the migration, listed, and given to the organization named and no other, with a row in the trail | `AccountsOfNoOrganizationFunctionalTest` |
@@ -136,7 +138,8 @@ Whether a person is a member of the organization in context (`MembershipReposito
 harness stays green with the policies on (113 tests of the isolation filter), and the test over the owner's connection turns
 red. The invitation without the lock on the known account, and the repeated erasure without the invitations: 2 red each.
 
-Also seen red: `within()` entered inside `actingFor()`; the key policy without `FOR SELECT`, and a third policy, by G1; a
+Also seen red: each setting left out of what the connection is sent, over the tests of the three; the membership read without the
+proven key when a row of the trail asks whose it is (4 red, each row nobody's); `within()` entered inside `actingFor()`; the key policy without `FOR SELECT`, and a third policy, by G1; a
 connection that keeps the key of the request before, by the reset gate. A probe through the running stack left its session
 behind (6 rows became 9 with the tests green) before it connected as the owner.
 
@@ -146,6 +149,8 @@ behind (6 rows became 9 with the tests green) before it connected as the owner.
 - The invitation of a person known elsewhere cannot be accepted or listed, and the roles asked for them are not kept: G3's two
   clauses, and mt-12 in `story-plan.md`.
 - An identity withdrawn by one organization while another holds a live invitation to it: mt-12 in `story-plan.md`.
+- The evidence of an erasure and of its repetition sums the invitations of every organization: held back by the mark of
+  `identity:gdpr:erase-subject` in `api/.tenant-entry-points`, and bounded by mt-14 in `story-plan.md`.
 - The previous release refuses every sign-in on the migrated schema: `docs/deployment-guide.md`.
 
 ## Verification

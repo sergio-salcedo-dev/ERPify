@@ -7,13 +7,13 @@ namespace Erpify\Tests\Functional\Gate;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
-use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableRules;
@@ -36,6 +36,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class RowSecurityEfficacyGateTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use ResolvesRowSecurity;
 
     private Connection $connection;
 
@@ -172,7 +173,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         $everything = \sprintf('SELECT id FROM %s', $table);
         $keyed = $this->ids($owner, \sprintf('%s WHERE %s = ?', $everything, $column), $key);
         $this->assertContains($id, $keyed);
-        $rowSecurity = $this->service(RowSecurityOrganization::class);
+        $rowSecurity = $this->rowSecurity();
 
         foreach ([null, $this->mine->id] as $organizationId) {
             $this->service(ScopedTenantContext::class)->enter($organizationId);

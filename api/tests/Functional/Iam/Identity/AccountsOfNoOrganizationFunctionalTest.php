@@ -162,8 +162,8 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
     private function grantsInTheTrail(): array
     {
         return $this->owner->fetchAllNumeric(
-            "SELECT resource_id, organization_id FROM audit_log WHERE action = 'USER_MEMBERSHIP_GRANTED' AND level = 'security'"
-            . " AND resource_type = 'User' AND actor_type = 'system'",
+            "SELECT resource_id, organization_id FROM audit_log WHERE action = 'USER_MEMBERSHIP_GRANTED'"
+            . " AND level = 'security' AND resource_type = 'User' AND actor_type = 'system'",
         );
     }
 

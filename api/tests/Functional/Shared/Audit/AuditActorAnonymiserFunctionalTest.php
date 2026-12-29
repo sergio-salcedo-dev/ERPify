@@ -16,7 +16,6 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditActorAnonymiser;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -39,7 +38,6 @@ use UnexpectedValueException;
 #[CoversClass(ActorAnonymisationResult::class)]
 final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
 {
-    use ResolvesRowSecurity;
     use SeatsAnOrganization;
 
     private const string CLIENT_IP = '203.0.113.7';

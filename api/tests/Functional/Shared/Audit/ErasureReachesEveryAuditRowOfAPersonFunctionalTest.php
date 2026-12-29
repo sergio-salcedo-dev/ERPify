@@ -17,7 +17,6 @@ use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
-use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -40,7 +39,6 @@ final class ErasureReachesEveryAuditRowOfAPersonFunctionalTest extends KernelTes
 {
     use PlantsAuditRowsOfEveryone;
     use ResolvesContainerServices;
-    use ResolvesRowSecurity;
     use SeatsAnOrganization;
 
     private Connection $connection;

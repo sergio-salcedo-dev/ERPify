@@ -18,8 +18,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * an operator: which organization such a person belongs to is written nowhere, so nothing here infers it.
  *
  * The account is locked first, so the membership is not granted to a person an erasure is deleting, and the row of the
- * trail about them is not written after the erasure has gone over it. That row is in the trail of the organization given,
- * and an action of its own rather than a grant of roles: the person keeps the ones they had.
+ * trail about them is not written after the erasure has gone over it. That row is in the trail of the organization
+ * given, and an action of its own rather than a grant of roles: the person keeps the ones they had.
  */
 final readonly class GiveAccountToOrganization
 {

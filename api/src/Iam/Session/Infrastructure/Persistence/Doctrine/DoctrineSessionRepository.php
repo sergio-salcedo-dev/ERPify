@@ -61,6 +61,8 @@ final readonly class DoctrineSessionRepository implements SessionRepository
 {
     private const string USER_ID_FILTER = 's.userId = :userId';
 
+    private const string ORGANIZATION_FILTER = 's.organizationId = :organizationId';
+
     /**
      * The lifecycle half of admissibility, alone. It is a constant of its own rather than part of
      * {@see andWhereAdmissibleNow()} because the bulk revocation needs exactly this half and not the temporal
@@ -132,7 +134,7 @@ final readonly class DoctrineSessionRepository implements SessionRepository
         $session = $this->convertingStoreFailure(fn (): mixed => $this->rowSecurity->actingFor(
             $organizationId,
             fn (): mixed => $this->admissibleById($id)
-                ->andWhere('s.organizationId = :organizationId')
+                ->andWhere(self::ORGANIZATION_FILTER)
                 ->setParameter('organizationId', $organizationId)
                 ->getQuery()
                 ->setLockMode(LockMode::PESSIMISTIC_WRITE)
@@ -180,7 +182,7 @@ final readonly class DoctrineSessionRepository implements SessionRepository
             ->select('s.id')
             ->from(Session::class, 's')
             ->where(self::USER_ID_FILTER)
-            ->andWhere('s.organizationId = :organizationId')
+            ->andWhere(self::ORGANIZATION_FILTER)
             ->andWhere(self::ACTIVE_STATUS_FILTER)
             ->orderBy('s.id', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)
@@ -213,7 +215,7 @@ final readonly class DoctrineSessionRepository implements SessionRepository
             fn (string $organizationId): mixed => $this->entityManager->createQueryBuilder()
                 ->delete(Session::class, 's')
                 ->where(self::USER_ID_FILTER)
-                ->andWhere('s.organizationId = :organizationId')
+                ->andWhere(self::ORGANIZATION_FILTER)
                 ->setParameter('userId', $userId)
                 ->setParameter('organizationId', $organizationId)
                 ->getQuery()
@@ -240,7 +242,7 @@ final readonly class DoctrineSessionRepository implements SessionRepository
                     ->set('s.revokedAt', ':now')
                     ->set('s.updatedAt', ':now')
                     ->where(self::USER_ID_FILTER)
-                    ->andWhere('s.organizationId = :organizationId')
+                    ->andWhere(self::ORGANIZATION_FILTER)
                     ->andWhere(self::ACTIVE_STATUS_FILTER)
                     ->setParameter('revoked', SessionStatus::REVOKED->value)
                     ->setParameter('active', SessionStatus::ACTIVE->value)

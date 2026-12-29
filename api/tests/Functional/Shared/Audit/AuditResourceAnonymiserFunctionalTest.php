@@ -16,7 +16,6 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -44,7 +43,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditResourceAnonymiser::class)]
 final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
 {
-    use ResolvesRowSecurity;
     use SeatsAnOrganization;
 
     private const string SUBJECT_ID = '0190f300-0000-7000-8000-0000000000b1';

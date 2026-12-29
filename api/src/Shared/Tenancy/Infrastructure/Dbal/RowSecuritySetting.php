@@ -8,8 +8,8 @@ use Doctrine\DBAL\Driver\Connection;
 
 /**
  * Keeps the settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in flight,
- * its organization, its proven key and the people it erases, by comparing them before every statement instead of setting them when
- * a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
+ * its organization, its proven key and the people it erases, by comparing them before every statement instead of
+ * setting them when a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
  * ran, an exception or a killed handler leaves nothing behind: a value may still be on the idle connection, and

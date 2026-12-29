@@ -31,6 +31,8 @@
 #
 # What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that
 # source's alias; and an entity or a table named literally wherever a query or a load takes one.
+# The comparison may be held in a private constant of the same class, written as one literal and given alone to
+# `where()` or `andWhere()` as `self::NAME`. Any other constant is a condition nobody can read.
 #
 # What a green does NOT prove. TenantPredicateBlindSpotGateTest pins each as a source that passes:
 #   - That the value bound is the right organization. The tenant isolation harness reads behaviour.

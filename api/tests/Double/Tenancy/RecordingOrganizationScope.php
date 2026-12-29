@@ -8,8 +8,8 @@ use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Override;
 
 /**
- * Runs the work, keeps which organization each piece of it was put in, and says in `$current` which one it is running for,
- * for a double inside the work to read.
+ * Runs the work, keeps which organization each piece of it was put in, and says in `$current` which one it is running
+ * for, for a double inside the work to read.
  *
  * @internal
  */
