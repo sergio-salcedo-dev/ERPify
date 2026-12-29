@@ -39,7 +39,8 @@ final class Version20261229053000 extends AbstractMigration
                 . 'AND (SELECT COUNT(*) <> 1 FROM organization)',
             ),
             'There are previews of documents that do not exist, and whose they are can only be told when there is '
-            . 'exactly one organization. Let the orphan sweep release them, then migrate again.',
+            . 'exactly one organization. Start the previous image and its workers, let the orphan sweep finish, and '
+            . 'deploy again.',
         );
 
         $this->addSql('ALTER TABLE image ADD organization_id UUID');

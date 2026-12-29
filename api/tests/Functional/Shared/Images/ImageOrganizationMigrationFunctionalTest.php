@@ -12,6 +12,7 @@ use DoctrineMigrations\Version20261229053000;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\RepositoryRoot;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -64,6 +65,7 @@ final class ImageOrganizationMigrationFunctionalTest extends KernelTestCase
         }
 
         $expected[$this->image()] = null;
+        $expected[$this->avatar()] = null;
         \ksort($expected);
 
         $this->migrate('up');
@@ -93,6 +95,53 @@ final class ImageOrganizationMigrationFunctionalTest extends KernelTestCase
             $this->owner->fetchAllKeyValue('SELECT id, organization_id FROM image'),
         );
         $this->assertFalse($this->refuses('down'));
+    }
+
+    /**
+     * A logo stored before the migration and attached to its bank after it is of nobody, and no request shows it. The
+     * statements of the deployment guide are run as they are written there.
+     */
+    #[Test]
+    public function theGuideFindsAndRepairsALogoAttachedWhileItMigrated(): void
+    {
+        [$unattached, $repair, $unheld] = $this->statementsOfTheGuide();
+        $organizationId = $this->organization();
+        $this->logoOf($organizationId);
+        $this->owner->executeStatement('UPDATE image SET organization_id = ?', [$organizationId]);
+        $this->assertSame([], $this->owner->fetchAllAssociative($unattached));
+
+        $other = $this->organization();
+        $late = $this->logoOf($other);
+        $this->avatar();
+        $abandoned = $this->image();
+
+        $this->assertSame([$other => $late], $this->owner->fetchAllKeyValue($unattached));
+        $this->assertSame(
+            [$abandoned],
+            $this->owner->fetchFirstColumn($unheld),
+            'one a bank or a user holds is not left over',
+        );
+
+        $this->assertSame(1, $this->owner->executeStatement($repair));
+        $this->assertSame([], $this->owner->fetchAllAssociative($unattached));
+        $this->assertSame($other, $this->owner->fetchOne('SELECT organization_id FROM image WHERE id = ?', [$late]));
+    }
+
+    /**
+     * @return array{string, string, string}
+     */
+    private function statementsOfTheGuide(): array
+    {
+        $guide = \file_get_contents(RepositoryRoot::path() . '/docs/deployment-guide.md');
+        $this->assertIsString($guide);
+        $this->assertSame(
+            1,
+            \preg_match('/^### The release that gives images an organization$(.+?)^### /ms', $guide, $section),
+        );
+        \preg_match_all('/^```sql\n(.+?)^```$/ms', $section[1], $statements);
+        $this->assertCount(3, $statements[1]);
+
+        return [$statements[1][0], $statements[1][1], $statements[1][2]];
     }
 
     private function migrate(string $direction): void
@@ -167,6 +216,20 @@ final class ImageOrganizationMigrationFunctionalTest extends KernelTestCase
             'INSERT INTO bank (id, organization_id, name, name_normalized, short_name, logo_image_id, created_at, '
             . "updated_at) VALUES (:id, :id, 'Bank', 'bank', 'BANK', :image, now(), now())",
             ['id' => $organizationId, 'image' => $image],
+        );
+
+        return $image;
+    }
+
+    private function avatar(): string
+    {
+        $image = $this->image();
+        $id = Uuid::generate();
+        $this->owner->executeStatement(
+            'INSERT INTO identity_user (id, email, roles, status, failed_attempts, privileged_lockout_seq, '
+            . 'privileged_lockout_reported_seq, avatar_image_id, created_at, updated_at) '
+            . "VALUES (:id, :email, '[]', 'ACTIVE', 0, 0, 0, :image, now(), now())",
+            ['id' => $id, 'email' => $id . '@erpify.test', 'image' => $image],
         );
 
         return $image;
