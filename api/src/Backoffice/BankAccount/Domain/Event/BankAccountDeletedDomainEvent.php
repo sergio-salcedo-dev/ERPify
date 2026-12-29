@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Domain\Event;
 
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
 /**
@@ -12,7 +12,7 @@ use Override;
  * the PII-free snapshot: the realtime collection topic is keyed by the owning `bankId` (not the
  * account id), so the publisher needs it to notify the bank's accounts list.
  */
-final class BankAccountDeletedDomainEvent extends DomainEvent
+final class BankAccountDeletedDomainEvent extends OrganizationDomainEvent
 {
     use CarriesBankAccountSnapshot;
 

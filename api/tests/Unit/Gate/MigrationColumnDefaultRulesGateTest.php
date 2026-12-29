@@ -8,6 +8,7 @@ use Erpify\Tests\Support\MigrationColumnDefaults;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,6 +36,28 @@ final class MigrationColumnDefaultRulesGateTest extends TestCase
         $this->assertSame(['audit_log.organization_id'], MigrationColumnDefaults::violationsIn(
             "addSql('ALTER TABLE audit_log ADD organization_id UUID NOT NULL')",
         ));
+    }
+
+    #[Test]
+    #[TestWith(["\$this->addSql(\\sprintf('ALTER TABLE %s ADD organization_id UUID', \$table));", 1])]
+    #[TestWith(["\$this->addSql(\\sprintf('ALTER TABLE bank ADD %s UUID', \$column));", 1])]
+    #[TestWith(["\$this->addSql(\\sprintf('ALTER TABLE %s ALTER x SET NOT NULL', \$table));", 1])]
+    #[TestWith(["\$this->addSql(<<<'SQL'\nALTER TABLE bank ADD x UUID NOT NULL\nSQL);", 1])]
+    #[TestWith(["\$this->addSql('ALTER TABLE bank ' . \$add . 'ADD x UUID NOT NULL');", 1])]
+    #[TestWith(["\$this->addSql('ALTER TABLE bank ADD x UUID NOT NULL');", 0])]
+    #[TestWith(["\$this->addSql(\\sprintf('ALTER TABLE %s ADD CONSTRAINT x CHECK (y IS NOT NULL)', \$table));", 0])]
+    public function itRefusesAColumnStatementItCannotRead(string $source, int $refused): void
+    {
+        $this->assertCount($refused, MigrationColumnDefaults::unreadableColumnStatementsIn($source));
+    }
+
+    #[Test]
+    public function itReadsAColumnAcrossConcatenatedLiterals(): void
+    {
+        $source = "\$this->addSql('ALTER TABLE bank '\n    . 'ADD x UUID NOT NULL');";
+
+        $this->assertSame([], MigrationColumnDefaults::unreadableColumnStatementsIn($source));
+        $this->assertSame(['bank.x'], MigrationColumnDefaults::violationsIn($source));
     }
 
     /**

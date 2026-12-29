@@ -27,6 +27,9 @@ use Throwable;
  */
 final class InMemoryBankAccountRepository implements BankAccountRepository
 {
+    /** @var list<string> the organization of each count, in order */
+    public array $receivedOrganizationIds = [];
+
     private bool $firstCallDone = false;
 
     public function __construct(
@@ -55,20 +58,22 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     }
 
     #[Override]
-    public function findById(string $id): ?BankAccount
+    public function findById(string $organizationId, string $id): ?BankAccount
     {
         throw new LogicException('BankDeleter never reads single accounts.');
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?BankAccount
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount
     {
         throw new LogicException('BankDeleter never reads single accounts.');
     }
 
     #[Override]
-    public function countByBankId(string $bankId): int
+    public function countByBankId(string $organizationId, string $bankId): int
     {
+        $this->receivedOrganizationIds[] = $organizationId;
+
         if (!$this->firstCallDone) {
             $this->firstCallDone = true;
 

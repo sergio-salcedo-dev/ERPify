@@ -7,7 +7,7 @@ Feature: Delete a bank account
   # scenario isolates the delete path from the cost of creating the account. Only a CLOSED account is
   # deletable; the precondition lives in the aggregate.
   Scenario: Successfully delete a CLOSED bank account
-    Given I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1de00-0000-7000-8000-000000000001', '11111111-1111-7000-8000-000000000003', 'Closing Holder', 'FR7630006000011234567890189', NULL, NULL, 'EUR', 'CLOSED', NOW(), NOW())" on connection "seed"
+    Given I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1de00-0000-7000-8000-000000000001', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Closing Holder', 'FR7630006000011234567890189', NULL, NULL, 'EUR', 'CLOSED', NOW(), NOW())" on connection "seed"
     And there should have 1 "Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount" entities found by "id=acc1de00-0000-7000-8000-000000000001"
     When I send a "DELETE" request to "/backoffice/bank-accounts/acc1de00-0000-7000-8000-000000000001"
     Then the response status code should be 204

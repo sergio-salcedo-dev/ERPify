@@ -256,7 +256,9 @@ Erpify\Backoffice\Bank\Domain\Entity\Bank::$organizationId => non-person
 Erpify\Backoffice\Bank\Domain\Entity\Bank::$logoImageId => non-person
 # The id of a user's avatar: an `Image` row, never a person; its release is a queued request, not an erasure.
 Erpify\Iam\Identity\Domain\Entity\User::$avatarImageId => non-person
+Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::$organizationId => non-person
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::$bankId => non-person
+Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$organizationId => non-person
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$bankAccountId => non-person
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence::$documentId => non-person
 Erpify\Organization\Membership\Domain\Entity\Membership::$organizationId => non-person

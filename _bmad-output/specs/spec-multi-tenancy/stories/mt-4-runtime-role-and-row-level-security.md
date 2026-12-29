@@ -2,7 +2,7 @@
 title: 'mt-4: Runtime database role and row-level security, proven on Bank'
 type: 'feature'
 created: '2026-12-28'
-status: 'in-review'
+status: 'done'
 baseline_commit: '17971072'
 route: 'dispatch'
 context:

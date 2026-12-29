@@ -70,6 +70,9 @@ final class OwnerConnection
      * Refreshes the planner's statistics of a table with the rows the application's open transaction wrote, which no
      * other session sees. The privilege it needs is one no statement of the application uses, so it is granted here
      * and taken back.
+     *
+     * ANALYZE skips a table it may not touch with a warning alone, and a session hears of a grant made by another only
+     * when it takes a lock it does not hold. So one is taken, and the privilege is read back before it is relied on.
      */
     public static function letAnalyze(Connection $application, string $table): void
     {
@@ -83,16 +86,34 @@ final class OwnerConnection
         $owner->executeStatement(\sprintf('GRANT MAINTAIN ON %s TO %s', $table, $role));
 
         try {
-            // A transaction that has already read the table holds its lock and does not look at the grant again, and
-            // ANALYZE then skips the table with a warning nobody sees. A lock it does not hold makes it look.
-            if ($application->isTransactionActive()) {
-                $application->executeStatement(\sprintf('LOCK TABLE %s IN SHARE UPDATE EXCLUSIVE MODE', $table));
+            self::hearOfTheGrant($application);
+
+            if (true !== $application->fetchOne("SELECT has_table_privilege(?, 'MAINTAIN')", [$table])) {
+                throw new RuntimeException(\sprintf('ANALYZE would skip "%s".', $table));
             }
 
             $application->executeStatement('ANALYZE ' . $table);
         } finally {
             $owner->executeStatement(\sprintf('REVOKE MAINTAIN ON %s FROM %s', $table, $role));
         }
+    }
+
+    /**
+     * The lock is given back, inside a transaction by a savepoint, so the next call takes it afresh.
+     */
+    private static function hearOfTheGrant(Connection $application): void
+    {
+        $probe = 'SELECT 1 FROM pg_ts_template LIMIT 1';
+
+        if (!$application->isTransactionActive()) {
+            $application->executeQuery($probe);
+
+            return;
+        }
+
+        $application->createSavepoint('hear_of_the_grant');
+        $application->executeQuery($probe);
+        $application->rollbackSavepoint('hear_of_the_grant');
     }
 
     /**

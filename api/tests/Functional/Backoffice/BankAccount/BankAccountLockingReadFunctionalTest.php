@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountRepository;
@@ -71,14 +72,19 @@ final class BankAccountLockingReadFunctionalTest extends KernelTestCase
             ));
             $this->entityManager->flush();
             $this->entityManager->persist(
-                BankAccount::create($accountId, $bankId, 'Juan Pérez', $this->unusedIban($accountId)),
+                BankAccount::create(
+                    $accountId,
+                    FixedTenantContext::ORGANIZATION_ID,
+                    $bankId,
+                    new BankAccountDetails('Juan Pérez', $this->unusedIban($accountId)),
+                ),
             );
             $this->entityManager->flush();
 
             // Anti-vacuity, and it is the whole precondition: the identity map must HOLD the aggregate when
             // the locking read runs. Without this the case degrades into "a read of a row that is not
             // there", which `find()` answers correctly too and which proves nothing about this method.
-            $managed = $this->accounts->findById($accountId);
+            $managed = $this->accounts->findById(FixedTenantContext::ORGANIZATION_ID, $accountId);
 
             $this->assertInstanceOf(BankAccount::class, $managed);
             $this->assertTrue(
@@ -92,7 +98,7 @@ final class BankAccountLockingReadFunctionalTest extends KernelTestCase
 
             $this->assertNotInstanceOf(
                 BankAccount::class,
-                $this->accounts->findByIdForUpdate($accountId),
+                $this->accounts->findByIdForUpdate(FixedTenantContext::ORGANIZATION_ID, $accountId),
                 'the locking read answered from the identity map instead of from the row, so a caller that '
                 . 'had already loaded this account would decide the fate of an aggregate that is gone',
             );

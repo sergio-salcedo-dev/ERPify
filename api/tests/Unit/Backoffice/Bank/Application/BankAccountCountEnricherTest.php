@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\Bank\Application;
 
 use Erpify\Backoffice\Bank\Application\BankAccountCountEnricher;
+use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Domain\Entity\Mother\BankMother;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +32,7 @@ final class BankAccountCountEnricherTest extends TestCase
             BankMother::create(self::BANK_C, 'Bank C', 'BC'),
         ];
 
-        $enriched = (new BankAccountCountEnricher($counter))->enrichAll($banks);
+        $enriched = (new BankAccountCountEnricher($counter))->enrichAll(FixedTenantContext::ORGANIZATION_ID, $banks);
 
         $this->assertCount(3, $enriched);
         $this->assertSame(12, $enriched[0]->accountCount);
@@ -46,13 +48,14 @@ final class BankAccountCountEnricherTest extends TestCase
             $counter->receivedBankIds,
             'Every id is resolved in a single batched call, never one call per bank.',
         );
+        $this->assertSame([FixedTenantContext::ORGANIZATION_ID], $counter->receivedOrganizationIds);
     }
 
     public function testEnrichAllOnAnEmptyListStillResolvesAnEmptyBatchWithoutFailing(): void
     {
         $counter = new InMemoryBankAccountCounter();
 
-        $enriched = (new BankAccountCountEnricher($counter))->enrichAll([]);
+        $enriched = (new BankAccountCountEnricher($counter))->enrichAll(FixedTenantContext::ORGANIZATION_ID, []);
 
         $this->assertSame([], $enriched);
         $this->assertSame([[]], $counter->receivedBankIds);
@@ -61,19 +64,25 @@ final class BankAccountCountEnricherTest extends TestCase
     public function testEnrichPairsTheSingleBankWithItsCount(): void
     {
         $counter = new InMemoryBankAccountCounter([self::BANK_A => 7]);
-        $bank = BankMother::create(self::BANK_A, 'Bank A', 'BA');
+        $bank = Bank::create(self::BANK_A, FixedTenantContext::OTHER_ORGANIZATION_ID, 'Bank A', 'BA');
 
         $enriched = (new BankAccountCountEnricher($counter))->enrich($bank);
 
+        $this->assertSame([FixedTenantContext::OTHER_ORGANIZATION_ID], $counter->receivedOrganizationIds);
         $this->assertSame(7, $enriched->accountCount);
         $this->assertSame($bank, $enriched->bank);
     }
 
     public function testCountForReturnsTheCountForAPresentIdAndZeroForAnAbsentOne(): void
     {
-        $enricher = new BankAccountCountEnricher(new InMemoryBankAccountCounter([self::BANK_A => 5]));
+        $counter = new InMemoryBankAccountCounter([self::BANK_A => 5]);
+        $enricher = new BankAccountCountEnricher($counter);
 
-        $this->assertSame(5, $enricher->countFor(self::BANK_A));
-        $this->assertSame(0, $enricher->countFor(self::BANK_B));
+        $this->assertSame(5, $enricher->countFor(FixedTenantContext::ORGANIZATION_ID, self::BANK_A));
+        $this->assertSame(0, $enricher->countFor(FixedTenantContext::OTHER_ORGANIZATION_ID, self::BANK_B));
+        $this->assertSame(
+            [FixedTenantContext::ORGANIZATION_ID, FixedTenantContext::OTHER_ORGANIZATION_ID],
+            $counter->receivedOrganizationIds,
+        );
     }
 }

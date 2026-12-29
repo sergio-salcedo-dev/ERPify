@@ -111,7 +111,7 @@ final readonly class RefreshRealtimeOnBankChanged
             'shortName' => $primitives['shortName'] ?? null,
             'createdAt' => $primitives['createdAt'] ?? null,
             'updatedAt' => $primitives['updatedAt'] ?? null,
-            'accountCount' => $this->accountCountEnricher->countFor($bankId),
+            'accountCount' => $this->accountCountEnricher->countFor($event->organizationId(), $bankId),
             'logoImageId' => $this->bankLogoReader->logoImageIdOf($event->organizationId(), $bankId),
         ];
     }

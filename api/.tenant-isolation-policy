@@ -130,14 +130,14 @@ backoffice_bank_realtime_authorize         => tenant-scoped :: method theBankTop
 # —— bank accounts ——
 backoffice_bank_account_search             => tenant-scoped :: path id=bank :: collection bankAccount,closedBankAccount by holderName,createdAt,updatedAt :: count :: cursor
 backoffice_bank_account_collection_search  => tenant-scoped :: collection bankAccount,closedBankAccount by holderName,createdAt,updatedAt :: count :: cursor :: filter bankId=bank
-backoffice_bank_account_get                => tenant-scoped :: path id=bankAccount until mt-5
-backoffice_bank_account_create             => tenant-scoped :: body bankId=bank :: accepts iban=iban until mt-5
-backoffice_bank_account_update             => tenant-scoped :: path id=bankAccount until mt-5 :: accepts iban=closedIban until mt-5
-backoffice_bank_account_change_status      => tenant-scoped :: path id=bankAccount,closedBankAccount until mt-5
-backoffice_bank_account_delete             => tenant-scoped :: path id=closedBankAccount,bankAccount until mt-5
+backoffice_bank_account_get                => tenant-scoped :: path id=bankAccount
+backoffice_bank_account_create             => tenant-scoped :: body bankId=bank :: accepts iban=iban
+backoffice_bank_account_update             => tenant-scoped :: path id=bankAccount :: accepts iban=closedIban
+backoffice_bank_account_change_status      => tenant-scoped :: path id=bankAccount,closedBankAccount
+backoffice_bank_account_delete             => tenant-scoped :: path id=closedBankAccount,bankAccount
 backoffice_bank_account_iban_lookup        => tenant-scoped :: body iban=iban
-backoffice_bank_account_evidence_list      => tenant-scoped :: path id=bankAccount until mt-5
-backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount until mt-5 :: body documentId=document answers 422
+backoffice_bank_account_evidence_list      => tenant-scoped :: path id=bankAccount
+backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount :: body documentId=document answers 422
 backoffice_bank_account_realtime_authorize => tenant-scoped :: method theBankAccountTopicsAreTheCallersOwn until mt-10
 
 # —— documents ——

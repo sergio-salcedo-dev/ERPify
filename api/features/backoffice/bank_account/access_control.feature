@@ -330,7 +330,7 @@ Feature: Restrict the bank-account routes to the bank-account permission
   # the descriptive fields, which is what the write tier governs; status transitions elsewhere.
   Scenario: An editor updates a bank account — write is granted at the EDITOR tier
     Given I am logged in as an editor
-    And I execute the SQL query "INSERT INTO bank_account (id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000003', '11111111-1111-7000-8000-000000000003', 'Editor Target Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
+    And I execute the SQL query "INSERT INTO bank_account (id, organization_id, bank_id, holder_name, iban, bic, alias, currency, status, created_at, updated_at) VALUES ('acc1ed00-0000-7000-8000-000000000003', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', '11111111-1111-7000-8000-000000000003', 'Editor Target Holder', 'ES9121000418450200051332', NULL, NULL, 'EUR', 'ACTIVE', NOW(), NOW())" on connection "seed"
     When I send a PUT request to "/backoffice/bank-accounts/acc1ed00-0000-7000-8000-000000000003" with body:
     """
     {

@@ -185,6 +185,7 @@ final class AttachBankAccountEvidenceTest extends TestCase
     {
         $this->evidence->links[] = BankAccountEvidence::attach(
             '0196f0a0-0000-7000-8000-00000000a0ff',
+            FixedTenantContext::ORGANIZATION_ID,
             '0196f0a0-0000-7000-8000-0000000000bb',
             self::DOCUMENT,
             EvidenceKind::OwnershipCertificate,
@@ -257,6 +258,12 @@ final class AttachBankAccountEvidenceTest extends TestCase
         InMemoryBankAccountRepository $accounts,
         EvidenceDocumentsDouble $documents,
     ): AttachBankAccountEvidence {
-        return new AttachBankAccountEvidence($accounts, $this->evidence, $documents->seam(), $this->transactions);
+        return new AttachBankAccountEvidence(
+            $accounts,
+            $this->evidence,
+            $documents->seam(),
+            $this->transactions,
+            new FixedTenantContext(),
+        );
     }
 }

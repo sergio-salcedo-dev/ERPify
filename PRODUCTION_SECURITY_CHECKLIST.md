@@ -445,7 +445,7 @@ you change anything here.
       `actor_erased`**, and nothing may derive one from the other. Two mutation paths
       sharing one normative sentinel — not a fourth mutation policy on the table.
       **Subject erasure is distinct** (never merged —
-      ADR D15): `bank-account:gdpr:erase-subject <id>` removes the live account and
+      ADR D15): `bank-account:gdpr:erase-subject <id> --organization=<id>` removes the live account and
       destroys its DEK, so the PII in the append-only trail becomes permanently unreadable
       while the rows survive; it self-audits `GDPR_SUBJECT_ERASED`. **The erasure is not
       defeated by an in-flight write:** `activity` entries are written synchronously (ADR
@@ -3742,8 +3742,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
-- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count` and the four Documents tables are held by the
-      database to the organization of the connection. What stays outside it, by design or by what the platform allows:
+- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence` and the
+      four Documents tables are held by the database to the organization of the connection. What stays outside it, by
+      design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3757,7 +3758,7 @@ mitigated state. Accepting one means recording who accepted it and against which
       organization's rows with it. Each only selects, which a test holds by making the connection read-only, and the
       role itself may write. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
-      duplicate-key error, which says the id exists. The server mints every bank and document id, so no client chooses one.
+      duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.

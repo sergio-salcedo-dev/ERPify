@@ -39,12 +39,12 @@ All are (decision by director under the owner's delegation), in the memlog, with
    process that answers requests has no credential for `sweep`. Four uploads stream at once in the installation, three in one
    organization, two of one person in all of theirs.
 7. A retry after switching organization is a first upload there. A `PUT` of the other organization's upload answers 410.
-8. `bank-account:gdpr:erase-subject` takes `--organization`: it reads the state of an account's evidence, which now belongs to one.
-   With a single organization it may be left out. The account itself stays unscoped until mt-5.
+8. `bank-account:gdpr:erase-subject` reads the state of an account's evidence in the organization the command names, which mt-5 gave it.
 9. The erasure ledger names no organization; the replay finds whose each scope is.
 10. On the four tables a connection that names no organization is refused (`required_organization()`, `42501`) and not answered
     with no rows, because two sweeps delete what no row accounts for, and the previous image's workers ask exactly that way.
-11. The keys document to series, document to predecessor and custody to document are on `(organization_id, id)`.
+11. The keys document to series, document to predecessor, custody to document and account evidence to document are on
+    `(organization_id, id)`.
 12. The deploy stops both workers before anything migrates: `docker.up` with `ENV=prod`, and `deploy.sh`.
 
 ## Who touches the four tables with nobody in context
@@ -106,7 +106,7 @@ which only a document of the other organization could collide with. The global s
 | A sweep that cannot see is not an idle one | `DocumentSweepsAcrossOrganizationsFunctionalTest` |
 | One organization does not starve the others | `DocumentSweepFairnessFunctionalTest` (nine sweeps, and a long healthy backlog), `SweepBudgetTest` |
 | Nobody in context is an error where a row exists | `DocumentRowsRefuseNobodyFunctionalTest`, `RowSecurityEfficacyGateTest` |
-| A series, a predecessor and a custody row are of the same organization | `DocumentSchemaFunctionalTest` |
+| A series, a predecessor, a custody row and an evidence are of the organization of the document | `DocumentSchemaFunctionalTest`, `BankAccountIsolationFunctionalTest` |
 | Upload slots: installation, organization, person | `UploadMatrixFunctionalTest` |
 | The ledger replays for every organization | `DocumentAlarmsAcrossOrganizationsFunctionalTest` |
 | Each repository's own predicate | `DocumentRepositoriesOwnPredicateFunctionalTest`, connected as the owner |

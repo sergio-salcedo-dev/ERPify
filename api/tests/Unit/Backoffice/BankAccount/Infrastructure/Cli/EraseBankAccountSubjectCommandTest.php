@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Infrastructure\Cli;
 
+use Erpify\Backoffice\BankAccount\Application\BankAccountHistory;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard;
-use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
@@ -15,11 +15,15 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\Keystore;
 use Erpify\Shared\Crypto\Domain\KeyState;
+use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\EvidenceDocumentsDouble;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountEvidenceRepository;
+use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
@@ -31,6 +35,7 @@ use Symfony\Component\Console\Tester\CommandTester;
  *
  * @internal
  *
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the erasure
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the command, its use case and the doubles of every collaborator
  */
 #[CoversClass(EraseBankAccountSubjectCommand::class)]
@@ -55,22 +60,11 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     }
 
     #[Test]
-    public function aDryRunMutatesNothing(): void
-    {
-        $tester = $this->tester($this->refusingEraser());
-
-        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true]);
-
-        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
-        $this->assertStringContainsString('Dry run', $tester->getDisplay());
-    }
-
-    #[Test]
     public function itErasesTheSubjectOnConfirmation(): void
     {
         $repository = $this->createStub(BankAccountRepository::class);
         $repository->method('findByIdForUpdate')->willReturn(
-            BankAccount::create(self::ACCOUNT_ID, self::BANK_ID, 'Juan Pérez', 'ES9121000418450200051332'),
+            BankAccountMother::create(id: self::ACCOUNT_ID, bankId: self::BANK_ID),
         );
         $keystore = $this->createStub(Keystore::class);
         $keystore->method('lockState')->willReturn(KeyState::Live);
@@ -86,13 +80,117 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     #[Test]
     public function itReportsNothingToEraseForAnAlreadyErasedSubject(): void
     {
-        // The inert eraser finds no live record and no keystore row, so a forced run erases nothing.
+        // Its events name the organization, and neither its row nor its key is left.
         $tester = $this->tester($this->inertEraser());
 
         $tester->execute(['bank-account-id' => self::ACCOUNT_ID, '--force' => true]);
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
         $this->assertStringContainsString('Nothing to erase', $tester->getDisplay());
+    }
+
+    /**
+     * @param array<string, bool> $mode
+     */
+    #[Test]
+    #[TestWith([['--force' => true]])]
+    #[TestWith([['--dry-run' => true]])]
+    public function anotherOrganizationsSubjectAndOneThatNeverExistedAreRefusedAlike(array $mode): void
+    {
+        $theirs = $this->tester($this->eraserNeverDestroying(
+            KeyState::Live,
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+        ));
+        $theirs->execute(['bank-account-id' => self::ACCOUNT_ID, ...$mode]);
+        $none = $this->tester($this->eraserNeverDestroying(KeyState::Absent, null));
+        $none->execute(['bank-account-id' => self::ACCOUNT_ID, ...$mode]);
+
+        $this->assertSame(Command::INVALID, $theirs->getStatusCode());
+        $this->assertSame(Command::INVALID, $none->getStatusCode());
+        $this->assertStringContainsString('never held', $none->getDisplay());
+        $this->assertSame($none->getDisplay(), $theirs->getDisplay());
+    }
+
+    /**
+     * @param array<string, bool> $mode
+     */
+    #[Test]
+    #[TestWith([['--force' => true]])]
+    #[TestWith([['--dry-run' => true]])]
+    public function aKeyNoEventAccountsForIsAFailureThatSaysSo(array $mode): void
+    {
+        $tester = $this->tester($this->eraserNeverDestroying(KeyState::Live, null));
+
+        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, ...$mode]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+        $this->assertStringContainsString('no known owner', $tester->getDisplay());
+    }
+
+    /**
+     * @param array<string, bool> $mode
+     */
+    #[Test]
+    #[TestWith([['--force' => true]])]
+    #[TestWith([['--dry-run' => true]])]
+    public function aKeyAlreadyDestroyedIsDoneWithoutClaimingWhoHeldIt(array $mode): void
+    {
+        $tester = $this->tester($this->eraserNeverDestroying(KeyState::Tombstoned, null));
+
+        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, ...$mode]);
+
+        $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
+        $this->assertStringContainsString('already destroyed', $tester->getDisplay());
+        $this->assertStringNotContainsString('the organization held', $tester->getDisplay());
+    }
+
+    #[Test]
+    public function aDryRunSaysWhetherThereIsAnythingLeft(): void
+    {
+        $left = $this->tester($this->eraserNeverDestroying(KeyState::Live, FixedTenantContext::ORGANIZATION_ID));
+        $left->execute(['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true]);
+        $finished = $this->tester(
+            $this->eraserNeverDestroying(KeyState::Tombstoned, FixedTenantContext::ORGANIZATION_ID),
+        );
+        $finished->execute(['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true]);
+
+        $this->assertSame(Command::SUCCESS, $left->getStatusCode());
+        $this->assertStringContainsString('There is something to erase', $left->getDisplay());
+        $this->assertSame(Command::SUCCESS, $finished->getStatusCode());
+        $this->assertStringContainsString('Nothing to erase', $finished->getDisplay());
+    }
+
+    #[Test]
+    public function aDryRunThatCannotReadFails(): void
+    {
+        $keystore = $this->createStub(Keystore::class);
+        $keystore->method('lockState')->willThrowException(new RuntimeException('crypto backend down'));
+
+        $tester = $this->tester($this->eraser($this->createStub(BankAccountRepository::class), $keystore));
+        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true]);
+
+        $this->assertSame(Command::FAILURE, $tester->getStatusCode());
+    }
+
+    #[Test]
+    public function itSaysWhichOrganizationItActsFor(): void
+    {
+        $tester = $this->tester($this->inertEraser());
+
+        $tester->execute(['bank-account-id' => self::ACCOUNT_ID, '--force' => true]);
+
+        $this->assertStringContainsString(
+            'Organization: ' . FixedTenantContext::ORGANIZATION_ID,
+            $tester->getDisplay(),
+        );
+    }
+
+    #[Test]
+    public function itDeclaresTheOrganizationItActsFor(): void
+    {
+        $command = new EraseBankAccountSubjectCommand($this->inertEraser(), new FixedTenantContext());
+
+        $this->assertTrue($command->getDefinition()->hasOption(OrganizationOption::NAME));
     }
 
     #[Test]
@@ -114,7 +212,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
     {
         $repository = $this->createMock(BankAccountRepository::class);
         $repository->method('findByIdForUpdate')->willReturn(
-            BankAccount::create(self::ACCOUNT_ID, self::BANK_ID, 'Juan Pérez', 'ES9121000418450200051332'),
+            BankAccountMother::create(id: self::ACCOUNT_ID, bankId: self::BANK_ID),
         );
         $repository->expects($this->never())->method('remove');
         $keystore = $this->createMock(Keystore::class);
@@ -122,6 +220,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         $keystore->expects($this->never())->method('destroy');
         $evidence = new InMemoryBankAccountEvidenceRepository(BankAccountEvidence::attach(
             self::LINK_ID,
+            FixedTenantContext::ORGANIZATION_ID,
             self::ACCOUNT_ID,
             self::DOCUMENT_ID,
             EvidenceKind::OwnershipCertificate,
@@ -138,7 +237,7 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
 
     private function tester(EraseBankAccountSubject $eraser): CommandTester
     {
-        return new CommandTester(new EraseBankAccountSubjectCommand($eraser));
+        return new CommandTester(new EraseBankAccountSubjectCommand($eraser, new FixedTenantContext()));
     }
 
     private function inertEraser(): EraseBankAccountSubject
@@ -149,24 +248,15 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         return $this->eraser($this->createStub(BankAccountRepository::class), $keystore);
     }
 
-    /**
-     * An eraser whose two irreversible calls are refused outright, so a test asserting "nothing was erased"
-     * fails on the mutation itself instead of on an exit code that happens to agree with it.
-     *
-     * {@see inertEraser()} cannot do this job and reading it as if it could is the trap: its stubs answer
-     * `findById(): null` and `lockState(): Absent`, so the use case runs to completion and reports
-     * "nothing to erase" — a green that says the subject had no record, never that the command declined to
-     * look. Refusing the calls is what separates the two.
-     */
-    private function refusingEraser(): EraseBankAccountSubject
+    private function eraserNeverDestroying(KeyState $key, ?string $organizationOfTheEvents): EraseBankAccountSubject
     {
-        $repository = $this->createMock(BankAccountRepository::class);
-        $repository->expects($this->never())->method('remove');
-
         $keystore = $this->createMock(Keystore::class);
+        $keystore->method('lockState')->willReturn($key);
         $keystore->expects($this->never())->method('destroy');
+        $history = $this->createStub(BankAccountHistory::class);
+        $history->method('organizationOf')->willReturn($organizationOfTheEvents);
 
-        return $this->eraser($repository, $keystore);
+        return $this->eraser($this->createStub(BankAccountRepository::class), $keystore, history: $history);
     }
 
     private function eraser(
@@ -174,13 +264,21 @@ final class EraseBankAccountSubjectCommandTest extends TestCase
         Keystore $keystore,
         InMemoryBankAccountEvidenceRepository $evidence = new InMemoryBankAccountEvidenceRepository(),
         EvidenceDocumentsDouble $documents = new EvidenceDocumentsDouble(),
+        ?BankAccountHistory $history = null,
     ): EraseBankAccountSubject {
+        if (!$history instanceof BankAccountHistory) {
+            $history = $this->createStub(BankAccountHistory::class);
+            $history->method('organizationOf')->willReturn(FixedTenantContext::ORGANIZATION_ID);
+        }
+
         return new EraseBankAccountSubject(
             $repository,
             new LiveEvidenceGuard($evidence, $documents->seam()),
+            $history,
             $keystore,
             $this->createStub(AuditLogger::class),
             new ImmediateTransactionManager(),
+            new FixedTenantContext(),
         );
     }
 }

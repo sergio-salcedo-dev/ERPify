@@ -12,9 +12,9 @@ use Symfony\Component\Validator\Constraints as Assert;
  *
  * The three characters are not a stylistic choice — they are the ones {@see Assert\Iban} removes
  * before it validates, so anything narrower accepts a value at the edge and then persists a form the
- * column's own invariant forbids. The consequence is not cosmetic: `bank_account.iban` is `unique`
- * and `#[UniqueEntity]` compares the raw column, so two spellings of one real IBAN would coexist as
- * two accounts, and a search for either would find neither.
+ * column's own invariant forbids. The consequence is not cosmetic: an IBAN is unique within an
+ * organization and both the index and `#[UniqueEntity]` compare the raw column, so two spellings of one
+ * real IBAN would coexist as two accounts, and a search for either would find neither.
  *
  * It lives in the domain because it decides identity, and both sides of that decision have to agree:
  * the aggregate uses it to canonicalize what it persists and to compare what it holds, and the search

@@ -9,6 +9,7 @@ use Erpify\Backoffice\BankAccount\Application\BankAccountUpdater;
 use Erpify\Backoffice\BankAccount\Application\Command\UpdateBankAccountCommand;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountUpdatedDomainEvent;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\Bank\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
 use Erpify\Tests\Unit\Shared\Persistence\Double\ImmediateTransactionManager;
@@ -87,7 +88,7 @@ final class BankAccountUpdaterTest extends TestCase
     ): BankAccountUpdater {
         return new BankAccountUpdater(
             $repository,
-            new BankAccountFinder($repository),
+            new BankAccountFinder($repository, new FixedTenantContext()),
             $eventBus,
             $this->passThroughValidator(),
             $transactions,

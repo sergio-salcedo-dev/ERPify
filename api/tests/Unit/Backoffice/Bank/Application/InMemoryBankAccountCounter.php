@@ -19,6 +19,9 @@ final class InMemoryBankAccountCounter implements BankAccountCounter
     /** @var list<list<string>> every argument the port was called with, in order */
     public array $receivedBankIds = [];
 
+    /** @var list<string> the organization of each of those calls */
+    public array $receivedOrganizationIds = [];
+
     /**
      * @param array<string, int> $counts bankId => account count; ids absent from the map resolve to 0
      */
@@ -27,9 +30,10 @@ final class InMemoryBankAccountCounter implements BankAccountCounter
     }
 
     #[Override]
-    public function countsByBankIds(array $bankIds): array
+    public function countsByBankIds(string $organizationId, array $bankIds): array
     {
         $this->receivedBankIds[] = $bankIds;
+        $this->receivedOrganizationIds[] = $organizationId;
 
         return \array_intersect_key($this->counts, \array_flip($bankIds));
     }

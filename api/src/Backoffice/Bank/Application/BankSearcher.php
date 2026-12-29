@@ -27,10 +27,11 @@ final readonly class BankSearcher
      */
     public function search(SearchBanksQuery $query): Page
     {
-        $page = $this->bankSearchRepository->search($this->tenant->organizationId(), $query->criteria);
+        $organizationId = $this->tenant->organizationId();
+        $page = $this->bankSearchRepository->search($organizationId, $query->criteria);
 
         return new Page(
-            $this->accountCountEnricher->enrichAll($page->items),
+            $this->accountCountEnricher->enrichAll($organizationId, $page->items),
             $page->hasNext,
             $page->hasPrev,
             $page->count,

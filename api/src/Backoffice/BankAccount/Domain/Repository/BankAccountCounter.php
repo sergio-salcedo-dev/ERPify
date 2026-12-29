@@ -13,9 +13,9 @@ namespace Erpify\Backoffice\BankAccount\Domain\Repository;
 interface BankAccountCounter
 {
     /**
-     * @param list<string> $bankIds bank UUIDs of the page (or single bank) being assembled
+     * @param list<string> $bankIds bank UUIDs of the organization, those of the page (or single bank) being assembled
      *
      * @return array<string, int> bankId => account count; banks with no accounts are absent from the map
      */
-    public function countsByBankIds(array $bankIds): array;
+    public function countsByBankIds(string $organizationId, array $bankIds): array;
 }

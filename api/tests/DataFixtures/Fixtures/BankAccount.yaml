@@ -1,14 +1,36 @@
+Erpify\Backoffice\BankAccount\Domain\BankAccountDetails:
+    details_globex_corporation:
+        __construct:
+            - 'Globex Corporation'
+            - 'DE89370400440532013000'
+            - 'DEUTDEFFXXX'
+            - 'Globex Treasury'
+            - !php/enum Erpify\Shared\Kernel\Domain\Enum\Currency::EUR
+    details_initech_llc:
+        __construct:
+            - 'Initech LLC'
+            - 'FR1420041010050500013M02606'
+    details_citi_operations:
+        __construct:
+            - 'Citi Operations'
+            - 'GB29NWBK60161331926819'
+    details_citi_payroll:
+        __construct:
+            - 'Citi Payroll'
+            - 'NL91ABNA0417164300'
+    details_citi_treasury:
+        __construct:
+            - 'Citi Treasury'
+            - 'BE68539007547034'
+
 Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount:
     bank_account_globex_corporation:
         __factory:
             Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
                 - '33333333-3333-7000-8000-000000000001'
+                - '@the_organization->getId()'
                 - '@bank_jpmorgan_chase->id'
-                - 'Globex Corporation'
-                - 'DE89370400440532013000'
-                - 'DEUTDEFFXXX'
-                - 'Globex Treasury'
-                - !php/enum Erpify\Shared\Kernel\Domain\Enum\Currency::EUR
+                - '@details_globex_corporation'
         __calls:
             - changeStatus:
                 - !php/enum Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus::INACTIVE
@@ -16,29 +38,29 @@ Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount:
         __factory:
             Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
                 - '33333333-3333-7000-8000-000000000002'
+                - '@the_organization->getId()'
                 - '@bank_of_america->id'
-                - 'Initech LLC'
-                - 'FR1420041010050500013M02606'
+                - '@details_initech_llc'
     # Citigroup holds three accounts so the keyset cursor round-trip (next-link traversal across pages)
     # can be exercised — the other banks have at most one. No assertion elsewhere pins Citigroup's count.
     bank_account_citi_operations:
         __factory:
             Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
                 - '33333333-3333-7000-8000-000000000003'
+                - '@the_organization->getId()'
                 - '@bank_citigroup->id'
-                - 'Citi Operations'
-                - 'GB29NWBK60161331926819'
+                - '@details_citi_operations'
     bank_account_citi_payroll:
         __factory:
             Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
                 - '33333333-3333-7000-8000-000000000004'
+                - '@the_organization->getId()'
                 - '@bank_citigroup->id'
-                - 'Citi Payroll'
-                - 'NL91ABNA0417164300'
+                - '@details_citi_payroll'
     bank_account_citi_treasury:
         __factory:
             Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount::create:
                 - '33333333-3333-7000-8000-000000000005'
+                - '@the_organization->getId()'
                 - '@bank_citigroup->id'
-                - 'Citi Treasury'
-                - 'BE68539007547034'
+                - '@details_citi_treasury'

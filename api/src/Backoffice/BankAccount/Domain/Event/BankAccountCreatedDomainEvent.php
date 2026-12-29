@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\BankAccount\Domain\Event;
 
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
-final class BankAccountCreatedDomainEvent extends DomainEvent
+final class BankAccountCreatedDomainEvent extends OrganizationDomainEvent
 {
     use CarriesBankAccountSnapshot;
 
