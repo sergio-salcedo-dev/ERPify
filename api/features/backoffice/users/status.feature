@@ -62,7 +62,8 @@ Feature: Change a member's status (suspend / reinstate / deactivate)
     # lock and +1 before the revoke of the sessions, which organizations the target holds one of.
     # Asking again whether the caller administers the organization, once it is held, is +2: its administrators, and which
     # of them has an account in service. The row in the trail is +1.
-    And 40 requests got executed for doctrine connection "default"
+    # +1 for each of the two events, projected inside the request: how far the log can be read, asked before its page.
+    And 42 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator

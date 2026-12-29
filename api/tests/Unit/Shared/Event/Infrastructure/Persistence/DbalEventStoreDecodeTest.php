@@ -74,6 +74,9 @@ final class DbalEventStoreDecodeTest extends TestCase
     private function streamOne(mixed $payload, mixed $metadata): StoredEvent
     {
         $connection = $this->createStub(Connection::class);
+        $connection->method('fetchAssociative')->willReturn(
+            ['last' => 1, 'lowest' => null, 'isolation' => 'read committed'],
+        );
         $connection->method('fetchAllAssociative')->willReturn([[
             'sequence' => '1',
             'event_id' => '0190a000-0000-7000-8000-000000000001',

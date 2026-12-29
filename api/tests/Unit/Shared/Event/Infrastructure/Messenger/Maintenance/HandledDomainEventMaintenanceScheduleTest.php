@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Event\Infrastructure\Messenger\Maintenance;
 
+use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\CatchUpProjectionsMessage;
 use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\HandledDomainEventMaintenanceSchedule;
 use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneFailedMessagesMessage;
 use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\PruneHandledDomainEventsMessage;
 use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportDeadLetterBacklogMessage;
+use Erpify\Shared\Event\Infrastructure\Messenger\Maintenance\ReportEventLogHoldMessage;
 use Erpify\Tests\Support\ScheduledTicks;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -37,7 +39,7 @@ final class HandledDomainEventMaintenanceScheduleTest extends TestCase
     private const int MIN_RETENTION_HOURS = 168;
 
     #[Test]
-    public function itSchedulesTheDailyPruneAndTheHourlyDeadLetterCheck(): void
+    public function itSchedulesEachTickAtItsPeriod(): void
     {
         $schedule = (new HandledDomainEventMaintenanceSchedule(new ArrayAdapter()))->getSchedule();
 
@@ -45,12 +47,23 @@ final class HandledDomainEventMaintenanceScheduleTest extends TestCase
         // would leave the prune running hourly and the backlog alarm daily, both green.
         $this->assertSame(
             [
+                CatchUpProjectionsMessage::class . ' @ every 1 minute',
                 PruneFailedMessagesMessage::class . ' @ every 1 day',
                 PruneHandledDomainEventsMessage::class . ' @ every 1 day',
                 ReportDeadLetterBacklogMessage::class . ' @ every 1 hour',
+                ReportEventLogHoldMessage::class . ' @ every 5 minutes',
             ],
             ScheduledTicks::describe($schedule),
         );
+    }
+
+    /** The tick of each minute would otherwise repeat once for every minute the worker was down, before any other. */
+    #[Test]
+    public function oneRunStandsForAllTheMissedOnes(): void
+    {
+        $schedule = (new HandledDomainEventMaintenanceSchedule(new ArrayAdapter()))->getSchedule();
+
+        $this->assertTrue($schedule->shouldProcessOnlyLastMissedRun());
     }
 
     #[Test]
