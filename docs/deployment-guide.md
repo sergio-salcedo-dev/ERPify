@@ -515,6 +515,31 @@ refuses it here too, and the writers then stay stopped; the way out is that migr
 release or a later one: the ones before ran `pg_restore --clean`, which fails over a schema newer than the dump
 (`cannot drop constraint organization_pkey`) and leaves the live database as it was.
 
+### The release that waits for a late commit
+
+It has no migration. Until it, an event whose transaction committed after a later one had been projected was never projected, so a
+count can be wrong today. An image older than this one does not announce its events, so it can still lose some while it runs beside
+this one. **After the last container of the previous image has stopped**, once:
+
+```bash
+ENV=prod make sf c='event:projection:rebuild --all'
+```
+
+It replays the log into the read models in one transaction each, and can be run again. Do the same after rolling back and forward.
+
+**When the counts stop moving and everything else works**, a transaction that appended an event is still open: every projection waits
+for it, and no write does. The `observability` stream says `The projections wait for a transaction that appended to the event log.`
+at `error` every five minutes once it has been open for five, with its `databaseProcess`. Look at it before ending it, as the owner
+(`ENV=prod make db.shell`); ending it undoes its work, and what it held back is projected within a minute:
+
+```sql
+SELECT pid, usename, state, xact_start, query FROM pg_stat_activity WHERE pid = <databaseProcess>;
+SELECT pg_terminate_backend(<databaseProcess>);
+```
+
+No timeout ends such a transaction by itself. One opened by hand as the owner is not reported, because PostgreSQL does not tell the
+application how old another role's transactions are.
+
 ### Several `php` replicas starting at once
 
 Roles belong to the server and the lock that orders two provisionings to one database, so two replicas can meet. One waits

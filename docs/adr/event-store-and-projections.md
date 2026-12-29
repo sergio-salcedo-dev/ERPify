@@ -247,7 +247,8 @@ Dos especies de consumidor, **separación dura**:
 ```
 ProjectionRunner.catchUp(projectionName):
   SELECT … FROM projection_checkpoint WHERE name = ? FOR UPDATE          -- serializa runs concurrentes
-  SELECT … FROM event_store WHERE sequence > checkpoint
+  límite = min(último sequence entregado, suelo más bajo de las transacciones abiertas que han anexado)
+  SELECT … FROM event_store WHERE sequence > checkpoint AND sequence <= límite
            AND event_name = ANY(subscribedTo) ORDER BY sequence LIMIT batch
   por cada fila:  deserialize → projector.project(event)
   UPDATE projection_checkpoint SET last_sequence = <última> WHERE name = ?
@@ -275,12 +276,42 @@ suscritos durante su única sentencia, y la política de lectura los muestra sea
 - Descartado: la conexión de barrido, que una petición no tiene y que no vería la transacción en curso; no proyectar dentro de
   una petición, que quita la reconciliación de D11; un checkpoint por organización, que rompe el orden global.
 
-**Defecto conocido y sin corregir: un commit tardío queda por debajo del checkpoint.** `sequence` se toma al insertar y se ve al
-hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
-checkpoint pasa a 11 y la 10 no se proyecta nunca: `bank_count` queda mal hasta un `event:projection:rebuild`. Reproducido, es
-anterior a las políticas y no depende de ellas; más organizaciones escribiendo a la vez lo hacen más probable. Lo corrige una
-historia propia de la misma épica (mt-19), que compara dos remedios: guardar en la fila el id de su transacción y detener la
-página en el `xmin` de la instantánea, o un advisory lock compartido al anexar. Incluye un catch-up programado.
+*Enmienda (2026-12-29, el commit tardío; decision by director under the owner's delegation).* `sequence` se toma al insertar y se
+ve al hacer commit. Si una transacción toma la 10, otra toma la 11 y hace commit antes, y un catch-up corre entre las dos, el
+checkpoint pasaba a 11 y la 10 no se proyectaba nunca. Medido con las clases de la aplicación, diez escritores y un lector durante
+12 s: **3.923 eventos perdidos de 8.122 sin el remedio, 0 de 7.103 con él.**
+
+**`append()` toma antes de insertar un advisory lock compartido cuya clave es el último `sequence` entregado (su suelo), y lo
+conserva hasta el final de la transacción. `stream()` lee el último `sequence`, después el suelo más bajo de las demás sesiones en
+`pg_locks`, y en otra sentencia la página hasta el menor de los dos** (`DbalEventLogBound`). Un escritor cuyo suelo no aparece, o
+ha terminado y sus eventos ya se ven, o no ha insertado y tomará un número mayor. Nadie espera a nadie. Se apoya en:
+
+- **La transacción se ve antes de soltar sus locks.** En `CommitTransaction()` (`xact.c`), PostgreSQL la retira de las que están
+  en curso (`ProcArrayEndTransaction`) antes de `ResourceOwnerRelease(…, RESOURCE_RELEASE_LOCKS, …)`.
+- **READ COMMITTED**: la página necesita una instantánea posterior a la lectura de los suelos. `read()` rechaza otro aislamiento.
+- **Suelo e inserción en la misma transacción**: `append()` abre una si no la hay, y `EventLogWriterGateTest` fija que nada más
+  inserta en el log desde `api/src`.
+- **`CACHE 1` en la secuencia**, fijado por `EventLogBoundConditionsFunctionalTest`. `EventLogBoundFunctionalTest` tiene los demás casos: secuencia reiniciada, savepoint
+  deshecho, otros advisory locks y otras bases de datos del servidor.
+
+Coste: mediana de `append()` de 0,88 a 1,03 ms, una sentencia más. Un rebuild tiene el mismo límite: lo que siga abierto queda pendiente.
+
+**Lo retenido lo proyecta un catch-up cada minuto** (`CatchUpProjectionsMessage`, calendario `maintenance`): su entrega ya pasó y sin él
+esperaría al siguiente evento de cualquiera. **Una transacción que ha anexado y no termina detiene todas las proyecciones**, no las
+escrituras. Cada cinco minutos se registra un `error` si la más antigua lleva más de cinco, con su proceso. PostgreSQL enseña esa edad
+solo para las sesiones del mismo rol, así que una del propietario detiene las proyecciones sin aviso. No hay
+`idle_in_transaction_session_timeout`: cortaría también a quien trabaja fuera de la base con una transacción abierta.
+
+Descartado:
+- **Guardar el id de la transacción y parar en el `xmin` de la instantánea.** Pierde más: el id se asigna en la primera escritura y la
+  `sequence` después, así que la 11 puede ser de una transacción anterior a la de la 10 (19.103 perdidos de 24.652, en SQL). Ordenar
+  por (transacción, `sequence`) lo evita e invierte los eventos de un agregado: reproducido, `deleted` antes que `created`. Además, un
+  dump restaurado en otro servidor trae ids de otro contador.
+- **Un lock exclusivo al anexar**: con 20 ms de trabajo tras el evento y 32 clientes, 724 ms de mediana frente a 23.
+- **Esperar a que se llene el hueco**: un rollback deja uno para siempre, así que pide un plazo a ojo.
+
+**La imagen anterior no toma suelo**, y lo que anexe mientras convive con esta puede perderse todavía. Lo perdido, entonces o antes, vuelve
+con `event:projection:rebuild --all` cuando ya no quede ninguna; está en la guía de despliegue y no en una migración, que corre antes de que paren.
 
 ### D7 — `bank_count`: el proyector de referencia
 
@@ -530,8 +561,9 @@ Consecuencias que esta decisión hereda y conviene tener escritas:
 `reachingRowsNaming([sujeto, seudónimo])`, que abre las filas que nombran a la persona en cualquier organización y en
 ninguna (D4). Fuera de un borrado la política de `UPDATE` lanza en vez de responder cero filas: la imagen anterior, que no
 nombra a nadie, daría a la persona por borrada con su id todavía en el log.
-La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` era el id de la persona —lo elige el
-cliente— se quedaba sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ahí la sentencia deja el
+La fila escrita tiene que nombrar a alguien del borrado, y una cuyo `correlation_id` fuera el id de la persona
+se quedaría sin nombrar a nadie al perder la clave: 42501 y el borrado entero deshecho. Ningún camino la produce hoy, porque
+`CorrelationIdListener` acuña el id e ignora la cabecera; una fila importada o escrita a mano sí puede serlo. Ahí la sentencia deja el
 seudónimo en vez de quitarla; no es el id de ninguna petición y `DbalCorrelatedErasureEntries` no lo cuenta. Descartado:
 relajar la comprobación de la política, porque la fila nueva también pasa por la de lectura, que tendría que mostrar todos los
 eventos a cualquier sentencia de un borrado.
