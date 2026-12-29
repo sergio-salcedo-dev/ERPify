@@ -3751,8 +3751,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       bounds it is indirect: a bank holds one logo and a person one avatar, a replaced one is released, each upload is
       re-encoded under a maximum size, and a person has a write budget per route and minute. Whoever may create banks
       can therefore fill the volume, for every organization of the installation. No cap was set because its size, and
-      what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
-      delegation, pending the owner.** **What reopens it:** the first customer who shares the
+      what a customer over it is told, are a price and not a defence. **Accepted by:** nobody yet; the owner would be
+      accepting that one organization can fill the volume of all. **What reopens it:** the first customer who shares the
       installation, or an image a holder keeps many of.
 - [ ] **What a second organization shares with the first (mt-11).** Their rows are apart; the installation is one.
       **Storage has no cap**, neither the images (the item above) nor the documents: one organization can fill the volume and the
@@ -3770,7 +3770,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The check of what is owed believes the lists.** It refuses an owed line, an unclassified table and a table without a
       policy; a wrong classification, or a policy that lets too much through, passes. The gates and the isolation harness hold those
       before a release, and nothing does on the server.
-      **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
+      **Accepted by:** nobody yet; it is the owner's to accept. **What the owner would be accepting:** that one customer can slow
+      or fill the installation for the others, that restoring for one takes all of them back, and that keeping an older image
+      off and knowing who created an organization rest on whoever holds the host.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
       `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log`, `event_store` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:
