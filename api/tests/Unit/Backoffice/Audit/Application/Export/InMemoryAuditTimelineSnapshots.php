@@ -19,6 +19,8 @@ use Override;
  */
 final class InMemoryAuditTimelineSnapshots implements AuditTimelineSnapshots, AuditTimelineSnapshot
 {
+    public ?string $askedFor = null;
+
     public ?SearchCriteria $received = null;
 
     public ?string $openedBy = null;
@@ -40,8 +42,9 @@ final class InMemoryAuditTimelineSnapshots implements AuditTimelineSnapshots, Au
     }
 
     #[Override]
-    public function open(SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
+    public function open(string $organizationId, SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
     {
+        $this->askedFor = $organizationId;
         $this->received = $criteria;
         $this->openedBy = $openedBy;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Erpify\Shared\Search\Domain\Exception\UnknownSortField;
 use Erpify\Shared\Search\Domain\Page;
@@ -28,15 +29,23 @@ final readonly class AuditTimelineKeysetPaginator
     ) {
     }
 
+    /** The same pagination for one walk over a snapshot, which its filters then read too, once. */
+    public function overSnapshotOf(Connection $connection): self
+    {
+        return new self(AuditTimelineFilterApplier::overSnapshotOf($connection), $this->paginator);
+    }
+
     /**
-     * @param string                                 $alias   the table alias of `$baseQuery`
-     * @param callable(array<string, mixed>): object $hydrate maps one result row to a read model item
+     * @param string                                 $alias          the table alias of `$baseQuery`
+     * @param string                                 $organizationId the one `$baseQuery` is scoped to
+     * @param callable(array<string, mixed>): object $hydrate        maps one result row to a read model item
      *
      * @return Page<object>
      */
     public function paginate(
         QueryBuilder $baseQuery,
         string $alias,
+        string $organizationId,
         SearchCriteria $criteria,
         SearchFieldMap $filterMap,
         SortFieldMap $sortMap,
@@ -45,6 +54,7 @@ final readonly class AuditTimelineKeysetPaginator
         $source = new AuditTimelineKeysetSource(
             $baseQuery,
             $alias,
+            $organizationId,
             $criteria->filters,
             $filterMap,
             $this->filterApplier,

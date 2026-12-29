@@ -306,7 +306,7 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
             'DELETE FROM dek_keystore WHERE encryption_scope_id IN (:scope, :bankScope)',
             ['scope' => $this->scope, 'bankScope' => 'Bank:' . $this->bankId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM audit_log WHERE resource_id IN (:id, :bankId) '
             . "OR metadata->>'encryption_scope_id' = :scope",
             ['id' => $this->accountId, 'bankId' => $this->bankId, 'scope' => $this->scope],

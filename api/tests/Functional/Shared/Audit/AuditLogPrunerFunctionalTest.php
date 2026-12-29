@@ -14,7 +14,6 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Psr\Log\NullLogger;
@@ -70,7 +69,6 @@ final class AuditLogPrunerFunctionalTest extends KernelTestCase
 
             $pruner = new DbalAuditLogPruner(
                 $connection,
-                new PostgresAdvisoryLock($connection),
                 new NullLogger(),
                 self::SMALL_BATCH,
             );
@@ -118,7 +116,6 @@ final class AuditLogPrunerFunctionalTest extends KernelTestCase
 
             $pruner = new DbalAuditLogPruner(
                 $connection,
-                new PostgresAdvisoryLock($connection),
                 new NullLogger(),
             );
             $pruner->prune(...(new AuditRetentionPolicy(90, 365))->thresholdsAt($anchor));
@@ -137,7 +134,7 @@ final class AuditLogPrunerFunctionalTest extends KernelTestCase
             $staleChange = $this->seed($writer, AuditLevel::CHANGE, $this->daysBefore($anchor, 6 * 365));
             $recentChange = $this->seed($writer, AuditLevel::CHANGE, $this->daysBefore($anchor, 4 * 365));
 
-            $pruner = new DbalAuditLogPruner($connection, new PostgresAdvisoryLock($connection), new NullLogger());
+            $pruner = new DbalAuditLogPruner($connection, new NullLogger());
             $pruner->prune(...(new AuditRetentionPolicy(90, 365))->thresholdsAt($anchor));
 
             $this->assertSame(
@@ -201,7 +198,7 @@ final class AuditLogPrunerFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $connection = self::getContainer()->get(Connection::class);
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $connection);
 
         $connection->beginTransaction();

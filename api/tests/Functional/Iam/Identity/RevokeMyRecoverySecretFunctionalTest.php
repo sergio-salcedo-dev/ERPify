@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Infrastructure\Controller\RevokeMyRecoverySecretControll
 use Erpify\Iam\Identity\Infrastructure\Http\RevokeRecoverySecretRequest;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -242,7 +243,7 @@ final class RevokeMyRecoverySecretFunctionalTest extends WebTestCase
 
     private function auditRowCount(string $action): int
     {
-        $count = $this->functionalConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne(
             'SELECT count(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS uuid)',
             ['action' => $action, 'id' => $this->identityId()],
         );

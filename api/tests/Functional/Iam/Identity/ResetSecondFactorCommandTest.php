@@ -320,7 +320,7 @@ final class ResetSecondFactorCommandTest extends KernelTestCase
 
     private function resetRowsBySystem(): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM audit_log WHERE action = 'SECOND_FACTOR_RESET' AND actor_type = 'system' "
             . 'AND resource_id = CAST(:id AS uuid)',
             ['id' => $this->userId],

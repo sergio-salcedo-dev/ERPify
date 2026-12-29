@@ -224,7 +224,7 @@ final class RevokeRecoverySecretTest extends TestCase
             SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                $audit ?? new RecordingAuditLogger(),
+                IdentityAudits::to($audit ?? new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             $eventBus ?? new RecordingEventBus(),

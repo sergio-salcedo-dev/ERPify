@@ -57,12 +57,14 @@ exactly as a fresh address does. mt-8 measures today's answer and pins the unifo
 
 - `audit_log.organization_id`, nullable, stamped by the writer from the context: the change-capture listener,
   the access-log listener and every `AuditLogger` call pass through one writer.
-- The timeline, a record's history and every filter take the tenant predicate and a tenant-led index
-  (`(organization_id, occurred_on, id)` and the action, actor and resource variants).
+- The timeline, a record's history and every filter take the tenant predicate and an index the plan test names: led by the
+  organization for the timeline, the action and the kind of actor; the existing ones for the actor, the resource, the
+  correlation and the level, which narrow to a few rows first.
 - A row with no organization (a failed sign-in for an unknown address, anonymous traffic, a scheduler act) is
   shown to no organization and not to the platform operator. It is attributed only when the acting session or the
   affected row clearly names an organization. An administrator of A reading the trail sees A's rows only.
-- The prune, the actor and resource anonymisers and the reconciler stay platform sweeps. The closed mutation
+- The prune and the reconcilers are platform sweeps, on the sweep connection. The actor and resource anonymisers run on the
+  application's, inside the erasure's transaction, and reach the rows that name the person through a second arm of the policy. The closed mutation
   set of `SanctionedLogMutationGateTest` does not grow.
 - `AuditMetadataKey` gains no organization key: the column carries it.
 

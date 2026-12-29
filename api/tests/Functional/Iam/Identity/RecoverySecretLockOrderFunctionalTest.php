@@ -30,6 +30,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -363,7 +364,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
             ProbingRecoverySecretRepository::aroundSelectorLock($secrets, $onArrival(...), $onLeaving(...)),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             $revokeSessions,
@@ -415,7 +416,7 @@ final class RecoverySecretLockOrderFunctionalTest extends KernelTestCase
             $proveCurrentPassword,
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             $eventBus,

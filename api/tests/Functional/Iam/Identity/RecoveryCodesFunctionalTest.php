@@ -17,6 +17,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -80,7 +81,7 @@ final class RecoveryCodesFunctionalTest extends WebTestCase
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );

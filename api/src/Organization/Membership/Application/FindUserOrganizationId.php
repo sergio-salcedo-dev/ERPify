@@ -37,4 +37,17 @@ final readonly class FindUserOrganizationId
 
         return $this->memberships->findByUserId($userId)?->organizationId();
     }
+
+    /**
+     * The organization a user clearly belongs to, for a caller that records something about them and has nobody to
+     * refuse: none and several are both `null`, and several is not an error here.
+     */
+    public function soleOf(string $userId): ?string
+    {
+        try {
+            return $this->of($userId);
+        } catch (MembershipCardinalityViolated) {
+            return null;
+        }
+    }
 }

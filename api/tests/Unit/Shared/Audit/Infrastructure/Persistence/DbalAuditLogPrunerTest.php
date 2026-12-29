@@ -6,7 +6,6 @@ namespace Erpify\Tests\Unit\Shared\Audit\Infrastructure\Persistence;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -27,7 +26,6 @@ final class DbalAuditLogPrunerTest extends TestCase
 
         new DbalAuditLogPruner(
             $this->createStub(Connection::class),
-            new PostgresAdvisoryLock($this->createStub(Connection::class)),
             new NullLogger(),
             0,
         );

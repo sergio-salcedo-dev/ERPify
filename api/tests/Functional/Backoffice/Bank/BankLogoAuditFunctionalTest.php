@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Backoffice\Bank;
 use Erpify\Backoffice\Bank\Application\BankLogoHolder;
 use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BankLogoRig;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -78,7 +79,7 @@ final class BankLogoAuditFunctionalTest extends KernelTestCase
 
     private function updatedRows(string $bankId): int
     {
-        $count = $this->outside->fetchOne(
+        $count = OwnerConnection::beside($this->outside)->fetchOne(
             "SELECT COUNT(*) FROM audit_log WHERE resource_id = ? AND action = 'BANK_UPDATED' AND level = 'change'",
             [$bankId],
         );
@@ -94,7 +95,7 @@ final class BankLogoAuditFunctionalTest extends KernelTestCase
         $decoded = [];
 
         foreach (
-            $this->outside->fetchFirstColumn(
+            OwnerConnection::beside($this->outside)->fetchFirstColumn(
                 "SELECT metadata FROM audit_log WHERE resource_id = ? AND action = 'BANK_UPDATED' AND level = 'change'",
                 [$bankId],
             ) as $metadata

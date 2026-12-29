@@ -16,6 +16,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\CurrentPasswordProofThrottle;
 use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
@@ -159,7 +160,7 @@ final class RevokeMyRecoverySecretControllerTest extends TestCase
             SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             new RecordingEventBus(),

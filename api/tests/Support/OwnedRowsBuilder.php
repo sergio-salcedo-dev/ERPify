@@ -7,9 +7,9 @@ namespace Erpify\Tests\Support;
 /**
  * Which owned tables the query-builder calls of one method reach without naming the organization.
  *
- * Every source of a query owes a condition of its own, `<alias>.organizationId = :organizationId`, whoever made the
- * builder. A source nobody can read, a constant or a variable where a class is expected, is refused as if it were
- * owned.
+ * Every source of a query owes a condition of its own, `<alias>.organizationId = :organizationId`, or the column's own
+ * name where the builder is DBAL's, whoever made it. A source nobody can read, a constant or a variable where a class
+ * is expected, is refused as if it were owned.
  *
  * @internal test support
  */
@@ -22,7 +22,7 @@ final readonly class OwnedRowsBuilder
     /** Calls that undo a condition already set. */
     private const array WIDENS = ['orWhere', 'resetDQLPart', 'resetDQLParts'];
 
-    private const string CONDITION = '/^[\s(]*(\w+)\.organizationId\s*=\s*:organizationId[\s)]*$/';
+    private const string CONDITION = '/^[\s(]*(\w+)\.(?:organizationId|organization_id)\s*=\s*:organizationId[\s)]*$/';
 
     /**
      * @param array<string, string> $owned the table by each name a call may give it: itself, or its entity's
@@ -119,12 +119,13 @@ final readonly class OwnedRowsBuilder
         $isAJoin = \in_array($name, self::JOINS, true);
         $table = $this->argument->tableAt($arguments[0]);
 
-        // The connection's own builder names a table in a string, and its join names it second.
-        $named = $this->owned[$this->argument->literalAt($arguments[0]) ?? '']
-            ?? ($isAJoin ? $this->owned[$alias ?? ''] ?? null : null);
+        // The connection's own builder names a table in a string. Its join names it second, and the alias third.
+        $named = $this->owned[$this->argument->literalAt($arguments[0]) ?? ''] ?? null;
+        $joined = $isAJoin ? $this->owned[$alias ?? ''] ?? null : null;
 
         return match (true) {
-            null !== $named => [$named, null],
+            null !== $named => [$named, $alias],
+            null !== $joined => [$joined, isset($arguments[2]) ? $this->argument->literalAt($arguments[2]) : null],
             null === $table && (null !== $alias || (isset($arguments[1]) && ('from' === $name || $isAJoin))) => [
                 'an entity nobody can read', null,
             ],

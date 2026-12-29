@@ -197,7 +197,7 @@ final class RecordLockoutNoticeAuditBestEffortTest extends TestCase
     ): RecordLockoutNoticeAuditBestEffort {
         return new RecordLockoutNoticeAuditBestEffort(
             $identityRows ?? new InMemoryIdentityRowLock(),
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             $logger ?? new RecordingLogger(),
         );
     }

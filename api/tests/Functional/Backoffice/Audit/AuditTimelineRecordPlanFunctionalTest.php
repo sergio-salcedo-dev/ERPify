@@ -6,14 +6,11 @@ namespace Erpify\Tests\Functional\Backoffice\Audit;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineRepository;
-use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\AuditTimelineFilterApplier;
-use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\AuditTimelineKeysetPaginator;
-use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\DbalAuditTimelineRepository;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
-use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
-use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\KeysetPaginator;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -41,6 +38,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversNothing]
 final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
 {
+    use ExplainsTimelineStatements;
+    use SeatsAnOrganization;
+
     private const int OTHER_ROWS = 30000;
 
     private const int OTHER_RECORDS = 3000;
@@ -61,6 +61,7 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
         $connection->beginTransaction();
 
         try {
+            $this->enterOrganization();
             $this->seed($connection);
             [$firstPage, $continuation] = $this->statementsOfTheFirstTwoPages($connection);
 
@@ -106,23 +107,21 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
     private function statementsOfTheFirstTwoPages(Connection $connection): array
     {
         $recording = StatementRecordingConnection::over($connection);
-        $repository = new DbalAuditTimelineRepository(
-            $recording,
-            new AuditTimelineKeysetPaginator(
-                new AuditTimelineFilterApplier(),
-                new KeysetPaginator(new CursorCodec('audit-timeline-record-plan-test-secret')),
-            ),
-        );
+        $repository = $this->timelineOver($recording);
         $filters = new Filters(
             Filter::eq('resourceType', 'PlanTestRecord'),
             Filter::eq('resourceId', self::RECORD_ID),
             Filter::eq('level', 'change'),
         );
 
-        $first = $repository->search(new SearchCriteria(limit: self::PAGE_SIZE, filters: $filters));
+        $first = $repository->search(
+            FixedTenantContext::ORGANIZATION_ID,
+            new SearchCriteria(limit: self::PAGE_SIZE, filters: $filters),
+        );
         $this->assertCount(self::PAGE_SIZE, $first->items);
         $this->assertNotNull($first->nextCursor);
         $second = $repository->search(
+            FixedTenantContext::ORGANIZATION_ID,
             new SearchCriteria(cursor: $first->nextCursor, limit: self::PAGE_SIZE, filters: $filters),
         );
         $this->assertCount(self::PAGE_SIZE, $second->items);
@@ -131,21 +130,6 @@ final class AuditTimelineRecordPlanFunctionalTest extends KernelTestCase
         $this->assertCount(2, $statements, 'Two pages are expected to be two statements.');
 
         return [$statements[0], $statements[1]];
-    }
-
-    /**
-     * The plan of a statement as the repository sent it: same text, same bound values, same types.
-     */
-    private function planOf(Connection $connection, RecordedStatement $statement): string
-    {
-        $plan = $connection->fetchOne(
-            'EXPLAIN (FORMAT JSON) ' . $statement->sql,
-            $statement->params,
-            $statement->types,
-        );
-        $this->assertIsString($plan);
-
-        return $plan;
     }
 
     private function seed(Connection $connection): void

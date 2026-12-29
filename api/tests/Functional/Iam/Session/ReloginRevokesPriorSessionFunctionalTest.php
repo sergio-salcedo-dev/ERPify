@@ -311,7 +311,7 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $userId],
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)',
             ['id' => $userId],
         );

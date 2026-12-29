@@ -147,7 +147,7 @@ final class VerifySecondStepRecoveryCodeTest extends TestCase
             new CrockfordRecoveryCodeAlgorithm(),
             $this->vault,
             $this->budget,
-            $this->audit,
+            IdentityAudits::to($this->audit),
             new InlineTransactionManager(),
             FixedClock::at(self::NOW),
             new InMemoryOwedAdministratorAlertRepository(),

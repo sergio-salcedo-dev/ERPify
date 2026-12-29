@@ -168,6 +168,6 @@ backoffice_user_invitation_revoke          => tenant-scoped :: path userId=invit
 backoffice_invitation_create               => tenant-scoped :: accepts email=memberEmail until mt-8 :: method anInvitationJoinsTheCallersOrganization until mt-8
 
 # —— audit ——
-backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn until mt-9 :: cursor until mt-9 :: filter actorId=administrator until mt-9 :: filter resourceId=bank until mt-9 :: filter correlationId=correlation until mt-9
-backoffice_audit_timeline_export           => tenant-scoped :: method theAuditExportHoldsTheCallersRowsOnly until mt-9
-backoffice_audit_event_detail              => tenant-scoped :: path id=auditRow,unownedAuditRow until mt-9
+backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn :: cursor :: filter actorId=administrator :: filter resourceId=bank :: filter correlationId=correlation
+backoffice_audit_timeline_export           => tenant-scoped :: method theAuditExportHoldsTheCallersRowsOnly
+backoffice_audit_event_detail              => tenant-scoped :: path id=auditRow,unownedAuditRow

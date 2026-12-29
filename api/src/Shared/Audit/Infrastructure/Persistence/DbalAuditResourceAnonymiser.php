@@ -9,6 +9,7 @@ use Erpify\Shared\Audit\Application\AuditResourceAnonymiser;
 use Erpify\Shared\Audit\Domain\ActorType;
 use Erpify\Shared\Audit\Domain\AuditRedaction;
 use Erpify\Shared\Audit\Domain\AuditResource;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -83,6 +84,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * rows are erased exactly like the erasure's own. `PersonResourceErasureGateTest` bounds WHERE those writers
  * may live — the module declared to erase the type — rather than how many there are.
  *
+ * **It reaches the rows of every organization and of none**, through
+ * {@see RowSecurityOrganization::reachingRowsNaming()}, as the sibling anonymiser does and for the same reason.
+ * A failed sign-in writes a row that names the person and no organization, so rows of none are the ordinary case here.
+ *
  * The pseudonym is guarded with {@see Uuid::ensure()} at this edge like the sibling anonymiser: the only
  * caller already holds one minted by {@see DbalAuditActorAnonymiser}, so this is defence in depth — a future
  * caller passing a malformed value fails with a domain error here rather than a raw driver exception from
@@ -93,6 +98,7 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
 {
     public function __construct(
         private Connection $connection,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -101,22 +107,25 @@ final readonly class DbalAuditResourceAnonymiser implements AuditResourceAnonymi
     {
         Uuid::ensure($pseudonym);
 
-        return (int) $this->connection->executeStatement(
-            'UPDATE audit_log '
-            . 'SET resource_id = CAST(:pseudonym AS UUID), resource_erased = TRUE, correlation_id = NULL, '
-            . 'ip = CASE WHEN actor_type = :anonymous AND ip <> :blank '
-            . 'THEN :redacted ELSE ip END, '
-            . 'user_agent = CASE WHEN actor_type = :anonymous '
-            . 'AND user_agent <> :blank THEN :redacted ELSE user_agent END '
-            . 'WHERE resource_type = :resource_type AND resource_id = CAST(:resource_id AS UUID)',
-            [
-                'pseudonym' => $pseudonym,
-                'anonymous' => ActorType::ANONYMOUS->value,
-                'redacted' => AuditRedaction::SENTINEL,
-                'blank' => '',
-                'resource_type' => $resource->type,
-                'resource_id' => $resource->id,
-            ],
+        return $this->rowSecurity->reachingRowsNaming(
+            [$resource->id, $pseudonym],
+            fn (): int => (int) $this->connection->executeStatement(
+                'UPDATE audit_log '
+                . 'SET resource_id = CAST(:pseudonym AS UUID), resource_erased = TRUE, correlation_id = NULL, '
+                . 'ip = CASE WHEN actor_type = :anonymous AND ip <> :blank '
+                . 'THEN :redacted ELSE ip END, '
+                . 'user_agent = CASE WHEN actor_type = :anonymous '
+                . 'AND user_agent <> :blank THEN :redacted ELSE user_agent END '
+                . 'WHERE resource_type = :resource_type AND resource_id = CAST(:resource_id AS UUID)',
+                [
+                    'pseudonym' => $pseudonym,
+                    'anonymous' => ActorType::ANONYMOUS->value,
+                    'redacted' => AuditRedaction::SENTINEL,
+                    'blank' => '',
+                    'resource_type' => $resource->type,
+                    'resource_id' => $resource->id,
+                ],
+            ),
         );
     }
 }

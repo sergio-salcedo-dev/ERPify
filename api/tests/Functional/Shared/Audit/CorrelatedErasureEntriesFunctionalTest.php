@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Audit;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalCorrelatedErasureEntries;
 use Erpify\Shared\Event\Domain\StoredUncorrelated;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -39,10 +38,8 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $connection = $entityManager->getConnection();
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
         $entries = new DbalCorrelatedErasureEntries($connection);
         $connection->beginTransaction();
 
@@ -82,10 +79,8 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $connection = $entityManager->getConnection();
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
         $entries = new DbalCorrelatedErasureEntries($connection);
         $connection->beginTransaction();
 

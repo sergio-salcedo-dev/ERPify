@@ -28,7 +28,7 @@ authorization. Gates G1 to G5 are defined in `isolation-gates.md`.
 
 **Parallel:** mt-1 then mt-2 then mt-3 then mt-4 are serial (the skeleton). After mt-4: mt-5, mt-6, mt-7,
 mt-8 and mt-9 run in parallel, one bounded context each; they meet only in the three registries, one line per
-table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after all of mt-5 to mt-10.
+table or route, and in `api/.person-reference-policy`. mt-10 can run beside mt-6 to mt-9. mt-11 after all of mt-5 to mt-10, and its second organization waits for mt-14.
 mt-12 and mt-14 are serial with each other; mt-13 follows mt-12. mt-16 then mt-17 follow mt-11 and can run beside
 mt-12 to mt-14. mt-15 closes last.
 
@@ -159,12 +159,13 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-9. Audit trail
 
 - `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
-  backfilled from the sole organization by the migration.
+  backfilled from the sole organization by the migration when an account did them, they describe a change or they are
+  about a member; the rest name nobody and stay so (OQ-7).
 - Timeline, record history and every filter are tenant-scoped, and the timeline's own cursor fingerprint carries the
   organization; G3 owes this story no clause any more, over the three audit routes, the export among them. A row with
   no organization is returned to no organization, by list, by detail or by export.
-- Tenant-led indexes with a plan test. `idx_audit_log_action_trgm` meets mt-5's rule once the table has a policy: nothing
-  behind it reads a trigram index, so it goes, or its search is served another way. `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
+- Tenant-led indexes with a plan test. `idx_audit_log_action_trgm` goes by mt-5's rule, and `contains` reads the
+  organization's distinct actions first. `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
   `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
 
 ### mt-10. Realtime
@@ -177,7 +178,7 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
 ### mt-11. Provisioning and operations
 
 - One use case creates an organization, the first or a further one, and refuses while G1, G3 or G4 lists
-  anything `unscoped` or, in G1, `no policy until`, its own line in G4 going with this story; `organization:provision` drives it and is also how an installation bootstraps;
+  anything `unscoped` or, in G1, `no policy until`, its own line in G4 going with this story (`identity:gdpr:erase-subject` keeps it refusing until mt-14); `organization:provision` drives it and is also how an installation bootstraps;
   `organization:administrator:create --organization`. mt-17 calls the same use case.
 - **The refusal needs a reader of its own in `api/src`.** The three registries are files of the `api/` root and the
   prod image ships them (`.dockerignore` excludes `tests/`, `docs/` and Markdown, none of which they are), but
@@ -212,6 +213,9 @@ story (mt-5 to mt-10) and refuses to provision one while any of the three lists 
   a detail of the report and not an isolation debt, so the command's G4 line owes nothing to this story.
 - Acceptance: a person in A and B is removed from A; no row of A names them; B's rows, their sign-in and their
   second factor are intact; the reconciler reports zero for both.
+- The evidence of an erasure (`GDPR_ERASURE_EXECUTED`) counts the rows of the organization that reads it and no
+  others; the installation's total, where somebody needs it, goes to the operator's log. The mark of
+  `identity:gdpr:erase-subject` in G4 goes with it.
 - `api/.person-reference-policy`, `api/.audit-resource-types` and the audit ADR updated; the route is
   `credential-affecting`.
 

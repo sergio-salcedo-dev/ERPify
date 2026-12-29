@@ -76,7 +76,7 @@ trait DrivesTheAdministrativeReset
                 'DELETE FROM identity_owed_administrator_alert WHERE user_id = CAST(:id AS uuid)',
                 ['id' => $id],
             );
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid) OR actor_id = CAST(:id AS uuid)',
                 ['id' => $id],
             );
@@ -201,7 +201,7 @@ trait DrivesTheAdministrativeReset
 
     private function resetRowsActedBy(string $actorId): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM audit_log WHERE action = 'SECOND_FACTOR_RESET' AND actor_id = CAST(:id AS uuid)",
             ['id' => $actorId],
         );
@@ -212,7 +212,7 @@ trait DrivesTheAdministrativeReset
 
     private function selfRefusalRowsOf(string $actorId): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             "SELECT count(*) FROM audit_log WHERE action = 'SELF_TARGETED_ACT_REFUSED' "
             . "AND actor_id = CAST(:id AS uuid) AND metadata->>'refusal' = 'self-second-factor-reset-forbidden'",
             ['id' => $actorId],

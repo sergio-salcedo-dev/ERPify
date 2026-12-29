@@ -20,6 +20,7 @@ use Erpify\Iam\Session\Application\EvictOtherSessions;
 use Erpify\Iam\Session\Application\RevokeSession;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
@@ -214,7 +215,7 @@ final class RedeemRecoverySecretControllerTest extends TestCase
             $secrets,
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             new RevokeCurrentSessionBestEffort(

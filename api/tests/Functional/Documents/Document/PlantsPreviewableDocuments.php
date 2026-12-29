@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Application\Preview\PreviewDocument;
 use Erpify\Shared\Images\Application\DeleteImage;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -134,7 +135,7 @@ trait PlantsPreviewableDocuments
 
     private function previewRows(?string $documentId = null): int
     {
-        return $this->intOf($this->connection()->fetchOne(
+        return $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action'
             . (null === $documentId ? '' : ' AND resource_id = CAST(:id AS UUID)'),
             ['action' => PreviewDocument::AUDIT_ACTION] + (null === $documentId ? [] : ['id' => $documentId]),
@@ -143,7 +144,7 @@ trait PlantsPreviewableDocuments
 
     private function deletePreviewRows(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'DELETE FROM audit_log WHERE action IN (:preview, :generic)',
             ['preview' => PreviewDocument::AUDIT_ACTION, 'generic' => 'ROUTE_DOCUMENTS_PREVIEW'],
         );

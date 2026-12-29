@@ -53,7 +53,8 @@ iam:invitation:create                      => tenant-bound :: --organization :: 
 iam:invitation:resend                      => tenant-bound :: unscoped until mt-8
 iam:invitation:revoke                      => tenant-bound :: unscoped until mt-8
 bank-account:gdpr:erase-subject            => tenant-bound :: --organization
-identity:gdpr:erase-subject                => platform :: erases the account of a person, which belongs to no organization
+# Its evidence counts the rows it rewrote in every organization, and the one of whoever asked reads that row.
+identity:gdpr:erase-subject                => platform :: erases the account of a person, which belongs to no organization :: unscoped until mt-14
 identity:gdpr:reconcile-subject-references => platform :: compares every reference to a person with the accounts that exist
 identity:second-factor:reset               => platform :: acts on the account of a person, from the host
 identity:integrity:inspect                 => platform :: reports stored identities the application could not have written

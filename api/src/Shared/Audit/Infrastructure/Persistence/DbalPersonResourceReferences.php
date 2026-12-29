@@ -9,6 +9,7 @@ use Erpify\Shared\Audit\Application\PersonResourceReferences;
 use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * {@link PersonResourceReferences} over `audit_log` via plain DBAL — a `DISTINCT` read in bounded keyset pages
@@ -25,15 +26,21 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * `ORDER BY` is not cosmetic: without it Postgres returns the `DISTINCT` hash-aggregate in whatever order
  * it lands, so two consecutive runs over an unchanged trail print the same divergence set differently and
  * any alert that diffs the reconciler's output fires on noise.
+ *
+ * It runs on the sweep connection, because a reference left behind may sit in the rows of any organization or of none.
+ * On the application's connection the list would be empty, which is this control's way of saying that all is well.
  */
 #[AsAlias(PersonResourceReferences::class)]
 final readonly class DbalPersonResourceReferences implements PersonResourceReferences
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $connection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
-        $this->ids = new KeysetDistinctIds($connection, $pageSize);
+    public function __construct(
+        #[Autowire(service: 'doctrine.dbal.sweep_connection')]
+        Connection $sweepConnection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
+        $this->ids = new KeysetDistinctIds($sweepConnection, $pageSize);
     }
 
     #[Override]

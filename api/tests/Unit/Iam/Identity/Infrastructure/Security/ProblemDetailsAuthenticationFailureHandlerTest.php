@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
+use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Iam\Identity\Infrastructure\Http\LockoutAuditListener;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
@@ -53,6 +55,22 @@ final class ProblemDetailsAuthenticationFailureHandlerTest extends TestCase
         );
 
         $this->assertSame([$user], $repository->saved);
+    }
+
+    public function testTheIdentityAnAttemptLockedIsLeftForTheEndOfTheRequest(): void
+    {
+        $user = UserMother::create();
+        $handler = $this->handler(new InMemoryUserRepository($user));
+        $locked = [];
+
+        for ($attempt = 0; $attempt < User::MAX_FAILED_ATTEMPTS; ++$attempt) {
+            $request = $this->loginRequest(UserMother::DEFAULT_EMAIL);
+            $handler->onAuthenticationFailure($request, new BadCredentialsException('wrong'));
+            $locked[] = $request->attributes->get(LockoutAuditListener::LOCKED_IDENTITY_ATTRIBUTE);
+        }
+
+        $this->assertSame(UserMother::DEFAULT_ID, \array_pop($locked));
+        $this->assertSame(\array_fill(0, User::MAX_FAILED_ATTEMPTS - 1, null), $locked);
     }
 
     public function testDoesNotRecordAThrottledAttemptAgainstThePersistentCounter(): void

@@ -6,19 +6,15 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Iam\Identity\Application\LoginAttemptRegistrar;
-use Erpify\Iam\Identity\Application\RecordLockoutAuditBestEffort;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Infrastructure\Security\ProblemDetailsAuthenticationFailureHandler;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
-use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingEventBus;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
-use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
-use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
 
@@ -38,11 +34,6 @@ trait BuildsFailureHandler
             new RecordingEventBus(),
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
-            new RecordLockoutAuditBestEffort(
-                new InMemoryIdentityRowLock($repository),
-                new RecordingAuditLogger(),
-                new NullLogger(),
-            ),
         );
 
         return new ProblemDetailsAuthenticationFailureHandler($registrar);
@@ -80,11 +71,6 @@ trait BuildsFailureHandler
             new RecordingEventBus(),
             $transactionManager,
             new FixedClock(SystemClock::now()),
-            new RecordLockoutAuditBestEffort(
-                new InMemoryIdentityRowLock($repository),
-                new RecordingAuditLogger(),
-                new NullLogger(),
-            ),
         );
 
         return new ProblemDetailsAuthenticationFailureHandler($registrar);

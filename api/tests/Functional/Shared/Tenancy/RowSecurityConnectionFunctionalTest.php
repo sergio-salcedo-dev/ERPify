@@ -322,6 +322,56 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
         $this->service(RowSecurityOrganization::class)->actingFor('nope', $this->seen(...));
     }
 
+    /** The setting of the people an erasure reaches follows the work like the organization's, and is undone like it. */
+    #[Test]
+    public function theReachOfAnErasureEndsWithTheWork(): void
+    {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $this->enter($this->first);
+
+        $inside = $organization->reachingRowsNaming([$this->first, $this->second], fn (): array => [
+            $this->reached(),
+            $organization->reachingRowsNaming([$this->second], $this->reached(...)),
+            $this->reached(),
+            $this->seen(),
+        ]);
+
+        $both = \sprintf('{%s,%s}', $this->first, $this->second);
+        $this->assertSame([$both, \sprintf('{%s}', $this->second), $both, $this->first], $inside);
+        $this->assertNull($this->reached());
+    }
+
+    #[Test]
+    public function theReachOfAnErasureEndsWhenTheWorkFailsAndItsTransactionIsRolledBack(): void
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            $this->service(RowSecurityOrganization::class)->reachingRowsNaming(
+                [$this->first],
+                fn (): mixed => $this->connection->fetchOne('SELECT 1 / 0'),
+            );
+            $this->fail('the division did not fail');
+        } catch (DriverException) {
+            $this->connection->rollBack();
+        }
+
+        $this->assertNull($this->reached());
+    }
+
+    #[Test]
+    public function anErasureNeverReachesSomethingThatIsNotAnId(): void
+    {
+        $this->expectException(InvalidUuidException::class);
+
+        $this->service(RowSecurityOrganization::class)->reachingRowsNaming(['a,b'], $this->reached(...));
+    }
+
+    private function reached(): mixed
+    {
+        return $this->connection->fetchOne('SELECT people_being_erased()::text');
+    }
+
     private function enter(?string $organizationId): void
     {
         $this->service(ScopedTenantContext::class)->enter($organizationId);

@@ -21,6 +21,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -54,6 +55,7 @@ use Symfony\Component\Clock\MockClock;
 final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private Connection $connection;
 
@@ -66,6 +68,7 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
 
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
         $this->connection->beginTransaction();
+        $this->enterOrganization();
         $this->connection->executeStatement('DELETE FROM identity_erasure_resweep');
 
         $this->subjectId = Uuid::generate();

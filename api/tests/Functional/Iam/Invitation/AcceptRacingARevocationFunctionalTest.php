@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Invitation;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\RecordInvitationAudit;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -266,7 +265,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
 
     private function someoneWaitsFor(int $holder): bool
     {
-        $this->outside ??= DriverManager::getConnection($this->connection->getParams());
+        $this->outside ??= OwnerConnection::openBeside($this->connection);
 
         return (bool) $this->outside->fetchOne(
             'SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE :holder = ANY (pg_blocking_pids(pid)))',
@@ -293,7 +292,7 @@ final class AcceptRacingARevocationFunctionalTest extends KernelTestCase
      */
     private function text(string $sql, array $parameters = []): string
     {
-        $value = $this->connection->fetchOne($sql, $parameters);
+        $value = OwnerConnection::beside($this->connection)->fetchOne($sql, $parameters);
         $this->assertTrue(\is_string($value) || \is_int($value));
 
         return (string) $value;

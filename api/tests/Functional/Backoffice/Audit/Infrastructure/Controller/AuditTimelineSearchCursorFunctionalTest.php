@@ -118,6 +118,7 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
     {
         $connection = $this->connection();
         OwnerConnection::beside($connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        $this->enterOrganization();
 
         $writer = new DbalAuditLogWriter($connection);
         $writer->write($this->entry('TIE_LOW', new DateTimeImmutable('2026-03-01T09:00:00.100000+00:00')));
@@ -264,39 +265,11 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
         self::assertResponseStatusCodeSame(422, 'limit below 1 is rejected');
     }
 
-    /**
-     * NFR9: the timeline order and the actor-kind filter must be index-backed, not full scans. On a
-     * tiny table Postgres legitimately prefers a seq scan, so seq scans are disabled to assert the
-     * indexes are USABLE for each access pattern (not that they win at this volume).
-     */
-    public function testTimelineAccessPathsAreIndexBacked(): void
-    {
-        $connection = $this->connection();
-        $connection->executeStatement('SET enable_seqscan = off');
-
-        try {
-            $this->assertStringContainsString(
-                'audit_log_timeline_idx',
-                $this->explain($connection, 'SELECT id FROM audit_log ORDER BY occurred_on DESC, id DESC LIMIT 26'),
-                'the global timeline order uses (occurred_on, id)',
-            );
-            $this->assertStringContainsString(
-                'audit_log_actor_type_idx',
-                $this->explain(
-                    $connection,
-                    "SELECT id FROM audit_log WHERE actor_type = 'user' ORDER BY occurred_on DESC, id DESC LIMIT 26",
-                ),
-                'filtering by actor_type uses (actor_type, occurred_on)',
-            );
-        } finally {
-            $connection->executeStatement('SET enable_seqscan = on');
-        }
-    }
-
     private function seedTimeline(): void
     {
         $connection = $this->connection();
         OwnerConnection::beside($connection)->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        $this->enterOrganization();
 
         $writer = new DbalAuditLogWriter($connection);
         $base = new DateTimeImmutable('2026-03-01T12:00:00.000000+00:00');
@@ -313,12 +286,6 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
                 $i <= 2 ? AuditResource::of('Bank', self::RESOURCE_ID) : null,
             ));
         }
-
-        // `TRUNCATE` does not reset `pg_statistic`, so without this the planner chooses for the table as it was
-        // BEFORE the seed — whatever the rest of the suite happened to leave behind. The index-backed access
-        // assertion then passes or fails on the previous test's data rather than on this one's, which is how a
-        // deterministic claim about access paths turns into a run-order lottery.
-        OwnerConnection::letAnalyze($connection, 'audit_log');
     }
 
     private function entry(string $action, DateTimeImmutable $occurredOn): AuditLogEntry
@@ -337,20 +304,6 @@ final class AuditTimelineSearchCursorFunctionalTest extends WebTestCase
     private function filterQuery(string $field, string $operator, string $value): string
     {
         return \http_build_query(['filters' => [['field' => $field, 'operator' => $operator, 'value' => $value]]]);
-    }
-
-    private function explain(Connection $connection, string $sql): string
-    {
-        $lines = [];
-
-        foreach ($connection->fetchAllAssociative('EXPLAIN ' . $sql) as $row) {
-            foreach ($row as $cell) {
-                $this->assertIsString($cell);
-                $lines[] = $cell;
-            }
-        }
-
-        return \implode("\n", $lines);
     }
 
     private function connection(): Connection

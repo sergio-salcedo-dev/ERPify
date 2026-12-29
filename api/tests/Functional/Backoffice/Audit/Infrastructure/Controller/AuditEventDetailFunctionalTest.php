@@ -58,6 +58,7 @@ final class AuditEventDetailFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         OwnerConnection::beside($this->connection())->executeStatement('TRUNCATE audit_log RESTART IDENTITY');
+        $this->enterOrganization();
 
         $this->authenticateClient($this->client);
     }
