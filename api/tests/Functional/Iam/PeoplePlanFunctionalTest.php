@@ -37,8 +37,8 @@ use Symfony\Component\ErrorHandler\BufferingLogger;
 /**
  * What every request and every sign-in reads of a person is reached through an index, over two organizations of people
  * among many empty ones, which the test seeds and analyzes: every table a plan reads, since a plan over one that is not
- * depends on when it was last analyzed. The statements are the ones the adapters sent, explained as the application's role, so
- * each plan carries the comparison of both policies.
+ * depends on when it was last analyzed. The statements are the ones the adapters sent, explained as the application's
+ * role, so each plan carries the comparison of both policies.
  *
  * @internal
  *
