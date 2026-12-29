@@ -6,6 +6,7 @@ namespace Erpify\Backoffice\BankAccount\Infrastructure\Realtime;
 
 use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
 use Erpify\Backoffice\BankAccount\Infrastructure\Security\BankAccountPermission;
+use Erpify\Shared\Realtime\Domain\RealtimeTopic;
 use Erpify\Shared\Realtime\Infrastructure\RealtimeFeed;
 use Override;
 
@@ -18,15 +19,15 @@ final readonly class BankAccountRealtimeFeed implements RealtimeFeed
     }
 
     /**
-     * @return \Erpify\Shared\Realtime\Domain\RealtimeTopic[]
+     * @return non-empty-array<string, RealtimeTopic>
      */
     #[Override]
     public function topics(): array
     {
         return [
-            MercureBankAccountTopic::collection(),
-            MercureBankAccountTopic::bankCollection(),
-            MercureBankAccountTopic::detail(),
+            'collection' => MercureBankAccountTopic::collection(),
+            'bankCollection' => MercureBankAccountTopic::bankCollection(),
+            'detail' => MercureBankAccountTopic::detail(),
         ];
     }
 }

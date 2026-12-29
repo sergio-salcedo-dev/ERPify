@@ -10,7 +10,7 @@ use Override;
 
 final readonly class FixedRealtimeFeed implements RealtimeFeed
 {
-    /** @param non-empty-list<string> $names */
+    /** @param non-empty-array<string, string> $names */
     public function __construct(private string $permission, private array $names)
     {
     }

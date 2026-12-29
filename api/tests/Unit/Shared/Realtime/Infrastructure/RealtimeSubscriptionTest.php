@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Shared\Realtime\Infrastructure;
 
+use Erpify\Shared\Realtime\Domain\RealtimeTopic;
+use Erpify\Shared\Realtime\Infrastructure\RealtimeFeed;
 use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
 use Erpify\Tests\Double\Realtime\FixedRealtimeFeed;
 use Erpify\Tests\Double\Realtime\RealtimeSubscriptionBuilder;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\MercureClaims;
+use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
@@ -30,12 +35,49 @@ final class RealtimeSubscriptionTest extends TestCase
     public function theCookieNamesTheTopicsOfEveryFeedTheCallerMayReadInTheirOrganization(): void
     {
         $request = Request::create('/authorize');
-        RealtimeSubscriptionBuilder::build(['a.read', 'c.read'], [
-            new FixedRealtimeFeed('a.read', ['test:all', 'test:one:{id}']),
-            new FixedRealtimeFeed('b.read', ['test:refused']),
-            new FixedRealtimeFeed('c.read', ['test:others']),
-        ], FixedTenantContext::OTHER_ORGANIZATION_ID)->authorize($request);
+        $asked = new FixedRealtimeFeed('a.read', ['all' => 'test:all', 'one' => 'test:one:{id}']);
+        $others = new class () implements RealtimeFeed {
+            #[Override]
+            public function permission(): string
+            {
+                return 'c.read';
+            }
 
+            /**
+             * @return RealtimeTopic[]
+             */
+            #[Override]
+            public function topics(): array
+            {
+                return ['all' => RealtimeTopic::named('test:others')];
+            }
+        };
+        $refused = new class () implements RealtimeFeed {
+            #[Override]
+            public function permission(): string
+            {
+                return 'b.read';
+            }
+
+            /**
+             * @return RealtimeTopic[]
+             */
+            #[Override]
+            public function topics(): array
+            {
+                return ['all' => RealtimeTopic::named('test:refused')];
+            }
+        };
+        $addresses = RealtimeSubscriptionBuilder::build(
+            ['a.read', 'c.read'],
+            [$asked, $refused, $others],
+            FixedTenantContext::OTHER_ORGANIZATION_ID,
+        )->authorize($request, $asked);
+
+        $this->assertSame(
+            ['all' => self::PREFIX . ':test:all', 'one' => self::PREFIX . ':test:one:{id}'],
+            $addresses,
+        );
         $cookie = $this->cookie($request);
         $this->assertTrue($cookie->isHttpOnly());
         $this->assertTrue($cookie->isSecure());
@@ -48,11 +90,28 @@ final class RealtimeSubscriptionTest extends TestCase
         $this->assertSame([], $claims->publish);
     }
 
+    /** @param list<string> $granted */
     #[Test]
-    public function endingItExpiresTheCookie(): void
+    #[TestWith([['a.read'], false])]
+    #[TestWith([[], true])]
+    public function aFeedTheCookieDoesNotNameIsNotAnswered(array $granted, bool $registered): void
+    {
+        $asked = new FixedRealtimeFeed('a.read', ['all' => 'test:all']);
+        $subscription = RealtimeSubscriptionBuilder::build($granted, $registered ? [$asked] : []);
+
+        $this->expectException(LogicException::class);
+        $subscription->authorize(Request::create('/authorize'), $asked);
+    }
+
+    #[Test]
+    public function endingItExpiresTheCookieAndEndingItTwiceIsTheSame(): void
     {
         $request = Request::create('/sign-out');
-        RealtimeSubscriptionBuilder::build()->end($request);
+        $log = new TestHandler();
+        $subscription = RealtimeSubscriptionBuilder::build(logger: new Logger('test', [$log]));
+        $subscription->end($request);
+        $subscription->end($request);
+        $this->assertSame([], $log->getRecords());
 
         $cookie = $this->cookie($request);
         $this->assertNull($cookie->getValue());

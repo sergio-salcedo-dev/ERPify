@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support\RealtimeHub;
 
 use RuntimeException;
+use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
@@ -17,6 +18,22 @@ final readonly class HubServer
     private const int SECONDS_TO_BOOT = 90;
 
     private const string CONFIGURED_HISTORY = 'path /data/mercure.db';
+
+    private const string LOG = 'server.log';
+
+    /** What the server is given of the environment of the suite: how to run PHP here, and the hub's keys. */
+    public const array INHERITED = [
+        'GODEBUG',
+        'HOME',
+        'MERCURE_JWT_SECRET',
+        'MERCURE_PUBLISHER_JWT_KEY',
+        'MERCURE_SUBSCRIBER_JWT_KEY',
+        'PATH',
+        'PHP_INI_DIR',
+        'PHP_INI_SCAN_DIR',
+        'XDG_CONFIG_HOME',
+        'XDG_DATA_HOME',
+    ];
 
     private Process $server;
 
@@ -34,27 +51,30 @@ final readonly class HubServer
         $this->origin = 'http://localhost:' . $port;
         $this->directory = \sys_get_temp_dir() . '/' . \uniqid('realtime-hub-', true);
         $this->environment = [
+            ...\array_fill_keys(\array_map(\strval(...), \array_keys([...$_ENV, ...\getenv()])), false),
+            ...self::committedDefaults(),
+            ...\array_intersect_key(\getenv(), \array_flip(self::INHERITED)),
             'APP_ENV' => 'prod',
             'APP_DEBUG' => '0',
             'APP_SECRET' => \bin2hex(\random_bytes(16)),
+            'APP_SHARE_DIR' => $this->directory,
             'AUDIT_KEK' => \bin2hex(\random_bytes(16)),
             'DATABASE_URL' => $databaseUrl,
+            'DOCUMENTS_STORAGE_PATH' => $this->directory . '/documents',
             'MAILER_DSN' => 'null://null',
             'MERCURE_URL' => $this->hub(),
             'MERCURE_PUBLIC_URL' => $this->hub(),
             'MERCURE_EXTRA_DIRECTIVES' => '',
-            'PHPUNIT_RUNNING' => false,
-            // What the suite's own dotenv loaded is not the child's: it reads the files of its own environment.
-            'SYMFONY_DOTENV_VARS' => false,
-            'APP_SHARE_DIR' => $this->directory,
             'RATE_LIMIT_ANONYMOUS_API_LIMIT' => '1000',
-            'SENTRY_DSN' => '',
+            'STORAGE_LOCAL_PATH' => $this->directory . '/storage',
+            'XDEBUG_MODE' => 'off',
             HubKernel::CACHE_DIR => $this->directory,
         ];
         $files = new Filesystem();
         $files->dumpFile($this->directory . '/Caddyfile', $this->configuration($port));
-        $this->server = new Process(
-            ['frankenphp', 'run', '--config', $this->directory . '/Caddyfile'],
+        // To a file: a pipe nobody reads fills up and stalls the server.
+        $this->server = Process::fromShellCommandline(
+            \sprintf('exec frankenphp run --config "$%1$s/Caddyfile" >"$%1$s/%2$s" 2>&1', HubKernel::CACHE_DIR, self::LOG),
             env: $this->environment,
             timeout: null,
         );
@@ -66,6 +86,33 @@ final readonly class HubServer
     public function hub(): string
     {
         return $this->origin . '/.well-known/mercure';
+    }
+
+    /** @return array<string, string> the environment the running server holds, as the system tells it */
+    public function environment(): array
+    {
+        $held = [];
+
+        foreach (\explode("\0", (string) \file_get_contents('/proc/' . $this->server->getPid() . '/environ')) as $line) {
+            [$name, $value] = \explode('=', $line, 2) + ['', ''];
+            $held[$name] = $value;
+        }
+
+        return \array_diff_key($held, ['' => '']);
+    }
+
+    /** @return array<string, string> the values of `api/.env`, which the repository holds and every environment starts from */
+    public static function committedDefaults(): array
+    {
+        $values = [];
+
+        foreach ((new Dotenv())->parse((string) \file_get_contents(\dirname(__DIR__, 3) . '/.env')) as $name => $value) {
+            if (\is_string($value)) {
+                $values[(string) $name] = $value;
+            }
+        }
+
+        return $values;
     }
 
     /** Has the real worker deliver what waits in the queue. */
@@ -152,7 +199,7 @@ final readonly class HubServer
             \usleep(100_000);
         }
 
-        $said = $this->server->getErrorOutput();
+        $said = \file_get_contents($this->directory . '/' . self::LOG);
         $this->stop();
 
         throw new RuntimeException('The server did not answer: ' . $said);

@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Controller;
 
 use Erpify\Backoffice\BankAccount\Application\Resource\BankAccountRealtimeTopicsResource;
-use Erpify\Backoffice\BankAccount\Domain\MercureBankAccountTopic;
+use Erpify\Backoffice\BankAccount\Infrastructure\Realtime\BankAccountRealtimeFeed;
 use Erpify\Backoffice\BankAccount\Infrastructure\Security\BankAccountPermission;
 use Erpify\Shared\Http\Infrastructure\Responder\ResourceResponder;
 use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
-use Erpify\Shared\Tenancy\Application\TenantContext;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -26,7 +25,7 @@ final readonly class BankAccountRealtimeAuthorizeController
 {
     public function __construct(
         private RealtimeSubscription $subscription,
-        private TenantContext $tenant,
+        private BankAccountRealtimeFeed $feed,
         private ResourceResponder $resourceResponder,
     ) {
     }
@@ -39,13 +38,8 @@ final readonly class BankAccountRealtimeAuthorizeController
     #[IsGranted(BankAccountPermission::READ)]
     public function __invoke(Request $request): Response
     {
-        $this->subscription->authorize($request);
-        $organizationId = $this->tenant->organizationId();
-
-        return $this->resourceResponder->respond(new BankAccountRealtimeTopicsResource(
-            collection: MercureBankAccountTopic::collection()->inOrganization($organizationId),
-            bankCollection: MercureBankAccountTopic::bankCollection()->inOrganization($organizationId),
-            detail: MercureBankAccountTopic::detail()->inOrganization($organizationId),
-        ));
+        return $this->resourceResponder->respond(
+            new BankAccountRealtimeTopicsResource(...$this->subscription->authorize($request, $this->feed)),
+        );
     }
 }

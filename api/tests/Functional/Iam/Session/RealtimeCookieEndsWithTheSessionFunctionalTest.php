@@ -9,11 +9,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
 use Erpify\Iam\Session\Infrastructure\Security\RealtimeCookieListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\Iam\Identity\SeatsAnEnabledSecondFactor;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\SeedsAnOrganizationMember;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -30,6 +32,7 @@ use Symfony\Component\HttpFoundation\Request;
 final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnEnabledSecondFactor;
     use SeedsAnOrganizationMember;
 
     private const string PASSWORD = 'the-password-of-a-realtime-subscriber';
@@ -62,8 +65,13 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:id AS uuid))',
             $id,
         );
+        $owner->executeStatement(
+            'WITH factor AS (DELETE FROM identity_totp_factor WHERE user_id = CAST(:id AS uuid) RETURNING scope_id::text AS scope)'
+            . ' DELETE FROM dek_keystore WHERE encryption_scope_id IN (SELECT scope FROM factor)',
+            $id,
+        );
         $owner->executeStatement('DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)', $id);
-        $this->connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', $id);
+        $owner->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', $id);
         $this->forgetTheOrganizationMember($this->userId, $this->email);
 
         parent::tearDown();
@@ -98,11 +106,52 @@ final class RealtimeCookieEndsWithTheSessionFunctionalTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
         $this->assertNotInstanceOf(Cookie::class, $this->realtimeCookie());
 
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             "UPDATE iam_session SET status = 'REVOKED' WHERE user_id = CAST(:id AS uuid)",
             ['id' => $this->userId],
         );
         $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseStatusCodeSame(401);
+
+        $this->assertTakenAway();
+    }
+
+    /** The registry session stays active in each: what ends is the identity it was admitted with. */
+    #[Test]
+    #[DataProvider('provideAnIdentityTheSessionNoLongerMatchesTakesItAwayCases')]
+    public function anIdentityTheSessionNoLongerMatchesTakesItAway(string $statement): void
+    {
+        $this->signIn();
+        $this->connection->executeStatement($statement, ['id' => $this->userId]);
+        $this->request(Request::METHOD_GET, '/api/v1/sessions');
+        self::assertResponseStatusCodeSame(401);
+
+        $this->assertTakenAway();
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function provideAnIdentityTheSessionNoLongerMatchesTakesItAwayCases(): iterable
+    {
+        $where = ' WHERE id = CAST(:id AS uuid)';
+
+        yield 'other roles' => ['UPDATE identity_user SET roles = \'["VIEWER"]\'' . $where];
+
+        yield 'suspended' => ["UPDATE identity_user SET status = 'SUSPENDED'" . $where];
+
+        yield 'another address' => ["UPDATE identity_user SET email = 'moved-' || email" . $where];
+
+        yield 'erased' => ['DELETE FROM identity_user' . $where];
+    }
+
+    #[Test]
+    public function aSignInWithheldAtTheSecondStepTakesItAway(): void
+    {
+        $this->signIn();
+        $this->seatEnabledFactor($this->userId);
+        $this->request(Request::METHOD_POST, '/api/v1/backoffice/login', [
+            'email' => $this->email,
+            'password' => self::PASSWORD,
+        ]);
         self::assertResponseStatusCodeSame(401);
 
         $this->assertTakenAway();

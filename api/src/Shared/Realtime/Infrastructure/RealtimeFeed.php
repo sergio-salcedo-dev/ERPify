@@ -16,6 +16,6 @@ interface RealtimeFeed
 {
     public function permission(): string;
 
-    /** @return non-empty-list<RealtimeTopic> */
+    /** @return non-empty-array<string, RealtimeTopic> each under the name the authorize answer gives it */
     public function topics(): array;
 }

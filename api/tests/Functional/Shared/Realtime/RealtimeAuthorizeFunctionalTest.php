@@ -45,6 +45,12 @@ final class RealtimeAuthorizeFunctionalTest extends WebTestCase
         'detail' => self::PREFIX . 'bankaccount:{id}',
     ];
 
+    /**
+     * A browser drops a longer cookie without a word, and every stream then opens with none. The cookie grows with
+     * each topic of each feed.
+     */
+    private const int BYTES_A_BROWSER_KEEPS = 4096;
+
     private KernelBrowser $client;
 
     #[Override]
@@ -70,6 +76,7 @@ final class RealtimeAuthorizeFunctionalTest extends WebTestCase
             $cookie = $this->client->getCookieJar()->get('mercureAuthorization', '/.well-known/mercure');
             $this->assertInstanceOf(Cookie::class, $cookie, $feed);
 
+            $this->assertLessThan(self::BYTES_A_BROWSER_KEEPS, \strlen((string) $cookie), $feed);
             $claims = MercureClaims::of($cookie->getValue());
             $this->assertEqualsCanonicalizing(
                 [...\array_values(self::OF_BANKS), ...\array_values(self::OF_ACCOUNTS)],

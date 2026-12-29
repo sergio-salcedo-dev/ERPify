@@ -7,7 +7,7 @@ namespace Erpify\Iam\Session\Infrastructure\Controller;
 use Erpify\Iam\Session\Application\CurrentSessionReference;
 use Erpify\Iam\Session\Application\RevokeSession;
 use Erpify\Iam\Session\Domain\SessionId;
-use Erpify\Shared\Realtime\Infrastructure\RealtimeSubscription;
+use Erpify\Iam\Session\Infrastructure\Security\RealtimeCookieListener;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
@@ -27,9 +27,7 @@ use Throwable;
  * revoke is logged; the left-behind ACTIVE row is correlation-orphaned and self-cleans via the TTL / retention
  * job. Always 204 — a logout must not fail.
  *
- * The response also expires the Mercure subscriber cookie the realtime authorize endpoints set: it is a JWT the hub
- * accepts without consulting the session, so it would otherwise keep delivering private updates on this browser
- * until it expires. Clearing it never fails a logout either.
+ * Ending the native session is also what takes the realtime cookie away: {@see RealtimeCookieListener}.
  */
 #[Route('/sessions/revoke-current', name: 'iam_revoke_current_session', methods: ['POST'])]
 final readonly class RevokeCurrentSessionController
@@ -37,7 +35,6 @@ final readonly class RevokeCurrentSessionController
     public function __construct(
         private CurrentSessionReference $currentSession,
         private RevokeSession $revokeSession,
-        private RealtimeSubscription $realtimeSubscription,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
     ) {
@@ -52,8 +49,6 @@ final readonly class RevokeCurrentSessionController
         }
 
         $request->getSession()->invalidate();
-
-        $this->realtimeSubscription->end($request);
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

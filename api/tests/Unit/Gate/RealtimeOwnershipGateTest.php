@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Tests\Support\ApiSourceFiles;
+use Erpify\Tests\Support\ComposeStackCommands;
 use Erpify\Tests\Support\PhpSource;
+use Erpify\Tests\Support\RepositoryRoot;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -19,7 +21,8 @@ use PHPUnit\Framework\TestCase;
  * It matches the NAME of the library, for the reason {@see TenantContextOwnershipGateTest} gives.
  *
  * **What a green does not prove:** that a listed file publishes for the right organization, which its own tests and
- * the ones at the hub ask; a class name composed at runtime; or a client that speaks HTTP to the hub by itself.
+ * the ones at the hub ask; a class name composed at runtime; a client that speaks HTTP to the hub by
+ * itself; or a directive a deployment adds to the hub from outside these files.
  *
  * @internal
  */
@@ -72,6 +75,40 @@ final class RealtimeOwnershipGateTest extends TestCase
         yield 'the function of the embedded hub' => ['\mercure_publish("x", "y");', true];
 
         yield 'a comment' => ['// Symfony\Component\Mercure\HubInterface', false];
+    }
+
+    /**
+     * The hub's own block admits no stream without a cookie, which the tests at the hub ask. This is the one variable
+     * that adds to it: only the development stack may set it.
+     *
+     * @param list<string> $overlays
+     */
+    #[Test]
+    #[DataProvider('provideOnlyDevelopmentAddsToTheHubCases')]
+    public function onlyDevelopmentAddsToTheHub(array $overlays, bool $adds): void
+    {
+        $root = RepositoryRoot::path() ?? $this->fail('The root compose files are unreachable (/app/repo bind mount).');
+        $environment = ComposeStackCommands::serviceOf(
+            'php',
+            ...\array_map(static fn (string $file): string => $root . '/' . $file, ['compose.yaml', ...$overlays]),
+        )['environment'] ?? null;
+
+        $this->assertIsArray($environment);
+        $this->assertArrayHasKey('MERCURE_URL', $environment);
+        $this->assertSame(
+            $adds,
+            \str_contains(\json_encode($environment, JSON_THROW_ON_ERROR), 'MERCURE_EXTRA_DIRECTIVES'),
+        );
+    }
+
+    /** @return iterable<string, array{list<string>, bool}> */
+    public static function provideOnlyDevelopmentAddsToTheHubCases(): iterable
+    {
+        yield 'production' => [['compose.prod.yaml'], false];
+
+        yield 'the rehearsal of production' => [['compose.prod.yaml', 'compose.rehearsal.yaml'], false];
+
+        yield 'development' => [['compose.dev.yaml'], true];
     }
 
     /** @return list<string> */

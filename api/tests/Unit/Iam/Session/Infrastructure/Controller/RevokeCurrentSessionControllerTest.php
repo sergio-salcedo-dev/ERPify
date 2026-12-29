@@ -12,14 +12,11 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Iam\Session\Infrastructure\Controller\RevokeCurrentSessionController;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
-use Erpify\Tests\Double\Realtime\RealtimeSubscriptionBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
-use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * "Sign out this device" must be durable: a store outage on the revoke must not leave the cookie live and the
@@ -55,21 +52,6 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         $this->assertSame(self::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
     }
 
-    public function testItExpiresTheMercureSubscriberCookie(): void
-    {
-        $store = $this->createStub(SessionRepository::class);
-        $store->method('findActiveById')->willThrowException(SessionStoreUnavailable::storeUnreachable());
-
-        $request = Request::create('/api/v1/sessions/revoke-current', Request::METHOD_POST);
-        $request->setSession($this->createStub(SessionInterface::class));
-
-        ($this->controller($store))($request);
-
-        $cookie = RealtimeSubscriptionBuilder::cookieOf($request, $this->createStub(HttpKernelInterface::class));
-        $this->assertInstanceOf(Cookie::class, $cookie);
-        $this->assertTrue($cookie->isCleared(), 'the cookie must be expired so the browser drops it');
-    }
-
     private function controller(SessionRepository $store): RevokeCurrentSessionController
     {
         $currentSession = $this->createStub(CurrentSessionReference::class);
@@ -85,7 +67,6 @@ final class RevokeCurrentSessionControllerTest extends TestCase
         return new RevokeCurrentSessionController(
             $currentSession,
             $revokeSession,
-            RealtimeSubscriptionBuilder::build(),
             new NullLogger(),
         );
     }

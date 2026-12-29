@@ -87,6 +87,22 @@ final class HubStreams
         return $all;
     }
 
+    /** Whether the hub ends the stream while this waits. */
+    public function ends(string $name): bool
+    {
+        $stream = $this->streams[$name] ?? null;
+        $ended = false;
+        $this->pumpUntil(function () use ($stream, &$ended): bool {
+            while (false !== ($message = \curl_multi_info_read($this->loop))) {
+                $ended = $ended || ($message['handle'] ?? null) === $stream;
+            }
+
+            return $ended;
+        });
+
+        return $ended;
+    }
+
     public function close(): void
     {
         foreach ($this->streams as $stream) {

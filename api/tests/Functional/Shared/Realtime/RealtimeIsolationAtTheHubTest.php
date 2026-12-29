@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Realtime;
 
 use CurlHandle;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
@@ -54,15 +55,21 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     {
         self::bootKernel();
         $container = self::getContainer();
-        [$this->first, $this->second] = (new TwoOrganizations($container, new TenantRows($container)))->seed();
         $this->server = new HubServer($this->databaseUrl());
         $this->streams = new HubStreams($this->server->hub());
+        [$this->first, $this->second] = (new TwoOrganizations($container, new TenantRows($container)))->seed();
     }
 
     protected function tearDown(): void
     {
-        $this->streams->close();
-        $this->server->stop();
+        if (isset($this->streams)) {
+            $this->streams->close();
+        }
+
+        if (isset($this->server)) {
+            $this->server->stop();
+        }
+
         (new TenantRows(self::getContainer()))->empty();
         parent::tearDown();
     }
@@ -95,14 +102,8 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
             $this->streams->open($name, $asked, $cookie);
         }
 
-        $this->streams->open('nobody asks for ours', $topics, null);
-        $this->streams->open('nobody asks for everything', ['*'], null);
-        $this->streams->open('no topic', [], $cookie);
-
-        $statuses = $this->streams->statuses();
-        $this->assertSame(400, $statuses['no topic'] ?? null);
-        unset($statuses['no topic']);
-        $this->assertSame([200], \array_values(\array_unique($statuses)));
+        $this->assertSame([200], \array_values(\array_unique($this->streams->statuses())));
+        $this->assertRefusedStreams($topics, $cookie);
 
         $this->rename($theirs, $this->second);
         $received = $this->types($this->streams->received('theirs', 1));
@@ -119,10 +120,123 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
             'both' => ['bank.updated'],
         ], \array_filter($received));
 
-        $this->aPreviousReleaseReachesNobody($cookie);
         $this->theHistoryIsReplayedToItsOwnOrganization($cookie, $theirCookie);
+        $this->accountsReachTheirOwnOrganization($ours, $theirs);
+        $this->aCookieForBanksHearsNothingOfTheirAccounts($topics);
+        $this->aPreviousReleaseReachesNobody($cookie);
         $this->theApplicationPublishesOnlyInsideAnOrganization();
+        $this->aSubscriberPublishesNothing($cookie, $topics, $theirTopics);
+        $this->aStreamEndsWithItsToken($topics);
         $this->nobodyListsTheSubscriptions($cookie);
+    }
+
+    #[Test]
+    public function theServerHoldsNothingOfTheDatabaseAndTheFilesTheSuiteRunsBeside(): void
+    {
+        $held = $this->server->environment();
+        $inherited = \array_intersect_assoc($held, \getenv());
+
+        $this->assertSame([], \array_values(\array_diff(
+            \array_keys(\array_diff_assoc($inherited, HubServer::committedDefaults())),
+            HubServer::INHERITED,
+        )));
+        $databases = \preg_grep('~^(postgres|pgsql)~i', $held);
+        $this->assertSame(['DATABASE_URL' => $this->databaseUrl()], $databases);
+        $this->assertStringContainsString('_test', $this->databaseUrl());
+
+        foreach (['STORAGE_LOCAL_PATH', 'DOCUMENTS_STORAGE_PATH'] as $storage) {
+            $this->assertStringStartsWith(\sys_get_temp_dir() . '/', $held[$storage] ?? '');
+        }
+    }
+
+    /** @param list<string> $topics */
+    private function assertRefusedStreams(array $topics, string $cookie): void
+    {
+        $refused = new HubStreams($this->server->hub());
+        $refused->open('no topic', [], $cookie);
+        $refused->open('no cookie', $topics, null);
+        $refused->open('no cookie, everything', ['*'], null);
+        $refused->open('no cookie, the history', ['*'], null, 'earliest');
+        $statuses = $refused->statuses();
+        $refused->close();
+
+        $this->assertSame([
+            'no topic' => 400,
+            'no cookie' => 401,
+            'no cookie, everything' => 401,
+            'no cookie, the history' => 401,
+        ], $statuses);
+    }
+
+    private function accountsReachTheirOwnOrganization(CurlHandle $ours, CurlHandle $theirs): void
+    {
+        [$topics, $cookie] = $this->authorize($ours, 'bank-accounts');
+        [$theirTopics, $theirCookie] = $this->authorize($theirs, 'bank-accounts');
+        $this->streams->open('our accounts', $topics, $cookie);
+        $this->streams->open('their accounts', $theirTopics, $theirCookie);
+        $this->streams->open('accounts of both', [...$topics, ...$theirTopics], $cookie);
+        $this->streams->statuses();
+
+        $this->deactivate($theirs, $this->second);
+        $received = $this->types($this->streams->received('their accounts', 1));
+        $this->assertSame(['bank_account.updated'], $received['their accounts'] ?? null);
+        $this->assertSame([], $received['our accounts'] ?? null);
+        $this->assertSame([], $received['accounts of both'] ?? null);
+
+        $this->deactivate($ours, $this->first);
+        $received = $this->types($this->streams->received('our accounts', 1));
+        $this->assertSame(['bank_account.updated'], $received['our accounts'] ?? null);
+        $this->assertSame(['bank_account.updated'], $received['accounts of both'] ?? null);
+        $this->assertSame(['bank_account.updated'], $received['their accounts'] ?? null);
+    }
+
+    /**
+     * The topic of a bank's accounts begins as the topic of the bank does.
+     *
+     * @param list<string> $topics
+     */
+    private function aCookieForBanksHearsNothingOfTheirAccounts(array $topics): void
+    {
+        $accounts = \sprintf(
+            'urn:erpify:org:%s:backoffice:bank:%s:accounts',
+            $this->first->id,
+            $this->first->value('bank'),
+        );
+        $this->streams->open('banks only', [...$topics, $accounts, '*'], $this->token('subscribe', ...$topics));
+        $this->streams->open('the accounts of the bank', [$accounts], $this->token('subscribe', $accounts));
+        $this->streams->statuses();
+
+        $this->assertSame(200, $this->publish($this->applicationToken(), $accounts));
+        $received = $this->streams->received('the accounts of the bank', 1);
+        $this->assertSame(['{}'], $received['the accounts of the bank'] ?? null);
+        $this->assertSame([], $received['banks only'] ?? null);
+    }
+
+    /**
+     * The hub checks both kinds of token with the same key, so the claim is all that refuses it.
+     *
+     * @param list<string> $topics
+     * @param list<string> $theirTopics
+     */
+    private function aSubscriberPublishesNothing(string $cookie, array $topics, array $theirTopics): void
+    {
+        foreach ([...$topics, ...$theirTopics, self::OLD_TOPIC] as $topic) {
+            $this->assertSame(403, $this->publish($cookie, $topic), $topic);
+            $this->assertSame(403, $this->publish($cookie, $topic, private: false), $topic);
+        }
+    }
+
+    /** @param list<string> $topics */
+    private function aStreamEndsWithItsToken(array $topics): void
+    {
+        $token = $this->tokenFactory()->create(
+            [new Grant(['subscribe'], $topics)],
+            ['exp' => new DateTimeImmutable('+3 seconds')],
+        );
+        $this->streams->open('for three seconds', $topics, $token);
+        $this->assertSame(200, $this->streams->statuses()['for three seconds'] ?? null);
+
+        $this->assertTrue($this->streams->ends('for three seconds'));
     }
 
     /** The worker of the release before publishes on topics with no organization, under a token that allows any. */
@@ -145,26 +259,23 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
     {
         $this->streams->open('our history', ['*'], $cookie, 'earliest');
         $this->streams->open('their history', ['*'], $theirCookie, 'earliest');
-        $this->streams->open('the history of nobody', ['*'], null, 'earliest');
         $this->streams->statuses();
         $this->streams->received('their history', 1);
         $received = $this->streams->received('our history', 1);
 
         $this->assertSame(Dig::array($received, 'ours'), Dig::array($received, 'our history'));
         $this->assertSame(Dig::array($received, 'theirs'), Dig::array($received, 'their history'));
-        $this->assertSame([], Dig::array($received, 'the history of nobody'));
     }
 
     private function theApplicationPublishesOnlyInsideAnOrganization(): void
     {
-        $hub = $this->service(HubRegistry::class)->getHub();
-        $this->assertInstanceOf(TraceableHub::class, $hub);
-        $own = $hub->getProvider()->getJwt();
+        $own = $this->applicationToken();
         $this->assertSame([], MercureClaims::of($own)->subscribe);
 
         $inside = \sprintf('urn:erpify:org:%s:backoffice:banks', $this->first->id);
         $this->assertSame(200, $this->publish($own, $inside));
         $this->assertSame(403, $this->publish($own, self::OLD_TOPIC));
+        $this->assertSame(403, $this->publish($own, self::OLD_TOPIC, private: false));
         $this->assertSame(403, $this->publish($own, '*'));
     }
 
@@ -194,13 +305,34 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
         ]);
         $this->assertSame(204, $status, $body);
 
-        [$status, $body, $cookie] = $this->send($browser, '/api/v1/backoffice/banks/realtime/authorize');
+        return [$browser, ...$this->authorize($browser, 'banks')];
+    }
+
+    /** @return array{non-empty-list<string>, string} the topics it is told and the cookie it is given */
+    private function authorize(CurlHandle $browser, string $feed): array
+    {
+        [$status, $body, $cookie] = $this->send(
+            $browser,
+            \sprintf('/api/v1/backoffice/%s/realtime/authorize', $feed),
+        );
         $this->assertSame(200, $status, $body);
         $answer = Dig::array(\json_decode($body, true, flags: JSON_THROW_ON_ERROR), 'data');
         $topics = \array_values(\array_filter($answer, \is_string(...)));
         $this->assertNotSame([], $topics);
 
-        return [$browser, $topics, $cookie];
+        return [$topics, $cookie];
+    }
+
+    private function deactivate(CurlHandle $browser, SeededOrganization $organization): void
+    {
+        [$status, $body] = $this->send(
+            $browser,
+            \sprintf('/api/v1/backoffice/bank-accounts/%s/status', $organization->value('bankAccount')),
+            ['status' => 'INACTIVE'],
+            method: 'PATCH',
+        );
+        $this->assertSame(200, $status, $body);
+        $this->server->deliver(1);
     }
 
     private function rename(CurlHandle $browser, SeededOrganization $organization): void
@@ -218,27 +350,43 @@ final class RealtimeIsolationAtTheHubTest extends KernelTestCase
         $this->server->deliver(1);
     }
 
-    private function publish(string $token, string $topic): int
+    private function publish(string $token, string $topic, bool $private = true): int
     {
         $request = \curl_init($this->server->hub());
         $this->assertInstanceOf(CurlHandle::class, $request);
         \curl_setopt_array($request, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token],
-            CURLOPT_POSTFIELDS => \http_build_query(['topic' => $topic, 'data' => '{}', 'private' => 'on']),
+            CURLOPT_POSTFIELDS => \http_build_query(
+                ['topic' => $topic, 'data' => '{}', ...($private ? ['private' => 'on'] : [])],
+            ),
         ]);
         \curl_exec($request);
 
         return \curl_getinfo($request, CURLINFO_RESPONSE_CODE);
     }
 
-    /** A token as the hub would accept it from the release before, which this one no longer makes. */
-    private function token(string $action, string $topic): string
+    /** The one the application publishes with. */
+    private function applicationToken(): string
+    {
+        $hub = $this->service(HubRegistry::class)->getHub();
+        $this->assertInstanceOf(TraceableHub::class, $hub);
+
+        return $hub->getProvider()->getJwt();
+    }
+
+    /** A token the application does not make, signed as the hub accepts it. */
+    private function token(string $action, string ...$topics): string
+    {
+        return $this->tokenFactory()->create([new Grant([$action], \array_values($topics))]);
+    }
+
+    private function tokenFactory(): TokenFactoryInterface
     {
         $factory = $this->service(HubRegistry::class)->getHub()->getFactory();
         $this->assertInstanceOf(TokenFactoryInterface::class, $factory);
 
-        return $factory->create([new Grant([$action], [$topic])]);
+        return $factory;
     }
 
     /**
