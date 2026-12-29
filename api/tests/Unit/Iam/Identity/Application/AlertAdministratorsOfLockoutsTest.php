@@ -445,7 +445,7 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
             new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($repository),
-                $this->audit,
+                IdentityAudits::to($this->audit),
                 new NullLogger(),
             ),
             $clock,

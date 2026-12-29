@@ -351,7 +351,7 @@ carries `organization_id` and every query names it. Decisions:
 
 1. **Row.** The factory takes the organization after the id (`Bank::create($id, $organizationId, …)`) and stores it in
    `private readonly string $organizationId`, guarded by `Uuid::ensure()`. No setter, no `ManyToOne`; the foreign key is
-   added by a `postGenerateSchema` listener.
+   added by a `postGenerateSchema` listener. On a table another listener adds, that one needs the higher `priority`.
 2. **Use case.** It reads `TenantContext::organizationId()` and passes the value on. The port throws when there is none,
    so there is no `null` branch to write. The id never comes from a DTO, a route or a query string.
    A reference between two owned tables covers the organization too: `FOREIGN KEY (organization_id, bank_id) REFERENCES
@@ -410,6 +410,10 @@ carries `organization_id` and every query names it. Decisions:
    read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
    the caller has proven: never one of the path, the query or the body, which goes in a statement that names the
    organization too (`MembershipRepository::includes()`). Each caller is listed in the same gate with where its id comes from.
+   A **log that also holds rows of nobody** keeps the column nullable and says `held by policy` in that registry, whose gate
+   holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
+   `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to
+   read the row, and a row of nobody is readable by nobody.
    Create no view without `security_invoker = true`, no materialized view and no `SECURITY DEFINER` function in `public`:
    they read as whoever created them, past every policy, and the gate refuses them.
 10. **Work with no request behind it.** A use case for one organization needs that organization in `TenantContext`, and the
@@ -430,7 +434,13 @@ carries `organization_id` and every query names it. Decisions:
     erasure, the person-reference sources, the seed) before adding the policy: each one goes on running, reaches no row
     and reports success. Give each its organization or the sweep connection, and a test that it does its work as the
     runtime role. Only a sweep that must reach every
-    organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
+    organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`. A
+    test of one commits what it plants, or plants it on that connection: it cannot see another's open transaction.
+
+    **The erasure of a person** has to reach every organization from a request, which has no sweep credential. Its adapter
+    wraps its statements in `RowSecurityOrganization::reachingRowsNaming([$personId, $pseudonym], …)`, and the policy of the
+    table has an arm for the rows that name them. A pass that a policy stops reports zero rows and no error, so its test
+    plants the person in two organizations and in none, as the owner, and erases as the application.
 11. **Tests.** `OwnerConnection::beside()` is another session and sees what is committed; inside a test's open transaction,
     read through the application's connection with the organization in context. A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
@@ -460,6 +470,8 @@ not. What serves instead:
   | 200,000 | 127 to 195 ms | 61 ms | under 0.5 ms |
   | 1,000,000 | 2.1 to 2.4 s | 103 ms | under 0.5 ms |
 
+- Where the column holds a short vocabulary, its distinct values first, through an index led by the organization, and then
+  the rows by equality (`OrganizationActions`, on the audit trail).
 - From about 200,000 rows in **one** organization, a table of its own with one row per trigram,
   `(organization_id, trigram, <id>)`, read by equality: equality is leakproof, so its index works behind the policy.
 

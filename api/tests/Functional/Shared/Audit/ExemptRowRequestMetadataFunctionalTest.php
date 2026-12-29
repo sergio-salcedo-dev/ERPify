@@ -18,8 +18,8 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditActorAnonymiser;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
@@ -42,6 +42,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditLogPruner::class)]
 final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
 {
+    use ResolvesRowSecurity;
+
     private const string ANCHOR = '2026-06-25T00:00:00+00:00';
 
     private const string IP = '192.0.2.10';
@@ -73,7 +75,7 @@ final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
             $rows = $this->seedClearCandidates($connection, $anchor);
 
             $log = new TestHandler();
-            (new DbalAuditLogPruner($connection, new PostgresAdvisoryLock($connection), new Logger('audit', [$log])))
+            (new DbalAuditLogPruner($connection, new Logger('audit', [$log])))
                 ->prune(...$policy->thresholdsAt($anchor))
             ;
 
@@ -252,7 +254,7 @@ final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
                 self::USER_AGENT,
             ),
         );
-        (new DbalAuditActorAnonymiser($connection))->anonymise($erasedActor);
+        (new DbalAuditActorAnonymiser($connection, $this->rowSecurity()))->anonymise($erasedActor);
 
         // The resource pass writes the sentinel only where the actor was never identified, and raises
         // `resource_erased` without touching `actor_erased` — so this row is invisible to the actor term.
@@ -268,7 +270,7 @@ final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
             ),
             resource: $resource,
         );
-        (new DbalAuditResourceAnonymiser($connection))->anonymise($resource, Uuid::generate());
+        (new DbalAuditResourceAnonymiser($connection, $this->rowSecurity()))->anonymise($resource, Uuid::generate());
 
         return [$actorAxisResolved, $resourceAxisResolved];
     }
@@ -342,7 +344,7 @@ final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
     private function inRolledBackTransaction(callable $body): void
     {
         self::bootKernel();
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $connection);
         $connection->beginTransaction();
 

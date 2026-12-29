@@ -364,7 +364,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             new FindUserOrganizationId($this->memberships),
             $this->scope,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($users),
+                IdentityAudits::to($this->audit),
+                new NullLogger(),
+            ),
             FixedClock::at(self::NOW),
             $logger,
         );
@@ -420,7 +424,11 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
             new FindUserOrganizationId($this->memberships),
             $this->scope,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),
-            new RecordLockoutNoticeAuditBestEffort(new InMemoryIdentityRowLock($users), $this->audit, new NullLogger()),
+            new RecordLockoutNoticeAuditBestEffort(
+                new InMemoryIdentityRowLock($users),
+                IdentityAudits::to($this->audit),
+                new NullLogger(),
+            ),
             $clock,
             new NullLogger(),
         );

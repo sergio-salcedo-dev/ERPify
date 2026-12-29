@@ -27,6 +27,9 @@ final readonly class TenancyTableFacts
      * @param list<string>                                       $provenKeyColumns           those a second policy, for
      *                                                                                       reads alone, compares with
      *                                                                                       the proven key
+     * @param bool                                               $holdsSharedRows            whether the policy is the
+     *                                                                                       one of a log some rows of
+     *                                                                                       which belong to nobody
      */
     public function __construct(
         public array $columns,
@@ -35,6 +38,7 @@ final readonly class TenancyTableFacts
         public array $uniquesWithoutOrganization,
         public ?bool $entityFixesOrganization,
         public bool $holdsRowsToOrganization,
+        public bool $holdsSharedRows,
         public array $provenKeyColumns = [],
     ) {
     }

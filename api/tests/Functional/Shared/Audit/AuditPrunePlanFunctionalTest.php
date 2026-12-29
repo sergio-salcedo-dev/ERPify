@@ -13,7 +13,6 @@ use Doctrine\DBAL\Types\Types;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -80,9 +79,9 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
 
     /**
      * The clear carries no `LIMIT`, so nothing bounds what one run reads except the access path. Measured over
-     * this population on PostgreSQL 18: a bitmap scan of `audit_log_level_idx (level, occurred_on)` sorted on
-     * `id`, because after the `DELETE` of its level only evidence rows are past the threshold — the range the
-     * index serves is every evidence row of that level ever written, already-cleared ones included, which grows
+     * this population on PostgreSQL 19: a scan of `audit_log_organization_action_idx`, one descent for each
+     * organization and evidence action, sorted on `id` — the range the index serves is every evidence row of
+     * those actions ever written past the threshold, already-cleared ones included, which grows
      * by one row per erasure. That is why the table carries no partial index over the exempt actions: the planner
      * already avoids the table, and an index tied to {@see \Erpify\Shared\Audit\Domain\AuditErasureEvidence}
      * would have to be rewritten by a migration whenever that set changes.
@@ -181,7 +180,7 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
         );
 
         $thresholds = (new AuditRetentionPolicy(90, 365))->thresholdsAt(new DateTimeImmutable(self::ANCHOR));
-        (new DbalAuditLogPruner($connection, new PostgresAdvisoryLock($connection), new NullLogger(), self::BATCH))
+        (new DbalAuditLogPruner($connection, new NullLogger(), self::BATCH))
             ->prune(...$thresholds)
         ;
 
@@ -198,15 +197,16 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
     }
 
     /**
-     * The plan is a costed choice, so asking about it over whatever the shared database happens to hold makes
-     * the answer a property of the ambient data rather than of the statement — measured on the sibling
-     * `FailedMessagePrunePlanFunctionalTest`, where the same mutation was green under one population and red
-     * under another. So the population is seeded here: a year of ordinary `security` rows and a tail of
-     * evidence rows past the threshold, which is what the clear meets after the `DELETE` of its level, plus —
-     * for the `DELETE` — a backlog of ordinary rows past the threshold, so its batch is a real sweep rather
-     * than an empty drain. It is `ANALYZE`d so the planner is not costing against stale statistics, then rolled
-     * back. The rollback discards the rows and the `pg_statistic` histograms, but not `reltuples`/`relpages`,
-     * which `ANALYZE` writes in place: those keep counting the seeded rows until the next (auto)`ANALYZE`.
+     * The plan is a costed choice, so asking about it over whatever the shared database happens to hold makes the
+     * answer a property of the ambient data rather than of the statement (rows other tests left, of hundreds of
+     * organizations, turn this small table's scan sequential) — measured on the sibling
+     * `FailedMessagePrunePlanFunctionalTest`, where the same mutation was green under one population and red under
+     * another. So the population is this one alone, of a few organizations: a year of ordinary `security` rows and a
+     * tail of evidence rows past the threshold, which is what the clear meets after the `DELETE` of its level, plus —
+     * for the `DELETE` — a backlog of ordinary rows past the threshold, so its batch is a real sweep rather than an
+     * empty drain. It is `ANALYZE`d so the planner is not costing against stale statistics, then rolled back. The
+     * rollback discards the rows and the `pg_statistic` histograms, but not `reltuples`/`relpages`, which `ANALYZE`
+     * writes in place: those keep counting the seeded rows until the next (auto)`ANALYZE`.
      *
      * @param array<string, mixed> $parameters
      * @param BoundTypes           $types
@@ -214,7 +214,7 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
     private function planFor(string $statement, array $parameters, array $types, int $backlogRows = 0): string
     {
         self::bootKernel();
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $connection);
 
         $connection->beginTransaction();
@@ -241,8 +241,14 @@ final class AuditPrunePlanFunctionalTest extends KernelTestCase
      */
     private function seed(Connection $connection, int $backlogRows): void
     {
-        $insert = 'INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, metadata, ip, '
-            . "user_agent, occurred_on) SELECT uuidv7(), 'security', "
+        $connection->executeStatement('DELETE FROM audit_log');
+        $connection->executeStatement(
+            "INSERT INTO organization (id, name, created_at, updated_at) SELECT CAST(md5('plan-' || o) AS UUID), "
+            . "'Plan', now(), now() FROM generate_series(0, 4) AS o",
+        );
+        $insert = 'INSERT INTO audit_log (id, organization_id, level, action, actor_type, actor_id, correlation_id, '
+            . 'metadata, ip, user_agent, occurred_on) SELECT uuidv7(), '
+            . "CAST(md5('plan-' || g % 5) AS UUID), 'security', "
             . 'CASE WHEN g % :exemptEvery = 0 THEN :exempt ELSE :ordinary END, '
             . "'user', gen_random_uuid(), gen_random_uuid(), '{}', '192.0.2.1', 'seeded', "
             . 'CAST(:anchor AS TIMESTAMPTZ) - make_interval(days => :offset + (g * :spread) / :rows) '

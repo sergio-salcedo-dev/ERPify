@@ -8,6 +8,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\AuditTimelineFilterApplier;
+use Erpify\Backoffice\Audit\Infrastructure\Persistence\Dbal\OrganizationActions;
 use Erpify\Shared\Search\Domain\Exception\InvalidSearchValue;
 use Erpify\Shared\Search\Domain\Exception\UnknownSearchField;
 use Erpify\Shared\Search\Domain\Exception\UnsupportedSearchOperator;
@@ -17,6 +18,8 @@ use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\FieldMapping;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -39,6 +42,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AuditTimelineFilterApplier::class)]
 final class AuditTimelineFilterApplierTest extends KernelTestCase
 {
+    use RecordsActionsOfAnOrganization;
+    use SeatsAnOrganization;
+
+    private const string BOUND = '2026-03-01T11:57:00+00:00';
+
     private const string VALID_UUID = '11111111-1111-7111-8111-111111111111';
 
     private Connection $connection;
@@ -54,7 +62,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         $this->assertInstanceOf(Connection::class, $connection);
 
         $this->connection = $connection;
-        $this->filterApplier = new AuditTimelineFilterApplier();
+        $this->filterApplier = new AuditTimelineFilterApplier(new OrganizationActions($this->connection));
     }
 
     public function testEqOnATextFieldBindsAPlainEquals(): void
@@ -82,20 +90,28 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         $this->assertSame(['f0' => ArrayParameterType::STRING], $queryBuilder->getParameterTypes());
     }
 
-    public function testContainsLowercasesBothSidesAndWrapsTheValueInWildcards(): void
+    public function testContainsReadsTheRowsByTheActionsItFindsWhateverTheirCase(): void
     {
-        $queryBuilder = $this->apply(Filter::contains('action', 'ROUTE'));
+        $queryBuilder = $this->applyOver(['ROUTE_ONE', 'ROUTE_TWO', 'LOGIN'], Filter::contains('action', 'route'));
 
-        $this->assertStringContainsString('LOWER(a.action) LIKE LOWER(:f0)', $queryBuilder->getSQL());
-        $this->assertSame(['f0' => '%ROUTE%'], $queryBuilder->getParameters());
+        $this->assertStringContainsString('a.action IN (:f0)', $queryBuilder->getSQL());
+        $this->assertSame(['f0' => ['ROUTE_ONE', 'ROUTE_TWO']], $queryBuilder->getParameters());
+        $this->assertSame(['f0' => ArrayParameterType::STRING], $queryBuilder->getParameterTypes());
     }
 
-    public function testContainsEscapesLikeWildcardsSoTheyMatchLiterally(): void
+    public function testContainsThatNamesNoActionMatchesNoRow(): void
     {
-        $queryBuilder = $this->apply(Filter::contains('action', '100%_a\b'));
+        $queryBuilder = $this->applyOver(['LOGIN'], Filter::contains('action', 'route'));
 
-        // Backslash first, then % and _ — a literal value can never act as a LIKE wildcard.
-        $this->assertSame(['f0' => '%100\%\_a\\\b%'], $queryBuilder->getParameters());
+        $this->assertStringContainsString('1 = 0', $queryBuilder->getSQL());
+        $this->assertSame([], $queryBuilder->getParameters());
+    }
+
+    public function testContainsOnAFieldWithNoVocabularyIsAProgrammerError(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->apply(Filter::contains('rawContains', 'x'));
     }
 
     #[DataProvider('provideRangeOperatorsCastToTimestamptzAndBindTheNormalizedBoundCases')]
@@ -103,7 +119,12 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         string $operator,
         string $sqlComparison,
     ): void {
-        $queryBuilder = $this->apply($this->rangeFilter('occurredOn', $operator, '2026-03-01T11:57:00+00:00'));
+        $queryBuilder = $this->apply(match ($operator) {
+            'gt' => Filter::gt('occurredOn', self::BOUND),
+            'gte' => Filter::gte('occurredOn', self::BOUND),
+            'lt' => Filter::lt('occurredOn', self::BOUND),
+            default => Filter::lte('occurredOn', self::BOUND),
+        });
 
         $this->assertStringContainsString(
             \sprintf('a.occurred_on %s CAST(:f0 AS TIMESTAMPTZ)', $sqlComparison),
@@ -128,7 +149,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         string $bound,
         string $expected,
     ): void {
-        $queryBuilder = $this->apply($this->rangeFilter('occurredOn', 'gte', $bound));
+        $queryBuilder = $this->apply(Filter::gte('occurredOn', $bound));
 
         $this->assertSame(['f0' => $expected], $queryBuilder->getParameters());
     }
@@ -148,7 +169,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
     public function testRangeRejectsANonParseableBoundAsInvalidSearchValue(): void
     {
         try {
-            $this->apply($this->rangeFilter('occurredOn', 'gte', 'tomorrow'));
+            $this->apply(Filter::gte('occurredOn', 'tomorrow'));
 
             $this->fail('Expected InvalidSearchValue to be thrown.');
         } catch (InvalidSearchValue $invalidSearchValue) {
@@ -170,7 +191,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
     public function testRangeRejectsABoundTheDatabaseCouldNotHonour(string $value): void
     {
         try {
-            $this->apply($this->rangeFilter('occurredOn', 'gte', $value));
+            $this->apply(Filter::gte('occurredOn', $value));
 
             $this->fail('Expected InvalidSearchValue to be thrown.');
         } catch (InvalidSearchValue $invalidSearchValue) {
@@ -208,7 +229,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->apply($this->rangeFilter('rawRange', 'gt', '2026-03-01T11:57:00+00:00'));
+        $this->apply(Filter::gt('rawRange', '2026-03-01T11:57:00+00:00'));
     }
 
     public function testMalformedUuidOnAUuidFieldIsRejectedWithItsPosition(): void
@@ -245,7 +266,12 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         $queryBuilder = $this->queryBuilder();
         $sqlBefore = $queryBuilder->getSQL();
 
-        $this->filterApplier->apply($queryBuilder, Filters::none(), $this->fieldMap());
+        $this->filterApplier->apply(
+            $queryBuilder,
+            Filters::none(),
+            $this->fieldMap(),
+            FixedTenantContext::ORGANIZATION_ID,
+        );
 
         $this->assertSame($sqlBefore, $queryBuilder->getSQL());
         $this->assertSame([], $queryBuilder->getParameters());
@@ -257,8 +283,9 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
 
         $this->filterApplier->apply(
             $queryBuilder,
-            Filters::fromList([Filter::eq('level', 'security'), Filter::contains('action', 'ROUTE')]),
+            Filters::fromList([Filter::eq('level', 'security'), Filter::in('action', ['ROUTE'])]),
             $this->fieldMap(),
+            FixedTenantContext::ORGANIZATION_ID,
         );
 
         $sql = $queryBuilder->getSQL();
@@ -269,22 +296,45 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
         $this->assertCount(2, $queryBuilder->getParameters());
     }
 
+    /**
+     * @param list<string> $recorded the actions the organization's trail holds
+     */
+    private function applyOver(array $recorded, Filter $filter): QueryBuilder
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            $organizationId = $this->enterOrganization(Uuid::generate());
+
+            foreach ($recorded as $action) {
+                $this->record($this->connection, $action, $organizationId);
+            }
+
+            $queryBuilder = $this->queryBuilder();
+            $this->filterApplier->apply(
+                $queryBuilder,
+                Filters::fromList([$filter]),
+                $this->fieldMap(),
+                $organizationId,
+            );
+
+            return $queryBuilder;
+        } finally {
+            $this->connection->rollBack();
+        }
+    }
+
     private function apply(Filter $filter): QueryBuilder
     {
         $queryBuilder = $this->queryBuilder();
-        $this->filterApplier->apply($queryBuilder, Filters::fromList([$filter]), $this->fieldMap());
+        $this->filterApplier->apply(
+            $queryBuilder,
+            Filters::fromList([$filter]),
+            $this->fieldMap(),
+            FixedTenantContext::ORGANIZATION_ID,
+        );
 
         return $queryBuilder;
-    }
-
-    private function rangeFilter(string $field, string $operator, string $value): Filter
-    {
-        return match ($operator) {
-            'gt' => Filter::gt($field, $value),
-            'gte' => Filter::gte($field, $value),
-            'lt' => Filter::lt($field, $value),
-            default => Filter::lte($field, $value),
-        };
     }
 
     private function queryBuilder(): QueryBuilder
@@ -307,6 +357,7 @@ final class AuditTimelineFilterApplierTest extends KernelTestCase
             ),
             'occurredOn' => new FieldMapping('a.occurred_on', operators: $rangeOperators, requiresDateTimeValues: true),
             // A range-capable column that is NOT declared datetime — exercises the applier's guard.
+            'rawContains' => new FieldMapping('a.level', operators: [FilterOperator::Contains]),
             'rawRange' => new FieldMapping('a.action', operators: [FilterOperator::Gt]),
         ]);
     }

@@ -111,12 +111,12 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $this->grant($lost, self::ANOTHER));
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());
-        $this->assertSame([$lost], $this->grantsInTheTrail());
+        $this->assertSame([[$lost, self::ANOTHER]], $this->grantsInTheTrail());
         $this->assertSame($roles, $this->rolesOf($lost));
 
         $this->assertSame(Command::FAILURE, $this->grant($lost, self::ORGANIZATION), 'a member was given away');
         $this->assertSame([[$lost, self::ANOTHER]], $this->memberships());
-        $this->assertSame([$lost], $this->grantsInTheTrail(), 'a refusal said it had granted');
+        $this->assertSame([[$lost, self::ANOTHER]], $this->grantsInTheTrail(), 'a refusal said it had granted');
     }
 
     #[Test]
@@ -158,11 +158,11 @@ final class AccountsOfNoOrganizationFunctionalTest extends KernelTestCase
         }
     }
 
-    /** @return list<mixed> the people the trail says were made members, by nobody signed in */
+    /** @return list<list<mixed>> who the trail says was made a member, by nobody signed in, and whose trail that is */
     private function grantsInTheTrail(): array
     {
-        return $this->owner->fetchFirstColumn(
-            "SELECT resource_id FROM audit_log WHERE action = 'USER_MEMBERSHIP_GRANTED' AND level = 'security'"
+        return $this->owner->fetchAllNumeric(
+            "SELECT resource_id, organization_id FROM audit_log WHERE action = 'USER_MEMBERSHIP_GRANTED' AND level = 'security'"
             . " AND resource_type = 'User' AND actor_type = 'system'",
         );
     }

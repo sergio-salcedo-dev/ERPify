@@ -93,6 +93,10 @@ src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Er
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\SubjectAdmission
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
 
+# The audit rows about one person go to that person's organization. RecordIdentityAudit (Iam/Identity) asks the same
+# published read use case for the only organization of the identity, and answers for none when it has no single one.
+src/Iam/Identity/Application/RecordIdentityAudit.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+
 # Session minting holds the identity it names. StartSession (Iam/Session) declares the SessionSubjectLock port it
 # needs and Iam/Identity implements it, because identity_user is Identity's table: the session context learns only
 # whether the row is there and, for a login, which SubjectAdmission it answers — and the lock is taken in the same

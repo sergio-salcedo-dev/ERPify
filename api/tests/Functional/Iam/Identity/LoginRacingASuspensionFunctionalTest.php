@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\ChangeUserStatus;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
@@ -282,7 +281,7 @@ final class LoginRacingASuspensionFunctionalTest extends WebTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->connection->getParams());
+            $this->outside = OwnerConnection::openBeside($this->connection);
         }
 
         return $this->outside;

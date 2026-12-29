@@ -169,10 +169,14 @@ trait DrivesTheOrganizationReadSurface
             'DELETE FROM identity_user WHERE email LIKE :pattern',
             ['pattern' => self::SEEDED_EMAIL_PATTERN],
         );
-        OwnerConnection::beside($connection)->executeStatement(
-            'DELETE FROM iam_session WHERE organization_id IN (CAST(:own AS UUID), CAST(:other AS UUID))',
-            ['own' => self::OWN_ORGANIZATION_ID, 'other' => self::OTHER_ORGANIZATION_ID],
-        );
+
+        foreach (['iam_session', 'audit_log'] as $table) {
+            OwnerConnection::beside($connection)->executeStatement(
+                "DELETE FROM {$table} WHERE organization_id IN (CAST(:own AS UUID), CAST(:other AS UUID))",
+                ['own' => self::OWN_ORGANIZATION_ID, 'other' => self::OTHER_ORGANIZATION_ID],
+            );
+        }
+
         $connection->executeStatement(
             'DELETE FROM organization WHERE id IN (CAST(:own AS UUID), CAST(:other AS UUID))',
             ['own' => self::OWN_ORGANIZATION_ID, 'other' => self::OTHER_ORGANIZATION_ID],

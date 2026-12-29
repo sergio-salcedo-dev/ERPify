@@ -83,7 +83,7 @@ final class AuditSubjectRowLockFunctionalTest extends KernelTestCase
             // Neither axis names the subject.
             $foreignRow = $this->seed($other, self::PERSON_TYPE, self::OTHER_PERSON_ID);
 
-            (new DbalAuditSubjectRowLock($connection))
+            (new DbalAuditSubjectRowLock($connection, $this->rowSecurity()))
                 ->lock(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID))
             ;
 
@@ -134,7 +134,7 @@ final class AuditSubjectRowLockFunctionalTest extends KernelTestCase
                 self::OTHER_PERSON_ID,
             );
 
-            (new DbalAuditSubjectRowLock($connection))
+            (new DbalAuditSubjectRowLock($connection, $this->rowSecurity()))
                 ->lock(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID))
             ;
 
@@ -157,7 +157,7 @@ final class AuditSubjectRowLockFunctionalTest extends KernelTestCase
         $this->assertFalse($connection->isTransactionActive(), 'the precondition of this test does not hold');
 
         try {
-            (new DbalAuditSubjectRowLock($connection))
+            (new DbalAuditSubjectRowLock($connection, $this->rowSecurity()))
                 ->lock(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID))
             ;
             $this->fail('a lock outside any transaction was taken without complaint');

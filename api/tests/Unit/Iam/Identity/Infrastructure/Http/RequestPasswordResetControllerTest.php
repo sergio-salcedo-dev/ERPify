@@ -21,6 +21,7 @@ use Erpify\Shared\Mailer\Application\MailLocale;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\I18n\FixedRecipientLocale;
 use Erpify\Tests\Unit\Iam\Identity\Application\CountingPreIdentityTimingFloor;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryPasswordResetTokenRepository;
@@ -346,7 +347,7 @@ final class RequestPasswordResetControllerTest extends TestCase
                 new RecordRecoveryThrottleAuditBestEffort(
                     new RateLimiterRecoveryThrottleAuditBudget($limiter('audit', 1)),
                     new InMemoryIdentityRowLock($users),
-                    $auditLogger,
+                    IdentityAudits::to($auditLogger),
                     new NullLogger(),
                 ),
                 new RequestStack(),

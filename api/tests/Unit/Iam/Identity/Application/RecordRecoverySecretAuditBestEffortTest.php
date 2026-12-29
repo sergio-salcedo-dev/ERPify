@@ -215,7 +215,7 @@ final class RecordRecoverySecretAuditBestEffortTest extends TestCase
     ): RecordRecoverySecretAuditBestEffort {
         return new RecordRecoverySecretAuditBestEffort(
             $identityRows ?? new InMemoryIdentityRowLock(),
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             $logger ?? new RecordingLogger(),
         );
     }

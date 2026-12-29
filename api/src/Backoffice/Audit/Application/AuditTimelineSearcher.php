@@ -8,6 +8,7 @@ use Erpify\Backoffice\Audit\Application\Query\SearchAuditTimelineQuery;
 use Erpify\Backoffice\Audit\Domain\AuditTimelineEntry;
 use Erpify\Backoffice\Audit\Domain\Repository\AuditTimelineRepository;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * Read-side handler for {@see SearchAuditTimelineQuery}. The timeline reads a single table, so there
@@ -18,6 +19,7 @@ final readonly class AuditTimelineSearcher
 {
     public function __construct(
         private AuditTimelineRepository $auditTimelineRepository,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -26,6 +28,6 @@ final readonly class AuditTimelineSearcher
      */
     public function search(SearchAuditTimelineQuery $query): Page
     {
-        return $this->auditTimelineRepository->search($query->criteria);
+        return $this->auditTimelineRepository->search($this->tenant->organizationId(), $query->criteria);
     }
 }

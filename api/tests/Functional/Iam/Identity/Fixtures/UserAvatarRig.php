@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Identity\Fixtures;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\EraseIdentitySubject;
 use Erpify\Iam\Identity\Application\UserAvatarHolder;
@@ -24,6 +23,7 @@ use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageReposi
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use Psr\Log\NullLogger;
 
@@ -53,7 +53,7 @@ trait UserAvatarRig
         self::bootKernel();
         $this->entityManager = $this->service(EntityManagerInterface::class);
         // A second connection: only COMMITTED rows are visible from it.
-        $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
+        $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         $this->root = \sys_get_temp_dir() . '/erpify-user-avatar-' . \bin2hex(\random_bytes(6));
         \mkdir($this->root, 0o755, true);
 
@@ -75,7 +75,7 @@ trait UserAvatarRig
             ImageReleaseRig::purge($this->outside);
 
             foreach ($this->userIds as $userId) {
-                $this->outside->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$userId]);
+                OwnerConnection::beside($this->outside)->delete('audit_log', ['resource_id' => $userId]);
                 $this->outside->executeStatement('DELETE FROM identity_user WHERE id = ?', [$userId]);
             }
 
@@ -192,7 +192,7 @@ trait UserAvatarRig
      */
     private function avatarAuditActions(string $userId): array
     {
-        $actions = $this->outside->fetchFirstColumn(
+        $actions = OwnerConnection::beside($this->outside)->fetchFirstColumn(
             'SELECT action FROM audit_log WHERE resource_type = ? AND resource_id = ? ORDER BY occurred_on, id',
             ['UserAvatar', $userId],
         );

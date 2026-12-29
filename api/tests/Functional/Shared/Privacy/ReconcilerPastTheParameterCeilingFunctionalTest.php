@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Privacy;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -39,9 +38,10 @@ final class ReconcilerPastTheParameterCeilingFunctionalTest extends KernelTestCa
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->connection = $entityManager->getConnection();
+        // The connection the wired control reads the trail on: the seed is uncommitted, so no other sees it.
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
+        $this->connection = $connection;
     }
 
     public function testTheWiredControlReachesAVerdictPastTheCeiling(): void

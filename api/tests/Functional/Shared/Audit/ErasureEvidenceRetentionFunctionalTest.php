@@ -14,7 +14,6 @@ use Erpify\Shared\Audit\Domain\AuditRetentionPolicy;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalSubjectErasureReconciler;
-use Erpify\Shared\Persistence\Infrastructure\PostgresAdvisoryLock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use Psr\Log\NullLogger;
@@ -82,7 +81,7 @@ final class ErasureEvidenceRetentionFunctionalTest extends KernelTestCase
             );
             $control = $this->seedSecurityRow($writer, 'BANK_ACCOUNTS_VIEWED', $this->daysBefore($anchor, 400));
 
-            $pruner = new DbalAuditLogPruner($connection, new PostgresAdvisoryLock($connection), new NullLogger());
+            $pruner = new DbalAuditLogPruner($connection, new NullLogger());
             $pruner->prune(...(new AuditRetentionPolicy(90, 365))->thresholdsAt($anchor));
 
             $this->assertSame(
@@ -167,7 +166,6 @@ final class ErasureEvidenceRetentionFunctionalTest extends KernelTestCase
 
             $pruner = new DbalAuditLogPruner(
                 $connection,
-                new PostgresAdvisoryLock($connection),
                 new NullLogger(),
                 1,
             );
@@ -218,7 +216,7 @@ final class ErasureEvidenceRetentionFunctionalTest extends KernelTestCase
     private function inRolledBackTransaction(callable $body): void
     {
         self::bootKernel();
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
         $this->assertInstanceOf(Connection::class, $connection);
         $connection->beginTransaction();
 

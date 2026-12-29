@@ -68,6 +68,7 @@ final class ResweepErasedSubjectsFunctionalTest extends KernelTestCase
 
         $this->connection = $this->service(EntityManagerInterface::class)->getConnection();
         $this->connection->beginTransaction();
+        $this->enterOrganization();
         $this->connection->executeStatement('DELETE FROM identity_erasure_resweep');
 
         $this->subjectId = Uuid::generate();

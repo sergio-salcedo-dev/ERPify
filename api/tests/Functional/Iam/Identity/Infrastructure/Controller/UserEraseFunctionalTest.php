@@ -15,6 +15,7 @@ use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\FailingAuditActorAnonymiser;
+use Erpify\Tests\Functional\Shared\Audit\PlantsAuditRowsOfEveryone;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -43,6 +44,7 @@ use Symfony\Component\HttpFoundation\Request;
 final class UserEraseFunctionalTest extends WebTestCase
 {
     use AuthenticatesFunctionalRequests;
+    use PlantsAuditRowsOfEveryone;
 
     private const string ENDPOINT = '/api/v1/backoffice/users';
 
@@ -65,6 +67,12 @@ final class UserEraseFunctionalTest extends WebTestCase
         $this->client = self::createClient();
     }
 
+    protected function tearDown(): void
+    {
+        $this->removeThePlanted();
+        parent::tearDown();
+    }
+
     public function testAnAdminErasesASubjectIdentityTrailAndSessionsAndGetsNoContent(): void
     {
         $this->resetSubject();
@@ -84,6 +92,28 @@ final class UserEraseFunctionalTest extends WebTestCase
         $adminId = $this->idOfEmail(self::FUNCTIONAL_ADMIN_EMAIL);
         $this->assertSame(1, $this->countActionByActor('GDPR_SUBJECT_ERASED', $adminId));
         $this->assertSame(1, $this->countActionByActor('GDPR_ERASURE_EXECUTED', $adminId));
+    }
+
+    /**
+     * The request acts for one organization and its process holds no credential that passes the policies, and the
+     * person is erased from the trail of the others and from the rows of nobody all the same.
+     */
+    public function testTheSubjectIsErasedFromTheTrailOfEveryOrganization(): void
+    {
+        $this->resetSubject();
+        $this->persistSubject();
+        $acted = $this->plantOneOfEach(['actor_type' => 'user', 'actor_id' => self::TARGET_ID]);
+        $named = $this->plantOneOfEach(['resource_type' => 'User', 'resource_id' => self::TARGET_ID]);
+        $this->authenticateAdminClient($this->client);
+
+        $this->erase(self::TARGET_ID, expectedStatusCode: 204);
+
+        $this->assertSame(0, $this->countIdentity(self::TARGET_ID));
+        $everywhere = \array_fill_keys(['mine', 'theirs', 'nobodys'], 'true');
+        $this->assertSame($everywhere, $this->columnOf($acted, 'actor_erased'));
+        $this->assertSame($everywhere, $this->columnOf($named, 'resource_erased'));
+        $this->assertNotContains(self::TARGET_ID, $this->columnOf($acted, 'actor_id'));
+        $this->assertNotContains(self::TARGET_ID, $this->columnOf($named, 'resource_id'));
     }
 
     public function testAFailedTrailAnonymisationRollsBackTheEntireErasure(): void
@@ -192,12 +222,10 @@ final class UserEraseFunctionalTest extends WebTestCase
     private function resetSubject(): void
     {
         $connection = $this->functionalConnection();
-        OwnerConnection::beside($connection)->executeStatement(
-            'DELETE FROM iam_session WHERE user_id = :id',
-            ['id' => self::TARGET_ID],
-        );
-        $connection->executeStatement('DELETE FROM audit_log WHERE id = :id', ['id' => self::SEEDED_AUDIT_ID]);
-        $connection->executeStatement(
+        $owner = OwnerConnection::beside($connection);
+        $owner->executeStatement('DELETE FROM iam_session WHERE user_id = :id', ['id' => self::TARGET_ID]);
+        $owner->delete('audit_log', ['id' => self::SEEDED_AUDIT_ID]);
+        $owner->executeStatement(
             'DELETE FROM audit_log WHERE actor_id = CAST(:id AS uuid)',
             ['id' => self::TARGET_ID],
         );
@@ -224,7 +252,7 @@ final class UserEraseFunctionalTest extends WebTestCase
 
     private function seedSubjectAuditRow(): void
     {
-        $this->functionalConnection()->executeStatement(
+        OwnerConnection::beside($this->functionalConnection())->executeStatement(
             'INSERT INTO audit_log '
             . '(id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, '
             . 'metadata, actor_erased, resource_erased, occurred_on) '

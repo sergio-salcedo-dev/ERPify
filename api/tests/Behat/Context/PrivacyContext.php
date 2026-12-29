@@ -8,6 +8,7 @@ use Behat\Hook\AfterScenario;
 use Doctrine\DBAL\Exception;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * Asserts one privacy invariant after **every** scenario of the suite, rather than offering a step a feature
@@ -35,6 +36,8 @@ use Erpify\Tests\Behat\Context\Abstraction\AbstractContext;
  * scenario's own steps, so a query-budget assertion inside a scenario is measured before this ever executes.
  * And it is **vacuous whenever `identity_user` is empty** — the JOIN then returns nothing whatever `metadata`
  * holds, so a scenario that seeds no identity is not a witness at all, only a scenario that does not object.
+ *
+ * It reads as the owner, because the application is shown one organization's rows and never those of nobody.
  *
  * `audit_log` is not truncated between scenarios, so a single leak would otherwise be re-reported by every
  * scenario that follows it — 68 failures for one seeded row, none of them naming the scenario responsible.
@@ -85,7 +88,9 @@ final class PrivacyContext extends AbstractContext
     #[AfterScenario]
     public function noLivePersonIdSurvivesInAuditMetadata(): void
     {
-        $rows = $this->entityManager->getConnection()->executeQuery(self::LEAKED_PERSON_IDS)->fetchAllAssociative();
+        $rows = OwnerConnection::beside($this->entityManager->getConnection())
+            ->fetchAllAssociative(self::LEAKED_PERSON_IDS)
+        ;
         $leaked = [];
 
         foreach ($rows as $row) {

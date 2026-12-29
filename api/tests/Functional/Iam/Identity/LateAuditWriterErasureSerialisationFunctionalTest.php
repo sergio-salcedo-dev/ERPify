@@ -7,7 +7,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 use ArrayObject;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
@@ -26,6 +25,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\SubjectRowLockProbingAuditLogger;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use LogicException;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -141,7 +142,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
         $added = \array_values(\array_diff($this->writerRowIds(), $this->rowsBefore));
 
         if ([] !== $added) {
-            $outside->executeStatement(
+            OwnerConnection::beside($outside)->executeStatement(
                 'DELETE FROM audit_log WHERE id IN (:ids)',
                 ['ids' => $added],
                 ['ids' => ArrayParameterType::STRING],
@@ -312,7 +313,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
         try {
             $this->runWriter('recovery secret redemption compensated');
 
-            $actorRows = $this->outsideConnection()->fetchFirstColumn(
+            $actorRows = OwnerConnection::beside($this->outsideConnection())->fetchFirstColumn(
                 'SELECT action FROM audit_log WHERE actor_id = CAST(:id AS UUID)',
                 ['id' => $this->subjectId],
             );
@@ -338,7 +339,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
 
     private function rowsAnonymisedOnBothAxes(string $action): int
     {
-        $count = $this->outsideConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->outsideConnection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action AND actor_erased = TRUE AND resource_erased = TRUE',
             ['action' => $action],
         );
@@ -460,31 +461,35 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
         $logger = new Logger('late-audit-writer', [$this->reports]);
 
         return match ($writer) {
-            'lockout' => fn () => (new RecordLockoutAuditBestEffort($identityRows, $auditLogger, $logger))
+            'lockout' => fn () => (new RecordLockoutAuditBestEffort(
+                $identityRows,
+                IdentityAudits::to($auditLogger),
+                $logger,
+            ))
                 ->record($this->subjectId),
             'lockout notice' => fn () => (
-                new RecordLockoutNoticeAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordLockoutNoticeAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->record($this->subjectId, null),
             'recovery throttle' => fn () => (new RecordRecoveryThrottleAuditBestEffort(
                 $this->alwaysGrantedBudget(),
                 $identityRows,
-                $auditLogger,
+                IdentityAudits::to($auditLogger),
                 $logger,
             ))->record($this->subjectEmail),
             'recovery secret' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordMinted($this->subjectId),
             'recovery secret redeemed' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedeemed($this->subjectId),
             'recovery secret revoked' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRevoked($this->subjectId),
             'recovery secret redemption compensated' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedemptionCompensated($this->subjectId),
             'recovery secret redemption interrupted' => fn () => (
-                new RecordRecoverySecretAuditBestEffort($identityRows, $auditLogger, $logger)
+                new RecordRecoverySecretAuditBestEffort($identityRows, IdentityAudits::to($auditLogger), $logger)
             )->recordRedemptionInterrupted($this->subjectId),
             default => $this->fail("unknown writer {$writer}"),
         };
@@ -623,7 +628,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
     private function actionsNamingTheSubject(): array
     {
         /** @var list<string> */
-        return $this->outsideConnection()->fetchFirstColumn(
+        return OwnerConnection::beside($this->outsideConnection())->fetchFirstColumn(
             'SELECT action FROM audit_log WHERE resource_id = CAST(:id AS UUID) OR actor_id = CAST(:id AS UUID)',
             ['id' => $this->subjectId],
         );
@@ -631,7 +636,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
 
     private function rowsWithoutSubject(string $action): int
     {
-        $count = $this->outsideConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->outsideConnection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action AND resource_id IS NULL',
             ['action' => $action],
         );
@@ -646,7 +651,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
     private function writerRowIds(): array
     {
         /** @var list<string> */
-        return $this->outsideConnection()->fetchFirstColumn(
+        return OwnerConnection::beside($this->outsideConnection())->fetchFirstColumn(
             'SELECT id::text FROM audit_log WHERE action IN (:actions)',
             ['actions' => self::ACTIONS],
             ['actions' => ArrayParameterType::STRING],
@@ -681,7 +686,7 @@ final class LateAuditWriterErasureSerialisationFunctionalTest extends KernelTest
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->entityManager->getConnection()->getParams());
+            $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         }
 
         return $this->outside;

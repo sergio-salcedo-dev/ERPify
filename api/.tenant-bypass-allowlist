@@ -1,4 +1,4 @@
-# Every method of `api/src` that reaches an isolated tenant-owned table without naming the organization, and why
+# Every method of `api/src` that reaches an isolated table without naming the organization, and why
 # it may.
 #
 # WHY THIS FILE EXISTS. A tenant-owned table is isolated by a predicate each query writes by hand, and the query
@@ -16,7 +16,8 @@
 # It is for a sweep that has to reach the rows of every organization in one statement, and only a worker or a command
 # can use it: the process that answers requests is started without its credential, so a controller that reached one
 # could not connect. Work that has a list of organizations, or a record that names one, goes through
-# `RowSecurityOrganization::actingFor()` instead and stays held to each. DatabaseRoleHoldersGateTest judges these.
+# `RowSecurityOrganization::actingFor()` instead and stays held to each, and the erasure of a person through its
+# `reachingRowsNaming()`. DatabaseRoleHoldersGateTest judges these.
 #
 # HOW TO DECIDE for the line you are about to add: the statement must act for no organization (housekeeping that
 # has to reach every row, a rebuild) or for a PERSON, who belongs to none. "The caller has already checked" is not
@@ -24,7 +25,8 @@
 #
 # Gate: `make php.lint.tenancy` (TenantPredicateGateTest over the tree, TenantPredicateRulesGateTest and
 # TenantPredicateConditionRulesGateTest for the falsifiability of each rule). Its subject is every table
-# `api/.tenancy-table-policy` calls `tenant-owned` with no `unscoped until` suffix, so a table joins by being isolated.
+# `api/.tenancy-table-policy` calls `tenant-owned` with no `unscoped until` suffix, or a `shared-log` `held by policy`, so a
+# table joins by being isolated.
 # A line whose method no longer needs it fails.
 #
 # What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that
@@ -58,3 +60,17 @@ Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::o
 Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPersonReferences.php::sweep connection => the reconciler compares the members of every organization with the identities left
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each
+
+Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::countFor => says how many rows an erasure would rewrite, wherever they are
+Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::anonymise => the erasure of a person rewrites their rows in every organization and in none
+Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php::anonymise => the erasure of a person rewrites the rows about them in every organization and in none
+Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php::lock => takes the locks of the two above, over the same rows
+Shared/Audit/Infrastructure/Persistence/DbalAuditLogPruner.php::drainLevel => retention is the installation's, not an organization's
+Shared/Audit/Infrastructure/Persistence/DbalAuditLogPruner.php::clearExemptRequestMetadata => the same retention, over the rows kept for ever
+Shared/Audit/Infrastructure/Persistence/DbalSubjectErasureReconciler.php::unreconciledScopes => a key belongs to a person, and its evidence to whoever erased them
+Shared/Audit/Infrastructure/Persistence/DbalCorrelatedErasureEntries.php::auditRows => asks whether any row names an erasure's request, whoever it belongs to
+Shared/Audit/Infrastructure/Persistence/DbalCorrelatedErasureEntries.php::eventRows => the same, joined with the event store
+Shared/Audit/Infrastructure/Persistence/DbalAuditLogPruner.php::sweep connection => deletes and clears expired rows of every organization and of none, by level and age
+Shared/Audit/Infrastructure/Persistence/DbalSubjectErasureReconciler.php::sweep connection => compares every destroyed key with the evidence of its destruction, whoever wrote it
+Shared/Audit/Infrastructure/Persistence/DbalPersonResourceReferences.php::sweep connection => lists every person the trail still names, for the reconciler of erased people
+Shared/Audit/Infrastructure/Persistence/DbalCorrelatedErasureEntries.php::sweep connection => counts the rows an erasure left correlated, in every organization and in none

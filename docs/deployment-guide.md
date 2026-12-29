@@ -304,7 +304,7 @@ Three roles, one password each. The names of the last two are fixed; the owner i
 | --- | --- | --- |
 | `POSTGRES_USER`, the owner | the `php` entrypoint (`DATABASE_OWNER_URL`), `pg_dump`, `pg_restore`, `make db.shell` | everything; it is a superuser, so no row-level security holds it |
 | `erpify_app` (`DATABASE_APP_PASSWORD`) | the application and both workers (`DATABASE_URL`) | read and write rows, held to the organization of the request or message |
-| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions, `identity:gdpr:reconcile-subject-references` and `identity:membership:missing`, from a worker or a command |
+| `erpify_sweep` (`DATABASE_SWEEP_PASSWORD`) | a platform sweep, on a second connection (`DATABASE_SWEEP_URL`) | read and write rows of every organization: the retention of sessions and of the audit trail, `identity:gdpr:reconcile-subject-references` `identity:membership:missing` and the reconcilers of the audit trail, from a worker or a command |
 
 The names `erpify_app` and `erpify_sweep` are reserved: `POSTGRES_USER` may not be either, and `make prod.env.check` refuses it.
 
@@ -349,6 +349,26 @@ that gives bank accounts an organization*, below). Then, measured on a database 
   compose files are used (§ Operational notes).
 - **Further back**, past the release that gave banks an organization, needs that migration's `down()` too, after this one
   (§ Operational notes). With both undone the release before it serves banks, with either set of compose files.
+
+**Rolling back the release that gives the audit trail an organization** (`Version20261229014252`):
+
+- **The whole release, its compose files and its image, to one that connects as the owner:** no database step is needed to
+  serve. No policy holds the owner, so the trail is written, read, pruned and erased as before. What it writes belongs to nobody
+  and stays hidden from every organization after rolling forward again.
+- **To an image that connects as `erpify_app`, whichever its compose files: run this migration's `down()` first.** Without it,
+  measured with that release's own statements: every audit row written with nobody in context is refused (a failed sign-in, a
+  schedule), and the request goes on without it; the retention prune deletes nothing and reports success; and **an erasure
+  rewrites only the rows of the organization it was asked from**, leaving the person in the rest while it answers that
+  they are gone.
+
+  ```bash
+  ENV=prod make php.exec cmd='bin/as-database-owner php bin/console doctrine:migrations:execute "DoctrineMigrations\Version20261229014252" --down --no-interaction'
+  ```
+
+  `down()` drops the column, so which organization a row belonged to is lost and the next `up()` works it out again by the
+  rule for older rows: changes made from the console go from nobody's to the organization's, and rows about a member who has
+  left since go from the organization's to nobody's. It refuses
+  unless there is exactly one organization, as soon as the trail holds a row of one or an act of an account. Run it before the `down()` of any earlier migration.
 
 ### Several `php` replicas starting at once
 
@@ -509,9 +529,10 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
   all if both administrators are locked at once. The channel that does not depend on a peer is the recovery
   secret below; see [`adr/administrative-recovery-channel.md`](./adr/administrative-recovery-channel.md).
 - **It is who hears when an administrator is locked out.** Within one five-minute tick, every other active
-  administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account (a
-  later lockout that day is reported once the day is over); for a **second-step lock**, once per lock; and for a
-  **reset of an administrator's second factor**, once per reset. The audit trail names the account
+  administrator gets a mail naming no account: for a **sign-in lockout**, at most once a day per locked account
+  (a later lockout that day is reported once the day is over); for a **second-step lock**, once per lock; and
+  for a **reset of an administrator's second factor**, once per reset. The audit trail of that administrator's
+  organization names the account
   (`USER_LOCKED`, `SECOND_FACTOR_LOCKED` or `SECOND_FACTOR_RESET`) and records each delivered alert
   (`ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED`, `SECOND_FACTOR_LOCK_ADMINISTRATORS_ALERTED`,
   `SECOND_FACTOR_RESET_ADMINISTRATORS_ALERTED`); a second-step or reset alert the mail server refused is retried,
@@ -649,6 +670,29 @@ process, never the operator.
 - DNS, CORS origins, and Mercure cookie/CORS config: see [`pwa/docs/production-deployment.md`](../pwa/docs/production-deployment.md).
 - Backups: `make backup.prod` takes a verified Postgres dump and a verified archive of the stored images; cron, offsite sync, restore and the quarterly drill are in [`vps-deployment.md`](./vps-deployment.md) § Backups.
 - Xdebug must be disabled in prod images.
+- **The release that gives the audit trail an organization** (migration `Version20261229014252`):
+  - **Check before starting the new image.** The entrypoint migrates first, and the migration refuses an installation whose
+    trail holds rows to give to somebody and that has not exactly one organization: the containers then restart for ever.
+
+    ```sql
+    SELECT (SELECT COUNT(*) FROM organization) AS organizations,
+           EXISTS (SELECT 1 FROM audit_log
+                    WHERE actor_type NOT IN ('anonymous', 'system') OR level = 'change'
+                       OR (resource_type = 'User' AND resource_id IN (SELECT user_id FROM membership))) AS rows_to_give;
+    ```
+
+    One organization, or no rows to give: go on. No organization and rows to give: the way out is that of the release that
+    gives banks one, below, with the image restarting or not. Two organizations: this release cannot say whose the rows are.
+  - **It locks `audit_log` until it commits**, and every audited request waits for it. Measured over 1.5 million rows
+    (950 MB with its indexes): 14 to 17 s up, 10 to 13 s down.
+  - An entry about nobody known (a refused sign-in for an unknown address, an anonymous request, a task of the installation)
+    is no longer shown in the audit screen. What is about a member, a lockout included, is shown to that member's
+    organization. To look at the others, as the owner: `make db.shell`,
+    `SELECT … FROM audit_log WHERE organization_id IS NULL`.
+  - **Where the history of one action splits.** A change made from the console by a command without `--organization` is
+    nobody's from this release on, and those older than it are the organization's. A row about somebody who had left by
+    then stays nobody's.
+  - Open audit pages get `invalid-cursor` once and restart from the first page.
 - **The release that gives banks an organization** (migration `Version20261228190000`):
   - **Check before starting the new image.** The entrypoint migrates first, and the migration refuses an installation that
     has banks, or bank events, and not exactly one organization: the containers then restart for ever and serve nothing.

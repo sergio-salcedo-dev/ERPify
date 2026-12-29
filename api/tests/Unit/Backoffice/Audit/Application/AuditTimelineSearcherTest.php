@@ -10,6 +10,7 @@ use Erpify\Backoffice\Audit\Application\Query\SearchAuditTimelineQuery;
 use Erpify\Backoffice\Audit\Domain\AuditTimelineEntry;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -26,19 +27,22 @@ final class AuditTimelineSearcherTest extends TestCase
         $repository = new InMemoryAuditTimelineRepository($page);
         $criteria = new SearchCriteria(limit: 10);
 
-        $result = (new AuditTimelineSearcher($repository))->search(new SearchAuditTimelineQuery($criteria));
+        $result = (new AuditTimelineSearcher($repository, new FixedTenantContext()))
+            ->search(new SearchAuditTimelineQuery($criteria))
+        ;
 
         // Thin read-side seam: the handler returns the port's page untouched and passes the criteria
         // through unwrapped — no enrichment, no re-paging.
         $this->assertSame($page, $result);
         $this->assertSame($criteria, $repository->receivedCriteria);
+        $this->assertSame((new FixedTenantContext())->organizationId(), $repository->askedFor);
     }
 
     public function testEmptyPageIsForwardedWithoutFailing(): void
     {
         $repository = new InMemoryAuditTimelineRepository($this->pageOf());
 
-        $result = (new AuditTimelineSearcher($repository))->search(
+        $result = (new AuditTimelineSearcher($repository, new FixedTenantContext()))->search(
             new SearchAuditTimelineQuery(new SearchCriteria()),
         );
 

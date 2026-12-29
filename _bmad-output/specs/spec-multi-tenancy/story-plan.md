@@ -161,12 +161,13 @@ something: `unscoped`, `no policy until` or a probe's `until`.
 ### mt-9. Audit trail
 
 - `audit_log.organization_id` nullable, stamped by the single writer; rows written before the migration are
-  backfilled from the sole organization by the migration.
+  backfilled from the sole organization by the migration when an account did them, they describe a change or they are
+  about a member; the rest name nobody and stay so (OQ-7).
 - Timeline, record history and every filter are tenant-scoped, and the timeline's own cursor fingerprint carries the
   organization; G3 owes this story no clause any more, over the three audit routes, the export among them. A row with
   no organization is returned to no organization, by list, by detail or by export.
-- Tenant-led indexes with a plan test. `idx_audit_log_action_trgm` meets mt-5's rule once the table has a policy: nothing
-  behind it reads a trigram index, so it goes, or its search is served another way. `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
+- Tenant-led indexes with a plan test. `idx_audit_log_action_trgm` goes by mt-5's rule, and `contains` reads the
+  organization's distinct actions first. `AuditPruneStatementGateTest`, `SanctionedLogMutationGateTest`,
   `php.lint.audit-evidence` and `php.lint.audit-resource` stay green; `docs/adr/audit-activity-log.md` updated.
 
 ### mt-10. Realtime

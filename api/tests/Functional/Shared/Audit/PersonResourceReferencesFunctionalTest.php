@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Shared\Audit;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Audit\Application\AuditLogEntry;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\Audit\Domain\AuditLevel;
@@ -17,6 +16,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalPersonResourceReferences;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsKeysetPagedIds;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -35,6 +35,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class PersonResourceReferencesFunctionalTest extends KernelTestCase
 {
     use AssertsKeysetPagedIds;
+    use ResolvesRowSecurity;
 
     private const string PERSON_TYPE = 'User';
 
@@ -69,7 +70,7 @@ final class PersonResourceReferencesFunctionalTest extends KernelTestCase
             $pseudonym = Uuid::generate();
             $this->seed(new DbalAuditLogWriter($connection), self::PERSON_TYPE, $erased);
 
-            (new DbalAuditResourceAnonymiser($connection))
+            (new DbalAuditResourceAnonymiser($connection, $this->rowSecurity()))
                 ->anonymise(AuditResource::of(self::PERSON_TYPE, $erased), $pseudonym)
             ;
 
@@ -96,7 +97,7 @@ final class PersonResourceReferencesFunctionalTest extends KernelTestCase
             $this->seed($writer, self::PERSON_TYPE, $seeded[0]);
             $this->seed($writer, 'Bank', $bankId);
             $this->seed($writer, self::PERSON_TYPE, $erased);
-            (new DbalAuditResourceAnonymiser($connection))
+            (new DbalAuditResourceAnonymiser($connection, $this->rowSecurity()))
                 ->anonymise(AuditResource::of(self::PERSON_TYPE, $erased), Uuid::generate())
             ;
 
@@ -126,10 +127,8 @@ final class PersonResourceReferencesFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $connection = $entityManager->getConnection();
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
         $connection->beginTransaction();
 
         try {

@@ -67,7 +67,7 @@ trait BuildsLockoutNotifier
             $clock,
             new RecordLockoutNoticeAuditBestEffort(
                 $identityRows ?? new InMemoryIdentityRowLock($repository),
-                $auditLogger ?? new RecordingAuditLogger(),
+                IdentityAudits::to($auditLogger ?? new RecordingAuditLogger()),
                 new NullLogger(),
             ),
         );

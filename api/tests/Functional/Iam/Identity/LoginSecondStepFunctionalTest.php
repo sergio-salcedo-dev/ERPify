@@ -74,7 +74,7 @@ final class LoginSecondStepFunctionalTest extends WebTestCase
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM audit_log WHERE resource_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );

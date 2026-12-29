@@ -261,12 +261,22 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
     #[Test]
     public function aSessionResetByHandIsNoticed(string $statement): void
     {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $key = Uuid::generate();
         $this->enter($this->first);
-        $this->assertSame($this->first, $this->seen());
 
-        $this->connection->executeStatement($statement);
+        $seen = $organization->provenBy($key, fn (): mixed => $organization->reachingRowsNaming(
+            [$this->second],
+            function () use ($statement): array {
+                $before = $this->live();
+                $this->connection->executeStatement($statement);
 
-        $this->assertSame($this->first, $this->seen());
+                return [$before, $this->live()];
+            },
+        ));
+
+        $all = [$this->first, $key, \sprintf('{%s}', $this->second)];
+        $this->assertSame([$all, $all], $seen);
     }
 
     /**
@@ -369,6 +379,122 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
 
         $this->expectException(InvalidUuidException::class);
         $this->service(RowSecurityOrganization::class)->provenBy('nope', $this->seenKey(...));
+    }
+
+    /** The setting of the people an erasure reaches follows the work like the organization's, and is undone like it. */
+    #[Test]
+    public function theReachOfAnErasureEndsWithTheWork(): void
+    {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $this->enter($this->first);
+
+        $inside = $organization->reachingRowsNaming([$this->first, $this->second], fn (): array => [
+            $this->reached(),
+            $organization->reachingRowsNaming([$this->second], $this->reached(...)),
+            $this->reached(),
+            $this->seen(),
+        ]);
+
+        $both = \sprintf('{%s,%s}', $this->first, $this->second);
+        $this->assertSame([$both, \sprintf('{%s}', $this->second), $both, $this->first], $inside);
+        $this->assertNull($this->reached());
+    }
+
+    #[Test]
+    public function theReachOfAnErasureEndsWhenTheWorkFailsAndItsTransactionIsRolledBack(): void
+    {
+        $this->connection->beginTransaction();
+
+        try {
+            $this->service(RowSecurityOrganization::class)->reachingRowsNaming(
+                [$this->first],
+                fn (): mixed => $this->connection->fetchOne('SELECT 1 / 0'),
+            );
+            $this->fail('the division did not fail');
+        } catch (DriverException) {
+            $this->connection->rollBack();
+        }
+
+        $this->assertNull($this->reached());
+    }
+
+    #[Test]
+    public function anErasureNeverReachesSomethingThatIsNotAnId(): void
+    {
+        $this->expectException(InvalidUuidException::class);
+
+        $this->service(RowSecurityOrganization::class)->reachingRowsNaming(['a,b'], $this->reached(...));
+    }
+
+    /**
+     * An erasure reads by a key inside its reach, and a read by a key may meet an erasure: neither loses the other, and
+     * each ends with its own work.
+     */
+    #[Test]
+    public function aProvenKeyAndTheReachOfAnErasureLiveAtOnceNestedEitherWay(): void
+    {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $key = Uuid::generate();
+        $person = \sprintf('{%s}', $this->second);
+        $this->enter($this->first);
+
+        $byKeyInside = $organization->reachingRowsNaming([$this->second], fn (): array => [
+            $this->live(),
+            $organization->provenBy($key, $this->live(...)),
+            $this->live(),
+        ]);
+        $reachInside = $organization->provenBy($key, fn (): array => [
+            $this->live(),
+            $organization->reachingRowsNaming([$this->second], $this->live(...)),
+            $this->live(),
+        ]);
+
+        $all = [$this->first, $key, $person];
+        $reach = [$this->first, null, $person];
+        $proven = [$this->first, $key, null];
+        $this->assertSame([$reach, $all, $reach], $byKeyInside);
+        $this->assertSame([$proven, $all, $proven], $reachInside);
+        $this->assertSame([$this->first, null, null], $this->live());
+    }
+
+    /** The server undoes the three with the transaction they were sent in, so the three are sent again. */
+    #[Test]
+    public function aRollbackInTheMiddleLeavesTheThreeAsTheWorkNamesThem(): void
+    {
+        $organization = $this->service(RowSecurityOrganization::class);
+        $key = Uuid::generate();
+        $this->enter($this->first);
+        $all = [$this->first, $key, \sprintf('{%s}', $this->second)];
+
+        $seen = $organization->provenBy($key, fn (): mixed => $organization->reachingRowsNaming(
+            [$this->second],
+            function (): array {
+                $this->connection->beginTransaction();
+                $this->connection->beginTransaction();
+                $inside = $this->live();
+                $this->connection->rollBack();
+                $afterTheSavepoint = $this->live();
+                $this->connection->rollBack();
+
+                return [$inside, $afterTheSavepoint, $this->live()];
+            },
+        ));
+
+        $this->assertSame([$all, $all, $all], $seen);
+        $this->assertSame([$this->first, null, null], $this->live());
+    }
+
+    /**
+     * @return array{mixed, mixed, mixed} the organization, the key and the people the server compares rows with
+     */
+    private function live(): array
+    {
+        return [$this->seen(), $this->seenKey(), $this->reached()];
+    }
+
+    private function reached(): mixed
+    {
+        return $this->connection->fetchOne('SELECT people_being_erased()::text');
     }
 
     private function enter(?string $organizationId): void

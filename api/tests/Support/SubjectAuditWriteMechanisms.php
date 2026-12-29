@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Erpify\Tests\Support;
 
 /**
- * Names how each `AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, …)` write in a source is
- * serialised with the subject's `identity_user` row, read from the call shapes around it:
+ * Names how each `AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, …)` write in a source, or each
+ * `$this->x->record(` where `x` is typed `RecordIdentityAudit`, is serialised with the subject's `identity_user`
+ * row, read from the call shapes around it:
  *  - `row-lock` — the write, or a method every call of which, sits inside the argument list of `->whileHeld(` or
  *    `->whileHeldByEmail(`;
- *  - `locking-read` — every call of the method holding the write sits inside a `->transactional(` argument list,
- *    after a `->…ForUpdate(` call in that same list;
+ *  - `locking-read` — the write, or every call of the method holding it, sits inside a `->transactional(` argument
+ *    list, after a `->…ForUpdate(` call in that same list;
  *  - `creates-subject` — every call of it follows a `User::invite(` in the same method;
  *  - `erasure-pass` — no write at all: the resource is assigned to a variable handed to `->beginForSubject(`,
  *    the target of an anonymising pass over the trail, and that variable reaches no `->log(` in the file;
@@ -21,6 +22,8 @@ namespace Erpify\Tests\Support;
  * variable of that name logged in another method reds the pass target too — the conservative direction.
  *
  * @internal test support
+ *
+ * @SuppressWarnings("PHPMD.ExcessiveClassComplexity")
  */
 final class SubjectAuditWriteMechanisms
 {
@@ -41,10 +44,11 @@ final class SubjectAuditWriteMechanisms
     {
         $tokens = new SignificantPhpTokens($source);
         $lockSpans = self::argumentSpans($tokens, ['whileHeld', 'whileHeldByEmail']);
+        $recorders = self::propertiesTypedRecorder($tokens);
         $mechanisms = [];
 
         foreach ($tokens->indices() as $index) {
-            if (self::isSubjectWriteAt($tokens, $index)) {
+            if (self::isSubjectWriteAt($tokens, $index) || self::isRecordedThroughAt($tokens, $index, $recorders)) {
                 $mechanisms[] = self::mechanismAt($tokens, $index, $lockSpans);
             }
         }
@@ -59,6 +63,10 @@ final class SubjectAuditWriteMechanisms
     {
         if (self::within($site, $lockSpans)) {
             return self::ROW_LOCK;
+        }
+
+        if (self::afterALockingRead($tokens, $site)) {
+            return self::LOCKING_READ;
         }
 
         if (self::isErasurePassTargetAt($tokens, $site)) {
@@ -209,6 +217,33 @@ final class SubjectAuditWriteMechanisms
             && $tokens->namesClassAt($index + 4, 'FulfilIdentityErasure')
             && T_DOUBLE_COLON === $tokens->idAt($index + 5)
             && 'SUBJECT_RESOURCE_TYPE' === $tokens->textAt($index + 6);
+    }
+
+    /**
+     * @return list<string> without their `$`
+     */
+    private static function propertiesTypedRecorder(SignificantPhpTokens $tokens): array
+    {
+        $properties = [];
+
+        foreach ($tokens->indices() as $index) {
+            if ($tokens->namesClassAt($index, 'RecordIdentityAudit') && T_VARIABLE === $tokens->idAt($index + 1)) {
+                $properties[] = \substr($tokens->textAt($index + 1), 1);
+            }
+        }
+
+        return $properties;
+    }
+
+    /**
+     * @param list<string> $recorders
+     */
+    private static function isRecordedThroughAt(SignificantPhpTokens $tokens, int $index, array $recorders): bool
+    {
+        return $tokens->isMethodCallAt($index)
+            && 0 === \strcasecmp('record', $tokens->textAt($index + 1))
+            && '$this' === $tokens->textAt($index - 3)
+            && \in_array($tokens->textAt($index - 1), $recorders, true);
     }
 
     /**

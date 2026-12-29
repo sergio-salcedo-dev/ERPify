@@ -7,8 +7,8 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 use Doctrine\DBAL\Driver\Connection;
 
 /**
- * Keeps the two settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in
- * flight, its organization and its proven key, by comparing them before every statement instead of setting them when
+ * Keeps the settings the policies read equal to what {@see RowSecurityOrganization} answers for the work in flight,
+ * its organization, its proven key and the people it erases, by comparing them before every statement instead of setting them when
  * a unit of work starts and clearing them when one ends. Whatever differs is sent in one round trip.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
@@ -30,6 +30,8 @@ final class RowSecuritySetting
     public const string NAME = 'app.organization_id';
 
     public const string PROVEN_KEY = 'app.proven_key';
+
+    public const string ERASED_PEOPLE = 'app.erased_people';
 
     /** What may stand ahead of the first keyword. */
     private const string LEAD = '(?:\s|--[^\n]*\n|\/\*.*?\*\/)*';
@@ -61,6 +63,7 @@ final class RowSecuritySetting
         $wanted = [
             self::NAME => $this->organization->current(),
             self::PROVEN_KEY => $this->organization->provenKey(),
+            self::ERASED_PEOPLE => $this->organization->erasedPeople(),
         ];
         $moved = \array_diff_assoc($wanted, $this->held);
 

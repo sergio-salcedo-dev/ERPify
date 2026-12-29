@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Documents\Document;
 
-use Doctrine\DBAL\DriverManager;
 use Erpify\Documents\Document\Application\Read\DocumentTransfer;
 use Erpify\Documents\Document\Application\Read\ReadDocument;
 use Erpify\Documents\Document\Application\Read\RunningDigest;
@@ -27,6 +26,7 @@ use Erpify\Shared\ErrorContract\Domain\Exception\ClientError;
 use Erpify\Shared\ErrorContract\Domain\Exception\Gone;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -107,7 +107,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
         $this->reader()->open($id);
 
-        $row = $this->connection()->fetchAssociative(
+        $row = OwnerConnection::beside($this->connection())->fetchAssociative(
             'SELECT level, resource_type, resource_id, metadata FROM audit_log WHERE action = :action',
             ['action' => ReadDocument::AUDIT_ACTION],
         );
@@ -127,12 +127,12 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
         $this->reader()->open($id);
 
         // Read through a second connection: only a committed row is visible to it.
-        $other = DriverManager::getConnection($this->connection()->getParams());
+        $other = OwnerConnection::openBeside($this->connection());
 
         try {
             $this->assertSame(
                 1,
-                $this->intOf($other->fetchOne(
+                $this->intOf(OwnerConnection::beside($other)->fetchOne(
                     'SELECT COUNT(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS UUID)',
                     ['action' => ReadDocument::AUDIT_ACTION, 'id' => $id],
                 )),
@@ -235,7 +235,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
         // The second connection commits what a concurrent erasure commits: the row `Erased`, the key destroyed and the
         // object deleted, all after the snapshot above was read and before the open.
-        $erasure = DriverManager::getConnection($this->connection()->getParams());
+        $erasure = OwnerConnection::openBeside($this->connection());
         $storage = $this->service(DocumentStorage::class);
         $racing = new DocumentStorageThatRunsBeforeOpen($storage, static function () use (
             $erasure,
@@ -573,7 +573,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
     private function readRows(string $documentId): int
     {
-        return $this->intOf($this->connection()->fetchOne(
+        return $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS UUID)',
             ['action' => ReadDocument::AUDIT_ACTION, 'id' => $documentId],
         ));
@@ -581,7 +581,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
     private function allReadRows(): int
     {
-        return $this->intOf($this->connection()->fetchOne(
+        return $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action',
             ['action' => ReadDocument::AUDIT_ACTION],
         ));
@@ -589,7 +589,7 @@ final class ReadDocumentFunctionalTest extends KernelTestCase
 
     private function deleteReadRows(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'DELETE FROM audit_log WHERE action = :action',
             ['action' => ReadDocument::AUDIT_ACTION],
         );
