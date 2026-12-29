@@ -539,7 +539,7 @@
     predecessor has a live descendant; record it in the Documents ADR with its safety argument and the discarded
     alternatives. Erasure, the scan compare-and-sets, the cap sweep and ReplayErasure take no series lock, and
     ErasureLimits::TRANSACTION_LOCKS stays 3. A series erasure closes the series first (closed_at) so no version is
-    filed or reopened in it afterwards (opened again only when its first ledger entry was certainly not durable and
+    filed or reopened in it afterwards, each refused as document-series-closed (opened again only when its first ledger entry was certainly not durable and
     nothing was erased), and the new-version declare asks document.write and document.version, no longer document.download, which stays
     ADMIN-only. A version_no with UNIQUE
     (series_id, version_no) alone does not refuse two concurrent successors. The mechanism keeps the SPEC
@@ -555,7 +555,8 @@
     child and expect the reopen refused; reopen a ScanFailed child whose slot a sibling holds end to
     end; and the pairs new version against new version (one winner), new version against erasure, new version
     against reopen and reopen against reopen. Add series erasure to doc-7's use case as a repeatable operator action (each non-Erased
-    version in its own transaction, newest first, reporting what remains); a person's erasure
+    version in its own transaction, newest first, no version started past a time budget, reporting what remains so it
+    is repeated); a person's erasure
     touches no document and anonymises references only. The new-version route regenerates
     api/.route-manifest.json, is classified in api/.credential-proof-policy and names its voter and
     Permission, and its problem types go into docs/api-error-contract.md (make
