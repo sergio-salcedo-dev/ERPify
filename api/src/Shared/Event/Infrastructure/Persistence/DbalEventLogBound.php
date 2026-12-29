@@ -17,9 +17,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * An event takes its `sequence` when it is inserted and is seen when its transaction commits, so a later one may be
  * seen first, and a projection that went past the gap would never come back for it. A writer therefore holds, from
  * before its event is numbered to the end of its transaction, a shared advisory lock whose key is the last `sequence`
- * given out by then: whatever it inserts comes after that floor. {@see read()} takes the last `sequence` given out and THEN looks
- * for floors. A writer whose floor it does not find has either ended, and its events are visible to the next statement,
- * or not inserted yet, and its events come after the number just read. The floors are shared, so no writer waits.
+ * given out by then: whatever it inserts comes after that floor. {@see read()} takes the last `sequence` given out
+ * and THEN looks for floors. A writer whose floor it does not find has either ended, and its events are visible to
+ * the next statement, or not inserted yet, and its events come after the number just read. The floors are shared, so
+ * no writer waits.
  *
  * It asks three things of the callers and of the table:
  * - the page is read by a statement after {@see read()}, under READ COMMITTED: an older snapshot could miss an event
