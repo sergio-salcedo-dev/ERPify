@@ -270,17 +270,17 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 
         $documentId = Uuid::generate();
         $connection->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW())',
-            ['id' => $documentId],
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW())',
+            ['id' => $documentId, 'organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         $connection->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
             . 'retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . "VALUES (:id, :scope, :id, :uploader, :state, :digest, 5, 'contract-execution', "
+            . "VALUES (:id, :organization, :scope, :id, :uploader, :state, :digest, 5, 'contract-execution', "
             . "'legitimate-interests', NOW(), NOW(), NOW())",
             [
                 'id' => $documentId,
-                'scope' => Uuid::generate(),
+                'organization' => FixedTenantContext::ORGANIZATION_ID, 'scope' => Uuid::generate(),
                 'uploader' => Uuid::generate(),
                 'state' => $documentState,
                 'digest' => \str_repeat('b', 64),

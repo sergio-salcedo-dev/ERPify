@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Domain\Storage\StorageArea;
 use Erpify\Documents\Document\Domain\Upload\UploadIntentState;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Throwable;
 
 /**
@@ -31,6 +32,7 @@ final readonly class ExpireUpload
         private UploadIntentRepository $intents,
         private DocumentStorage $storage,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -38,7 +40,7 @@ final readonly class ExpireUpload
     {
         try {
             $expired = $this->transactionManager->transactional(function () use ($intentId): bool {
-                $intent = $this->intents->lockForUpdate($intentId);
+                $intent = $this->intents->lockForUpdate($this->tenant->organizationId(), $intentId);
 
                 if (!$intent instanceof UploadIntent || UploadIntentState::Streaming !== $intent->state()) {
                     return false;

@@ -26,6 +26,7 @@ use Erpify\Documents\Document\Domain\UploadLimits;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Documents\Document\Domain\Versioning\VersionReach;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 
@@ -63,6 +64,7 @@ final readonly class DeclareUpload
         private IdempotencyKeyHasher $keyHasher,
         private TransactionManager $transactionManager,
         private DocumentVersionSlots $slots,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -127,6 +129,7 @@ final readonly class DeclareUpload
         $keyHash = null === $command->idempotencyKey ? null : $this->keyHasher->hash($actor, $command->idempotencyKey);
 
         $declaration = new Declaration(
+            $this->tenant->organizationId(),
             $actor,
             $size,
             $sha256,
@@ -168,18 +171,23 @@ final readonly class DeclareUpload
             }
         }
 
-        $liveDeclared = $this->intents->countLiveDeclaredFor($declaration->actorId, $now);
+        $liveDeclared = $this->intents->countLiveDeclaredFor(
+            $declaration->organizationId,
+            $declaration->actorId,
+            $now,
+        );
 
         if ($liveDeclared >= UploadLimits::MAX_LIVE_DECLARED_PER_ACTOR) {
             throw UploadCapacityExhausted::create();
         }
 
         if (null !== $declaration->predecessorId) {
-            $this->ensureSlotLooksFree($declaration->predecessorId, $declaration->actorId, $reach);
+            $this->ensureSlotLooksFree($declaration, $declaration->predecessorId, $reach);
         }
 
         $intent = UploadIntent::declare(
             Uuid::generate(),
+            $declaration->organizationId,
             $declaration->actorId,
             DocumentScopeId::mint(),
             $declaration->size,
@@ -198,7 +206,10 @@ final readonly class DeclareUpload
         }
 
         if (null !== $declaration->keyHash) {
-            $document = $this->documents->findByIdempotencyKeyHash($declaration->keyHash);
+            $document = $this->documents->findByIdempotencyKeyHash(
+                $declaration->organizationId,
+                $declaration->keyHash,
+            );
 
             if ($document instanceof Document) {
                 throw new DocumentHoldsKey($document);
@@ -215,15 +226,18 @@ final readonly class DeclareUpload
     private function replayFor(Declaration $declaration, DateTimeImmutable $now): ?DeclareUploadOutcome
     {
         \assert(null !== $declaration->keyHash);
-        $existing = $this->intents->findByKeyHash($declaration->keyHash);
+        $existing = $this->intents->findByKeyHash($declaration->organizationId, $declaration->keyHash);
 
         if (!$existing instanceof UploadIntent) {
-            $document = $this->documents->findByIdempotencyKeyHash($declaration->keyHash);
+            $document = $this->documents->findByIdempotencyKeyHash(
+                $declaration->organizationId,
+                $declaration->keyHash,
+            );
 
             return $document instanceof Document ? $this->answerDocument($document, $declaration, null) : null;
         }
 
-        $intent = $this->intents->lockForUpdate($existing->id());
+        $intent = $this->intents->lockForUpdate($declaration->organizationId, $existing->id());
 
         if (!$intent instanceof UploadIntent) {
             return null;
@@ -244,7 +258,7 @@ final readonly class DeclareUpload
     private function answerCommitted(UploadIntent $intent, Declaration $declaration): DeclareUploadOutcome
     {
         $documentId = $intent->documentId();
-        $document = null === $documentId ? null : $this->documents->findById($documentId);
+        $document = null === $documentId ? null : $this->documents->findById($declaration->organizationId, $documentId);
 
         if (!$document instanceof Document) {
             throw new LogicException('A committed upload intent names a document that does not exist.');
@@ -293,15 +307,15 @@ final readonly class DeclareUpload
      * `PredecessorNotReady`, and a live successor already below it answers the slot conflict. The commit decides the
      * series, the state and the slot again under the series lock.
      */
-    private function ensureSlotLooksFree(string $predecessorId, string $actorId, VersionReach $reach): void
+    private function ensureSlotLooksFree(Declaration $declaration, string $predecessorId, VersionReach $reach): void
     {
-        $predecessor = $this->documents->findById($predecessorId);
+        $predecessor = $this->documents->findById($declaration->organizationId, $predecessorId);
 
-        if (!$predecessor instanceof Document || !$reach->covers($predecessor, $actorId)) {
+        if (!$predecessor instanceof Document || !$reach->covers($predecessor, $declaration->actorId)) {
             throw PredecessorNotReady::create();
         }
 
-        if ($this->slots->isSeriesClosed($predecessor->seriesId())) {
+        if ($this->slots->isSeriesClosed($declaration->organizationId, $predecessor->seriesId())) {
             throw SeriesClosed::create();
         }
 
@@ -309,7 +323,7 @@ final readonly class DeclareUpload
             throw PredecessorNotReady::create();
         }
 
-        if ($this->slots->isSlotHeld($predecessorId)) {
+        if ($this->slots->isSlotHeld($declaration->organizationId, $predecessorId)) {
             throw VersionSlotTaken::create();
         }
     }

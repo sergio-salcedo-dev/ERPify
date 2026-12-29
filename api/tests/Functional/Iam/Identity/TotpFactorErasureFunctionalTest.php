@@ -283,7 +283,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
             $name = $column['column_name'] ?? null;
             $this->assertIsString($table);
             $this->assertIsString($name);
-            $count = $this->connection()->fetchOne(
+            $count = OwnerConnection::beside($this->connection())->fetchOne(
                 \sprintf('SELECT COUNT(*) FROM "%s" WHERE CAST("%s" AS TEXT) ILIKE :needle', $table, $name),
                 ['needle' => '%' . $this->subjectId . '%'],
             );

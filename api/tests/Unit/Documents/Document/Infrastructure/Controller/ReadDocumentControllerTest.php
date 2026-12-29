@@ -15,6 +15,7 @@ use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\InactiveErasureLedgerOverride;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentRepository;
 use Erpify\Tests\Unit\Documents\Document\Infrastructure\Http\RecordingTimeBudget;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -85,6 +86,7 @@ final class ReadDocumentControllerTest extends TestCase
                 $this->createStub(DocumentStorage::class),
                 $this->createStub(StreamEnvelopeEncryptor::class),
                 $this->createStub(AuditLogger::class),
+                new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
                 new NullLogger(),
             ),
             $override,

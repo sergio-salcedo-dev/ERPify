@@ -16,6 +16,7 @@ use LogicException;
 final readonly class Declaration
 {
     public function __construct(
+        public string $organizationId,
         public string $actorId,
         public int $size,
         public ?string $sha256,

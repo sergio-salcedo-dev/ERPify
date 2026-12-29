@@ -15,6 +15,7 @@ use Erpify\Documents\Document\Domain\Repository\DocumentCustodyRepository;
 use Erpify\Shared\Persistence\Infrastructure\ViolatedUniqueConstraint;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\DoctrineSortDirection;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -38,6 +39,7 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
     public function __construct(
         private EntityManagerInterface $entityManager,
         private Connection $connection,
+        private EachOrganization $eachOrganization,
     ) {
     }
 
@@ -45,8 +47,9 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
     public function nextSequenceFor(Document $locked): int
     {
         $highest = $this->connection->fetchOne(
-            'SELECT COALESCE(MAX(seq), 0) FROM document_custody WHERE document_id = CAST(:document_id AS UUID)',
-            ['document_id' => $locked->getId()],
+            'SELECT COALESCE(MAX(seq), 0) FROM document_custody '
+            . 'WHERE document_id = CAST(:document_id AS UUID) AND organization_id = :organization_id',
+            ['document_id' => $locked->getId(), 'organization_id' => $locked->organizationId()],
         );
 
         // `COALESCE` makes a row certain, so anything but a number is the store handing back a shape that cannot
@@ -74,7 +77,7 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
     }
 
     #[Override]
-    public function trailAfter(string $documentId, int $afterSeq, int $limit): array
+    public function trailAfter(string $organizationId, string $documentId, int $afterSeq, int $limit): array
     {
         Uuid::ensure($documentId);
 
@@ -83,8 +86,10 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
             ->select(\sprintf('NEW %s(c.seq, c.event, c.actorId, c.reason, c.createdAt)', CustodyTrailRow::class))
             ->from(DocumentCustody::class, 'c')
             ->where('c.documentId = :documentId')
+            ->andWhere('c.organizationId = :organizationId')
             ->andWhere('c.seq > :afterSeq')
             ->setParameter('documentId', $documentId)
+            ->setParameter('organizationId', $organizationId)
             ->setParameter('afterSeq', $afterSeq)
             ->orderBy('c.seq', DoctrineSortDirection::from(SortDirection::ASC))
             ->setMaxResults($limit)
@@ -99,16 +104,20 @@ final readonly class DoctrineDocumentCustodyRepository implements DocumentCustod
         Uuid::ensure($subjectId);
         RequiresActiveTransaction::ensure($this->connection, 'Anonymising the actor of a custody row');
 
-        return (int) $this->connection->executeStatement(
-            'UPDATE document_custody '
-            . 'SET actor_id = CAST(:marker AS UUID) '
-            . 'WHERE id IN ('
-            . 'SELECT id FROM document_custody WHERE actor_id = CAST(:subject_id AS UUID) ORDER BY id FOR UPDATE'
-            . ')',
-            [
-                'marker' => ErasedPersonMarker::UUID,
-                'subject_id' => $subjectId,
-            ],
+        return $this->eachOrganization->sum(
+            fn (string $organizationId): int => (int) $this->connection->executeStatement(
+                'UPDATE document_custody '
+                . 'SET actor_id = CAST(:marker AS UUID) '
+                . 'WHERE id IN ('
+                . 'SELECT id FROM document_custody WHERE actor_id = CAST(:subject_id AS UUID) '
+                . 'AND document_custody.organization_id = :organization_id ORDER BY id FOR UPDATE'
+                . ') AND document_custody.organization_id = :organization_id',
+                [
+                    'marker' => ErasedPersonMarker::UUID,
+                    'subject_id' => $subjectId,
+                    'organization_id' => $organizationId,
+                ],
+            ),
         );
     }
 }

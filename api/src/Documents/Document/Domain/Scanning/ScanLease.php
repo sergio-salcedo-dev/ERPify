@@ -11,6 +11,7 @@ namespace Erpify\Documents\Document\Domain\Scanning;
 final readonly class ScanLease
 {
     public function __construct(
+        public string $organizationId,
         public string $documentId,
         public int $epoch,
     ) {

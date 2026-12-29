@@ -15,22 +15,23 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 interface DocumentListingRepository
 {
     /**
-     * A keyset page of documents, newest first by default (`createdAt` descending, the id as the tie-break), with the
-     * `state` filter. Erased documents are listed.
+     * A keyset page of the organization's documents, newest first by default (`createdAt` descending, the id as the
+     * tie-break), with the `state` filter. Erased documents are listed.
      *
      * @return Page<DocumentListRow>
      */
-    public function search(SearchCriteria $criteria): Page;
+    public function search(string $organizationId, SearchCriteria $criteria): Page;
 
-    public function find(string $id): ?DocumentListRow;
+    public function find(string $organizationId, string $id): ?DocumentListRow;
 
     /**
-     * The rows of the given documents, in no particular order; an id with no row is simply absent. Ids must be
+     * The rows of the given documents the organization holds, in no particular order; an id it does not hold is simply
+     * absent. Ids must be
      * well-formed UUIDs (the caller has validated them). One statement whatever the count.
      *
      * @param list<string> $ids
      *
      * @return list<DocumentListRow>
      */
-    public function findMany(array $ids): array;
+    public function findMany(string $organizationId, array $ids): array;
 }

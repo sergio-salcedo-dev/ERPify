@@ -36,6 +36,7 @@ All targets are ENV-aware (`ENV=dev|ci|staging|prod`) and default to `IN_CONTAIN
 
 ## Messenger
 
+-   `ENV=prod make docker.workers.stop` / `docker.workers.start` — around a migration; `docker.up` with `ENV=prod` does it itself.
 -   `make sf.messenger.stop-workers` — use after deploys so workers pick up new code.
 
 ## Xdebug

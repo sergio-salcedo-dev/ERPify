@@ -35,6 +35,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Http\RecordingTimeLimit;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Support\ResourceResponderBuilder;
 use Erpify\Tests\Unit\Documents\Document\Application\CountingTransactionManager;
 use Erpify\Tests\Unit\Documents\Document\Application\InMemoryDocumentCustodyRepository;
@@ -175,7 +176,12 @@ final class EraseDocumentControllerTest extends TestCase
     private function plant(DocumentState $state): Document
     {
         $document = Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), Uuid::generate(), Uuid::generate()),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                Uuid::generate(),
+                Uuid::generate(),
+            ),
             new OriginalContent(\str_repeat('a', 64), 10),
         );
         (new ReflectionProperty(Document::class, 'state'))->setValue($document, $state);
@@ -198,14 +204,21 @@ final class EraseDocumentControllerTest extends TestCase
                 new InMemoryUploadIntentRepository(),
                 $this->documents,
                 $this->createStub(DocumentErasures::class),
-                new AppendCustody($this->documents, new InMemoryDocumentCustodyRepository(), $transactions),
+                new AppendCustody(
+                    $this->documents,
+                    new InMemoryDocumentCustodyRepository(),
+                    $transactions,
+                    new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+                ),
                 $this->createStub(Keystore::class),
                 $transactions,
+                new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
             ),
             new NullLogger(),
             $this->createStub(DocumentSeriesRepository::class),
             $this->createStub(DocumentVersionSlots::class),
             new FixedClock(SystemClock::now()),
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
         );
 
         return new EraseDocumentController(
@@ -225,6 +238,7 @@ final class EraseDocumentControllerTest extends TestCase
                 new RequestStack(),
             ),
             $this->documents,
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
             new Caller(new FixedActorContextFactory($actor ?? ActorContext::forUser(UserMother::DEFAULT_ID))),
             new UploadResourceMapper(),
             ResourceResponderBuilder::wired(),

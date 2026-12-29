@@ -9,6 +9,7 @@ use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\OriginalContent;
 use Erpify\Documents\Document\Domain\Versioning\VersionReach;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +59,12 @@ final class VersionReachTest extends TestCase
     private function documentUploadedBy(string $uploaderId): Document
     {
         return Document::receive(
-            new DocumentIdentifiers(Uuid::generate(), RandomUuid::v4()->toRfc4122(), $uploaderId),
+            new DocumentIdentifiers(
+                Uuid::generate(),
+                FixedTenantContext::ORGANIZATION_ID,
+                RandomUuid::v4()->toRfc4122(),
+                $uploaderId,
+            ),
             new OriginalContent(\hash('sha256', 'original'), 8),
         );
     }

@@ -137,21 +137,21 @@ backoffice_bank_account_change_status      => tenant-scoped :: path id=bankAccou
 backoffice_bank_account_delete             => tenant-scoped :: path id=closedBankAccount,bankAccount
 backoffice_bank_account_iban_lookup        => tenant-scoped :: body iban=iban
 backoffice_bank_account_evidence_list      => tenant-scoped :: path id=bankAccount
-backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount :: body documentId=document answers 422 until mt-6
+backoffice_bank_account_evidence_attach    => tenant-scoped :: path id=bankAccount :: body documentId=document answers 422
 backoffice_bank_account_realtime_authorize => tenant-scoped :: method theBankAccountTopicsAreTheCallersOwn
 
 # —— documents ——
-documents_list                             => tenant-scoped :: collection document,evidenceDocument,renewedDocument,failedDocument by createdAt until mt-6 :: count until mt-6 :: cursor
-documents_series                           => tenant-scoped :: path seriesId=evidenceSeries until mt-6 :: query afterId=evidenceDocument answers 200
-documents_custody                          => tenant-scoped :: path id=document until mt-6
-documents_read                             => tenant-scoped :: path id=document,failedDocument until mt-6
-documents_preview                          => tenant-scoped :: path id=document until mt-6 :: fixed page=1
-documents_rescan                           => tenant-scoped :: path id=failedDocument,document until mt-6
-documents_erase                            => tenant-scoped :: path id=document until mt-6
-documents_series_erase                     => tenant-scoped :: path seriesId=series until mt-6
+documents_list                             => tenant-scoped :: collection document,evidenceDocument,renewedDocument,failedDocument by createdAt :: count :: cursor
+documents_series                           => tenant-scoped :: path seriesId=evidenceSeries :: query afterId=evidenceDocument answers 200
+documents_custody                          => tenant-scoped :: path id=document
+documents_read                             => tenant-scoped :: path id=document,failedDocument
+documents_preview                          => tenant-scoped :: path id=document :: fixed page=1
+documents_rescan                           => tenant-scoped :: path id=failedDocument,document
+documents_erase                            => tenant-scoped :: path id=document
+documents_series_erase                     => tenant-scoped :: path seriesId=series
 documents_upload_declare                   => tenant-scoped :: accepts idempotencyKey=idempotencyKey
 documents_upload_content                   => tenant-scoped :: path id=upload answers 410
-documents_version_declare                  => tenant-scoped :: path id=document,failedDocument,evidenceDocument answers 409 until mt-6 :: accepts idempotencyKey=versionKey
+documents_version_declare                  => tenant-scoped :: path id=document,failedDocument,evidenceDocument answers 409 :: accepts idempotencyKey=versionKey
 shared_image_get                           => tenant-scoped :: path imageId=image,logo until mt-7
 
 # —— users and invitations ——

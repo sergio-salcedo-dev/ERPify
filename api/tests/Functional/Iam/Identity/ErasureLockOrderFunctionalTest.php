@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Iam\Identity;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Documents\Document\Application\PurgeUserDocumentReferences;
@@ -46,6 +45,8 @@ use Erpify\Tests\Functional\Documents\Document\PlantsUploadIntents;
 use Erpify\Tests\Functional\Documents\Document\ProbingDocumentCustodyRepository;
 use Erpify\Tests\Functional\Documents\Document\ProbingDocumentRepository;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -101,6 +102,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
     use PlantsDocumentRows;
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string ORGANIZATION_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
 
@@ -411,9 +413,8 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection(
-                $this->entityManager->getConnection()->getParams(),
-            );
+            // The owner's, which sees the row it asks about: a row a policy hides reads as one nobody holds.
+            $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         }
 
         return $this->outside;

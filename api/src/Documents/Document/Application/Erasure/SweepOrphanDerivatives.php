@@ -6,7 +6,7 @@ namespace Erpify\Documents\Document\Application\Erasure;
 
 use Erpify\Documents\Document\Application\Derivative\DocumentDerivativeOrigin;
 use Erpify\Documents\Document\Domain\DocumentState;
-use Erpify\Documents\Document\Domain\Erasure\DocumentDerivativeReleases;
+use Erpify\Documents\Document\Domain\Erasure\DerivativeReleaseBacklog;
 use Erpify\Shared\Images\Application\DerivativeOrigins;
 use Erpify\Shared\Images\Application\ReleaseDerivatives;
 use InvalidArgumentException;
@@ -30,7 +30,7 @@ final readonly class SweepOrphanDerivatives
 
     public function __construct(
         private DerivativeOrigins $derivativeOrigins,
-        private DocumentDerivativeReleases $releases,
+        private DerivativeReleaseBacklog $backlog,
         private ReleaseDerivatives $releaseDerivatives,
         private LoggerInterface $logger,
     ) {
@@ -69,7 +69,7 @@ final readonly class SweepOrphanDerivatives
 
         do {
             $page = $this->derivativeOrigins->idsOfType(DocumentDerivativeOrigin::TYPE, $limit, $after);
-            $states = $this->releases->statesOf($page);
+            $states = $this->backlog->statesOf($page);
 
             foreach ($page as $documentId) {
                 $after = $documentId;

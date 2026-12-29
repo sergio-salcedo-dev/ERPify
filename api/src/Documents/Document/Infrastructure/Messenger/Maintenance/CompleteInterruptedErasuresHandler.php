@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Application\Erasure\LedgerUnreadable;
 use Erpify\Documents\Document\Application\Erasure\ReplayErasure;
 use Erpify\Documents\Document\Application\Erasure\StandingOverride;
 use Erpify\Documents\Document\Application\Upload\SweepBudget;
+use Erpify\Documents\Document\Domain\Erasure\DocumentErasureBacklog;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Documents\Document\Domain\Erasure\ErasureSystemReason;
 use Erpify\Shared\Clock\Domain\SystemClock;
@@ -46,9 +47,16 @@ final readonly class CompleteInterruptedErasuresHandler
 {
     private const int PER_TICK = 100;
 
+    /** Counts apart the failures of scopes no row of any organization holds, which are left out like any other's. */
+    private const string NO_ORGANIZATION = 'none';
+
+    /** Counts apart the scopes whose owner could not be read: that is the database, so enough of them end the run. */
+    private const string UNKNOWN_OWNER = 'unknown';
+
     public function __construct(
         private ErasureLedger $ledger,
         private ErasureProgress $progress,
+        private DocumentErasureBacklog $backlog,
         private ReplayErasure $replayErasure,
         private ErasureOverrideSwitch $overrideSwitch,
         #[Autowire(service: 'monolog.logger.observability')]
@@ -104,24 +112,39 @@ final readonly class CompleteInterruptedErasuresHandler
         $budget = new SweepBudget(self::PER_TICK);
 
         foreach ($unfinished as $scopeId) {
-            if ($budget->exhausted()) {
+            if ($budget->exhausted() || $budget->leavesOut(self::UNKNOWN_OWNER)) {
                 break;
             }
 
+            $organizationId = self::UNKNOWN_OWNER;
+
             try {
+                $organizationId = $this->backlog->ownerOfScope($scopeId)->organizationId ?? self::NO_ORGANIZATION;
+
+                if ($budget->leavesOut($organizationId)) {
+                    continue;
+                }
+
                 $this->replayErasure->replay($scopeId, ErasureSystemReason::LedgerCompletion);
-                $budget->finished();
+                $budget->finished($organizationId);
             } catch (Throwable $throwable) {
                 $this->logger->error('An interrupted erasure could not be completed; the batch goes on.', [
                     'scopeId' => $scopeId,
                     'exceptionClass' => $throwable::class,
                 ]);
-                $budget->failed();
+                $budget->failed($organizationId);
             }
         }
 
-        if ($budget->stoppedOnFailures()) {
-            $this->logger->error('The erasure completion sweep stopped after consecutive failures.', [
+        $setAside = $budget->setAside();
+
+        if ([] !== $setAside) {
+            $this->logger->error('The erasure completion sweep set organizations aside after consecutive failures.', [
+                'organizationIds' => \array_values(
+                    \array_diff($setAside, [self::NO_ORGANIZATION, self::UNKNOWN_OWNER]),
+                ),
+                'scopesWithoutOrganization' => \in_array(self::NO_ORGANIZATION, $setAside, true),
+                'ownersUnreadable' => \in_array(self::UNKNOWN_OWNER, $setAside, true),
                 'failures' => SweepBudget::MAX_CONSECUTIVE_FAILURES,
             ]);
         }

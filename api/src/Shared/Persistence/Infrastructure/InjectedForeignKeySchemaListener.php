@@ -19,6 +19,8 @@ use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
  * columns. The referenced column is `id`; with `$sharedColumn`, the pair of that column and `id`, so the database
  * refuses a row whose own value of it differs from that of the row it references. The referenced table needs a unique
  * index on the pair.
+ *
+ * @SuppressWarnings("PHPMD.NumberOfChildren") one small class for each key, next to the table that owns it
  */
 abstract class InjectedForeignKeySchemaListener
 {

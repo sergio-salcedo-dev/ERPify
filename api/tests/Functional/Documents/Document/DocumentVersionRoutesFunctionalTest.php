@@ -57,6 +57,7 @@ final class DocumentVersionRoutesFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }

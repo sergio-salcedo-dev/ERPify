@@ -170,7 +170,7 @@ Feature: File a new version of a document and erase a whole series
 
   Scenario: An administrator erases a series newest first, closes it, and is told what remains
     Given a ready document with id "0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04" holding "first"
-    And I execute the SQL query "INSERT INTO document (id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, next_scan_at, created_at, updated_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f05', gen_random_uuid(), '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04', gen_random_uuid(), 'ready', repeat('b', 64), 6, NOW(), NOW() + INTERVAL '1 second', NOW())"
+    And I execute the SQL query "INSERT INTO document (id, organization_id, scope_id, series_id, predecessor_id, uploader_id, state, digest, size_bytes, next_scan_at, created_at, updated_at) VALUES ('0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f05', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', gen_random_uuid(), '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04', gen_random_uuid(), 'ready', repeat('b', 64), 6, NOW(), NOW() + INTERVAL '1 second', NOW())"
     And I am logged in as an administrator
     When I send a "POST" request to "/documents/series/0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1f04/erase" with body:
     """

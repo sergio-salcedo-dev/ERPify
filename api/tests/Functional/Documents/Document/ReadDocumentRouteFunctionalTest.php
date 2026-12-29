@@ -53,6 +53,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
+        $this->enterOrganization();
         $this->emptyDocumentTables();
         $this->deleteAuditRows();
     }

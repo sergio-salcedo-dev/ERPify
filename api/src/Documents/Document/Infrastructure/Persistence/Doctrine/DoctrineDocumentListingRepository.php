@@ -50,11 +50,11 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
      * @return Page<DocumentListRow>
      */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
         /** @var Page<DocumentListRow> */
         return $this->searchEngine->paginate(
-            $this->baseQuery(),
+            $this->baseQuery($organizationId),
             $this->withDefaultOrder($criteria),
             $this->searchFieldMap(),
             $this->sortFieldMap(),
@@ -65,12 +65,12 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
     }
 
     #[Override]
-    public function find(string $id): ?DocumentListRow
+    public function find(string $organizationId, string $id): ?DocumentListRow
     {
         Uuid::ensure($id);
 
-        $row = $this->baseQuery()
-            ->where('d.id = :id')
+        $row = $this->baseQuery($organizationId)
+            ->andWhere('d.id = :id')
             ->setParameter('id', $id)
             ->getQuery()
             ->getOneOrNullResult()
@@ -80,7 +80,7 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
     }
 
     #[Override]
-    public function findMany(array $ids): array
+    public function findMany(string $organizationId, array $ids): array
     {
         if ([] === $ids) {
             return [];
@@ -90,8 +90,8 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
             Uuid::ensure($id);
         }
 
-        $result = $this->baseQuery()
-            ->where('d.id IN (:ids)')
+        $result = $this->baseQuery($organizationId)
+            ->andWhere('d.id IN (:ids)')
             ->setParameter('ids', \array_values(\array_unique(\array_map(\strtolower(...), $ids))))
             ->getQuery()
             ->getResult()
@@ -102,7 +102,7 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
             : [];
     }
 
-    private function baseQuery(): QueryBuilder
+    private function baseQuery(string $organizationId): QueryBuilder
     {
         return $this->entityManager->createQueryBuilder()
             ->select(\sprintf(
@@ -111,6 +111,8 @@ final readonly class DoctrineDocumentListingRepository implements DocumentListin
                 DocumentListRow::class,
             ))
             ->from(Document::class, 'd')
+            ->where('d.organizationId = :organizationId')
+            ->setParameter('organizationId', $organizationId)
         ;
     }
 

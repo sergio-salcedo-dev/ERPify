@@ -42,6 +42,7 @@ use Erpify\Shared\Images\Domain\Exception\ImageDecodingFailed;
 use Erpify\Shared\Images\Domain\Exception\ImageProcessingException;
 use Erpify\Shared\Images\Domain\Exception\UnsupportedImageFormat;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -97,6 +98,7 @@ final readonly class PreviewDocument
         private MaterialiseDocumentDerivative $materialiseDerivative,
         private KeptPages $keptPages,
         private AuditLogger $auditLogger,
+        private TenantContext $tenant,
         private LoggerInterface $logger,
     ) {
     }
@@ -117,7 +119,10 @@ final readonly class PreviewDocument
             throw InvalidPreviewPage::create();
         }
 
-        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();
@@ -153,7 +158,10 @@ final readonly class PreviewDocument
 
     private function assertStillReadable(string $documentId): void
     {
-        $document = $this->documents->findById($documentId) ?? throw DocumentNotFound::create();
+        $document = $this->documents->findById(
+            $this->tenant->organizationId(),
+            $documentId,
+        ) ?? throw DocumentNotFound::create();
 
         if (DocumentState::Erased === $document->state()) {
             throw DocumentGone::create();
@@ -317,7 +325,7 @@ final readonly class PreviewDocument
     private function isErased(string $documentId): bool
     {
         try {
-            $document = $this->documents->findById($documentId);
+            $document = $this->documents->findById($this->tenant->organizationId(), $documentId);
         } catch (Throwable) {
             // A failed re-read must not replace the outcome being translated or silence its alarm: the row is taken
             // as not erased, which errs toward the alarm. Nothing of the failure is logged — it may quote the id.

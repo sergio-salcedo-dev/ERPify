@@ -32,7 +32,7 @@ final readonly class DbalDocumentSeriesRepository implements DocumentSeriesRepos
     }
 
     #[Override]
-    public function versionsOf(string $seriesId, ?string $afterId, int $limit): array
+    public function versionsOf(string $organizationId, string $seriesId, ?string $afterId, int $limit): array
     {
         Uuid::ensure($seriesId);
 
@@ -43,13 +43,15 @@ final readonly class DbalDocumentSeriesRepository implements DocumentSeriesRepos
         $rows = $this->connection->fetchAllAssociative(
             'SELECT d.id, d.predecessor_id, d.state, d.digest, d.size_bytes, d.retention_reason, d.legal_basis, '
             . 'd.review_at, CASE WHEN d.state = :erased THEN NULL ELSE d.uploader_id END AS uploader_id, d.created_at '
-            . 'FROM document d WHERE d.series_id = CAST(:series AS UUID) '
+            . 'FROM document d WHERE d.series_id = CAST(:series AS UUID) AND d.organization_id = :organization_id '
             . 'AND (CAST(:after AS UUID) IS NULL OR (d.created_at, d.id) > ('
             . 'SELECT a.created_at, a.id FROM document a '
-            . 'WHERE a.id = CAST(:after AS UUID) AND a.series_id = CAST(:series AS UUID))) '
+            . 'WHERE a.id = CAST(:after AS UUID) AND a.series_id = CAST(:series AS UUID) '
+            . 'AND a.organization_id = :organization_id)) '
             . 'ORDER BY d.created_at, d.id LIMIT :limit',
             [
                 'series' => \strtolower($seriesId),
+                'organization_id' => $organizationId,
                 'after' => null === $afterId ? null : \strtolower($afterId),
                 'erased' => DocumentState::Erased->value,
                 'limit' => \max(1, $limit),
@@ -61,26 +63,32 @@ final readonly class DbalDocumentSeriesRepository implements DocumentSeriesRepos
     }
 
     #[Override]
-    public function unerasedNewestFirst(string $seriesId): array
+    public function unerasedNewestFirst(string $organizationId, string $seriesId): array
     {
         Uuid::ensure($seriesId);
 
         /** @phpstan-var list<string> */
         return $this->connection->fetchFirstColumn(
-            'SELECT id FROM document WHERE series_id = CAST(:series AS UUID) AND state <> :erased '
+            'SELECT id FROM document WHERE series_id = CAST(:series AS UUID) AND organization_id = :organization_id '
+            . 'AND state <> :erased '
             . 'ORDER BY created_at DESC, id DESC',
-            ['series' => \strtolower($seriesId), 'erased' => DocumentState::Erased->value],
+            [
+                'series' => \strtolower($seriesId),
+                'organization_id' => $organizationId,
+                'erased' => DocumentState::Erased->value,
+            ],
         );
     }
 
     #[Override]
-    public function exists(string $seriesId): bool
+    public function exists(string $organizationId, string $seriesId): bool
     {
         Uuid::ensure($seriesId);
 
         return false !== $this->connection->fetchOne(
-            'SELECT 1 FROM document WHERE series_id = CAST(:series AS UUID) LIMIT 1',
-            ['series' => \strtolower($seriesId)],
+            'SELECT 1 FROM document WHERE series_id = CAST(:series AS UUID) AND organization_id = :organization_id '
+            . 'LIMIT 1',
+            ['series' => \strtolower($seriesId), 'organization_id' => $organizationId],
         );
     }
 

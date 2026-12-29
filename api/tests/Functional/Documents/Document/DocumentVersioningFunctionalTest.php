@@ -41,7 +41,9 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentVe
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use LogicException;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -78,11 +80,13 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 {
     use PlantsVersionSeries;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
@@ -204,7 +208,14 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 
         $this->assertCommitRefused(VersionSlotTaken::class, $first);
 
-        $this->assertTrue($this->service(DocumentScanLeases::class)->settle($child, 1, DocumentState::Quarantined));
+        $this->assertTrue(
+            $this->service(DocumentScanLeases::class)->settle(
+                FixedTenantContext::ORGANIZATION_ID,
+                $child,
+                1,
+                DocumentState::Quarantined,
+            ),
+        );
 
         $this->assertSame($first, $this->commitVersion($this->streamingVersionOf($first))->predecessorId());
     }
@@ -278,16 +289,16 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $first = $this->plantVersion(DocumentState::Ready);
         $other = $this->plantVersion(DocumentState::Ready);
 
-        $this->service(DocumentVersionSlots::class)->closeSeries($first);
+        $this->service(DocumentVersionSlots::class)->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first);
 
         $this->assertDeclareRefused(SeriesClosed::class, Uuid::generate(), $first);
         $this->assertTrue($this->declareVersion(Uuid::generate(), $other)->created, 'another series is not closed');
 
         // A closed series answers its own type whatever the state of the predecessor; once open, the state decides.
         $erased = $this->plantVersion(DocumentState::Erased);
-        $this->service(DocumentVersionSlots::class)->closeSeries($erased);
+        $this->service(DocumentVersionSlots::class)->closeSeries(FixedTenantContext::ORGANIZATION_ID, $erased);
         $this->assertDeclareRefused(SeriesClosed::class, Uuid::generate(), $erased);
-        $this->service(DocumentVersionSlots::class)->reopenSeries($erased);
+        $this->service(DocumentVersionSlots::class)->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $erased);
         $this->assertDeclareRefused(PredecessorNotReady::class, Uuid::generate(), $erased);
 
         $this->assertSame(0, $this->intOf($this->connection()->fetchOne(
@@ -302,13 +313,19 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $first = $this->plantVersion(DocumentState::Ready);
         $slots = $this->service(DocumentVersionSlots::class);
 
-        $this->connection()->beginTransaction();
+        $this->application()->beginTransaction();
 
         try {
-            $this->assertThrows(LogicException::class, static fn () => $slots->closeSeries($first));
-            $this->assertThrows(LogicException::class, static fn () => $slots->reopenSeries($first));
+            $this->assertThrows(
+                LogicException::class,
+                static fn () => $slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            );
+            $this->assertThrows(
+                LogicException::class,
+                static fn () => $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            );
         } finally {
-            $this->connection()->rollBack();
+            $this->application()->rollBack();
         }
 
         $this->assertNull($this->closedAtOf($first));
@@ -320,21 +337,24 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $first = $this->plantVersion(DocumentState::Ready);
         $slots = $this->service(DocumentVersionSlots::class);
 
-        $this->assertTrue($slots->closeSeries($first));
+        $this->assertTrue($slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first));
         $closedAt = $this->closedAtOf($first);
         $this->assertNotNull($closedAt);
-        $this->assertFalse($slots->closeSeries($first), 'a second close finds it closed');
+        $this->assertFalse(
+            $slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first),
+            'a second close finds it closed',
+        );
         $this->assertSame($closedAt, $this->closedAtOf($first), 'and keeps the first stamp');
 
-        $slots->reopenSeries($first);
+        $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first);
         $this->assertNull($this->closedAtOf($first));
-        $slots->reopenSeries($first);
+        $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first);
         $this->assertNull($this->closedAtOf($first), 'reopening an open series changes nothing');
-        $this->assertTrue($slots->closeSeries($first), 'it can be closed again');
+        $this->assertTrue($slots->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first), 'it can be closed again');
 
         $failed = $this->plantVersion(DocumentState::ScanFailed, $first);
         $this->assertThrows(SeriesClosed::class, fn () => $this->reopen($failed));
-        $slots->reopenSeries($first);
+        $slots->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first);
         $this->reopen($failed);
         $this->assertSame('received', $this->stateOfDocument($failed), 'a reopened series takes the version again');
     }
@@ -378,7 +398,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
         $this->assertNotNull($this->closedAtOf($first), 'an entry landed and the sweep may finish it');
 
         FakeErasureLedger::reset();
-        $this->service(DocumentVersionSlots::class)->reopenSeries($first);
+        $this->service(DocumentVersionSlots::class)->reopenSeries(FixedTenantContext::ORGANIZATION_ID, $first);
         FakeErasureLedger::timeOutWithoutLanding();
         $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
         $this->assertNotNull($this->closedAtOf($first), 'an entry may have landed and the caller cannot tell');
@@ -388,7 +408,7 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
     public function aSeriesAlreadyClosedOnEntryStaysClosedWhenTheLedgerIsUnavailable(): void
     {
         $first = $this->plantVersion(DocumentState::Ready);
-        $this->service(DocumentVersionSlots::class)->closeSeries($first);
+        $this->service(DocumentVersionSlots::class)->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first);
         FakeErasureLedger::failWrites();
 
         $this->assertThrows(SeriesErasureStopped::class, fn (): SeriesErasure => $this->eraseSeries($first));
@@ -591,8 +611,8 @@ final class DocumentVersioningFunctionalTest extends KernelTestCase
 
         $failedFirst = $this->plantVersion(DocumentState::ScanFailed);
 
-        $this->service(DocumentVersionSlots::class)->closeSeries($first);
-        $this->service(DocumentVersionSlots::class)->closeSeries($failedFirst);
+        $this->service(DocumentVersionSlots::class)->closeSeries(FixedTenantContext::ORGANIZATION_ID, $first);
+        $this->service(DocumentVersionSlots::class)->closeSeries(FixedTenantContext::ORGANIZATION_ID, $failedFirst);
 
         $this->assertThrows(
             SeriesClosed::class,

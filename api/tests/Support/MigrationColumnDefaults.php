@@ -138,6 +138,10 @@ final class MigrationColumnDefaults
         'bank.organization_id',
         'bank_account.organization_id',
         'bank_account_evidence.organization_id',
+        'document.organization_id',
+        'document_custody.organization_id',
+        'document_series.organization_id',
+        'upload_intent.organization_id',
     ];
 
     /** Statements that name no table are filed together under a name no table can have. */

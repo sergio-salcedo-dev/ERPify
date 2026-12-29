@@ -31,34 +31,22 @@ final readonly class LockProbingErasures implements DocumentErasures
     }
 
     #[Override]
-    public function markErased(string $documentId): bool
+    public function markErased(string $organizationId, string $documentId): bool
     {
         ($this->probe)('before-cas');
 
-        return $this->inner->markErased($documentId);
+        return $this->inner->markErased($organizationId, $documentId);
     }
 
     #[Override]
-    public function awaitingObjectDeletion(int $limit, ?string $afterId = null): array
+    public function markObjectDeleted(string $organizationId, string $documentId): bool
     {
-        return $this->inner->awaitingObjectDeletion($limit, $afterId);
+        return $this->inner->markObjectDeleted($organizationId, $documentId);
     }
 
     #[Override]
-    public function markObjectDeleted(string $documentId): bool
+    public function reopenObjectDeletion(string $organizationId, string $documentId): bool
     {
-        return $this->inner->markObjectDeleted($documentId);
-    }
-
-    #[Override]
-    public function reopenObjectDeletion(string $documentId): bool
-    {
-        return $this->inner->reopenObjectDeletion($documentId);
-    }
-
-    #[Override]
-    public function objectsOverdue(int $olderThanSeconds, int $limit): array
-    {
-        return $this->inner->objectsOverdue($olderThanSeconds, $limit);
+        return $this->inner->reopenObjectDeletion($organizationId, $documentId);
     }
 }

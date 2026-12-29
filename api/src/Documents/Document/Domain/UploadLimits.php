@@ -46,7 +46,11 @@ final class UploadLimits
     /** How old a `Received` row with `promoted_at` NULL must be before the roll-forward sweep takes it. */
     public const int ROLL_FORWARD_AGE_SECONDS = 120;
 
+    /** Of one person, in every organization they work in. */
     public const int MAX_STREAMING_PER_ACTOR = 2;
+
+    /** Below the global cap, so no organization can take every slot of the installation. */
+    public const int MAX_STREAMING_PER_ORGANIZATION = 3;
 
     public const int MAX_STREAMING_GLOBAL = 4;
 

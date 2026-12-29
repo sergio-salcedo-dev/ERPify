@@ -25,47 +25,40 @@ final readonly class FaultingScanLeases implements DocumentScanLeases
     }
 
     #[Override]
-    public function dueCandidates(int $limit): array
+    public function claim(string $organizationId, string $documentId): ?ScanClaim
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->dueCandidates($limit);
+        return $this->inner->claim($organizationId, $documentId);
     }
 
     #[Override]
-    public function claim(string $documentId): ?ScanClaim
+    public function markStreaming(string $organizationId, string $documentId, int $epoch): bool
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->claim($documentId);
+        return $this->inner->markStreaming($organizationId, $documentId, $epoch);
     }
 
     #[Override]
-    public function markStreaming(string $documentId, int $epoch): bool
+    public function heartbeat(string $organizationId, string $documentId, int $epoch): bool
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->markStreaming($documentId, $epoch);
+        return $this->inner->heartbeat($organizationId, $documentId, $epoch);
     }
 
     #[Override]
-    public function heartbeat(string $documentId, int $epoch): bool
+    public function settle(string $organizationId, string $documentId, int $epoch, DocumentState $verdict): bool
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->heartbeat($documentId, $epoch);
-    }
-
-    #[Override]
-    public function settle(string $documentId, int $epoch, DocumentState $verdict): bool
-    {
-        $this->guard(__FUNCTION__);
-
-        return $this->inner->settle($documentId, $epoch, $verdict);
+        return $this->inner->settle($organizationId, $documentId, $epoch, $verdict);
     }
 
     #[Override]
     public function returnToReceived(
+        string $organizationId,
         string $documentId,
         int $epoch,
         bool $scannerDown,
@@ -73,39 +66,23 @@ final readonly class FaultingScanLeases implements DocumentScanLeases
     ): ReturnOutcome {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->returnToReceived($documentId, $epoch, $scannerDown, $onlyIfLeaseLapsed);
+        return $this->inner->returnToReceived($organizationId, $documentId, $epoch, $scannerDown, $onlyIfLeaseLapsed);
     }
 
     #[Override]
-    public function expiredLeases(int $limit): array
+    public function failCapped(string $organizationId, string $documentId): bool
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->expiredLeases($limit);
+        return $this->inner->failCapped($organizationId, $documentId);
     }
 
     #[Override]
-    public function cappedCandidates(int $limit): array
+    public function reopen(string $organizationId, string $documentId): bool
     {
         $this->guard(__FUNCTION__);
 
-        return $this->inner->cappedCandidates($limit);
-    }
-
-    #[Override]
-    public function failCapped(string $documentId): bool
-    {
-        $this->guard(__FUNCTION__);
-
-        return $this->inner->failCapped($documentId);
-    }
-
-    #[Override]
-    public function reopen(string $documentId): bool
-    {
-        $this->guard(__FUNCTION__);
-
-        return $this->inner->reopen($documentId);
+        return $this->inner->reopen($organizationId, $documentId);
     }
 
     private function guard(string $method): void
