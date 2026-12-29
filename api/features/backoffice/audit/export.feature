@@ -7,7 +7,7 @@ Feature: Export the audit timeline as a CSV file
   # count on the recorded row says how many entries the filters let through.
   Background:
     Given I execute the SQL query "TRUNCATE audit_log RESTART IDENTITY"
-    And I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000001','security','LOGIN','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000',NULL,NULL,'{}','203.0.113.7','Mozilla',true,false,'2026-03-01 12:00:00+00'), ('0190a001-0000-7000-8000-000000000002','activity','VIEW','anonymous',NULL,'0190c000-0000-7000-8000-000000000000',NULL,NULL,'{}',NULL,NULL,false,false,'2026-03-01 11:59:00+00')"
+    And I execute the SQL query "INSERT INTO audit_log (id, organization_id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) VALUES ('0190a001-0000-7000-8000-000000000001','0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50','security','LOGIN','user','11111111-1111-7111-8111-111111111111','0190c000-0000-7000-8000-000000000000',NULL,NULL,'{}','203.0.113.7','Mozilla',true,false,'2026-03-01 12:00:00+00'), ('0190a001-0000-7000-8000-000000000002','0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50','activity','VIEW','anonymous',NULL,'0190c000-0000-7000-8000-000000000000',NULL,NULL,'{}',NULL,NULL,false,false,'2026-03-01 11:59:00+00')"
 
   Scenario: The matching rows arrive as an inert attachment named after the day
     When I send a "GET" request to "/backoffice/audit/timeline/export?filters[0][field]=level&filters[0][operator]=eq&filters[0][value]=security"

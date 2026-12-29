@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Infrastructure\Cli\EraseActorAuditTrailCommand;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -32,6 +33,8 @@ use Symfony\Component\Console\Tester\CommandTester;
 #[CoversClass(EraseActorAuditTrailCommand::class)]
 final class EraseActorAuditTrailCommandFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string ERASURE_ACTION = 'GDPR_ERASURE_EXECUTED';
 
     public function testARealErasureSelfAuditsOffRequestAsASystemSecurityEntry(): void
@@ -116,6 +119,7 @@ final class EraseActorAuditTrailCommandFunctionalTest extends KernelTestCase
         $this->assertInstanceOf(Connection::class, $connection);
 
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $body($connection);

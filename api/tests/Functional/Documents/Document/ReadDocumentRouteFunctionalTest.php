@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Documents\Document;
 
-use Doctrine\DBAL\DriverManager;
 use Erpify\Documents\Document\Application\Read\ReadDocument;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Exception\DocumentIntegrityFailure;
@@ -223,7 +222,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
         $this->assertSame($plaintext, $this->client->getInternalResponse()->getContent());
         $this->assertSame(
             [$id],
-            $this->connection()->fetchFirstColumn(
+            OwnerConnection::beside($this->connection())->fetchFirstColumn(
                 'SELECT resource_id::text FROM audit_log WHERE action = :action',
                 ['action' => ReadDocument::AUDIT_ACTION],
             ),
@@ -355,10 +354,10 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
      */
     private function auditRowsOnASecondConnection(string $action): int
     {
-        $other = DriverManager::getConnection($this->connection()->getParams());
+        $other = OwnerConnection::openBeside($this->connection());
 
         try {
-            return $this->intOf($other->fetchOne(
+            return $this->intOf(OwnerConnection::beside($other)->fetchOne(
                 'SELECT COUNT(*) FROM audit_log WHERE action = :action',
                 ['action' => $action],
             ));
@@ -369,7 +368,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
 
     private function auditRows(string $action): int
     {
-        return $this->intOf($this->connection()->fetchOne(
+        return $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE action = :action',
             ['action' => $action],
         ));
@@ -377,7 +376,7 @@ final class ReadDocumentRouteFunctionalTest extends WebTestCase
 
     private function deleteAuditRows(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'DELETE FROM audit_log WHERE action IN (:read, :generic)',
             ['read' => ReadDocument::AUDIT_ACTION, 'generic' => 'ROUTE_DOCUMENTS_READ'],
         );

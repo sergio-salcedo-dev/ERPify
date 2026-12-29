@@ -1,6 +1,6 @@
 # ADR — Auditoría operativa / de actor (`AuditLogger` → `audit_log`), eje separado del stream de dominio
 
-> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-25 (D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
+> **Status:** accepted · **Date:** 2026-06-14 · **Last reviewed:** 2026-12-29 (D5.3 — a row belongs to an organization or to nobody; 2026-12-25: D5.2 — the timeline is exported as CSV; D4 — the two erasure statements also clear `correlation_id`, and evidence rows are stored without one; 2026-12-24: D4 — a metadata key renamed; 2026-10-23: D4 — the closed, shaped and bounded
 > vocabulary of `metadata`; 2026-10-22: D4 — the row's level as the provenance of `metadata.changes`; 2026-10-21: D4.2 — deferred re-sweep of the erasure passes; 2026-09-28: D3 reviewed — request-boundary
 > `security` writes are refused inside an open transaction; D3.1 — `activity` writes synchronously)
 > · **Scope:** cross-cutting `Shared` subsystem (capture + contract) + `Backoffice/Audit` module
@@ -331,9 +331,9 @@ NOT NULL) ORDER BY id FOR UPDATE)`.
 - Adquiere en `id` ascendente —el orden que el `DELETE` y el pase de actor se imponen a sí mismos y que
   `DbalAuditSubjectRowLock` impone al de recurso en los caminos que lo toman— y no escribe `level`,
   `occurred_on` ni `action`, así que no acorta un lote del `DELETE`. Sin `LIMIT`: tras el `DELETE` de su nivel
-  sólo las filas exentas quedan más allá del umbral. Medido en PostgreSQL 18 sobre población sembrada y
-  `ANALYZE`ada: bitmap scan de `audit_log_level_idx` y sort por `id`, nunca un seq scan; por eso no hay índice
-  parcial atado a `ACTIONS`, que exigiría una migración cada vez que el conjunto cambie.
+  sólo las filas exentas quedan más allá del umbral. Medido en PostgreSQL 19 sobre población sembrada y
+  `ANALYZE`ada: scan de `audit_log_organization_action_idx`, un descenso por organización, y sort por `id`, nunca un
+  seq scan; por eso no hay índice parcial atado a `ACTIONS`, que exigiría una migración cada vez que el conjunto cambie.
 - Los niveles corren en el orden de `AuditLevel::cases()`: un nivel cuya sentencia falle una y otra vez detiene
   el `DELETE` y el vaciado de todos los posteriores hasta que se arregle (la forma ya existía para el `DELETE`).
 Dentro de la ventana la única vía de eliminación sigue siendo el pase de actor, que casa por `actor_id`: la
@@ -968,6 +968,71 @@ stored or queued (director under the owner's delegation, 2026-12-25).
 - **A file is outside every erasure** (`PRODUCTION_SECURITY_CHECKLIST.md` §7), and the screen says so beside the
   button.
 
+### D5.3 — An organization reads its own trail, and nobody reads the rows of none
+
+`audit_log.organization_id` says whose a row is, and `NULL` means nobody's: [`tenancy-model.md`](./tenancy-model.md) D7
+is the owner's answer to who sees those (no organization, and not the platform operator). The rest is (decision by director
+under the owner's delegation), 2026-12-29.
+
+- **The database stamps the row from what holds it.** `DbalAuditLogWriter` writes `current_organization()`, the function the
+  policy compares with, so a row cannot name an organization other than the one its connection acts for. No producer
+  chooses, and `AuditMetadataKey` gains no key. Discarded: passing the id from PHP, a second source that can
+  disagree with the first, which the policy would turn into a failed write.
+- **A row about a person takes that person's organization**, not the one of whoever's request or tick it is. A lockout, a
+  throttled recovery, a second-factor code, a redeemed recovery secret and the notices a schedule sends about one account are
+  written through `RecordIdentityAudit`, which reads the membership and writes the row inside `OrganizationScope::within()`.
+  Their administrators are who has to act on them. A person with no membership, or with several, names none, and the row
+  stays whose the unit of work is. The lookup is one statement that only a known address would pay, so on a sign-in the row
+  of a lockout is written after the response, as that of a throttled recovery already was. Discarded: leaving them to nobody,
+  which hides from an organization that one of its accounts was locked; one row per membership, which counts one event
+  several times.
+- **What carries no organization**: a refused sign-in or recovery that resolved to nobody, an anonymous request, a
+  schedule's row about the installation (`STORED_IDENTITY_DRIFT_DETECTED`, the re-sweep's evidence) and what a command
+  that does not declare `--organization` writes about anything but one member (`audit:gdpr:erase`,
+  `bank-account:gdpr:erase-subject`). The routes that answer before anybody is identified act for nobody even when a
+  session of the browser is live, and `PreIdentityRoutes` lists them.
+- **Rows older than the column** go to the only organization when an account did them, they describe a change or they are
+  about a member, and to nobody otherwise. Discarded: giving it every row, which would publish to it the traffic D7 hides.
+- **The query names the organization and the policy holds it**, over the timeline, a record's history, the export and the
+  detail; the row of another organization answers like an id that does not exist. The export's own connection is given
+  its organization by the same middleware. The cursor seals the organization, so one of another, or one issued before,
+  is `invalid-cursor`.
+- **The policy has a second arm, for the rows that name a person who is being erased.** The passes of D4 have to reach every
+  organization and the rows of none, inside the erasure's own transaction, from a request whose process has no credential
+  that passes the policies. `RowSecurityOrganization::reachingRowsNaming()` sets who they are on the connection for the
+  length of the work; a row written under it still has to name one of them, so no row can be handed to anybody else. The
+  methods that call it are pinned by `TenantContextOwnershipGateTest`. Discarded: leaving the rest to the deferred
+  re-sweep, which confirms an erasure to the person before it happened; walking the organizations with
+  `actingFor()`, which never reaches the rows of none; a `SECURITY DEFINER` function, which passes every policy.
+- **The scheduled work uses the sweep connection**: the prune, the two reconcilers and the count of correlated entries. On
+  the application's they would find nothing and report success. Each is a line of `api/.tenant-bypass-allowlist`.
+- **The insert names no conflict target.** `ON CONFLICT (id)` makes PostgreSQL ask whether the writer may read the row, so
+  it refuses every row of nobody.
+- **Indexes led by the organization** for what a page is read by: the timeline, the action, the level and the kind of
+  actor. The actor, the resource and the correlation keep theirs, whose values name a few rows whoever holds them. Over
+  1.5 million rows, beside an organization of 1.35 million, a page takes under a millisecond and an actor's at most 4.2 ms.
+  A level an organization rarely has took 200 to 240 ms by the timeline, and takes under 0.1 ms.
+  The one by level replaces `(level, occurred_on)`: kept beside it, the planner took the old one for the timeline
+  and discarded the rows of the others. The prune reads the new one, one descent for each organization: at most 15 ms a
+  batch over 500 of them, against 0.5 to 7 ms.
+- **One export at a time for each organization**, under the two of the whole deployment (D5.2), so one cannot keep the
+  others from exporting. That somebody else is exporting still shows when both places are taken.
+- **`action contains` is answered from the organization's vocabulary.** `LIKE` is not leakproof, so the policy runs before
+  it and a trigram index is never used. Over the same rows, a fragment that matches nothing:
+
+  | How | Time |
+  | --- | --- |
+  | reading the organization's trail | 650 to 770 ms |
+  | the same, last 30 days only | 50 ms |
+  | the distinct actions embedded in the page's query | 374 ms |
+  | the distinct actions read first, then the page by equality | 1 to 6 ms, and 0.4 to 0.8 ms |
+
+  The trigram index is dropped (47 MB). It served nobody before either: the filter lowers the column and the index did
+  not (1.7 s with no policy at all). Discarded: marking the operators leakproof, which weakens every policy on the server;
+  requiring a date range, which changes what the screen can ask; a prefix search, which finds less.
+- **An organization with audit rows cannot be deleted**: the foreign key has no cascade. In development, loading the
+  fixtures truncates `organization` and takes the trail with it.
+
 ### D6 — `ActorContext` + correlación obligatoria desde el día 1; `audit_session` diferido
 
 Toda entrada de auditoría (`AuditLogEntry`) nace con `correlation_id` (id de request estable) —salvo la evidencia de un
@@ -1040,6 +1105,7 @@ frágil y se rompe en cuanto entra `api_key`. Descartado: enum más rico (`cron`
 
 ```text
 id              uuid v7      PK (Shared/Domain/Entity/Identifiable, id app-assigned)
+organization_id uuid         NULL = de nadie (D5.3); FK a organization, sellado por la base de datos
 level           enum         activity | security | change — CHECK audit_log_level_check (D7)
 action          string       p.ej. BANK_ACCOUNTS_VIEWED, UNAUTHORIZED_UPDATE_ATTEMPT
 actor_type      enum         anonymous|system|api_key|user — obligatorio (D7); CHECK audit_log_actor_type_check
@@ -1068,8 +1134,9 @@ y ninguna consulta usa operadores CIDR/subred — solo se almacena como evidenci
 string-backed (`EnumType` es una constraint de Symfony Validator, no un Doctrine `Type`; no se usan
 enums nativos de Postgres). Los conjuntos cerrados de `actor_type` y de `level` los refuerza cada uno un `CHECK` (D7).
 
-Índices previstos: `(actor_id, occurred_on)` (jornada), `(correlation_id)` (request), `(level,
-occurred_on)` (retención/prune), `(resource_type, resource_id)` (investigación por recurso).
+Índices previstos: `(actor_id, occurred_on)` (jornada), `(correlation_id)` (request), `(resource_type, resource_id)`
+(investigación por recurso), y los cuatro encabezados por `organization_id` con los que se lee una página (D5.3); el de
+`level` sirve además a la retención.
 
 ## Alcance de captura — Fase 1
 

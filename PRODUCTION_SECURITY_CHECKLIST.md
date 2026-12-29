@@ -1649,10 +1649,9 @@ mitigated state. Accepting one means recording who accepted it and against which
       (`LoginThrottleSpendFunctionalTest`).
 - [ ] **What a failed login for an existing identity still pays that an unknown address does not is UNMEASURED.**
       An `ACTIVE` identity below the threshold pays the counter's UPDATE (plus its `event_store`/outbox rows on
-      the attempt that trips the lock, and on that same attempt the lockout projection's own transaction —
-      BEGIN, a `SELECT … FOR KEY SHARE` of the row and the `audit_log` INSERT, since that projection
-      serialises on the subject's row against an erasure; pinned as the only extra round trips in
-      `LoginAttemptRegistrarExistenceShapeTest`); every existing identity pays the hydration of its row inside
+      the attempt that trips the lock, and nothing else: that lockout's audit row is written after the
+      response by `LockoutAuditListener`, and `LoginAttemptRegistrarExistenceShapeTest` holds the attempt to
+      no further read or transaction); every existing identity pays the hydration of its row inside
       the locked read; and its locked read can WAIT behind another transaction holding that row — a concurrent failed
       attempt against the same address, a successful login's clear, an unlock or a redemption — where a read
       over no row never waits. An attacker controls that concurrency, though each wait is short because the
@@ -3746,8 +3745,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
       delegation, pending the owner.** **What reopens it:** the second organization, or an image a holder keeps many of.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
-      `membership`, `iam_session`, `iam_invitation`, `image` and the four Documents tables are held by the database to the
-      organization of the connection. What stays outside it, by design or by what the platform allows:
+      `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log` and the four Documents tables are held by the
+      database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3755,14 +3754,24 @@ mitigated state. Accepting one means recording who accepted it and against which
       policy holds. Giving the schema to a role that is not one means changing the owner of every object of an existing
       installation, and was not done.
       **Arbitrary SQL in the application can choose the organization.** The policy reads a setting of the connection, and
-      any statement may set it. It stops the query that forgot its predicate, not an SQL injection that writes
+      any statement may set it. The same goes for the setting that opens the audit rows of a person while they are erased. It stops the query that forgot its predicate, not an SQL injection that writes
       `set_config` first. Parameterised queries remain the control for that.
-      **The workers hold the sweep role's password.** The Documents sweeps, alarms and person-reference sources read every
-      organization's rows with it. Each of those only selects, which a test holds by making the connection read-only, and the
-      role itself may write. **One statement writes with it:** the release of an image deletes its row by id, whoever's
-      it is, because a delivery may name no organization and the bytes are already gone by id alone. The id is the one
-      its holder's row had when the release was queued; a message that names an organization is refused over another's
-      image, and one that names none is trusted, so whoever can write to the queue can end any image. A gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **The workers hold the sweep role's password.** The retention of sessions and of the audit trail deletes with it;
+      the reconcilers and the list of the accounts of no organization read with it. The Documents sweeps, alarms and
+      person-reference sources read every organization's rows with it and only select, which a test holds by making the
+      connection read-only; the role itself may write. **The release of an image also deletes with it:** its row goes by
+      id, whoever's it is, because a delivery may name no organization and the bytes are already gone by id alone. The id
+      is the one its holder's row had when the release was queued; a message that names an organization is refused over
+      another's image, and one that names none is trusted, so whoever can write to the queue can end any image. A gate
+      refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
+      **Two shared places for exports.** Each organization holds one, so none can keep the others out, but "too many
+      exports are running" tells the third to ask that others are.
+      **An actor of another organization can stand in a row.** Accepting an invitation or redeeming a recovery
+      secret in a browser where somebody else is signed in writes the row in the trail of the person it is about,
+      with the signed-in one as its actor: an id that organization cannot resolve to anybody.
+      **An erasure's evidence counts rows of every organization**, and the one it was asked from reads that count.
+      No second organization can be created until it is bounded: `identity:gdpr:erase-subject` is marked in
+      `api/.tenant-entry-points`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
       duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR

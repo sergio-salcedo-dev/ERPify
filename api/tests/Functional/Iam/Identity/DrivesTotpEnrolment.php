@@ -185,7 +185,7 @@ trait DrivesTotpEnrolment
 
     private function auditRowCount(string $action): int
     {
-        $count = $this->functionalConnection()->fetchOne(
+        $count = OwnerConnection::beside($this->functionalConnection())->fetchOne(
             'SELECT count(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS uuid)',
             ['action' => $action, 'id' => $this->identityId()],
         );

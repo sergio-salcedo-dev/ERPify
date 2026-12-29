@@ -86,7 +86,7 @@ final class UserAvatarThrottledFunctionalTest extends WebTestCase
                 'UPDATE identity_user SET avatar_image_id = NULL WHERE id = ?',
                 [$this->userId],
             );
-            $this->connection()->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$this->userId]);
+            OwnerConnection::beside($this->connection())->delete('audit_log', ['resource_id' => $this->userId]);
         }
 
         parent::tearDown();

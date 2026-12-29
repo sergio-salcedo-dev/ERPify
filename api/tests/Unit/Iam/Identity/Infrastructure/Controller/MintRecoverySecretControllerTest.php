@@ -23,6 +23,7 @@ use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Support\ResourceResponderBuilder;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
@@ -231,7 +232,7 @@ final class MintRecoverySecretControllerTest extends TestCase
             SecondStepDoubles::proveCurrentPassword(),
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             new RecordingEventBus(),

@@ -9,9 +9,6 @@ use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Organization\Membership\Application\GrantMembership;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -21,8 +18,8 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * an operator: which organization such a person belongs to is written nowhere, so nothing here infers it.
  *
  * The account is locked first, so the membership is not granted to a person an erasure is deleting, and the row of the
- * trail about them is not written after the erasure has gone over it. That row is an action of its own and not a grant
- * of roles: the person keeps the ones they had.
+ * trail about them is not written after the erasure has gone over it. That row is in the trail of the organization
+ * given, and an action of its own rather than a grant of roles: the person keeps the ones they had.
  */
 final readonly class GiveAccountToOrganization
 {
@@ -33,7 +30,7 @@ final readonly class GiveAccountToOrganization
         private GrantMembership $grantMembership,
         private TransactionManager $transactions,
         private TenantContext $tenant,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
     ) {
     }
 
@@ -52,16 +49,7 @@ final readonly class GiveAccountToOrganization
             }
 
             $this->grantMembership->grantIn($this->tenant->organizationId(), $userId);
-            $this->recordGrant($userId);
+            $this->audit->record(self::MEMBERSHIP_GRANTED_ACTION, $userId);
         });
-    }
-
-    private function recordGrant(string $userId): void
-    {
-        $this->auditLogger->log(
-            self::MEMBERSHIP_GRANTED_ACTION,
-            AuditLevel::SECURITY,
-            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-        );
     }
 }

@@ -15,9 +15,6 @@ use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\TotpFactorRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
 use Erpify\Iam\Identity\Domain\TotpAlgorithm;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\Persistence\Application\TransactionManager;
@@ -84,7 +81,7 @@ final readonly class VerifySecondStep
         private RecoveryCodeAlgorithm $recoveryCodes,
         private TotpSecretVault $vault,
         private SecondFactorCodeBudget $budget,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
         private TransactionManager $transactionManager,
         private Clock $clock,
         private OwedAdministratorAlertRepository $administratorAlerts,
@@ -141,7 +138,7 @@ final readonly class VerifySecondStep
             [$verdict, $auditActions] = $this->evaluateForCaller($userId, $user, $factor, $code, $mustBeActive);
 
             foreach ($auditActions as $auditAction) {
-                $this->recordAudit($auditAction, $userId);
+                $this->audit->record($auditAction, $userId);
             }
 
             return $verdict;
@@ -279,14 +276,5 @@ final readonly class VerifySecondStep
         return null !== $step
             && !$factor->isSecondStepLocked()
             && (null === $lastAccepted || $step > $lastAccepted);
-    }
-
-    private function recordAudit(string $action, string $userId): void
-    {
-        $this->auditLogger->log(
-            $action,
-            AuditLevel::SECURITY,
-            AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-        );
     }
 }

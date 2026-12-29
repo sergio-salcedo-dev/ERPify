@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Backoffice\Audit;
+
+use Doctrine\DBAL\Connection;
+use Erpify\Shared\Search\Domain\Filter;
+use Erpify\Shared\Search\Domain\Filters;
+use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Override;
+use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * Asks the planner what the timeline of ONE organization reads when the table holds the rows of several, as the role
+ * the application connects as, so each plan carries the policy's own comparison.
+ *
+ * The page is right whichever index answers, so nothing behavioural notices one going: the cost is of reading and
+ * discarding rows. Two populations make it visible. A small organization whose few rows are all older than a large
+ * one's reaches its first page through the time order alone only after reading the large one's trail. And inside the
+ * large one, a rare action is as far. The rows are `ANALYZE`d, because a plan asserted over ambient data is a property
+ * of the data, and live in a transaction that is rolled back.
+ *
+ * @internal
+ */
+#[CoversNothing]
+final class AuditTimelinePlanFunctionalTest extends KernelTestCase
+{
+    use ExplainsTimelineStatements;
+    use SeatsAnOrganization;
+
+    private const int FREQUENT_ROWS = 30000;
+
+    private const int RARE_ROWS = 40;
+
+    /** Several pages of them, so that sorting them all is dearer than reading the first page in order. */
+    private const int SMALL_ROWS = 400;
+
+    private const int OTHER_ROWS = 5000;
+
+    private const int PAGE_SIZE = 26;
+
+    private Connection $connection;
+
+    private string $large;
+
+    private string $small;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $connection = self::getContainer()->get(Connection::class);
+        $this->assertInstanceOf(Connection::class, $connection);
+        $this->connection = $connection;
+        $this->large = Uuid::generate();
+        $this->small = Uuid::generate();
+
+        $connection->beginTransaction();
+        $this->enterOrganization($this->large);
+        $this->plant('PLAN_FREQUENT', 'user', self::FREQUENT_ROWS, "g * interval '30 seconds'");
+        $this->plant('PLAN_RARE', 'system', self::RARE_ROWS, "interval '3 years' + g * interval '1 day'", 'security');
+        $this->enterOrganization($this->small);
+        $this->plant('PLAN_SMALL', 'user', self::SMALL_ROWS, "interval '3 years' + g * interval '1 day'");
+        // The level that is rare in the large one is what most rows of another are.
+        $this->enterOrganization(Uuid::generate());
+        $this->plant('PLAN_OTHER', 'user', self::OTHER_ROWS, "g * interval '1 minute'", 'security');
+        OwnerConnection::letAnalyze($connection, 'audit_log');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->connection->rollBack();
+        parent::tearDown();
+    }
+
+    #[DataProvider('provideAPageIsReadInOrderFromAnIndexOfItsOrganizationCases')]
+    #[Test]
+    public function aPageIsReadInOrderFromAnIndexOfItsOrganization(bool $isSmall, Filters $filters, string $index): void
+    {
+        [$rows] = $this->firstAndLastStatementOfAPage($isSmall ? $this->small : $this->large, $filters, 1);
+        $plan = $this->planOf($this->connection, $rows);
+
+        $this->assertStringContainsString(\sprintf('"Index Name": "%s"', $index), $plan);
+        $this->assertStringContainsString('"Index Cond": "((organization_id = ', \str_replace(
+            '"Index Cond": "(organization_id = ',
+            '"Index Cond": "((organization_id = ',
+            $plan,
+        ));
+        $this->assertStringContainsString('"Subplan Name": "InitPlan', $plan, 'the policy asks the settings once');
+        $this->assertDoesNotMatchRegularExpression('/"Node Type": "(?:Seq Scan|Sort)"/', $plan);
+    }
+
+    /**
+     * @return iterable<string, array{bool, Filters, string}>
+     */
+    public static function provideAPageIsReadInOrderFromAnIndexOfItsOrganizationCases(): iterable
+    {
+        yield 'a small organization beside a large one' => [
+            true, new Filters(), 'audit_log_organization_timeline_idx',
+        ];
+        yield 'a large organization' => [false, new Filters(), 'audit_log_organization_timeline_idx'];
+        yield 'a rare action' => [
+            false, new Filters(Filter::eq('action', 'PLAN_RARE')), 'audit_log_organization_action_idx',
+        ];
+        yield 'a rare kind of actor' => [
+            false, new Filters(Filter::eq('actorType', 'system')), 'audit_log_organization_actor_type_idx',
+        ];
+        yield 'a level that is rare in this organization alone' => [
+            false, new Filters(Filter::eq('level', 'security')), 'audit_log_organization_level_idx',
+        ];
+    }
+
+    /**
+     * Neither index is led by the organization, and none is needed: an id names few rows whoever holds them, so what
+     * the other organization adds is read and discarded by the handful.
+     */
+    #[DataProvider('provideTheRowsOfOneIdAreFoundByTheIndexOfThatIdCases')]
+    #[Test]
+    public function theRowsOfOneIdAreFoundByTheIndexOfThatId(string $field, string $column, string $index): void
+    {
+        $this->enterOrganization($this->small);
+        $id = $this->connection->fetchOne(
+            \sprintf('SELECT %s FROM audit_log WHERE organization_id = ? LIMIT 1', $column),
+            [$this->small],
+        );
+        $this->assertIsString($id);
+
+        $filters = new Filters(Filter::eq($field, $id));
+        [$rows] = $this->firstAndLastStatementOfAPage($this->small, $filters, 1, expected: 1);
+        $plan = $this->planOf($this->connection, $rows);
+
+        $this->assertStringContainsString(\sprintf('"Index Name": "%s"', $index), $plan);
+        $this->assertStringNotContainsString('"Seq Scan"', $plan);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideTheRowsOfOneIdAreFoundByTheIndexOfThatIdCases(): iterable
+    {
+        yield 'an actor' => ['actorId', 'actor_id', 'audit_log_actor_idx'];
+        yield 'a correlation' => ['correlationId', 'correlation_id', 'audit_log_correlation_idx'];
+    }
+
+    /**
+     * A fragment is looked for among the organization's actions, one descent of the index for each, and the rows are
+     * read by the names it found.
+     */
+    #[Test]
+    public function aFragmentOfAnActionIsAnsweredWithoutWalkingTheTrail(): void
+    {
+        $filters = new Filters(Filter::contains('action', 'n_rar'));
+        [$names, $rows] = $this->firstAndLastStatementOfAPage($this->large, $filters, 2);
+
+        foreach ([$names, $rows] as $statement) {
+            $plan = $this->planOf($this->connection, $statement);
+            $this->assertStringContainsString('"Index Name": "audit_log_organization_action_idx"', $plan);
+            $this->assertStringNotContainsString('"Seq Scan"', $plan);
+        }
+    }
+
+    #[Test]
+    public function aFragmentOfNoActionReadsNoRow(): void
+    {
+        $filters = new Filters(Filter::contains('action', 'no such action'));
+        [, $rows] = $this->firstAndLastStatementOfAPage($this->large, $filters, 2, expected: 0);
+
+        $this->assertStringNotContainsString(
+            '"Relation Name"',
+            $this->planOf($this->connection, $rows),
+            'a typo must not cost the whole trail',
+        );
+    }
+
+    /**
+     * @param positive-int $count how many statements the page is expected to take
+     *
+     * @return array{RecordedStatement, RecordedStatement} the first and the last of them
+     */
+    private function firstAndLastStatementOfAPage(
+        string $organizationId,
+        Filters $filters,
+        int $count,
+        int $expected = self::PAGE_SIZE,
+    ): array {
+        $this->enterOrganization($organizationId);
+        $recording = StatementRecordingConnection::over($this->connection);
+        $page = $this->timelineOver($recording)->search(
+            $organizationId,
+            new SearchCriteria(limit: self::PAGE_SIZE, filters: $filters),
+        );
+
+        $this->assertCount($expected, $page->items);
+        $this->assertCount($count, $recording->statements());
+
+        $statements = $recording->statements();
+        $first = \array_first($statements);
+        $last = \array_last($statements);
+        $this->assertInstanceOf(RecordedStatement::class, $first);
+        $this->assertInstanceOf(RecordedStatement::class, $last);
+
+        return [$first, $last];
+    }
+
+    /** Rows of the organization in context, which is the default of their column. */
+    private function plant(
+        string $action,
+        string $actorType,
+        int $rows,
+        string $age,
+        string $level = 'activity',
+    ): void {
+        $this->connection->executeStatement(
+            'INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, metadata, occurred_on) '
+            . 'SELECT gen_random_uuid(), :level, :action, :actor, '
+            . "CASE WHEN CAST(:actor AS TEXT) = 'user' THEN gen_random_uuid() END, gen_random_uuid(), '{}'::jsonb, "
+            . 'now() - (' . $age . ') FROM generate_series(1, ' . $rows . ') g',
+            ['action' => $action, 'actor' => $actorType, 'level' => $level],
+        );
+    }
+}

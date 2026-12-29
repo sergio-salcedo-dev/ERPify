@@ -35,7 +35,7 @@ final class ProbeKernel extends Kernel
     /** Names how the request is to end, once its organization is on the connection. */
     public const string ENDS_BY = 'X-Probe-Ends-By';
 
-    /** What the request has proven, which its ending and its last reads run with. */
+    /** What the request has proven, and whom it erases: its ending and its last reads run with both. */
     public const string PROVEN_KEY = 'X-Probe-Proven-Key';
 
     /** The answer's header with what the connection held and what the request read. */
@@ -44,6 +44,8 @@ final class ProbeKernel extends Kernel
     private const string HELD = "SELECT current_setting('app.organization_id', true)";
 
     private const string HELD_KEY = "SELECT current_setting('app.proven_key', true)";
+
+    private const string HELD_PEOPLE = "SELECT current_setting('app.erased_people', true)";
 
     /** The name the private service is reachable under. */
     private const string ROW_SECURITY = 'probe.row_security';
@@ -54,6 +56,8 @@ final class ProbeKernel extends Kernel
     private mixed $held = null;
 
     private mixed $heldKey = null;
+
+    private mixed $heldPeople = null;
 
     /** What the request in flight has proven, once it is asked to end some way. */
     private ?string $provenKey = null;
@@ -105,6 +109,7 @@ final class ProbeKernel extends Kernel
 
         $this->held = $this->heldByTheConnection(self::HELD);
         $this->heldKey = $this->heldByTheConnection(self::HELD_KEY);
+        $this->heldPeople = $this->heldByTheConnection(self::HELD_PEOPLE);
         $this->provenKey = null;
 
         return parent::handle($request, $type, $catch);
@@ -133,6 +138,9 @@ final class ProbeKernel extends Kernel
             'seen' => $connection->fetchOne(self::HELD),
             'heldKey' => $this->heldKey,
             'seenKey' => $connection->fetchOne(self::HELD_KEY),
+            'heldPeople' => $this->heldPeople,
+            'seenPeople' => $connection->fetchOne(self::HELD_PEOPLE),
+            'trail' => $connection->fetchOne('SELECT COUNT(*) FROM audit_log'),
             'sessions' => $connection->fetchOne('SELECT COUNT(*) FROM iam_session'),
             'banks' => $connection->fetchOne('SELECT COUNT(*) FROM bank'),
             'session' => $connection->fetchOne('SELECT pg_backend_pid()'),
@@ -142,7 +150,8 @@ final class ProbeKernel extends Kernel
     }
 
     /**
-     * Every ending happens inside a read by a proven key, as well as with the organization on the connection.
+     * Every ending happens inside a read by a proven key and the reach of an erasure, as well as with the organization
+     * on the connection.
      */
     private function endAsAsked(ControllerEvent $event): void
     {
@@ -229,7 +238,10 @@ final class ProbeKernel extends Kernel
 
         $rowSecurity = $this->getContainer()->get(self::ROW_SECURITY);
         \assert($rowSecurity instanceof RowSecurityOrganization);
-        $rowSecurity->provenBy($this->provenKey, $statement);
+        $rowSecurity->reachingRowsNaming(
+            [$this->provenKey],
+            fn (): mixed => $rowSecurity->provenBy((string) $this->provenKey, $statement),
+        );
     }
 
     private function connection(): Connection

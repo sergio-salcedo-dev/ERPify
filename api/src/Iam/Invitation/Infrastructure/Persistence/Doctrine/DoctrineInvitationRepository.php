@@ -33,6 +33,8 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
      */
     private const string INVITED_USER_PREDICATE = 'i.invitedUserId = :userId';
 
+    private const string ORGANIZATION_PREDICATE = 'i.organizationId = :organizationId';
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private RowSecurityOrganization $rowSecurity,
@@ -68,7 +70,7 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
             ->select('i')
             ->from(Invitation::class, 'i')
             ->where('i.id = :id')
-            ->andWhere('i.organizationId = :organizationId')
+            ->andWhere(self::ORGANIZATION_PREDICATE)
             ->setParameter('id', $id)
             ->setParameter('organizationId', $organizationId)
             ->getQuery()
@@ -102,7 +104,7 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
             ->select('i.id')
             ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
-            ->andWhere('i.organizationId = :organizationId')
+            ->andWhere(self::ORGANIZATION_PREDICATE)
             ->setParameter('userId', $userId)
             ->setParameter('organizationId', $organizationId)
             ->setMaxResults(1)
@@ -138,7 +140,7 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
             ->select('i')
             ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
-            ->andWhere('i.organizationId = :organizationId')
+            ->andWhere(self::ORGANIZATION_PREDICATE)
             ->andWhere('i.status = :status')
             ->orderBy('i.id', NativeSortDirection::Ascending)
             ->setParameter('organizationId', $organizationId)
@@ -205,7 +207,7 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
             $this->entityManager->createQueryBuilder()
                 ->delete(Invitation::class, 'i')
                 ->where(self::INVITED_USER_PREDICATE)
-                ->andWhere('i.organizationId = :organizationId')
+                ->andWhere(self::ORGANIZATION_PREDICATE)
                 ->setParameter('userId', $userId)
                 ->setParameter('organizationId', $organizationId)
                 ->getQuery()
@@ -224,7 +226,7 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
             ->select('i.id')
             ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
-            ->andWhere('i.organizationId = :organizationId')
+            ->andWhere(self::ORGANIZATION_PREDICATE)
             ->setParameter('organizationId', $organizationId)
             ->orderBy('i.id', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)

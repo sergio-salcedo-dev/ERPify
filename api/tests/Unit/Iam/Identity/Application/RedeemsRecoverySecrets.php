@@ -189,7 +189,7 @@ trait RedeemsRecoverySecrets
             $secrets,
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                $this->auditLogger,
+                IdentityAudits::to($this->auditLogger),
                 $this->logger,
             ),
             new RevokeCurrentSessionBestEffort(

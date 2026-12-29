@@ -11,10 +11,12 @@ use LogicException;
 /**
  * What the row-level security policies compare a row with for the statement about to run: the organization whose
  * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own, or
- * names nobody, is running inside {@see actingFor()} or {@see actingForNobody()}; and the key of the few rows shown
- * whoever they belong to, inside {@see provenBy()}.
+ * names nobody, is running inside {@see actingFor()} or {@see actingForNobody()}; the key of the few rows shown
+ * whoever they belong to, inside {@see provenBy()}; and the people whose rows in the audit trail an erasure has to
+ * reach whoever those belong to, inside {@see reachingRowsNaming()}. The three are independent: work in one goes on
+ * under what the others name.
  *
- * With none, or with anything that is not a UUID, either answer is the empty string, which every policy reads as
+ * With none, or with anything that is not a UUID, each answer is the empty string, which every policy reads as
  * "nobody's rows".
  */
 final class RowSecurityOrganization
@@ -27,6 +29,9 @@ final class RowSecurityOrganization
     private ?string $outside = null;
 
     private ?string $provenKey = null;
+
+    /** @var list<string> */
+    private array $erasedPeople = [];
 
     public function __construct(private readonly ScopedTenantContext $tenant)
     {
@@ -124,6 +129,45 @@ final class RowSecurityOrganization
             return $read();
         } finally {
             $this->provenKey = $outer;
+        }
+    }
+
+    /**
+     * @return string the people an erasure is reaching, as a PostgreSQL array, or the empty string for nobody
+     */
+    public function erasedPeople(): string
+    {
+        return [] === $this->erasedPeople ? self::NONE : '{' . \implode(',', $this->erasedPeople) . '}';
+    }
+
+    /**
+     * Runs work on the rows of the audit trail that name a person, whichever organization they belong to and those of
+     * none included. An identity is erased from all of them at once, in the transaction of whoever asked, and that may
+     * be a request, whose process has no connection the policies do not hold.
+     *
+     * A row the work rewrites has to stay within reach, or the policy refuses it: name the pseudonym beside the person
+     * it replaces.
+     *
+     * @template T
+     *
+     * @param non-empty-list<string> $personIds
+     * @param callable(): T          $work
+     *
+     * @return T
+     */
+    public function reachingRowsNaming(array $personIds, callable $work): mixed
+    {
+        \array_walk($personIds, static function (string $personId): void {
+            Uuid::ensure($personId);
+        });
+
+        $outer = $this->erasedPeople;
+        $this->erasedPeople = $personIds;
+
+        try {
+            return $work();
+        } finally {
+            $this->erasedPeople = $outer;
         }
     }
 

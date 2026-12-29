@@ -14,8 +14,8 @@ use Erpify\Shared\Search\Domain\SearchCriteria;
 interface AuditTimelineSnapshots
 {
     /**
-     * Opens a snapshot of every row matching the criteria's filters, in its order. The cursor and the page size are
-     * ignored: a snapshot has no pages. The caller must {@see AuditTimelineSnapshot::close()} it.
+     * Opens a snapshot of every row of the organization matching the criteria's filters, in its order. The cursor and
+     * the page size are ignored: a snapshot has no pages. The caller must {@see AuditTimelineSnapshot::close()} it.
      *
      * One identity holds one snapshot at a time, and the deployment a few; the place is given back when it closes.
      *
@@ -23,5 +23,5 @@ interface AuditTimelineSnapshots
      *
      * @throws AuditExportBusy when no place is free
      */
-    public function open(SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot;
+    public function open(string $organizationId, SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot;
 }

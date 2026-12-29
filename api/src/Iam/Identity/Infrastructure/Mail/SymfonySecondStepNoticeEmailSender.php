@@ -21,10 +21,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * {@see SymfonySecondFactorEnabledEmailSender}: no link, no CTA, no token, and nothing that could act on the account
  * from the mail itself.
  *
- * The bodies are PII-free by design — no IP, time, device or name, the administrator alerts included, which do not
- * say whose account locked or was reset, nor who reset it: the audit trail does, for an administrator who signs in to
- * look. The one number any of them carries is how many recovery codes were used, which names nobody and opens
- * nothing. Each states what is certain and points at the monitored security mailbox.
+ * The bodies are PII-free by design — no IP, time, device or name, the administrator alerts included, which do not say
+ * whose account locked or was reset, nor who reset it: the audit trail of that account's organization does, for an
+ * administrator who signs in to look, and the copy says whom to ask when it is not listed there. The one number any of
+ * them carries is how many recovery codes were used, which names nobody and opens nothing. Each states what is certain
+ * and points at the monitored security mailbox.
  */
 #[AsAlias(SecondStepNoticeEmailSender::class)]
 final readonly class SymfonySecondStepNoticeEmailSender implements SecondStepNoticeEmailSender

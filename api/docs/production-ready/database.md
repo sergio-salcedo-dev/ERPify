@@ -149,8 +149,8 @@ dump and restore, in this order:
 
 Rehearsed on 2026-12-13 for 18.7 → 19.0 with the repository's migrations, 200 bank rows and 300 audit rows:
 `pg_dump -Fc` on 18, then the exact `pg_restore` of `restore-prod.sh` into 19 — onto an empty and onto an
-already populated database — gave identical row counts and the `audit_log` trigram index was still chosen by
-the planner. Not rehearsed: production-sized data, `pg_upgrade`, and the scripts themselves.
+already populated database — gave identical row counts and the trigram index `audit_log` had then was still
+chosen by the planner. Not rehearsed: production-sized data, `pg_upgrade`, and the scripts themselves.
 
 First releases of a major (`.0`) are where planner and extension defects surface: rehearse the whole
 sequence on a copy of production data before the real cutover.

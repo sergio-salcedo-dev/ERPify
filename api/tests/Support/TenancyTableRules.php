@@ -22,13 +22,12 @@ final class TenancyTableRules
 
     private const string COLUMN = 'organization_id';
 
+    private const string SCOPED_LOG = self::COLUMN . ' nullable';
+
+    /** The clause of a log whose policy admits rows of nobody. */
+    private const string LOG_POLICY = 'held by policy';
+
     private const string GLOBAL_UNIQUE = 'global-unique ';
-
-    private const string NO_POLICY = '/^no policy until mt-\d+: .+$/';
-
-    private const string ROWS_OF_NOBODY = '/^with rows of nobody, shown by proven key (\w+): .+$/';
-
-    private const string READ_BY_PROVEN_KEY = '/^read by proven key (\w+(?:, \w+)*): .+$/';
 
     /**
      * @param array<string, TenancyDeclaration> $declarations
@@ -70,19 +69,17 @@ final class TenancyTableRules
      */
     private static function ofTenantOwned(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
     {
-        [$declaration, $policyIsOwed] = self::withoutPolicyClause($declaration);
-        [$declaration, $readBy] = self::withoutProvenKeyClause($declaration);
-        [$declaration, $nobodysKey] = self::withoutRowsOfNobodyClause($declaration);
-        [$allowed, $violations] = self::globalUniques($declaration, $facts);
-        $violations = [...$violations, ...self::disagreeOnProvenKeys($readBy, $nobodysKey, $facts)];
-        $missing = self::missingFrom($facts, $allowed, null !== $nobodysKey);
+        $said = TenancyPolicyClauses::of($declaration);
+        [$allowed, $violations] = self::globalUniques($said->rest, $facts);
+        $violations = [...$violations, ...self::disagreeOnProvenKeys($said, $facts)];
+        $missing = self::missingFrom($facts, $allowed, null !== $said->nobodysKeyColumn);
         $holdsRows = self::holdItsRows($facts);
 
-        if ($policyIsOwed && $holdsRows) {
+        if ($said->policyIsOwed && $holdsRows) {
             $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
         }
 
-        if (!$policyIsOwed && !$holdsRows) {
+        if (!$said->policyIsOwed && !$holdsRows) {
             $missing[] = 'no forced row-level security policy on the organization.';
         }
 
@@ -102,27 +99,24 @@ final class TenancyTableRules
     }
 
     /**
-     * @param list<string> $readBy     the columns the line says a proven key reads the table by
-     * @param string|null  $nobodysKey the one it says shows a row of nobody
-     *
      * @return list<string>
      */
-    private static function disagreeOnProvenKeys(array $readBy, ?string $nobodysKey, TenancyTableFacts $facts): array
+    private static function disagreeOnProvenKeys(TenancyPolicyClauses $said, TenancyTableFacts $facts): array
     {
         $violations = [];
 
-        if ($readBy !== $facts->provenKeyColumns) {
+        if ($said->provenKeyColumns !== $facts->provenKeyColumns) {
             $violations[] = \sprintf(
                 'the line says a proven key reads it by [%s], and its policies say [%s].',
-                \implode(', ', $readBy),
+                \implode(', ', $said->provenKeyColumns),
                 \implode(', ', $facts->provenKeyColumns),
             );
         }
 
-        if ($nobodysKey !== $facts->nobodysKeyColumn) {
+        if ($said->nobodysKeyColumn !== $facts->nobodysKeyColumn) {
             $violations[] = \sprintf(
                 'the line says a proven key shows its rows of nobody by [%s], and its policies say [%s].',
-                $nobodysKey ?? '',
+                $said->nobodysKeyColumn ?? '',
                 $facts->nobodysKeyColumn ?? '',
             );
         }
@@ -133,83 +127,15 @@ final class TenancyTableRules
     /** Whether the line promises that the database itself holds the table's rows to an organization. */
     public static function hasPolicy(TenancyDeclaration $declaration): bool
     {
-        return self::TENANT_OWNED === $declaration->verdict
-            && !$declaration->isOwed()
-            && !self::withoutPolicyClause($declaration)[1];
-    }
-
-    /** The column a proven key shows the table's rows of nobody by; null for a table that has none. */
-    public static function nobodysKeyColumn(TenancyDeclaration $declaration): ?string
-    {
-        return self::withoutRowsOfNobodyClause($declaration)[1];
-    }
-
-    /**
-     * @return array{TenancyDeclaration, bool} the line without the clause that owes its policy, and whether it had one
-     */
-    private static function withoutPolicyClause(TenancyDeclaration $declaration): array
-    {
-        $rest = \array_values(\array_filter(
-            $declaration->clauses,
-            static fn (string $clause): bool => 1 !== \preg_match(self::NO_POLICY, $clause),
-        ));
-
-        return [
-            new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo),
-            \count($rest) < \count($declaration->clauses),
-        ];
-    }
-
-    /**
-     * @return list<string> the columns the line says a proven key reads the table by
-     */
-    public static function provenKeyColumns(TenancyDeclaration $declaration): array
-    {
-        return self::withoutProvenKeyClause($declaration)[1];
-    }
-
-    /**
-     * @return array{TenancyDeclaration, list<string>} the line without the clause that declares its read arm, and the
-     *                                                 columns that clause names
-     */
-    private static function withoutProvenKeyClause(TenancyDeclaration $declaration): array
-    {
-        $columns = [];
-        $rest = [];
-
-        foreach ($declaration->clauses as $clause) {
-            if (1 === \preg_match(self::READ_BY_PROVEN_KEY, $clause, $match)) {
-                $columns = \explode(', ', $match[1]);
-
-                continue;
-            }
-
-            $rest[] = $clause;
+        if ($declaration->isOwed()) {
+            return false;
         }
 
-        return [new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo), $columns];
-    }
-
-    /**
-     * @return array{TenancyDeclaration, string|null} the line without the clause that declares its rows of nobody, and
-     *                                                the column that clause names
-     */
-    private static function withoutRowsOfNobodyClause(TenancyDeclaration $declaration): array
-    {
-        $column = null;
-        $rest = [];
-
-        foreach ($declaration->clauses as $clause) {
-            if (1 === \preg_match(self::ROWS_OF_NOBODY, $clause, $match)) {
-                $column = $match[1];
-
-                continue;
-            }
-
-            $rest[] = $clause;
-        }
-
-        return [new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo), $column];
+        return match ($declaration->verdict) {
+            self::TENANT_OWNED => !TenancyPolicyClauses::of($declaration)->policyIsOwed,
+            self::SHARED_LOG => \in_array(self::LOG_POLICY, $declaration->clauses, true),
+            default => false,
+        };
     }
 
     /**
@@ -299,6 +225,38 @@ final class TenancyTableRules
             if (['type' => 'uuid', 'nullable' => true] !== ($facts->columns[$parts[1]] ?? null)) {
                 $violations[] = \sprintf('no nullable uuid column `%s`.', $parts[1]);
             }
+        }
+
+        return [...$violations, ...self::ofScopedLog($declaration, $facts)];
+    }
+
+    /**
+     * A log that carries `organization_id` holds rows an organization reads, so it owes what a tenant's table does.
+     * What differs is that a row may belong to nobody, and its policy says what becomes of that one.
+     *
+     * @return list<string>
+     */
+    private static function ofScopedLog(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
+    {
+        $violations = [];
+        $isHeld = \in_array(self::LOG_POLICY, $declaration->clauses, true);
+
+        if (\in_array(self::SCOPED_LOG, $declaration->clauses, true)) {
+            if (!$facts->referencesOrganization) {
+                $violations[] = 'no foreign key to `organization`.';
+            }
+
+            if (!$facts->hasOrganizationLedIndex) {
+                $violations[] = 'no index led by `organization_id`.';
+            }
+
+            if (!$isHeld) {
+                $violations[] = \sprintf("its rows are an organization's, so it says `%s`.", self::LOG_POLICY);
+            }
+        }
+
+        if ($isHeld && !$facts->holdsSharedRows) {
+            $violations[] = 'no forced row-level security policy that admits rows of nobody.';
         }
 
         return $violations;

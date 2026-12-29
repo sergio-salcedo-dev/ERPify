@@ -37,6 +37,7 @@ final readonly class TenantPredicateRules
         $units = new PhpTextUnits($tokens, $entityNames);
         $argument = new OwnedArgument($tokens, $entityNames, $this->owned);
         $builder = new OwnedRowsBuilder($tokens, $entityNames, $this->owned, $argument);
+        $constants = new ConditionsInAConstant($tokens);
         $loads = new OwnedRowsLoads($tokens, $entityNames, $argument);
         $statement = new OwnedRowsStatement($this->owned);
         $violations = [];
@@ -44,7 +45,10 @@ final readonly class TenantPredicateRules
         foreach (PhpMethodTokens::of($tokens) as $method => $indices) {
             $texts = $units->in($indices);
             $calls = $this->callsIn($tokens, $indices);
-            $found = [...$loads->violationsIn($indices, $calls), ...$builder->violationsIn($calls, $texts)];
+            $found = [
+                ...$loads->violationsIn($indices, $calls),
+                ...$builder->violationsIn($calls, $texts + $constants->in($calls)),
+            ];
 
             foreach ($texts as $text) {
                 foreach ($statement->unscopedIn($text) as $table) {

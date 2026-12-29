@@ -9,7 +9,7 @@ Feature: The audit timeline costs the same number of queries whatever the page s
   Background:
     Given I add "Accept" header equal to "application/json"
     And I execute the SQL query "TRUNCATE audit_log RESTART IDENTITY"
-    And I execute the SQL query "INSERT INTO audit_log (id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) SELECT gen_random_uuid(), 'activity', 'BANK_ACCOUNTS_VIEWED', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', gen_random_uuid(), 'Bank', gen_random_uuid(), '{}'::jsonb, '203.0.113.9', 'Behat', false, false, now() - (g * interval '1 minute') FROM generate_series(1, 30) AS g" on connection "seed"
+    And I execute the SQL query "INSERT INTO audit_log (id, organization_id, level, action, actor_type, actor_id, correlation_id, resource_type, resource_id, metadata, ip, user_agent, actor_erased, resource_erased, occurred_on) SELECT gen_random_uuid(), '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50', 'activity', 'BANK_ACCOUNTS_VIEWED', 'user', '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', gen_random_uuid(), 'Bank', gen_random_uuid(), '{}'::jsonb, '203.0.113.9', 'Behat', false, false, now() - (g * interval '1 minute') FROM generate_series(1, 30) AS g" on connection "seed"
 
   Scenario: A page of one row
     When I send a "GET" request to "/backoffice/audit/timeline?limit=1"

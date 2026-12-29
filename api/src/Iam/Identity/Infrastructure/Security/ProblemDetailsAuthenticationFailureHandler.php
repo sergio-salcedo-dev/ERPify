@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
 use Erpify\Iam\Identity\Application\LoginAttemptRegistrar;
+use Erpify\Iam\Identity\Infrastructure\Http\LockoutAuditListener;
 use Erpify\Shared\Persistence\Domain\Exception\ReferentialIntegrityViolation;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Override;
@@ -83,7 +84,8 @@ final readonly class ProblemDetailsAuthenticationFailureHandler implements Authe
     private function recordFailureBestEffort(Request $request): void
     {
         try {
-            $this->loginAttempts->recordFailure($this->submittedIdentifier($request));
+            $lockedUserId = $this->loginAttempts->recordFailure($this->submittedIdentifier($request));
+            $request->attributes->set(LockoutAuditListener::LOCKED_IDENTITY_ATTRIBUTE, $lockedUserId);
         } catch (DbalException|ReferentialIntegrityViolation|TransientTransactionFailure) {
             // Best-effort: a store fault recording the attempt must not surface to the client as a 500 or an
             // enumeration oracle; the neutral graded response wins over persisting this one increment.

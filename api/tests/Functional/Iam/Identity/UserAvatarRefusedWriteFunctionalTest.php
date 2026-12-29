@@ -100,7 +100,7 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
         $this->write($method, $target);
 
         $this->assertRefusedAs(Response::HTTP_FORBIDDEN, 'avatar-owner-only');
-        $rows = $this->outside->fetchAllNumeric(
+        $rows = OwnerConnection::beside($this->outside)->fetchAllNumeric(
             'SELECT level, actor_type, actor_id, resource_type, resource_id, metadata::text, actor_erased, '
             . 'resource_erased FROM audit_log WHERE action = ?',
             [self::ACTION],
@@ -218,7 +218,7 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
         $this->assertSame(0, $this->refusalRows());
         $this->assertSame(
             ['USER_AVATAR_REMOVED'],
-            $this->outside->fetchFirstColumn(
+            OwnerConnection::beside($this->outside)->fetchFirstColumn(
                 'SELECT action FROM audit_log WHERE resource_type = ? AND resource_id = ?',
                 [FulfilIdentityErasure::AVATAR_RESOURCE_TYPE, $this->userId],
             ),
@@ -254,7 +254,7 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
 
     private function scalar(string $sql): int
     {
-        $count = $this->outside->fetchOne($sql);
+        $count = OwnerConnection::beside($this->outside)->fetchOne($sql);
 
         return \is_numeric($count) ? (int) $count : -1;
     }
@@ -276,8 +276,8 @@ final class UserAvatarRefusedWriteFunctionalTest extends WebTestCase
      */
     private function clear(): void
     {
-        $this->outside->executeStatement('DELETE FROM audit_log WHERE action = ?', [self::ACTION]);
-        $this->outside->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$this->userId]);
+        OwnerConnection::beside($this->outside)->delete('audit_log', ['action' => self::ACTION]);
+        OwnerConnection::beside($this->outside)->delete('audit_log', ['resource_id' => $this->userId]);
         $this->outside->executeStatement(
             'UPDATE identity_user SET avatar_image_id = NULL WHERE id = ?',
             [$this->userId],

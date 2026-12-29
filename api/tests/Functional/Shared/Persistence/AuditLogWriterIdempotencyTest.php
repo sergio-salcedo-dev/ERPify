@@ -15,6 +15,7 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -31,6 +32,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditLogWriter::class)]
 final class AuditLogWriterIdempotencyTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     public function testWritingTheSameEntryTwiceWritesExactlyOneRow(): void
     {
         $this->withWriter(function (AuditLogWriter $writer, Connection $connection): void {
@@ -277,6 +280,7 @@ final class AuditLogWriterIdempotencyTest extends KernelTestCase
         $writer = new DbalAuditLogWriter($connection);
 
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $work($writer, $connection);

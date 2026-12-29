@@ -21,6 +21,7 @@ use Erpify\Iam\Session\Domain\SessionId;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Persistence\Domain\Exception\TransientTransactionFailure;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InlineTransactionManager;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryRecoverySecretRepository;
@@ -204,7 +205,7 @@ final class RedeemRecoverySecretControllerSessionTest extends TestCase
             $secrets,
             new RecordRecoverySecretAuditBestEffort(
                 new InMemoryIdentityRowLock(),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new NullLogger(),
             ),
             new RevokeCurrentSessionBestEffort(

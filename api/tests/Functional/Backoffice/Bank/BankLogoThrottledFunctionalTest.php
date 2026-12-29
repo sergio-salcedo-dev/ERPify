@@ -71,7 +71,7 @@ final class BankLogoThrottledFunctionalTest extends WebTestCase
         }
 
         if ('' !== $this->bankId) {
-            $this->connection()->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$this->bankId]);
+            OwnerConnection::beside($this->connection())->delete('audit_log', ['resource_id' => $this->bankId]);
             OwnerConnection::beside($this->connection())
                 ->executeStatement('DELETE FROM bank WHERE id = ?', [$this->bankId])
             ;

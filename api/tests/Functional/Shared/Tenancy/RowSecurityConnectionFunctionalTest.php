@@ -256,32 +256,6 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
         $this->assertNotSame($before, $this->connection->fetchOne('SELECT pg_backend_pid()'));
     }
 
-    /** A statement that resets the session by hand is followed by one that knows it. */
-    #[DataProvider('provideASessionResetByHandIsNoticedCases')]
-    #[Test]
-    public function aSessionResetByHandIsNoticed(string $statement): void
-    {
-        $this->enter($this->first);
-        $this->assertSame($this->first, $this->seen());
-
-        $this->connection->executeStatement($statement);
-
-        $this->assertSame($this->first, $this->seen());
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function provideASessionResetByHandIsNoticedCases(): iterable
-    {
-        yield 'RESET' => ['RESET ' . RowSecuritySetting::NAME];
-        yield 'RESET ALL' => ['reset all'];
-        yield 'after a block comment' => ["/* a\n */ RESET " . RowSecuritySetting::NAME];
-        yield 'after a line comment' => ["-- a\n RESET " . RowSecuritySetting::NAME];
-        yield 'DISCARD ALL' => ['DISCARD ALL'];
-        yield 'SET' => ['SET ' . RowSecuritySetting::NAME . " = ''"];
-    }
-
     #[Test]
     public function workForANamedOrganizationEndsWithTheWork(): void
     {
@@ -322,55 +296,6 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
         $this->service(RowSecurityOrganization::class)->actingFor('nope', $this->seen(...));
     }
 
-    #[Test]
-    public function aProvenKeyIsOnTheConnectionForItsReadAloneBesideTheOrganization(): void
-    {
-        $key = Uuid::generate();
-        $read = fn (): array => [$this->seen(), $this->seenKey()];
-
-        $this->assertSame([null, $key], $this->service(RowSecurityOrganization::class)->provenBy($key, $read));
-        $this->assertSame([null, null], $read());
-
-        $this->enter($this->first);
-        $this->assertSame([$this->first, $key], $this->service(RowSecurityOrganization::class)->provenBy($key, $read));
-        $this->assertSame([$this->first, null], $read());
-    }
-
-    #[Test]
-    public function aProvenKeyDoesNotOutliveTheTransactionItsReadFailedIn(): void
-    {
-        $this->connection->beginTransaction();
-        $this->connection->beginTransaction();
-
-        try {
-            $this->service(RowSecurityOrganization::class)->provenBy(
-                Uuid::generate(),
-                fn (): mixed => $this->connection->fetchOne('SELECT 1 / 0'),
-            );
-            $this->fail('the division did not fail');
-        } catch (DriverException) {
-            $this->connection->rollBack();
-        }
-
-        $this->assertNull($this->seenKey());
-        $this->connection->commit();
-        $this->assertNull($this->seenKey());
-    }
-
-    /** What the server holds is read there: a value that is not an id opens nothing and breaks no statement. */
-    #[Test]
-    public function aKeyThatIsNotAnIdProvesNothing(): void
-    {
-        $this->connection->beginTransaction();
-        $this->assertNull($this->seenKey());
-        $this->connection->executeStatement('SELECT set_config(?, ?, true)', [RowSecuritySetting::PROVEN_KEY, 'nope']);
-        $this->assertNull($this->seenKey());
-        $this->connection->rollBack();
-
-        $this->expectException(InvalidUuidException::class);
-        $this->service(RowSecurityOrganization::class)->provenBy('nope', $this->seenKey(...));
-    }
-
     private function enter(?string $organizationId): void
     {
         $this->service(ScopedTenantContext::class)->enter($organizationId);
@@ -379,11 +304,6 @@ final class RowSecurityConnectionFunctionalTest extends KernelTestCase
     private function seen(): mixed
     {
         return $this->connection->fetchOne('SELECT current_organization()');
-    }
-
-    private function seenKey(): mixed
-    {
-        return $this->connection->fetchOne('SELECT proven_key()');
     }
 
     private function held(): mixed

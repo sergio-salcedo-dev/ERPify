@@ -29,6 +29,18 @@ final readonly class RowSecurityPolicies
     private const string ORGANIZATION_OR_NOBODY = '(NOT (organization_id IS DISTINCT FROM ( SELECT '
         . 'current_organization() AS current_organization)))';
 
+    /**
+     * A log some rows of which belong to nobody: such a row is written by a connection that acts for nobody, and read
+     * by none. The arm after it is the one way past the organization, the rows that name a person whose identity is
+     * being erased.
+     */
+    private const string LOG_READ = '(' . self::ORGANIZATION[0] . self::OF_THE_ERASED . ')';
+
+    private const string LOG_WRITTEN = '(' . self::ORGANIZATION_OR_NOBODY . self::OF_THE_ERASED . ')';
+
+    private const string OF_THE_ERASED = ' OR (actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
+        . '::uuid[])) OR (resource_id = ANY (( SELECT people_being_erased() AS people_being_erased)::uuid[]))';
+
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
 
     private const string PROVEN_OF_NOBODY = '/^\(\(organization_id IS NULL\) AND ' . self::PROVEN . '\)$/';
@@ -50,6 +62,14 @@ final readonly class RowSecurityPolicies
         return $this->forced
             && 1 === \count($this->policies) - \count($others)
             && \count($others) === ([] === $this->provenKeyColumns() ? 0 : 1);
+    }
+
+    /** Whether the one policy is that of a log some rows of which belong to nobody. */
+    public function holdRowsOfALog(): bool
+    {
+        return $this->forced
+            && 1 === \count($this->policies)
+            && self::isForEverything($this->policies[0], self::LOG_READ, self::LOG_WRITTEN);
     }
 
     /**
@@ -98,11 +118,20 @@ final readonly class RowSecurityPolicies
      */
     private static function isOfOrganization(array $policy, ?string $check): bool
     {
-        return \in_array($policy['using'], self::ORGANIZATION, true) && [
+        return \in_array($policy['using'], self::ORGANIZATION, true)
+            && self::isForEverything($policy, $policy['using'], $check);
+    }
+
+    /**
+     * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
+     */
+    private static function isForEverything(array $policy, ?string $using, ?string $check): bool
+    {
+        return [
             'permissive' => true,
             'command' => '*',
             'roles' => '{0}',
-            'using' => $policy['using'],
+            'using' => $using,
             'check' => $check,
         ] === $policy;
     }

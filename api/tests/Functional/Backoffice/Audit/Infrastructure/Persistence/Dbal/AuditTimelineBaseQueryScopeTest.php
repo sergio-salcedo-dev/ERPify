@@ -20,7 +20,11 @@ use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SearchFieldMap;
 use Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\SortFieldMap;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\Cursor;
+use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -42,6 +46,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AuditTimelineKeysetSource::class)]
 final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const int PAGE_LIMIT = 2;
 
     private Connection $connection;
@@ -52,6 +58,7 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $connection = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $connection);
@@ -76,6 +83,66 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
                 $this->fail('A cursor minted on a different base query must be rejected.');
             } catch (InvalidCursor $invalidCursor) {
                 // Rejected because the recomputed fingerprint no longer matches, not for an earlier reason.
+                $this->assertSame(InvalidCursorCause::Fingerprint, $invalidCursor->cause);
+            }
+        });
+    }
+
+    /**
+     * The release before the trail was scoped bound a cursor to everything but the organization. A page left open over
+     * the deploy asks with one of those.
+     */
+    #[Test]
+    public function aCursorThatNamesNoOrganizationIsRejected(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seedTimeline();
+            $page = $this->paginate($this->plainQuery());
+            $this->assertNotNull($page->nextCursor);
+
+            $bound = [
+                'table' => 'audit_log',
+                'sort' => 'occurred_on',
+                'direction' => 'DESC',
+                'limit' => self::PAGE_LIMIT,
+                'filters' => [],
+                'baseQuery' => $this->plainQuery()->getSQL(),
+            ];
+            $codec = self::getContainer()->get(CursorCodec::class);
+            $this->assertInstanceOf(CursorCodec::class, $codec);
+            // Opening the current one with the same parts and the organization shows that nothing else differs.
+            $current = $codec->decode(
+                $page->nextCursor,
+                $this->fingerprintOf(['organization' => FixedTenantContext::ORGANIZATION_ID] + $bound),
+                Cursor::DIRECTION_AFTER,
+            );
+            $earlier = $codec->encode(
+                new Cursor($current->version, $current->direction, $current->values, $this->fingerprintOf($bound)),
+            );
+
+            try {
+                $this->paginate($this->plainQuery(), $earlier);
+                $this->fail('A cursor that names no organization must be rejected.');
+            } catch (InvalidCursor $invalidCursor) {
+                $this->assertSame(InvalidCursorCause::Fingerprint, $invalidCursor->cause);
+            }
+        });
+    }
+
+    /** The base query of both is the same text. */
+    #[Test]
+    public function aCursorOfOneOrganizationIsRejectedByAnother(): void
+    {
+        $this->inRolledBackTransaction(function (): void {
+            $this->seedTimeline();
+
+            $page = $this->paginate($this->plainQuery());
+            $this->assertNotNull($page->nextCursor);
+
+            try {
+                $this->paginate($this->plainQuery(), $page->nextCursor, FixedTenantContext::OTHER_ORGANIZATION_ID);
+                $this->fail('A cursor minted for another organization must be rejected.');
+            } catch (InvalidCursor $invalidCursor) {
                 $this->assertSame(InvalidCursorCause::Fingerprint, $invalidCursor->cause);
             }
         });
@@ -121,11 +188,15 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
     /**
      * @return Page<object>
      */
-    private function paginate(QueryBuilder $baseQuery, ?string $cursor = null): Page
-    {
+    private function paginate(
+        QueryBuilder $baseQuery,
+        ?string $cursor = null,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): Page {
         return $this->paginator->paginate(
             $baseQuery,
             'a',
+            $organizationId,
             new SearchCriteria(cursor: $cursor, limit: self::PAGE_LIMIT),
             new SearchFieldMap([]),
             new SortFieldMap(['occurredOn' => 'a.occurred_on']),
@@ -136,6 +207,14 @@ final class AuditTimelineBaseQueryScopeTest extends KernelTestCase
                 return $entry;
             },
         );
+    }
+
+    /**
+     * @param array<string, mixed> $bound
+     */
+    private function fingerprintOf(array $bound): string
+    {
+        return \hash('xxh128', \json_encode($bound, JSON_THROW_ON_ERROR));
     }
 
     private function plainQuery(): QueryBuilder

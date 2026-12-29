@@ -16,6 +16,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditActorAnonymiser;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -37,6 +38,8 @@ use UnexpectedValueException;
 #[CoversClass(ActorAnonymisationResult::class)]
 final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string CLIENT_IP = '203.0.113.7';
 
     private const string SENTINEL = '[REDACTED]';
@@ -54,7 +57,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
             $otherRow = $this->seedForActor($writer, ActorContext::forUser($otherId), $occurredOn);
             $anonymousRow = $this->seedForActor($writer, ActorContext::anonymous(), $occurredOn);
 
-            $anonymiser = new DbalAuditActorAnonymiser($connection);
+            $anonymiser = new DbalAuditActorAnonymiser($connection, $this->rowSecurity());
 
             $this->assertSame(2, $anonymiser->countFor($subjectId), 'two rows attributed to the subject');
 
@@ -128,7 +131,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
             );
             $writer->write($entry);
 
-            (new DbalAuditActorAnonymiser($connection))->anonymise($subject);
+            (new DbalAuditActorAnonymiser($connection, $this->rowSecurity()))->anonymise($subject);
 
             $row = $connection->fetchAssociative(
                 'SELECT actor_id, resource_id FROM audit_log WHERE id = :id',
@@ -225,6 +228,7 @@ final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
 
         $connection = $entityManager->getConnection();
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $body($connection);

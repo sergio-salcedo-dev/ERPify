@@ -24,13 +24,14 @@ use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Application\AuditSubjectTrailErasure;
-use Erpify\Shared\Audit\Application\SubjectErasureReconciler;
+use Erpify\Shared\Audit\Infrastructure\Persistence\DbalSubjectErasureReconciler;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Privacy\Application\PersonReferenceErasure;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -61,6 +62,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class TotpFactorErasureFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private string $subjectId;
 
@@ -85,7 +87,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
         $owned = ['identity_totp_factor' => 'user_id', 'identity_erasure_resweep' => 'subject_id'];
 
         foreach ($owned as $table => $column) {
-            $connection->executeStatement(
+            OwnerConnection::beside($connection)->executeStatement(
                 \sprintf('DELETE FROM %s WHERE %s = CAST(:id AS UUID)', $table, $column),
                 ['id' => $this->subjectId],
             );
@@ -153,6 +155,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
     {
         $connection = $this->connection();
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $this->seedCommittedSubjectWithAFactor();
@@ -164,7 +167,7 @@ final class TotpFactorErasureFunctionalTest extends KernelTestCase
             $this->assertSame('erasure', $this->keyState());
             $this->assertNotContains(
                 $this->scope(),
-                $this->service(SubjectErasureReconciler::class)->unreconciledScopes(),
+                (new DbalSubjectErasureReconciler($connection))->unreconciledScopes(),
                 'the tombstone of the erased factor has no GDPR_SUBJECT_ERASED entry naming its scope',
             );
             $evidence = $connection->fetchOne(

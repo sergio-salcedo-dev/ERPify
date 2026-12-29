@@ -11,6 +11,7 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * {@see SubjectErasureReconciler} via plain DBAL. A single `NOT EXISTS` join between the keystore's
@@ -27,6 +28,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * label is pinned by `CredentialRetiredDestroyReasonGateTest`. A `Document` scope's
  * erasure is recorded in the document's own custody, not as a `GDPR_SUBJECT_ERASED` audit entry, and is
  * reconciled against the document rows there; read here, every erased document would diverge for ever.
+ *
+ * It runs on the sweep connection: an entry belongs to the organization of whoever erased, or to none, and on the
+ * application's connection every destroyed key would be reported as one nothing attests.
  */
 #[AsAlias(SubjectErasureReconciler::class)]
 final readonly class DbalSubjectErasureReconciler implements SubjectErasureReconciler
@@ -38,14 +42,15 @@ final readonly class DbalSubjectErasureReconciler implements SubjectErasureRecon
     private const string SECOND_FACTOR_SCOPE_PREFIX = EncryptionScopeId::SECOND_FACTOR_TYPE . ':';
 
     public function __construct(
-        private Connection $connection,
+        #[Autowire(service: 'doctrine.dbal.sweep_connection')]
+        private Connection $sweepConnection,
     ) {
     }
 
     #[Override]
     public function unreconciledScopes(): array
     {
-        $scopes = $this->connection->fetchFirstColumn(
+        $scopes = $this->sweepConnection->fetchFirstColumn(
             'SELECT k.encryption_scope_id FROM dek_keystore k '
             . 'WHERE k.destroyed_at IS NOT NULL '
             . 'AND k.destroy_reason IS DISTINCT FROM :abortedUpload '

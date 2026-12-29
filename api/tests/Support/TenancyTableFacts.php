@@ -27,6 +27,9 @@ final readonly class TenancyTableFacts
      * @param list<string>                                       $provenKeyColumns           those a second policy, for
      *                                                                                       reads alone, compares with
      *                                                                                       the proven key
+     * @param bool                                               $holdsSharedRows            whether the policy is the
+     *                                                                                       one of a log some rows of
+     *                                                                                       which belong to nobody
      * @param string|null                                        $nobodysKeyColumn           the one a proven key shows
      *                                                                                       a row of nobody by, where
      *                                                                                       the policies are those of a
@@ -39,6 +42,7 @@ final readonly class TenancyTableFacts
         public array $uniquesWithoutOrganization,
         public ?bool $entityFixesOrganization,
         public bool $holdsRowsToOrganization,
+        public bool $holdsSharedRows,
         public array $provenKeyColumns = [],
         public ?string $nobodysKeyColumn = null,
     ) {

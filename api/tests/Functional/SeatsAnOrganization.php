@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional;
 
 use Doctrine\DBAL\Connection;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -21,6 +20,8 @@ use Erpify\Tests\Double\Tenancy\FixedTenantContext;
  */
 trait SeatsAnOrganization
 {
+    use ResolvesRowSecurity;
+
     private function enterOrganization(string $organizationId = FixedTenantContext::ORGANIZATION_ID): string
     {
         $this->seatOrganization($organizationId);
@@ -30,17 +31,6 @@ trait SeatsAnOrganization
         $context->enter($organizationId);
 
         return $organizationId;
-    }
-
-    /**
-     * The one the container's connections ask, for an adapter a test builds by hand.
-     */
-    private function rowSecurity(): RowSecurityOrganization
-    {
-        $rowSecurity = self::getContainer()->get(RowSecurityOrganization::class);
-        self::assertInstanceOf(RowSecurityOrganization::class, $rowSecurity);
-
-        return $rowSecurity;
     }
 
     private function seatOrganization(string $organizationId = FixedTenantContext::ORGANIZATION_ID): string

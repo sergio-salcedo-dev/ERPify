@@ -9,11 +9,14 @@ use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\TenancyPolicyClauses;
 use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableRules;
 use Override;
@@ -23,18 +26,21 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The policy of every `tenant-owned` table holds the application's own connection, over two organizations with rows
+ * The policy of every table that has one holds the application's own connection, over two organizations with rows
  * of their own and statements that name neither: what a query that forgot its predicate would send.
  *
  * What it cannot see is the sweep connection, a writer on the database's side, and a policy whose expression is
  * wrong in a way these two organizations do not exercise.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the seed, the registry and both connections
  */
 #[CoversNothing]
 final class RowSecurityEfficacyGateTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use ResolvesRowSecurity;
 
     private Connection $connection;
 
@@ -89,6 +95,25 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
                 $this->connection->fetchAllKeyValue($everything),
             );
         }
+    }
+
+    /** The rows of nobody of a log, which every reader above went without. */
+    #[Test]
+    public function aRowOfNobodyIsWrittenByWhoeverActsForNobodyAndReadByNone(): void
+    {
+        $id = Uuid::generate();
+        $insert = 'INSERT INTO audit_log (id, level, action, actor_type, correlation_id, metadata, occurred_on, '
+            . "organization_id) VALUES (?, 'activity', 'NOBODY', 'anonymous', gen_random_uuid(), '{}', now(), NULL)";
+        $read = 'SELECT COUNT(*) FROM audit_log WHERE id = ?';
+
+        $this->assertSame(1, $this->connection->executeStatement($insert, [$id]));
+        $this->assertSame(1, OwnerConnection::beside($this->connection)->fetchOne($read, [$id]));
+        $this->assertSame(0, $this->connection->fetchOne($read, [$id]), 'by whoever wrote it');
+
+        $this->service(ScopedTenantContext::class)->enter($this->mine->id);
+
+        $this->assertSame(0, $this->connection->fetchOne($read, [$id]), 'by an organization');
+        $this->assertRefused($insert, Uuid::generate());
     }
 
     #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]
@@ -152,7 +177,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
         $everything = \sprintf('SELECT id FROM %s', $table);
         $keyed = $this->ids($owner, \sprintf('%s WHERE %s = ?', $everything, $column), $key);
         $this->assertContains($id, $keyed);
-        $rowSecurity = $this->service(RowSecurityOrganization::class);
+        $rowSecurity = $this->rowSecurity();
 
         foreach ([null, $this->mine->id] as $organizationId) {
             $this->service(ScopedTenantContext::class)->enter($organizationId);
@@ -187,7 +212,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     public static function provideAProvenKeyShowsItsRowsAndLetsNobodyTouchThemCases(): iterable
     {
         foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
-            foreach (TenancyTableRules::provenKeyColumns($declaration) as $column) {
+            foreach (TenancyPolicyClauses::of($declaration)->provenKeyColumns as $column) {
                 yield $table . '.' . $column => [$table, $column];
             }
         }
@@ -251,7 +276,7 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     public static function provideARowOfNobodyIsShownByItsKeyAloneCases(): iterable
     {
         foreach (TenancyRegistry::read(\dirname(__DIR__, 3) . '/.tenancy-table-policy') as $table => $declaration) {
-            $column = TenancyTableRules::nobodysKeyColumn($declaration);
+            $column = TenancyPolicyClauses::of($declaration)->nobodysKeyColumn;
 
             if (null !== $column) {
                 yield $table => [$table, $column];

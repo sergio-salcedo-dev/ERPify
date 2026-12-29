@@ -19,6 +19,8 @@ use Override;
  */
 final class InMemoryAuditTimelineRepository implements AuditTimelineRepository
 {
+    public ?string $askedFor = null;
+
     public ?SearchCriteria $receivedCriteria = null;
 
     /**
@@ -32,8 +34,9 @@ final class InMemoryAuditTimelineRepository implements AuditTimelineRepository
      * @return Page<AuditTimelineEntry>
      */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(string $organizationId, SearchCriteria $criteria): Page
     {
+        $this->askedFor = $organizationId;
         $this->receivedCriteria = $criteria;
 
         return $this->page;

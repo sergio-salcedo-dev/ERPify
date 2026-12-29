@@ -63,6 +63,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the membership of the person locked out',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the membership of the person it is about',
+        'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
@@ -150,7 +151,7 @@ final class TenantContextOwnershipGateTest extends TestCase
      */
     private const array FINDS_BY_A_PROVEN_KEY = [
         'CanonicalImageFinder' => ['findOfNobody'],
-        'FindUserOrganizationId' => ['of'],
+        'FindUserOrganizationId' => ['of', 'soleOf'],
         'ImageRepository' => ['findOfNobody'],
         'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
         'MembershipRepository' => ['findByUserId', 'deleteAllForUser'],
@@ -177,6 +178,7 @@ final class TenantContextOwnershipGateTest extends TestCase
     private const array CALLS_A_READ_BY_A_PROVEN_KEY = [
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
+        'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
         'Iam/Identity/Infrastructure/Controller/UserAvatarGetController.php' => 'the row of a person already found '
             . 'among the people of the organization in context',
         'Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php' => 'whoever just signed in',
@@ -200,6 +202,17 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED . ', or an invitee whose '
             . 'invitation of this organization is being withdrawn',
         'Shared/Images/Application/CanonicalImageFinder.php' => 'its own callers, listed here',
+    ];
+
+    /**
+     * The methods that may reach the rows of the audit trail that name a person, whoever those rows belong to. They are
+     * the three steps of an erasure of that person, and a fourth is a way past the policy of the table.
+     */
+    private const array REACHES_THE_ROWS_OF_A_PERSON = [
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php' => ['countFor', 'anonymise'],
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php' => ['anonymise'],
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php' => ['lock'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['reachingRowsNaming'],
     ];
 
     #[Test]
@@ -337,8 +350,16 @@ final class TenantContextOwnershipGateTest extends TestCase
         return false;
     }
 
+    #[Test]
+    public function onlyTheErasureOfAPersonReachesTheirRowsInEveryOrganization(): void
+    {
+        $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsNaming('\breachingRowsNaming\b'), 'The '
+            . 'policy of audit_log opens the rows that name whoever this is given, in every organization, for reading '
+            . 'and for rewriting. A request that lists or shows the trail never needs it.');
+    }
+
     /**
-     * @return array<string, list<string>> the methods whose body names it, by path under `src`
+     * @return array<string, list<string>> the methods whose signature or body names it, by path under `src`
      */
     private function methodsNaming(string $pattern): array
     {
@@ -348,7 +369,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
                 if (1 === \preg_match('/' . $pattern . '/', $piece)) {
-                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
+                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $method) ? $method[0] : '';
                 }
             }
         }

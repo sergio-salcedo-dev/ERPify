@@ -20,8 +20,12 @@ use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Http\RecordingTimeLimit;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Backoffice\Audit\Infrastructure\SeedsAuditTimelineRows;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,12 +35,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(DbalAuditTimelineSnapshots::class)]
 #[CoversClass(DbalAuditTimelineSnapshot::class)]
 #[CoversClass(AuditExportBusy::class)]
 final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
     use SeedsAuditTimelineRows;
 
     private const string READER = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
@@ -47,6 +53,7 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->connection = $this->service(Connection::class);
         $this->deleteSeededRows($this->connection);
     }
@@ -71,7 +78,10 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
             $this->walk($this->open(SortDirection::ASC)),
         );
         $this->assertSame(
-            $this->actions($this->service(AuditTimelineRepository::class)->search($this->criteria())->items),
+            $this->actions($this->service(AuditTimelineRepository::class)->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                $this->criteria(),
+            )->items),
             \array_slice($newestFirst, 0, SearchCriteria::DEFAULT_LIMIT),
         );
     }
@@ -84,7 +94,7 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
 
         $before = \iterator_to_array($snapshot->entries(), false);
         $this->seedRows($this->connection, 5, from: 1000);
-        $this->connection->executeStatement("DELETE FROM audit_log WHERE action = 'ROW_7'");
+        OwnerConnection::beside($this->connection)->executeStatement("DELETE FROM audit_log WHERE action = 'ROW_7'");
         $this->connection->executeStatement(
             'UPDATE audit_log SET actor_erased = TRUE WHERE correlation_id = CAST(:correlation AS UUID)',
             ['correlation' => self::CORRELATION_ID],
@@ -95,6 +105,23 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
         $this->assertCount(150, $before);
         $this->assertSame(\serialize($before), \serialize($after));
         $this->assertCount(154, $this->walk($this->open()), 'a later snapshot sees the table as it now is');
+    }
+
+    /**
+     * Its connection is not the shared one, so what tells the policies whose rows these are has to come with it. The
+     * predicate is taken out of the question by asking for one organization's rows while another is in context.
+     */
+    #[Test]
+    public function thePolicyOfTheTableHoldsTheSnapshotsOwnConnection(): void
+    {
+        $this->seedRows($this->connection, 3);
+        $this->enterOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
+
+        $this->assertSame([], $this->walk($this->open()));
+
+        $this->enterOrganization();
+
+        $this->assertCount(3, $this->walk($this->open()));
     }
 
     #[Test]
@@ -116,6 +143,7 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
     public function aFilterTheListingRefusesIsRefusedHere(): void
     {
         $snapshot = $this->service(AuditTimelineSnapshots::class)->open(
+            FixedTenantContext::ORGANIZATION_ID,
             new SearchCriteria(filters: new Filters(Filter::eq('ip', '127.0.0.1'))),
             self::READER,
         );
@@ -150,6 +178,32 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
         $this->open()->close();
     }
 
+    /** Whoever of its people opens it, so one organization never holds every place. */
+    #[Test]
+    public function oneOrganizationHoldsOneSnapshotAndLeavesTheOthersTheirs(): void
+    {
+        $first = $this->open(openedBy: 'reader-0');
+        $other = null;
+
+        try {
+            $refused = null;
+
+            try {
+                $this->open(openedBy: 'reader-1');
+            } catch (AuditExportBusy $auditExportBusy) {
+                $refused = $auditExportBusy->getMessage();
+            }
+
+            $this->assertSame(AuditExportBusy::forOrganization()->getMessage(), $refused);
+            $other = $this->open(openedBy: 'reader-1', organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+        } finally {
+            $first->close();
+            $other?->close();
+        }
+
+        $this->open(openedBy: 'reader-1')->close();
+    }
+
     #[Test]
     public function theDeploymentHoldsTwoSnapshotsWhoeverOpensThem(): void
     {
@@ -158,7 +212,7 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
 
         try {
             for ($reader = 0; $reader < DbalAuditTimelineSnapshots::MAX_CONCURRENT; ++$reader) {
-                $held[] = $this->open(openedBy: 'reader-' . $reader);
+                $held[] = $this->open(openedBy: 'reader-' . $reader, organizationId: Uuid::generate());
             }
 
             $refused = null;
@@ -185,7 +239,11 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
     public function theServerEndsASnapshotThatOutlivesItsLimitAndGivesItsPlaceBack(): void
     {
         $this->seedRows($this->connection, 1);
-        $snapshot = $this->snapshots(maxMilliseconds: 200)->open($this->criteria(), self::READER);
+        $snapshot = $this->snapshots(maxMilliseconds: 200)->open(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->criteria(),
+            self::READER,
+        );
         $ended = false;
 
         try {
@@ -200,21 +258,53 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
         $this->assertTrue($ended);
     }
 
+    /**
+     * Another session holds the table, so whichever statement the snapshot sends first waits for ever.
+     */
     #[Test]
     public function aStatementThatOutlivesItsLimitFails(): void
     {
-        $this->seedRows($this->connection, 5_000);
-        $snapshot = $this->snapshots(statementMilliseconds: 1)->open(
-            new SearchCriteria(filters: new Filters(Filter::contains('action', 'no such action'))),
+        $holder = OwnerConnection::openBeside($this->connection);
+        $snapshot = $this->snapshots(statementMilliseconds: 200)->open(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->criteria(),
             self::READER,
         );
 
         try {
+            $holder->beginTransaction();
+            $holder->executeStatement('LOCK TABLE audit_log IN ACCESS EXCLUSIVE MODE');
             $this->expectException(DriverException::class);
+            $this->expectExceptionMessageIsOrContains('statement timeout');
             $this->walkOnly($snapshot);
         } finally {
             $snapshot->close();
+            $holder->close();
         }
+    }
+
+    /**
+     * What `contains` matches is read before the rows are. Read outside the snapshot, it would not name an action whose
+     * rows went meanwhile, and the second walk of an export would send fewer rows than the first one counted.
+     */
+    #[Test]
+    public function whatAContainsMatchesIsReadInTheSnapshotToo(): void
+    {
+        $this->seedRows($this->connection, 3);
+        $snapshot = $this->snapshots()->open(
+            FixedTenantContext::ORGANIZATION_ID,
+            new SearchCriteria(filters: new Filters(
+                Filter::eq('correlationId', self::CORRELATION_ID),
+                Filter::contains('action', 'row_'),
+            )),
+            self::READER,
+        );
+        $before = $this->walkOnly($snapshot);
+
+        $this->deleteSeededRows($this->connection);
+
+        $this->assertSame(['ROW_3', 'ROW_2', 'ROW_1'], $before);
+        $this->assertSame($before, $this->walk($snapshot));
     }
 
     #[Test]
@@ -222,7 +312,11 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
     {
         $this->seedRows($this->connection, 205);
         $timeLimit = new RecordingTimeLimit();
-        $snapshot = $this->snapshots($timeLimit)->open($this->criteria(), self::READER);
+        $snapshot = $this->snapshots($timeLimit)->open(
+            FixedTenantContext::ORGANIZATION_ID,
+            $this->criteria(),
+            self::READER,
+        );
         $this->walk($snapshot);
 
         $this->assertSame(\array_fill(0, 3, DbalAuditTimelineSnapshot::PAGE_BUDGET_SECONDS), $timeLimit->armed());
@@ -242,9 +336,16 @@ final class DbalAuditTimelineSnapshotsTest extends KernelTestCase
         );
     }
 
-    private function open(?SortDirection $direction = null, string $openedBy = self::READER): AuditTimelineSnapshot
-    {
-        return $this->service(AuditTimelineSnapshots::class)->open($this->criteria($direction), $openedBy);
+    private function open(
+        ?SortDirection $direction = null,
+        string $openedBy = self::READER,
+        string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): AuditTimelineSnapshot {
+        return $this->service(AuditTimelineSnapshots::class)->open(
+            $organizationId,
+            $this->criteria($direction),
+            $openedBy,
+        );
     }
 
     private function criteria(?SortDirection $direction = null): SearchCriteria

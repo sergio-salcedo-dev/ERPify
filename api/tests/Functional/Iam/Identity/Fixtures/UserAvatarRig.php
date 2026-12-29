@@ -75,7 +75,7 @@ trait UserAvatarRig
             ImageReleaseRig::purge($this->outside);
 
             foreach ($this->userIds as $userId) {
-                $this->outside->executeStatement('DELETE FROM audit_log WHERE resource_id = ?', [$userId]);
+                OwnerConnection::beside($this->outside)->delete('audit_log', ['resource_id' => $userId]);
                 $this->outside->executeStatement('DELETE FROM identity_user WHERE id = ?', [$userId]);
             }
 
@@ -192,7 +192,7 @@ trait UserAvatarRig
      */
     private function avatarAuditActions(string $userId): array
     {
-        $actions = $this->outside->fetchFirstColumn(
+        $actions = OwnerConnection::beside($this->outside)->fetchFirstColumn(
             'SELECT action FROM audit_log WHERE resource_type = ? AND resource_id = ? ORDER BY occurred_on, id',
             ['UserAvatar', $userId],
         );

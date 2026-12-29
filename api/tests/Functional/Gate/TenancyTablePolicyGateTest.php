@@ -125,6 +125,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertArrayHasKey('membership', $facts);
         $this->assertArrayHasKey('bank', $facts);
         $this->assertArrayHasKey('identity_user', $facts);
+        $this->assertArrayHasKey('audit_log', $facts);
         $this->assertTrue($facts['membership']->referencesOrganization);
         $this->assertTrue($facts['membership']->hasOrganizationLedIndex);
         $this->assertTrue($facts['bank']->entityFixesOrganization);
@@ -134,6 +135,9 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertNotSame([], $facts['identity_user']->uniquesWithoutOrganization);
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
+        $this->assertTrue($facts['audit_log']->holdsSharedRows);
+        $this->assertFalse($facts['audit_log']->holdsRowsToOrganization);
+        $this->assertFalse($facts['bank']->holdsSharedRows);
     }
 
     #[Test]
@@ -345,15 +349,17 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
 
         /** @var string $table */
         foreach ($this->connection->fetchFirstColumn(self::TABLES) as $table) {
+            $held = $policies[$table] ?? null;
             $facts[$table] = new TenancyTableFacts(
                 $columns[$table] ?? [],
                 \in_array($table, $references, true),
                 $led[$table] ?? false,
                 $uniques[$table] ?? [],
                 $entities[$table] ?? null,
-                isset($policies[$table]) && $policies[$table]->holdRowsToOrganization(),
-                isset($policies[$table]) ? $policies[$table]->provenKeyColumns() : [],
-                isset($policies[$table]) ? $policies[$table]->nobodysKeyColumn() : null,
+                true === $held?->holdRowsToOrganization(),
+                true === $held?->holdRowsOfALog(),
+                $held?->provenKeyColumns() ?? [],
+                $held?->nobodysKeyColumn(),
             );
         }
 

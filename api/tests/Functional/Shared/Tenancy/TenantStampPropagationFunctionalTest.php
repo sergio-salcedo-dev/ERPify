@@ -187,11 +187,16 @@ final class TenantStampPropagationFunctionalTest extends KernelTestCase
             }
         });
 
+        // One at a time: the clock of the suite stands still, and the queue promises no order between messages of the
+        // same instant.
         $this->publishUnder(self::ORGANIZATION, $rig, 'handled');
+        $rig->consume(1);
         $this->publishUnder(null, $rig, 'of-none');
+        $rig->consume(1);
         $this->publishUnder($other, $rig, 'failing');
+        $rig->consume(1);
         $this->publishUnder(null, $rig, 'of-none-after-a-failure');
-        $rig->consume(4);
+        $rig->consume(1);
 
         $this->assertSame([
             'handled' => self::ORGANIZATION,

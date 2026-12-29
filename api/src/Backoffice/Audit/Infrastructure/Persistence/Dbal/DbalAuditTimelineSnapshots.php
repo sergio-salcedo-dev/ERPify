@@ -18,14 +18,16 @@ use Throwable;
 /**
  * A snapshot is a `REPEATABLE READ, READ ONLY` transaction on a connection of its own. Its own, because the export
  * writes its audit row while the snapshot is open: on the shared connection that row would sit inside this
- * transaction, uncommitted until the last byte left and lost if the transfer broke.
+ * transaction, uncommitted until the last byte left and lost if the transfer broke. It carries the configuration of the
+ * shared one, and with it the middleware that tells the row-level security policies whose rows these are.
  *
  * An open transaction holds back vacuum and a connection slot, and the transfer goes at the client's pace, so the
  * server ends it after {@see self::MAX_SECONDS}, and any one statement after {@see self::STATEMENT_SECONDS}. Both
  * arrive as an exception, which is a refusal while the rows are being measured.
  *
- * The places are transaction-scoped advisory locks taken inside that transaction, so whatever ends it gives them back:
- * one per identity, and one of {@see self::MAX_CONCURRENT}. They are tried and never waited for.
+ * The places are transaction-scoped advisory locks taken inside that transaction, so whatever ends it gives them
+ * back: one per identity, one per organization, and one of {@see self::MAX_CONCURRENT}. They are tried and never
+ * waited for. An organization holds one, so it alone can never keep the others from exporting.
  */
 #[AsAlias(AuditTimelineSnapshots::class)]
 final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshots
@@ -37,6 +39,8 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
     public const int MAX_CONCURRENT = 2;
 
     private const string IDENTITY = 'audit.export.identity:';
+
+    private const string ORGANIZATION = 'audit.export.organization:';
 
     private const string PLACE = 'audit.export.place:';
 
@@ -50,7 +54,7 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
     }
 
     #[Override]
-    public function open(SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
+    public function open(string $organizationId, SearchCriteria $criteria, string $openedBy): AuditTimelineSnapshot
     {
         $dedicated = DriverManager::getConnection(
             $this->connection->getParams(),
@@ -62,7 +66,7 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
             $dedicated->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
             $dedicated->executeStatement(\sprintf('SET LOCAL transaction_timeout = %d', $this->maxMilliseconds));
             $dedicated->executeStatement(\sprintf('SET LOCAL statement_timeout = %d', $this->statementMilliseconds));
-            $this->takePlaces($dedicated, $openedBy);
+            $this->takePlaces($dedicated, $openedBy, $organizationId);
         } catch (Throwable $throwable) {
             $dedicated->close();
 
@@ -71,16 +75,21 @@ final readonly class DbalAuditTimelineSnapshots implements AuditTimelineSnapshot
 
         return new DbalAuditTimelineSnapshot(
             $dedicated,
-            $this->timeline->readingFrom($dedicated),
+            $this->timeline->overSnapshotOf($dedicated),
+            $organizationId,
             $criteria,
             $this->timeLimit,
         );
     }
 
-    private function takePlaces(Connection $dedicated, string $openedBy): void
+    private function takePlaces(Connection $dedicated, string $openedBy, string $organizationId): void
     {
         if (!$this->tryLock($dedicated, self::IDENTITY . \strtolower($openedBy))) {
             throw AuditExportBusy::forIdentity();
+        }
+
+        if (!$this->tryLock($dedicated, self::ORGANIZATION . \strtolower($organizationId))) {
+            throw AuditExportBusy::forOrganization();
         }
 
         for ($place = 0; $place < self::MAX_CONCURRENT; ++$place) {

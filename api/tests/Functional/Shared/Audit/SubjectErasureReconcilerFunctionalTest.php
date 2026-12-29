@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Audit;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalSubjectErasureReconciler;
 use Erpify\Shared\Crypto\Application\WrappedDek;
 use Erpify\Shared\Crypto\Domain\DestroyReason;
@@ -121,10 +120,8 @@ final class SubjectErasureReconcilerFunctionalTest extends KernelTestCase
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $connection = $entityManager->getConnection();
+        $connection = self::getContainer()->get('doctrine.dbal.sweep_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
         $connection->beginTransaction();
 
         try {

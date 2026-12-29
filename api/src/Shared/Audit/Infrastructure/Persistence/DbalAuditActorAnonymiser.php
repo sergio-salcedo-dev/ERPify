@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Shared\Audit\Application\ActorAnonymisationResult;
 use Erpify\Shared\Audit\Application\AuditActorAnonymiser;
 use Erpify\Shared\Audit\Domain\AuditRedaction;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -41,6 +42,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * therefore need {@see \Erpify\Shared\Audit\Application\AuditSubjectRowLock} over their union. Under that lock
  * this clause is redundant and free.
  *
+ * **It reaches the actor's rows whichever organization they belong to**, and those of none, through
+ * {@see RowSecurityOrganization::reachingRowsNaming()}: the policy of the table would otherwise show the caller its own
+ * organization's and the erasure would report success over the rest. The pseudonym is named with the person because the
+ * rewritten rows have to stay within reach.
+ *
  * Both operations guard the id with {@see Uuid::ensure()} at this edge: the only caller (the CLI) already
  * validates, so this is defence in depth — a future caller that skips that check fails on a malformed id
  * with a domain error here rather than a raw driver exception from the `CAST(… AS UUID)`.
@@ -50,6 +56,7 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
 {
     public function __construct(
         private Connection $connection,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -58,10 +65,10 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
     {
         Uuid::ensure($actorId);
 
-        $count = $this->connection->fetchOne(
+        $count = $this->rowSecurity->reachingRowsNaming([$actorId], fn (): mixed => $this->connection->fetchOne(
             'SELECT COUNT(*) FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID)',
             ['actor_id' => $actorId],
-        );
+        ));
 
         return \is_numeric($count) ? (int) $count : 0;
     }
@@ -73,18 +80,21 @@ final readonly class DbalAuditActorAnonymiser implements AuditActorAnonymiser
 
         $pseudonym = Uuid::generate();
 
-        $affectedRows = (int) $this->connection->executeStatement(
-            'UPDATE audit_log '
-            . 'SET actor_id = CAST(:pseudonym AS UUID), ip = :redacted, user_agent = :redacted, '
-            . 'actor_erased = TRUE, correlation_id = NULL '
-            . 'WHERE id IN ('
-            . 'SELECT id FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID) ORDER BY id FOR UPDATE'
-            . ')',
-            [
-                'pseudonym' => $pseudonym,
-                'redacted' => AuditRedaction::SENTINEL,
-                'actor_id' => $actorId,
-            ],
+        $affectedRows = $this->rowSecurity->reachingRowsNaming(
+            [$actorId, $pseudonym],
+            fn (): int => (int) $this->connection->executeStatement(
+                'UPDATE audit_log '
+                . 'SET actor_id = CAST(:pseudonym AS UUID), ip = :redacted, user_agent = :redacted, '
+                . 'actor_erased = TRUE, correlation_id = NULL '
+                . 'WHERE id IN ('
+                . 'SELECT id FROM audit_log WHERE actor_id = CAST(:actor_id AS UUID) ORDER BY id FOR UPDATE'
+                . ')',
+                [
+                    'pseudonym' => $pseudonym,
+                    'redacted' => AuditRedaction::SENTINEL,
+                    'actor_id' => $actorId,
+                ],
+            ),
         );
 
         return new ActorAnonymisationResult($pseudonym, $affectedRows);

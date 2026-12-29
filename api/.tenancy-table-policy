@@ -27,7 +27,11 @@
 #   identity      the row belongs to a person, who may be a member of several organizations. It reaches an
 #                 organization only through `membership`.
 #   shared-log    one table, rows of every organization and of none. A clause `<column> nullable` is checked,
-#                 and holds nothing else.
+#                 and holds nothing else. With `organization_id` as that column the table owes a foreign key to
+#                 `organization`, an index led by it and the clause `held by policy`: one forced row-level security
+#                 policy that shows an organization its rows and nobody the rows of none, lets a connection that acts
+#                 for nobody write a row of none, and opens the rows that name a person while that person is being
+#                 erased. The gate compares the policy's own text.
 #   platform      no row belongs to an organization or to a person.
 #
 # ` :: unscoped until mt-<n>` closes the line of a table that is not isolated yet and names the story that owes it,
@@ -74,7 +78,7 @@ identity_erasure_resweep        => identity
 iam_user_preferences            => identity
 
 # —— shared logs ——
-audit_log                       => shared-log :: one trail, no column yet :: unscoped until mt-9
+audit_log                       => shared-log :: organization_id nullable :: held by policy
 event_store                     => shared-log :: tenant_id nullable
 messenger_messages              => shared-log :: the organization travels in the envelope's stamp
 handled_domain_event            => shared-log :: keyed by event id
