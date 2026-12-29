@@ -31,6 +31,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * auto-rollback and shares the dev database connection.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one adapter against both roles, and the rows it must leave alone
  */
 #[CoversClass(DoctrineImageRepository::class)]
 final class DoctrineImageRepositoryTest extends KernelTestCase
