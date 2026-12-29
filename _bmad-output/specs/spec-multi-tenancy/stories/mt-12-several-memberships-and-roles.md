@@ -45,6 +45,10 @@ By the director under the owner's delegation, 2026-12-29.
   roles move then. `BankCountProjector` is the only projector and reads no event of a person. `UserRolesChanged` and
   `UserSuspended` keep their classes so stored rows decode; nothing writes them. None of the two is routed, so no queued
   message carries one. The previous worker cannot read an identity, and is stopped first, as for mt-6.
+  **The view broke the restore of an older dump**: `pg_restore --clean` drops only what its dump holds, and PostgreSQL refuses
+  to drop `membership` while `organization_people` reads it, so everything rolled back. `restore-prod.sh` now drops the views
+  first, in the same transaction. Run against PostgreSQL 19 with the command of the script: a dump without the view over a
+  database with it, the reverse, the same dump twice, and a truncated and an unreadable one, which change nothing and exit 75.
 - **c. The organization's row, `FOR NO KEY UPDATE`.** Only `ProvisionOrganization` writes that table, by insert. A foreign key
   takes `KEY SHARE`, which does not conflict. `erpify_app` has the `UPDATE` the lock needs. Two processes prove the three:
   two acts on the last two administrators, in both orders, and somebody joining while the lock is held.
@@ -440,3 +444,26 @@ Why: the first moves an authority and is the one that may need reverting alone; 
 - §7: the bit of the refusal; a stolen session reaches every organization of the person; realtime for up to 15 minutes.
 - ADR: rows about a person of two organizations that are nobody's; the id of a pending row changes when a known person accepts.
 - `authorization-model-boundaries` D2 to D5, `identity-invitation-lifecycle` D2, D3, D5, D8 and D13, and `tenancy-model` D16 and D17 are amended by the pull request that makes each true.
+
+## Falsified, in the first pull request
+
+| Removed | Red |
+| --- | --- |
+| the refusal of a suspended member on each request | `ActiveMembershipFunctionalTest`, `ActiveMembershipListenerTest` |
+| the lock of the organization's row | the race of the last two administrators |
+| the renewal of the realtime cookie after a role is lost (seen before it was written) | `RealtimeCookieEndsWithTheSessionFunctionalTest` |
+| the views dropped before a restore (run against PostgreSQL) | the restore of a dump older than the view |
+
+## Verification of the first pull request
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `make php.unit` | 0 | 8692 tests, 19 skipped |
+| `make php.behat` | 0 | 786 scenarios |
+| `make php.stan`, `php.md`, `php.cs.dry-run`, `php.deptrac` | 0 | |
+| `make -k php.quality.dry-run` | 2 | one red member left, `composer.check.missing-deps`: the local container has no `apcu`; CI arbitrates it |
+| the migration down and up over the seeded people | 0 | the same 14 memberships, by a hash of status and roles |
+| `make db.diff` | 2 | "No changes detected", which that command reports as an error |
+| `npx vitest run`, ESLint, `lint:graph`, `tsc`, Prettier | 0 | 4139 tests before main's realtime was merged |
+
+Not run here: the browser suite, which CI runs, and a deployment on a real server. The seed of that suite was run on its own.

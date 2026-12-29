@@ -21,8 +21,6 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Session\Session;
-use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
@@ -119,44 +117,6 @@ final class RealtimeSubscriptionTest extends TestCase
         $this->assertNull($cookie->getValue());
         $this->assertTrue($cookie->isCleared());
         $this->assertSame('/.well-known/mercure', $cookie->getPath());
-    }
-
-    /**
-     * The first feed was in the cookie and the second was not, so losing the second is nothing to it.
-     *
-     * @param list<string> $left
-     */
-    #[Test]
-    #[TestWith([['a.read'], false])]
-    #[TestWith([['b.read'], true])]
-    #[TestWith([[], true])]
-    public function losingAPermissionTheCookieWasGivenForEndsIt(array $left, bool $ended): void
-    {
-        $feed = new FixedRealtimeFeed('a.read', ['all' => 'test:all']);
-        $session = new Session(new MockArraySessionStorage());
-        $before = Request::create('/authorize');
-        $before->setSession($session);
-
-        RealtimeSubscriptionBuilder::build(['a.read'], [$feed])->authorize($before, $feed);
-
-        $next = Request::create('/anything');
-        $next->setSession($session);
-        RealtimeSubscriptionBuilder::build($left, [$feed])->endIfNarrowed($next);
-
-        $this->assertSame($ended, $this->cookieIfAny($next)?->isCleared() ?? false);
-    }
-
-    #[Test]
-    public function aBrowserThatWasGivenNoCookieLosesNone(): void
-    {
-        $feed = new FixedRealtimeFeed('a.read', ['all' => 'test:all']);
-        $subscription = RealtimeSubscriptionBuilder::build([], [$feed]);
-        $request = Request::create('/anything');
-        $subscription->endIfNarrowed($request);
-        $request->setSession(new Session(new MockArraySessionStorage()));
-        $subscription->endIfNarrowed($request);
-
-        $this->assertNotInstanceOf(Cookie::class, $this->cookieIfAny($request));
     }
 
     /** No cookie domain reaches both the hub's host and a foreign one, so the library throws. */

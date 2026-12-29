@@ -98,12 +98,29 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
         $this->assertSame(0, $this->restore([])['exit']);
         $restores = \array_values(\array_filter(
             $this->calls(),
-            static fn (string $call): bool => \str_contains($call, 'pg_restore -U'),
+            static fn (string $call): bool => \str_contains($call, 'pg_restore --clean'),
         ));
 
         $this->assertCount(1, $restores);
         $this->assertStringContainsString(' --no-owner ', $restores[0]);
         $this->assertStringContainsString(' --no-privileges ', $restores[0]);
+    }
+
+    /**
+     * A dump older than a view does not drop it, and the table it reads could then not be dropped either. In the
+     * transaction of the restore, so one that rolls back keeps them.
+     */
+    #[Test]
+    public function theViewsGoInsideTheTransactionOfTheRestore(): void
+    {
+        $this->assertSame(0, $this->restore([])['exit']);
+
+        $this->assertCount(1, \array_filter(
+            $this->calls(),
+            static fn (string $call): bool => \str_contains($call, 'pg_restore --clean')
+                && \str_contains($call, 'DROP VIEW IF EXISTS')
+                && \str_contains($call, '"BEGIN;" "$DROP_VIEWS"'),
+        ));
     }
 
     #[Test]
@@ -233,7 +250,7 @@ final class RestoreProdRecoveryModeGateTest extends ProdBackupScriptTestCase
 
         foreach ($this->calls() as $call) {
             $kinds[] = match (true) {
-                \str_contains($call, 'pg_restore -U') => 'pg_restore',
+                \str_contains($call, 'pg_restore --clean') => 'pg_restore',
                 \str_contains($call, 'database:roles:assert') => 'run roles',
                 \str_contains($call, 'replay-ledger') => 'run replay',
                 \str_contains($call, 'set-override') => 'run set-override',

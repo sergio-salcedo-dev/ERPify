@@ -61,7 +61,7 @@ abstract class ProdBackupScriptTestCase extends TestCase
           config) printf '%s\n' "$FAKE_SERVICES" ;;
           exec)
             case "$*" in
-              *"pg_restore -U"*) FAKE_SCRIPT_PID=$PPID exec sh -c "${*: -1}" ;;
+              *"pg_restore --clean"*) FAKE_SCRIPT_PID=$PPID exec sh -c "${*: -1}" ;;
               *"pg_restore -f - "*) cat ;;
               *pg_dump*) cat "$FAKE_DUMP" ;;
               *"psql "*)
@@ -96,6 +96,15 @@ abstract class ProdBackupScriptTestCase extends TestCase
         exit "${FAKE_PGRESTORE_EXIT:-0}"
         SH;
 
+    /**
+     * The psql the restore feeds: it keeps the transaction it was given and proves a commit only where one is asked.
+     */
+    private const string FAKE_PSQL = <<<'SH'
+        #!/usr/bin/env bash
+        cat > "$FAKE_CALLS.transaction"
+        ! grep -qx 'COMMIT;' "$FAKE_CALLS.transaction" || echo committed
+        SH;
+
     /** Free space is the real one unless a case names it: the volume is asked as `.`, the host by its path. */
     private const string FAKE_DF = <<<'SH'
         #!/usr/bin/env bash
@@ -119,7 +128,12 @@ abstract class ProdBackupScriptTestCase extends TestCase
         \file_put_contents($this->directory . '/live-keys', '');
         \file_put_contents($this->directory . '/sql', '');
 
-        $commands = ['docker' => self::FAKE_DOCKER, 'pg_restore' => self::FAKE_PG_RESTORE, 'df' => self::FAKE_DF];
+        $commands = [
+            'docker' => self::FAKE_DOCKER,
+            'pg_restore' => self::FAKE_PG_RESTORE,
+            'psql' => self::FAKE_PSQL,
+            'df' => self::FAKE_DF,
+        ];
 
         foreach ($commands as $name => $body) {
             \file_put_contents($this->directory . '/bin/' . $name, $body);

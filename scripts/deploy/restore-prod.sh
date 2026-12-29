@@ -322,9 +322,23 @@ log_info "Stopping writers (${writers[*]}) …"
 writers_stopped=1
 compose stop "${writers[@]}"
 
-# --single-transaction wraps the whole restore (including the --clean DROPs) in
-# one BEGIN/COMMIT: any error rolls the database back to its pre-restore state
-# instead of leaving it half-restored. It implies --exit-on-error.
+# One transaction holds the whole restore, the --clean DROPs included: any error rolls the database back to its
+# pre-restore state instead of leaving it half-restored. COMMIT is sent only when pg_restore has read the whole archive,
+# and the word after it is the only proof that it was reached: psql leaves with 0 when its input merely ends.
+#
+# The views go first. A dump older than a view does not drop it, and PostgreSQL refuses to drop a table a view reads, so
+# the restore could never go back past the release that added one. A dump that has them creates them again. The views of
+# an extension are the extension's.
+# shellcheck disable=SC2016
+drop_views='DO $$
+DECLARE dropped text;
+BEGIN
+  FOR dropped IN
+    SELECT format('\''DROP VIEW IF EXISTS public.%I CASCADE'\'', c.relname) FROM pg_class c
+    WHERE c.relkind = '\''v'\'' AND c.relnamespace = '\''public'\''::regnamespace AND NOT EXISTS (
+      SELECT FROM pg_depend d WHERE d.classid = '\''pg_class'\''::regclass AND d.objid = c.oid AND d.deptype = '\''e'\'')
+  LOOP EXECUTE dropped; END LOOP;
+END $$;'
 log_info "Restoring database from $db_file …"
 # The single quotes are load-bearing: $POSTGRES_USER and $POSTGRES_DB are the
 # container's environment, expanded by the shell inside it. Expanding them here
@@ -335,10 +349,14 @@ log_info "Restoring database from $db_file …"
 hold_reason="the outcome of pg_restore is unknown"
 status=0
 # shellcheck disable=SC2016
-compose exec -T database sh -c '
-  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists \
-    --no-owner --no-privileges --single-transaction && exit 0
-  status=$?; [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
+compose exec -T -e DROP_VIEWS="$drop_views" database sh -c '
+  proof=$({
+    printf "%s\n" "BEGIN;" "$DROP_VIEWS"
+    pg_restore --clean --if-exists --no-owner --no-privileges -f - && printf "%s\n" "COMMIT;" "\\echo committed"
+  } | psql -X -q -v ON_ERROR_STOP=1 -o /dev/null -U "$POSTGRES_USER" -d "$POSTGRES_DB")
+  status=$?
+  [ "$proof" = committed ] && exit 0
+  [ "$status" -ge 128 ] && exit "$status"; exit 75' < "$db_file" || status=$?
 if (( status == 75 )); then
   hold_reason="$inherited_hold"
   log_error "pg_restore failed and rolled back: the database is what it was before this run."

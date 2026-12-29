@@ -124,7 +124,7 @@ dump and restore, in this order:
    accepted after it is lost. Stop public traffic and drain the writers and workers of the old stack, keep
    its `database` service running, then take the final backup.
 2. **Prepare the target before confirming anything.** `restore-prod.sh` runs
-   `pg_restore --clean --if-exists --single-transaction` against the `database` service of the Compose
+   `pg_restore --clean --if-exists` in one transaction against the `database` service of the Compose
    project it selects, so pointing it at the old project overwrites the old database. Bring the new
    image up on a **new** volume with an empty database, check which project and volume the script will
    address, and keep the document storage volume: its files are in neither artifact of the backup. The
@@ -187,6 +187,9 @@ docker compose -f compose.yaml -f compose.prod.yaml exec -T database \
     --no-owner --no-privileges \
     < backup-<timestamp>.pgdump
 ```
+
+Over a database that has a view the dump does not know, drop the view first (`DROP VIEW public.<name>;`): PostgreSQL
+refuses to drop a table a view reads. `make restore.prod` does it by itself, in the transaction of the restore.
 
 ---
 
