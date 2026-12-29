@@ -25,12 +25,12 @@ export function addressesOf(answer: unknown, topics: readonly RealtimeTopic[]): 
     if (typeof given !== "string" || given === "") {
       return null;
     }
-    // The hub compares topics byte by byte and the API writes ids in lower case.
-    const address = id === undefined ? given : given.replace(PLACEHOLDER, id.toLowerCase());
-    if (PLACEHOLDER.test(address)) {
+    // The hub compares topics byte by byte and the API writes ids in lower case. An id
+    // with no place to go, or a place with no id, is a topic that means something else now.
+    if (PLACEHOLDER.test(given) !== (id !== undefined)) {
       return null;
     }
-    addresses.push(address);
+    addresses.push(id === undefined ? given : given.replace(PLACEHOLDER, id.toLowerCase()));
   }
 
   return addresses;

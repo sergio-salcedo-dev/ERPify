@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { ApiResponseBody } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 
 /**
  * Mocked-route fixtures for the STANDALONE, cross-bank accounts surface:
@@ -72,6 +73,16 @@ const LIST_PATH = /\/api\/v1\/backoffice\/bank-accounts(\?.*)?$/;
 const IBAN_LOOKUP_PATH = /\/api\/v1\/backoffice\/bank-accounts\/iban-lookup$/;
 const ITEM_PATH = /\/api\/v1\/backoffice\/bank-accounts\/[^/?#]+$/;
 
+const ORGANIZATION = "urn:erpify:org:cccccccc-cccc-4ccc-8ccc-000000000003:backoffice";
+
+const REALTIME_TOPICS: ApiResponseBody<"backoffice_bank_account_realtime_authorize", 200> = {
+  data: {
+    collection: `${ORGANIZATION}:bankaccounts`,
+    bankCollection: `${ORGANIZATION}:bank:{bankId}:accounts`,
+    detail: `${ORGANIZATION}:bankaccount:{id}`,
+  },
+};
+
 async function fulfillJson(route: Route, status: number, body: unknown): Promise<void> {
   await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 }
@@ -88,9 +99,9 @@ export async function mockBankAccountsListApi(
 ): Promise<BankAccountsListApi> {
   let rows = [...initialRows];
 
-  // Authorize is faked to succeed so the (faked) EventSource opens; no real
-  // subscriber cookie is needed because the transport itself is stubbed.
-  await page.route(AUTHORIZE_PATH, (route) => route.fulfill({ status: 204 }));
+  // The hook opens a stream only on the topics this answers. No cookie comes with
+  // it, because the transport itself is stubbed.
+  await page.route(AUTHORIZE_PATH, (route) => fulfillJson(route, 200, REALTIME_TOPICS));
 
   await page.route(
     (url) => LIST_PATH.test(url.pathname) && !ITEM_PATH.test(url.pathname),
@@ -162,6 +173,8 @@ export async function installFakeMercure(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const instances: Array<{ onmessage: ((event: { data: string }) => void) | null }> = [];
     class FakeEventSource {
+      static readonly CLOSED = 2;
+      readonly readyState = 1;
       onmessage: ((event: { data: string }) => void) | null = null;
       onerror: (() => void) | null = null;
       onopen: (() => void) | null = null;

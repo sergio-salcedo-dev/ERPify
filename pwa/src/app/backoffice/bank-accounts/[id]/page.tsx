@@ -66,7 +66,8 @@ export default function BankAccountDetailPage() {
   const t = useTranslations("bankAccounts");
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const id = params?.id ?? "";
+  // The API writes ids in lower case, and every event is matched against this one.
+  const id = (params?.id ?? "").toLowerCase();
   const [state, setState] = useState<State>(ViewStatus.LOADING);
   const [account, setAccount] = useState<BankAccount | null>(null);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);

@@ -17,8 +17,15 @@ export interface MercureSubscribeOptions {
    */
   onError?: () => void;
   /**
+   * Invoked when the transport gives the stream up: the hub refused it (no valid cookie, too many
+   * streams) and nothing reconnects on its own. The caller authorizes and subscribes again.
+   */
+  onRefused?: () => void;
+  /** The stream opens after a gap, so its first open is a re-open too. */
+  afterGap?: boolean;
+  /**
    * Invoked when the stream re-opens after a drop — i.e. on every successful
-   * (re)connection *except the first*. The transport reconnects on its own and
+   * (re)connection *except the first*, unless `afterGap`. The transport reconnects on its own and
    * any updates published during the gap are lost, so this lets the caller
    * refetch to reconcile the view with the source of truth. It never fires on the
    * initial connection (the caller already holds fresh data then).

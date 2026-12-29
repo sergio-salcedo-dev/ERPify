@@ -27,6 +27,10 @@ describe("addressesOf", () => {
   it("answers null rather than a template when a topic needs an id it was not given", () => {
     expect(addressesOf(ANSWER, [{ name: "detail" }])).toBeNull();
   });
+
+  it("answers null when a topic has no place for the id it was given", () => {
+    expect(addressesOf(ANSWER, [{ name: "collection", id: "0190abcd" }])).toBeNull();
+  });
 });
 
 describe("the addresses of the topics", () => {

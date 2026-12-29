@@ -21,7 +21,7 @@ export interface UseMercureRealtimeOptions<E> {
   onEvent: (event: E) => void;
   /**
    * Invoked whenever updates may have been missed: the stream re-opened after a drop, was opened
-   * again on other topics, or opened late. Never on the initial connect. Refetch here to reconcile updates missed during the reconnect gap.
+   * again, or opened late. Always once the stream is open, and never on the initial connect. Refetch here to reconcile.
    */
   onReconnect?: () => void;
   /**
@@ -78,12 +78,15 @@ function isTerminalDenial(error: unknown): boolean {
  */
 export const REARM_DELAY_MS = 5 * 60 * 1000;
 
+/** The least time between two attempts at a stream the hub refuses. */
+export const REOPEN_PAUSE_MS = 30 * 1000;
+
 /**
  * Subscribes to Mercure topics, authorizes (mints the subscriber cookie) before
  * opening the stream, and dispatches typed events to `onEvent`. Re-mints the
  * cookie on stream error so the EventSource's automatic reconnect stays
- * authorized, opens it again when the API answers other topics, and abandons it
- * when that re-mint is refused for good.
+ * authorized, opens it again when the API answers other topics or the hub refused
+ * it, and abandons it when that re-mint is refused for good.
  * Reusable across every entity's realtime feed; failures are routed through
  * `telemetry` (never user-facing). No-op on the server and when `topics` is empty.
  */
@@ -126,14 +129,20 @@ export function useMercureRealtime<E>({
   });
 
   // Best-effort re-mint on reconnect; swallow + report, never throw. Answers "denied" when the
-  // refusal is terminal, so the caller can drop a stream that will never be authorized again.
-  // The two outcomes carry distinct messages: telemetry coalesces on (level, scope, message),
+  // refusal is terminal, so the caller can drop a stream that will never be authorized again, and
+  // null when the API answered no topics, which leaves the stream open on the ones it has.
+  // The outcomes carry distinct messages: telemetry coalesces on (level, scope, message),
   // so sharing one would let a preceding transient failure swallow the report of a feed that
   // just went dead for good — the single diagnostic that matters here.
   const refreshAuthorization = useEffectEvent(
-    async (topicList: readonly RealtimeTopic[]): Promise<string[] | null | "denied"> => {
+    async (topicList: readonly RealtimeTopic[]): Promise<string[] | null | "denied" | "failed"> => {
       try {
-        return await authorize(authorizePath, topicList);
+        const addresses = await authorize(authorizePath, topicList);
+        if (addresses === null) {
+          telemetry.warn("realtime answered no topics", { scope });
+        }
+
+        return addresses;
       } catch (error) {
         const terminal = isTerminalDenial(error);
         const message = terminal
@@ -141,7 +150,7 @@ export function useMercureRealtime<E>({
           : "subscriber-cookie refresh failed";
         telemetry.warn(message, { scope, cause: error });
 
-        return terminal ? "denied" : null;
+        return terminal ? "denied" : "failed";
       }
     },
   );
@@ -162,15 +171,15 @@ export function useMercureRealtime<E>({
     let cancelled = false;
     let refreshing = false;
     let reArmed = false;
+    let openedAt = 0;
     let reArmTimer: ReturnType<typeof setTimeout> | undefined;
     let removeVisibilityWait: (() => void) | undefined;
 
-    // One bounded attempt, never a loop: a feed abandoned after a terminal denial is re-armed at
-    // most once per effect lifetime (the earlier re-authorise loop was cut deliberately). A second
-    // refusal, or a failure of this attempt, leaves the feed abandoned until a remount or a
-    // `topicsKey`/`authorizePath` change. An answer without topics is not a refusal and asks again
-    // without spending it. A hidden tab waits for visibility instead of spending a
-    // request nobody can see, and cleanup cancels the timer and the visibility wait.
+    // One attempt at a feed with no stream. A terminal denial is re-armed at most once per effect
+    // lifetime, so it never loops: a second one leaves the feed abandoned until a remount or a
+    // `topicsKey`/`authorizePath` change. An answer without topics and a transient failure are not
+    // refusals and ask again without spending it. A hidden tab waits for visibility instead of
+    // spending a request nobody can see, and cleanup cancels the timer and the visibility wait.
     const attemptReArm = async (): Promise<void> => {
       try {
         const addresses = await authorize(authorizePath, topicList);
@@ -181,16 +190,23 @@ export function useMercureRealtime<E>({
           waitForTopics();
           return;
         }
-        openStream(addresses);
-        handleReconnect();
+        openStream(addresses, true);
       } catch (error) {
+        if (cancelled) {
+          return;
+        }
+        if (isTerminalDenial(error)) {
+          scheduleReArm();
+        } else {
+          attemptLater(REARM_DELAY_MS);
+        }
         telemetry.warn("realtime re-arm failed", { scope, cause: error });
       }
     };
 
     const waitForTopics = (): void => {
+      attemptLater(REARM_DELAY_MS);
       telemetry.warn("realtime answered no topics", { scope });
-      attemptLater();
     };
 
     const scheduleReArm = (): void => {
@@ -198,10 +214,22 @@ export function useMercureRealtime<E>({
         return;
       }
       reArmed = true;
-      attemptLater();
+      attemptLater(REARM_DELAY_MS);
     };
 
-    const attemptLater = (): void => {
+    // The hub refused the stream and the browser will not ask again: most often the cookie was gone
+    // when it reconnected. At once the first time, paced when the hub goes on refusing.
+    const handleRefusedStream = (): void => {
+      if (cancelled || subscription === undefined) {
+        return;
+      }
+      subscription.close();
+      subscription = undefined;
+      attemptLater(Math.max(0, openedAt + REOPEN_PAUSE_MS - Date.now()));
+    };
+
+    const attemptLater = (delay: number): void => {
+      clearTimeout(reArmTimer);
       reArmTimer = setTimeout(() => {
         reArmTimer = undefined;
         if (cancelled) {
@@ -225,7 +253,7 @@ export function useMercureRealtime<E>({
           return;
         }
         void attemptReArm();
-      }, REARM_DELAY_MS);
+      }, delay);
     };
 
     // The transport reconnects on its own, so a refusal that stands would be re-authorized on
@@ -249,17 +277,17 @@ export function useMercureRealtime<E>({
       void (async (): Promise<void> => {
         try {
           const answer = await refreshAuthorization(topicList);
-          if (cancelled || answer === null) {
+          // The stream may have been refused, and given up, while this was asked.
+          if (cancelled || subscription === undefined || answer === null || answer === "failed") {
             return;
           }
           if (answer === "denied") {
-            subscription?.close();
+            subscription.close();
             subscription = undefined;
             scheduleReArm();
           } else if (JSON.stringify(answer) !== JSON.stringify(openAddresses)) {
-            subscription?.close();
-            openStream(answer);
-            handleReconnect();
+            subscription.close();
+            openStream(answer, true);
           }
         } catch {
           // Reporting the refusal is itself fallible (the telemetry singleton fans out to real
@@ -271,10 +299,13 @@ export function useMercureRealtime<E>({
       })();
     };
 
-    function openStream(addresses: readonly string[]): void {
+    function openStream(addresses: readonly string[], afterGap: boolean): void {
       openAddresses = addresses;
+      openedAt = Date.now();
       subscription = mercureSubscriber.subscribe(addresses, (data) => dispatch(data), {
         onError: handleStreamError,
+        onRefused: handleRefusedStream,
+        afterGap,
         onReconnect: () => handleReconnect(),
       });
     }
@@ -288,7 +319,7 @@ export function useMercureRealtime<E>({
         if (addresses === null) {
           waitForTopics();
         } else {
-          openStream(addresses);
+          openStream(addresses, false);
         }
       } catch (error) {
         // Best-effort: a missing cookie, an absent EventSource (SSR/test), or a
