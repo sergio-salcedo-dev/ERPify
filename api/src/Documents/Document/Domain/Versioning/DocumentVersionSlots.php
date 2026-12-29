@@ -29,7 +29,7 @@ interface DocumentVersionSlots
      *
      * @return bool whether the series still admits a take; `false` once a series erasure has closed it
      */
-    public function lockSeries(string $seriesId): bool;
+    public function lockSeries(string $organizationId, string $seriesId): bool;
 
     /**
      * Closes the series to every later take: one statement in its own transaction, which waits for a take holding the
@@ -43,7 +43,7 @@ interface DocumentVersionSlots
      * @return bool whether THIS call closed it; `false` when it was already closed, which the statement itself decides
      *              so that two callers can never both believe they closed it
      */
-    public function closeSeries(string $seriesId): bool;
+    public function closeSeries(string $organizationId, string $seriesId): bool;
 
     /**
      * Opens a closed series again, under the same contract as {@see closeSeries()}. Only the series erasure calls it,
@@ -52,7 +52,7 @@ interface DocumentVersionSlots
      *
      * @throws SeriesErasureStopped when a take held the series row past the wait; the series stays closed
      */
-    public function reopenSeries(string $seriesId): void;
+    public function reopenSeries(string $organizationId, string $seriesId): void;
 
     /**
      * Whether a live version exists anywhere below the document, read without a lock by one recursive query. Under the
@@ -61,11 +61,11 @@ interface DocumentVersionSlots
      * holds the slot, so a reopen that lost the race to a concurrent reopen of the same version reaches its
      * compare-and-set and is refused there as not reopenable, not as a slot conflict.
      */
-    public function isSlotHeld(string $predecessorId, ?string $exceptId = null): bool;
+    public function isSlotHeld(string $organizationId, string $predecessorId, ?string $exceptId = null): bool;
 
     /**
      * Whether a series erasure has closed the series, read without a lock: the early refusal of a new-version declare.
      * The commit decides again under the series lock ({@see lockSeries()}).
      */
-    public function isSeriesClosed(string $seriesId): bool;
+    public function isSeriesClosed(string $organizationId, string $seriesId): bool;
 }

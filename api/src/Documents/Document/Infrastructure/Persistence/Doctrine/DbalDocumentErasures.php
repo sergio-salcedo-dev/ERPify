@@ -6,11 +6,8 @@ namespace Erpify\Documents\Document\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Types\Types;
-use Erpify\Documents\Document\Domain\CustodyEvent;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Erasure\DocumentErasures;
-use Erpify\Documents\Document\Domain\Erasure\ErasedObject;
 use Erpify\Documents\Document\Domain\Erasure\ErasureLimits;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
@@ -57,7 +54,7 @@ final readonly class DbalDocumentErasures implements DocumentErasures
     }
 
     #[Override]
-    public function markErased(string $documentId): bool
+    public function markErased(string $organizationId, string $documentId): bool
     {
         Uuid::ensure($documentId);
 
@@ -65,10 +62,11 @@ final readonly class DbalDocumentErasures implements DocumentErasures
         // slot column, so what a worker holds in them is neither read nor written.
         return 1 === $this->connection->executeStatement(
             'UPDATE document SET state = :erased, filename_ciphertext = NULL '
-            . 'WHERE id = CAST(:id AS UUID) AND state IN (:states)',
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state IN (:states)',
             [
                 'erased' => DocumentState::Erased->value,
                 'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'states' => \array_map(static fn (DocumentState $state): string => $state->value, self::NON_TERMINAL),
             ],
             ['states' => ArrayParameterType::STRING],
@@ -76,72 +74,38 @@ final readonly class DbalDocumentErasures implements DocumentErasures
     }
 
     #[Override]
-    public function awaitingObjectDeletion(int $limit, ?string $afterId = null): array
-    {
-        $after = null === $afterId ? '' : ' AND id > CAST(:after AS UUID)';
-        $parameters = ['erased' => DocumentState::Erased->value, 'limit' => $limit];
-
-        if (null !== $afterId) {
-            $parameters['after'] = \strtolower($afterId);
-        }
-
-        /** @var list<array{id: string, scope_id: string}> $rows */
-        $rows = $this->connection->fetchAllAssociative(
-            'SELECT id, scope_id FROM document WHERE state = :erased AND object_deleted_at IS NULL'
-            . $after . ' ORDER BY id LIMIT :limit',
-            $parameters,
-            ['limit' => Types::INTEGER],
-        );
-
-        return \array_map(
-            static fn (array $row): ErasedObject => new ErasedObject($row['id'], $row['scope_id']),
-            $rows,
-        );
-    }
-
-    #[Override]
-    public function markObjectDeleted(string $documentId): bool
+    public function markObjectDeleted(string $organizationId, string $documentId): bool
     {
         Uuid::ensure($documentId);
 
         return 1 === $this->connection->executeStatement(
             'UPDATE document SET object_deleted_at = NOW() '
-            . 'WHERE id = CAST(:id AS UUID) AND state = :erased AND object_deleted_at IS NULL',
-            ['id' => \strtolower($documentId), 'erased' => DocumentState::Erased->value],
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state = :erased AND '
+            . 'object_deleted_at IS NULL',
+            [
+                'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
+                'erased' => DocumentState::Erased->value,
+            ],
         );
     }
 
     #[Override]
-    public function reopenObjectDeletion(string $documentId): bool
+    public function reopenObjectDeletion(string $organizationId, string $documentId): bool
     {
         Uuid::ensure($documentId);
 
         return 1 === $this->connection->executeStatement(
             'UPDATE document SET object_deleted_at = NULL, derivatives_released_at = NULL, '
             . 'derivatives_requested_at = NULL, erasure_reopened_at = NOW() '
-            . 'WHERE id = CAST(:id AS UUID) AND state = :erased '
+            . 'WHERE id = CAST(:id AS UUID) AND organization_id = :organization_id AND state = :erased '
             . 'AND (object_deleted_at IS NOT NULL OR derivatives_released_at IS NOT NULL '
             . 'OR derivatives_requested_at IS NOT NULL)',
-            ['id' => \strtolower($documentId), 'erased' => DocumentState::Erased->value],
-        );
-    }
-
-    #[Override]
-    public function objectsOverdue(int $olderThanSeconds, int $limit): array
-    {
-        /** @phpstan-var list<string> */
-        return $this->connection->fetchFirstColumn(
-            'SELECT d.id FROM document d WHERE d.state = :erased AND d.object_deleted_at IS NULL AND EXISTS ('
-            . 'SELECT 1 FROM document_custody c WHERE c.document_id = d.id AND c.event = :event '
-            . 'AND GREATEST(c.created_at, d.erasure_reopened_at) < NOW() - make_interval(secs => :age)) '
-            . 'ORDER BY d.id LIMIT :limit',
             [
+                'id' => \strtolower($documentId),
+                'organization_id' => $organizationId,
                 'erased' => DocumentState::Erased->value,
-                'event' => CustodyEvent::Erased->value,
-                'age' => $olderThanSeconds,
-                'limit' => $limit,
             ],
-            ['age' => Types::INTEGER, 'limit' => Types::INTEGER],
         );
     }
 }

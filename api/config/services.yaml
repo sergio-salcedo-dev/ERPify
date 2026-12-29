@@ -167,7 +167,11 @@ services:
         arguments:
             $logger: '@monolog.logger.observability'
 
-    # The three upload sweeps log the one item they pass over, so a poisoned row is seen without stopping a batch.
+    # The four upload sweeps log the one item they pass over, so a poisoned row is seen without stopping a batch.
+    Erpify\Documents\Document\Application\Upload\PruneCommittedIntents:
+        arguments:
+            $logger: '@monolog.logger.observability'
+
     Erpify\Documents\Document\Application\Upload\ReapUploadIntents:
         arguments:
             $logger: '@monolog.logger.observability'

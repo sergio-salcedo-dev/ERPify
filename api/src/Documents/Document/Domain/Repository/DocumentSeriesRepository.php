@@ -19,14 +19,14 @@ interface DocumentSeriesRepository
      *
      * @return list<DocumentVersionRow>
      */
-    public function versionsOf(string $seriesId, ?string $afterId, int $limit): array;
+    public function versionsOf(string $organizationId, string $seriesId, ?string $afterId, int $limit): array;
 
     /**
      * The ids of the series' versions that are not `Erased`, newest first: the order a series erasure works in.
      *
      * @return list<string>
      */
-    public function unerasedNewestFirst(string $seriesId): array;
+    public function unerasedNewestFirst(string $organizationId, string $seriesId): array;
 
-    public function exists(string $seriesId): bool;
+    public function exists(string $organizationId, string $seriesId): bool;
 }

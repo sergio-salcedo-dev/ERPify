@@ -11,6 +11,7 @@ use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /**
  * {@link PersonReferenceSource} over `document_custody.actor_id`, excluding the marker an erasure writes for
@@ -22,9 +23,12 @@ final readonly class DbalDocumentCustodyActorPersonReferences implements PersonR
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $connection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
-        $this->ids = new KeysetDistinctIds($connection, $pageSize);
+    public function __construct(
+        #[Target('sweep')]
+        Connection $sweepConnection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
+        $this->ids = new KeysetDistinctIds($sweepConnection, $pageSize);
     }
 
     #[Override]

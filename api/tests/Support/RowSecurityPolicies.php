@@ -10,13 +10,17 @@ namespace Erpify\Tests\Support;
  * Permissive policies are joined with `OR`, so whatever any one of them allows is allowed and the others still read
  * as if they held. A table therefore has exactly the policy of its organization, or that one and the read arm: the
  * rows the connection has proven a key for, shown to a `SELECT` and to nothing else. Anything more, and either of
- * the two in another shape, is not a table held to an organization.
+ * the two in another shape, is not a table held to an organization. A policy that refuses whoever names no
+ * organization has no read arm beside it: a key is proven before the organization is known.
  *
  * @internal test support
  */
 final readonly class RowSecurityPolicies
 {
     private const string ORGANIZATION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+
+    /** Answers with an error, and not with nothing, to whoever names no organization. */
+    private const string REFUSING = '(organization_id = ( SELECT required_organization() AS required_organization))';
 
     /**
      * A log some rows of which belong to nobody: such a row is written by a connection that acts for nobody, and read
@@ -46,7 +50,8 @@ final readonly class RowSecurityPolicies
 
         return $this->forced
             && 1 === \count($this->policies) - \count($others)
-            && \count($others) === ([] === $this->provenKeyColumns() ? 0 : 1);
+            && \count($others) === ([] === $this->provenKeyColumns() ? 0 : 1)
+            && ([] === $others || !\array_any($this->policies, self::refusesNobody(...)));
     }
 
     /** Whether the one policy is that of a log some rows of which belong to nobody. */
@@ -78,7 +83,15 @@ final readonly class RowSecurityPolicies
      */
     private static function isOfOrganization(array $policy): bool
     {
-        return self::isForEverything($policy, self::ORGANIZATION, self::ORGANIZATION);
+        return self::isForEverything($policy, self::ORGANIZATION, self::ORGANIZATION) || self::refusesNobody($policy);
+    }
+
+    /**
+     * @param array{permissive: bool, command: string, roles: string, using: ?string, check: ?string} $policy
+     */
+    private static function refusesNobody(array $policy): bool
+    {
+        return self::isForEverything($policy, self::REFUSING, self::REFUSING);
     }
 
     /**

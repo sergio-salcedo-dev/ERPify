@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Documents\Document;
 
-use Doctrine\DBAL\Connection;
 use Erpify\Documents\Document\Application\ReceiveDocument;
 use Erpify\Documents\Document\Domain\Entity\Document;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentStorageHandler;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ReportDocumentStorageMessage;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -34,7 +35,9 @@ use Symfony\Component\Uid\Uuid as RandomUuid;
 #[CoversClass(ReportDocumentStorageHandler::class)]
 final class ReportDocumentStorageFunctionalTest extends KernelTestCase
 {
+    use PlantsDocumentRows;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 
@@ -42,17 +45,17 @@ final class ReportDocumentStorageFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->log = new TestHandler();
-        $this->connection()->beginTransaction();
-        $this->connection()->executeStatement('DELETE FROM document_custody');
+        $this->emptyDocumentTables();
         $this->connection()->executeStatement('DELETE FROM upload_intent');
-        $this->connection()->executeStatement('DELETE FROM document');
         $this->connection()->executeStatement("DELETE FROM dek_keystore WHERE destroy_reason = 'aborted-upload'");
     }
 
     protected function tearDown(): void
     {
-        $this->connection()->rollBack();
+        $this->emptyDocumentTables();
+        $this->connection()->executeStatement("DELETE FROM dek_keystore WHERE destroy_reason = 'aborted-upload'");
         parent::tearDown();
     }
 
@@ -115,12 +118,14 @@ final class ReportDocumentStorageFunctionalTest extends KernelTestCase
     public function testADocumentRowScanThatReachesItsLimitSaysSo(): void
     {
         $this->connection()->executeStatement(
-            'INSERT INTO document_series (id, created_at) '
-            . 'SELECT gen_random_uuid(), NOW() FROM generate_series(1, 10001)',
+            'INSERT INTO document_series (id, organization_id, created_at) '
+            . 'SELECT gen_random_uuid(), CAST(:organization AS UUID), NOW() FROM generate_series(1, 10001)',
+            ['organization' => FixedTenantContext::ORGANIZATION_ID],
         );
         $this->connection()->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, created_at, '
-            . 'updated_at) SELECT s.id, gen_random_uuid(), s.id, gen_random_uuid(), '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, '
+            . 'size_bytes, created_at, '
+            . 'updated_at) SELECT s.id, s.organization_id, gen_random_uuid(), s.id, gen_random_uuid(), '
             . "'received', repeat('a', 64), 1, NOW(), NOW() FROM document_series s "
             . 'WHERE NOT EXISTS (SELECT 1 FROM document d WHERE d.series_id = s.id)',
         );
@@ -193,10 +198,5 @@ final class ReportDocumentStorageFunctionalTest extends KernelTestCase
         }
 
         return null;
-    }
-
-    private function connection(): Connection
-    {
-        return $this->service(Connection::class);
     }
 }

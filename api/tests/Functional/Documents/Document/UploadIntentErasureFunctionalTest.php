@@ -13,6 +13,7 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineUpload
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -34,11 +35,13 @@ final class UploadIntentErasureFunctionalTest extends KernelTestCase
 {
     use PlantsUploadIntents;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
     }
 
     public function testEveryIntentOfThePersonIsAnonymisedAndOnlyTheLiveOnesExpire(): void

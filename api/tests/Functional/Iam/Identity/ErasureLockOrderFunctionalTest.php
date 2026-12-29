@@ -414,7 +414,7 @@ final class ErasureLockOrderFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            // The owner's, because a row the application's role is not shown would answer that nobody holds it.
+            // The owner's, which sees the row it asks about: a row a policy hides reads as one nobody holds.
             $this->outside = OwnerConnection::openBeside($this->entityManager->getConnection());
         }
 

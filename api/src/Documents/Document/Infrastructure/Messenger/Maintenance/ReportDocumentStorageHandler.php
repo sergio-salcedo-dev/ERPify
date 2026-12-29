@@ -14,6 +14,7 @@ use Erpify\Shared\Crypto\Domain\DestroyReason;
 use Erpify\Shared\Crypto\Domain\EncryptionScopeId;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -41,7 +42,8 @@ final readonly class ReportDocumentStorageHandler
     private const int SCAN_LIMIT = 10_000;
 
     public function __construct(
-        private Connection $connection,
+        #[Target('sweep')]
+        private Connection $sweepConnection,
         private DocumentStorage $storage,
         #[Autowire(service: 'monolog.logger.observability')]
         private LoggerInterface $logger,
@@ -60,7 +62,7 @@ final readonly class ReportDocumentStorageHandler
     private function reportKeystoreGrowth(): void
     {
         $prefix = EncryptionScopeId::DOCUMENT_TYPE . ':%';
-        $row = $this->connection->fetchAssociative(
+        $row = $this->sweepConnection->fetchAssociative(
             'SELECT '
             . 'COUNT(*) FILTER (WHERE destroy_reason = :aborted) AS aborted_total, '
             . 'COUNT(*) FILTER (WHERE destroy_reason = :aborted '
@@ -127,7 +129,7 @@ final readonly class ReportDocumentStorageHandler
         }
 
         /** @var list<string> $owned */
-        $owned = $this->connection->fetchFirstColumn(
+        $owned = $this->sweepConnection->fetchFirstColumn(
             'SELECT scope_id FROM document WHERE scope_id IN (:scopes)',
             ['scopes' => $scopes],
             ['scopes' => ArrayParameterType::STRING],
@@ -146,7 +148,7 @@ final readonly class ReportDocumentStorageHandler
     private function alarmOnRowsWithoutObject(): void
     {
         /** @var list<array{id: string, scope_id: string}> $rows */
-        $rows = $this->connection->fetchAllAssociative(
+        $rows = $this->sweepConnection->fetchAllAssociative(
             'SELECT id, scope_id FROM document WHERE state <> :erased ORDER BY id LIMIT :limit',
             ['erased' => DocumentState::Erased->value, 'limit' => self::SCAN_LIMIT + 1],
             ['limit' => Types::INTEGER],

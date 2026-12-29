@@ -8,6 +8,7 @@ use Erpify\Documents\Document\Application\ReceiveDocument;
 use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -29,7 +30,11 @@ final class ReceiveDocumentTest extends TestCase
         $uploader = Uuid::generate();
         $scope = RandomUuid::v4()->toRfc4122();
 
-        $document = (new ReceiveDocument($documents, $transactions))->receive($scope, $uploader, self::DIGEST, 2048);
+        $document = (new ReceiveDocument(
+            $documents,
+            $transactions,
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+        ))->receive($scope, $uploader, self::DIGEST, 2048);
 
         $this->assertSame(1, $transactions->entered);
         $this->assertSame(['add'], $documents->calls);
@@ -47,7 +52,11 @@ final class ReceiveDocumentTest extends TestCase
     #[Test]
     public function aFirstVersionIsItsOwnSeriesAndHasNoPredecessor(): void
     {
-        $document = (new ReceiveDocument(new InMemoryDocumentRepository(), new CountingTransactionManager()))
+        $document = (new ReceiveDocument(
+            new InMemoryDocumentRepository(),
+            new CountingTransactionManager(),
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+        ))
             ->receive(RandomUuid::v4()->toRfc4122(), Uuid::generate(), self::DIGEST, 1)
         ;
 
@@ -61,7 +70,11 @@ final class ReceiveDocumentTest extends TestCase
     {
         $documents = new InMemoryDocumentRepository();
         $transactions = new CountingTransactionManager();
-        $useCase = new ReceiveDocument($documents, $transactions);
+        $useCase = new ReceiveDocument(
+            $documents,
+            $transactions,
+            new FixedTenantContext(FixedTenantContext::ORGANIZATION_ID),
+        );
         $hash = \hash('sha256', 'actor-scoped key');
         $uploader = Uuid::generate();
 

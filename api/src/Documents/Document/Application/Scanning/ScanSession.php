@@ -31,6 +31,7 @@ final class ScanSession
 
     public function __construct(
         private readonly DocumentScanLeases $leases,
+        private readonly string $organizationId,
         private readonly string $documentId,
         private readonly int $epoch,
         private readonly int $heartbeatIntervalSeconds = ScanPolicy::HEARTBEAT_SECONDS,
@@ -127,7 +128,7 @@ final class ScanSession
     /** The mark that streaming began, set immediately before the first byte goes to the scanner. */
     private function startStreaming(): bool
     {
-        if (!$this->leases->markStreaming($this->documentId, $this->epoch)) {
+        if (!$this->leases->markStreaming($this->organizationId, $this->documentId, $this->epoch)) {
             $this->lost = true;
 
             return false;
@@ -145,7 +146,7 @@ final class ScanSession
             return true;
         }
 
-        if (!$this->leases->heartbeat($this->documentId, $this->epoch)) {
+        if (!$this->leases->heartbeat($this->organizationId, $this->documentId, $this->epoch)) {
             $this->lost = true;
 
             return false;

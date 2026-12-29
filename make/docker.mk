@@ -104,14 +104,25 @@ ifeq ($(filter $(ENV),prod staging),)
 DOCKER_UP_GUARDS := docker.mem.check docker.mem.hostcheck
 else
 DOCKER_UP_GUARDS := prod.env.check
+DOCKER_UP_QUIESCE := docker.workers.quiesce
 endif
+
+# A worker of the previous image must not run over a schema the next one migrated: the new policies hide or refuse rows it
+# takes its deletions from. `php` migrates as it starts and `up` replaces the workers only once it is healthy, so under
+# the production overlay they stop before `up`, which starts them again. The build comes first, so that they are not down
+# for the length of it and one that fails leaves everything running. The scheduler is a service of that overlay alone.
+DOCKER_WORKERS := messenger_worker $(if $(filter prod staging,$(ENV)),scheduler_worker)
+
+docker.workers.quiesce: $(DOCKER_UP_GUARDS)
+	$(DOCKER_COMPOSE) build
+	$(DOCKER_COMPOSE) stop $(DOCKER_WORKERS)
 
 ## —— Stack ————————————————————————————————————————————————————————————————
 
-docker.up: $(DOCKER_UP_GUARDS) ## Start stack detached, rebuild images (ENV-aware)
+docker.up: $(DOCKER_UP_GUARDS) $(DOCKER_UP_QUIESCE) ## Start stack detached, rebuild images (ENV-aware)
 	$(DOCKER_COMPOSE) up --build --detach
 
-docker.up.wait: $(DOCKER_UP_GUARDS) ## Start stack detached with --wait health gate
+docker.up.wait: $(DOCKER_UP_GUARDS) $(DOCKER_UP_QUIESCE) ## Start stack detached with --wait health gate
 	$(DOCKER_COMPOSE) up --wait --build --detach
 
 # `up --wait` aborts if a container restarts once during the wait window. The php
@@ -166,6 +177,12 @@ docker.info: ## Show this checkout's resolved stack identity (project + host por
 		'$(if $(MAILPIT_UI_PORT),$(MAILPIT_UI_PORT),8025)'
 	@printf '                      (0 = ephemeral/random; see `make docker.ps` for the assigned port)\n'
 	@printf 'compose files       : %s\n' '$(strip $(COMPOSE_FILES))'
+
+docker.workers.stop: ## Stop the background workers, before a migration or an image change
+	$(DOCKER_COMPOSE) stop $(DOCKER_WORKERS)
+
+docker.workers.start: ## Start the background workers docker.workers.stop stopped
+	$(DOCKER_COMPOSE) start $(DOCKER_WORKERS)
 
 docker.down: ## Stop stack and remove orphans
 	$(DOCKER_COMPOSE) down --remove-orphans

@@ -33,9 +33,15 @@
         <server name="APP_DEFAULT_LOCALE" value="en" force="true" />
     </php>
 
+    <!-- Two halves of one suite, so CI can measure their coverage side by side. The second is everything the first is
+         not, so a test added in any other directory is still run. -->
     <testsuites>
-        <testsuite name="Project Test Suite">
+        <testsuite name="functional">
+            <directory>../../tests/Functional</directory>
+        </testsuite>
+        <testsuite name="rest">
             <directory>../../tests</directory>
+            <exclude>../../tests/Functional</exclude>
         </testsuite>
     </testsuites>
 

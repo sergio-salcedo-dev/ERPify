@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Documents\Document;
 
 use Erpify\Documents\Document\Application\AppendCustody;
 use Erpify\Documents\Document\Application\Scanning\SweepCappedDocuments;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\ScanClaim;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ExpireScanLeasesHandler;
@@ -15,7 +16,10 @@ use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\ScanDueDocume
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsHandler;
 use Erpify\Documents\Document\Infrastructure\Messenger\Maintenance\SweepCappedDocumentsMessage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -41,11 +45,13 @@ final class ScanTickHandlersFunctionalTest extends KernelTestCase
 {
     use BuildsScanServices;
     use PlantsScannableDocuments;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeMalwareScanner::reset();
         $this->emptyDocumentTables();
         $this->log = new TestHandler();
@@ -78,7 +84,10 @@ final class ScanTickHandlersFunctionalTest extends KernelTestCase
     public function theLeaseExpiryTickTakesBackALapsedClaimOnceAndADuplicateTickChangesNothing(): void
     {
         $id = $this->fileScannableDocument('worker died');
-        $this->assertInstanceOf(ScanClaim::class, $this->service(DocumentScanLeases::class)->claim($id));
+        $this->assertInstanceOf(
+            ScanClaim::class,
+            $this->service(DocumentScanLeases::class)->claim(FixedTenantContext::ORGANIZATION_ID, $id),
+        );
         $this->lapseTheLease($id);
         $handler = new ExpireScanLeasesHandler($this->expiry(new ProbeOnlyScanner(true)));
 
@@ -103,8 +112,10 @@ final class ScanTickHandlersFunctionalTest extends KernelTestCase
         );
         $handler = new SweepCappedDocumentsHandler(new SweepCappedDocuments(
             $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         ));
 

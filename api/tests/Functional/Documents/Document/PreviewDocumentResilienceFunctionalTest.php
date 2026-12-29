@@ -38,7 +38,9 @@ use Erpify\Shared\Images\Domain\Read\UnservableImage;
 use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\ImageReleaseRig;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -68,6 +70,7 @@ use Throwable;
 final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
 {
     use PlantsPreviewableDocuments;
+    use SeatsAnOrganization;
 
     private TestHandler $log;
 
@@ -77,6 +80,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         $this->beginPreviewCase();
         $this->outside = DriverManager::getConnection($this->connection()->getParams());
         ImageReleaseRig::purge($this->outside);
@@ -134,7 +138,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
     #[Test]
     public function aViewOverTheGlobalRenderBoundIsRefusedAtOnceAndLetsTheDocumentGo(): void
     {
-        $lock = new DbalPreviewRenderLock($this->connection(), 1, 2);
+        $lock = new DbalPreviewRenderLock($this->application(), 1, 2);
         $document = '0198c5a0-0000-7000-8000-00000000000a';
         $place = static fn (int $index): array => ['name' => 'documents.preview.place:' . $index];
         $this->outside->fetchOne('SELECT pg_advisory_lock(hashtextextended(:name, 0))', $place(0));
@@ -309,6 +313,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
                 $logger,
             ),
             $this->service(AuditLogger::class),
+            $this->service(TenantContext::class),
             $logger,
         );
     }
@@ -324,7 +329,7 @@ final class PreviewDocumentResilienceFunctionalTest extends KernelTestCase
                 $bus,
                 new NullLogger(),
             ),
-            new DbalDocumentOriginGuard($this->connection()),
+            new DbalDocumentOriginGuard($this->application(), $this->service(TenantContext::class)),
         );
     }
 

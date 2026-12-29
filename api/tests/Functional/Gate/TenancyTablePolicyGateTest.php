@@ -248,6 +248,25 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         yield 'over a table not forced' => [$arm . '; ALTER TABLE membership NO FORCE ROW LEVEL SECURITY'];
     }
 
+    /** A key is proven with nobody in context, whom the policy of these tables answers with an error. */
+    #[Test]
+    public function aTableThatRefusesNobodyHasNoReadArm(): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $this->assertTrue($this->isHeld($owner, 'document'));
+            $owner->executeStatement(
+                'CREATE POLICY arm ON document FOR SELECT USING (uploader_id = (SELECT proven_key()))',
+            );
+            $this->assertFalse($this->isHeld($owner, 'document'));
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
+    }
+
     private function isHeld(Connection $connection, string $table): bool
     {
         return (self::policies($connection)[$table] ?? null)?->holdRowsToOrganization() ?? false;

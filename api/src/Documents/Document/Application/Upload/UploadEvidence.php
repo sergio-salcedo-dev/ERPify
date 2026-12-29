@@ -23,6 +23,7 @@ use Erpify\Shared\Crypto\Domain\Exception\CannotSealEmptyStream;
 use Erpify\Shared\Crypto\Domain\Exception\DekDestroyed;
 use Erpify\Shared\Crypto\Domain\Exception\StreamTransferFailed;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -49,6 +50,7 @@ use Throwable;
  * propagates, like a fault of the server's own (a sink that cannot be written, a database error).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the orchestrator of the four phases
+ * @SuppressWarnings("PHPMD.ExcessiveParameterList") the same phases, a collaborator each
  */
 final readonly class UploadEvidence
 {
@@ -63,6 +65,7 @@ final readonly class UploadEvidence
         private DocumentStorage $storage,
         private UploadIntentRepository $intents,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
         private UploadTimeBudget $timeBudget,
         private LoggerInterface $logger,
         private int $heartbeatIntervalSeconds = UploadLimits::HEARTBEAT_INTERVAL_SECONDS,
@@ -185,7 +188,7 @@ final readonly class UploadEvidence
     private function heartbeat(string $intentId): bool
     {
         $alive = $this->transactionManager->transactional(function () use ($intentId): bool {
-            $intent = $this->intents->lockForUpdate($intentId);
+            $intent = $this->intents->lockForUpdate($this->tenant->organizationId(), $intentId);
 
             if (!$intent instanceof UploadIntent || !$intent->renewLease($this->intents->now())) {
                 return false;

@@ -25,6 +25,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Listeners\BankAccountOrganizationForeignKeySchemaListener::class)]
 #[CoversClass(Listeners\BankAccountEvidenceOrganizationForeignKeySchemaListener::class)]
 #[CoversClass(Listeners\BankAccountEvidenceAccountForeignKeySchemaListener::class)]
+#[CoversClass(Listeners\BankAccountEvidenceDocumentForeignKeySchemaListener::class)]
 #[CoversClass(Listener::class)]
 final class BankAccountOwnerForeignKeysTest extends TestCase
 {
@@ -47,7 +48,7 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
     ): void {
         $schema = Schema::editor()
             ->addTable(SchemaFixture::table($referenced, 'id', 'organization_id'))
-            ->addTable(SchemaFixture::table($table, 'organization_id', 'bank_account_id'))
+            ->addTable(SchemaFixture::table($table, 'organization_id', 'bank_account_id', 'document_id'))
             ->create()
         ;
         $args = new GenerateSchemaEventArgs($this->createStub(EntityManagerInterface::class), $schema);
@@ -98,6 +99,14 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
             'fk_bank_account_evidence_organization_account',
             'bank_account',
             ['organization_id', 'bank_account_id'],
+            ['organization_id', 'id'],
+        ];
+        yield 'evidence to a document of its organization' => [
+            static fn (): Listener => new Listeners\BankAccountEvidenceDocumentForeignKeySchemaListener(),
+            'bank_account_evidence',
+            'fk_bank_account_evidence_organization_document',
+            'document',
+            ['organization_id', 'document_id'],
             ['organization_id', 'id'],
         ];
     }

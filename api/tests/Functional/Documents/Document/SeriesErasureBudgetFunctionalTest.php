@@ -17,10 +17,12 @@ use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Repository\DocumentSeriesRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Erasure\SlowClosingVersionSlots;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Override;
@@ -42,6 +44,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
 {
     use PlantsVersionSeries;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     /** A write within the ledger's own bound: one leaves the budget unspent and two spend it. */
     private const int HALF_THE_BUDGET = 8;
@@ -50,6 +53,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
         FakeErasureLedger::reset();
         $this->emptyDocumentTables();
     }
@@ -169,6 +173,7 @@ final class SeriesErasureBudgetFunctionalTest extends KernelTestCase
             $this->service(DocumentSeriesRepository::class),
             new SlowClosingVersionSlots($this->service(DocumentVersionSlots::class), $seconds),
             $this->service(Clock::class),
+            $this->service(TenantContext::class),
         );
     }
 

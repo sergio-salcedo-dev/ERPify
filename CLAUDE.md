@@ -36,6 +36,7 @@ make app.dev                        # Full dev stack (down → install → up --
 make cloud.bootstrap                # Cloud agent session only: docker, real PHP image, stack, test database, proofs. Runbook: docs/runbooks/cloud-agent-session.md.
 make docker.up                      # Stack up detached (ENV=dev|staging|prod).
 make docker.down                    # Stop stack and remove orphans.
+make docker.workers.stop            # Stop messenger_worker (and scheduler_worker with ENV=prod); docker.workers.start undoes it. ENV=prod docker.up does it before php migrates.
 make docker.worker.cache.reset      # Drop messenger_worker's private container cache (fixes its boot loop).
 make php.bash                       # Shell into the php container (also: php.sh, php.exec).
 make sf c='about'                   # Symfony console (also: make sf.cc, make sf.routes f='…').

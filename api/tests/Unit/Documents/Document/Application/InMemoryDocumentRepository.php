@@ -53,7 +53,10 @@ final class InMemoryDocumentRepository implements DocumentRepository
         $hash = $document->idempotencyKeyHash();
 
         foreach ($this->documents as $existing) {
-            if (null !== $hash && $existing->idempotencyKeyHash() === $hash) {
+            if (
+                null !== $hash && $existing->idempotencyKeyHash() === $hash
+                && $existing->organizationId() === $document->organizationId()
+            ) {
                 throw ConcurrentUniqueWrite::onWrite('document');
             }
         }
@@ -63,12 +66,12 @@ final class InMemoryDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function lockForUpdate(string $id): Document
+    public function lockForUpdate(string $organizationId, string $id): Document
     {
         $this->calls[] = 'lock';
         $this->lockedIds[] = $id;
 
-        return $this->documents[$id] ?? throw DocumentNotFound::create();
+        return $this->findById($organizationId, $id) ?? throw DocumentNotFound::create();
     }
 
     #[Override]
@@ -82,16 +85,18 @@ final class InMemoryDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function findById(string $id): ?Document
+    public function findById(string $organizationId, string $id): ?Document
     {
-        return $this->documents[$id] ?? null;
+        $document = $this->documents[$id] ?? null;
+
+        return $document?->organizationId() === $organizationId ? $document : null;
     }
 
     #[Override]
-    public function findByIdempotencyKeyHash(string $keyHash): ?Document
+    public function findByIdempotencyKeyHash(string $organizationId, string $keyHash): ?Document
     {
         foreach ($this->documents as $document) {
-            if ($document->idempotencyKeyHash() === $keyHash) {
+            if ($document->organizationId() === $organizationId && $document->idempotencyKeyHash() === $keyHash) {
                 return $document;
             }
         }
@@ -100,34 +105,17 @@ final class InMemoryDocumentRepository implements DocumentRepository
     }
 
     #[Override]
-    public function existsForScope(string $scopeId): bool
+    public function existsForScope(string $organizationId, string $scopeId): bool
     {
-        return \array_any($this->documents, static fn (Document $document): bool => $document->scopeId() === $scopeId);
+        return \array_any($this->documents, static fn (Document $document): bool => $document->scopeId() === $scopeId
+            && $document->organizationId() === $organizationId);
     }
 
     #[Override]
-    public function findIdByScope(string $scopeId): ?string
-    {
-        foreach ($this->documents as $document) {
-            if ($document->scopeId() === $scopeId) {
-                return $document->documentId();
-            }
-        }
-
-        return null;
-    }
-
-    #[Override]
-    public function markPromoted(string $id): bool
+    public function markPromoted(string $organizationId, string $id): bool
     {
         $this->calls[] = 'mark-promoted';
 
-        return isset($this->documents[$id]);
-    }
-
-    #[Override]
-    public function awaitingPromotion(int $olderThanSeconds, int $limit, ?string $afterId = null): array
-    {
-        return [];
+        return $this->findById($organizationId, $id) instanceof Document;
     }
 }

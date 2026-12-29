@@ -81,6 +81,9 @@ php.ledger.integration: ## Real restic + append-only rest-server integration tes
 # memory_limit=1G: Xdebug coverage instrumentation holds per-line maps for the
 # whole run, on top of the suite's own footprint, and exhausts the image's
 # default 128M near the end of the suite.
+#
+# CI runs it once for each test suite of phpunit.dist.xml, side by side, and names each report:
+#   make php.unit.coverage c='--testsuite functional' COVERAGE_CLOVER=var/coverage/functional-clover.xml
 COVERAGE_CLOVER := var/coverage/clover.xml
 php.unit.coverage: db.test.prepare ## PHPUnit with clover coverage → api/var/coverage/clover.xml (Xdebug coverage mode; report only — php.unit is the gate)
 	@$(PHP_TEST_COVERAGE) php -d memory_limit=1G bin/phpunit --coverage-clover $(COVERAGE_CLOVER) --do-not-fail-on-phpunit-warning $(c)

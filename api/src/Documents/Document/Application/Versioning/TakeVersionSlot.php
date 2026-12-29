@@ -12,6 +12,7 @@ use Erpify\Documents\Document\Domain\Exception\SeriesClosed;
 use Erpify\Documents\Document\Domain\Exception\VersionSlotTaken;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
 use Erpify\Documents\Document\Domain\Versioning\DocumentVersionSlots;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 
 /**
  * The one way a version takes its predecessor's slot (`docs/adr/documents-custody-log.md` D12), shared by the two
@@ -34,6 +35,7 @@ final readonly class TakeVersionSlot
     public function __construct(
         private DocumentRepository $documents,
         private DocumentVersionSlots $slots,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -48,7 +50,8 @@ final readonly class TakeVersionSlot
      */
     public function forNewVersion(string $predecessorId): Document
     {
-        $seriesId = $this->documents->findById($predecessorId)?->seriesId() ?? throw PredecessorNotReady::create();
+        $seriesId = $this->documents->findById($this->tenant->organizationId(), $predecessorId)?->seriesId()
+            ?? throw PredecessorNotReady::create();
         $predecessor = $this->lockUnderSeries($seriesId, $predecessorId);
 
         if (DocumentState::Ready !== $predecessor->state()) {
@@ -95,7 +98,7 @@ final readonly class TakeVersionSlot
      */
     private function lockOpenSeries(string $seriesId): void
     {
-        if (!$this->slots->lockSeries($seriesId)) {
+        if (!$this->slots->lockSeries($this->tenant->organizationId(), $seriesId)) {
             throw SeriesClosed::create();
         }
     }
@@ -109,7 +112,7 @@ final readonly class TakeVersionSlot
         $this->lockOpenSeries($seriesId);
 
         try {
-            return $this->documents->lockForUpdate($predecessorId);
+            return $this->documents->lockForUpdate($this->tenant->organizationId(), $predecessorId);
         } catch (DocumentNotFound) {
             throw PredecessorNotReady::create();
         }
@@ -120,7 +123,7 @@ final readonly class TakeVersionSlot
      */
     private function ensureFree(string $predecessorId, ?string $exceptId = null): void
     {
-        if ($this->slots->isSlotHeld($predecessorId, $exceptId)) {
+        if ($this->slots->isSlotHeld($this->tenant->organizationId(), $predecessorId, $exceptId)) {
             throw VersionSlotTaken::create();
         }
     }

@@ -10,12 +10,15 @@ use Erpify\Documents\Document\Application\Scanning\ScanDocument;
 use Erpify\Documents\Document\Application\Scanning\ScanDueDocuments;
 use Erpify\Documents\Document\Application\Scanning\ScannerHealth;
 use Erpify\Documents\Document\Domain\Repository\DocumentRepository;
+use Erpify\Documents\Document\Domain\Scanning\DocumentScanBacklog;
 use Erpify\Documents\Document\Domain\Scanning\DocumentScanLeases;
 use Erpify\Documents\Document\Domain\Scanning\MalwareScanner;
 use Erpify\Documents\Document\Domain\ScanPolicy;
 use Erpify\Documents\Document\Domain\Storage\DocumentStorage;
 use Erpify\Shared\Crypto\Application\StreamEnvelopeEncryptor;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -42,6 +45,7 @@ trait BuildsScanServices
             $scanner ?? new FakeMalwareScanner(),
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(TenantContext::class),
             new Logger('observability', [$this->log]),
             $heartbeatEvery,
         );
@@ -52,9 +56,10 @@ trait BuildsScanServices
         $scanner ??= new FakeMalwareScanner();
 
         return new ScanDueDocuments(
-            $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $scanner,
             $this->scanner($scanner),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
     }
@@ -63,9 +68,11 @@ trait BuildsScanServices
     {
         return new ExpireScanLeases(
             $this->service(DocumentScanLeases::class),
+            $this->service(DocumentScanBacklog::class),
             $scanner,
             $this->service(AppendCustody::class),
             $this->service(TransactionManager::class),
+            $this->service(OrganizationScope::class),
             new Logger('observability', [$this->log]),
         );
     }
