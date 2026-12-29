@@ -42,7 +42,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
 
 | Concern              | Technology (version)                                                             | Key Constraint for Code Generation                                                                                                                                                                                |
 |----------------------|----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Runtime (container)  | **Node 26** (Debian trixie, digest-pinned)                                       | `pwa/Dockerfile` pins `node@sha256:…` (currently `node:26.15.1-trixie`) — not a tag, and not Alpine. `engines.node` is `^24.15.0 \|\| >=26.0.0`; keep it in step with the pin.                                       |
+| Runtime (container)  | **Node 26** (Debian trixie, digest-pinned)                                       | `pwa/Dockerfile` pins `node@sha256:…` (currently `node:26.15.1-trixie`) and, for the stage that runs in production, the slim variant of the same release — not Alpine. `engines.node` is `^24.15.0 \|\| >=26.0.0`; keep it in step with the pin.                                       |
 | Package manager      | **npm**                                                                          | Lockfile: `pwa/package-lock.json`. Do not switch to pnpm/yarn or generate their lockfiles.                                                                                                                        |
 | Framework            | **Next.js 16.4** (App Router, Turbopack)                                         | Beyond most training data — prefer reading existing `src/app/` patterns over memory. Turbopack is the dev bundler; Webpack-specific `next.config.*` entries silently no-op. Server Actions API differs from 14.x. |
 | UI runtime           | **React 19.3**                                                                   | Use `use()` for promise unwrapping; `React.FC` is out of favor — use plain function components with typed props.                                                                                                  |
@@ -63,7 +63,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
 | Compose entrypoint             | `compose.yaml` + `compose.dev.yaml` / `compose.prod.yaml`         | Run from **repo root only**. Switch overlays with `ENV=dev\|staging\|prod`.                                                                   |
 | Canonical commands             | Root `Makefile` + `make/*.mk`                                     | Prefer `make <target>` over raw `docker compose` / `composer` / `npm`. The Make layer handles container routing via `ENV` and `IN_CONTAINER`. |
 | Passthrough args               | `c=`                                                              | Examples: `make composer c='req vendor/pkg'`, `make php.unit c='--filter SomeTest'`, `make pwa.test.unit c='path/to/file.test.ts'`.           |
-| Base images (pinned by digest) | `dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie` | Dependabot tracks `/api`, `/pwa` and `/renderer` — do not unpin.                                                                                        |
+| Base images (pinned by digest) | `dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie`, `node:26-trixie-slim` | Dependabot tracks `/api`, `/pwa` and `/renderer` — do not unpin.                                                                                        |
 | Prod required env              | `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD`, `DATABASE_SWEEP_PASSWORD` | Missing any → prod start fails.                                                                                                               |
 
 ### Ports
@@ -304,7 +304,7 @@ Monorepo with two deployables driven from repo root: `api/` (Symfony/FrankenPHP)
 - Staging/Prod: `make docker.up ENV=staging|prod` — overlays `compose.prod.yaml`. CI runs with `ENV` unset, on `compose.dev.yaml` plus `compose.ci.yaml`.
 - **Prod requirements** (missing any → start fails): `APP_SECRET`, `CADDY_MERCURE_JWT_SECRET`, `POSTGRES_PASSWORD`, `DATABASE_APP_PASSWORD`, `DATABASE_SWEEP_PASSWORD`.
 - Prod Compose runs a separate `messenger_worker` service and a mailer pipeline — see `docs/deployment-guide.md` before deploying behavior changes that touch async flows.
-- Base images are pinned by sha256 digest (`dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie`); Dependabot at `/api`, `/pwa` and `/renderer` handles digest bumps. Do not unpin.
+- Base images are pinned by sha256 digest (`dunglas/frankenphp:1-php8.5`, `debian:trixie`, `node:26-trixie`, `node:26-trixie-slim`); Dependabot at `/api`, `/pwa` and `/renderer` handles digest bumps. Do not unpin.
 - DNS, CORS origins, and Mercure cookie/CORS config per `docs/deployment-guide.md` and `pwa/docs/production-deployment.md`. After deploy, run the documented smoke tests.
 
 #### Local traffic model
