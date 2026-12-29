@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const HERE = "/backoffice/banks?page=2";
+const HERE = "/backoffice/banks";
 const STALE = {
   type: "active-membership-changed",
   title: "This page belongs to an earlier session. Reload it and try again.",
@@ -103,6 +103,20 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
       expect(replace.mock.calls).toEqual([[HERE]]);
     },
   );
+
+  it("waits for whoever is showing a credential once, and then loads the page again", async () => {
+    const { client } = await fresh();
+    const { holdCredentialReplacementReload } =
+      await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+    const release = holdCredentialReplacementReload();
+    fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));
+
+    await client.get("/api/v1/x").catch(() => undefined);
+    expect(replace).not.toHaveBeenCalled();
+
+    release();
+    expect(replace.mock.calls).toEqual([[HERE]]);
+  });
 
   it.each([
     ["another conflict", Response.json({ ...STALE, type: "name-taken" }, { status: 409 })],

@@ -13,6 +13,8 @@ use Erpify\Iam\Invitation\Application\AcceptInvitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvalidToken;
 use Erpify\Iam\Session\Domain\Entity\Session;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
+use Erpify\Iam\Session\Domain\SessionId;
+use Erpify\Iam\Session\Domain\SessionTag;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Search\Infrastructure\Persistence\Keyset\CursorCodec;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -60,7 +62,7 @@ final class TenantExchange
 
     public function seed(): void
     {
-        $this->seeded = $this->organizations->seed();
+        $this->seeded = $this->organizations->seedWithAnotherOrganizationEach();
     }
 
     public function forget(): void
@@ -245,6 +247,7 @@ final class TenantExchange
         $before = $compared ? $this->rows->snapshot(...$this->seeded ?? []) : [];
         $this->client->request($request->method, $request->uri, server: [
             'CONTENT_TYPE' => $request->contentType,
+            'HTTP_X_SESSION_TAG' => SessionTag::of(SessionId::fromString((string) $session->getId())),
             'CONTENT_LENGTH' => (string) \strlen((string) $request->content),
         ], content: $request->content);
 

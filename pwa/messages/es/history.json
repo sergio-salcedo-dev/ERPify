@@ -22,6 +22,7 @@
     "gdprSubjectErased": "Persona suprimida por RGPD",
     "invalidCurrentPassword": "Contraseña actual incorrecta",
     "selfTargetedActRefused": "Acción sobre la propia cuenta rechazada",
+    "accountActRefused": "Acción sobre la cuenta rechazada",
     "storedIdentityDriftDetected": "Divergencia detectada en una identidad guardada",
     "invitationResent": "Invitación reenviada",
     "invitationRevoked": "Invitación revocada",

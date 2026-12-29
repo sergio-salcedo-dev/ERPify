@@ -37,7 +37,7 @@ final readonly class ActiveMembership
         Request $request,
         string $userId,
         MembershipStanding $standing,
-        bool $worksElsewhere = false,
+        bool $worksElsewhere,
     ): void {
         $request->attributes->set(self::ATTRIBUTE, [\strtolower($userId), $standing]);
         $request->attributes->set(self::ELSEWHERE, $worksElsewhere);

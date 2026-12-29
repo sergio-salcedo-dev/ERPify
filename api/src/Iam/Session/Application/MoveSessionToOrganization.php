@@ -14,16 +14,17 @@ use Erpify\Shared\Persistence\Application\TransactionManager;
 /**
  * Ends the current session and opens another for the same person in another of their organizations, as one act.
  *
- * A session never changes organization, so what moves is the browser: from a row that is retired to a new one. **The new
- * one ends when the old one would have.** Moving proves nothing about who is asking, so it may not prolong a sign-in.
+ * A session never changes organization, so what moves is the browser: from a row that is retired to a new one. **The
+ * new one ends when the old one would have.** Moving proves nothing about who is asking, so it may not prolong a
+ * sign-in.
  *
- * The person is held first, as a sign-in holds them ({@see SessionSubjectLock::holdForAdmission()}), and whoever suspends
- * or removes a member holds them too: a move that arrives second finds the suspension, and one that commits first leaves
- * a session that the next request reads the membership for. Then the current session is read again under its own lock,
- * so one that was revoked meanwhile opens nothing.
+ * The person is held first, as a sign-in holds them ({@see SessionSubjectLock::holdForAdmission()}), and whoever
+ * suspends or removes a member holds them too: a move that arrives second finds the suspension, and one that commits
+ * first leaves a session that the next request reads the membership for. Then the current session is read again under
+ * its own lock, so one that was revoked meanwhile opens nothing.
  *
- * The caller has resolved the organization among the person's own memberships. A request of the retired session that was
- * already admitted goes on, and ends in the organization it was admitted in.
+ * The caller has resolved the organization among the person's own memberships. A request of the retired session that
+ * was already admitted goes on, and ends in the organization it was admitted in.
  */
 final readonly class MoveSessionToOrganization
 {

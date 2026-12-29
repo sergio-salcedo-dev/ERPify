@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Security;
 
 use Doctrine\DBAL\Exception as DbalException;
+use Erpify\Iam\Identity\Application\ChooseSignInOrganization;
 use Erpify\Iam\Identity\Application\SecondStep;
+use Erpify\Iam\Identity\Application\SignInOrganization;
 use Erpify\Iam\Identity\Domain\Exception\AccountDeactivated;
 use Erpify\Iam\Identity\Domain\Exception\AccountSuspended;
 use Erpify\Iam\Identity\Domain\Exception\SecondStepRefused;
@@ -16,8 +18,8 @@ use Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable;
 use Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible;
 use Erpify\Iam\Session\Domain\SubjectAdmission;
 use Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 use Throwable;
 
@@ -25,8 +27,7 @@ use Throwable;
  * Mints the server-side session once an identity is admitted. It listens on {@see LoginSuccessEvent} — which
  * the firewall dispatches only after admission and credential verification have both passed — so the session is
  * minted strictly post-admission, never for a rejected identity. This is the cross-sub-module orchestrator: it reads
- * the admission-time `organizationId` from the user's membership (the authoritative user↔org link) and hands
- * primitives to
+ * the organization to work in from {@see ChooseSignInOrganization} and hands primitives to
  * {@see StartSession}, so the session subsystem stays unaware of `SecurityUser` and of `Organization`.
  *
  * Priority is below every built-in `LoginSuccessEvent` subscriber (the session-id `migrate` runs at 0), so the
@@ -69,7 +70,7 @@ final readonly class SessionMintingSuccessListener
 
     public function __construct(
         private StartSession $startSession,
-        private FindUserOrganizationId $findUserOrganizationId,
+        private ChooseSignInOrganization $organizations,
         private TotpFactorRepository $factors,
     ) {
     }
@@ -93,21 +94,36 @@ final readonly class SessionMintingSuccessListener
         try {
             $this->ensureTheSecondStepStillHolds($event, $userId);
 
-            $organizationId = $this->findUserOrganizationId->of($userId)
+            $left = SessionAdmissionGate::admittedSession($request)?->organizationId();
+            $chosen = $this->organizations->choose($userId, $left)
                 ?? throw SessionAdmissionUnresolvable::noOrganization();
             $device = UserAgentDeviceLabel::fromUserAgent($request->headers->get('User-Agent'));
 
-            $opened = $this->startSession->start($userId, $organizationId, $device, $request->getClientIp());
+            $opened = $this->startSession->start($userId, $chosen->id, $device, $request->getClientIp());
         } catch (Throwable $throwable) {
             $request->getSession()->invalidate();
 
             throw $this->answerFor($throwable);
         }
 
-        $drawnFor = SessionAdmissionGate::admittedSession($request)?->organizationId() ?? $organizationId;
+        $this->askWhereToWorkIfItWasAGuess($request, $chosen, null !== $left);
 
-        if (0 === \strcasecmp($drawnFor, $organizationId)) {
+        if (null === $left || 0 === \strcasecmp($left, $chosen->id)) {
             SessionTagHeader::announce($request, $opened);
+        }
+    }
+
+    /** Renewing a session answers nothing, so a question that was open stays open. */
+    private function askWhereToWorkIfItWasAGuess(Request $request, SignInOrganization $chosen, bool $renews): void
+    {
+        if ($chosen->isAGuess) {
+            OrganizationChoice::owe($request);
+
+            return;
+        }
+
+        if (!$renews) {
+            OrganizationChoice::settle($request);
         }
     }
 

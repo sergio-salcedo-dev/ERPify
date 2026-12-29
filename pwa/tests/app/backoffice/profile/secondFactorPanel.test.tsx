@@ -96,6 +96,7 @@ describe("<SecondFactorPanel>", () => {
     factors.confirm.mockResolvedValue({
       enabledAt: "2026-12-01T10:00:00+00:00",
       recoveryCodes: CODES,
+      accessSuspended: false,
     });
   });
 
@@ -141,6 +142,24 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.queryByTestId("second-factor__codes")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(CODES[0]);
     expect(screen.getByTestId("second-factor__disable")).toBeInTheDocument();
+  });
+
+  it("shows the codes and the way to sign in to somebody suspended meanwhile", async () => {
+    factors.confirm.mockResolvedValueOnce({
+      enabledAt: "2026-12-01T10:00:00+00:00",
+      recoveryCodes: CODES,
+      accessSuspended: true,
+    });
+    renderPanel();
+    await enrolAndConfirm();
+
+    expect(await screen.findByTestId("second-factor__codes-list")).toHaveTextContent(CODES[0]);
+    expect(screen.getByTestId("second-factor__sign-in")).toHaveAttribute("href", "/login");
+
+    fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
+
+    expect(screen.getByTestId("second-factor__signed-out")).toBeInTheDocument();
+    expect(screen.queryByTestId("second-factor__disable")).not.toBeInTheDocument();
   });
 
   it("keeps a refused confirmation code on its field", async () => {

@@ -29,6 +29,13 @@ services:
                 priority: !php/const Erpify\Tests\Double\Security\LoginFailureBudgetSpy::PRIORITY
                 dispatcher: security.event_dispatcher.main
 
+    # What somebody else does while a request that was admitted is on its way to its controller.
+    Erpify\Tests\Double\Http\WhenAdmitted:
+        tags:
+            -
+                name: kernel.event_listener
+                event: kernel.controller
+
     # Override the service the doctrine-bundle DebugMiddleware actually consumes
     # so DoctrineContext can read every query through our static-state subclass.
     doctrine.debug_data_holder:

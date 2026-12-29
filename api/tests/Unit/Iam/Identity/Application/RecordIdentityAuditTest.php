@@ -6,7 +6,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\RecordIdentityAudit;
-use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Audit\Domain\AuditLevel;
@@ -102,6 +102,6 @@ final class RecordIdentityAuditTest extends TestCase
             $memberships->save(Membership::grant(Uuid::generate(), UserMother::DEFAULT_ID, $organizationId));
         }
 
-        return new RecordIdentityAudit($logger, new FindUserOrganizationId($memberships), $scope);
+        return new RecordIdentityAudit($logger, new FindMembershipStanding($memberships), $scope);
     }
 }

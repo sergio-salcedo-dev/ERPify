@@ -61,6 +61,7 @@ export function useAuditLabels(): AuditLabels {
         GDPR_SUBJECT_ERASED: t("action.gdprSubjectErased"),
         INVALID_CURRENT_PASSWORD: t("action.invalidCurrentPassword"),
         SELF_TARGETED_ACT_REFUSED: t("action.selfTargetedActRefused"),
+        ACCOUNT_ACT_REFUSED: t("action.accountActRefused"),
         STORED_IDENTITY_DRIFT_DETECTED: t("action.storedIdentityDriftDetected"),
         INVITATION_RESENT: t("action.invitationResent"),
         INVITATION_REVOKED: t("action.invitationRevoked"),

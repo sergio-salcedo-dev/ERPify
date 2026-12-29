@@ -1,6 +1,14 @@
 import type { UserStatus } from "./UserStatus";
 import type { HeldPermission } from "./Permission";
 
+/** An organization the person may work in. The id is the membership's, which is what a switch is asked with. */
+export interface Membership {
+  id: string;
+  organizationName: string;
+  /** Whether it is the one this session acts for: the one `roles` and `permissions` are about. */
+  active: boolean;
+}
+
 /**
  * The identity carried in a session. A projection of the User aggregate limited
  * to what the access layer needs — never the password, never audit fields a
@@ -13,14 +21,6 @@ import type { HeldPermission } from "./Permission";
  * query a specific role still pass a typed {@link Role}; `string[].includes()`
  * accepts it.
  */
-/** An organization the person may work in. The id is the membership's, which is what a switch is asked with. */
-export interface Membership {
-  id: string;
-  organizationName: string;
-  /** Whether it is the one this session acts for: the one `roles` and `permissions` are about. */
-  active: boolean;
-}
-
 export interface Identity {
   id: string;
   email: string;

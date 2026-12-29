@@ -66,7 +66,6 @@ By the director under the owner's delegation, 2026-12-29, except where the table
   refuses before the password is verified, when no organization lets the person work. Section 4 reads so.
 - **A lockout that an administrator suffered is alerted by who they are at the tick**, not when it happened. Somebody demoted,
   suspended or gone in between is not reported.
-- **The refusal of `AccountActPolicy` leaves no audit row yet**: nobody can meet it while a person has one membership.
 - **No gate refuses `roles` over `identity_user`**: the column does not exist, so such a statement fails and a mapping needs a migration.
 - **The event log refuses an event of a membership that names no organization** by the one closed constraint of mt-18, which lists
   the aggregates that never name one: this story adds nothing to it.
@@ -103,6 +102,37 @@ By the director under the owner's delegation, 2026-12-29, except where the table
 - `DeliverOwedAdministratorAlerts` puts off the first alert of a batch when one fails, not the one that failed.
 - The seed of the browser suite (`make/pwa.mk`) inserts memberships `ON CONFLICT (user_id)`, a unique that goes.
 - A refusal of `AccountActPolicy` leaves an audit row in the trail of the organization that tried.
+
+## The second pull request, part A: several memberships and the switch
+
+Part one was merged as #1479. What is left is two pull requests: A lets a person belong to several organizations and change
+between them; B makes the invitation carry the address and the roles (sections 2 and 6), so an identity is born when it is accepted.
+No second organization can be created before mt-11, so A stands alone. The `until mt-12` marks of the isolation registry go with B.
+
+Built as sections 3, 4 and 5 say, with what each review left to it closed. Where it departs from them:
+
+- **`DbalOrganizationSessions` is a port of its own**: the interface of the sessions had no room for two more methods.
+- **`RevokeSessionsBestEffort` ends the sessions of one organization** for a change of roles and a suspension, and of all for a
+  deactivation, a password and a second factor.
+- **The operator's deactivation holds every organization the person administers**, ascending, and refuses naming those it would leave
+  with nobody, to the console alone. The erasure's command says where the role is held.
+- **The unlock asks the policy only of a locked account**, because it needs no password.
+- **An audit row about a person of several organizations** goes to the one in context, and to nobody's when there is none.
+- **Confirming a second factor while suspended** answers 200 with the codes and `reason: access-suspended`; the page shows them and the way to sign in.
+- **The reload after the 409 drops the query** and waits while a credential shown once is on the screen.
+- **No 401 says anything of the session cookie** (`RefusalKeepsTheBrowsersCookie`): a request sent beside a switch or a password change is
+  answered after it, and the cookie it brought took the place of the good one. A refused browser is anonymous on its next request.
+- The switch answers `membership-not-found` too when the session ended while it waited for it.
+
+| What is proven | Where |
+| --- | --- |
+| switch, choice, tag, 404s, same expiry, sign-out from an old page, the picture in both | `SwitchOrganizationFunctionalTest` |
+| switch against suspension, revocation and deactivation in both orders; a request admitted before; an act against a membership granted meanwhile | `SwitchOrganizationRaceFunctionalTest`, two processes |
+| suspension here only, the four refused acts and their row, the operator's refusal | `PersonOfTwoOrganizationsFunctionalTest` |
+| a request under the cookie left behind, after a switch and after a password change; two tabs that switch | `SwitchOrganizationFunctionalTest` |
+| suspended while confirming the factor | `TotpEnrolmentFunctionalTest` |
+| the two reads of a sign-in come from an index | `PeoplePlanFunctionalTest` |
+| a logo the browser holds is not shown after a switch; without `Vary: Cookie` it is | `switch-organization-real-api.spec.ts`, real browser |
 
 ## Intent
 
@@ -253,12 +283,13 @@ denies a person the list shows.
 - "Latest" is read from `iam_session`, by the proven person; no new column. Once those rows are pruned it falls to the chooser.
 - No active membership: the uniform 401 before the password is verified; `account-suspended` is told only to who redeems a recovery
   secret. An account of no organization keeps the refusal of today.
-- **The tab guard.** The HTTP client sends `X-Active-Membership` with the membership its `/me` answered. A request whose session names another answers 409
+- **The tab guard.** The HTTP client sends `X-Session-Tag` with the tag its `/me` answered, a digest of the session's id. A request whose session is another answers 409
   `active-membership-changed` before the controller, and the client reloads the document. The header is only compared, never used to choose.
+  It names the session and not the membership: a second sign-in to the same organization is another session too, and no id of a membership goes on every request.
   It also catches a tab left open by another person on the same browser.
   Cost: one header on each request, and one more problem type. Images and streams cannot send it, and they only read.
-  Absent is accepted: this protects a person from a mistake, and the session alone decides whose data is written. A PWA
-  test holds that the client always sends it.
+  Absent, a write is refused to somebody with more than one active membership and admitted to everybody else, and a read is admitted. Signing in, signing
+  out and switching are never refused. A PWA test holds that nobody but the client calls the API.
 
 ## 5. Administrators, locks and alerts
 

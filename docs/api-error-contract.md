@@ -165,10 +165,9 @@ The last stage, **session**, runs after admission, in [`SessionMintingSuccessLis
 | The identity holds no membership, so no organization scopes its session | **500 `session-admission-unresolvable`** | [`SessionAdmissionUnresolvable`](../api/src/Iam/Session/Domain/Exception/SessionAdmissionUnresolvable.php), marker-less. A permanent data gap: answering 503 would invite a retry every attempt meets identically and page for an outage that is not happening; no 4xx fits, since the credential was right and the client can change nothing. |
 | The person was suspended in the organization, or the account deactivated, while the login was in flight | **403 `account-suspended`** / **`account-deactivated`** | The mint holds the identity `FOR SHARE` and reads its status there, and the status of its membership ([`DbalSessionSubjectLock`](../api/src/Iam/Identity/Infrastructure/Persistence/Doctrine/DbalSessionSubjectLock.php)); `FOR SHARE` conflicts with every writer's lock, a bare `UPDATE`'s included, so a status write in flight is waited for and the status read is the committed one. The refusal ([`SessionSubjectNotAdmissible`](../api/src/Iam/Session/Domain/Exception/SessionSubjectNotAdmissible.php), carrying its reason) is answered by the minting listener with `AccountSuspended` / `AccountDeactivated`. The firewall answers either with the uniform 401 when the write lands first, so this window is the one login path where a correct password draws a different answer — a race on an administrator's write, accepted as a residual (`PRODUCTION_SECURITY_CHECKLIST.md` §7) rather than an oracle an anonymous caller can drive. Without the hold a suspension's revoke-everything ran before the new row existed and left the suspended identity a live session for its TTL (`LoginRacingASuspensionFunctionalTest`). The refused mint still revokes the session the device's cookie carried, and commits that. Lock order: `identity_user` before any `iam_session` row, the erasure's own order. |
 | The identity was erased while the login was in flight | **401 `unauthenticated`**, title `Invalid credentials.` | `SessionSubjectNotAdmissible` as raised: `Unauthenticated` marker, no context, and the very title the firewall gives a wrong password, so the erasure that won the race is indistinguishable from a credential that never matched. |
-| The identity holds more than one membership | **500 `membership-cardinality-violated`** | [`MembershipCardinalityViolated`](../api/src/Organization/Membership/Domain/Exception/MembershipCardinalityViolated.php), marker-less, raised by the membership read rather than resolving to whichever row the scan met first. |
 | Anything else (the session store's own 503, a programming error) | as raised | Propagates untouched rather than being relabelled an outage. |
 
-Neither 500 carries context: the identity they were raised for is a person, and the response's correlation id is what an operator follows. `membership-not-found` (404) is retired with the exception that minted it: an identity with no membership is the 500 above, and no client ever read that type.
+Neither 500 carries context: the identity they were raised for is a person, and the response's correlation id is what an operator follows. A person of several organizations is signed in to the one they used last, or to the first they joined when there is none to go by; `GET /me` says then `chooseOrganization: true`, which is a state and not an error.
 
 ### Invitation accept (opaque single-use token)
 
@@ -269,7 +268,9 @@ re-proves the current password and answers **201** with the secret (`secret`, ba
 `POST /api/v1/me/recovery-secret`). Confirming answers **200** with `enabledAt` and the factor's ten `recoveryCodes`
 (also `no-store`, the one time they are shown) and never the secret; by then every
 session of the identity has been revoked and the asking device signed back in, and the owner is mailed, both after
-the commit and best effort, so neither can turn the 200 into an error. Rationale: ADR
+the commit and best effort, so neither can turn the 200 into an error. `reason` is null, or `access-suspended` when the
+organization suspended the person meanwhile: the factor is on, the codes are the only ones they will be shown, and no
+session was opened. Rationale: ADR
 [`two-step-verification.md`](adr/two-step-verification.md).
 
 | Outcome | Wire result | Why |
@@ -379,7 +380,7 @@ fifth. Each is a `Conflict` (**409**) with a `type()` of its own, raised by the 
 transaction opens**, so a refused call takes no lock, touches no row and publishes no event. It does leave one
 `audit_log` row: every refusal writes a `SELF_TARGETED_ACT_REFUSED` entry at `security` level, because an
 administrator's session turning the users surface on its own identity is what a stolen session looks like, and a
-409 otherwise reaches no `audit_log` row (the generic hook records successful reads only). The row is written on the way out by `SelfTargetedActRefusalAuditListener`, which
+409 otherwise reaches no `audit_log` row (the generic hook records successful reads only). The row is written on the way out by `RefusedAccountActAuditListener`, which
 matches the domain interface `SelfTargetedActForbidden` rather than the five classes. It is resource-less
 (`actor_id` already seals the target) and its `metadata` holds only the problem `type` and the route. A refused
 or failed write is never swallowed, as no `security` write is: the listener hands it to the event through
@@ -420,7 +421,26 @@ membership; deactivating, unlocking, resetting the second factor and erasing act
 | **409 `not-a-member`** | A role change, a suspension or a reinstatement of somebody the organization shows and who holds no membership: a withdrawn invitation, or one who left meanwhile ([`NotAMember`](../api/src/Organization/Membership/Domain/Exception/NotAMember.php)). |
 | **409 `invalid-membership-transition`** | Suspending a member already suspended, or reinstating one who is not ([`InvalidMembershipTransition`](../api/src/Organization/Membership/Domain/Exception/InvalidMembershipTransition.php)). |
 | **409 `invalid-identity-transition`** | Either act on a person whose account is not `ACTIVE`: not accepted yet, or retired. Deactivating a suspended member is admitted. |
-| **409 `account-not-manageable`** | An act on the account of somebody who is also a member of another organization ([`AccountNotManageable`](../api/src/Iam/Identity/Domain/Exception/AccountNotManageable.php)). It names no organization; that it was refused is one bit it cannot hide. While a person can hold one membership, nothing raises it. |
+| **409 `account-not-manageable`** | An act on the account of somebody who is also a member of another organization ([`AccountNotManageable`](../api/src/Iam/Identity/Domain/Exception/AccountNotManageable.php)). It names no organization; that it was refused is one bit it cannot hide. The refusal leaves an `ACCOUNT_ACT_REFUSED` row in the trail of the organization that tried, which does not name the person. An unlock is refused only when the account is locked: it needs no password, so refusing it for everybody would tell any administrator's session who works elsewhere. |
+
+### Changing organization, and a page of the organization left behind
+
+`POST /api/v1/sessions/switch-organization` takes `{membershipId}`, one of the caller's own as `GET /me` lists them, and
+answers **204** with the cookie of a new session. Neither exception adds a marker. Rationale: ADR
+[`tenancy-model.md`](adr/tenancy-model.md) D21.
+
+| Outcome | Wire result | Why |
+|---------|-------------|-----|
+| The membership is suspended, somebody else's, or none | **404 `membership-not-found`** | [`MembershipNotFound`](../api/src/Organization/Membership/Domain/Exception/MembershipNotFound.php), a `NotFound`: one answer for the three, so an id says nothing about whether it exists. The session stays as it was. The same answer when the session ended while the switch waited for it; the next request says `session-expired`. |
+| `membershipId` missing or malformed, or any other member in the body | **422 `validation-failed`** | `#[StrictRequestPayload]`. An organization's id is never accepted in its place. |
+| Any request under the cookie of the session that a switch, a password change or a second-factor confirmation replaced | **401**, with no session cookie in it | A browser sends requests side by side, and one answered last would put its cookie over the good one. True of every 401: [`RefusalKeepsTheBrowsersCookie`](../api/src/Iam/Session/Infrastructure/Security/RefusalKeepsTheBrowsersCookie.php). |
+| Any request whose `X-Session-Tag` is not the tag of the session the cookie names | **409 `active-membership-changed`** | [`ActiveMembershipChanged`](../api/src/Iam/Session/Domain/Exception/ActiveMembershipChanged.php), a `Conflict`: the page was drawn for another session, usually before another tab changed the organization. Decided before the controller, on a read as on a write, so nothing of it was done. The client loads the page again; repeating the request would be refused again. |
+| A request that writes with no `X-Session-Tag`, by somebody with more than one active membership | **409 `active-membership-changed`** | The page cannot say which organization it shows. Admitted for everybody else, and for a read. |
+
+Signing in, signing out and changing organization are never refused by the tag: of two tabs that change it, the last one
+wins. `GET /me` carries it as `sessionTag`, and a response that opens a
+session the page may go on with carries it as `X-Session-Tag`. The one thing the 409 cannot tell apart is an ordinary new
+sign-in in another tab, and the answer to both is the same.
 
 ### Authenticated password change (`POST /api/v1/me/password`)
 
@@ -652,7 +672,7 @@ Every response of the two evidence routes carries `Cache-Control: no-store` (the
 
 ### Marker-less domain exceptions (crypto-shredding & integrity guards)
 
-Not every `DomainException` carries a marker. Two of them guard the session-minting stage of the login and are graded in its table above — `SessionAdmissionUnresolvable` (`session-admission-unresolvable`) and `MembershipCardinalityViolated` (`membership-cardinality-violated`); both are HTTP-reachable on every flow that signs a device in, map to **500** by the mechanism below, and carry no context. The crypto-shredding capability (`api/src/Shared/Crypto/Domain/Exception/`) throws four deliberately **marker-less** exceptions:
+Not every `DomainException` carries a marker. One of them guards the session-minting stage of the login and is graded in its table above — `SessionAdmissionUnresolvable` (`session-admission-unresolvable`); it is HTTP-reachable on every flow that signs a device in, maps to **500** by the mechanism below, and carries no context. The crypto-shredding capability (`api/src/Shared/Crypto/Domain/Exception/`) throws four deliberately **marker-less** exceptions:
 
 | Exception | `type` | Thrown by | HTTP-reachable with real inputs today |
 |-----------|--------|-----------|---------------------------------------|
@@ -982,7 +1002,7 @@ The drop keys on the markers, **not** on `exception_category=domain_error`, whic
 
 The Sentry `ErrorListener` (dev + prod, not test) runs first at `128` but only *captures* the throwable — it sets no response, so `ExceptionResponder` (16) still builds the RFC 9457 body unchanged.
 
-**A throwable a lower-priority listener substitutes with `setThrowable()` is never captured by it.** Sentry has already run and seen the original, which for the four request-boundary `security` recorders (`AccessDeniedAuditListener`, `InvalidCurrentPasswordAuditListener`, `SelfTargetedActRefusalAuditListener`, `AvatarWriteRefusalAuditListener`, priority 32) is a 4xx that `before_send` drops or reports depending on its marker, and in neither case the 5xx that replaced it. So `RequestBoundarySecurityAudit::recordOnException()` reports the 5xx it hands over itself, through the optional `Sentry\State\HubInterface` it is constructed with (absent in test, where the bundle is not loaded). A failed write is wrapped so the message names the action and the refused throwable's class, with the write failure as `previous`; a leaked-transaction refusal chains the refused throwable instead. Any other listener that substitutes a throwable owes the same report.
+**A throwable a lower-priority listener substitutes with `setThrowable()` is never captured by it.** Sentry has already run and seen the original, which for the four request-boundary `security` recorders (`AccessDeniedAuditListener`, `InvalidCurrentPasswordAuditListener`, `RefusedAccountActAuditListener`, `AvatarWriteRefusalAuditListener`, priority 32) is a 4xx that `before_send` drops or reports depending on its marker, and in neither case the 5xx that replaced it. So `RequestBoundarySecurityAudit::recordOnException()` reports the 5xx it hands over itself, through the optional `Sentry\State\HubInterface` it is constructed with (absent in test, where the bundle is not loaded). A failed write is wrapped so the message names the action and the refused throwable's class, with the write failure as `previous`; a leaked-transaction refusal chains the refused throwable instead. Any other listener that substitutes a throwable owes the same report.
 
 `ExceptionResponder` checks `$event->hasResponse()` first — if a higher-priority listener already produced a response, it leaves it alone and does **not** log. Listener priority ordering vs. Nelmio CORS is pinned by (`ExceptionResponderListenerPriorityTest`).
 

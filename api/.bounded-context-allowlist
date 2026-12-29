@@ -82,26 +82,27 @@ src/Organization/Membership/Application/OrganizationAdministrators.php => Erpify
 # creation stay local to Iam). The same recurring Iam → Organization direction invitation will reuse.
 src/Iam/Identity/Infrastructure/Cli/CreateInitialAdministratorCommand.php => Erpify\Organization\Membership\Application\GrantMembership
 src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\GrantMembership
+src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Application\OrganizationMembers
+src/Iam/Identity/Application/GiveAccountToOrganization.php => Erpify\Organization\Membership\Domain\Exception\UserAlreadyMember
 
 # Session minting on login → two published seams. The LoginSuccessEvent listener (Iam/Identity
 # Infrastructure) is the post-admission orchestrator: it mints the server-side session via the published
 # StartSession use case (Iam/Session), failing closed with that context's SessionStoreUnavailable marker (an
 # outage) or SessionAdmissionUnresolvable (an identity with no organization to scope its session), and
-# resolves the admission-time organization via the published FindUserOrganizationId read use case (Organization).
+# takes the organization from ChooseSignInOrganization, below.
 # It hands only primitives downstream, so Iam/Session stays unaware of SecurityUser and of Organization.
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Application\StartSession
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\Exception\SessionAdmissionUnresolvable
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\Exception\SessionSubjectNotAdmissible
 src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Iam\Session\Domain\SubjectAdmission
-src/Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
 src/Iam/Identity/Infrastructure/Security/SuspendedMemberLoginRefusalListener.php => Erpify\Iam\Session\Domain\Exception\SessionStoreUnavailable
 src/Iam/Identity/Infrastructure/Security/SuspendedMemberLoginRefusalListener.php => Erpify\Organization\Membership\Application\FindMembershipStanding
 src/Iam/Identity/Infrastructure/Security/SuspendedMemberLoginRefusalListener.php => Erpify\Organization\Membership\Domain\MembershipStanding
 
 # The audit rows about one person go to that person's organization. RecordIdentityAudit (Iam/Identity) asks the same
 # published read use case for the only organization of the identity, and answers for none when it has no single one.
-src/Iam/Identity/Application/RecordIdentityAudit.php => Erpify\Organization\Membership\Application\FindUserOrganizationId
+src/Iam/Identity/Application/RecordIdentityAudit.php => Erpify\Organization\Membership\Application\FindMembershipStanding
 
 # Session minting holds the identity it names. StartSession (Iam/Session) declares the SessionSubjectLock port it
 # needs and Iam/Identity implements it, because identity_user is Identity's table: the session context learns only
@@ -184,6 +185,7 @@ src/Iam/Invitation/Infrastructure/Http/InviteUserRequest.php => Erpify\Iam\Ident
 # single seam. Same published-Application-service family as the session-minting orchestrator above, the reverse
 # (teardown) direction the AllSessionsRevoked event's own docblock names as its consumer.
 src/Iam/Identity/Application/RevokeSessionsBestEffort.php => Erpify\Iam\Session\Application\RevokeAllSessions
+src/Iam/Identity/Application/RevokeSessionsBestEffort.php => Erpify\Iam\Session\Application\RevokeOrganizationSessions
 
 # Administrative second-factor reset → revoke every session, INSIDE the reset's transaction. ResetSecondFactor
 # (Iam/Identity Application) calls the same published RevokeAllSessions use case directly rather than through the
@@ -327,3 +329,16 @@ src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Sessio
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\SessionId
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Domain\SessionTag
 src/Iam/Identity/Infrastructure/Security/StalePageGuard.php => Erpify\Iam\Session\Infrastructure\Security\SessionAdmissionGate
+
+# Where a sign-in starts. Which organizations a person belongs to is the membership's, and where they worked last is the
+# session's; choosing among them is part of admitting the identity, so ChooseSignInOrganization asks both.
+src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Iam\Session\Application\OrganizationsLastUsed
+src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Organization\Membership\Application\HeldMembership
+src/Iam/Identity/Application/ChooseSignInOrganization.php => Erpify\Organization\Membership\Application\PersonMemberships
+
+# An account act of the operator reaches every organization the person administers, so each is asked for by the published
+# standing of the person there.
+src/Iam/Identity/Application/AdministeredOrganizations.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Application/AdministeredOrganizations.php => Erpify\Organization\Membership\Domain\MembershipStanding
+src/Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php => Erpify\Organization\Membership\Application\FindMembershipStanding
+src/Iam/Identity/Infrastructure/Cli/EraseIdentitySubjectCommand.php => Erpify\Organization\Membership\Domain\MembershipStanding

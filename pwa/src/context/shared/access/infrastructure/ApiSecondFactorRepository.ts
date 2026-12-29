@@ -9,6 +9,7 @@ import {
   type HttpClient,
   type ResponseGuard,
 } from "@/context/shared/http-client/domain/HttpClient";
+import { leftWithoutAccess } from "./sessionNotOpened";
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import type { PasswordProof } from "../domain/PasswordProof";
 import { passwordProofBody } from "@/context/shared/access/infrastructure/passwordProofBody";
@@ -84,7 +85,7 @@ const isRecoveryCodesEnvelope: ResponseGuard<RecoveryCodesResponse> = (
  *
  *  - `POST /me/second-factor/totp` — the password (and the code of a factor already enabled) → 201 `{ secret,
  *    provisioningUri }`.
- *  - `POST /me/second-factor/totp/confirm` — `{ code }` → 200 `{ enabledAt, recoveryCodes }`. The API ends every
+ *  - `POST /me/second-factor/totp/confirm` — `{ code }` → 200 `{ enabledAt, recoveryCodes, reason }`. The API ends every
  *    session of the identity and signs this device back in, which replaces its cookie: the replacement is marked so
  *    a request still in flight with the old one reloads rather than reading as an expired session. A 2xx whose body
  *    cannot be read is {@link SecondFactorActivationUnreadable}: on, with its codes lost.
@@ -116,8 +117,10 @@ export class ApiSecondFactorRepository implements SecondFactorRepository {
         body,
         isEnabledEnvelope,
       );
-      markCredentialReplaced();
-      return data;
+      const accessSuspended = leftWithoutAccess({ data });
+      // Without access no cookie took the place of the old one, so there is no other session to reload into.
+      if (!accessSuspended) markCredentialReplaced();
+      return { enabledAt: data.enabledAt, recoveryCodes: data.recoveryCodes, accessSuspended };
     } catch (error) {
       // A 2xx the guard refused still enabled the factor and replaced the cookie; only its codes are lost.
       if (isUnreadableSuccess(error)) {

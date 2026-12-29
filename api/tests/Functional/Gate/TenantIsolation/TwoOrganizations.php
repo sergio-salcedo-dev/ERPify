@@ -54,6 +54,8 @@ final readonly class TwoOrganizations
 {
     public const string PASSWORD = 'isolation-password';
 
+    public const string ELSEWHERE = 'elsewhereMembership';
+
     private SeededDocuments $documents;
 
     public function __construct(private ContainerInterface $container, private TenantRows $rows)
@@ -78,6 +80,18 @@ final readonly class TwoOrganizations
             new SeededOrganization(...[...$organizations[0], 'unowned' => $unowned]),
             new SeededOrganization(...[...$organizations[1], 'unowned' => $unowned]),
         ];
+    }
+
+    /**
+     * The same two, whose administrator belongs to another organization besides: each to one that is neither.
+     *
+     * @return array{SeededOrganization, SeededOrganization}
+     */
+    public function seedWithAnotherOrganizationEach(): array
+    {
+        [$first, $second] = $this->seed();
+
+        return [$this->withAnother($first), $this->withAnother($second)];
     }
 
     /**
@@ -202,6 +216,22 @@ final readonly class TwoOrganizations
             'avatar' => $image,
             ...$memberships,
         ];
+    }
+
+    private function withAnother(SeededOrganization $organization): SeededOrganization
+    {
+        $id = Uuid::generate();
+        $this->keep(Organization::provision($id, 'Elsewhere ' . $organization->value('token')));
+        $context = $this->service(ScopedTenantContext::class);
+        $context->enter($id);
+
+        try {
+            $membership = $this->membership($organization->administratorId, $id, Role::VIEWER);
+        } finally {
+            $context->leave();
+        }
+
+        return $organization->with(['elsewhere' => $id, self::ELSEWHERE => $membership]);
     }
 
     /**

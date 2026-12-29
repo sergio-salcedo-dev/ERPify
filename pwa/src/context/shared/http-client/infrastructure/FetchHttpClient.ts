@@ -205,11 +205,20 @@ function redirectToLoginOnSessionExpiry(input: string): void {
 // The server refused this page because the browser's session is not the one it was drawn for any more. Whatever the
 // page shows, and holds unsaved, belongs to the session left behind, so the document is loaded again. The new one
 // starts with no tag and learns the current one, so it cannot be refused for the same reason and reload for ever.
+//
+// It keeps the path and drops the query, because a cursor or a filter there may carry an id of the organization left.
+// A surface showing a once-only credential holds it, as it holds the reload of a replaced credential.
 function reloadForTheCurrentSession(): void {
   if (globalThis.window === undefined) return;
-  if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
-  const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-  hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
+  const reload = (): void => {
+    if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
+    hardNavigate(
+      safeInternalPath(globalThis.location.pathname, Routes.BACKOFFICE),
+      releaseDeparture,
+    );
+  };
+  if (deferCredentialReplacementReload(reload)) return;
+  reload();
 }
 
 function isRefusedAsStale(res: Response, raw: string): boolean {

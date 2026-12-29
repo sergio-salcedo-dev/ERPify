@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\RevokeSessionsBestEffort;
-use Erpify\Iam\Session\Application\RevokeAllSessions;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
-use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Session\Application\InMemorySessionRepository;
-use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -39,6 +36,16 @@ final class RevokeSessionsBestEffortTest extends TestCase
         $this->assertSame([self::USER_ID], $sessions->revokeAllCalls);
     }
 
+    public function testWhatAnOrganizationDecidesEndsTheSessionsHeldThereAlone(): void
+    {
+        $sessions = new InMemorySessionRepository();
+
+        SessionRevocations::bestEffort($sessions)->revokeInOrganization(self::USER_ID);
+
+        $this->assertSame([[FixedTenantContext::ORGANIZATION_ID, self::USER_ID]], $sessions->revokeInCalls);
+        $this->assertSame([], $sessions->revokeAllCalls);
+    }
+
     public function testSwallowsAndLogsARevokeFailureInsteadOfRaisingIt(): void
     {
         $store = $this->createStub(SessionRepository::class);
@@ -62,17 +69,6 @@ final class RevokeSessionsBestEffortTest extends TestCase
 
     private function revoker(SessionRepository $sessions, LoggerInterface $logger): RevokeSessionsBestEffort
     {
-        $clock = new FixedClock(SystemClock::now());
-
-        return new RevokeSessionsBestEffort(
-            new RevokeAllSessions(
-                $sessions,
-                new RecordingEventBus(),
-                new InlineTransactionManager(),
-                $clock,
-                new RecordingSessionSubjectLock(),
-            ),
-            $logger,
-        );
+        return SessionRevocations::over($sessions, new InMemorySessionRepository(), $logger);
     }
 }

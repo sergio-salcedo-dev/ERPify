@@ -14,8 +14,8 @@ use Erpify\Organization\Membership\Application\PersonMemberships;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * Reads, for the person signed in, what their session is and where else they may work. A membership that is suspended is
- * left out: a switch to it is refused, so the page has nothing to offer.
+ * Reads, for the person signed in, what their session is and where else they may work. A membership that is suspended
+ * is left out: a switch to it is refused, so the page has nothing to offer.
  */
 final readonly class ActiveSessionViewFactory
 {

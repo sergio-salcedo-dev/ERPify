@@ -10,6 +10,9 @@ use SensitiveParameter;
  * Wire contract of a confirmed enrolment (`POST /me/second-factor/totp/confirm`): when the factor took effect, and
  * the recovery codes the activation issued — shown in this one response and never again, since only their digests
  * are kept. It carries nothing about the secret.
+ *
+ * `reason` is there only when nobody was signed back in, with the vocabulary of {@see SessionNotOpenedResource}: the
+ * codes are shown all the same, because they are shown once.
  */
 final readonly class TotpFactorEnabledResource
 {
@@ -20,6 +23,7 @@ final readonly class TotpFactorEnabledResource
         public string $enabledAt,
         #[SensitiveParameter]
         public array $recoveryCodes,
+        public ?string $reason = null,
     ) {
     }
 }

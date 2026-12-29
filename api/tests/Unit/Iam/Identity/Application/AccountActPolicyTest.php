@@ -49,6 +49,23 @@ final class AccountActPolicyTest extends TestCase
         }
     }
 
+    /** Their withdrawn invitation, which made them the organization's, is gone by the time it is asked. */
+    #[Test]
+    public function aPersonOfNoOrganizationIsNobodyElsesEither(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        AccountActs::onAPersonWhoLeft()->ensureOfNoOtherOrganization(self::PERSON);
+    }
+
+    #[Test]
+    public function aPersonWhoJoinedAnotherOrganizationMeanwhileIsRefused(): void
+    {
+        $this->expectException(AccountNotManageable::class);
+
+        AccountActs::onAPersonOfAnotherOrganizationToo(self::PERSON)->ensureOfNoOtherOrganization(self::PERSON);
+    }
+
     #[Test]
     public function theInstallationsOperatorActsForEveryOrganization(): void
     {
@@ -58,6 +75,7 @@ final class AccountActPolicyTest extends TestCase
         $memberships->join(self::PERSON, FixedTenantContext::OTHER_ORGANIZATION_ID);
 
         (new AccountActPolicy(
+            new ListedOrganizationPeople(),
             new OrganizationMembers($memberships, new FixedTenantContext()),
             new FixedActorContextFactory(ActorContext::system()),
         ))->ensureSoleOrganization(self::PERSON);
