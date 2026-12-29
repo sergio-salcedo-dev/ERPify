@@ -26,6 +26,7 @@ use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentCu
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalDocumentUploaderPersonReferences;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DbalUploadIntentActorPersonReferences;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\EachOrganization;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
@@ -240,8 +241,7 @@ final class DocumentsAcrossOrganizationsFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return
-     * list<DbalDocumentCustodyActorPersonReferences|DbalDocumentUploaderPersonReferences|DbalUploadIntentActorPersonReferences>
+     * @return list<PersonReferenceSource>
      */
     private function personReferences(): array
     {

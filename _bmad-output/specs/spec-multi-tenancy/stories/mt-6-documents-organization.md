@@ -124,7 +124,18 @@ The predicate removed by hand from one class at a time, policies on:
 
 ## Verification
 
-VERIFICATION_HERE
+| Command | Exit | Result |
+| --- | --- | --- |
+| `make php.stan` | 0 | no errors |
+| `make -k php.quality.dry-run` | 2 | three reds: `composer.check.missing-deps`, which cannot run here (no `apcu`; CI decides); one docblock PHPStan refused, fixed; and Rector, whose worker timed out with the machine loaded. PHPStan, Rector, CS Fixer and PHPCS run again on the final tree: 0 |
+| `make php.unit` | 2 | 8251 tests, 1 error, 19 skipped: `DbalAuditTimelineSnapshotsTest::aStatementThatOutlivesItsLimitFails`, a limit of 1 ms that ran out one statement early. This change does not touch it, and alone it passes 3 times of 3 |
+| `make php.behat` | 0 | 772 scenarios |
+| `make php.lint.tenancy`, `php.lint.openapi` | 0 | no route or shape changed |
+| the migration down and up with rows; down with two organizations and one owner | 0, 0, 1 | refused, as it must be |
+| `make db.diff` | - | "No changes detected" |
+
+**Not run:** the scanner and renderer against their real daemons, the restore rehearsal, the browser suite (nothing in `pwa/` changes) and a
+production deployment.
 
 ## Where the review layers ran
 
