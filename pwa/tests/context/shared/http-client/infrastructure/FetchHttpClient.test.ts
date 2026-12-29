@@ -707,7 +707,7 @@ describe("FetchHttpClient", () => {
         });
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
       it("still bounces to /login when the replacement is older than the request budget", async () => {
@@ -747,7 +747,7 @@ describe("FetchHttpClient", () => {
         ]);
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
       it("swallows the rest of a burst while a surface holds the reload, instead of bouncing it to /login", async () => {
@@ -773,7 +773,7 @@ describe("FetchHttpClient", () => {
         release();
 
         expect(replace).toHaveBeenCalledTimes(1);
-        expect(replace).toHaveBeenCalledWith("/backoffice/banks?page=2");
+        expect(replace).toHaveBeenCalledWith("/backoffice/banks");
       });
 
       it("bounces a 401 that arrives after the replacement window, even while the reload is held", async () => {
@@ -809,7 +809,7 @@ describe("FetchHttpClient", () => {
     // the layout itself calls, so the two cannot drift.
     describe("three departures over one navigation sink", () => {
       const MARKER_KEY = "erpify:credential-replaced";
-      const HERE = "/backoffice/banks?page=2";
+      const HERE = "/backoffice/banks";
       const LOGIN = expect.stringContaining("reason=session-expired");
 
       afterEach(() => {

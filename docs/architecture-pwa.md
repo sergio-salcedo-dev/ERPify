@@ -200,21 +200,29 @@ Both the bounce and the sign-out navigation go through `navigation/infrastructur
 
 A person may belong to several organizations, and a session is in one. `GET /me` lists them (`Identity.memberships`), and the back-office shell always names the active one: plain text with one membership, a button that opens the list with several.
 
-**The switch is a new document, never an update in place.** `useOrganizationSwitch(destination)` (`context/shared/access/application/`) claims the departure (`ORGANIZATION_SWITCH`) before it asks, so the refusals of whatever was in flight under the ended session start no navigation of their own, and `useMercureRealtime` closes its streams while that claim is held. When the server agrees it loads `/backoffice` with `hardNavigate`. The page it was on may name a record the other organization does not have. After a refusal, or no answer, it releases the claim and asks `/me` again (`revalidate()`): the switch may have happened with its answer lost. When the server agreed and the document stayed, the claim is kept and a dialog that cannot be closed covers the page.
+**The switch is a new document, never an update in place.** `useOrganizationSwitch(destination)` (`context/shared/access/application/`) claims the departure (`ORGANIZATION_SWITCH`) before it asks, so the refusals of whatever was in flight under the ended session start no navigation of their own, and `useMercureRealtime` closes its streams while that claim is held. When the server agrees it loads `/backoffice` with `hardNavigate`. The page it was on may name a record the other organization does not have. The streams close after the request has left and before it is answered. After a refusal it releases the claim and asks `/me` again (`revalidate()`).
+
+**No answer may cost the session.** The server ends the old session and sends the cookie of the new one in the answer, so a switch that happened and whose answer was lost leaves a browser with no session: `/me` answers 401 and the person signs in again, on a page that says why (`reason=access-unconfirmed`). That is why the switch has the budget of any other request and no shorter one.
+
+**A 401 around a switch is not an expiry.** What was in flight under the old session is answered 401, before or after the switch is. The tab that asked holds the departure, so nothing takes it to sign in. For the others, `announceCredentialReplacement()` leaves `erpify:credential-replacing` before the request goes: a tab answered 401 meanwhile loads its page again and waits a moment for the outcome before it calls the session over. A refusal takes the announcement back, and nobody loads a page for it.
+
+When the server agreed and the document stayed, the claim is kept and a dialog that cannot be closed covers the page.
 
 | State of the client | What a switch does to it |
 | --- | --- |
 | Component state, stores held by modules, the Next router cache, the session tag, open streams | gone with the document |
 | Filters, sort and cursor in the URL | left behind with it |
 | Theme, density, sidebar, views and columns in `localStorage`; the language cookie | kept: they are the person's, and hold no data of an organization |
-| `erpify:credential-replaced` in `localStorage` | written, for the other tabs |
+| `erpify:credential-replaced` and `erpify:credential-replacing` in `localStorage` | written, for the other tabs: an instant each |
 | Pictures in the HTTP cache | kept by the browser under `Vary: Cookie`, so the new session's cookie does not match them |
 
 There is no query cache, `sessionStorage`, IndexedDB, saved draft or service worker. **Whoever adds one adds its line here and its clearing to the switch.**
 
-**What is not saved.** `registerUnsavedWork()` / `useUnsavedWork()` (`context/shared/navigation/application/`) answer "would leaving lose something". `useZodForm` registers every form; a control with a draft of its own, an upload in progress and a secret shown once register themselves. The switch asks before it discards.
+**What is not saved.** `registerUnsavedWork()` / `useUnsavedWork()` (`context/shared/navigation/application/`) answer "would leaving lose something". `useZodForm` registers every form, except one that `onlySearches`; a control with a draft of its own, an upload in progress and a secret shown once register themselves. The switch asks before it discards.
 
-**The other tabs** share the cookie, so their session moved with it. `<MovedSessionNotice>` hears the marker (`watchCredentialReplacedElsewhere`: the storage event, and a look when the tab is shown again, for one the browser froze) and revalidates, which loads the page again. An answer about another organization or person than the page was drawn for is never applied in place. With something unsaved it says so and waits: the server refuses to save it from there, but it can still be copied. Should a tab miss all that, its next request is refused with 409 `active-membership-changed` and `FetchHttpClient` loads the page again.
+**The other tabs** share the cookie, so their session moved with it. `AuthProvider` hears the marker (`watchCredentialReplacedElsewhere`) and asks `/me`, on every page of a signed-in person. It asks again each time the tab is shown or focused or the network returns, until it has an answer. An answer about another organization or person than the page was drawn for is never applied in place, and the session tag is remembered only with the identity the page adopts. A tab that misses the marker learns it from its next request.
+
+Whichever way it learns it (a `/me` that differs, a 409 `active-membership-changed` to any request, `/me` included, or a 401 of the replaced cookie), one function acts: `reloadForMovedSession()`. It loads the page again, without its query inside the back office, because a cursor or a filter may name a record of the organization that was left. With something unsaved it holds instead (`heldMove`): no request takes the page away, the streams close, and `<MovedSessionNotice>` says that nothing can be saved from there but it can be copied, until the person loads it. The notice stands above an open dialog and takes the focus from it.
 
 **A choice that is owed.** When a sign-in cannot tell where the person wants to work, `/me` says `chooseOrganization`. `<OrganizationChoiceGate>` then draws nothing of the back office and sends them to `/choose-organization?next=<path>`, which lists the organizations, offers to sign out and goes on to the path that was asked for, without its query. With fewer than two memberships there is nothing to ask, so nobody is held there.
 

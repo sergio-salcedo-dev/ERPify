@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { auth, revalidate, switchOrganization, hardNavigate, routerReplace, location } = vi.hoisted(
   () => ({
     auth: { session: null as unknown, status: "authenticated" },
-    revalidate: vi.fn(() => Promise.resolve()),
+    revalidate: vi.fn(() => Promise.resolve(true)),
     switchOrganization: vi.fn(),
     hardNavigate: vi.fn(),
     routerReplace: vi.fn(),
@@ -44,6 +44,7 @@ import BackOfficeLayoutClient from "@/app/backoffice/BackOfficeLayoutClient";
 import { Locale } from "@/context/shared/i18n/domain/Locale";
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { releaseDeparture } from "@/context/shared/navigation/application/departure";
+import { forgetHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
 import { registerUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { resetCredentialReplacementForTests } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { renderWithIntl } from "../../_intl";
@@ -89,6 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  forgetHeldMove();
   cleanups.splice(0).forEach((cleanup) => cleanup());
   releaseDeparture();
 });
@@ -237,8 +239,13 @@ describe("switching from the shell", () => {
     expect(switchOrganization).not.toHaveBeenCalled();
 
     fireEvent.click(within(await openList()).getByRole("button", { name: "Sur" }));
+    const region = within(screen.getByRole("dialog")).getByRole("status");
+    expect(region).toBeEmptyDOMElement();
     fireEvent.click(await screen.findByRole("button", { name: "Discard and switch" }));
     await waitFor(() => expect(switchOrganization).toHaveBeenCalledTimes(1));
+    // The region that was there is the one that speaks: a new one is not read.
+    expect(within(screen.getByRole("dialog")).getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Opening Sur…");
   });
 
   it("covers the page of the organization that was left when the new one does not load", async () => {
@@ -254,33 +261,51 @@ describe("switching from the shell", () => {
   });
 });
 
-describe("a session replaced in another tab", () => {
-  function replaceElsewhere(): void {
-    act(() => {
-      localStorage.setItem("erpify:credential-replaced", "1000");
-      globalThis.dispatchEvent(
-        new StorageEvent("storage", { key: "erpify:credential-replaced", newValue: "1000" }),
-      );
-    });
-  }
-
-  it("is checked without a click", () => {
+describe("a page kept for what is not saved, after the session moved", () => {
+  it("says so in a region that was there before, and does not take the page away", () => {
     renderShell(["Norte", "Sur"]);
-    replaceElsewhere();
+    const region = document.querySelector(".moved-session-notice");
+    expect(region).toHaveAttribute("aria-live", "assertive");
+    expect(region).toBeEmptyDOMElement();
 
-    expect(revalidate).toHaveBeenCalledTimes(1);
+    act(() => holdMove());
+
+    expect(document.querySelector(".moved-session-notice")).toBe(region);
+    expect(region).toHaveTextContent("This page is out of date");
+    expect(hardNavigate).not.toHaveBeenCalled();
   });
 
-  it("does not take away what is not saved, and says why it can no longer be", () => {
+  it("loads the page itself, once, and stays there until the page is gone", () => {
     cleanups.push(registerUnsavedWork(() => true));
     renderShell(["Norte", "Sur"]);
-    replaceElsewhere();
+    act(() => holdMove());
+    const button = screen.getByRole("button", { name: "Load again" });
+
+    fireEvent.click(button);
+    fireEvent.click(button);
 
     expect(revalidate).not.toHaveBeenCalled();
-    const notice = screen.getByRole("alert");
-    expect(notice).toHaveTextContent("This page is out of date");
-    fireEvent.click(within(notice).getByRole("button", { name: "Load again" }));
-    expect(revalidate).toHaveBeenCalledTimes(1);
+    expect(hardNavigate).toHaveBeenCalledTimes(1);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("moved-session-notice")).toBeVisible();
+
+    act(() => hardNavigate.mock.calls[0]?.[1]("not-committed"));
+    expect(button).toHaveAttribute("aria-busy", "false");
+    fireEvent.click(button);
+    expect(hardNavigate).toHaveBeenCalledTimes(2);
+  });
+
+  it("is within reach of somebody inside a dialog, who presses nothing by typing on", async () => {
+    renderShell(["Norte", "Sur"]);
+    const dialog = await openList();
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    act(() => holdMove());
+
+    expect(screen.getByTestId("moved-session-notice")).toHaveFocus();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    // By role: what a dialog hides from a screen reader has none.
+    expect(screen.getByRole("button", { name: "Load again" })).toBeInTheDocument();
   });
 });
 

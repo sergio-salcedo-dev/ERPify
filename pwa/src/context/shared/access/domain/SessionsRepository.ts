@@ -20,7 +20,7 @@ export interface SessionsRepository {
   revokeCurrent(budgetMs?: number): Promise<void>;
   /**
    * Go on in another of the person's own organizations. The session this document was drawn for ends, so once this
-   * resolves the document has to be loaded again. `budgetMs` as in {@link revokeCurrent}.
+   * resolves the document has to be loaded again.
    */
-  switchOrganization(membership: Membership, budgetMs: number): Promise<void>;
+  switchOrganization(membership: Membership): Promise<void>;
 }

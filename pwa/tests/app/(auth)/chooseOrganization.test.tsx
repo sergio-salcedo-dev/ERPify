@@ -6,7 +6,7 @@ const { auth, search, logout, revalidate, switchOrganization, hardNavigate, rout
     auth: { session: null as unknown, status: "authenticated" },
     search: { next: null as string | null },
     logout: vi.fn(() => Promise.resolve()),
-    revalidate: vi.fn(() => Promise.resolve()),
+    revalidate: vi.fn(() => Promise.resolve(true)),
     switchOrganization: vi.fn(),
     hardNavigate: vi.fn(),
     routerReplace: vi.fn(),

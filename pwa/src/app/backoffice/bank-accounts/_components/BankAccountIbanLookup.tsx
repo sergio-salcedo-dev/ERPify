@@ -52,6 +52,7 @@ export function BankAccountIbanLookup() {
     formState: { errors, isSubmitting },
   } = useZodForm<BankAccountIbanLookupFormValues>(BankAccountIbanLookupSchema, {
     defaultValues: { iban: "" },
+    onlySearches: true,
   });
 
   const submitLookup = useCallback(

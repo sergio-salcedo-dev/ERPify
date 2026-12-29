@@ -26,6 +26,10 @@ vi.mock("next/navigation", () => {
 import { RequireAuth } from "@/context/shared/access/infrastructure/ui/RequireAuth";
 import { AuthStatus } from "@/context/shared/access/infrastructure/ui/AuthContext";
 import {
+  announceCredentialReplacement,
+  ReplacementOutcome,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import {
   claimDeparture,
   releaseDeparture,
   DepartureReason,
@@ -54,6 +58,18 @@ afterEach(() => {
 });
 
 describe("RequireAuth", () => {
+  it("tells the sign-in page when a change of organization nobody confirmed took the session", () => {
+    announceCredentialReplacement()(ReplacementOutcome.UNKNOWN);
+    auth.status = AuthStatus.UNAUTHENTICATED;
+
+    render(guarded());
+
+    expect(replace).toHaveBeenCalledWith(
+      `/login?next=${encodeURIComponent("/backoffice/users?page=2")}&reason=access-unconfirmed`,
+    );
+    localStorage.clear();
+  });
+
   it("replaces the route with /maintenance, carrying the blocked target, never /login", () => {
     auth.status = AuthStatus.UNAVAILABLE;
 

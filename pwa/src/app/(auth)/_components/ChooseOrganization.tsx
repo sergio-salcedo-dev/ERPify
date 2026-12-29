@@ -15,23 +15,20 @@ import {
   OrganizationSwitchError,
   RequireAuth,
 } from "@/context/shared/access/infrastructure/ui";
-import { safeInternalPath } from "@/context/shared/navigation/domain/safeInternalPath";
+import { isInBackOffice } from "@/context/shared/navigation/domain/backOfficePath";
+import { safeInternalPathname } from "@/context/shared/navigation/domain/safeInternalPath";
 import { beginSignOutDeparture } from "@/context/shared/navigation/infrastructure/signOutDeparture";
 import { Routes } from "@/context/shared/routing/domain/Routes";
 
 const SIGN_OUT_BUDGET_MS = 3_000;
-
-/** Resolves a path against something, to read its own path out of it. Never navigated to. */
-const ANY_ORIGIN = "https://path.invalid";
 
 /**
  * Where to go on from here: the back-office page that was asked for, by its path alone. Its query stays behind, because
  * a cursor or a filter may name a record of another organization.
  */
 function backOfficePath(next: string | null): string {
-  const { pathname } = new URL(safeInternalPath(next, Routes.BACKOFFICE), ANY_ORIGIN);
-  const isInside = pathname === Routes.BACKOFFICE || pathname.startsWith(`${Routes.BACKOFFICE}/`);
-  return isInside ? pathname : Routes.BACKOFFICE;
+  const pathname = safeInternalPathname(next, Routes.BACKOFFICE);
+  return isInBackOffice(pathname) ? pathname : Routes.BACKOFFICE;
 }
 
 /** Asks somebody of several organizations where they want to work, before anything of any of them is shown. */

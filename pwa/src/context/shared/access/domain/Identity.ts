@@ -48,4 +48,6 @@ export interface Identity {
   memberships?: Membership[];
   /** Whether the sign-in had nothing to choose among them by, so the page should ask. */
   chooseOrganization?: boolean;
+  /** What the server calls the session it answered for. A page repeats it, so it cannot act in a later one. */
+  sessionTag?: string;
 }

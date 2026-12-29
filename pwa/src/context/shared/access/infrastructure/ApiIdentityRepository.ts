@@ -8,7 +8,6 @@ import type { Tolerant } from "@/context/shared/http-client/infrastructure/Toler
 import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
-import { rememberSessionTag } from "@/context/shared/http-client/infrastructure/sessionTag";
 import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import { UserStatus } from "../domain/UserStatus";
 import { ALL_PERMISSIONS, type HeldPermission, type Permission } from "../domain/Permission";
@@ -125,7 +124,6 @@ export class ApiIdentityRepository implements IdentityRepository {
   async me(): Promise<Identity | null> {
     try {
       const { data } = await this.httpClient.get(API_ENDPOINTS.IDENTITY.ME, isMeEnvelope);
-      rememberSessionTag(data.sessionTag);
       return {
         id: data.id,
         email: data.email,
@@ -136,6 +134,7 @@ export class ApiIdentityRepository implements IdentityRepository {
         secondFactorEnabled: data.secondFactorEnabled,
         memberships: data.memberships,
         chooseOrganization: data.chooseOrganization,
+        sessionTag: data.sessionTag,
       };
     } catch (error) {
       if (error instanceof HttpError && error.problem.status === HttpStatus.UNAUTHORIZED) {

@@ -123,6 +123,7 @@ describe("<SecondFactorPanel>", () => {
     expect(screen.getByTestId("second-factor__uri")).toHaveTextContent(URI);
     expect(screen.getByTestId("second-factor__secret-copy")).toBeInTheDocument();
     expect(factors.enrol).toHaveBeenCalledWith({ currentPassword: PASSWORD });
+    expect(hasUnsavedWork()).toBe(true);
 
     fireEvent.change(screen.getByTestId("second-factor__confirm-code"), {
       target: { value: "123456" },
@@ -260,9 +261,10 @@ describe("<SecondFactorPanel>", () => {
     await enrolAndConfirm();
     await screen.findByTestId("second-factor__codes");
 
+    // The codes are on screen a moment before the effect that guards them has run.
+    await waitFor(() => expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function)));
     const reload = vi.fn();
     expect(deferCredentialReplacementReload(reload)).toBe(true);
-    expect(add).toHaveBeenCalledWith("beforeunload", expect.any(Function));
 
     fireEvent.click(screen.getByTestId("second-factor__codes-acknowledge"));
 
@@ -273,7 +275,7 @@ describe("<SecondFactorPanel>", () => {
     remove.mockRestore();
   });
 
-  it("warns before the codes are lost, except to somebody changing organization, who was asked already", async () => {
+  it("warns before the codes are lost, except to somebody who was told already", async () => {
     renderPanel();
     await enrolAndConfirm();
     await screen.findByTestId("second-factor__codes");
@@ -282,8 +284,10 @@ describe("<SecondFactorPanel>", () => {
 
     expect(hasUnsavedWork()).toBe(true);
     expect(isWarned()).toBe(true);
-    claimDeparture(DepartureReason.ORGANIZATION_SWITCH);
-    expect(isWarned()).toBe(false);
-    releaseDeparture();
+    for (const told of [DepartureReason.ORGANIZATION_SWITCH, DepartureReason.SESSION_MOVED]) {
+      claimDeparture(told);
+      expect(isWarned()).toBe(false);
+      releaseDeparture();
+    }
   });
 });

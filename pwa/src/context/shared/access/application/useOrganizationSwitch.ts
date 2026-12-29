@@ -15,9 +15,6 @@ import type { Membership } from "../domain/Identity";
 import type { SessionsRepository } from "../domain/SessionsRepository";
 import { useSession } from "./useSession";
 
-/** How long somebody waits, with the page held, before being told that no answer came. */
-const SWITCH_BUDGET_MS = 10_000;
-
 export const SwitchPhase = {
   IDLE: "idle",
   /** Asking the server, or loading the page of the organization it agreed to. */
@@ -47,8 +44,9 @@ export interface OrganizationSwitch {
  * under, and their refusals would otherwise start a navigation of their own. Once the server has agreed the claim is
  * never given back: whatever this document shows is of the organization that was left.
  *
- * After a refusal, or no answer, the claim is released FIRST and then the session is asked for again. If it moved all
- * the same, in another tab or by the request whose answer was lost, the page has to be free to load again.
+ * After a refusal, or no answer, the claim is released FIRST and then the session is asked for again. If another tab
+ * moved it, the page has to be free to load again. If the request whose answer was lost moved it, the cookie of the new
+ * session was lost with the answer: the browser holds none, and the person signs in again.
  */
 export function useOrganizationSwitch(destination: string): OrganizationSwitch {
   const { revalidate } = useSession();
@@ -67,9 +65,7 @@ export function useOrganizationSwitch(destination: string): OrganizationSwitch {
     setTarget(chosen);
     setPhase(SwitchPhase.SWITCHING);
     try {
-      await container
-        .get<SessionsRepository>("SessionsRepository")
-        .switchOrganization(chosen, SWITCH_BUDGET_MS);
+      await container.get<SessionsRepository>("SessionsRepository").switchOrganization(chosen);
     } catch (error) {
       releaseDeparture();
       const refusal = problemOf(error);

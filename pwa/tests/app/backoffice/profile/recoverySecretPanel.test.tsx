@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderWithIntl } from "../../../_intl";
@@ -420,5 +421,20 @@ describe("<RecoverySecretPanel> — the instants that bound the secret's life", 
     expect(await screen.findByTestId("recovery-secret__minted")).toBeInTheDocument();
     expect(screen.getByTestId("recovery-secret__minted-at")).toHaveTextContent("2026");
     expect(screen.getByTestId("recovery-secret__expires-at")).toHaveTextContent("2027");
+  });
+
+  it("counts the secret as something to lose until it is acknowledged", async () => {
+    read.mockResolvedValue({ exists: false, live: false, mintedAt: null, expiresAt: null });
+    mint.mockResolvedValue({ secret: "sel.ver", mintedAt: MINTED_AT, expiresAt: EXPIRES_AT });
+    renderWithIntl(<RecoverySecretPanel />);
+    fireEvent.change(await screen.findByTestId("mint-recovery-secret__current-password"), {
+      target: { value: PASSWORD },
+    });
+    fireEvent.click(screen.getByTestId("mint-recovery-secret__submit"));
+    await screen.findByTestId("recovery-secret__minted");
+
+    expect(hasUnsavedWork()).toBe(true);
+    fireEvent.click(screen.getByTestId("recovery-secret__acknowledge"));
+    await waitFor(() => expect(hasUnsavedWork()).toBe(false));
   });
 });

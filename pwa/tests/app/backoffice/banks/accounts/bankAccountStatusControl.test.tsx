@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithIntl } from "../../../../_intl";
@@ -68,11 +69,13 @@ describe("BankAccountStatusControl", () => {
 
     const save = screen.getByTestId("bank-account-status__save");
     expect(save).toBeDisabled();
+    expect(hasUnsavedWork()).toBe(false);
 
     fireEvent.change(screen.getByTestId("bank-account-status__select"), {
       target: { value: "CLOSED" },
     });
     expect(save).toBeEnabled();
+    expect(hasUnsavedWork()).toBe(true);
     fireEvent.click(save);
 
     await waitFor(() =>

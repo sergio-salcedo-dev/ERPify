@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 
 const { switchOrganization, revalidate, hardNavigate } = vi.hoisted(() => ({
   switchOrganization: vi.fn(),
-  revalidate: vi.fn(() => Promise.resolve()),
+  revalidate: vi.fn(() => Promise.resolve(true)),
   hardNavigate: vi.fn(),
 }));
 vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => ({
@@ -49,7 +49,7 @@ function refused(status: number, type: string): HttpError {
 
 beforeEach(() => {
   switchOrganization.mockReset().mockResolvedValue(undefined);
-  revalidate.mockReset().mockResolvedValue(undefined);
+  revalidate.mockReset().mockResolvedValue(true);
   hardNavigate.mockReset();
 });
 afterEach(() => releaseDeparture());
@@ -65,7 +65,7 @@ describe("useOrganizationSwitch", () => {
     await act(() => result.current.switchTo(SOUTH));
 
     expect(heldWhileAsking).toBe(DepartureReason.ORGANIZATION_SWITCH);
-    expect(switchOrganization).toHaveBeenCalledWith(SOUTH, expect.any(Number));
+    expect(switchOrganization).toHaveBeenCalledWith(SOUTH);
     expect(hardNavigate).toHaveBeenCalledWith("/backoffice", expect.any(Function));
     expect(result.current).toMatchObject({ phase: SwitchPhase.SWITCHING, target: SOUTH });
     expect(currentDeparture()).toBe(DepartureReason.ORGANIZATION_SWITCH);
@@ -95,6 +95,7 @@ describe("useOrganizationSwitch", () => {
     // Released first: what the check finds may have to load the page, which needs the departure free.
     revalidate.mockImplementation(async () => {
       expect(currentDeparture()).toBeNull();
+      return false;
     });
     const { result } = renderHook(() => useOrganizationSwitch("/backoffice"));
 

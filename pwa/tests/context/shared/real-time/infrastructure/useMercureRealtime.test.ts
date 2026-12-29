@@ -21,6 +21,10 @@ import {
   DepartureReason,
   releaseDeparture,
 } from "@/context/shared/navigation/application/departure";
+import { forgetHeldMove, holdMove } from "@/context/shared/navigation/application/heldMove";
+import { useOrganizationSwitch } from "@/context/shared/access/application/useOrganizationSwitch";
+import type { ReactNode } from "react";
+import { BANK_READER, WithSession } from "../../../../app/backoffice/banks/_session";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { mercureSubscriber } from "@/context/shared/real-time/infrastructure/BrowserMercureSubscriber";
@@ -29,7 +33,20 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
   container: { get: vi.fn() },
 }));
 
+const { hardNavigate } = vi.hoisted(() => ({ hardNavigate: vi.fn() }));
+vi.mock("@/context/shared/navigation/infrastructure/hardNavigate", () => ({ hardNavigate }));
+
 const authorizeCall = vi.fn();
+
+const ELSEWHERE = {
+  id: "0190a001-0000-7000-8000-0000000000a2",
+  organizationName: "Sur",
+  active: false,
+};
+
+function SignedIn({ children }: Readonly<{ children: ReactNode }>): ReactNode {
+  return WithSession({ session: BANK_READER, children });
+}
 
 const ANSWER = { data: { collection: "urn:test:topic" } };
 
@@ -98,6 +115,42 @@ describe("useMercureRealtime", () => {
     act(() => releaseDeparture());
     await waitFor(() => expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(2));
     expect(vi.mocked(mercureSubscriber.subscribe).mock.lastCall?.[2]?.afterGap).toBe(true);
+  });
+
+  it("is closed by the switch itself once its request has left and before it is answered", async () => {
+    const { close } = await renderOpenFeed();
+    let agree!: () => void;
+    const post = vi.fn(() => new Promise<void>((resolve) => (agree = resolve)));
+    vi.mocked(container.get).mockImplementation(() => ({ switchOrganization: post }));
+    const { result } = renderHook(() => useOrganizationSwitch("/backoffice"), {
+      wrapper: SignedIn,
+    });
+
+    let switched!: Promise<void>;
+    act(() => {
+      switched = result.current.switchTo(ELSEWHERE);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(close).not.toHaveBeenCalled();
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      agree();
+      await switched;
+    });
+    expect(hardNavigate).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+    act(() => releaseDeparture());
+  });
+
+  it("stays closed on a page that waits to be loaded for another session", async () => {
+    const { close } = await renderOpenFeed();
+
+    act(() => holdMove());
+
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mercureSubscriber.subscribe).toHaveBeenCalledTimes(1);
+    act(() => forgetHeldMove());
   });
 
   it("keeps its stream through any other departure", async () => {

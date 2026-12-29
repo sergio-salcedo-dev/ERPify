@@ -111,7 +111,7 @@ test.describe("Organization switcher", () => {
     await expect(page.getByRole("button", { name: "Sur", exact: true })).toHaveCount(0);
   });
 
-  test("follows the server when the switch happened and its answer was lost", async ({
+  test("asks for the password again, and says why, when the answer was lost with the session", async ({
     page,
     context,
   }) => {
@@ -121,8 +121,42 @@ test.describe("Organization switcher", () => {
 
     await choose(page, "Sur");
 
+    await expect(page).toHaveURL(/\/login\?/);
+    await expect(page.getByTestId("login-form__access-unconfirmed")).toBeVisible();
+  });
+
+  test("takes no tab to sign in for a request answered 401 before the switch is", async ({
+    page,
+    context,
+  }) => {
+    const api = await serve(context, ["Norte", "Sur"]);
+    const other = await context.newPage();
+    const answerReads = api.holdReads();
+    const visited: string[] = [];
+    for (const tab of [page, other]) {
+      await tab.goto(BANKS);
+      await expect(tab.getByTestId(TOPBAR)).toContainText("Norte");
+      tab.on("framenavigated", (frame) => visited.push(new URL(frame.url()).pathname));
+    }
+    let answerSwitch!: () => void;
+    api.afterSwitch = new Promise((resolve) => (answerSwitch = resolve));
+    const late = [page, other].map((tab) =>
+      tab.waitForResponse((response) => response.status() === 401),
+    );
+
+    await choose(page, "Sur");
+    await expect.poll(() => api.activeName).toBe("Sur");
+    answerReads();
+    await Promise.all(late);
+    // The one that asked waits for its answer; the other already knows it is not an expiry.
+    await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveText("Opening Sur…");
+    answerSwitch();
+
+    await expect(page).toHaveURL(/\/backoffice$/);
     await expect(page.getByTestId(TOPBAR)).toContainText("Sur");
-    await expect(bankOf(page, "Sur")).toBeVisible();
+    await expect(other).toHaveURL(/\/backoffice\/banks$/);
+    expect(visited).not.toContain("/login");
   });
 
   test("covers the page that was left until the new one loads", async ({ page, context }) => {
@@ -224,10 +258,14 @@ test.describe("The other tabs", () => {
     const other = await context.newPage();
     await openBanks(page, "Norte");
     await openBanks(other, "Norte");
+    await other.goto(`${BANKS}?actorId=0190`);
+    await expect(bankOf(other, "Norte")).toBeVisible();
 
     await choose(page, "Sur");
 
     await expect(bankOf(other, "Sur")).toBeVisible();
+    // The query may name a record of the organization that was left.
+    await expect(other).toHaveURL(/\/backoffice\/banks$/);
     await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
     await expect(other.getByText("Banco de Norte")).toHaveCount(0);
   });
@@ -249,6 +287,86 @@ test.describe("The other tabs", () => {
     await expect(name).toHaveValue("Banco sin guardar");
     await other.getByTestId("moved-session-notice__reload").click();
     await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
+  });
+
+  test("keep it when somebody saves all the same, which the server refuses", async ({
+    page,
+    context,
+  }) => {
+    await serve(context, ["Norte", "Sur"]);
+    const other = await context.newPage();
+    // A tab that never hears of the change: the refusal is all it gets.
+    await other.addInitScript(() => {
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        return key.startsWith("erpify:credential-") ? null : read.call(this, key);
+      };
+    });
+    await other.goto(`${BANKS}/new`);
+    const name = other.getByTestId("bank-form__name");
+    await name.fill("Banco sin guardar");
+    await other.getByTestId("bank-form__short-name").fill("BSG");
+    await openBanks(page, "Norte");
+    await choose(page, "Sur");
+    await expect(page.getByTestId(TOPBAR)).toContainText("Sur");
+    await expect(other.getByTestId("moved-session-notice")).toHaveCount(0);
+
+    for (const attempt of [1, 2]) {
+      const refused = other.waitForResponse((response) => response.status() === 409);
+      await other.getByTestId("bank-form__submit").click();
+      await refused;
+      await expect(other.getByTestId("moved-session-notice"), `attempt ${attempt}`).toBeVisible();
+      await expect(name).toHaveValue("Banco sin guardar");
+    }
+
+    await other.getByTestId("moved-session-notice__reload").click();
+    await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
+  });
+
+  test("say it above an open dialog, within reach of the keyboard", async ({ page, context }) => {
+    await serve(context, ["Norte", "Sur"]);
+    const other = await context.newPage();
+    await other.goto(`${BANKS}/new`);
+    const name = other.getByTestId("bank-form__name");
+    await name.fill("Banco sin guardar");
+    await other.getByTestId(TOPBAR).click();
+    await expect(other.getByRole("dialog")).toBeVisible();
+    await openBanks(page, "Norte");
+
+    await choose(page, "Sur");
+
+    const notice = other.getByTestId("moved-session-notice");
+    await expect(notice).toBeFocused();
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(other.getByRole("dialog")).toBeVisible();
+    const load = other.getByRole("button", { name: "Load again" });
+    // What the pointer would meet there is the button, not the backdrop.
+    await load.click({ trial: true });
+    await other.keyboard.press("Tab");
+    await expect(load).toBeFocused();
+    await expect(name).toHaveValue("Banco sin guardar");
+    await other.keyboard.press("Enter");
+    await expect(other.getByTestId(TOPBAR)).toContainText("Sur");
+  });
+
+  test("follow once there is network, when they had none", async ({ page, context }) => {
+    await serve(context, ["Norte", "Sur"]);
+    const other = await context.newPage();
+    await openBanks(page, "Norte");
+    await openBanks(other, "Norte");
+    let isOffline = true;
+    await other.route("**/api/v1/me", (route) =>
+      isOffline ? route.abort("internetdisconnected") : route.fallback(),
+    );
+    const failed = other.waitForEvent("requestfailed");
+    await choose(page, "Sur");
+    await failed;
+    await expect(other.getByTestId(TOPBAR)).toContainText("Norte");
+
+    isOffline = false;
+    await other.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+
+    await expect(bankOf(other, "Sur")).toBeVisible();
   });
 
   test("end in the same organization when two of them switch at once", async ({
@@ -294,8 +412,12 @@ test.describe("A choice that is owed", () => {
     await expect(page).toHaveURL(/\/choose-organization\?next=%2Fbackoffice%2Fbanks$/);
     await expect(page).toHaveTitle(/Choose organization/);
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-    expect(asked).toContain("/api/v1/me");
-    expect(asked.filter((path) => path.startsWith("/api/v1/backoffice/"))).toEqual([]);
+    await page.waitForLoadState("networkidle");
+    // Who the person is and how they read, which no organization owns.
+    expect([...new Set(asked)].sort((a, b) => (a < b ? -1 : 1))).toEqual([
+      "/api/v1/me",
+      "/api/v1/me/preferences",
+    ]);
 
     await page.getByRole("button", { name: "Sur", exact: true }).click();
     await expect(page).toHaveURL(/\/backoffice\/banks$/);

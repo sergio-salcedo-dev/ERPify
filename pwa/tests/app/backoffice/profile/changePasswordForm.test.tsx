@@ -1,3 +1,4 @@
+import { hasUnsavedWork } from "@/context/shared/navigation/application/unsavedWork";
 import { answeredInSpanish } from "../../../_answeredInSpanish";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Component, type ReactNode } from "react";
@@ -116,6 +117,7 @@ describe("<ChangePasswordForm>", () => {
 
     renderWithIntl(<ChangePasswordForm />);
     fillAndSubmit();
+    expect(hasUnsavedWork()).toBe(true);
 
     await waitFor(() =>
       expect(changePassword).toHaveBeenCalledWith({
@@ -125,6 +127,7 @@ describe("<ChangePasswordForm>", () => {
     );
     expect(await screen.findByTestId("change-password-form__success")).toBeInTheDocument();
     expect(screen.queryByTestId("change-password-form")).not.toBeInTheDocument();
+    expect(hasUnsavedWork()).toBe(false);
     // The confirmation replaces the form rather than appearing beside it, so a screen reader only
     // learns the change succeeded if the new content is a live region. Asserting the role keeps that
     // announcement a property of the markup instead of a side effect of whichever element renders it.

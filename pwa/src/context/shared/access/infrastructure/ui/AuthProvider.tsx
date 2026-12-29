@@ -14,7 +14,17 @@ import { telemetry } from "@/context/shared/observability/infrastructure";
 import { apiScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { AuthContext, AuthStatus, type AuthContextValue } from "./AuthContext";
 import { SessionExpiryCurtain } from "./SessionExpiryCurtain";
-import { reloadForMovedSession } from "@/context/shared/navigation/infrastructure/movedSession";
+import {
+  reloadForMovedSession,
+  waitsForThePerson,
+} from "@/context/shared/navigation/infrastructure/movedSession";
+import {
+  lastCredentialReplacement,
+  mayBeTheSessionBefore,
+  rememberCredentialReplacement,
+  watchCredentialReplacedElsewhere,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import { rememberSessionTag } from "@/context/shared/http-client/infrastructure/sessionTag";
 import { worksElsewhere } from "../../domain/memberships";
 import { clearSessionRedeemed } from "../redeemedSession";
 
@@ -26,7 +36,13 @@ const SESSIONS_REPOSITORY_KEY = "SessionsRepository";
  * catch cannot collapse "no live session", "the server could not decide" and "no decision
  * reached us" into one value again.
  */
-type Probe = { session: Session | null; unavailable: boolean; decided: boolean };
+type Probe = {
+  session: Session | null;
+  unavailable: boolean;
+  decided: boolean;
+  /** The last replaced credential known of when it was asked, so the answer speaks for that one and those before. */
+  seen: number | null;
+};
 
 /** A started probe and the ticket it took; see the provider's docblock. */
 type TicketedProbe = { ticket: number; answer: Promise<Probe> };
@@ -108,12 +124,18 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
   const latestProbeRef = useRef<TicketedProbe | null>(null);
 
   const resolveSession = useCallback(async (): Promise<Probe> => {
+    let seen = lastCredentialReplacement();
     try {
-      const identity = await identityRepository.me();
+      let identity = await identityRepository.me();
+      if (identity === null && (await mayBeTheSessionBefore())) {
+        seen = lastCredentialReplacement();
+        identity = await identityRepository.me();
+      }
       return {
         session: identity ? sessionFromIdentity(identity) : null,
         unavailable: false,
         decided: true,
+        seen,
       };
     } catch (error) {
       // The adapter already maps 401 to null and a 502/503/504 to
@@ -123,6 +145,7 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         session: null,
         unavailable: error instanceof IdentityUnavailableError,
         decided: false,
+        seen,
       };
     }
   }, [identityRepository]);
@@ -156,7 +179,14 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
 
   // Stamped with the route current when the probe ANSWERED, not when it started. A probe that
   // decided nothing while an outage is known keeps that outage; see the provider's docblock.
+  //
+  // The session tag is remembered here and nowhere earlier: an answer that is read and not adopted belongs to another
+  // session than the page shows, and its tag would let this page act in that one.
   const applyProbe = useCallback((probe: Probe): void => {
+    if (probe.decided) {
+      rememberSessionTag(probe.session?.user.sessionTag);
+      rememberCredentialReplacement(probe.seen);
+    }
     const outageKnown = unavailableAtRef.current !== null;
     const unavailable = probe.unavailable || (!probe.decided && outageKnown);
     setSession((held) => keepAvatarRevision(held, probe.session));
@@ -202,17 +232,26 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
     return probe.session;
   }, [sequencedProbe, applyProbe, winningSession]);
 
-  const revalidate = useCallback(async (): Promise<void> => {
+  const revalidate = useCallback(async (): Promise<boolean> => {
     const ticket = probeSeqRef.current;
     const probe = await resolveSession();
-    if (!probe.decided || ticket !== probeSeqRef.current) return;
+    if (!probe.decided || ticket !== probeSeqRef.current) return false;
+    // Asking may be what found that the session moved: whatever the answer, it is not for the page that is kept.
+    if (waitsForThePerson()) return false;
     const held = sessionRef.current;
     if (held && probe.session && worksElsewhere(held.user, probe.session.user)) {
       reloadForMovedSession();
-      return;
+      return false;
     }
     applyProbe(probe);
+    return true;
   }, [resolveSession, applyProbe]);
+
+  const isSignedIn = session !== null;
+  useEffect(() => {
+    if (!isSignedIn) return;
+    return watchCredentialReplacedElsewhere(async () => !waitsForThePerson() && revalidate());
+  }, [isSignedIn, revalidate]);
 
   // A sign-in starts a session of its own, so whatever the previous one was opened by is not its to inherit.
   const login = useCallback((): Promise<Session | null> => {

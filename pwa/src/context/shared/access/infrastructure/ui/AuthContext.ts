@@ -69,8 +69,11 @@ export interface AuthContextValue {
    * an outage leaves the person signed in where they are. An answer about another organization, or another person, than
    * the page was drawn for loads the page again instead of renaming it over old data. Any other probe, sign-in or
    * sign-out that starts meanwhile wins over this one.
+   *
+   * Resolves to whether the session this page shows is now the browser's. `false` means that nothing was learnt, or that
+   * the page is to be loaded again.
    */
-  revalidate: () => Promise<void>;
+  revalidate: () => Promise<boolean>;
   /**
    * Sign out: revoke the current server-side session (so the server drops its
    * cookie) and clear the in-memory session. The server call is best-effort —

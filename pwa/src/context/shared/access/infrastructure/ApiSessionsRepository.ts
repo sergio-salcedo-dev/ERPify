@@ -5,7 +5,12 @@ import type {
   ApiResponseBody,
 } from "@/context/shared/http-client/infrastructure/apiContract.generated";
 import type { HttpClient, ResponseGuard } from "@/context/shared/http-client/domain/HttpClient";
-import { markCredentialReplaced } from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import {
+  announceCredentialReplacement,
+  ReplacementOutcome,
+} from "@/context/shared/navigation/infrastructure/credentialReplacement";
+import { HttpError } from "@/context/shared/http-client/domain/HttpError";
+import { mayHaveSwitched } from "../domain/organizationSwitchOutcome";
 import type { Membership } from "../domain/Identity";
 import type { SessionSummary } from "../domain/SessionSummary";
 import type { SessionsRepository } from "../domain/SessionsRepository";
@@ -62,15 +67,19 @@ export class ApiSessionsRepository implements SessionsRepository {
     );
   }
 
-  async switchOrganization(membership: Membership, budgetMs: number): Promise<void> {
+  async switchOrganization(membership: Membership): Promise<void> {
     const body: ApiRequestBody<"iam_switch_organization"> = { membershipId: membership.id };
-    await this.httpClient.post<typeof body, void>(
-      API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION,
-      body,
-      undefined,
-      { timeoutMs: budgetMs },
-    );
-    // Naming the organization the session is already in confirms it and replaces nothing.
-    if (!membership.active) markCredentialReplaced();
+    const settle = announceCredentialReplacement();
+    try {
+      await this.httpClient.post<typeof body, void>(
+        API_ENDPOINTS.IDENTITY.SWITCH_ORGANIZATION,
+        body,
+      );
+    } catch (error) {
+      const isRefusal = error instanceof HttpError && !mayHaveSwitched(error.problem);
+      settle(isRefusal ? ReplacementOutcome.REFUSED : ReplacementOutcome.UNKNOWN);
+      throw error;
+    }
+    settle(ReplacementOutcome.DONE);
   }
 }

@@ -173,7 +173,7 @@ describe("ApiIdentityRepository.me", () => {
     sessionTag: "0123456789abcdef",
   };
 
-  it("carries where the person may work, and keeps the session's tag for the next requests", async () => {
+  it("carries where the person may work, and hands on the tag without adopting it", async () => {
     forgetSessionTag();
     const get = vi.fn().mockResolvedValue({ data: SEVERAL });
 
@@ -181,8 +181,8 @@ describe("ApiIdentityRepository.me", () => {
 
     expect(identity?.memberships).toEqual(SEVERAL.memberships);
     expect(identity?.chooseOrganization).toBe(true);
-    expect(currentSessionTag()).toBe("0123456789abcdef");
-    forgetSessionTag();
+    expect(identity?.sessionTag).toBe("0123456789abcdef");
+    expect(currentSessionTag()).toBeNull();
   });
 
   it.each([

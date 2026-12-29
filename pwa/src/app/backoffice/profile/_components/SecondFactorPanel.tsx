@@ -372,6 +372,8 @@ function EnrolmentStep({
   onCancel: () => void;
 }>) {
   const t = useTranslations("profile");
+  // The secret is shown in this step alone: leaving the page starts the setup again.
+  useUnsavedWork(true);
   const fieldError = useFieldError();
   const [fatal, setFatal] = useState<unknown>(null);
   // In-flight latch: a second Enter would present the same code twice, and the replay is a refusal the pending
@@ -553,8 +555,10 @@ function RecoveryCodesNotice({
   useEffect(() => {
     const release = holdCredentialReplacementReload();
     const warn = (event: BeforeUnloadEvent): void => {
-      // Whoever changes organization was asked before it began, and cannot take it back by staying.
-      if (currentDeparture() === DepartureReason.ORGANIZATION_SWITCH) return;
+      // Both were asked for knowing what would be lost, and the session has moved whether or not the page stays.
+      const departure = currentDeparture();
+      if (departure === DepartureReason.ORGANIZATION_SWITCH) return;
+      if (departure === DepartureReason.SESSION_MOVED) return;
       event.preventDefault();
     };
     globalThis.addEventListener("beforeunload", warn);

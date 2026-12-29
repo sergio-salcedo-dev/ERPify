@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Check, ChevronRight } from "lucide-react";
 import { Spinner } from "@/components/erpify";
@@ -24,6 +24,8 @@ interface OrganizationListProps {
   /** The one being opened: every entry is out of reach meanwhile. */
   opening: Membership | null;
   onChoose: (membership: Membership) => void;
+  /** Stands where the list was, for a step the list leads to. What is being opened is still said here. */
+  instead?: ReactNode;
 }
 
 /**
@@ -31,12 +33,15 @@ interface OrganizationListProps {
  *
  * An entry out of reach stays focusable (`aria-disabled`, not `disabled`), because disabling the button that was just
  * pressed drops the focus to the page behind.
+ *
+ * The status region is one and stays through every step, because a region that appears with its words in it is not read.
  */
 export function OrganizationList({
   memberships,
   marksCurrent,
   opening,
   onChoose,
+  instead = null,
 }: Readonly<OrganizationListProps>) {
   const t = useTranslations("shell.organization");
   const [query, setQuery] = useState("");
@@ -47,7 +52,7 @@ export function OrganizationList({
 
   const status = (): string => {
     if (opening) return t("switching", { name: opening.organizationName });
-    if (wanted === "") return "";
+    if (instead !== null || wanted === "") return "";
     return found.length === 0
       ? t("none", { query: query.trim() })
       : t("found", { count: found.length });
@@ -55,64 +60,70 @@ export function OrganizationList({
 
   return (
     <div className="organization-list flex min-h-0 flex-col gap-3">
-      {memberships.length >= FILTER_FROM ? (
-        <Input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          readOnly={opening !== null}
-          aria-label={t("filter")}
-          placeholder={t("filter")}
-          autoComplete="off"
-          spellCheck={false}
-          data-testid="organization-list__filter"
-          className="organization-list__filter shrink-0"
-        />
-      ) : null}
-      <ul
-        aria-label={t("list")}
-        className="organization-list__items -mx-1 flex min-h-0 flex-col gap-1 overflow-y-auto px-1 py-1"
-      >
-        {found.map((membership) => (
-          <li key={membership.id} className="organization-list__item">
-            {marksCurrent && membership.active ? (
-              <div
-                aria-current="true"
-                className="organization-list__current bg-muted flex items-start gap-2 rounded-lg px-2.5 py-2"
-              >
-                <span className="min-w-0 flex-1 font-medium break-words">
-                  {membership.organizationName}
-                </span>
-                <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs leading-5">
-                  <Check className="size-3.5" aria-hidden="true" />
-                  {t("current")}
-                </span>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                aria-disabled={opening !== null}
-                onClick={() => {
-                  if (opening === null) onChoose(membership);
-                }}
-                data-testid={`organization-list__choose-${membership.id}`}
-                className="organization-list__choose h-auto w-full items-start justify-start gap-2 px-2.5 py-2 text-left whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-60 any-pointer-coarse:h-auto any-pointer-coarse:min-h-11"
-              >
-                <span className="min-w-0 flex-1 break-words">{membership.organizationName}</span>
-                {opening?.id === membership.id ? (
-                  <Spinner className="mt-0.5 shrink-0" />
+      {instead ?? (
+        <>
+          {memberships.length >= FILTER_FROM ? (
+            <Input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              readOnly={opening !== null}
+              aria-label={t("filter")}
+              placeholder={t("filter")}
+              autoComplete="off"
+              spellCheck={false}
+              data-testid="organization-list__filter"
+              className="organization-list__filter shrink-0"
+            />
+          ) : null}
+          <ul
+            aria-label={t("list")}
+            className="organization-list__items -mx-1 flex min-h-0 flex-col gap-1 overflow-y-auto px-1 py-1"
+          >
+            {found.map((membership) => (
+              <li key={membership.id} className="organization-list__item">
+                {marksCurrent && membership.active ? (
+                  <div
+                    aria-current="true"
+                    className="organization-list__current bg-muted flex items-start gap-2 rounded-lg px-2.5 py-2"
+                  >
+                    <span className="min-w-0 flex-1 font-medium break-words">
+                      {membership.organizationName}
+                    </span>
+                    <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs leading-5">
+                      <Check className="size-3.5" aria-hidden="true" />
+                      {t("current")}
+                    </span>
+                  </div>
                 ) : (
-                  <ChevronRight
-                    className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-disabled={opening !== null}
+                    onClick={() => {
+                      if (opening === null) onChoose(membership);
+                    }}
+                    data-testid={`organization-list__choose-${membership.id}`}
+                    className="organization-list__choose h-auto w-full items-start justify-start gap-2 px-2.5 py-2 text-left whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-60 any-pointer-coarse:h-auto any-pointer-coarse:min-h-11"
+                  >
+                    <span className="min-w-0 flex-1 break-words">
+                      {membership.organizationName}
+                    </span>
+                    {opening?.id === membership.id ? (
+                      <Spinner className="mt-0.5 shrink-0" />
+                    ) : (
+                      <ChevronRight
+                        className="text-muted-foreground mt-0.5 size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </Button>
                 )}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <output
         aria-live="polite"
         data-testid="organization-list__status"

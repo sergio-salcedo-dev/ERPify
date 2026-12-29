@@ -1,4 +1,5 @@
 const STORAGE_KEY = "erpify:credential-replaced";
+const ANNOUNCEMENT_KEY = "erpify:credential-replacing";
 
 /**
  * A request sent before the replacement cookie landed can still be answered 401 for as long as
@@ -11,35 +12,85 @@ export const CREDENTIAL_REPLACEMENT_WINDOW_MS = 30_000;
 // for the others.
 let actedOn: number | null = null;
 
-// Per document: the last marker it knows of, so it can tell another tab's from its own and from an old one.
+// Per document: the last marker of whose replacement this page has seen the outcome, so it is not asked about again.
 let known: number | null = null;
 
-function readMark(): number | null {
+function readInstant(key: string): number | null {
   try {
-    const raw = globalThis.localStorage.getItem(STORAGE_KEY);
-    const markedAt = raw === null ? Number.NaN : Number(raw);
-    return Number.isFinite(markedAt) ? markedAt : null;
+    const raw = globalThis.localStorage.getItem(key);
+    const at = raw === null ? Number.NaN : Number(raw);
+    return Number.isFinite(at) ? at : null;
   } catch {
     return null;
   }
 }
 
+function writeInstant(key: string, at: number | null): void {
+  try {
+    if (at === null) globalThis.localStorage.removeItem(key);
+    else globalThis.localStorage.setItem(key, String(at));
+  } catch {
+    // No storage: the stale tab meets the login screen.
+  }
+}
+
+/** The last marker any tab left, or `null`. */
+export function lastCredentialReplacement(): number | null {
+  return readInstant(STORAGE_KEY);
+}
+
+/** Says that this page has seen the session as it is after `mark`, so only a later one is news to it. */
+export function rememberCredentialReplacement(mark: number | null): void {
+  known = mark;
+}
+
 /**
  * Called by the flows that replace the session under every tab: change password, complete a reset, enable a second
- * factor, and go on in another organization. Each ends the session in use and mints a new one onto the requesting tab. The cookie is shared, so
- * every other tab keeps working with the new one — except for requests that were already in flight
- * with the old one, whose 401 is not "the session ended".
+ * factor, and go on in another organization. Each ends the session in use and mints a new one onto the requesting tab.
+ * The cookie is shared, so every other tab keeps working with the new one — except for requests that were already in
+ * flight with the old one, whose 401 is not "the session ended".
  *
  * Only an instant is written: nothing about who, or why, and nothing a reader could use. Storage
- * that is unavailable (private mode, blocked) degrades to the previous behaviour.
+ * that is unavailable (private mode, blocked) degrades to the login screen for a stale tab.
  */
 export function markCredentialReplaced(now: number = Date.now()): void {
   known = now;
-  try {
-    globalThis.localStorage.setItem(STORAGE_KEY, String(now));
-  } catch {
-    // No storage: the stale tab meets the login screen, as it did before this existed.
-  }
+  writeInstant(STORAGE_KEY, now);
+  writeInstant(ANNOUNCEMENT_KEY, null);
+}
+
+export const ReplacementOutcome = {
+  DONE: "done",
+  REFUSED: "refused",
+  /** No answer came: the session may have been replaced, and its cookie lost with the answer. */
+  UNKNOWN: "unknown",
+} as const;
+export type ReplacementOutcome = (typeof ReplacementOutcome)[keyof typeof ReplacementOutcome];
+
+/**
+ * Announces a replacement before the request for it leaves, and answers how to say what became of it. The server ends the
+ * old session before this browser reads the answer, so another tab can be answered 401 in between: the announcement is
+ * what tells that tab it was not an expiry. It is not a marker, so nobody loads a page again for a replacement that is
+ * refused.
+ */
+export function announceCredentialReplacement(
+  now: number = Date.now(),
+): (outcome: ReplacementOutcome) => void {
+  writeInstant(ANNOUNCEMENT_KEY, now);
+  return (outcome) => {
+    if (outcome === ReplacementOutcome.REFUSED) writeInstant(ANNOUNCEMENT_KEY, null);
+    else markCredentialReplaced();
+    // Left beside the marker, it says that nobody confirmed the replacement.
+    if (outcome === ReplacementOutcome.UNKNOWN) writeInstant(ANNOUNCEMENT_KEY, now);
+  };
+}
+
+/** The latest instant at which a 401 may belong to the session before. */
+function lastSign(): number | null {
+  const mark = lastCredentialReplacement();
+  const announced = readInstant(ANNOUNCEMENT_KEY);
+  if (mark === null || announced === null) return mark ?? announced;
+  return Math.max(mark, announced);
 }
 
 /**
@@ -59,7 +110,7 @@ function isInsideWindow(markedAt: number, now: number): boolean {
  * reloading in a loop.
  */
 export function takeCredentialReplacement(now: number = Date.now()): boolean {
-  const markedAt = readMark();
+  const markedAt = lastSign();
   if (markedAt === null) return false;
   if (!isInsideWindow(markedAt, now)) return false;
   if (actedOn === markedAt) return false;
@@ -67,28 +118,75 @@ export function takeCredentialReplacement(now: number = Date.now()): boolean {
   return true;
 }
 
+/** How long a 401 waits for the outcome of a replacement another tab announced. */
+export const REPLACEMENT_OUTCOME_WAIT_MS = 3_000;
+
 /**
- * Calls `onReplaced` once for each marker another tab leaves from now on. A tab in the background hears the storage
- * event; one the browser froze hears nothing, so it looks again when it is shown.
+ * Whether a 401 just received may be the session before a replacement rather than the end of this one. Resolves once the
+ * announced replacement has an outcome, or after a short wait, so that asking again is asking with the new cookie.
  */
-export function watchCredentialReplacedElsewhere(onReplaced: () => void): () => void {
-  known = readMark();
-  const look = (): void => {
-    const mark = readMark();
-    if (mark === null || mark === known) return;
-    known = mark;
-    onReplaced();
+export async function mayBeTheSessionBefore(now: number = Date.now()): Promise<boolean> {
+  const sign = lastSign();
+  if (sign === null || !isInsideWindow(sign, now)) return false;
+  if (isPending()) await outcomeOrTimeout();
+  return true;
+}
+
+function isPending(): boolean {
+  const announced = readInstant(ANNOUNCEMENT_KEY);
+  return announced !== null && announced > (lastCredentialReplacement() ?? 0);
+}
+
+function outcomeOrTimeout(): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      globalThis.removeEventListener("storage", onStorage);
+      resolve();
+    };
+    const onStorage = (): void => {
+      if (!isPending()) finish();
+    };
+    const timer = setTimeout(finish, REPLACEMENT_OUTCOME_WAIT_MS);
+    globalThis.addEventListener("storage", onStorage);
+  });
+}
+
+/** Whether the last replacement got no answer, so the browser may hold no session for having asked for another. */
+export function isReplacementUnconfirmed(now: number = Date.now()): boolean {
+  const mark = lastCredentialReplacement();
+  const announced = readInstant(ANNOUNCEMENT_KEY);
+  return mark !== null && announced !== null && announced <= mark && isInsideWindow(mark, now);
+}
+
+/** What makes a tab look: the news itself, and each return of somebody, of the page or of the network. */
+const CHANCES = ["storage", "pageshow", "focus", "online"] as const;
+
+/**
+ * Calls `follow` for a marker another tab left, now or before this began, until it answers that it knows what became of
+ * the session. A tab the browser froze hears no event, and one that wakes without network learns nothing, so each asks
+ * again at its next chance.
+ */
+export function watchCredentialReplacedElsewhere(follow: () => Promise<boolean>): () => void {
+  let isAsking = false;
+  const look = async (): Promise<void> => {
+    const mark = lastCredentialReplacement();
+    if (isAsking || mark === null || mark === known) return;
+    isAsking = true;
+    try {
+      if (await follow()) known = mark;
+    } finally {
+      isAsking = false;
+    }
+    if (known === mark) await look();
   };
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === STORAGE_KEY) look();
-  };
-  globalThis.addEventListener("storage", onStorage);
-  globalThis.addEventListener("pageshow", look);
-  document.addEventListener("visibilitychange", look);
+  const onChance = (): void => void look();
+  CHANCES.forEach((chance) => globalThis.addEventListener(chance, onChance));
+  document.addEventListener("visibilitychange", onChance);
+  onChance();
   return () => {
-    globalThis.removeEventListener("storage", onStorage);
-    globalThis.removeEventListener("pageshow", look);
-    document.removeEventListener("visibilitychange", look);
+    CHANCES.forEach((chance) => globalThis.removeEventListener(chance, onChance));
+    document.removeEventListener("visibilitychange", onChance);
   };
 }
 

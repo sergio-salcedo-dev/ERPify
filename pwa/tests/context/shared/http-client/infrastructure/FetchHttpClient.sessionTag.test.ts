@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const HERE = "/backoffice/banks?page=2";
+const HERE = "/backoffice/banks";
+const MARK = "erpify:credential-replaced";
 const STALE = {
   type: "active-membership-changed",
   title: "This page belongs to an earlier session. Reload it and try again.",
@@ -21,7 +22,10 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     vi.stubGlobal("location", { pathname: "/backoffice/banks", search: "?page=2", replace });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
 
   async function fresh() {
     const { FetchHttpClient } =
@@ -118,6 +122,125 @@ describe("FetchHttpClient and the session a page was drawn for", () => {
     await expect(client.get("/api/v1/x")).rejects.toBeDefined();
 
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps where to go on afterwards while the organization is being chosen", async () => {
+    const search = "?next=%2Fbackoffice%2Fbanks";
+    vi.stubGlobal("location", { pathname: "/choose-organization", search, replace });
+    const { client } = await fresh();
+    fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));
+
+    await expect(client.get("/api/v1/me")).rejects.toBeDefined();
+
+    expect(replace.mock.calls).toEqual([[`/choose-organization${search}`]]);
+  });
+
+  describe("on a page that holds something unsaved", () => {
+    async function withUnsavedWork() {
+      const opened = await fresh();
+      const { registerUnsavedWork } =
+        await import("@/context/shared/navigation/application/unsavedWork");
+      const { isMoveHeld } = await import("@/context/shared/navigation/application/heldMove");
+      const { loadForMovedSession } =
+        await import("@/context/shared/navigation/infrastructure/movedSession");
+      return { ...opened, saved: registerUnsavedWork(() => true), isMoveHeld, loadForMovedSession };
+    }
+
+    it("leaves no request able to take the page away, and lets the person do it", async () => {
+      const { client, isMoveHeld, loadForMovedSession } = await withUnsavedWork();
+      fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));
+
+      await expect(client.post("/api/v1/x", {})).rejects.toMatchObject({
+        problem: { type: "active-membership-changed" },
+      });
+      await expect(client.get("/api/v1/x")).rejects.toBeDefined();
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+      await expect(client.get("/api/v1/x")).rejects.toBeDefined();
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(isMoveHeld()).toBe(true);
+
+      loadForMovedSession();
+      expect(replace.mock.calls).toEqual([[HERE]]);
+    });
+
+    it("is not taken away by a request sent under the replaced cookie either", async () => {
+      const { client, isMoveHeld } = await withUnsavedWork();
+      localStorage.setItem(MARK, String(Date.now()));
+      fetchMock.mockImplementation(async () => new Response(null, { status: 401 }));
+
+      await Promise.allSettled([client.get("/api/v1/x"), client.get("/api/v1/y")]);
+
+      expect(replace).not.toHaveBeenCalled();
+      expect(isMoveHeld()).toBe(true);
+    });
+
+    it("loads again by itself once nothing is unsaved", async () => {
+      const { client, saved } = await withUnsavedWork();
+      fetchMock.mockImplementation(async () => Response.json(STALE, { status: 409 }));
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      saved();
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(replace.mock.calls).toEqual([[HERE]]);
+    });
+  });
+
+  describe("while another tab changes the organization", () => {
+    const answer401 = async (): Promise<Response> => new Response(null, { status: 401 });
+
+    it.each([
+      ["before", (settle: () => void, answer: () => Promise<void>) => answer().then(settle)],
+      ["after", async (settle: () => void, answer: () => Promise<void>) => (settle(), answer())],
+    ])("takes a 401 read %s the outcome for the session before", async (_order, run) => {
+      const { client } = await fresh();
+      // The other tab: a module of its own over the same storage.
+      vi.resetModules();
+      const { announceCredentialReplacement, ReplacementOutcome } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      const settle = announceCredentialReplacement();
+      fetchMock.mockImplementation(answer401);
+
+      await run(
+        () => settle(ReplacementOutcome.DONE),
+        () => client.get("/api/v1/x").then(undefined, () => undefined),
+      );
+
+      expect(replace.mock.calls).toEqual([[HERE]]);
+    });
+
+    it.each(["before", "after"])(
+      "leaves the tab that asked where it is going when a 401 is read %s the outcome",
+      async (order) => {
+        const { client } = await fresh();
+        const { claimDeparture, DepartureReason } =
+          await import("@/context/shared/navigation/application/departure");
+        const { announceCredentialReplacement, ReplacementOutcome } =
+          await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+        claimDeparture(DepartureReason.ORGANIZATION_SWITCH);
+        const settle = announceCredentialReplacement();
+        if (order === "after") settle(ReplacementOutcome.DONE);
+        fetchMock.mockImplementation(answer401);
+
+        await client.get("/api/v1/x").catch(() => undefined);
+
+        expect(replace).not.toHaveBeenCalled();
+      },
+    );
+
+    it("takes a 401 for the end of the session once the change was refused", async () => {
+      const { client } = await fresh();
+      vi.resetModules();
+      const { announceCredentialReplacement, ReplacementOutcome } =
+        await import("@/context/shared/navigation/infrastructure/credentialReplacement");
+      announceCredentialReplacement()(ReplacementOutcome.REFUSED);
+      fetchMock.mockImplementation(answer401);
+
+      await client.get("/api/v1/x").catch(() => undefined);
+
+      expect(replace).toHaveBeenCalledWith(expect.stringContaining("reason=session-expired"));
+    });
   });
 
   it("does not take the document from a sign-out already leaving", async () => {

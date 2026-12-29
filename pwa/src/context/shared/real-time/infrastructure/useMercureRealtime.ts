@@ -7,6 +7,7 @@ import { HttpError } from "@/context/shared/http-client/domain/HttpError";
 import { HttpStatus } from "@/context/shared/http-client/domain/HttpStatus";
 import { DepartureReason } from "@/context/shared/navigation/application/departure";
 import { useDeparture } from "@/context/shared/navigation/application/useDeparture";
+import { useHeldMove } from "@/context/shared/navigation/application/useHeldMove";
 import type { TelemetryScope } from "@/context/shared/observability/domain/TelemetryScope";
 import { telemetry } from "@/context/shared/observability/infrastructure";
 import { addressesOf, type RealtimeTopic } from "@/context/shared/real-time/domain/RealtimeTopic";
@@ -90,7 +91,7 @@ export const REOPEN_PAUSE_MS = 30 * 1000;
  * authorized, opens it again when the API answers other topics or the hub refused
  * it, and abandons it when that re-mint is refused for good.
  * Closed while the person goes on in another organization, whose feeds are not this page's, and opened again if the page
- * stays.
+ * stays. Closed too on a page that waits, with something unsaved, to be loaded for the session the browser has now.
  * Reusable across every entity's realtime feed; failures are routed through
  * `telemetry` (never user-facing). No-op on the server and when `topics` is empty.
  */
@@ -164,11 +165,13 @@ export function useMercureRealtime<E>({
     onReconnect?.();
   });
 
-  const changingOrganization = useDeparture() === DepartureReason.ORGANIZATION_SWITCH;
+  const isChangingOrganization = useDeparture() === DepartureReason.ORGANIZATION_SWITCH;
+  const isOfAnotherSession = useHeldMove();
+  const isPaused = isChangingOrganization || isOfAnotherSession;
   const interrupted = useRef(false);
 
   useEffect(() => {
-    if (changingOrganization) {
+    if (isPaused) {
       interrupted.current = true;
       return;
     }
@@ -350,5 +353,5 @@ export function useMercureRealtime<E>({
     };
     // `authorizePath` / `scope` are stable per call site, so this preserves the
     // "topicsKey is effectively the only trigger" behavior.
-  }, [topicsKey, authorizePath, scope, changingOrganization]);
+  }, [topicsKey, authorizePath, scope, isPaused]);
 }

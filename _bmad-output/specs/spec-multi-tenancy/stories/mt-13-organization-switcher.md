@@ -28,9 +28,12 @@ By the director under the owner's delegation, 2026-12-29.
 2. **The name stands in the top bar**, not in the sidebar, which collapses. On a phone it stands in the header, where the
    mark loses its word to make room, and whole in the drawer.
 3. **One dialog with a list**, filtered from nine on, names whole. Discarded: a menu, which cannot hold fifty names, a
-   question and a wait. No id is shown beside a name: names are unique across the installation (mt-11).
-4. **A failure releases the page and asks `/me` again.** The answer may have been lost after the switch happened. Discarded:
-   trusting the failure, which leaves the page drawn for a session that is gone.
+   question and a wait. No id is shown beside a name: names are unique across the installation. That rests on
+   mt-11, which is not on `main` yet: until it is, two organizations may be called the same and would be told apart by nothing.
+4. **A failure releases the page and asks `/me` again.** When the switch happened and its answer was lost, the cookie of the
+   new session was lost with it: `/me` is 401 and the person signs in again, on a page that says why. Discarded: trusting
+   the failure, which leaves the page drawn for a session that is gone; and a budget shorter than the transport's, because
+   giving up early costs the session.
 5. **`revalidate()` never renames in place.** An answer about another organization or person loads the page again.
 6. **What is not saved is a list of questions** (`registerUnsavedWork`), and nothing more. Discarded: a `beforeunload`
    warning, whose words are the browser's and which comes after the session has moved.
@@ -38,8 +41,15 @@ By the director under the owner's delegation, 2026-12-29.
    the session is provisionally: nobody can do anything with that except choose.
 8. **The page that was asked for keeps its path and loses its query.** The chooser says that a record of another
    organization will not be found.
-9. **The other tabs follow the marker that a replaced credential already leaves.** One with something unsaved shows a notice
-   and waits. Discarded: a channel of its own for the same news.
+9. **The other tabs follow the marker that a replaced credential already leaves**, and what a tab learns from a refusal ends
+   in the same function. Discarded: a channel of its own for the same news.
+10. **With something unsaved the page stays whatever is asked from it**, until the person loads it. Discarded: letting the
+    next refused request load it, which loses the draft the notice promised to keep.
+11. **The switch is announced before its request leaves.** The server ends the old session before the browser reads the
+    answer, so another tab can be answered 401 in between. The announcement is apart from the marker, so a refused switch
+    makes no tab load anything.
+12. **The streams close after the request leaves and before its answer**: they read the departure through React, and holding
+    the request for a render would protect nothing. What arrives in between belongs to the organization still on screen.
 
 ## Acceptance to test
 
@@ -47,10 +57,12 @@ By the director under the owner's delegation, 2026-12-29.
 | --- | --- |
 | The name is always seen; a control only with several; one, two and fifty; two alike; 120 characters; phone width | `backOfficeLayoutOrganization.test.tsx`; `organization-switcher.spec.ts` ("fits …", "finds one of fifty") |
 | Pending, one at a time, a new document at the start | same two; `useOrganizationSwitch.test.ts` |
-| Every stream closes before the switch, and opens again after a gap when the page stays | `useMercureRealtime.test.ts` |
-| 404, 409, 401, no network, answer lost, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts` |
-| Unsaved work is asked about | `unsavedWork.test.tsx`; both suites of the switcher |
-| The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `organization-switcher.spec.ts` ("The other tabs") |
+| Every stream closes once the switch is asked for and before it is answered, stays closed on a page that waits, and opens again after a gap when the page stays | `useMercureRealtime.test.ts` |
+| 404, 401, no network, answer lost with the session, page not loaded | `useOrganizationSwitch.test.ts`; `organization-switcher.spec.ts` |
+| A 401 around the switch, in both orders, takes no tab to sign in | `FetchHttpClient.sessionTag.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("401 before") |
+| Unsaved work is asked about; each surface registers and lets go | `unsavedWork.test.tsx`; both suites of the switcher; the suite of each surface |
+| A draft survives a refused save, a 409 nobody clicked for and an open dialog | `FetchHttpClient.sessionTag.test.ts`; `organization-switcher.spec.ts` ("The other tabs") |
+| The other tabs follow, and two that switch at once end alike | `credentialReplacedElsewhere.test.ts`; `AuthProvider.test.tsx`; `organization-switcher.spec.ts` ("The other tabs") |
 | The choice owed: nothing of an organization is asked for before it, focus, title, way out, nobody held | `chooseOrganization.test.tsx`; `organization-switcher.spec.ts` ("A choice that is owed") |
 | Only a path inside the back office is gone on to | `chooseOrganization.test.tsx` |
 | Titles, catalogues, language, live regions, boundaries, generated types | the gates of `make pwa.quality` and `tests/*.test.ts` |
@@ -69,4 +81,5 @@ By the director under the owner's delegation, 2026-12-29.
 
 ## Where the review layers ran
 
-Pending.
+Four reviews, the director's, read `10ad249b` on 2026-12-29. Their merged findings, fourteen items, are applied in the push
+after it, which no review has read.

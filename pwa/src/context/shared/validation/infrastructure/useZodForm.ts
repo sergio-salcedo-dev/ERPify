@@ -31,7 +31,7 @@ import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsav
  * ```
  *
  * A form somebody has typed into counts as unsaved work while it is mounted, so whoever is about to discard the page can
- * ask first.
+ * ask first. One that only searches passes `onlySearches`: nothing typed there is work.
  *
  * Implementation note: zod 4's `ZodType<T>` and the latest
  * `@hookform/resolvers/zod` use slightly different generic shapes for the
@@ -41,7 +41,13 @@ import { useUnsavedWork } from "@/context/shared/navigation/application/useUnsav
  */
 export function useZodForm<TValues extends FieldValues>(
   schema: ZodType<TValues>,
-  options?: Omit<UseFormProps<TValues>, "resolver"> & { defaultValues?: DefaultValues<TValues> },
+  {
+    onlySearches = false,
+    ...options
+  }: Omit<UseFormProps<TValues>, "resolver"> & {
+    defaultValues?: DefaultValues<TValues>;
+    onlySearches?: boolean;
+  } = {},
 ): UseFormReturn<TValues> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const resolver = zodResolver(schema as any) as unknown as Resolver<TValues>;
@@ -51,6 +57,6 @@ export function useZodForm<TValues extends FieldValues>(
     ...options,
     resolver,
   });
-  useUnsavedWork(form.formState.isDirty);
+  useUnsavedWork(form.formState.isDirty && !onlySearches);
   return form;
 }

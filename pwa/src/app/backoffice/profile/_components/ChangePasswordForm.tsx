@@ -186,6 +186,7 @@ export function ChangePasswordForm() {
         asksForCode ? { currentPassword, newPassword, code } : { currentPassword, newPassword },
       );
       setProblem(null);
+      reset();
       setChanged(change);
     } catch (error) {
       if (!(error instanceof HttpError)) {

@@ -28,6 +28,10 @@ import {
   type HardNavigationFailure,
 } from "@/context/shared/navigation/infrastructure/hardNavigate";
 import {
+  reloadForMovedSession,
+  waitsForThePerson,
+} from "@/context/shared/navigation/infrastructure/movedSession";
+import {
   credentialReplacementReloadIsOwed,
   deferCredentialReplacementReload,
   takeCredentialReplacement,
@@ -158,16 +162,13 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   // reload it for as long as the call keeps failing.
   if (globalThis.location.pathname === Routes.LOGIN) return;
   if (bouncesGivenUpOn >= MAX_EXPIRY_BOUNCES) return;
+  if (waitsForThePerson()) return;
   // A 401 right after this browser replaced its own credential is the old cookie meeting the new
   // session, not an expiry: reload under the new cookie instead of sending the user to a login screen
   // that tells them the change they just made threw them out. Taken at most once per replacement, so a
   // document that keeps getting 401 falls through to the bounce below instead of reloading for ever.
   if (takeCredentialReplacement()) {
-    const reload = (): void => {
-      if (!claimDeparture(DepartureReason.CREDENTIAL_REPLACED)) return;
-      const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-      hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
-    };
+    const reload = (): void => reloadForMovedSession(DepartureReason.CREDENTIAL_REPLACED);
     // A surface showing a once-only credential holds the reload until it is acknowledged.
     if (deferCredentialReplacementReload(reload)) return;
     reload();
@@ -202,16 +203,9 @@ function redirectToLoginOnSessionExpiry(input: string): void {
   });
 }
 
-// The server refused this page because the browser's session is not the one it was drawn for any more. Whatever the
-// page shows, and holds unsaved, belongs to the session left behind, so the document is loaded again. The new one
-// starts with no tag and learns the current one, so it cannot be refused for the same reason and reload for ever.
-function reloadForTheCurrentSession(): void {
-  if (globalThis.window === undefined) return;
-  if (!claimDeparture(DepartureReason.SESSION_MOVED)) return;
-  const here = `${globalThis.location.pathname}${globalThis.location.search}`;
-  hardNavigate(safeInternalPath(here, Routes.BACKOFFICE), releaseDeparture);
-}
-
+// The server refused this page because the browser's session is not the one it was drawn for any more. The document
+// loaded in its place starts with no tag and learns the current one, so it cannot be refused for the same reason and
+// reload for ever.
 function isRefusedAsStale(res: Response, raw: string): boolean {
   if (res.status !== HttpStatus.CONFLICT) return false;
   try {
@@ -431,7 +425,7 @@ export class FetchHttpClient implements HttpClient, FileDownloader {
       // a stalled body surfaces as the adapter's own timeout rather than escaping as a raw
       // DOMException from a caller reading the body later.
       const raw = await readBody(res);
-      if (isRefusedAsStale(res, raw)) reloadForTheCurrentSession();
+      if (isRefusedAsStale(res, raw)) reloadForMovedSession();
       return { res, raw };
     } catch (cause) {
       if (options?.signal?.aborted) throw cause;

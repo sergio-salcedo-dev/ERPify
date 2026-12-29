@@ -25,10 +25,14 @@ export class OrganizationsApi {
   private session = 1;
   private signedIn = true;
   switches = 0;
+  /** Between the server's change of session and its answer. */
+  afterSwitch: Promise<void> = Promise.resolve();
   owesChoice: boolean;
   failure: SwitchFailure | null = null;
   /** Held answers of the switch, so a test can look at the wait. */
   private gate: Promise<void> = Promise.resolve();
+  /** Held answers of everything asked for a page, so a test can have them arrive around a switch. */
+  private reads: Promise<void> = Promise.resolve();
   private names: string[];
 
   constructor(names: readonly string[], options: { owesChoice?: boolean } = {}) {
@@ -44,6 +48,13 @@ export class OrganizationsApi {
   holdSwitches(): () => void {
     let release!: () => void;
     this.gate = new Promise((resolve) => (release = resolve));
+    return release;
+  }
+
+  /** What a page reads waits from now on, still under the session it was asked with. */
+  holdReads(): () => void {
+    let release!: () => void;
+    this.reads = new Promise((resolve) => (release = resolve));
     return release;
   }
 
@@ -74,6 +85,8 @@ export class OrganizationsApi {
     const request = route.request();
     const { pathname } = new URL(request.url());
     if (!this.signedIn) return problem(route, 401, "session-expired");
+    // The switch is not refused as stale: of two tabs, the last one wins.
+    if (pathname === "/api/v1/sessions/switch-organization") return this.switch(route);
     const sent = request.headers()["x-session-tag"];
     if (sent !== undefined && sent !== this.tag) {
       return problem(route, 409, "active-membership-changed");
@@ -89,7 +102,9 @@ export class OrganizationsApi {
         },
       });
     }
-    if (pathname === "/api/v1/sessions/switch-organization") return this.switch(route);
+    const askedUnder = this.session;
+    await this.reads;
+    if (askedUnder !== this.session) return problem(route, 401, "session-expired");
     if (pathname === "/api/v1/backoffice/banks" && request.method() === "GET") {
       return json(route, {
         data: [this.bank()],
@@ -101,10 +116,7 @@ export class OrganizationsApi {
 
   private async switch(route: Route): Promise<void> {
     this.switches += 1;
-    const askedFrom = this.session;
     await this.gate;
-    // Another tab went first, and the session this one was asked under is over.
-    if (askedFrom !== this.session) return problem(route, 404, "membership-not-found");
     const failure = this.failure;
     this.failure = null;
     if (failure === "offline") return route.abort("internetdisconnected");
@@ -121,7 +133,12 @@ export class OrganizationsApi {
     if (chosen !== this.active) this.session += 1;
     this.active = chosen;
     this.owesChoice = false;
-    if (failure === "lost-answer") return route.abort("connectionreset");
+    if (failure === "lost-answer") {
+      // The old session is over and the cookie of the new one was in the answer.
+      this.signedIn = false;
+      return route.abort("connectionreset");
+    }
+    await this.afterSwitch;
     return route.fulfill({ status: 204 });
   }
 }

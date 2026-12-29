@@ -42,7 +42,7 @@ export function OrganizationSwitchDialog({
   finalFocus,
 }: Readonly<OrganizationSwitchDialogProps>) {
   const t = useTranslations("shell.organization");
-  const unsavedBodyId = useId();
+  const explanationId = useId();
   const [asksAbout, setAsksAbout] = useState<Membership | null>(null);
   const { phase, target, switchTo, load } = organizationSwitch;
   const isHeld = phase !== SwitchPhase.IDLE;
@@ -62,80 +62,82 @@ export function OrganizationSwitchDialog({
     else start(membership);
   };
 
-  const content = () => {
-    if (phase === SwitchPhase.STALLED && target) {
+  const isStalled = phase === SwitchPhase.STALLED;
+
+  const heading = () => {
+    if (isStalled && target) {
       return (
         <>
-          <DialogHeader>
-            <DialogTitle className="pr-0 leading-snug break-words">
-              {t("stalled.title", { name: target.organizationName })}
-            </DialogTitle>
-            <DialogDescription id={unsavedBodyId}>{t("stalled.body")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              // The list this replaces held the focus.
-              // eslint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus
-              aria-describedby={unsavedBodyId}
-              onClick={load}
-              data-testid="organization-switch__load"
-            >
-              {t("stalled.load")}
-            </Button>
-          </DialogFooter>
+          <DialogTitle className="pr-0 leading-snug break-words">
+            {t("stalled.title", { name: target.organizationName })}
+          </DialogTitle>
+          <DialogDescription id={explanationId}>{t("stalled.body")}</DialogDescription>
         </>
       );
     }
     if (asksAbout) {
       return (
         <>
-          <DialogHeader>
-            <DialogTitle className="leading-snug">{t("unsaved.title")}</DialogTitle>
-            <DialogDescription id={unsavedBodyId} className="break-words">
-              {t("unsaved.body", { name: asksAbout.organizationName })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              // The list this replaces held the focus, and the safe answer takes it.
-              // eslint-disable-next-line jsx-a11y/no-autofocus
-              autoFocus
-              aria-describedby={unsavedBodyId}
-              onClick={close}
-              data-testid="organization-switch__stay"
-            >
-              {t("unsaved.stay")}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => start(asksAbout)}
-              data-testid="organization-switch__discard"
-            >
-              {t("unsaved.discard")}
-            </Button>
-          </DialogFooter>
+          <DialogTitle className="leading-snug">{t("unsaved.title")}</DialogTitle>
+          <DialogDescription id={explanationId} className="break-words">
+            {t("unsaved.body", { name: asksAbout.organizationName })}
+          </DialogDescription>
         </>
       );
     }
     return (
       <>
-        <DialogHeader>
-          <DialogTitle>{t("change")}</DialogTitle>
-          <DialogDescription>{t("instructions")}</DialogDescription>
-        </DialogHeader>
-        <OrganizationList
-          memberships={memberships}
-          marksCurrent
-          opening={target}
-          onChoose={choose}
-        />
+        <DialogTitle>{t("change")}</DialogTitle>
+        <DialogDescription>{t("instructions")}</DialogDescription>
       </>
     );
+  };
+
+  const answers = () => {
+    if (isStalled) {
+      return (
+        <DialogFooter>
+          <Button
+            type="button"
+            // The list this replaces held the focus.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            aria-describedby={explanationId}
+            onClick={load}
+            data-testid="organization-switch__load"
+          >
+            {t("stalled.load")}
+          </Button>
+        </DialogFooter>
+      );
+    }
+    if (asksAbout) {
+      return (
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            // The list this replaces held the focus, and the safe answer takes it.
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+            aria-describedby={explanationId}
+            onClick={close}
+            data-testid="organization-switch__stay"
+          >
+            {t("unsaved.stay")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => start(asksAbout)}
+            data-testid="organization-switch__discard"
+          >
+            {t("unsaved.discard")}
+          </Button>
+        </DialogFooter>
+      );
+    }
+    return undefined;
   };
 
   return (
@@ -152,7 +154,14 @@ export function OrganizationSwitchDialog({
         className="organization-switch flex max-h-[85dvh] flex-col sm:max-w-md"
         data-testid="organization-switch"
       >
-        {content()}
+        <DialogHeader>{heading()}</DialogHeader>
+        <OrganizationList
+          memberships={memberships}
+          marksCurrent
+          opening={isStalled ? null : target}
+          onChoose={choose}
+          instead={answers()}
+        />
       </DialogContent>
     </Dialog>
   );

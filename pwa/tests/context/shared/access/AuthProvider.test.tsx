@@ -19,9 +19,13 @@ vi.mock("@/context/shared/dependency-injection/infrastructure/Container", () => 
 vi.mock("@/context/shared/observability/infrastructure", () => ({
   telemetry: { warn: vi.fn(), error: vi.fn() },
 }));
-const reloadForMovedSession = vi.hoisted(() => vi.fn());
+const { reloadForMovedSession, waitsForThePerson } = vi.hoisted(() => ({
+  reloadForMovedSession: vi.fn(),
+  waitsForThePerson: vi.fn(() => false),
+}));
 vi.mock("@/context/shared/navigation/infrastructure/movedSession", () => ({
   reloadForMovedSession,
+  waitsForThePerson,
 }));
 // The provider binds a 503 verdict to the route it was observed on, so the tests drive the route.
 const nav = vi.hoisted(() => ({ pathname: "/backoffice" as string | null }));
@@ -37,6 +41,11 @@ import type { Identity } from "@/context/shared/access/domain/Identity";
 import { UserStatus } from "@/context/shared/access/domain/UserStatus";
 import { AccessContext } from "@/context/shared/access/domain/AccessContext";
 import { IdentityUnavailableError } from "@/context/shared/access/domain/IdentityUnavailableError";
+import {
+  currentSessionTag,
+  forgetSessionTag,
+} from "@/context/shared/http-client/infrastructure/sessionTag";
+import { resetCredentialReplacementForTests } from "@/context/shared/navigation/infrastructure/credentialReplacement";
 import {
   clearSessionRedeemed,
   isSessionRedeemed,
@@ -88,6 +97,10 @@ function pending(): {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  resetCredentialReplacementForTests();
+  forgetSessionTag();
+  waitsForThePerson.mockReset().mockReturnValue(false);
   nav.pathname = "/backoffice";
   me.mockReset();
   revokeCurrent.mockReset();
@@ -942,13 +955,15 @@ describe("AuthProvider — revalidate()", () => {
     ],
     ["another person", { ...inNorth, id: "0190ffff-aaaa-7bbb-8ccc-0d1e2f3a4b5d" }],
   ])("loads the page again for %s, and never renames it in place", async (_what, answer) => {
-    const result = await signedIn();
-    me.mockResolvedValueOnce(answer);
+    const result = await signedIn({ ...inNorth, sessionTag: "north" });
+    me.mockResolvedValueOnce({ ...answer, sessionTag: "south" });
 
-    await act(() => result.current.revalidate());
+    await act(async () => expect(await result.current.revalidate()).toBe(false));
 
     expect(reloadForMovedSession).toHaveBeenCalledTimes(1);
-    expect(result.current.session?.user).toEqual(inNorth);
+    expect(result.current.session?.user.memberships).toEqual(inNorth.memberships);
+    // The page still shows the first one, so nothing it sends may pass for the other.
+    expect(currentSessionTag()).toBe("north");
   });
 
   it("gives way to a sign-out that starts while it asks", async () => {
@@ -975,5 +990,87 @@ describe("AuthProvider — revalidate()", () => {
     await act(async () => first.settle(inNorth));
 
     expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
+  });
+
+  it("leaves a page that is kept as it is, whatever the server answers", async () => {
+    const result = await signedIn();
+    me.mockImplementationOnce(async () => {
+      waitsForThePerson.mockReturnValue(true);
+      return null;
+    });
+
+    await act(async () => expect(await result.current.revalidate()).toBe(false));
+
+    expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
+  });
+
+  it("adopts the tag of the session it shows", async () => {
+    const result = await signedIn({ ...inNorth, sessionTag: "one" });
+    expect(currentSessionTag()).toBe("one");
+    me.mockResolvedValueOnce({ ...inNorth, sessionTag: "two" });
+
+    await act(async () => expect(await result.current.revalidate()).toBe(true));
+
+    expect(currentSessionTag()).toBe("two");
+  });
+
+  describe("when another tab replaces the session", () => {
+    const MARK = "erpify:credential-replaced";
+    const replaceElsewhere = (at = Date.now()) =>
+      act(async () => {
+        localStorage.setItem(MARK, String(at));
+        globalThis.dispatchEvent(new StorageEvent("storage", { key: MARK }));
+      });
+
+    it("asks without a click, on every page of a signed-in person", async () => {
+      nav.pathname = "/choose-organization";
+      await signedIn();
+      me.mockResolvedValueOnce(inNorth);
+
+      await replaceElsewhere();
+
+      expect(me).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks when it happened between the answer and the page", async () => {
+      me.mockImplementationOnce(async () => {
+        localStorage.setItem(MARK, String(Date.now()));
+        return inNorth;
+      }).mockResolvedValueOnce(inNorth);
+      renderAuth();
+
+      await waitFor(() => expect(me).toHaveBeenCalledTimes(2));
+    });
+
+    it("asks again once there is network, when it woke without", async () => {
+      const result = await signedIn();
+      me.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(inNorth);
+      await replaceElsewhere();
+      expect(result.current.status).toBe(AuthStatus.AUTHENTICATED);
+
+      await act(async () => void globalThis.dispatchEvent(new Event("online")));
+      await act(async () => void globalThis.dispatchEvent(new Event("online")));
+
+      expect(me).toHaveBeenCalledTimes(3);
+    });
+
+    it("asks nothing for a page that waits for the person", async () => {
+      await signedIn();
+      waitsForThePerson.mockReturnValue(true);
+
+      await replaceElsewhere();
+
+      expect(me).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("asks again before it calls a session over that may be the one before", async () => {
+    localStorage.setItem("erpify:credential-replaced", String(Date.now()));
+    me.mockResolvedValueOnce(null).mockResolvedValueOnce(inNorth);
+
+    const { result } = renderAuth();
+
+    await waitFor(() => expect(result.current.status).toBe(AuthStatus.AUTHENTICATED));
+    expect(me).toHaveBeenCalledTimes(2);
   });
 });
