@@ -97,6 +97,11 @@ Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPerson
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
 Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each
 
+Backoffice/BankAccount/Infrastructure/Persistence/DbalBankAccountHistory.php::organizationOf => answers which organization an erased account was of, so there is none to name yet
+Backoffice/BankAccount/Infrastructure/Persistence/DbalBankAccountHistory.php::sweep connection => the operator who erases an account names it by id, and its events are what is left to say whose it was
+Shared/Event/Infrastructure/Persistence/DbalEventStore.php::insert => the next version of one stream: an event of an organization is compared with it in the condition its caller hands over, and one of nobody has none
+Shared/Event/Infrastructure/Persistence/DbalEventStore.php::stream => a projection has one checkpoint over the events of every organization, and one it is not shown is never applied
+Shared/Event/Infrastructure/Persistence/DbalEventStoreSubjectAnonymiser.php::anonymise => the erasure of a person rewrites the events that name them in every organization and in none
 Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::countFor => says how many rows an erasure would rewrite, wherever they are
 Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::anonymise => the erasure of a person rewrites their rows in every organization and in none
 Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php::anonymise => the erasure of a person rewrites the rows about them in every organization and in none

@@ -228,7 +228,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
     private function inRolledBackTransaction(callable $testBody): void
     {
         OwnerConnection::beside($this->connection)
-            ->executeStatement('TRUNCATE membership, organization RESTART IDENTITY CASCADE')
+            ->executeStatement('TRUNCATE membership, organization CASCADE')
         ;
         $this->connection->beginTransaction();
 

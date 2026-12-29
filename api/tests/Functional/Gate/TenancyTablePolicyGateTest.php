@@ -48,7 +48,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         SELECT DISTINCT c.conrelid::regclass::text
         FROM pg_constraint c
         JOIN pg_attribute a ON a.attrelid = c.conrelid AND c.conkey = ARRAY[a.attnum]
-        WHERE c.contype = 'f' AND c.confrelid = 'organization'::regclass AND a.attname = 'organization_id'
+        WHERE c.contype = 'f' AND c.confrelid = 'organization'::regclass
+          AND a.attname IN ('organization_id', 'tenant_id')
         SQL;
 
     /**
@@ -58,11 +59,11 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
      */
     private const string INDEXES = <<<'SQL'
         SELECT i.indrelid::regclass::text AS table_name, ic.relname AS index_name,
-               (lead.attname = 'organization_id' AND i.indpred IS NULL) IS TRUE AS led,
+               (lead.attname IN ('organization_id', 'tenant_id') AND i.indpred IS NULL) IS TRUE AS led,
                i.indisunique AND NOT i.indisprimary AND NOT EXISTS (
                    SELECT 1 FROM pg_attribute a
                    WHERE a.attrelid = i.indrelid AND a.attnum = ANY ((i.indkey::int2[])[0:i.indnkeyatts - 1])
-                     AND a.attname = 'organization_id'
+                     AND a.attname IN ('organization_id', 'tenant_id')
                ) AS unique_without
         FROM pg_index i
         JOIN pg_class ic ON ic.oid = i.indexrelid
@@ -136,6 +137,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
         $this->assertTrue($facts['audit_log']->holdsSharedRows);
+        $this->assertArrayHasKey('event_store', $facts);
+        $this->assertTrue($facts['event_store']->holdsSharedRows);
         $this->assertFalse($facts['audit_log']->holdsRowsToOrganization);
         $this->assertFalse($facts['bank']->holdsSharedRows);
     }
@@ -265,6 +268,51 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
             $owner->rollBack();
             $owner->close();
         }
+    }
+
+    /** What each way of widening the policies of the event log does to a table whose line stays as it is. */
+    #[DataProvider('provideAWiderEventLogIsNotOneCases')]
+    #[Test]
+    public function aWiderEventLogIsNotOne(string $statement): void
+    {
+        $owner = OwnerConnection::openBeside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $this->assertTrue($this->isTheEventLog($owner));
+            $owner->executeStatement($statement);
+            $this->assertFalse($this->isTheEventLog($owner));
+        } finally {
+            $owner->rollBack();
+            $owner->close();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideAWiderEventLogIsNotOneCases(): iterable
+    {
+        yield 'a fourth policy' => ['CREATE POLICY more ON event_store FOR DELETE USING (true)'];
+        yield 'a second one for reading' => ['CREATE POLICY more ON event_store FOR SELECT USING (true)'];
+        yield 'one for every command' => ['CREATE POLICY more ON event_store USING (true)'];
+        yield 'a read of nobody' => ['ALTER POLICY event_store_read ON event_store USING (tenant_id IS NULL)'];
+        yield 'an append for anybody' => ['ALTER POLICY event_store_append ON event_store WITH CHECK (true)'];
+        yield 'a rewrite for anybody' => ['ALTER POLICY event_store_erasure ON event_store USING (true)'];
+        yield 'a rewrite that writes anything' => [
+            'ALTER POLICY event_store_erasure ON event_store WITH CHECK (true)',
+        ];
+        yield 'one role alone' => ['ALTER POLICY event_store_read ON event_store TO CURRENT_USER'];
+        yield 'one that is gone' => ['DROP POLICY event_store_erasure ON event_store'];
+        yield 'not forced' => ['ALTER TABLE event_store NO FORCE ROW LEVEL SECURITY'];
+    }
+
+    private function isTheEventLog(Connection $connection): bool
+    {
+        $policies = self::policies($connection);
+        $this->assertArrayHasKey('event_store', $policies);
+
+        return $policies['event_store']->holdRowsOfALog();
     }
 
     private function isHeld(Connection $connection, string $table): bool

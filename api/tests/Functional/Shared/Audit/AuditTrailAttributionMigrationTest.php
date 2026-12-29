@@ -6,8 +6,10 @@ namespace Erpify\Tests\Functional\Shared\Audit;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
 use Doctrine\Migrations\Exception\AbortMigration;
 use DoctrineMigrations\Version20261229014252;
+use DoctrineMigrations\Version20261229075429;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
@@ -183,9 +185,20 @@ final class AuditTrailAttributionMigrationTest extends KernelTestCase
 
     private function migrate(string $direction): void
     {
-        require_once \dirname(__DIR__, 4) . '/migrations/2026/Version20261229014252.php';
+        $migrations = \dirname(__DIR__, 4) . '/migrations/2026/';
 
-        $migration = new Version20261229014252($this->owner, new NullLogger());
+        if ('down' === $direction) {
+            // The policies of the event log call a function of this one, so they come down first.
+            require_once $migrations . 'Version20261229075429.php';
+            $this->execute(new Version20261229075429($this->owner, new NullLogger()), $direction);
+        }
+
+        require_once $migrations . 'Version20261229014252.php';
+        $this->execute(new Version20261229014252($this->owner, new NullLogger()), $direction);
+    }
+
+    private function execute(AbstractMigration $migration, string $direction): void
+    {
         'up' === $direction ? $migration->up(new Schema()) : $migration->down(new Schema());
 
         foreach ($migration->getSql() as $query) {

@@ -321,7 +321,7 @@ final class LoginPasswordRehashFunctionalTest extends WebTestCase
 
     private function eventCountForIdentity(): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT count(*) FROM event_store WHERE aggregate_id = CAST(:id AS uuid)',
             ['id' => $this->userId],
         );

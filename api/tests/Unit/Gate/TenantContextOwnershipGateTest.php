@@ -131,7 +131,21 @@ final class TenantContextOwnershipGateTest extends TestCase
             'findByUserId',
             'organizationsOf',
         ],
+        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['append'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['provenBy'],
+    ];
+
+    /**
+     * The methods that may read the events of every organization, and those that call them. The names a projection
+     * opens are the ones its projector subscribes to, so a second caller is a second source of names.
+     */
+    private const array READS_THE_EVENTS_OF_EVERY_ORGANIZATION = [
+        'Shared/Event/Infrastructure/Persistence/DbalEventStore.php' => ['stream'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['projecting'],
+    ];
+
+    private const array CALLS_THE_STREAM_OF_THE_LOG = [
+        'Shared/Event/Application/ProjectionRunner.php' => ['project'],
     ];
 
     /**
@@ -189,13 +203,15 @@ final class TenantContextOwnershipGateTest extends TestCase
     ];
 
     /**
-     * The methods that may reach the rows of the audit trail that name a person, whoever those rows belong to. They are
-     * the three steps of an erasure of that person, and a fourth is a way past the policy of the table.
+     * The methods that may reach the rows of the audit trail and of the event log that name a person, whoever those
+     * rows belong to. They are the steps of an erasure of that person, and another is a way past the policies of both
+     * tables.
      */
     private const array REACHES_THE_ROWS_OF_A_PERSON = [
         'Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php' => ['countFor', 'anonymise'],
         'Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php' => ['anonymise'],
         'Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php' => ['lock'],
+        'Shared/Event/Infrastructure/Persistence/DbalEventStoreSubjectAnonymiser.php' => ['anonymise'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['reachingRowsNaming'],
     ];
 
@@ -323,8 +339,48 @@ final class TenantContextOwnershipGateTest extends TestCase
     public function onlyTheErasureOfAPersonReachesTheirRowsInEveryOrganization(): void
     {
         $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsMatching('/\breachingRowsNaming\b/'), 'The '
-            . 'policy of audit_log opens the rows that name whoever this is given, in every organization, for reading '
+            . 'policies of audit_log and event_store open the rows that name whoever this is given, in every '
+            . 'organization, for reading '
             . 'and for rewriting. A request that lists or shows the trail never needs it.');
+    }
+
+    #[Test]
+    public function onlyAProjectionReadsTheEventsOfEveryOrganization(): void
+    {
+        $this->assertSame(
+            self::READS_THE_EVENTS_OF_EVERY_ORGANIZATION,
+            $this->methodsMatching('/\bprojecting\b/'),
+            'The policy of event_store shows each event of the names this is given, whole and in every organization.',
+        );
+        $this->assertSame(
+            self::CALLS_THE_STREAM_OF_THE_LOG,
+            \array_intersect_key(
+                $this->methodsMatching('/->\s*stream\s*\(/'),
+                \array_flip($this->filesMatching('/\bEventStore\b/')),
+            ),
+            'Whoever calls EventStore::stream() chooses the names of the events it is shown.',
+        );
+        $this->assertStringContainsString(
+            '->stream($cursor, $projector->subscribedTo(), self::BATCH)',
+            (string) \file_get_contents(ApiSourceFiles::root() . '/Shared/Event/Application/ProjectionRunner.php'),
+            'the names are those a registered projector subscribes to',
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function filesMatching(string $pattern): array
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if (1 === \preg_match($pattern, $code)) {
+                $found[] = $file;
+            }
+        }
+
+        return $found;
     }
 
     /**

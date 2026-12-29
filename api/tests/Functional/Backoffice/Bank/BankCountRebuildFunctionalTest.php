@@ -53,6 +53,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
             $this->created($mine);
             $this->deleted($mine, $deleted);
 
+            // Whoever is in context, an administrator or the worker of one event, the events of both are applied.
             $runner->catchUp(self::PROJECTION);
             $this->assertSame([2, 1], $this->totals($mine, $theirs));
 
@@ -66,6 +67,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
     private function created(string $organizationId, ?string $bankId = null): void
     {
+        $this->service(ScopedTenantContext::class)->enter($organizationId);
         $this->service(EventStore::class)->append(
             (new BankCreatedDomainEvent($bankId ?? Uuid::generate(), BankSnapshotMother::create()))
                 ->ofOrganization($organizationId),
@@ -74,6 +76,7 @@ final class BankCountRebuildFunctionalTest extends KernelTestCase
 
     private function deleted(string $organizationId, string $bankId): void
     {
+        $this->service(ScopedTenantContext::class)->enter($organizationId);
         $this->service(EventStore::class)->append(
             (new BankDeletedDomainEvent($bankId))->ofOrganization($organizationId),
         );

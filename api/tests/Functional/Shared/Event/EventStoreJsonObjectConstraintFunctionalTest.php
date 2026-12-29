@@ -74,7 +74,7 @@ final class EventStoreJsonObjectConstraintFunctionalTest extends KernelTestCase
         return $connection->executeStatement(
             'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'payload, metadata, occurred_on, recorded_on) '
-            . "VALUES (gen_random_uuid(), gen_random_uuid(), 'probe', 1, 'probe.event', "
+            . "VALUES (gen_random_uuid(), gen_random_uuid(), 'Iam.Session', 1, 'erpify.iam.session.probe', "
             . 'CAST(:payload AS JSONB), CAST(:metadata AS JSONB), now(), now())',
             ['payload' => $payload, 'metadata' => $metadata],
         );

@@ -6,11 +6,12 @@ namespace Erpify\Tests\Functional\Shared\Event;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Event\Application\SubjectPseudonym;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Event\Infrastructure\Persistence\DbalEventStoreSubjectAnonymiser;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -45,6 +46,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalEventStoreSubjectAnonymiser::class)]
 final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTestCase
 {
+    use ResolvesRowSecurity;
+
     private const string SUBJECT = '0190f400-0000-7000-8000-0000000000d1';
 
     private const string OTHER = '0190f400-0000-7000-8000-0000000000d2';
@@ -91,7 +94,7 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
             $expected = $this->select($connection, $corpus, self::TEXT_PREDICATE, $probe);
             $before = $this->snapshot($connection, $corpus);
 
-            $affected = (new DbalEventStoreSubjectAnonymiser($connection))->anonymise(
+            $affected = (new DbalEventStoreSubjectAnonymiser($connection, $this->rowSecurity()))->anonymise(
                 SubjectPseudonymisation::of(
                     subjectId: $probe,
                     pseudonym: SubjectPseudonym::fromString(Uuid::generate()),
@@ -194,8 +197,8 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
                 [
                     'event_id' => $eventId,
                     'aggregate_id' => $aggregateId,
-                    'type' => 'Test.Equivalence',
-                    'name' => 'erpify.test.equivalence',
+                    'type' => 'Iam.Session',
+                    'name' => 'erpify.iam.session.probe',
                     'payload' => $payload,
                     'metadata' => $metadata,
                     'occurred_on' => '2026-03-01 12:00:00+00',
@@ -265,10 +268,11 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
     {
         self::bootKernel();
 
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $application = self::getContainer()->get(Connection::class);
+        $this->assertInstanceOf(Connection::class, $application);
 
-        $connection = $entityManager->getConnection();
+        // As the owner, whom no policy hides a row from: what the statement selects is the subject here.
+        $connection = OwnerConnection::openBeside($application);
         $connection->beginTransaction();
 
         try {
@@ -277,6 +281,8 @@ final class EventStoreSubjectPredicateEquivalenceFunctionalTest extends KernelTe
             if ($connection->isTransactionActive()) {
                 $connection->rollBack();
             }
+
+            $connection->close();
         }
     }
 }

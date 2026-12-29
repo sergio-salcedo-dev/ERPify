@@ -95,7 +95,7 @@ final class CorrelatedErasureEntriesFunctionalTest extends KernelTestCase
             $connection->executeStatement(
                 'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
                 . 'event_version, payload, metadata, occurred_on, recorded_on) VALUES (CAST(:event_id AS UUID), '
-                . "CAST(:aggregate_id AS UUID), 'Test.Correlated', 1, :event_name, 1, CAST(:payload AS JSONB), "
+                . "CAST(:aggregate_id AS UUID), 'Iam.Session', 1, :event_name, 1, CAST(:payload AS JSONB), "
                 . 'CAST(:metadata AS JSONB), NOW(), NOW())',
                 [
                     'event_id' => Uuid::generate(),

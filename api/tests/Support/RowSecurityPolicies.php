@@ -35,6 +35,26 @@ final readonly class RowSecurityPolicies
     private const string OF_THE_ERASED = ' OR (actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
         . '::uuid[])) OR (resource_id = ANY (( SELECT people_being_erased() AS people_being_erased)::uuid[]))';
 
+    /**
+     * The event log, whose reach beyond the organization is another for each command, so that the one that rewrites is
+     * answered by an index: what each of its three policies is for, reads and accepts.
+     */
+    private const array EVENT_LOG = [
+        'r' => ['((tenant_id = ( SELECT current_organization() AS current_organization)) OR ((event_name)::text = ANY '
+            . '(( SELECT events_being_projected() AS events_being_projected)::text[])) OR ((tenant_id IS NULL) AND '
+            . '(aggregate_id = ( SELECT proven_key() AS proven_key))) OR ((( SELECT people_being_erased() AS '
+            . 'people_being_erased) IS NOT NULL) AND ((aggregate_id = ANY (( SELECT people_being_erased() AS '
+            . 'people_being_erased)::uuid[])) OR (event_store_uuids(payload) && ( SELECT people_being_erased() AS '
+            . 'people_being_erased)) OR (event_store_uuids(metadata) && ( SELECT people_being_erased() AS '
+            . 'people_being_erased)))))', null],
+        'a' => [null, '((tenant_id IS NULL) OR (tenant_id = ( SELECT current_organization() AS '
+            . 'current_organization)))'],
+        'w' => ['((aggregate_id = ANY (( SELECT required_people_to_erase() AS required_people_to_erase)::uuid[])) OR '
+            . '(event_store_uuids(payload) && ( SELECT required_people_to_erase() AS required_people_to_erase)) OR '
+            . '(event_store_uuids(metadata) && ( SELECT required_people_to_erase() AS required_people_to_erase)))',
+            null],
+    ];
+
     private const string PROVEN = '\((\w+) = \( SELECT proven_key\(\) AS proven_key\)\)';
 
     /**
@@ -54,12 +74,33 @@ final readonly class RowSecurityPolicies
             && ([] === $others || !\array_any($this->policies, self::refusesNobody(...)));
     }
 
-    /** Whether the one policy is that of a log some rows of which belong to nobody. */
+    /** Whether the policies are those of a log some rows of which belong to nobody: the audit trail's, or the event log's. */
     public function holdRowsOfALog(): bool
     {
-        return $this->forced
-            && 1 === \count($this->policies)
-            && self::isForEverything($this->policies[0], self::LOG_READ, self::LOG_WRITTEN);
+        return $this->forced && (
+            1 === \count($this->policies)
+                ? self::isForEverything($this->policies[0], self::LOG_READ, self::LOG_WRITTEN)
+                : $this->areOfTheEventLog()
+        );
+    }
+
+    private function areOfTheEventLog(): bool
+    {
+        $found = [];
+
+        foreach ($this->policies as $policy) {
+            if (!$policy['permissive'] || '{0}' !== $policy['roles'] || isset($found[$policy['command']])) {
+                return false;
+            }
+
+            $found[$policy['command']] = [$policy['using'], $policy['check']];
+        }
+
+        \ksort($found);
+        $expected = self::EVENT_LOG;
+        \ksort($expected);
+
+        return $expected === $found;
     }
 
     /**

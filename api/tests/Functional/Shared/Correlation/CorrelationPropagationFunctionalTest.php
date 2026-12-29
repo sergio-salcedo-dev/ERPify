@@ -17,7 +17,7 @@ use Erpify\Shared\Correlation\Infrastructure\Monolog\CorrelationIdProcessor;
 use Erpify\Shared\Correlation\Infrastructure\ScopedCorrelationContext;
 use Erpify\Shared\Event\Application\EventStore;
 use Erpify\Shared\Uuid\Domain\Uuid;
-use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\CorrelationProbeMessage;
 use Erpify\Tests\Functional\Shared\Correlation\Fixtures\DrivesCorrelationProbes;
 use Monolog\Logger;
@@ -56,6 +56,7 @@ use Symfony\Contracts\Service\ServiceProviderInterface;
 final class CorrelationPropagationFunctionalTest extends KernelTestCase
 {
     use DrivesCorrelationProbes;
+    use SeatsAnOrganization;
 
     private const string REQUEST_A = '019877c2-1f3a-7b8c-8d2e-1a2b3c4d5e6f';
 
@@ -252,7 +253,7 @@ final class CorrelationPropagationFunctionalTest extends KernelTestCase
         $event = (new BankCreatedDomainEvent(
             Uuid::generate(),
             new BankSnapshot('Correlated Bank', 'CORR', '2017-03-08T14:22:37+00:00', '2017-03-08T14:22:37+00:00'),
-        ))->ofOrganization(FixedTenantContext::ORGANIZATION_ID);
+        ))->ofOrganization($this->enterOrganization());
 
         $this->connection->beginTransaction();
 

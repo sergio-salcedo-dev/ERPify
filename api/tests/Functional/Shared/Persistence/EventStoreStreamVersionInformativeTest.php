@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -22,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversNothing]
 final class EventStoreStreamVersionInformativeTest extends KernelTestCase
 {
+    use ResolvesRowSecurity;
+
     private const string INDEX_BECAME_ACTIVE = 'event_store_stream_version_uniq refused a duplicate version with '
         . 'tenant_id NULL: the index has become active, so the informative-version decision (ADR '
         . 'event-store-and-projections, D4 amendment) must be revisited.';
@@ -45,10 +48,10 @@ final class EventStoreStreamVersionInformativeTest extends KernelTestCase
                 $this->fail(self::INDEX_BECAME_ACTIVE);
             }
 
-            $rows = $connection->fetchOne(
+            $rows = $this->rowSecurity()->provenBy($aggregateId, static fn (): mixed => $connection->fetchOne(
                 'SELECT COUNT(*) FROM event_store WHERE aggregate_id = :aggregateId AND aggregate_version = 1',
                 ['aggregateId' => $aggregateId],
-            );
+            ));
             $this->assertIsNumeric($rows);
             $this->assertSame(
                 2,
@@ -67,7 +70,7 @@ final class EventStoreStreamVersionInformativeTest extends KernelTestCase
         $connection->executeStatement(
             'INSERT INTO event_store (event_id, aggregate_id, aggregate_type, aggregate_version, event_name, '
             . 'event_version, payload, metadata, tenant_id, occurred_on, recorded_on) '
-            . "VALUES (CAST(:eventId AS UUID), CAST(:aggregateId AS UUID), 'Test.Stream', 1, 'test.stream', 1, "
+            . "VALUES (CAST(:eventId AS UUID), CAST(:aggregateId AS UUID), 'Iam.Session', 1, 'probe.event', 1, "
             . "'{}', '{}', NULL, clock_timestamp(), clock_timestamp())",
             ['eventId' => Uuid::generate(), 'aggregateId' => $aggregateId],
         );

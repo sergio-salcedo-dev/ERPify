@@ -6,14 +6,16 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use InvalidArgumentException;
 use LogicException;
 
 /**
  * What the row-level security policies compare a row with for the statement about to run: the organization whose
  * rows the database shows and accepts, which is the one the unit of work acts for unless work that names its own is
  * running inside {@see actingFor()}; the key of the few rows shown whoever they belong to, inside {@see provenBy()};
- * and the people whose rows in the audit trail an erasure has to reach whoever those belong to, inside
- * {@see reachingRowsNaming()}. The three are independent: work in one goes on under what the others name.
+ * the people whose rows in the audit trail and in the event log an erasure has to reach whoever those belong to, inside
+ * {@see reachingRowsNaming()}; and the events a projection reads in every organization, inside {@see projecting()}. The
+ * four are independent: work in one goes on under what the others name.
  *
  * With none, or with anything that is not a UUID, each answer is the empty string, which every policy reads as
  * "nobody's rows".
@@ -21,6 +23,9 @@ use LogicException;
 final class RowSecurityOrganization
 {
     public const string NONE = '';
+
+    /** No character of it has a meaning in the text of a PostgreSQL array. */
+    private const string EVENT_NAME = '/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/D';
 
     private ?string $named = null;
 
@@ -31,6 +36,9 @@ final class RowSecurityOrganization
 
     /** @var list<string> */
     private array $erasedPeople = [];
+
+    /** @var list<string> */
+    private array $projectedEvents = [];
 
     public function __construct(private readonly ScopedTenantContext $tenant)
     {
@@ -98,6 +106,10 @@ final class RowSecurityOrganization
      * organization in context: for such an id the statement names the organization and this is not used. The one
      * exception is the id in an invitation's link, whose row answers nothing until the secret beside it verifies.
      *
+     * The writer of the event log proves the id of the aggregate it holds the event of. The stream of an event that
+     * belongs to nobody is shown to nobody else, and its next version and its repeats are read off it. The same key
+     * shows the sessions and memberships of that id, so it is named for that one statement.
+     *
      * @template T
      *
      * @param callable(): T $read
@@ -127,9 +139,9 @@ final class RowSecurityOrganization
     }
 
     /**
-     * Runs work on the rows of the audit trail that name a person, whichever organization they belong to and those of
-     * none included. An identity is erased from all of them at once, in the transaction of whoever asked, and that may
-     * be a request, whose process has no connection the policies do not hold.
+     * Runs work on the rows of the audit trail and of the event log that name a person, whichever organization they
+     * belong to and those of none included. An identity is erased from all of them at once, in the transaction of
+     * whoever asked, and that may be a request, whose process has no connection the policies do not hold.
      *
      * A row the work rewrites has to stay within reach, or the policy refuses it: name the pseudonym beside the person
      * it replaces.
@@ -154,6 +166,47 @@ final class RowSecurityOrganization
             return $work();
         } finally {
             $this->erasedPeople = $outer;
+        }
+    }
+
+    /**
+     * @return string the names of the events being projected, as a PostgreSQL array, or the empty string for none
+     */
+    public function projectedEvents(): string
+    {
+        return [] === $this->projectedEvents ? self::NONE : '{' . \implode(',', $this->projectedEvents) . '}';
+    }
+
+    /**
+     * Runs a read of the event log that shows the events of these names whichever organization they belong to. A
+     * projection advances one checkpoint over all of them, so an event it is not shown is one it never applies.
+     *
+     * It shows the whole of each event, and to whoever triggered the projection, a request included. The names are
+     * those a registered projector subscribes to and never something a caller sent, none is of an event about a person,
+     * and the read is over before the first event is handed on.
+     *
+     * @template T
+     *
+     * @param non-empty-list<string> $eventNames
+     * @param callable(): T          $read
+     *
+     * @return T
+     */
+    public function projecting(array $eventNames, callable $read): mixed
+    {
+        foreach ($eventNames as $eventName) {
+            if (1 !== \preg_match(self::EVENT_NAME, $eventName)) {
+                throw new InvalidArgumentException(\sprintf('"%s" is not the name of an event.', $eventName));
+            }
+        }
+
+        $outer = $this->projectedEvents;
+        $this->projectedEvents = $eventNames;
+
+        try {
+            return $read();
+        } finally {
+            $this->projectedEvents = $outer;
         }
     }
 

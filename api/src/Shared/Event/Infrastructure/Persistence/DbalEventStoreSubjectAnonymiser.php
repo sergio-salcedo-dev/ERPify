@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Erpify\Shared\Event\Application\EventStoreSubjectAnonymiser;
 use Erpify\Shared\Event\Application\SubjectPseudonymisation;
 use Erpify\Shared\Event\Infrastructure\Serialization\PrimitivesDomainEventSerializer;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use InvalidArgumentException;
 use Override;
@@ -45,9 +46,15 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * It selects exactly the rows `ILIKE '%id%'` selects, for any key, any depth and any case:
  * `EventStoreSubjectPredicateEquivalenceFunctionalTest` holds the two equal over an adversarial corpus. A
  * trigram index over the text was measured too and lost on size and insert cost — 425 MB against 138 MB,
- * and inserts ×7.8 against roughly ×2–×7 (a noisy range). The expression in this statement
- * must stay the one the migration indexes, character for character, or the planner cannot use the index;
+ * and inserts ×7.8 against roughly ×2–×7 (a noisy range). The expression in the
+ * policy must stay the one the migration indexes, character for character, or the planner cannot use the index;
  * `EventStoreSubjectAnonymiserPlanFunctionalTest` asks the planner whether it still does.
+ *
+ * **The planner reaches those indexes through the table's policy and not through this `WHERE`,** because neither array
+ * operator is leakproof and a condition that is not may only be asked of a row the policy already let through. So the
+ * policy for `UPDATE` repeats the predicate over the people this statement names in {@see RowSecurityOrganization}, the
+ * pseudonym among them, or the row it writes would be refused. With nobody named the statement fails and does not
+ * answer zero.
  *
  * **Both members of the pair are validated UUIDs, and both have to be.** The pattern needs it because a
  * regular expression would otherwise read metacharacters out of it; the replacement needs it because Postgres
@@ -74,6 +81,7 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
 {
     public function __construct(
         private Connection $connection,
+        private RowSecurityOrganization $rowSecurity,
     ) {
     }
 
@@ -90,7 +98,7 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
             throw new InvalidArgumentException('A subject cannot be pseudonymised under its own identifier.');
         }
 
-        return (int) $this->connection->executeStatement(
+        $rewrite = fn (): int|string => $this->connection->executeStatement(
             'UPDATE event_store SET '
             . 'aggregate_id = CASE WHEN aggregate_id = CAST(:subject_id AS UUID) '
             . 'THEN CAST(:pseudonym AS UUID) ELSE aggregate_id END, '
@@ -106,5 +114,7 @@ final readonly class DbalEventStoreSubjectAnonymiser implements EventStoreSubjec
                 'correlation_key' => PrimitivesDomainEventSerializer::CORRELATION_ID,
             ],
         );
+
+        return (int) $this->rowSecurity->reachingRowsNaming([$subjectId, $pseudonym], $rewrite);
     }
 }
