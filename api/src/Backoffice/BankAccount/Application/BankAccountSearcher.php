@@ -46,9 +46,10 @@ final readonly class BankAccountSearcher
      */
     public function search(string $bankId, SearchBankAccountsQuery $query): Page
     {
-        $this->bankExistence->ensureExists($this->tenant->organizationId(), $bankId);
+        $organizationId = $this->tenant->organizationId();
+        $this->bankExistence->ensureExists($organizationId, $bankId);
 
-        $page = $this->bankAccountSearchRepository->search($bankId, $query->criteria);
+        $page = $this->bankAccountSearchRepository->search($organizationId, $bankId, $query->criteria);
 
         $this->auditLogger->log(
             self::AUDIT_ACTION,

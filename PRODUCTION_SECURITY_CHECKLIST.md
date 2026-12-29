@@ -445,7 +445,7 @@ you change anything here.
       `actor_erased`**, and nothing may derive one from the other. Two mutation paths
       sharing one normative sentinel — not a fourth mutation policy on the table.
       **Subject erasure is distinct** (never merged —
-      ADR D15): `bank-account:gdpr:erase-subject <id>` removes the live account and
+      ADR D15): `bank-account:gdpr:erase-subject <id> --organization=<id>` removes the live account and
       destroys its DEK, so the PII in the append-only trail becomes permanently unreadable
       while the rows survive; it self-audits `GDPR_SUBJECT_ERASED`. **The erasure is not
       defeated by an in-flight write:** `activity` entries are written synchronously (ADR
@@ -3740,8 +3740,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       the secret is already published and is rotated, not deleted.
       **What reopens the choice:** publishing images (scan the pushed digest, and an SBOM made in the builder stage would
       cover the copied libraries).
-- [ ] **What row-level security does not hold (mt-4).** `bank` and `bank_count` are held by the database to the
-      organization of the connection. What stays outside it, by design or by what the platform allows:
+- [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account` and `bank_account_evidence`
+      are held by the database to the organization of the connection. What stays outside it, by design or by what the platform allows:
       **The owner's credential is in the `php` container's configuration.** The process that answers requests is started
       without it and without the sweep role's, but `docker compose exec php …` and `docker inspect` still show both. Whoever has Docker on the host reads
       every organization, as they already did.
@@ -3754,11 +3754,11 @@ mitigated state. Accepting one means recording who accepted it and against which
       **The workers hold the sweep role's password** for the sweeps later contexts need. Nothing opens that connection
       today and a gate refuses a holder that is not listed with its reason in `api/.tenant-bypass-allowlist`.
       **A primary key still answers across organizations.** Inserting a row under an id another organization uses is a
-      duplicate-key error, which says the id exists. The server mints every bank id, so no client chooses one.
+      duplicate-key error, which says the id exists. The server mints every id of those tables, so no client chooses one.
       **`document_custody` keeps a `DELETE` grant no statement needs.** Withdrawing it is the decision ADR
       `documents-custody-log` D3 leaves apart, so it is listed and not taken. `audit_log` needs the four, `event_store`
       has no `DELETE`.
-      **Every table but those two** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
+      **Every other table** is held by the code alone until its story: `api/.tenancy-table-policy` says which.
       **`membership` has no policy until mt-8**, because a sign-in reads it to learn which organization it is for.
       **What reopens it:** a new holder of the sweep connection; a managed database where the owner is not a superuser; or a
       connection pooler in transaction or statement mode, which hands a query a server connection still set to another

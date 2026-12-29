@@ -33,9 +33,9 @@ final readonly class LiveEvidenceGuard
     /**
      * @throws BankAccountHasLiveEvidence when a linked document is not erased (409); nothing is removed
      */
-    public function releaseAll(string $bankAccountId): void
+    public function releaseAll(string $organizationId, string $bankAccountId): void
     {
-        $links = $this->evidence->findByBankAccountId($bankAccountId);
+        $links = $this->evidence->findByBankAccountId($organizationId, $bankAccountId);
 
         if ([] === $links) {
             return;

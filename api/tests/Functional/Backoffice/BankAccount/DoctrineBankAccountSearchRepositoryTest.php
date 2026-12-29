@@ -7,9 +7,9 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountSearchRepository;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Shared\Search\Domain\NavigationDirection;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
@@ -84,7 +84,7 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
     #[Test]
     public function itListsOnlyTheAccountsOfTheBankInThePath(): void
     {
-        $page = $this->repository->search($this->bankId, new SearchCriteria(sort: 'holderName'));
+        $page = $this->repository->search($this->organizationId, $this->bankId, new SearchCriteria(sort: 'holderName'));
 
         $this->assertSame(['Ana', 'Carla'], $this->holders($page));
     }
@@ -93,6 +93,7 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
     public function itSortsByHolderNameInEitherDirection(): void
     {
         $descending = $this->repository->search(
+            $this->organizationId,
             $this->bankId,
             new SearchCriteria(sort: 'holderName', direction: SortDirection::DESC),
         );
@@ -103,11 +104,16 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
     #[Test]
     public function itsCursorsWalkForwardAndBackWithinTheBank(): void
     {
-        $first = $this->repository->search($this->bankId, new SearchCriteria(limit: 1, sort: 'holderName'));
+        $first = $this->repository->search(
+            $this->organizationId,
+            $this->bankId,
+            new SearchCriteria(limit: 1, sort: 'holderName'),
+        );
         $this->assertSame(['Ana'], $this->holders($first));
         $this->assertNotNull($first->nextCursor);
 
         $second = $this->repository->search(
+            $this->organizationId,
             $this->bankId,
             new SearchCriteria(cursor: $first->nextCursor, limit: 1, sort: 'holderName'),
         );
@@ -115,6 +121,7 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
         $this->assertNotNull($second->prevCursor);
 
         $back = $this->repository->search(
+            $this->organizationId,
             $this->bankId,
             new SearchCriteria(
                 cursor: $second->prevCursor,
@@ -139,12 +146,9 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
     {
         $this->entityManager->persist(BankAccount::create(
             Uuid::v7()->toRfc4122(),
+            $this->organizationId,
             $bankId,
-            $holderName,
-            $iban,
-            null,
-            null,
-            Currency::EUR,
+            new BankAccountDetails($holderName, $iban),
         ));
     }
 

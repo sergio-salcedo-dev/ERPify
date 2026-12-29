@@ -33,9 +33,9 @@ final readonly class ListBankAccountEvidence
      */
     public function list(string $bankAccountId): array
     {
-        $this->accounts->find($bankAccountId);
+        $account = $this->accounts->find($bankAccountId);
 
-        $links = $this->evidence->findByBankAccountId($bankAccountId);
+        $links = $this->evidence->findByBankAccountId($account->getOrganizationId(), $bankAccountId);
 
         // Through the seam even when there is no link: it is what answers the override's 410, so the listing refuses
         // alike whatever the account holds. An empty set costs no row statement and no keystore query.

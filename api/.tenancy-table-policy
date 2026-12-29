@@ -47,8 +47,8 @@
 # —— tenant-owned ——
 bank                            => tenant-owned
 bank_count                      => tenant-owned
-bank_account                    => tenant-owned :: unscoped until mt-5
-bank_account_evidence           => tenant-owned :: unscoped until mt-5
+bank_account                    => tenant-owned
+bank_account_evidence           => tenant-owned :: global-unique uniq_bank_account_evidence_document: a document is the evidence of at most one account anywhere
 document                        => tenant-owned :: unscoped until mt-6
 document_series                 => tenant-owned :: unscoped until mt-6
 document_custody                => tenant-owned :: unscoped until mt-6

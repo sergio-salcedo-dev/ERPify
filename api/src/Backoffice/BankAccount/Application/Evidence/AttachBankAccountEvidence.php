@@ -18,6 +18,7 @@ use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Documents\Document\Application\Evidence\DescribeEvidenceDocuments;
 use Erpify\Documents\Document\Application\Evidence\EvidenceDocument;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use LogicException;
 
@@ -56,6 +57,7 @@ final readonly class AttachBankAccountEvidence
         private BankAccountEvidenceRepository $evidence,
         private DescribeEvidenceDocuments $documents,
         private TransactionManager $transactionManager,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -65,17 +67,18 @@ final readonly class AttachBankAccountEvidence
         Uuid::ensure($command->documentId);
         $kind = $command->kind ?? throw new LogicException('The kind is validated as present before the use case.');
         $documentId = \strtolower($command->documentId);
+        $organizationId = $this->tenant->organizationId();
 
         return $this->transactionManager->transactional(
-            function () use ($bankAccountId, $documentId, $kind): AttachedEvidence {
-                if (!$this->accounts->findByIdForUpdate($bankAccountId) instanceof BankAccount) {
+            function () use ($organizationId, $bankAccountId, $documentId, $kind): AttachedEvidence {
+                if (!$this->accounts->findByIdForUpdate($organizationId, $bankAccountId) instanceof BankAccount) {
                     throw BankAccountNotFoundException::withId($bankAccountId);
                 }
 
                 $this->documents->ensureTrustworthy();
                 $document = $this->usableDocument($documentId, $kind);
 
-                $existing = $this->evidence->findByDocumentId($documentId);
+                $existing = $this->evidence->findByDocumentId($organizationId, $documentId);
 
                 if ($existing instanceof BankAccountEvidence) {
                     throw $existing->bankAccountId() === \strtolower($bankAccountId)
@@ -83,7 +86,13 @@ final readonly class AttachBankAccountEvidence
                         : EvidenceAttachedElsewhere::create();
                 }
 
-                $link = BankAccountEvidence::attach(Uuid::generate(), $bankAccountId, $documentId, $kind);
+                $link = BankAccountEvidence::attach(
+                    Uuid::generate(),
+                    $organizationId,
+                    $bankAccountId,
+                    $documentId,
+                    $kind,
+                );
                 $this->evidence->save($link);
 
                 return new AttachedEvidence($link, $document);

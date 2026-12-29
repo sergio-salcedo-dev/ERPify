@@ -54,10 +54,11 @@ final class SchemaFixture
     /**
      * @param non-empty-string $name
      * @param non-empty-string $column
+     * @param non-empty-string ...$otherColumns
      */
-    public static function index(string $name, string $column): Index
+    public static function index(string $name, string $column, string ...$otherColumns): Index
     {
-        return Index::editor()->setUnquotedName($name)->setUnquotedColumnNames($column)->create();
+        return Index::editor()->setUnquotedName($name)->setUnquotedColumnNames($column, ...$otherColumns)->create();
     }
 
     /**

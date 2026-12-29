@@ -24,9 +24,10 @@ namespace Erpify\Shared\Event\Application;
  * guarantee.
  *
  * **One pseudonym for every row of one subject, and the reason is NOT the stream UNIQUE.** That constraint
- * spans `(tenant_id, aggregate_id, aggregate_version)`, `tenant_id` is written `NULL` on every row, and
- * Postgres compares nulls as distinct — so it imposes nothing today, measured against `pg_indexes` rather
- * than the migration; `aggregate_version` is informative by decision (the D4 amendment in
+ * spans `(tenant_id, aggregate_id, aggregate_version)`, `tenant_id` is `NULL` on the events of a person
+ * (only an `OrganizationDomainEvent` carries one), and Postgres compares nulls as distinct — so on the rows
+ * this rewrites it imposes nothing, measured against `pg_indexes` rather than the migration;
+ * `aggregate_version` is informative by decision (the D4 amendment in
  * `docs/adr/event-store-and-projections.md`). The reasons that do hold are two, and both are per pass:
  * within one pass a person must not split into several anonymous identities, which is why the pseudonym is
  * the one the actor pass of the same erasure or re-sweep tick minted for the audit axes; and the events one

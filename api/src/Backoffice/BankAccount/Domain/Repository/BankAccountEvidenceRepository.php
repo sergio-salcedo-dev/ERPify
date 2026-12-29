@@ -15,16 +15,16 @@ interface BankAccountEvidenceRepository
     public function save(BankAccountEvidence $evidence): void;
 
     /**
-     * Every link of one account, oldest first (the id breaks a tie).
+     * Every link of one account of the organization, oldest first (the id breaks a tie).
      *
      * @return list<BankAccountEvidence>
      */
-    public function findByBankAccountId(string $bankAccountId): array;
+    public function findByBankAccountId(string $organizationId, string $bankAccountId): array;
 
     /**
-     * The link holding this document, whichever account it belongs to; a document has at most one.
+     * The organization's link holding this document, whichever account it belongs to; a document has at most one.
      */
-    public function findByDocumentId(string $documentId): ?BankAccountEvidence;
+    public function findByDocumentId(string $organizationId, string $documentId): ?BankAccountEvidence;
 
     /**
      * Removes the given links and flushes, so each leaves its audit row in the caller's transaction.

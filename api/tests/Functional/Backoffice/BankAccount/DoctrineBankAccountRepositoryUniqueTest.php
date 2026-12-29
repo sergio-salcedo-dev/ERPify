@@ -6,9 +6,9 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountRepository;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -108,12 +108,9 @@ final class DoctrineBankAccountRepositoryUniqueTest extends KernelTestCase
     {
         return BankAccount::create(
             Uuid::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             self::BANK_ID,
-            'Race Holder',
-            self::IBAN,
-            null,
-            null,
-            Currency::EUR,
+            new BankAccountDetails('Race Holder', self::IBAN),
         );
     }
 }

@@ -41,19 +41,19 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     }
 
     #[Override]
-    public function findById(string $id): ?BankAccount
+    public function findById(string $organizationId, string $id): ?BankAccount
     {
-        return $this->account;
+        return $this->account?->getOrganizationId() === $organizationId ? $this->account : null;
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?BankAccount
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount
     {
-        return $this->account;
+        return $this->account?->getOrganizationId() === $organizationId ? $this->account : null;
     }
 
     #[Override]
-    public function countByBankId(string $bankId): int
+    public function countByBankId(string $organizationId, string $bankId): int
     {
         return $this->count;
     }

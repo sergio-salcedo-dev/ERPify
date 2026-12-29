@@ -196,7 +196,7 @@ function isBankAccountCollectionRow(value: unknown): value is BankAccountCollect
 /**
  * Trust boundary for the IBAN-lookup single-resource response — the same row shape as
  * the collection view (owning bank identity included), but one object under `data`,
- * never a paginated envelope: `bank_account.iban` is unique, so at most one match exists.
+ * never a paginated envelope: an IBAN is unique within the organization, so at most one match exists.
  */
 export function isBankAccountCollectionRowResponse(
   value: unknown,

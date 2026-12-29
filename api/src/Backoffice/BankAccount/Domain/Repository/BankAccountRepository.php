@@ -12,6 +12,9 @@ use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
  * {@see \Erpify\Backoffice\Bank\Application\BankDeleter}.
  * Paginated reads live on {@see BankAccountSearchRepository}; batched per-bank counts on the
  * read-only {@see BankAccountCounter}.
+ *
+ * An account is loaded by its organization and its id together: one that belongs to another organization is `null`,
+ * exactly like one that does not exist.
  */
 interface BankAccountRepository
 {
@@ -19,7 +22,7 @@ interface BankAccountRepository
 
     public function remove(BankAccount $account): void;
 
-    public function findById(string $id): ?BankAccount;
+    public function findById(string $organizationId, string $id): ?BankAccount;
 
     /**
      * Loads the account under a pessimistic write lock, so two callers deciding the same aggregate's fate
@@ -31,7 +34,7 @@ interface BankAccountRepository
      * PII under a key that no longer exists, so a request whose only honest answer is "already erased"
      * fails instead. Must run inside a transaction.
      */
-    public function findByIdForUpdate(string $id): ?BankAccount;
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount;
 
-    public function countByBankId(string $bankId): int;
+    public function countByBankId(string $organizationId, string $bankId): int;
 }

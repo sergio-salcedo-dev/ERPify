@@ -47,9 +47,9 @@ final readonly class ProbingBankAccountRepository implements BankAccountReposito
     }
 
     #[Override]
-    public function findById(string $id): ?BankAccount
+    public function findById(string $organizationId, string $id): ?BankAccount
     {
-        $account = $this->inner->findById($id);
+        $account = $this->inner->findById($organizationId, $id);
 
         ($this->afterTheAggregateRead)();
 
@@ -57,9 +57,9 @@ final readonly class ProbingBankAccountRepository implements BankAccountReposito
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?BankAccount
+    public function findByIdForUpdate(string $organizationId, string $id): ?BankAccount
     {
-        $account = $this->inner->findByIdForUpdate($id);
+        $account = $this->inner->findByIdForUpdate($organizationId, $id);
 
         // After the answer, never before: the lock this stands in for is taken by the statement above, so a
         // contender running ahead of it would find the row free and prove nothing about the lock at all.
@@ -69,8 +69,8 @@ final readonly class ProbingBankAccountRepository implements BankAccountReposito
     }
 
     #[Override]
-    public function countByBankId(string $bankId): int
+    public function countByBankId(string $organizationId, string $bankId): int
     {
-        return $this->inner->countByBankId($bankId);
+        return $this->inner->countByBankId($organizationId, $bankId);
     }
 }

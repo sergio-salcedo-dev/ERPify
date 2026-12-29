@@ -102,9 +102,9 @@ final class AuditLogSchemaListener extends InjectedTableSchemaListener
                 $this->index('audit_log_action_idx', 'action', 'occurred_on', 'id')->create(),
                 // A `contains` filter on `action` is a `LIKE '%…%'`, which no btree serves: 95 ms over 1.5M rows
                 // (a typo that matches nothing pays it in full), 0.1 ms through the trigram index. Declared here as
-                // a plain index on the column, as `bank_account`'s trigram is, because the schema comparison matches
-                // columns and not the access method; the migration creates it as GIN over `gin_trgm_ops`. 32 MB there
-                // and about 8 microseconds per audit write.
+                // a plain index on the column, because the schema comparison matches columns and not the access
+                // method; the migration creates it as GIN over `gin_trgm_ops`. 32 MB there and about 8 microseconds
+                // per audit write.
                 $this->index('idx_audit_log_action_trgm', 'action')->create(),
             )
         ;

@@ -20,6 +20,8 @@ final class InMemoryBankAccountSearchRepository implements BankAccountSearchRepo
 {
     public bool $called = false;
 
+    public ?string $organizationId = null;
+
     /**
      * @param Page<BankAccount> $page
      */
@@ -31,9 +33,10 @@ final class InMemoryBankAccountSearchRepository implements BankAccountSearchRepo
      * @return Page<BankAccount>
      */
     #[Override]
-    public function search(string $bankId, SearchCriteria $criteria): Page
+    public function search(string $organizationId, string $bankId, SearchCriteria $criteria): Page
     {
         $this->called = true;
+        $this->organizationId = $organizationId;
 
         return $this->page;
     }

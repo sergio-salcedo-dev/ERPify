@@ -33,7 +33,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * runtime enricher. The {@see Bank} reference is a published cross-context seam (registered in
  * `.bounded-context-allowlist` + deptrac `skip_violations`).
  *
- * An account is of the organization its bank belongs to, so the predicate is on the joined bank.
+ * The organization is asked of the account and of the joined bank alike: each is a tenant-owned table, and the
+ * foreign key between them keeps both on the same one.
  *
  * The JOIN is to-one (`ba.bankId = b.id`) and keeps a single FROM root, so the engine's
  * {@see \Erpify\Shared\Search\Infrastructure\Persistence\Doctrine\RowUniquenessGuard} permits it. The
@@ -68,7 +69,8 @@ final readonly class DoctrineBankAccountCollectionSearchRepository implements Ba
             ))
             ->from(BankAccount::class, 'ba')
             ->join(Bank::class, 'b', Join::ON, 'ba.bankId = b.id')
-            ->where('b.organizationId = :organizationId')
+            ->where('ba.organizationId = :organizationId')
+            ->andWhere('b.organizationId = :organizationId')
             ->setParameter('organizationId', $organizationId, Types::GUID)
         ;
 
@@ -87,8 +89,8 @@ final readonly class DoctrineBankAccountCollectionSearchRepository implements Ba
     private function searchFieldMap(): SearchFieldMap
     {
         return new SearchFieldMap([
-            // Matched on the folded twin with the rule that wrote it, so "munoz" finds "Muñoz" and the GIN
-            // trigram index on that column serves the CONTAINS instead of a sequential scan.
+            // Matched on the folded twin with the rule that wrote it, so "munoz" finds "Muñoz". The
+            // policy is applied before a CONTAINS, so it reads the rows of the organization and never those of others.
             'holderName' => new FieldMapping('ba.holderNameNormalized', $this->normalizedText),
             // iban is deliberately absent from the GET filters[] vocabulary: the value is classified
             // PII, and a query-string parameter can reach an access log or an intermediary cache keyed

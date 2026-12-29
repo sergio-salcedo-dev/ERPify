@@ -37,12 +37,12 @@ search side (`NormalizedTextFieldNormalizer`).
 - **Uniqueness → the twin is `UNIQUE`, `COLLATE "C"`** (`bank.name_normalized`). A code whose canonical form is
   upper-case ASCII has no twin: it is stored canonical (`NormalizedText::toAsciiUpper()`, `bank.short_name`).
 - **A person's name is never unique** — two holders, customers or workers can share one. Its twin is plain
-  `TEXT DEFAULT ''` (folding can lengthen a name; the default keeps an older image's `INSERT` working) with a GIN
-  trigram index, because `contains` is `LIKE '%term%'` and no B-tree serves it (measured on 500k rows: 45 ms
-  sequential, 3 ms with the index; a term under three characters has no trigram and still scans). Declare it as
-  `#[ORM\Index]` under a name ending in `_trgm`, build it in the migration as `USING gin (<col> gin_trgm_ops)` —
-  DBAL models neither — and map the search field to the twin with the normalizer.
-  `bank_account.holder_name_normalized` is the worked example.
+  `TEXT DEFAULT ''` (folding can lengthen a name; the default keeps an older image's `INSERT` working), and the
+  search field is mapped to the twin with the normalizer. `bank_account.holder_name_normalized` is the worked example.
+- **A trigram index only where no policy holds the table.** `contains` is `LIKE '%term%'`, which no B-tree serves and a
+  GIN trigram index does, but never behind row-level security
+  (see *A trigram index serves nobody behind a policy*, below). On a table with no policy declare it as `#[ORM\Index]`
+  under a name ending in `_trgm` and build it in the migration as `USING gin (<col> gin_trgm_ops)`; DBAL models neither.
 - **The twin is classified like its field.** A twin of a `#[PersonalData]` field is `#[PersonalData]`: the
   change capture diffs every mapped column and seals only classified ones, so an unclassified twin writes
   the person's name to `audit_log` in clear.
@@ -354,6 +354,11 @@ carries `organization_id` and every query names it. Decisions:
    added by a `postGenerateSchema` listener.
 2. **Use case.** It reads `TenantContext::organizationId()` and passes the value on. The port throws when there is none,
    so there is no `null` branch to write. The id never comes from a DTO, a route or a query string.
+   A reference between two owned tables covers the organization too: `FOREIGN KEY (organization_id, bank_id) REFERENCES
+   bank (organization_id, id)`, over a unique index on those two columns. **A foreign key is checked past every policy**,
+   so one on the id alone accepts another organization's row. `InjectedForeignKeySchemaListener` takes the shared column.
+   The use case still asks first whether the target is the organization's, because that is what answers as *absent*; the
+   key is what holds when a writer forgets.
 3. **Repository.** Every method takes `string $organizationId` as its first parameter and its query says
    `<alias>.organizationId = :organizationId`, a joined table of another owned entity included. `find()` and
    `findOneBy()` are not used: they load by id alone. Another organization's row is therefore *absent*, and the caller
@@ -372,9 +377,11 @@ carries `organization_id` and every query names it. Decisions:
    not an error, for one with no row. The log outlives the organization, so whatever deletes one has to leave a rebuild
    able to run.
 8. **Migration.** Add the column nullable, fill it from the only organization, refuse when there is not exactly one
-   *and* there are rows, then `SET NOT NULL`. The column never has a database default, because a default is a guess at an
-   owner. `down()` refuses once rows of two organizations exist. The aggregate's events are backfilled in the same
-   migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
+   *and* there are rows, their events counted as rows, then `SET NOT NULL`. The column never has a database default,
+   because a default is a guess at an owner. **`down()` refuses on the same condition as `up()`**, organizations counted
+   and not owners: with a second organization that owns nothing it would pass, and `up()` could then never run again.
+   Write each `ADD` and `SET NOT NULL` as a plain literal, never through `sprintf()`: `MigrationColumnDefaultGateTest`
+   reads the literal, and refuses column DDL it cannot read. The aggregate's events are backfilled in the same migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
    `event_store_<aggregate>_has_organization CHECK (aggregate_type <> '<type>' OR tenant_id IS NOT NULL)`, which `down()`
    drops first. Without it the previous image, or a stray writer, can log an event no reader accepts, and projections catch
    up inside the sign-in's transaction, so **one such row stops every sign-in**.
@@ -410,11 +417,34 @@ carries `organization_id` and every query names it. Decisions:
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`.
 11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
-    predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan:
-    `ILIKE` and the trigram operators are not leakproof, so the policy is applied before them and an index that is not led
-    by the organization may stop being used.
+    predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan.
+    An operation on an aggregate that is gone, an erasure above all, has no row to ask whose it was: ask the event log
+    (`BankAccountHistory`), and answer another organization's id as one that never existed, which is an error and never
+    "already done".
 12. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
    `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
+
+**A trigram index serves nobody behind a policy.** PostgreSQL evaluates the policy before any condition whose operator is
+not leakproof, and `LIKE`, `ILIKE` and the trigram operators are not, so it never uses them to search an index: the index
+costs every write and no reader of the application gets it. Do not create one on such a table, and drop the one it had in
+the migration that adds the policy. Do not mark a built-in function `LEAKPROOF`, which vouches for it in every table of
+the server, and do not go around the policy with a `SECURITY DEFINER` function, which the gate refuses.
+`BankAccountListPlanFunctionalTest` builds the index and shows that the owner's plan reads it and the application's does
+not. What serves instead:
+
+- The keyset indexes led by the organization. A `contains` reads the organization's rows in the order of the page and
+  stops when the page is full; one that matches nothing reads them all. Measured on `bank_account`, as `erpify_app`:
+
+  | Accounts of one organization | A page with no match | One match | Without a filter |
+  | --- | --- | --- | --- |
+  | 10,000 | 2 ms | 2 ms | under 0.5 ms |
+  | 50,000 | 10 ms | 11 ms | under 0.5 ms |
+  | 100,000 | 35 ms | 46 ms | under 0.5 ms |
+  | 200,000 | 127 to 195 ms | 61 ms | under 0.5 ms |
+  | 1,000,000 | 2.1 to 2.4 s | 103 ms | under 0.5 ms |
+
+- From about 200,000 rows in **one** organization, a table of its own with one row per trigram,
+  `(organization_id, trigram, <id>)`, read by equality: equality is leakproof, so its index works behind the policy.
 
 `make php.lint.tenancy` asks each source of a query, joined tables included, for a comparison of **its own** column with a
 bound value, by alias, and refuses what it cannot read: name the entity and the table literally, never through a constant
