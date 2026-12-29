@@ -1,0 +1,244 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Erpify\Tests\Functional\Shared\Tenancy;
+
+use Doctrine\DBAL\Connection;
+use Erpify\Shared\Tenancy\Application\IsolationDebts;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\RegistryIsolationDebts;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Support\Database\OwnerConnection;
+use Erpify\Tests\Support\TenancyRegistryCopy;
+use Override;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * What the installation still owes before it may hold a second organization, asked of copies of the registries and of
+ * the real schema. Every case starts from a copy that owes nothing, so the one line it breaks is the one it reads back.
+ *
+ * @internal
+ */
+#[CoversClass(RegistryIsolationDebts::class)]
+#[CoversClass(TenancyRegistry::class)]
+#[CoversClass(TenancyDeclaration::class)]
+final class RegistryIsolationDebtsFunctionalTest extends KernelTestCase
+{
+    use ResolvesContainerServices;
+
+    private Connection $connection;
+
+    private TenancyRegistryCopy $registries;
+
+    #[Override]
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->connection = $this->service(Connection::class);
+        $this->registries = TenancyRegistryCopy::settled();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->registries->discard();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function registriesThatOweNothingOverASchemaThatHoldsThemOweNothing(): void
+    {
+        $this->assertSame([], $this->debts());
+    }
+
+    /**
+     * The container's own reader and a reader over an untouched copy agree, so what is proven over copies is proven of
+     * the files that ship.
+     */
+    #[Test]
+    public function theContainerReadsTheRegistriesThatShipWithTheCode(): void
+    {
+        $committed = TenancyRegistryCopy::committed();
+
+        try {
+            $this->assertSame(
+                $committed->debts($this->connection)->outstanding(),
+                $this->service(IsolationDebts::class)->outstanding(),
+            );
+        } finally {
+            $committed->discard();
+        }
+    }
+
+    /**
+     * @param non-empty-string $pattern
+     */
+    #[Test]
+    #[DataProvider('provideALineThatOwesSomethingIsADebtCases')]
+    public function aLineThatOwesSomethingIsADebt(
+        string $file,
+        string $pattern,
+        string $replacement,
+        string $debt,
+    ): void {
+        $this->assertSame(1, $this->registries->rewrite($file, $pattern, $replacement));
+
+        $this->assertSame([$debt], $this->debts());
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function provideALineThatOwesSomethingIsADebtCases(): iterable
+    {
+        $tables = TenancyRegistryCopy::TABLES;
+        $entryPoints = TenancyRegistryCopy::ENTRY_POINTS;
+        $routes = TenancyRegistryCopy::ROUTES;
+
+        yield 'a table owed whole' => [
+            $tables, '/^bank  .*$/m', '$0 :: unscoped until mt-99', $tables . ': bank is not isolated yet.',
+        ];
+        yield 'an entry point owed whole' => [
+            $entryPoints,
+            '/^organization:administrator:create .*$/m',
+            '$0 :: unscoped until mt-99',
+            $entryPoints . ': organization:administrator:create is not isolated yet.',
+        ];
+        yield 'a method of a route' => [
+            $routes,
+            '/^backoffice_invitation_create .*$/m',
+            '$0 :: method somethingElse until mt-99',
+            $routes . ': backoffice_invitation_create is not isolated yet.',
+        ];
+        yield 'a debt misspelt' => [
+            $routes,
+            '/^backoffice_invitation_create .*$/m',
+            '$0 :: method somethingElse untill mt-99',
+            $routes . ': backoffice_invitation_create is not isolated yet.',
+        ];
+        yield 'a table said to have no policy' => [
+            $tables, '/^bank  .*$/m', '$0 :: No policy yet', $tables . ': bank is not isolated yet.',
+        ];
+        yield 'a verdict nobody knows' => [
+            $routes,
+            '/^(backoffice_invitation_create\s+=> )tenant-scoped/m',
+            '$1tenant-scooped',
+            $routes . ': backoffice_invitation_create has the unknown verdict "tenant-scooped".',
+        ];
+        yield 'a line that is not one' => [
+            $entryPoints,
+            '/^organization:administrator:create .*$/m',
+            'organization:administrator:create',
+            $entryPoints . ': Malformed line (expected `<key> => <verdict> [:: <clause>]`): '
+                . 'organization:administrator:create',
+        ];
+        yield 'a line that is there twice' => [
+            $entryPoints,
+            '/^organization:administrator:create .*$/m',
+            "$0\n$0",
+            $entryPoints . ': Duplicate line for "organization:administrator:create".',
+        ];
+    }
+
+    /**
+     * A copy cut short after a whole line parses, and what it lost is what would have been owed.
+     */
+    #[Test]
+    #[DataProvider('provideARegistryThatIsNotWholeIsADebtCases')]
+    public function aRegistryThatIsNotWholeIsADebt(string $file): void
+    {
+        $this->registries->rewrite($file, '/[^\n]+\n\s*# end\n$/', '');
+        $this->assertSame([$file . ': The registry does not end with `# end`.'], $this->debts());
+
+        $this->registries->rewrite($file, '/^(?!# end).*\n/m', '');
+        $this->registries->rewrite($file, '/\z/', "# end\n");
+        $this->assertSame([$file . ': The registry classifies nothing.'], $this->debts());
+
+        $this->registries->delete($file);
+        $this->assertSame([$file . ': The registry cannot be read.'], $this->debts());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideARegistryThatIsNotWholeIsADebtCases(): iterable
+    {
+        yield 'the tables' => [TenancyRegistryCopy::TABLES];
+        yield 'the entry points' => [TenancyRegistryCopy::ENTRY_POINTS];
+        yield 'the routes' => [TenancyRegistryCopy::ROUTES];
+    }
+
+    #[Test]
+    public function aTableOfTheDatabaseWithNoLineIsADebtAndSoIsALineWithNoTable(): void
+    {
+        $this->assertSame(1, $this->registries->rewrite(TenancyRegistryCopy::TABLES, '/^bank  /m', 'bnak  '));
+
+        $this->assertSame([
+            'The database has the table bank, which .tenancy-table-policy does not classify.',
+            '.tenancy-table-policy classifies bnak, a table the database does not have.',
+        ], $this->debts());
+    }
+
+    /**
+     * The registry says the table is an organization's and the gates held it to a policy; the database behind this
+     * code is another one, or somebody changed it.
+     */
+    #[Test]
+    #[DataProvider('provideATableOfAnOrganizationWithNoPolicyInForceIsADebtCases')]
+    public function aTableOfAnOrganizationWithNoPolicyInForceIsADebt(string $table, string $change): void
+    {
+        $owner = OwnerConnection::beside($this->connection);
+        $owner->beginTransaction();
+
+        try {
+            $owner->executeStatement($change);
+
+            $this->assertSame(
+                [\sprintf('No policy in force holds the rows of %s in the database.', $table)],
+                $this->registries->debts($owner, $this->connection)->outstanding(),
+            );
+        } finally {
+            $owner->rollBack();
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideATableOfAnOrganizationWithNoPolicyInForceIsADebtCases(): iterable
+    {
+        yield 'row security off' => ['bank', 'ALTER TABLE bank DISABLE ROW LEVEL SECURITY'];
+        yield 'not forced on the owner' => ['bank', 'ALTER TABLE bank NO FORCE ROW LEVEL SECURITY'];
+        yield 'a log that names an organization' => ['audit_log', 'ALTER TABLE audit_log DISABLE ROW LEVEL SECURITY'];
+        yield 'no policy at all' => ['bank', <<<'SQL'
+            DO $$ DECLARE held name; BEGIN
+                FOR held IN SELECT polname FROM pg_policy WHERE polrelid = CAST('bank' AS regclass) LOOP
+                    EXECUTE format('DROP POLICY %I ON bank', held);
+                END LOOP;
+            END $$
+            SQL];
+    }
+
+    #[Test]
+    public function aConnectionNoPolicyAppliesToIsADebt(): void
+    {
+        $debts = $this->registries
+            ->debts($this->connection, OwnerConnection::beside($this->connection))
+            ->outstanding()
+        ;
+
+        $this->assertContains('No policy applies to a role that owns tables.', $debts);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function debts(): array
+    {
+        return $this->registries->debts($this->connection)->outstanding();
+    }
+}

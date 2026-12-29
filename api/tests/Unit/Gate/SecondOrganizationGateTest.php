@@ -13,15 +13,16 @@ use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
 /**
- * One use case creates organizations, and it refuses a second one. While a table, a route or an entry point is
- * still owed its isolation, a second organization may exist only in a test, so any other way to write one has to be
- * a decision somebody reviews.
+ * One use case creates organizations, and what it holds is held nowhere else: it refuses a further one while a table,
+ * a route or an entry point is still owed its isolation, and it takes the lock under which two organizations cannot
+ * end up with one name, which no index of the database repeats. Any other writer of the row goes round both, so it has
+ * to be a decision somebody reviews, and it takes the same lock.
  *
- * `ProvisionOrganizationTest` holds the refusal over a double and `BootstrapCommandsTest` over the
- * database; this gate holds that nothing goes round it.
+ * `ProvisionOrganizationTest` holds the refusals over doubles, `SecondOrganizationFunctionalTest` over the database
+ * and `ProvisionOrganizationFunctionalTest` two provisions at once; this gate holds that nothing goes round them.
  *
- * **What a green does not prove:** a statement assembled at runtime, a row written by hand on the server, or the
- * race of two provisions at once, which only the console could run.
+ * **What a green does not prove:** a statement assembled at runtime, a row written by hand on the server, or a
+ * rename: the aggregate has none, and `theNameOfAnOrganizationNeverChanges` is what says so.
  *
  * @internal
  */
@@ -64,6 +65,13 @@ final class SecondOrganizationGateTest extends TestCase
     public function theAggregateIsBuiltByItsFactoryAlone(): void
     {
         $this->assertTrue((new ReflectionClass(Organization::class))->getConstructor()?->isPrivate());
+    }
+
+    /** A rename would be the second writer of a name, and owes the lock the first one takes. */
+    #[Test]
+    public function theNameOfAnOrganizationNeverChanges(): void
+    {
+        $this->assertTrue((new ReflectionClass(Organization::class))->getProperty('name')->isReadOnly());
     }
 
     #[Test]

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
-use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenantEntryPoint;
 use Erpify\Tests\Support\TenantEntryPointRules;
 use Erpify\Tests\Support\TenantEntryPoints;
@@ -51,11 +53,11 @@ final class TenantEntryPointGateTest extends TestCase
     #[Test]
     public function everyOwedLineNamesAStory(): void
     {
-        $this->assertSame([], TenancyRegistry::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
+        $this->assertSame([], TenancyRegistryRules::owedToNobody($this->registry(), TenancyRegistryRules::storyIds()));
     }
 
     /**
-     * @return array<string, \Erpify\Tests\Support\TenancyDeclaration>
+     * @return array<string, TenancyDeclaration>
      */
     private function registry(): array
     {

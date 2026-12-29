@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Doctrine\TestDebugDataHolder;
 use Erpify\Tests\Functional\Gate\TenantIsolation\CollectionProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\ForeignIdProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\HeldValueProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\OwnRowsProbe;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantExchange;
-use Erpify\Tests\Support\TenancyDeclaration;
-use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Erpify\Tests\Support\TenantRouteRules;
 use LogicException;

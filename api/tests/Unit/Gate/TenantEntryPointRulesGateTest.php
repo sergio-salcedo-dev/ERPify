@@ -6,8 +6,9 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Erpify\Shared\Tenancy\Infrastructure\Messenger\TenantBound;
-use Erpify\Tests\Support\TenancyDeclaration;
-use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenantEntryPoint;
 use Erpify\Tests\Support\TenantEntryPointRules;
 use Erpify\Tests\Support\TenantEntryPoints;
@@ -117,8 +118,11 @@ final class TenantEntryPointRulesGateTest extends TestCase
     {
         $owed = ['a' => new TenancyDeclaration('platform', ['x'], 'mt-99')];
 
-        $this->assertSame(['a: owed to mt-99, which is not a story.'], TenancyRegistry::owedToNobody($owed, ['mt-1']));
-        $this->assertContains('mt-1', TenancyRegistry::storyIds());
+        $this->assertSame(
+            ['a: owed to mt-99, which is not a story.'],
+            TenancyRegistryRules::owedToNobody($owed, ['mt-1']),
+        );
+        $this->assertContains('mt-1', TenancyRegistryRules::storyIds());
     }
 
     #[DataProvider('provideAMalformedLineIsRefusedCases')]

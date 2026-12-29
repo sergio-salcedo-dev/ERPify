@@ -38,6 +38,13 @@
 # which must exist in `_bmad-output/specs/spec-multi-tenancy/stories.yaml`. It is the only way a `tenant-owned`
 # table may lack any of the above, and a table that has all of it may not keep the suffix.
 #
+# WHAT READS IT IN PRODUCTION. `organization:provision` reads this file and the other two (`.tenant-isolation-policy`,
+# `.tenant-entry-points`) from beside the code, through the parser the gates use, and refuses a second organization while
+# a line of any of them says `unscoped`, `until`, `no policy` or `mt-<n>`, or a file is missing, malformed or cut short:
+# so those words are kept for what is owed, and the last line of each file is `# end`. It also asks the connected
+# database: every table has a line here, every line a table, and the tables of a `tenant-owned` line and of a log with a
+# `<column> nullable` clause are held by a forced policy.
+#
 # Gate: `make php.lint.tenancy` (TenancyTablePolicyGateTest over the migrated `<dbname>_test`, and
 # TenancyTableRulesGateTest for the falsifiability of each rule; RowSecurityEfficacyGateTest asks each policy to hold,
 # as the role the application connects as). The first needs the database and FAILS without
@@ -66,7 +73,7 @@ upload_intent                   => tenant-owned :: global-unique uniq_upload_int
 image                           => tenant-owned :: with rows of nobody, shown by proven key id: a person's avatar, because a person may work in several organizations and has one face
 iam_invitation                  => tenant-owned :: read by proven key id, invited_user_id: the link of a mail names the invitation before anybody is in context, and an erasure finds every organization that invited the person
 iam_session                     => tenant-owned :: read by proven key id, user_id: a request is admitted by its session before its organization is known, and signing out everywhere reaches every organization the person is signed in to
-membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person has one membership until several are allowed :: read by proven key user_id: a sign-in reads it to learn which organization it is for
+membership                      => tenant-owned :: global-unique uniq_86ffd285a76ed395: a person belongs to one organization :: read by proven key user_id: a sign-in reads it to learn which organization it is for
 
 # —— identity ——
 identity_user                   => identity
@@ -90,3 +97,5 @@ projection_checkpoint           => platform :: one row per projector
 erasure_ledger_override         => platform :: one opening for the installation after a restore
 cache_items                     => platform :: limiters and scheduler checkpoints; a limiter row is per person or client address, short-lived, and no key is a tenant-owned id
 doctrine_migration_versions     => platform :: the schema's own history
+
+# end

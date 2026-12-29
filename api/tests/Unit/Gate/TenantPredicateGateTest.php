@@ -6,10 +6,10 @@ namespace Erpify\Tests\Unit\Gate;
 
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Support\AllowlistFile;
 use Erpify\Tests\Support\ApiSourceFiles;
 use Erpify\Tests\Support\RepositoryRoot;
-use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenancyTableRules;
 use Erpify\Tests\Support\TenantPredicateRules;
 use PHPUnit\Framework\Attributes\CoversNothing;

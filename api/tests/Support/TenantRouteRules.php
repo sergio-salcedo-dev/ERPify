@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Support;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
 use RuntimeException;
 
 /**
@@ -36,7 +37,7 @@ final class TenantRouteRules
      */
     public static function violations(array $registry, array $routes): array
     {
-        $violations = TenancyRegistry::mismatches($registry, \array_keys($routes));
+        $violations = TenancyRegistryRules::mismatches($registry, \array_keys($routes));
 
         foreach ($routes as $name => $route) {
             $declaration = $registry[$name] ?? null;

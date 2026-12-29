@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\Gate\TenantIsolation\RowDifference;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
-use Erpify\Tests\Support\TenancyRegistry;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteProbe;
 use Erpify\Tests\Support\TenantRouteRules;

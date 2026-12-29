@@ -173,3 +173,5 @@ backoffice_invitation_create               => tenant-scoped :: accepts email=mem
 backoffice_audit_timeline_search           => tenant-scoped :: collection auditRow,otherAuditRow by occurredOn :: cursor :: filter actorId=administrator :: filter resourceId=bank :: filter correlationId=correlation
 backoffice_audit_timeline_export           => tenant-scoped :: method theAuditExportHoldsTheCallersRowsOnly
 backoffice_audit_event_detail              => tenant-scoped :: path id=auditRow,unownedAuditRow
+
+# end

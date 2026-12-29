@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyDeclaration;
+use Erpify\Shared\Tenancy\Infrastructure\Registry\TenancyRegistry;
 use Erpify\Tests\Support\ApiSourceFiles;
-use Erpify\Tests\Support\TenancyDeclaration;
-use Erpify\Tests\Support\TenancyRegistry;
+use Erpify\Tests\Support\TenancyRegistryRules;
 use Erpify\Tests\Support\TenantRoute;
 use Erpify\Tests\Support\TenantRouteRules;
 use Erpify\Tests\Support\TenantRoutes;
@@ -77,7 +78,7 @@ final class TenantIsolationPolicyGateTest extends TestCase
     #[Test]
     public function everyOwedClauseNamesAStory(): void
     {
-        $this->assertSame([], TenantRouteRules::owedToNobody($this->registry(), TenancyRegistry::storyIds()));
+        $this->assertSame([], TenantRouteRules::owedToNobody($this->registry(), TenancyRegistryRules::storyIds()));
     }
 
     /**

@@ -25,7 +25,8 @@ use PHPUnit\Framework\TestCase;
  *    {@see IdentityRowLock::whileHeld()} or {@see IdentityRowLock::whileHeldByEmail()};
  *  - `locking-read` — the site, or every call of the method holding it, sits inside a `->transactional(` closure, after
  *    a `->…ForUpdate(` read in that same closure;
- *  - `creates-subject` — every call of it follows a `User::invite(` in the same method, so the audited identity
+ *  - `creates-subject` — it, or every call of it, follows a `User::invite(` or a `User::register(` in the same
+ *    method, so the audited identity
  *    is created in the transaction that writes the row and no erasure can hold or reach it first;
  *  - `erasure-pass` — not a write: the resource is the target of an anonymising pass over the trail
  *    (`->beginForSubject(`), the use {@see FulfilIdentityErasure} makes of it, and reaches no `->log(`.
@@ -56,6 +57,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
     private const array POPULATION = [
         'ChangeUserRoles.php' => 'locking-read',
         'ConfirmTotpFactor.php' => 'locking-read',
+        'CreateUser.php' => 'creates-subject',
         'DisableTotpFactor.php' => 'locking-read',
         'EnrolTotpFactor.php' => 'locking-read',
         'GenerateRecoveryCodes.php' => 'locking-read',
@@ -76,7 +78,7 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
         'VerifySecondStep.php' => 'locking-read',
     ];
 
-    private const int SITES = 17;
+    private const int SITES = 18;
 
     #[Test]
     public function everySubjectAuditWriteIsSerialisedWithTheSubjectsRow(): void
@@ -301,6 +303,21 @@ final class SubjectAuditWriteSerialisationGateTest extends TestCase
                 }
                 private function grant(User $u): void {
                     $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $u->id));
+                }
+            }
+            PHP));
+    }
+
+    #[Test]
+    public function aWriteForAnIdentityRegisteredInTheSameMethodIsSerialised(): void
+    {
+        $this->assertSame(['creates-subject'], $this->mechanismsOf(<<<'PHP'
+            <?php
+            final class A {
+                public function create(string $e): User {
+                    $user = User::register(Uuid::generate(), $e);
+                    $this->log(AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $user->id));
+                    return $user;
                 }
             }
             PHP));
