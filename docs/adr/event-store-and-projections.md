@@ -551,8 +551,8 @@ grupo separado por `-`, tres grupos de exactamente 4 y los 12 primeros del sigui
 una vez, los parte por `-` y lee cada secuencia así, en una sola pasada lineal. La clase de caracteres escribe las
 dos cajas en vez de usar el flag `'i'`, cuyo significado dependería de la colación y no casa con `IMMUTABLE`.
 La función se crea con `CREATE OR REPLACE` y los índices con `IF NOT EXISTS`: `doctrine:schema:drop
---full-database` (lo que corre `make db.reset`) no borra funciones, y sin idempotencia el siguiente `migrate`
-falla con «already exists».
+--full-database` no borra funciones, y sin idempotencia un `migrate` posterior falla con «already exists».
+`make db.drop` las borra aparte; quien ejecute el comando a mano, no.
 El contrato es `col::text ILIKE '%id%'` ⇔ `event_store_uuids(col) @> ARRAY[id]` para todo id válido, en
 claves y valores, a cualquier profundidad y con cualquier caja; por eso el borrado sigue siendo **por valor** y
 nada de lo de arriba se estrecha. Medido a 1M de filas con la función final: misma selección que `ILIKE`;
