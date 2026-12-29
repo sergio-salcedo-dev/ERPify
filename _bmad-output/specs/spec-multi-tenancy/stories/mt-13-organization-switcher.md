@@ -82,4 +82,5 @@ gone, a late 401, fifty names. The other browser suite uses the people `make pwa
 
 Four reviews, the director's, read `10ad249b` on 2026-12-29. Their merged findings, fourteen items, are applied in the push
 after it. Another review read `323c49ad`, with `025eef28` merged; its six findings are applied in what follows, together with
-`8edcd285` and the page kept when its session expires, which no review has read.
+the page kept when its session expires, the one rule for keeping a page and the merge of mt-12 as it reached `main`
+(`0f5137bd`), which no review has read.

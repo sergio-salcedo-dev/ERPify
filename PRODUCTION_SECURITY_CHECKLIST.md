@@ -1679,8 +1679,8 @@ mitigated state. Accepting one means recording who accepted it and against which
       something unsaved is not reloaded: it keeps showing it, under a notice that nothing can be saved from
       there, until the person loads it again, and anything typed is then lost. The same holds for a session that
       expired or was signed out in another tab: what that page already showed stays readable by whoever is in
-      front of the screen, though it gets nothing more from the API; signing out on that page leaves it; (2) the in-flight request that
-      raised the 401 still fails, and its error may paint for the instant before the reload (the
+      front of the screen, though it gets nothing more from the API; signing out on that page leaves it;
+      (2) the in-flight request that raised the 401 still fails, and its error may paint for the instant before the reload (the
       `credential-replaced` reason deliberately raises no curtain, so the message is not "session expired");
       (3) with storage blocked the marker cannot be written, and the previous behaviour — a login screen —
       returns; (4) a request that meets a 401 more than 30 s after the change is not attributed to it; (5) a
