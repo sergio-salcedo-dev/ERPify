@@ -125,7 +125,7 @@ final class CommandTenantFunctionalTest extends KernelTestCase
 
     private function assertNothingWasInvited(): void
     {
-        $this->assertFalse($this->connection->fetchOne('SELECT 1 FROM iam_invitation'));
+        $this->assertFalse(OwnerConnection::beside($this->connection)->fetchOne('SELECT 1 FROM iam_invitation'));
         $this->assertFalse(
             $this->connection->fetchOne('SELECT 1 FROM identity_user WHERE email = ?', [self::INVITEE]),
         );

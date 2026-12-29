@@ -101,6 +101,7 @@ final class UserDetailResponseGoldenFunctionalTest extends WebTestCase
         ));
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember(self::TARGET_ID);
     }
 
     /**

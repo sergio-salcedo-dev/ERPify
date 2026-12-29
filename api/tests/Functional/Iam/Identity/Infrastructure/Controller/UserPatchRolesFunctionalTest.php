@@ -36,6 +36,7 @@ use Symfony\Component\HttpFoundation\Request;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength")
  */
 #[CoversClass(UserPatchRolesController::class)]
 final class UserPatchRolesFunctionalTest extends WebTestCase
@@ -349,6 +350,7 @@ final class UserPatchRolesFunctionalTest extends WebTestCase
         );
         $entityManager->flush();
         $entityManager->clear();
+        $this->seatMember(self::TARGET_ID);
     }
 
     /**

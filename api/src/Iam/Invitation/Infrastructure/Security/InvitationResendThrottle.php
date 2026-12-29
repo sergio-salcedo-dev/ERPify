@@ -8,6 +8,7 @@ use Erpify\Shared\Audit\Application\ActorContextFactory;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -16,11 +17,16 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 /**
  * The budgets on the console's invitation resend, consumed at the controller edge before the use case runs. Every
  * resend mails the invitee and kills the link they already hold, so two buckets bound it:
- *  - per invitee, shared by every administrator — how often one person's working link can be destroyed and their
- *    mailbox written to, whoever asks;
+ *  - per invitee, shared by every administrator of one organization — how often one person's
+ *    working link can be destroyed and their mailbox written to, whoever asks;
  *  - per caller and invitee — the share of that bucket one identity may spend, so a single session, stolen or not,
  *    cannot drain the shared bucket and hold every other administrator's resend of that person shut.
  * The caller's share is spent first: a caller over its share is refused without touching the shared bucket.
+ *
+ * Both keys carry the organization in context, never one the request named: an administrator who names a person of
+ * another organization spends a bucket nobody there reads, so they can neither hold that organization's resend shut
+ * nor learn from a 429 that somebody else is being resent. An id of another organization and one nobody has are
+ * therefore answered alike before and after the budget is spent.
  *
  * Both keys are HMACs under `kernel.secret` of case-folded ids, for two reasons. The column the invitee's id
  * selects is a Postgres `uuid`, which compares case-insensitively, so keying on the spelling would give one person
@@ -44,6 +50,7 @@ final readonly class InvitationResendThrottle
         private RateLimiterFactoryInterface $perActorInviteeLimiter,
         private RequestStack $requestStack,
         private ActorContextFactory $actorContext,
+        private TenantContext $tenant,
         #[Autowire(param: 'kernel.secret')]
         private string $secret,
     ) {
@@ -54,25 +61,27 @@ final readonly class InvitationResendThrottle
      */
     public function ensureWithinBudget(string $invitedUserId): void
     {
+        $organizationId = $this->tenant->organizationId();
         $this->spend(
             $this->perActorInviteeLimiter,
-            $this->actorKeyOf($this->actorContext->current(), $invitedUserId),
+            $this->actorKeyOf($organizationId, $this->actorContext->current(), $invitedUserId),
         );
-        $this->spend($this->perInviteeLimiter, $this->keyOf($invitedUserId));
+        $this->spend($this->perInviteeLimiter, $this->keyOf($organizationId, $invitedUserId));
     }
 
-    public function keyOf(string $invitedUserId): string
+    public function keyOf(string $organizationId, string $invitedUserId): string
     {
-        return \hash_hmac('sha256', \mb_strtolower($invitedUserId), $this->secret);
+        return $this->digestOf($organizationId, $invitedUserId);
     }
 
-    public function actorKeyOf(ActorContext $actor, string $invitedUserId): string
+    public function actorKeyOf(string $organizationId, ActorContext $actor, string $invitedUserId): string
     {
-        return \hash_hmac(
-            'sha256',
-            $actor->type->value . ':' . \mb_strtolower($actor->actorId ?? '') . '|' . \mb_strtolower($invitedUserId),
-            $this->secret,
-        );
+        return $this->digestOf($organizationId, $actor->type->value . ':' . ($actor->actorId ?? ''), $invitedUserId);
+    }
+
+    private function digestOf(string ...$parts): string
+    {
+        return \hash_hmac('sha256', \mb_strtolower(\implode('|', $parts)), $this->secret);
     }
 
     /**

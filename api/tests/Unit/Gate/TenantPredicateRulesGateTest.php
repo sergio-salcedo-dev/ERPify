@@ -124,6 +124,65 @@ final class TenantPredicateRulesGateTest extends TestCase
         $this->assertSame(['__construct', 'open'], \array_keys($this->rules()->violationsIn($source)));
     }
 
+    public function testAConditionHeldInAPrivateConstantOfTheClassIsRead(): void
+    {
+        $constant = "private const string OWN = 'b.organizationId = :organizationId';";
+
+        $this->assertSame([], $this->rules()->violationsIn($this->byConstant($constant)));
+        $this->assertSame([], $this->rules()->violationsIn($this->byConstant(\str_replace(' string', '', $constant))));
+        $this->assertSame([], $this->rules()->violationsIn(
+            $this->byConstant($constant, "'b.id = :id')->andWhere(self::OWN"),
+        ));
+    }
+
+    #[DataProvider('provideAConditionHeldAnywhereElseIsRefusedCases')]
+    public function testAConditionHeldAnywhereElseIsRefused(string $constants, string $condition = 'self::OWN'): void
+    {
+        $this->assertSame(
+            ['load'],
+            \array_keys($this->rules()->violationsIn($this->byConstant($constants, $condition))),
+        );
+    }
+
+    /**
+     * @return iterable<string, list<string>>
+     */
+    public static function provideAConditionHeldAnywhereElseIsRefusedCases(): iterable
+    {
+        $text = "'b.organizationId = :organizationId'";
+        $own = "private const string OWN = {$text};";
+
+        yield 'a text that names no organization' => ["private const string OWN = 'b.id = :id';"];
+        yield 'a text that names it for another alias' => [
+            "private const string OWN = 'c.organizationId = :organizationId';",
+        ];
+        yield 'a text that weakens it' => [
+            "private const string OWN = 'b.organizationId = :organizationId OR 1 = 1';",
+        ];
+        yield "another class's constant" => [$own, 'Other::OWN'];
+        yield 'static::' => [$own, 'static::OWN'];
+        yield 'parent::' => [$own, 'parent::OWN'];
+        yield 'a constant the class does not declare' => [''];
+        yield 'another constant of the class' => [$own . " private const string ELSE = 'b.id = :id';", 'self::ELSE'];
+        yield 'a public constant' => ["public const string OWN = {$text};"];
+        yield 'a protected constant' => ["protected const string OWN = {$text};"];
+        yield 'a constant of no stated visibility' => ["const string OWN = {$text};"];
+        yield 'a constant put together' => ["private const string OWN = 'b.organizationId' . ' = :organizationId';"];
+        yield 'a constant that is another one' => [$own . ' private const string TWICE = self::OWN;', 'self::TWICE'];
+        yield 'a constant with something after it' => [$own, "self::OWN . ' OR 1 = 1'"];
+        yield 'a constant with something before it' => [$own, "'1 = 1 OR ' . self::OWN"];
+        yield 'a constant chosen by a condition' => [$own, "\$all ? '1 = 1' : self::OWN"];
+        yield 'a constant beside another condition' => [$own, "self::OWN, '1 = 1'"];
+        yield 'a second class, which self could mean' => [$own . ' function other() { return new class { }; }'];
+    }
+
+    /** The repository of one class whose query is held to the organization by `$condition` alone. */
+    private function byConstant(string $constants, string $condition = 'self::OWN'): string
+    {
+        return "<?php\n" . self::IMPORT . "\nclass R { {$constants} function load() { return "
+            . "\$this->em->createQueryBuilder()->from(Bank::class, 'b')->where({$condition}); } }";
+    }
+
     public function testAStatementHeldInAConstantIsRefused(): void
     {
         $source = "<?php class R { const SQL = 'DELETE FROM bank'; }";

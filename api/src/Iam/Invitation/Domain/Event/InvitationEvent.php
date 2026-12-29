@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Domain\Event;
 
 use DateTimeImmutable;
-use Erpify\Shared\Event\Domain\DomainEvent;
+use Erpify\Shared\Event\Domain\OrganizationDomainEvent;
 use Override;
 
 /**
@@ -24,6 +24,9 @@ use Override;
  * aggregate id, which is a larger change and a separate decision. The sibling reset flow reaches the same shape
  * from the same reasoning ({@see \Erpify\Iam\Identity\Domain\Event\PasswordResetRequested}).
  *
+ * The organization that invited travels in the envelope too, stated by the aggregate: the invited person may belong to
+ * none yet, or to another one.
+ *
  * `aggregateType()` stays `Iam.Invitation` while the id denotes a person: `aggregate_type` names the lifecycle
  * family and `aggregate_id` names the subject, so the pair `event_store_aggregate_idx` indexes stays precise
  * and the invitation family remains filterable. It is also why `api/.persistent-transport-policy` classifies
@@ -35,10 +38,10 @@ use Override;
  * {@see eventName()}; the constructor, the stream family, the schema version and the primitives round-trip live
  * here, and {@see fromPrimitives()} rebuilds the concrete event through `new static`. It is a class rather than
  * a trait because the six extend nothing else, so the inheritance slot is free, and because a trait hides from
- * every reader — static analysers included — that these methods implement {@see DomainEvent}'s abstracts.
+ * every reader — static analysers included — that these methods implement {@see OrganizationDomainEvent}'s abstracts.
  * Being abstract, it is never registered as an event of its own.
  */
-abstract class InvitationEvent extends DomainEvent
+abstract class InvitationEvent extends OrganizationDomainEvent
 {
     final public function __construct(
         string $invitedUserId,

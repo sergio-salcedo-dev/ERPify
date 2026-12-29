@@ -38,7 +38,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class ErasureReachesEveryAuditRowOfAPersonFunctionalTest extends KernelTestCase
 {
     use PlantsAuditRowsOfEveryone;
-    use ReachesTheRowsOfAPerson;
     use ResolvesContainerServices;
     use SeatsAnOrganization;
 

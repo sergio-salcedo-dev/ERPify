@@ -6,6 +6,7 @@ namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasureResult;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
@@ -38,10 +39,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  *
  * The controller is thin: the chained erasure — every link {@see FulfilIdentityErasureResult::ERASED_CATEGORIES}
  * names, in one transaction — the `Uuid::ensure` edge (→ 400 `invalid-uuid`), the ≥1-active-admin guard (→ 409)
- * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. The only surface-specific
- * decision here is the absent id: the service reports `identityErased = false` for a well-formed id that resolved
- * to no live identity, which the console — always operating on a listed row — treats as a 404, carried by the
- * RFC 9457 pipeline (never a manual body).
+ * and the self-erasure refusal (→ 409) all live in {@see FulfilIdentityErasure}. Two decisions
+ * are this surface's own. Whom it may erase: only {@see OrganizationPeople}, and anybody else is the 404 of an id that
+ * never existed. And the absent id: the service reports `identityErased = false` when there was no live identity left,
+ * which is the same 404, carried by the RFC 9457 pipeline (never a manual body).
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
@@ -53,6 +54,7 @@ final readonly class UserEraseController
 
     public function __construct(
         private FulfilIdentityErasure $fulfilIdentityErasure,
+        private OrganizationPeople $people,
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
@@ -79,13 +81,12 @@ final readonly class UserEraseController
             $request->code,
         );
 
-        // A well-formed id with no live identity is a 404 for the console (which only ever erases a listed row).
-        // The service still runs idempotently first, so a residual trail left behind by an identity-only delete
-        // gets anonymised (and self-audited) before this 404 — a completed cleanup, not a no-op. Do not gate the
-        // erase on this branch: that would leave such orphaned rows un-anonymised over HTTP. The one link that
-        // does not participate in that cleanup is the business log, and the service gates it internally: its
-        // predicate matches by value across every kind of aggregate, so it is the only one an id denoting no
-        // person could reach.
+        // An id that is not one of this organization's people is a 404 before anything is touched: what an erasure
+        // left unfinished is not cleaned up from here, because the leftovers of an id nobody can place could be
+        // another organization's. The console command does that.
+        $this->people->ensureIncludes($id);
+
+        // Somebody else may have erased the person since.
         if (!$this->fulfilIdentityErasure->execute($id)->identityErased) {
             throw UserNotFound::withId($id);
         }

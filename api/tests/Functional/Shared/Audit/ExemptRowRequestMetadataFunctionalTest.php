@@ -19,6 +19,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogPruner;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
@@ -41,7 +42,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditLogPruner::class)]
 final class ExemptRowRequestMetadataFunctionalTest extends KernelTestCase
 {
-    use ReachesTheRowsOfAPerson;
+    use ResolvesRowSecurity;
 
     private const string ANCHOR = '2026-06-25T00:00:00+00:00';
 

@@ -7,22 +7,23 @@ namespace Erpify\Iam\Identity\Infrastructure\Persistence\Doctrine;
 use Doctrine\DBAL\Connection;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Identity\Domain\Repository\ActiveAdministratorDirectory;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
+use Erpify\Shared\Persistence\Infrastructure\UuidArray;
 use JsonException;
 use Override;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
- * Single-context production adapter for {@see ActiveAdministratorDirectory}: answers both administrator
- * questions straight off `identity_user`, with no JOIN to Organization's Membership. Roles live on the identity
- * aggregate and nowhere else, so an active administrator is a row whose `status` is `ACTIVE` and whose `roles`
- * contains `ADMIN`. The subject's id is not part of that definition: it is one of the two questions asked OVER
- * the set — does another member remain, and is the subject a member at all — and the second is what separates
- * "this removal drains the set" from "some administrator exists somewhere". No cross-context seam and no
- * phantom membership to discount,
- * because the source IS the user row (an absent/hard-deleted user is simply never counted). Moving that
- * authority to `Membership` would take a role column that table does not have, so it is a schema decision
- * before it is an adapter one; the port is what stays unchanged across it.
+ * Production adapter for {@see ActiveAdministratorDirectory}: the set is read straight off `identity_user`, among the
+ * people the organization in context counts as members, whose ids the context that owns them publishes. Roles live on
+ * the identity aggregate and nowhere else, so an active administrator is a row whose `status` is `ACTIVE` and whose
+ * `roles` contains `ADMIN`. The subject's id is not part of that definition: it is one of the two questions asked OVER
+ * the set — does another member remain, and is the subject a member at all — and the second is what separates "this
+ * removal drains the set" from "some administrator exists somewhere". There is no phantom membership to discount,
+ * because the source IS the user row (an absent/hard-deleted user is simply never counted). Moving that authority to
+ * `Membership` would take a role column that table does not have, so it is a schema decision before it is an adapter
+ * one; the port is what stays unchanged across it.
  *
  * The read takes a `FOR UPDATE` lock on the active-admin set so concurrent transitions serialize — the
  * invariant is set-based, so two last-two-admin suspends must not both pass a stale read and drain every
@@ -32,7 +33,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(ActiveAdministratorDirectory::class)]
 final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdministratorDirectory
 {
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private OrganizationMembers $members)
     {
     }
 
@@ -81,6 +82,9 @@ final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdmin
      * places `LockRows` above `Sort`, so the rows are locked as they emerge sorted rather than merely returned
      * that way. Must run inside the caller's transaction for the lock to hold until commit.
      *
+     * The members are read first and without a lock. Nobody joins the set by being granted a membership in between: a
+     * person is a member before they are ever active.
+     *
      * Narrowed to strings HERE rather than guarded at each reader. `id` is a Postgres `uuid`, so the driver
      * yields strings and the filter removes nothing — but a guard written per reader has to decide what a
      * non-string MEANS, and the two readings of this set would decide it in opposite directions: skipping it
@@ -98,12 +102,14 @@ final readonly class DoctrineActiveAdministratorDirectory implements ActiveAdmin
                 FROM identity_user
                 WHERE status = :active
                   AND roles::jsonb @> CAST(:adminRole AS jsonb)
+                  AND id = ANY(CAST(:members AS uuid[]))
                 ORDER BY id
                 FOR UPDATE
                 SQL,
             [
                 'active' => IdentityStatus::ACTIVE->value,
                 'adminRole' => $this->adminRoleOperand(),
+                'members' => UuidArray::literal($this->members->ids()),
             ],
         );
 

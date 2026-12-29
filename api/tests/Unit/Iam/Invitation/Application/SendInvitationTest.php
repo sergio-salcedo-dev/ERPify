@@ -9,14 +9,22 @@ use Erpify\Iam\Identity\Application\InviteUser;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Iam\Invitation\Application\SendInvitation;
 use Erpify\Iam\Invitation\Application\SendInvitationEmailBestEffort;
+use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Token\Domain\SingleUseToken;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Shared\Validation\Application\Validator;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\RecordingIdentityAddressLock;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Organization\Organization\Application\InMemoryOrganizationRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
@@ -65,13 +73,20 @@ final class SendInvitationTest extends TestCase
         $eventBus = new RecordingEventBus();
 
         $sendInvitation = new SendInvitation(
-            new InviteUser($users, $this->passingValidator(), new RecordingAuditLogger()),
+            new InviteUser(
+                $users,
+                $this->passingValidator(),
+                new RecordingAuditLogger(),
+                new RecordingIdentityAddressLock(),
+            ),
             new GrantMembership($memberships, $organizations),
             $invitations,
             new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
             $eventBus,
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
+            new FixedTenantContext(self::ORG_ID),
+            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
         );
 
         $issued = $sendInvitation->invite('Newbie@Erpify.Test', Role::EDITOR);
@@ -98,6 +113,98 @@ final class SendInvitationTest extends TestCase
         $this->assertSame($issued->acceptToken, $emailSender->sent[0]['token']);
         $this->assertStringStartsWith($invitation->getId() . '.', $issued->acceptToken);
         $this->assertTrue($issued->mailerAccepted);
+    }
+
+    /**
+     * A person who exists is somebody else's to say so. What the caller can observe, the return and the mail, is what a
+     * fresh address gives, and nothing of the person is read back or changed.
+     */
+    #[Test]
+    public function anAddressAnotherOrganizationKnowsIsAnsweredAsAFreshOneAndWritesOnlyTheInvitation(): void
+    {
+        $person = UserMother::create(roles: [Role::VIEWER]);
+        $personId = (string) $person->getId();
+        $users = new InMemoryUserRepository($person);
+        $memberships = new InMemoryMembershipRepository();
+        $memberships->save(Membership::grant(Uuid::generate(), $personId, FixedTenantContext::OTHER_ORGANIZATION_ID));
+        $invitations = new InMemoryInvitationRepository();
+        $emailSender = new SpyInvitationEmailSender();
+        $audit = new RecordingAuditLogger();
+
+        $issued = $this->sender($users, $memberships, $invitations, $emailSender, $audit)
+            ->invite(UserMother::DEFAULT_EMAIL, Role::ADMIN)
+        ;
+
+        $this->assertSame([], $users->saved);
+        $this->assertSame([Role::VIEWER], $person->roles());
+        $this->assertCount(1, $memberships->saved, 'the person keeps the one membership they had');
+        $this->assertSame([], $audit->records, 'a grant nobody made was recorded');
+        $this->assertCount(1, $invitations->saved);
+        $this->assertSame(self::ORG_ID, $invitations->saved[0]->organizationId());
+        $this->assertSame($personId, $invitations->saved[0]->invitedUserId());
+        $this->assertFalse($invitations->saved[0]->provisionsIdentity());
+        $this->assertSame(InvitationStatus::SENT, $invitations->saved[0]->status());
+        $this->assertSame(
+            [['recipient' => UserMother::DEFAULT_EMAIL, 'token' => $issued->acceptToken]],
+            $emailSender->sent,
+        );
+        $this->assertTrue($issued->mailerAccepted);
+    }
+
+    /**
+     * Its own member or somebody it already invited is no news to it, so the address goes on to the refusal of a
+     * duplicate the identity makes, which the stubbed validator lets through here.
+     */
+    #[Test]
+    public function anAddressThisOrganizationAlreadyKnowsGoesOnToBeProvisionedAndRefused(): void
+    {
+        $person = UserMother::create();
+        $personId = (string) $person->getId();
+        $member = new InMemoryMembershipRepository();
+        $member->save(Membership::grant(Uuid::generate(), $personId, self::ORG_ID));
+
+        $invited = Invitation::toKnownIdentity(
+            Uuid::generate(),
+            self::ORG_ID,
+            $personId,
+            SingleUseToken::mint(new DateTimeImmutable('2026-07-16T10:00:00+00:00'))->token,
+        );
+        $known = [
+            'a member' => [$member, new InMemoryInvitationRepository()],
+            'invited before' => [new InMemoryMembershipRepository(), new InMemoryInvitationRepository($invited)],
+        ];
+
+        foreach ($known as $case => [$memberships, $invitations]) {
+            $users = new InMemoryUserRepository($person);
+
+            $mails = new SpyInvitationEmailSender();
+
+            $this->sender($users, $memberships, $invitations, $mails, new RecordingAuditLogger())
+                ->invite(UserMother::DEFAULT_EMAIL)
+            ;
+
+            $this->assertCount(1, $users->saved, $case);
+        }
+    }
+
+    private function sender(
+        InMemoryUserRepository $users,
+        InMemoryMembershipRepository $memberships,
+        InMemoryInvitationRepository $invitations,
+        SpyInvitationEmailSender $emailSender,
+        RecordingAuditLogger $audit,
+    ): SendInvitation {
+        return new SendInvitation(
+            new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock()),
+            new GrantMembership($memberships, new InMemoryOrganizationRepository()),
+            $invitations,
+            new SendInvitationEmailBestEffort($emailSender, new NullLogger()),
+            new RecordingEventBus(),
+            new InlineTransactionManager(),
+            new FixedClock(new DateTimeImmutable(self::NOW)),
+            new FixedTenantContext(self::ORG_ID),
+            new OrganizationMembers($memberships, new FixedTenantContext(self::ORG_ID)),
+        );
     }
 
     private function passingValidator(): Validator

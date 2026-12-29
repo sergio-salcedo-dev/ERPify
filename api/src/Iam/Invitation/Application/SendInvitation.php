@@ -10,20 +10,28 @@ use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Exception\InvitedIdentityUnavailable;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Organization\Membership\Application\GrantMembership;
+use Erpify\Organization\Membership\Application\OrganizationMembers;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use SensitiveParameter;
 
 /**
  * Orchestrates a new invitation across three contexts, in ONE transaction: it provisions the `INVITED` identity
- * ({@see InviteUser}), funnels it through {@see GrantMembership} so nobody is invited without exactly one
- * membership, then mints the {@see Invitation} (`CREATED → SENT`) carrying the token digest — and publishes
- * its events on the outbox. The email is sent AFTER commit (its plaintext token never touches the transaction or
- * a domain event).
+ * ({@see InviteUser}), funnels it through {@see GrantMembership} so nobody is onboarded without exactly one
+ * membership, in the organization in context, then mints the {@see Invitation} (`CREATED → SENT`) carrying the token
+ * digest — and publishes its events on the outbox. The email is sent AFTER commit (its plaintext token never touches
+ * the transaction or a domain event).
+ *
+ * **An address another organization knows is answered as one nobody has**: same status, same body, same mail. What is
+ * written differs: this organization's own invitation, marked as one that provisioned nobody, and nothing else. The
+ * person, their roles and their membership are the other organization's, so the roles asked for here are neither kept
+ * nor audited, the person is not in this organization's list, and the link is refused. An address this organization
+ * invited or counts as a member is refused as a duplicate, which tells it nothing it did not know.
  *
  * The single reusable use case behind both the CLI now and the management HTTP surface later (OCP): the command
  * is a thin adapter over the returned {@see IssuedInvitation}; a future endpoint wraps the very same call. The
@@ -54,6 +62,8 @@ final readonly class SendInvitation
         private EventBus $eventBus,
         private TransactionManager $transactionManager,
         private Clock $clock,
+        private TenantContext $tenant,
+        private OrganizationMembers $members,
     ) {
     }
 
@@ -64,27 +74,55 @@ final readonly class SendInvitation
 
         $recipientEmail = $this->transactionManager->transactional(
             function () use ($invitationId, $email, $generated, $roles): string {
-                $user = $this->inviteUser->invite($email, ...$roles);
-                $userId = $user->getId() ?? throw InvitedIdentityUnavailable::withoutId();
-                $membership = $this->grantMembership->grant($userId);
-
-                $invitation = Invitation::create(
-                    $invitationId,
-                    $membership->organizationId(),
-                    $userId,
-                    $generated->token,
-                );
+                [$invitation, $address] = $this->issue($invitationId, $email, $generated->token, ...$roles);
                 $invitation->markSent();
 
                 $this->invitations->save($invitation);
                 $this->eventBus->publish(...$invitation->pullDomainEvents());
 
-                return $user->email();
+                return $address;
             },
         );
 
         $acceptToken = $invitationId . '.' . $generated->plaintext();
 
         return new IssuedInvitation($acceptToken, $this->emailSender->send($recipientEmail, $acceptToken));
+    }
+
+    /**
+     * Somebody this organization invited or counts as a member is left for {@see InviteUser::invite()} to refuse as a
+     * duplicate.
+     *
+     * @return array{Invitation, string} the invitation and the address its mail goes to
+     */
+    private function issue(
+        string $invitationId,
+        #[SensitiveParameter]
+        string $email,
+        SingleUseToken $token,
+        Role ...$roles,
+    ): array {
+        $organizationId = $this->tenant->organizationId();
+        $known = $this->inviteUser->whoeverHas($email);
+
+        $knownId = $known?->getId();
+        $address = $known?->email();
+
+        if (null !== $knownId && !$this->wasAlreadyInvitedOrJoined($organizationId, $knownId)) {
+            return [Invitation::toKnownIdentity($invitationId, $organizationId, $knownId, $token), $address];
+        }
+
+        $user = $this->inviteUser->invite($email, ...$roles);
+        $userId = $user->getId() ?? throw InvitedIdentityUnavailable::withoutId();
+        $this->grantMembership->grantIn($organizationId, $userId);
+
+        return [Invitation::create($invitationId, $organizationId, $userId, $token), $user->email()];
+    }
+
+    /** The invitations outlive a revocation, so an address refused once as a duplicate goes on being one. */
+    private function wasAlreadyInvitedOrJoined(string $organizationId, string $userId): bool
+    {
+        return $this->invitations->hasInvited($organizationId, $userId)
+            || $this->members->include($userId);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Infrastructure\Controller;
 
 use Erpify\Iam\Identity\Application\ChangeUserRoles;
+use Erpify\Iam\Identity\Application\OrganizationPeople;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Http\ChangeUserRolesRequest;
@@ -66,6 +67,7 @@ final readonly class UserPatchRolesController
 
     public function __construct(
         private ChangeUserRoles $changeUserRoles,
+        private OrganizationPeople $people,
         private ProveActorPassword $proveActorPassword,
         private PasswordHasher $passwordHasher,
         private CurrentPasswordProofThrottle $currentPasswordProofThrottle,
@@ -104,6 +106,8 @@ final readonly class UserPatchRolesController
             ),
             $request->code,
         );
+
+        $this->people->ensureIncludes($id);
 
         $user = $this->changeUserRoles->run($id, ...$roles);
 

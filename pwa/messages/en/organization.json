@@ -4,10 +4,6 @@
     "title": "Access denied",
     "view": "You don't have permission to view the organization."
   },
-  "none": {
-    "title": "You are not part of an organization",
-    "detail": "This account does not belong to an organization, so there is nothing to show here. Contact whoever operates this installation."
-  },
   "retry": "Retry",
   "profile": {
     "id": "Id",

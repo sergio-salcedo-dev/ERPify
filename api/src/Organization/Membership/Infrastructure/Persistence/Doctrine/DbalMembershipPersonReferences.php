@@ -10,6 +10,7 @@ use Erpify\Shared\Persistence\Infrastructure\KeysetDistinctIds;
 use Erpify\Shared\Privacy\Application\PersonReferenceSource;
 use Erpify\Shared\Privacy\Domain\PersonReferenceAxis;
 use Override;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * {@link PersonReferenceSource} over `membership.user_id` via plain DBAL — a `DISTINCT` read in bounded keyset
@@ -24,13 +25,19 @@ use Override;
  * team's table is not something the contract should silently depend on. `ORDER BY` is what keeps two runs
  * over an unchanged table printing the same set in the same order, so an alert that diffs the reconciler's
  * output cannot fire on Postgres's choice of plan.
+ *
+ * On the connection no row-level security policy holds, because the question is about the ids every organization's rows
+ * still name.
  */
 final readonly class DbalMembershipPersonReferences implements PersonReferenceSource
 {
     private KeysetDistinctIds $ids;
 
-    public function __construct(Connection $connection, int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE)
-    {
+    public function __construct(
+        #[Autowire(service: 'doctrine.dbal.sweep_connection')]
+        Connection $connection,
+        int $pageSize = KeysetDistinctIds::DEFAULT_PAGE_SIZE,
+    ) {
         $this->ids = new KeysetDistinctIds($connection, $pageSize);
     }
 

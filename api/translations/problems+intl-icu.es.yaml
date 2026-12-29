@@ -83,7 +83,6 @@ membership-cardinality-violated: 'El usuario consta en más de una organización
 new-password-must-differ: 'La nueva contraseña debe ser distinta de la actual.'
 not-found: 'No se ha encontrado el recurso solicitado.'
 organization-already-provisioned: 'Esta instalación ya tiene una organización.'
-organization-not-found: 'Tu cuenta no pertenece a ninguna organización.'
 organization-not-provisioned: 'La instalación todavía no tiene una organización. Créala antes de añadir miembros.'
 preview-page-not-found: 'El documento no tiene esa página.'
 preview-renderer-unavailable: 'La vista previa no se puede generar en este momento.'

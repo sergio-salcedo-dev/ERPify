@@ -7,6 +7,7 @@ namespace Erpify\Tests\Unit\Iam\Identity\Infrastructure\Controller;
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\ProveActorPassword;
 use Erpify\Iam\Identity\Domain\Exception\InvalidCurrentPassword;
+use Erpify\Iam\Identity\Domain\Exception\UserNotFound;
 use Erpify\Iam\Identity\Domain\HashedPassword;
 use Erpify\Iam\Identity\Infrastructure\Controller\UserEraseController;
 use Erpify\Iam\Identity\Infrastructure\Http\EraseIdentityRequest;
@@ -15,6 +16,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\PasswordHasher;
 use Erpify\Iam\Identity\Infrastructure\Security\SecurityUser;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
+use Erpify\Tests\Unit\Iam\Identity\Application\ListedOrganizationPeople;
 use Erpify\Tests\Unit\Iam\Identity\Application\SecondStepDoubles;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -70,6 +72,15 @@ final class UserEraseControllerTest extends TestCase
     }
 
     #[Test]
+    public function somebodyWhoIsNotOneOfTheOrganizationsPeopleIsNotFoundOnceTheProofHolds(): void
+    {
+        $this->expectException(UserNotFound::class);
+
+        $controller = $this->controller($this->limiter(5));
+        $controller($this->caller(), self::TARGET_ID, new EraseIdentityRequest(self::PASSWORD));
+    }
+
+    #[Test]
     public function aSpentBudgetRefusesBeforeThePasswordIsEvenChecked(): void
     {
         $controller = $this->controller($this->limiter(1));
@@ -106,6 +117,7 @@ final class UserEraseControllerTest extends TestCase
 
         return new UserEraseController(
             (new ReflectionClass(FulfilIdentityErasure::class))->newInstanceWithoutConstructor(),
+            new ListedOrganizationPeople(),
             new ProveActorPassword($users, SecondStepDoubles::proveCurrentPassword()),
             new PasswordHasher(new PasswordHasherFactory([SecurityUser::class => ['algorithm' => 'plaintext']])),
             new CurrentPasswordProofThrottle($limiter, new RequestStack()),

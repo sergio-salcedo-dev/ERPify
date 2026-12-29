@@ -12,6 +12,7 @@ use Erpify\Organization\Membership\Infrastructure\Persistence\Doctrine\DoctrineM
 use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Organization\Organization\Infrastructure\Persistence\Doctrine\DoctrineOrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -29,6 +30,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DoctrineMembershipRepository::class)]
 final class DoctrineMembershipRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
@@ -47,7 +50,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
 
-        $this->repository = new DoctrineMembershipRepository($entityManager);
+        $this->repository = new DoctrineMembershipRepository($entityManager, $this->rowSecurity());
         $this->organizations = new DoctrineOrganizationRepository($entityManager);
     }
 
@@ -76,22 +79,10 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
      */
     public function testAUserWithTwoMembershipsIsRefusedRatherThanResolvedToEitherOrganization(): void
     {
-        $entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
-        $this->repository = new DoctrineMembershipRepository($entityManager);
-        $this->organizations = new DoctrineOrganizationRepository($entityManager);
+        $this->workAsTheOwner();
 
         $this->inRolledBackTransaction(function (): void {
-            $index = $this->connection->fetchOne(
-                "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
-                . " AND indexdef LIKE 'CREATE UNIQUE INDEX % (user_id)'",
-            );
-            $this->assertIsString($index, 'the one-membership-per-user index this test removes no longer exists');
-            $this->connection->executeStatement(
-                \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
-            );
-
+            $this->allowSeveralMemberships();
             $userId = Uuid::generate();
             $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
             $this->repository->save(Membership::grant(Uuid::generate(), $userId, $this->provisionOrganization()));
@@ -104,16 +95,54 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         });
     }
 
-    public function testFindByOrganizationIdReturnsEveryMember(): void
+    /**
+     * As the owner, whom no policy holds: the predicate is the subject, and under the application's role the policy
+     * would answer for one that had been lost.
+     */
+    public function testTheMembersOfAnOrganizationAreItsOwnAndInIdOrder(): void
     {
+        $this->workAsTheOwner();
+
         $this->inRolledBackTransaction(function (): void {
             $organizationId = $this->provisionOrganization();
-            $this->saveMembershipWith($organizationId);
-            $this->saveMembershipWith($organizationId);
+            $members = [Uuid::generate(), Uuid::generate()];
+            \sort($members);
 
-            $this->entityManager->clear();
+            foreach (\array_reverse($members) as $userId) {
+                $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            }
 
-            $this->assertCount(2, $this->repository->findByOrganizationId($organizationId));
+            $this->repository->save(
+                Membership::grant(Uuid::generate(), Uuid::generate(), $this->provisionOrganization()),
+            );
+
+            $this->assertSame($members, $this->repository->userIdsOf($organizationId));
+        });
+    }
+
+    /**
+     * As the owner, for the same reason. A person of two organizations is a member of each and of no third, where the
+     * read by the person alone has no answer to give.
+     */
+    public function testAPersonIsAMemberOfEachOrganizationThatHasThemAndOfNoOther(): void
+    {
+        $this->workAsTheOwner();
+
+        $this->inRolledBackTransaction(function (): void {
+            $this->allowSeveralMemberships();
+            $userId = Uuid::generate();
+            $theirs = [$this->provisionOrganization(), $this->provisionOrganization()];
+            $another = $this->provisionOrganization();
+
+            foreach ($theirs as $organizationId) {
+                $this->repository->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+            }
+
+            $this->repository->save(Membership::grant(Uuid::generate(), Uuid::generate(), $another));
+
+            $this->assertTrue($this->repository->includes($theirs[0], $userId));
+            $this->assertTrue($this->repository->includes($theirs[1], $userId));
+            $this->assertFalse($this->repository->includes($another, $userId));
         });
     }
 
@@ -123,6 +152,7 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
             $organizationId = $this->provisionOrganization();
             $userId = Uuid::generate();
             $membership = Membership::grant(Uuid::generate(), $userId, $organizationId);
+            $this->enterOrganization($organizationId);
 
             $this->repository->save($membership);
             $this->repository->remove($membership);
@@ -162,9 +192,24 @@ final class DoctrineMembershipRepositoryTest extends KernelTestCase
         });
     }
 
-    private function saveMembershipWith(string $organizationId): void
+    private function workAsTheOwner(): void
     {
-        $this->repository->save(Membership::grant(Uuid::generate(), Uuid::generate(), $organizationId));
+        $this->entityManager = OwnerConnection::entityManagerBeside($this->entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->repository = new DoctrineMembershipRepository($this->entityManager, $this->rowSecurity());
+        $this->organizations = new DoctrineOrganizationRepository($this->entityManager);
+    }
+
+    private function allowSeveralMemberships(): void
+    {
+        $index = $this->connection->fetchOne(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'membership'"
+            . " AND indexdef LIKE 'CREATE UNIQUE INDEX % (user_id)'",
+        );
+        $this->assertIsString($index, 'the one-membership-per-user index this test removes no longer exists');
+        $this->connection->executeStatement(
+            \sprintf('DROP INDEX %s', $this->connection->quoteSingleIdentifier($index)),
+        );
     }
 
     private function provisionOrganization(): string

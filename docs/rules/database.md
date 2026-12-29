@@ -404,8 +404,17 @@ carries `organization_id` and every query names it. Decisions:
 
    One of these two and one per table: the gate compares the expression, and a second permissive policy is an `OR`. The
    subquery is what makes it run once per statement. `down()` drops the policy **before** the column, then
-   `NO FORCE` and `DISABLE`. A table that must be read before the organization is known owes it with
-   `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy`.
+   `NO FORCE` and `DISABLE`. `no policy until mt-<n>: <reason>` in `api/.tenancy-table-policy` is for a table that owes
+   it to another story.
+
+   **A row a request learns its organization from** (a session, an invitation, a membership) also gets a second policy,
+   `<table>_proven_key … FOR SELECT USING (<column> = (SELECT proven_key()))`, and the clause `read by proven key
+   <column>: <reason>`. The adapter reads by it inside `RowSecurityOrganization::provenBy($id, …)`, each method listed in
+   `TenantContextOwnershipGateTest`. It only reads: to lock, write or delete, read the row's `organization_id` that way,
+   then do it inside `actingFor()` with the predicate in the statement, and **check again under the lock** what the first
+   read decided. What touches all the rows of a person does it once per organization, in ascending order. The id is one
+   the caller has proven: never one of the path, the query or the body, which goes in a statement that names the
+   organization too (`MembershipRepository::includes()`). Each caller is listed in the same gate with where its id comes from.
    A **log that also holds rows of nobody** keeps the column nullable and says `held by policy` in that registry, whose gate
    holds the text of its policy (`Version20261229014252` is the worked example). Its writer takes the organization from
    `current_organization()` in the statement and names no conflict target: `ON CONFLICT (id)` asks for the right to
@@ -424,7 +433,12 @@ carries `organization_id` and every query names it. Decisions:
     alone. It belongs in an `Infrastructure/` adapter, around statements that take the organization as an argument (a
     projector writing the row of an event's organization). **Never around a use case**: it would read the context for its
     predicate and find the policy on another organization, which is no rows and no error. Each method that calls it is
-    listed in `TenantContextOwnershipGateTest`. Only a sweep that must reach every
+    listed in `TenantContextOwnershipGateTest`.
+
+    **List every process that touches the table with nobody in context** (schedules, handlers, commands, projections, the
+    erasure, the person-reference sources, the seed) before adding the policy: each one goes on running, reaches no row
+    and reports success. Give each its organization or the sweep connection, and a test that it does its work as the
+    runtime role. Only a sweep that must reach every
     organization in one statement takes the `sweep` connection, as a line of its own in `api/.tenant-bypass-allowlist`. A
     test of one commits what it plants, or plants it on that connection: it cannot see another's open transaction.
 
@@ -445,7 +459,8 @@ carries `organization_id` and every query names it. Decisions:
     wraps its statements in `RowSecurityOrganization::reachingRowsNaming([$personId, $pseudonym], …)`, and the policy of the
     table has an arm for the rows that name them. A pass that a policy stops reports zero rows and no error, so its test
     plants the person in two organizations and in none, as the owner, and erases as the application.
-11. **Tests.** A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
+11. **Tests.** `OwnerConnection::beside()` is another session and sees what is committed; inside a test's open transaction,
+    read through the application's connection with the organization in context. A test that plants or reads rows of several organizations uses `OwnerConnection`. The repository's own test
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
     predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan.
     An operation on an aggregate that is gone, an erasure above all, has no row to ask whose it was: ask the event log

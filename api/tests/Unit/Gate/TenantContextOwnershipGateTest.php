@@ -23,7 +23,7 @@ use PHPUnit\Framework\TestCase;
  * {@see CorrelationIdOwnershipGateTest} measured: a call has many spellings and a file cannot use the class
  * without naming it. A reader that needs only the answer depends on the port and is not on the list.
  *
- * **What a green does not prove:** where a listed file takes the value from, which is its own test's question; a
+ * **What a green does not prove:** that a listed file takes the value from where its line says; a
  * class name composed at runtime; or a stamp on an envelope written into the queue table by hand.
  *
  * @internal
@@ -60,7 +60,10 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
+        'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the membership of the person locked out',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the membership of the person it is about',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
+        'Iam/Invitation/Application/AcceptInvitation.php' => 'the invitation the link names',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];
@@ -92,8 +95,97 @@ final class TenantContextOwnershipGateTest extends TestCase
             'liveStreams',
             'anonymiseActor',
         ],
+        'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
+            'deleteAllForInvitedUser',
+        ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
+            'save',
+            'lockActiveById',
+            'inEachOrganizationOf',
+        ],
+        'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
+            'save',
+            'deleteAllForUser',
+        ],
         'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
+    ];
+
+    /**
+     * The methods that may read a row by what its caller has proven, whichever organization it belongs to. Where the
+     * key of each comes from is {@see CALLS_A_READ_BY_A_PROVEN_KEY}.
+     */
+    private const array READS_BY_A_PROVEN_KEY = [
+        'Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php' => [
+            'findByIdFresh',
+            'organizationOf',
+            'organizationsThatInvited',
+        ],
+        'Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php' => [
+            'findActiveById',
+            'lockActiveById',
+            'findByUserId',
+            'organizationsOf',
+        ],
+        'Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php' => [
+            'findByUserId',
+            'organizationsOf',
+        ],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['provenBy'],
+    ];
+
+    /**
+     * The methods of each port that find their rows by a key nobody compared with an organization, the ones that go on
+     * to write in each organization they found included.
+     */
+    private const array FINDS_BY_A_PROVEN_KEY = [
+        'FindUserOrganizationId' => ['of', 'soleOf'],
+        'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
+        'MembershipRepository' => ['findByUserId', 'deleteAllForUser'],
+        'SessionRepository' => [
+            'findActiveById',
+            'lockActiveById',
+            'findByUserId',
+            'lockActiveForUser',
+            'revokeOthersForUser',
+            'revokeAllForUser',
+            'deleteAllForUser',
+        ],
+    ];
+
+    private const string THE_ERASED = 'the subject of an erasure, asked for among the people of the organization in '
+        . 'context by the route, and named by the operator on the console';
+
+    private const string THE_CALLER = 'the person of the admitted session';
+
+    /**
+     * Each caller of those methods, with where the key it hands over comes from. An id in the path, the query or the
+     * body of a request is none of these until something compared it with the organization in context.
+     */
+    private const array CALLS_A_READ_BY_A_PROVEN_KEY = [
+        'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
+        'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
+        'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
+        'Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php' => 'whoever just signed in',
+        'Iam/Invitation/Application/AcceptInvitation.php' => 'the link of a mail; its secret is verified after, and '
+            . 'until then the answer is one refusal',
+        'Iam/Invitation/Application/PurgeUserInvitations.php' => self::THE_ERASED,
+        'Iam/Invitation/Infrastructure/Mail/CurrentTokenInvitationEmailSender.php' => 'the link this request minted',
+        'Iam/Session/Application/EvictOtherSessions.php' => self::THE_CALLER,
+        'Iam/Session/Application/PurgeUserSessions.php' => self::THE_ERASED,
+        'Iam/Session/Application/RevokeAllSessions.php' => 'the person whose credential or status an act changed, once '
+            . 'the act reached them',
+        'Iam/Session/Application/RevokeOtherSessions.php' => self::THE_CALLER,
+        'Iam/Session/Application/RevokeSession.php' => 'the session of the cookie',
+        'Iam/Session/Application/StartSession.php' => 'the session of the cookie the sign-in replaces',
+        'Iam/Session/Infrastructure/Controller/MySessionsController.php' => self::THE_CALLER,
+        'Iam/Session/Infrastructure/Security/AdmittedSessionProvider.php' => 'the session of the cookie',
+        'Iam/Session/Infrastructure/Security/SessionAdmissionGate.php' => 'the session of the cookie',
+        'Organization/Membership/Application/FindUserOrganizationId.php' => 'its own callers, listed here',
+        'Organization/Membership/Application/GrantMembership.php' => 'an account this transaction created, or one the '
+            . 'operator named; the answer is only that it has a membership',
+        'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED . ', or an invitee whose '
+            . 'invitation of this organization is being withdrawn',
     ];
 
     /**
@@ -169,6 +261,62 @@ final class TenantContextOwnershipGateTest extends TestCase
             'The policies of the database believe whatever organization RowSecurityOrganization names, so a method '
             . 'that names one reads and writes its rows whoever the unit of work acts for.',
         );
+    }
+
+    #[Test]
+    public function onlyReviewedMethodsReadByAProvenKey(): void
+    {
+        $found = $this->methodsMatching('/\bprovenBy\b/');
+
+        $this->assertSame(self::READS_BY_A_PROVEN_KEY, $found, 'The policies of the database show the row of that '
+            . 'key whoever the unit of work acts for, so a method that names one has to be handed something its '
+            . 'caller has proven.');
+    }
+
+    /**
+     * The repository a method is pinned in takes whatever key it is handed, so what decides is who hands it. A file
+     * that names the port and calls one of those methods is a caller, whatever it calls the property.
+     */
+    #[Test]
+    public function onlyReviewedCallersHandOverAProvenKey(): void
+    {
+        $found = [];
+
+        foreach ($this->code() as $file => $code) {
+            if ($this->handsOverAProvenKey($code)) {
+                $found[] = $file;
+            }
+        }
+
+        \sort($found);
+
+        $this->assertSame(\array_keys(self::CALLS_A_READ_BY_A_PROVEN_KEY), $found, 'These reads show a row whoever it '
+            . 'belongs to. A caller says where its key comes from, and one with an id somebody sent asks '
+            . 'MembershipRepository::includes(), which compares the organization too.');
+    }
+
+    #[Test]
+    public function aCallerIsSeenByThePortItNamesAndTheMethodItCalls(): void
+    {
+        $caller = 'private MembershipRepository $m; function f(string $id) { return $this->m%sfindByUserId($id); }';
+
+        $this->assertTrue($this->handsOverAProvenKey(\sprintf($caller, '->')));
+        $this->assertTrue($this->handsOverAProvenKey(\sprintf($caller, "\n    ?->")));
+        $this->assertFalse($this->handsOverAProvenKey(\str_replace('Membership', 'Preferences', $caller)));
+        $this->assertFalse($this->handsOverAProvenKey(\str_replace('findByUserId', 'includes', $caller)));
+    }
+
+    private function handsOverAProvenKey(string $code): bool
+    {
+        foreach (self::FINDS_BY_A_PROVEN_KEY as $port => $methods) {
+            $calls = \sprintf('/->\s*(?:%s)\s*\(/', \implode('|', $methods));
+
+            if (1 === \preg_match(\sprintf('/\b%s\b/', $port), $code) && 1 === \preg_match($calls, $code)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     #[Test]

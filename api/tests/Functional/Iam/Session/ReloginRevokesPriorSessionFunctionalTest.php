@@ -307,7 +307,7 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:id AS uuid))',
             ['id' => $userId],
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
             ['id' => $userId],
         );
@@ -398,7 +398,7 @@ final class ReloginRevokesPriorSessionFunctionalTest extends WebTestCase
      */
     private function sessionIdsIn(string $status, ?string $userId = null): array
     {
-        $ids = $this->connection->fetchFirstColumn(
+        $ids = OwnerConnection::beside($this->connection)->fetchFirstColumn(
             'SELECT CAST(id AS text) FROM iam_session WHERE user_id = CAST(:id AS uuid) AND status = :status'
             . ' ORDER BY id',
             ['id' => $userId ?? $this->userId, 'status' => $status],

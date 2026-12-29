@@ -8,6 +8,7 @@ use Erpify\Iam\Invitation\Infrastructure\Security\InvitationResendThrottle;
 use Erpify\Shared\Audit\Domain\ActorContext;
 use Erpify\Shared\ErrorContract\Domain\Exception\RateLimitExceeded;
 use Erpify\Shared\ErrorContract\Infrastructure\Http\RateLimitSnapshot;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FixedActorContextFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,6 +26,10 @@ use Symfony\Component\RateLimiter\Storage\StorageInterface;
 final class InvitationResendThrottleTest extends TestCase
 {
     private const string INVITEE_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70';
+
+    private const string ORG_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
+
+    private const string OTHER_ORG_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02';
 
     private const string ADMIN_ID = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a66';
 
@@ -106,6 +111,23 @@ final class InvitationResendThrottleTest extends TestCase
         $otherAdmin->ensureWithinBudget(self::INVITEE_ID);
     }
 
+    /**
+     * An administrator can name any id. One of another organization must neither shut that organization's resend of
+     * its own invitee nor answer, by refusing the first call, that somebody there has been resending it.
+     */
+    #[Test]
+    public function anotherOrganizationSpendsNothingOfThisOnesBudget(): void
+    {
+        $here = $this->throttle(sharedLimit: 1, actorLimit: 1);
+        $elsewhere = $this->throttle(sharedLimit: 1, actorLimit: 1, organization: self::OTHER_ORG_ID);
+
+        $elsewhere->ensureWithinBudget(self::INVITEE_ID);
+        $here->ensureWithinBudget(self::INVITEE_ID);
+
+        $this->expectException(RateLimitExceeded::class);
+        $here->ensureWithinBudget(self::INVITEE_ID);
+    }
+
     #[Test]
     public function theCallersShareIsPerInvitee(): void
     {
@@ -128,24 +150,29 @@ final class InvitationResendThrottleTest extends TestCase
     {
         $throttle = $this->throttle(sharedLimit: 1);
         $actor = ActorContext::forUser(self::ADMIN_ID);
-        $key = $throttle->keyOf(self::INVITEE_ID);
-        $actorKey = $throttle->actorKeyOf($actor, self::INVITEE_ID);
+        $key = $throttle->keyOf(self::ORG_ID, self::INVITEE_ID);
+        $actorKey = $throttle->actorKeyOf(self::ORG_ID, $actor, self::INVITEE_ID);
 
         foreach ([$key, $actorKey] as $candidate) {
             $this->assertStringNotContainsStringIgnoringCase(self::INVITEE_ID, $candidate);
             $this->assertStringNotContainsStringIgnoringCase(self::ADMIN_ID, $candidate);
         }
 
-        $this->assertSame($key, $throttle->keyOf(\strtoupper(self::INVITEE_ID)));
+        $this->assertSame($key, $throttle->keyOf(self::ORG_ID, \strtoupper(self::INVITEE_ID)));
         $this->assertSame(
             $actorKey,
-            $throttle->actorKeyOf(ActorContext::forUser(\strtoupper(self::ADMIN_ID)), \strtoupper(self::INVITEE_ID)),
+            $throttle->actorKeyOf(
+                self::ORG_ID,
+                ActorContext::forUser(\strtoupper(self::ADMIN_ID)),
+                \strtoupper(self::INVITEE_ID),
+            ),
         );
         $this->assertNotSame(
             $actorKey,
-            $throttle->actorKeyOf(ActorContext::forUser(self::OTHER_ADMIN_ID), self::INVITEE_ID),
+            $throttle->actorKeyOf(self::ORG_ID, ActorContext::forUser(self::OTHER_ADMIN_ID), self::INVITEE_ID),
         );
-        $this->assertNotSame($key, $this->throttle(sharedLimit: 1, secret: 'another-secret')->keyOf(self::INVITEE_ID));
+        $another = $this->throttle(sharedLimit: 1, secret: 'another-secret');
+        $this->assertNotSame($key, $another->keyOf(self::ORG_ID, self::INVITEE_ID));
     }
 
     #[Test]
@@ -161,7 +188,7 @@ final class InvitationResendThrottleTest extends TestCase
             $this->assertSame(1, $rateLimitExceeded->limit);
             $this->assertSame(0, $rateLimitExceeded->remaining);
             $this->assertGreaterThanOrEqual(1, $rateLimitExceeded->retryAfterSeconds);
-            $this->assertSame($throttle->keyOf(self::INVITEE_ID), $rateLimitExceeded->limiterKey);
+            $this->assertSame($throttle->keyOf(self::ORG_ID, self::INVITEE_ID), $rateLimitExceeded->limiterKey);
             $this->assertStringNotContainsString(
                 self::INVITEE_ID,
                 (string) \json_encode($rateLimitExceeded->context()),
@@ -219,12 +246,14 @@ final class InvitationResendThrottleTest extends TestCase
         string $actor = self::ADMIN_ID,
         ?RequestStack $requestStack = null,
         string $secret = 'test-kernel-secret',
+        string $organization = self::ORG_ID,
     ): InvitationResendThrottle {
         return new InvitationResendThrottle(
             $this->limiter('per_invitee', $sharedLimit, $this->storage),
             $this->limiter('per_actor_invitee', $actorLimit, $this->storage),
             $requestStack ?? new RequestStack(),
             new FixedActorContextFactory(ActorContext::forUser($actor)),
+            new FixedTenantContext($organization),
             $secret,
         );
     }

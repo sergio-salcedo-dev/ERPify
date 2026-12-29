@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Erpify\Iam\Invitation\Infrastructure\Persistence\Doctrine;
 
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Erpify\Iam\Invitation\Domain\Entity\Invitation;
 use Erpify\Iam\Invitation\Domain\Enum\InvitationStatus;
 use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Shared\Persistence\Infrastructure\AffectedRows;
+use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 use Override;
 use SortDirection as NativeSortDirection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -18,21 +20,25 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 /**
  * Invitation persistence by COMPOSITION (injected {@see EntityManagerInterface}, no `ServiceEntityRepository`),
  * mirroring {@see \Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository}. The accept
- * flow's caller validates the selector as a UUID before calling {@see findById()}, so the primary-key lookup
+ * flow's caller validates the selector as a UUID before calling {@see organizationOf()}, so the primary-key lookup
  * never receives a malformed id.
  */
 #[AsAlias(InvitationRepository::class)]
 final readonly class DoctrineInvitationRepository implements InvitationRepository
 {
     /**
-     * The predicate selecting one invitee's invitations. The three statements below take OVERLAPPING
+     * The predicate selecting one invitee's invitations. The statements below that lock or delete take OVERLAPPING
      * sets of the same table — the `FOR UPDATE` read narrows further with a status — which is why their
      * lock direction has to agree; each states its half of that argument at its own declaration.
      */
     private const string INVITED_USER_PREDICATE = 'i.invitedUserId = :userId';
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    private const string ORGANIZATION_PREDICATE = 'i.organizationId = :organizationId';
+
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private RowSecurityOrganization $rowSecurity,
+    ) {
     }
 
     #[Override]
@@ -43,20 +49,33 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
     }
 
     #[Override]
-    public function findById(string $id): ?Invitation
-    {
-        return $this->entityManager->find(Invitation::class, $id);
-    }
-
-    #[Override]
     public function findByIdFresh(string $id): ?Invitation
     {
         // A query, not `find()` + `refresh()`: `find()` answers from the unit of work without touching the table, and
         // `refresh()` of a row deleted since it was loaded leaves the in-memory entity standing. The refresh hint
         // makes the query overwrite a managed entity with what the row holds now, and an absent row answers null.
-        $invitation = $this->entityManager
+        $invitation = $this->rowSecurity->provenBy($id, fn (): mixed => $this->entityManager
             ->createQuery('SELECT i FROM ' . Invitation::class . ' i WHERE i.id = :id')
             ->setParameter('id', $id)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult());
+
+        return $invitation instanceof Invitation ? $invitation : null;
+    }
+
+    #[Override]
+    public function findByIdForUpdate(string $organizationId, string $id): ?Invitation
+    {
+        $invitation = $this->entityManager->createQueryBuilder()
+            ->select('i')
+            ->from(Invitation::class, 'i')
+            ->where('i.id = :id')
+            ->andWhere(self::ORGANIZATION_PREDICATE)
+            ->setParameter('id', $id)
+            ->setParameter('organizationId', $organizationId)
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            // The state decided on is the locked row's, not that of an instance this process loaded before the wait.
             ->setHint(Query::HINT_REFRESH, true)
             ->getOneOrNullResult()
         ;
@@ -65,9 +84,33 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
     }
 
     #[Override]
-    public function findByIdForUpdate(string $id): ?Invitation
+    public function organizationOf(string $id): ?string
     {
-        return $this->entityManager->find(Invitation::class, $id, LockMode::PESSIMISTIC_WRITE);
+        $organizationId = $this->rowSecurity->provenBy($id, fn (): mixed => $this->entityManager->createQueryBuilder()
+            ->select('i.organizationId')
+            ->from(Invitation::class, 'i')
+            ->where('i.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_SINGLE_SCALAR));
+
+        return \is_string($organizationId) ? $organizationId : null;
+    }
+
+    #[Override]
+    public function hasInvited(string $organizationId, string $userId): bool
+    {
+        return [] !== $this->entityManager->createQueryBuilder()
+            ->select('i.id')
+            ->from(Invitation::class, 'i')
+            ->where(self::INVITED_USER_PREDICATE)
+            ->andWhere(self::ORGANIZATION_PREDICATE)
+            ->setParameter('userId', $userId)
+            ->setParameter('organizationId', $organizationId)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getSingleColumnResult()
+        ;
     }
 
     /**
@@ -90,15 +133,17 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
      * @return list<Invitation>
      */
     #[Override]
-    public function findSentByInvitedUserForUpdate(string $userId): array
+    public function findSentByInvitedUserForUpdate(string $organizationId, string $userId): array
     {
         /** @phpstan-var list<Invitation> */
         return $this->entityManager->createQueryBuilder()
             ->select('i')
             ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
+            ->andWhere(self::ORGANIZATION_PREDICATE)
             ->andWhere('i.status = :status')
             ->orderBy('i.id', NativeSortDirection::Ascending)
+            ->setParameter('organizationId', $organizationId)
             ->setParameter('userId', $userId)
             ->setParameter('status', InvitationStatus::SENT->value)
             ->getQuery()
@@ -124,17 +169,50 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
     #[Override]
     public function deleteAllForInvitedUser(string $userId): int
     {
-        $this->lockInvitedUserRowsInIdOrder($userId);
+        $deleted = 0;
 
-        $affected = $this->entityManager->createQueryBuilder()
-            ->delete(Invitation::class, 'i')
+        foreach ($this->organizationsThatInvited($userId) as $organizationId) {
+            $deleted += $this->rowSecurity->actingFor(
+                $organizationId,
+                fn (): int => $this->deleteAllOf($organizationId, $userId),
+            );
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * In ascending order, so two erasures reaching several organizations take them in the same one.
+     *
+     * @return list<string>
+     */
+    private function organizationsThatInvited(string $userId): array
+    {
+        /** @var list<string> */
+        return $this->rowSecurity->provenBy($userId, fn (): mixed => $this->entityManager->createQueryBuilder()
+            ->select('DISTINCT i.organizationId')
+            ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
+            ->orderBy('i.organizationId', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)
             ->getQuery()
-            ->execute()
-        ;
+            ->getSingleColumnResult());
+    }
 
-        return AffectedRows::from($affected);
+    private function deleteAllOf(string $organizationId, string $userId): int
+    {
+        $this->lockInvitedUserRowsInIdOrder($organizationId, $userId);
+
+        return AffectedRows::from(
+            $this->entityManager->createQueryBuilder()
+                ->delete(Invitation::class, 'i')
+                ->where(self::INVITED_USER_PREDICATE)
+                ->andWhere(self::ORGANIZATION_PREDICATE)
+                ->setParameter('userId', $userId)
+                ->setParameter('organizationId', $organizationId)
+                ->getQuery()
+                ->execute(),
+        );
     }
 
     /**
@@ -142,12 +220,14 @@ final readonly class DoctrineInvitationRepository implements InvitationRepositor
      * rows are taken. Unfiltered by status, because the delete that follows is unfiltered too — locking a
      * narrower set than the one being deleted would leave the difference to the plan again.
      */
-    private function lockInvitedUserRowsInIdOrder(string $userId): void
+    private function lockInvitedUserRowsInIdOrder(string $organizationId, string $userId): void
     {
         $this->entityManager->createQueryBuilder()
             ->select('i.id')
             ->from(Invitation::class, 'i')
             ->where(self::INVITED_USER_PREDICATE)
+            ->andWhere(self::ORGANIZATION_PREDICATE)
+            ->setParameter('organizationId', $organizationId)
             ->orderBy('i.id', NativeSortDirection::Ascending)
             ->setParameter('userId', $userId)
             ->getQuery()

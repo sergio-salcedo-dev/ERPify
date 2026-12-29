@@ -16,6 +16,7 @@ use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\DataFixtures\UserFixtureFactory;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * An identity that can complete a REAL credential exchange over HTTP, which
@@ -89,7 +90,7 @@ trait SeedsAnOrganizationMember
         $connection = self::getContainer()->get(Connection::class);
         self::assertInstanceOf(Connection::class, $connection);
 
-        $connection->executeStatement(
+        OwnerConnection::beside($connection)->executeStatement(
             'DELETE FROM membership WHERE user_id = CAST(:userId AS UUID)',
             ['userId' => $userId],
         );

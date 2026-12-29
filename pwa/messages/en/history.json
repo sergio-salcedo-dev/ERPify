@@ -46,6 +46,7 @@
     "accountLockoutAdministratorsAlerted": "Account Lockout Administrators Alerted",
     "accountUnlockedByAdmin": "Account Unlocked By Admin",
     "userLocked": "User Locked",
+    "userMembershipGranted": "User Membership Granted",
     "userRolesChanged": "User Roles Changed",
     "userRolesGranted": "User Roles Granted",
     "userAvatarSet": "User Avatar Set",

@@ -186,6 +186,7 @@ final class IdentityErasureReachesDocumentsFunctionalTest extends KernelTestCase
             $this->service(TransactionManager::class),
             $this->service(Clock::class),
             $this->service(PersonReferenceErasure::class),
+            $this->service(PurgeUserInvitations::class),
         );
         $resweep->resweep();
 

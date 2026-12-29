@@ -96,8 +96,9 @@ Feature: Server-side session registry and admission gate
   # count resets per SCENARIO and not per request: folded into the sign-out scenario above it would still
   # move on a stray query, but it could not say WHICH of that scenario's three requests moved it.
   #
-  # Read what it pins narrowly. Two of the ten are the revocation — the ordered locked read of the user's
-  # active sessions, which is what refuses a session evicted while its request waited, and the bulk UPDATE;
+  # Read what it pins narrowly. Four of the twelve are the revocation — the ordered locked read of the user's
+  # active sessions, which is what refuses a session evicted while its request waited, and the bulk UPDATE,
+  # each run for every organization the user holds a session of and so preceded by the read of which those are;
   # the rest is the transaction envelope and the event-store write plus projection catch-up that publishing through the
   # outbox costs. No audit row is among them, because the policy audits GETs and lets writes fall through.
   # So the assertion is not a statement about what a sign-out should cost: it is the absence of ONE more
@@ -116,7 +117,7 @@ Feature: Server-side session registry and admission gate
     And I reset the stats for all doctrine connections
     When I send a "POST" request to "/sessions/revoke-others"
     Then the response status code should be 204
-    And 10 requests got executed only for doctrine connection "default"
+    And 12 requests got executed only for doctrine connection "default"
 
   Scenario: Signing out this device revokes its session so the cookie is inert
     When I send a "POST" request to "/sessions/revoke-current"

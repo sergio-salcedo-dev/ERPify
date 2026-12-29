@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Shared\Privacy;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Identity\Application\ReconcileErasedSubjectReferences;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\PersonReferenceKeys;
 use Erpify\Tests\Support\PersonReferences;
 use Override;
@@ -36,26 +36,17 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversNothing]
 final class PersonReferenceCollectionFunctionalTest extends KernelTestCase
 {
-    private EntityManagerInterface $entityManager;
-
-    private Connection $connection;
+    use SeatsAnOrganization;
 
     #[Override]
     protected function setUp(): void
     {
         self::bootKernel();
-
-        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
-        $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
     }
 
     public function testTheAssembledControlChecksEveryPlaceAndReportsAnOrphanUnderItsOwn(): void
     {
-        $this->inRolledBackTransaction(function (): void {
-            $orphanId = $this->seedMembershipOfAnIdentityThatDoesNotExist();
-
+        $this->besideAnOrphanedMembership(function (string $orphanId): void {
             $verdict = $this->reconciler()->unreconciledReferences();
 
             // Derived from the registry, not a literal: one axis per classified person reference plus the
@@ -80,34 +71,6 @@ final class PersonReferenceCollectionFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @return string the `user_id` of the seeded membership, which resolves to no `identity_user` row
-     */
-    private function seedMembershipOfAnIdentityThatDoesNotExist(): string
-    {
-        $organization = Organization::provision(Uuid::generate(), 'ACME Corp');
-        $this->entityManager->persist($organization);
-        $this->entityManager->flush();
-
-        $organizationId = $organization->getId();
-        $this->assertNotNull($organizationId);
-
-        $orphanId = Uuid::generate();
-        $this->entityManager->persist(
-            Membership::grant(Uuid::generate(), $orphanId, $organizationId),
-        );
-        $this->entityManager->flush();
-
-        $count = $this->connection->fetchOne(
-            'SELECT COUNT(*) FROM membership WHERE user_id = CAST(:id AS UUID)',
-            ['id' => $orphanId],
-        );
-        $this->assertIsNumeric($count);
-        $this->assertSame(1, (int) $count, 'the orphan membership really exists');
-
-        return $orphanId;
-    }
-
-    /**
      * One tagged source per `person ::` line the registry carries (bar the subject's own primary key), plus
      * the audit resource axis, which is a collaborator of its own because `audit_log` has no entity.
      */
@@ -127,18 +90,24 @@ final class PersonReferenceCollectionFunctionalTest extends KernelTestCase
     }
 
     /**
-     * @param callable(): void $testBody
+     * Committed and then taken away, because a source reads on a session of its own.
+     *
+     * @param callable(string): void $testBody given the `user_id` of a membership that resolves to no identity
      */
-    private function inRolledBackTransaction(callable $testBody): void
+    private function besideAnOrphanedMembership(callable $testBody): void
     {
-        $this->connection->beginTransaction();
+        $orphanId = Uuid::generate();
+        $this->seatMember($orphanId);
 
         try {
-            $testBody();
+            $testBody($orphanId);
         } finally {
-            if ($this->connection->isTransactionActive()) {
-                $this->connection->rollBack();
-            }
+            $connection = self::getContainer()->get(Connection::class);
+            $this->assertInstanceOf(Connection::class, $connection);
+            OwnerConnection::beside($connection)->executeStatement(
+                'DELETE FROM membership WHERE user_id = CAST(:id AS UUID)',
+                ['id' => $orphanId],
+            );
         }
     }
 }

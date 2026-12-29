@@ -31,6 +31,8 @@
 #
 # What it asks for: a comparison of the organization with a BOUND value for each owned source of a query, by that
 # source's alias; and an entity or a table named literally wherever a query or a load takes one.
+# The comparison may be held in a private constant of the same class, written as one literal and given alone to
+# `where()` or `andWhere()` as `self::NAME`. Any other constant is a condition nobody can read.
 #
 # What a green does NOT prove. TenantPredicateBlindSpotGateTest pins each as a source that passes:
 #   - That the value bound is the right organization. The tenant isolation harness reads behaviour.
@@ -79,8 +81,21 @@ Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::aw
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::committedBefore => lists rows to be deleted for their organization
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadBacklog.php::reapCandidates => lists rows to be written for their organization
 Documents/Document/Infrastructure/Persistence/Doctrine/DbalUploadIntentActorPersonReferences.php::sweep connection => reads only: which people any organization's uploads still name
-Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::deleteAllForUser => the erasure of a person ends their membership wherever it is
-Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet
+Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::all => an account is of nobody only when no organization has it, so each one's memberships are read
+Iam/Identity/Infrastructure/Persistence/Doctrine/DbalAccountsOfNoOrganization.php::sweep connection => the operator lists the accounts no organization has, which the memberships of one cannot tell
+Iam/Invitation/Infrastructure/Persistence/Doctrine/DbalInvitationPersonReferences.php::sweep connection => the reconciler compares the people of every organization's invitations with the identities left, and an organization it could not see would hide a person never erased
+Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::findByIdFresh => the id of the link is read before anybody is in context, and the row answers nothing until its secret verifies
+Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationOf => answers which organization an invitation is of, so there is none to name yet
+Iam/Invitation/Infrastructure/Persistence/Doctrine/DoctrineInvitationRepository.php::organizationsThatInvited => lists the organizations that invited a person, so the erasure can act for each
+Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::deleteRetired => housekeeping by date over the sessions of every organization, one nobody signs in to any more included
+Iam/Session/Infrastructure/Persistence/Doctrine/DbalRetiredSessions.php::sweep connection => housekeeping by date over the sessions of every organization, in one statement
+Iam/Session/Infrastructure/Persistence/Doctrine/DbalSessionPersonReferences.php::sweep connection => the reconciler compares the people of every organization's sessions with the identities left
+Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::admissibleById => the session of the cookie is what puts an organization in context; the read that locks adds the predicate
+Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::findByUserId => a person lists their own sessions, whichever organization each is of
+Iam/Session/Infrastructure/Persistence/Doctrine/DoctrineSessionRepository.php::organizationsOf => lists the organizations a person is signed in to, so each write can act for one
+Organization/Membership/Infrastructure/Persistence/Doctrine/DbalMembershipPersonReferences.php::sweep connection => the reconciler compares the members of every organization with the identities left
+Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::findByUserId => answers which organization a person belongs to, so there is none to name yet; an id somebody sent goes to includes(), which names one
+Organization/Membership/Infrastructure/Persistence/Doctrine/DoctrineMembershipRepository.php::organizationsOf => lists the organizations a person belongs to, so the erasure can act for each
 
 Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::countFor => says how many rows an erasure would rewrite, wherever they are
 Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php::anonymise => the erasure of a person rewrites their rows in every organization and in none

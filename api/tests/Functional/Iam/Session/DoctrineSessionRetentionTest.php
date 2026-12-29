@@ -8,10 +8,12 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Session\Domain\Entity\Session;
-use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DoctrineSessionRepository;
+use Erpify\Iam\Session\Infrastructure\Persistence\Doctrine\DbalRetiredSessions;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -28,16 +30,20 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  *
  * @internal
  */
-#[CoversClass(DoctrineSessionRepository::class)]
+#[CoversClass(DbalRetiredSessions::class)]
 final class DoctrineSessionRetentionTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string NOW = '2026-07-10T12:00:00+00:00';
 
     private EntityManagerInterface $entityManager;
 
     private Connection $connection;
 
-    private DoctrineSessionRepository $repository;
+    private DbalRetiredSessions $retired;
+
+    private bool $ofAnother = false;
 
     #[Override]
     protected function setUp(): void
@@ -46,11 +52,15 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-        $this->entityManager = $entityManager;
-        $this->connection = $entityManager->getConnection();
+        // The sweep's own session would not see the rows of this one's open transaction, so both run as the owner,
+        // which no policy holds either.
+        $this->entityManager = OwnerConnection::entityManagerBeside($entityManager);
+        $this->connection = $this->entityManager->getConnection();
+        $this->seatOrganization();
+        $this->seatOrganization(FixedTenantContext::OTHER_ORGANIZATION_ID);
         $clock = FixedClock::at(self::NOW);
         SystemClock::set($clock);
-        $this->repository = new DoctrineSessionRepository($entityManager, $clock);
+        $this->retired = new DbalRetiredSessions($this->connection);
     }
 
     public function testDropsBothKindsOfDeadRowAndLeavesTheRestAlone(): void
@@ -67,7 +77,7 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
 
             $this->entityManager->clear();
 
-            $deleted = $this->repository->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
+            $deleted = $this->retired->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
 
             // Two of five, with the survivors counted rather than inferred: an off-by-one on either window
             // moves this to 3, while a statement matching everything moves it to 5.
@@ -89,7 +99,7 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
             $this->saveRevokedSession($userId, '-1 day', expiryOffset: '-200 days');
             $this->entityManager->clear();
 
-            $deleted = $this->repository->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
+            $deleted = $this->retired->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
 
             $this->assertSame(1, $deleted);
             $this->assertSame(0, $this->rowCountForUser($userId));
@@ -104,7 +114,7 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
             $this->saveRevokedSession($userId, '-1 day');
             $this->entityManager->clear();
 
-            $deleted = $this->repository->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
+            $deleted = $this->retired->deleteRetired($now->modify('-30 days'), $now->modify('-90 days'));
 
             $this->assertSame(0, $deleted);
             $this->assertSame(1, $this->rowCountForUser($userId));
@@ -122,8 +132,8 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
             $revokedBefore = $now->modify('-30 days');
             $expiredBefore = $now->modify('-90 days');
 
-            $this->assertSame(1, $this->repository->deleteRetired($revokedBefore, $expiredBefore));
-            $this->assertSame(0, $this->repository->deleteRetired($revokedBefore, $expiredBefore));
+            $this->assertSame(1, $this->retired->deleteRetired($revokedBefore, $expiredBefore));
+            $this->assertSame(0, $this->retired->deleteRetired($revokedBefore, $expiredBefore));
         });
     }
 
@@ -143,21 +153,25 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
         }
 
         $session->pullDomainEvents();
-        $this->repository->save($session);
+        $this->entityManager->persist($session);
+        $this->entityManager->flush();
     }
 
     private function saveActiveSession(string $userId, string $expiryOffset): void
     {
-        $this->repository->save($this->newSession($userId, $expiryOffset));
+        $this->entityManager->persist($this->newSession($userId, $expiryOffset));
+        $this->entityManager->flush();
     }
 
+    /** Each is of the other organization than the one before, so a sweep held to one of them deletes too few. */
     private function newSession(string $userId, string $expiryOffset): Session
     {
+        $this->ofAnother = !$this->ofAnother;
         $now = new DateTimeImmutable(self::NOW);
         $session = Session::start(
             Uuid::generate(),
             $userId,
-            Uuid::generate(),
+            $this->ofAnother ? FixedTenantContext::OTHER_ORGANIZATION_ID : FixedTenantContext::ORGANIZATION_ID,
             'Chrome on macOS',
             '203.0.113.7',
             $now->modify($expiryOffset),
@@ -185,7 +199,7 @@ final class DoctrineSessionRetentionTest extends KernelTestCase
         $this->connection->beginTransaction();
 
         try {
-            OwnerConnection::beside($this->connection)
+            $this->connection
                 ->executeStatement('TRUNCATE iam_session RESTART IDENTITY CASCADE')
             ;
             $testBody();

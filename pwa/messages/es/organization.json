@@ -4,10 +4,6 @@
     "title": "Acceso denegado",
     "view": "No tienes permiso para ver la organización."
   },
-  "none": {
-    "title": "No formas parte de ninguna organización",
-    "detail": "Esta cuenta no pertenece a ninguna organización, así que aquí no hay nada que mostrar. Contacta con quien gestiona esta instalación."
-  },
   "retry": "Reintentar",
   "profile": {
     "id": "ID",

@@ -17,6 +17,7 @@ use Erpify\Iam\Invitation\Domain\Exception\ResendableInvitationNotFound;
 use Erpify\Shared\Clock\Domain\SystemClock;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Iam\Invitation\Infrastructure\Cli\CapturingInvitationEmailSender;
@@ -35,6 +36,7 @@ use Psr\Log\NullLogger;
  * @internal
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
+ * @SuppressWarnings("PHPMD.TooManyPublicMethods")
  */
 #[CoversClass(ResendInvitation::class)]
 #[CoversClass(ResendableInvitationNotFound::class)]
@@ -223,6 +225,7 @@ final class ResendInvitationTest extends TestCase
             new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new RecordInvitationAudit($users, $this->auditLogger, new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         ))->resendForInvitedUser(UserMother::DEFAULT_ID);
 
         // The send runs after the commit, so its failure cannot undo the reissue: the old link is dead either
@@ -304,6 +307,66 @@ final class ResendInvitationTest extends TestCase
         $this->assertSame([], $this->auditLogger->records);
     }
 
+    /**
+     * Whatever the person is, another organization made them so. Refusing the reissue over it would tell this one what
+     * became of somebody it only invited.
+     */
+    #[Test]
+    public function anInvitationToSomebodyWhoWasAlreadyHereIsReissuedWhateverTheyAre(): void
+    {
+        $people = [
+            'in service' => UserMother::create(UserMother::DEFAULT_ID),
+            'withdrawn' => UserMother::revoked(UserMother::DEFAULT_ID),
+        ];
+
+        foreach ($people as $state => $person) {
+            $entries = ['resend' => self::INVITATION_ID, 'resendForInvitedUser' => UserMother::DEFAULT_ID];
+
+            foreach ($entries as $entry => $id) {
+                $invitation = Invitation::toKnownIdentity(
+                    self::INVITATION_ID,
+                    self::ORG_ID,
+                    UserMother::DEFAULT_ID,
+                    SingleUseToken::mint(new DateTimeImmutable('2026-07-16T10:00:00+00:00'))->token,
+                );
+                $invitation->markSent();
+                $sender = new SpyInvitationEmailSender();
+
+                $this->useCase(
+                    new InMemoryInvitationRepository($invitation),
+                    new InMemoryUserRepository($person),
+                    $sender,
+                    new RecordingEventBus(),
+                )->{$entry}($id);
+
+                $this->assertCount(1, $sender->sent, \sprintf('%s, %s', $entry, $state));
+            }
+        }
+    }
+
+    #[Test]
+    public function anInvitationOfAnotherOrganizationIsNotFound(): void
+    {
+        foreach (['resend' => self::INVITATION_ID, 'resendForInvitedUser' => UserMother::DEFAULT_ID] as $entry => $id) {
+            [$invitation, $secret] = $this->sentInvitation(organizationId: FixedTenantContext::OTHER_ORGANIZATION_ID);
+            $sender = new SpyInvitationEmailSender();
+            $useCase = $this->useCase(
+                new InMemoryInvitationRepository($invitation),
+                new InMemoryUserRepository(UserMother::invited(UserMother::DEFAULT_ID)),
+                $sender,
+                new RecordingEventBus(),
+            );
+
+            try {
+                $useCase->{$entry}($id);
+                $this->fail($entry . " reached another organization's invitation");
+            } catch (InvitationNotFound|ResendableInvitationNotFound) {
+                $this->assertSame([], $sender->sent);
+                $this->assertTrue($invitation->verify($secret, new DateTimeImmutable(self::NOW)));
+            }
+        }
+    }
+
     private function useCase(
         InMemoryInvitationRepository $invitations,
         InMemoryUserRepository $users,
@@ -319,6 +382,7 @@ final class ResendInvitationTest extends TestCase
             $transactions ?? new InlineTransactionManager(),
             new FixedClock(new DateTimeImmutable(self::NOW)),
             new RecordInvitationAudit($users, $this->auditLogger, new InlineTransactionManager()),
+            new FixedTenantContext(self::ORG_ID),
         );
     }
 
@@ -328,9 +392,10 @@ final class ResendInvitationTest extends TestCase
     private function sentInvitation(
         string $id = self::INVITATION_ID,
         string $userId = UserMother::DEFAULT_ID,
+        string $organizationId = self::ORG_ID,
     ): array {
         $generated = SingleUseToken::mint(new DateTimeImmutable('2026-07-16T10:00:00+00:00'));
-        $invitation = Invitation::create($id, self::ORG_ID, $userId, $generated->token);
+        $invitation = Invitation::create($id, $organizationId, $userId, $generated->token);
         $invitation->markSent();
         $invitation->pullDomainEvents();
 

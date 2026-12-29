@@ -38,7 +38,6 @@ use UnexpectedValueException;
 #[CoversClass(ActorAnonymisationResult::class)]
 final class AuditActorAnonymiserFunctionalTest extends KernelTestCase
 {
-    use ReachesTheRowsOfAPerson;
     use SeatsAnOrganization;
 
     private const string CLIENT_IP = '203.0.113.7';

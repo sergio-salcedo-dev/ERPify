@@ -44,7 +44,11 @@ Feature: Change an identity's status (suspend / deactivate)
     # refused code's count stands however the act ends — START TRANSACTION, the actor's SELECT … FOR UPDATE, the
     # factor's SELECT … FOR UPDATE (no row here) and COMMIT, as measured through the DBAL debug middleware.
     # The detail resource reads the target's second-factor state (enabled, locked) in one statement: +1.
-    And 30 requests got executed for doctrine connection "default"
+    # Belonging costs reads of its own: +1 whether the target is a member of the caller's organization, +1 the members the
+    # active-admin set is taken from for the
+    # lock and +1 for the guard, and +1 before the lock and +1 before the revoke of the sessions, which organizations the
+    # target holds one of.
+    And 35 requests got executed for doctrine connection "default"
 
   Scenario: An administrator deactivates an active member
     Given I am logged in as an administrator

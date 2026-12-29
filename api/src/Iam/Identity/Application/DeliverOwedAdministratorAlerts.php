@@ -12,8 +12,10 @@ use Erpify\Iam\Identity\Domain\MailRecipient;
 use Erpify\Iam\Identity\Domain\Repository\AdministratorAddressBook;
 use Erpify\Iam\Identity\Domain\Repository\OwedAdministratorAlertRepository;
 use Erpify\Iam\Identity\Domain\Repository\UserRepository;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -24,18 +26,20 @@ use Throwable;
  * owes each one wrote its row in its own transaction, so nothing it does afterwards — a recovery code lifting the
  * lock, a disable or a reset deleting the factor, a fault after its commit — can lose the alert.
  *
- * **Recipients** are {@see AdministratorAddressBook}'s: every `ACTIVE` administrator but the identity the alert is
- * about, a locked one included, the acting administrator of a reset included (owner, 2026-11-30). The mail names no
- * account and carries nothing exercisable. **A second-step lock is alerted only while its identity holds `ADMIN`**,
- * read here, at delivery: the refusal that locked does the same work for every identity, and a lock is lifted only
- * by a recovery code or a reset, so it cannot be amplified. A reset was decided privileged by the act that owed it.
+ * **Recipients** are {@see AdministratorAddressBook}'s, asked inside the organization the person the alert is about
+ * belongs to: every `ACTIVE` administrator of it but that person, a locked one included, the acting administrator of a
+ * reset included (owner, 2026-11-30). The mail names no account and carries nothing exercisable. **A second-step lock
+ * is alerted only while its identity holds `ADMIN`**, read here, at delivery: the refusal that locked does the same
+ * work for every identity, and a lock is lifted only by a recovery code or a reset, so it cannot be amplified. A reset
+ * was decided privileged by the act that owed it.
  *
  * **One row, one outcome.** A delivery that reached at least one administrator discharges the row and records the
  * kind's own action on the identity ({@see RecordLockoutNoticeAuditBestEffort}), after the discharge committed, as
  * the sign-in alert does; a delivery that reached nobody counts an attempt and puts the row off
  * ({@see OwedAdministratorAlert::recordFailedDelivery()}); an alert nobody can be told — no other active
- * administrator, an identity no longer privileged or gone — is discharged with no row. A discharge whose delete then
- * fails leaves the row due, so the next tick sends it again: at least once, the side every sweep here takes.
+ * administrator, a person of no organization, an identity no longer privileged or gone — is discharged with no row. A
+ * discharge whose delete then fails leaves the row due, so the next tick sends it again: at least once, the side every
+ * sweep here takes.
  *
  * Rows are served earliest due first, at most {@see BATCH} a tick, so one that keeps failing moves behind the others
  * instead of being retried ahead of them. **Every send is within a {@see MailSweepBudget}**, read before it: a row the
@@ -64,6 +68,8 @@ final readonly class DeliverOwedAdministratorAlerts
         private OwedAdministratorAlertRepository $alerts,
         private UserRepository $users,
         private AdministratorAddressBook $administrators,
+        private FindUserOrganizationId $organizations,
+        private OrganizationScope $scope,
         private SendSecondStepNoticeEmailBestEffort $sender,
         private RecordLockoutNoticeAuditBestEffort $audit,
         private Clock $clock,
@@ -100,7 +106,32 @@ final readonly class DeliverOwedAdministratorAlerts
             return;
         }
 
-        $recipients = $this->administrators->activeAdministratorsOtherThan($userId);
+        $organizationId = $this->organizations->of($userId);
+
+        if (null === $organizationId) {
+            $this->alerts->remove($alert);
+
+            return;
+        }
+
+        $this->scope->within($organizationId, fn () => $this->deliverTo(
+            $this->administrators->activeAdministratorsOtherThan($userId),
+            $alert,
+            $now,
+            $budget,
+        ));
+    }
+
+    /**
+     * @param list<MailRecipient> $recipients
+     */
+    private function deliverTo(
+        #[SensitiveParameter]
+        array $recipients,
+        OwedAdministratorAlert $alert,
+        DateTimeImmutable $now,
+        MailSweepBudget $budget,
+    ): void {
         $reached = $this->sendTo($recipients, $alert->kind(), $budget);
 
         if (null === $reached) {
@@ -118,7 +149,7 @@ final readonly class DeliverOwedAdministratorAlerts
         $this->alerts->remove($alert);
 
         if (0 < $reached) {
-            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $userId);
+            $this->audit->recordAdministratorsAlertedOf($alert->kind(), $alert->userId());
         }
     }
 

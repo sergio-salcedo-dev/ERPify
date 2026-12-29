@@ -18,6 +18,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditSubjectRowLock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\ResolvesRowSecurity;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Traversable;
 
@@ -37,7 +38,7 @@ use Traversable;
  */
 trait ObservesRowLocksOnASecondConnection
 {
-    use ReachesTheRowsOfAPerson;
+    use ResolvesRowSecurity;
 
     /** Committed rows, so they must be removed however the test ends. */
     private ?Connection $outside = null;

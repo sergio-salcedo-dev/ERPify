@@ -202,7 +202,10 @@ final class RevokeMyRecoverySecretFunctionalTest extends WebTestCase
             'DELETE FROM identity_recovery_secret WHERE user_id = CAST(:id AS uuid)',
             ['id' => $id],
         );
-        $connection->executeStatement('DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)', ['id' => $id]);
+        OwnerConnection::beside($connection)->executeStatement(
+            'DELETE FROM iam_session WHERE user_id = CAST(:id AS uuid)',
+            ['id' => $id],
+        );
         $connection->executeStatement('DELETE FROM identity_user WHERE id = CAST(:id AS uuid)', ['id' => $id]);
     }
 

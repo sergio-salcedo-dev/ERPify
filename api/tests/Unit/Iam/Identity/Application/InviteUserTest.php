@@ -6,11 +6,13 @@ namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Application\FulfilIdentityErasure;
 use Erpify\Iam\Identity\Application\InviteUser;
+use Erpify\Iam\Identity\Domain\Entity\User;
 use Erpify\Iam\Identity\Domain\Enum\IdentityStatus;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditLevel;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Validation\Application\Validator;
+use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -20,6 +22,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects")
  */
 #[CoversClass(InviteUser::class)]
 final class InviteUserTest extends TestCase
@@ -29,7 +33,7 @@ final class InviteUserTest extends TestCase
     {
         $users = new InMemoryUserRepository();
 
-        $user = (new InviteUser($users, $this->passingValidator(), new RecordingAuditLogger()))
+        $user = $this->inviteUser($users, new RecordingAuditLogger())
             ->invite('Alice@Erpify.Test', Role::EDITOR)
         ;
 
@@ -45,7 +49,7 @@ final class InviteUserTest extends TestCase
     {
         $users = new InMemoryUserRepository();
 
-        $user = (new InviteUser($users, $this->passingValidator(), new RecordingAuditLogger()))
+        $user = $this->inviteUser($users, new RecordingAuditLogger())
             ->invite('bob@erpify.test')
         ;
 
@@ -61,7 +65,7 @@ final class InviteUserTest extends TestCase
         // matter of inviting one instead of promoting one.
         $audit = new RecordingAuditLogger();
 
-        $user = (new InviteUser(new InMemoryUserRepository(), $this->passingValidator(), $audit))
+        $user = $this->inviteUser(new InMemoryUserRepository(), $audit)
             ->invite('carol@erpify.test', Role::ADMIN, Role::EDITOR, Role::ADMIN)
         ;
 
@@ -91,7 +95,7 @@ final class InviteUserTest extends TestCase
     {
         $audit = new RecordingAuditLogger();
 
-        (new InviteUser(new InMemoryUserRepository(), $this->passingValidator(), $audit))
+        $this->inviteUser(new InMemoryUserRepository(), $audit)
             ->invite('dora@erpify.test', Role::VIEWER)
         ;
 
@@ -102,11 +106,34 @@ final class InviteUserTest extends TestCase
         );
     }
 
+    #[Test]
+    public function itHoldsTheAddressInItsCanonicalFormBeforeSayingWhoHasIt(): void
+    {
+        $known = UserMother::create(email: 'alice@erpify.test');
+        $lock = new RecordingIdentityAddressLock();
+        $inviteUser = new InviteUser(
+            new InMemoryUserRepository($known),
+            $this->passingValidator(),
+            new RecordingAuditLogger(),
+            $lock,
+        );
+
+        $this->assertSame($known, $inviteUser->whoeverHas(' Alice@Erpify.Test '));
+        $this->assertNotInstanceOf(User::class, $inviteUser->whoeverHas('nobody@erpify.test'));
+        $this->assertNotInstanceOf(User::class, $inviteUser->whoeverHas(''), 'no address, so nobody has it');
+        $this->assertSame(['alice@erpify.test', 'nobody@erpify.test'], $lock->held);
+    }
+
     private function passingValidator(): Validator
     {
         $inner = $this->createStub(ValidatorInterface::class);
         $inner->method('validate')->willReturn(new ConstraintViolationList());
 
         return new Validator($inner);
+    }
+
+    private function inviteUser(InMemoryUserRepository $users, RecordingAuditLogger $audit): InviteUser
+    {
+        return new InviteUser($users, $this->passingValidator(), $audit, new RecordingIdentityAddressLock());
     }
 }

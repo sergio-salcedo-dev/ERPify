@@ -17,15 +17,15 @@ use Erpify\Iam\Invitation\Domain\Repository\InvitationRepository;
 use Erpify\Iam\Session\Domain\Repository\SessionRepository;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Clock\Domain\Clock;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
 use Erpify\Shared\Token\Domain\SingleUseToken;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\AssertsSessionIdRotation;
 use Erpify\Tests\Functional\ComparesOpaqueRefusals;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -54,6 +54,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
     use AssertsSessionIdRotation;
     use ComparesOpaqueRefusals;
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string ACCEPT_PATH = '/api/v1/backoffice/invitations/accept';
 
@@ -84,8 +85,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $this->connection = $entityManager->getConnection();
         $this->truncate();
 
-        $this->organizationId = Uuid::generate();
-        $this->service(OrganizationRepository::class)->save(Organization::provision($this->organizationId, 'ACME'));
+        $this->organizationId = $this->seatOrganization();
     }
 
     protected function tearDown(): void
@@ -107,7 +107,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $this->assertInstanceOf(User::class, $user);
         $this->assertSame(IdentityStatus::ACTIVE, $user->status());
 
-        $invitation = $this->service(InvitationRepository::class)->findById($this->onlyInvitationId());
+        $invitation = $this->service(InvitationRepository::class)->findByIdFresh($this->onlyInvitationId());
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::ACCEPTED, $invitation->status());
 
@@ -243,7 +243,7 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $invitation = Invitation::create($invitationId, $this->organizationId, $userId, $generated->token);
         $invitation->markSent();
         $invitation->pullDomainEvents();
-        $this->service(InvitationRepository::class)->save($invitation);
+        $this->seedInvitation($invitation);
 
         return [$userId, $invitationId . '.' . $generated->plaintext()];
     }
@@ -294,20 +294,30 @@ final class InvitationAcceptFunctionalTest extends WebTestCase
         $invitationId = \substr($token, 0, (int) \strpos($token, '.'));
 
         $invitations = $this->service(InvitationRepository::class);
-        $invitation = $invitations->findById($invitationId);
+        $invitation = $invitations->findByIdFresh($invitationId);
         $this->assertInstanceOf(Invitation::class, $invitation);
 
         $invitation->revoke();
         $invitation->pullDomainEvents();
 
-        $invitations->save($invitation);
+        $this->seedInvitation($invitation);
 
         return $token;
     }
 
+    /**
+     * Written with the organization in context, and answered with nobody in it, as the anonymous request finds it.
+     */
+    private function seedInvitation(Invitation $invitation): void
+    {
+        $this->enterOrganization($this->organizationId);
+        $this->service(InvitationRepository::class)->save($invitation);
+        $this->service(ScopedTenantContext::class)->reset();
+    }
+
     private function onlyInvitationId(): string
     {
-        $id = $this->connection->fetchOne('SELECT id FROM iam_invitation LIMIT 1');
+        $id = OwnerConnection::beside($this->connection)->fetchOne('SELECT id FROM iam_invitation LIMIT 1');
         $this->assertIsString($id);
 
         return $id;

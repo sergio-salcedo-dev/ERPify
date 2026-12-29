@@ -10,12 +10,18 @@ use Erpify\Iam\Identity\Application\AlertAdministratorsOfLockouts;
 use Erpify\Iam\Identity\Application\RecordLockoutNoticeAuditBestEffort;
 use Erpify\Iam\Identity\Application\SendAccountLockedEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\User;
+use Erpify\Organization\Membership\Application\FindUserOrganizationId;
+use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Clock\Domain\SystemClock;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Double\Tenancy\RecordingOrganizationScope;
 use Erpify\Tests\Unit\Iam\Identity\Domain\Entity\Mother\UserMother;
+use Erpify\Tests\Unit\Organization\Membership\Application\InMemoryMembershipRepository;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -61,11 +67,21 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
 
     private RecordingAuditLogger $audit;
 
+    private InMemoryMembershipRepository $memberships;
+
+    private RecordingOrganizationScope $scope;
+
     protected function setUp(): void
     {
         parent::setUp();
         SystemClock::set(FixedClock::at(self::NOW));
         $this->audit = new RecordingAuditLogger();
+        $this->scope = new RecordingOrganizationScope();
+        $this->memberships = new InMemoryMembershipRepository();
+
+        foreach ([self::LOCKED_ID, self::FIRST_ADMIN_ID, self::SECOND_ADMIN_ID] as $userId) {
+            $this->memberships->save(Membership::grant(Uuid::generate(), $userId, FixedTenantContext::ORGANIZATION_ID));
+        }
     }
 
     #[Test]
@@ -79,6 +95,7 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $emails->alertedTo);
         $this->assertSame([], $emails->sentTo, "the owner is told by the owners' sweep, never here");
         $this->assertCount(1, $repository->saved, 'the window is stamped once');
+        $this->assertSame([FixedTenantContext::ORGANIZATION_ID], $this->scope->entered);
         $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], \array_column($this->audit->records, 'action'));
         $this->assertSame([[]], \array_column($this->audit->records, 'metadata'), 'who was told is not recorded');
         $this->assertSame(
@@ -337,6 +354,26 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
         $this->assertNull($user->lockoutOwedToAdministrators(new DateTimeImmutable('2041-03-09T00:00:00+00:00')));
     }
 
+    /**
+     * Whose administrators to tell is read from the person's membership. With none there is nobody, and the lockout is
+     * discharged rather than offered to another organization's or retried for ever.
+     */
+    #[Test]
+    public function aLockoutOfSomebodyWhoBelongsToNoOrganizationAlertsNobodyAndIsDischarged(): void
+    {
+        $this->memberships->deleteAllForUser(self::LOCKED_ID);
+        $user = $this->lockedAt(self::NOW, Role::ADMIN);
+        $repository = $this->repositoryOf($user);
+        $emails = new RecordingAccountLockedEmailSender();
+
+        $this->sweep($repository, $emails, self::NOW);
+
+        $this->assertSame([], $emails->alertedTo);
+        $this->assertSame([], $this->scope->entered);
+        $this->assertSame([$user], $repository->saved, 'the discharge was not saved');
+        $this->assertSame([], $this->audit->records);
+    }
+
     #[Test]
     public function anIdentityGoneSinceItWasListedIsAlertedNothing(): void
     {
@@ -403,6 +440,8 @@ final class AlertAdministratorsOfLockoutsTest extends TestCase
                 self::FIRST_ADMIN_ID => self::FIRST_ADMIN,
                 self::SECOND_ADMIN_ID => self::SECOND_ADMIN,
             ]),
+            new FindUserOrganizationId($this->memberships),
+            $this->scope,
             new SendAccountLockedEmailBestEffort($emails, new NullLogger()),
             new RecordLockoutNoticeAuditBestEffort(
                 new InMemoryIdentityRowLock($repository),

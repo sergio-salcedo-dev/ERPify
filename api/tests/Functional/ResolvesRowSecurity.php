@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Erpify\Tests\Functional\Shared\Audit;
+namespace Erpify\Tests\Functional;
 
 use Erpify\Shared\Tenancy\Infrastructure\Dbal\RowSecurityOrganization;
 
 /**
- * What the erasure's passes ask the database with, from the container so it moves the application's own connection.
+ * The one the container's connections ask, so an adapter a test builds by hand moves the application's own connection.
  *
  * @phpstan-require-extends \Symfony\Bundle\FrameworkBundle\Test\KernelTestCase
  */
-trait ReachesTheRowsOfAPerson
+trait ResolvesRowSecurity
 {
     private function rowSecurity(): RowSecurityOrganization
     {

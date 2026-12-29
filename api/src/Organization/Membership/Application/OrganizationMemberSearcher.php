@@ -8,13 +8,14 @@ use Erpify\Iam\Identity\Application\Directory\IdentitySummaries;
 use Erpify\Iam\Identity\Application\Directory\IdentitySummary;
 use Erpify\Organization\Membership\Application\Query\SearchOrganizationMembersQuery;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
-use Erpify\Organization\Membership\Domain\Exception\CallerOrganizationNotFound;
 use Erpify\Organization\Membership\Domain\Repository\OrganizationMemberSearchRepository;
 use Erpify\Shared\Search\Domain\Page;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Application\TenantNotInContext;
 
 /**
- * Read-side handler for {@see SearchOrganizationMembersQuery}. It pages the memberships of the caller's
- * organization — this context's own rows, in this context's own order — and then asks the identity context,
+ * Read-side handler for {@see SearchOrganizationMembersQuery}. It pages the memberships of the
+ * organization in context — this context's own rows, in this context's own order — and then asks the identity context,
  * once per page, for the display data of the people those memberships bind. It is the only collaborator that
  * consumes the published {@see IdentitySummaries} port, so the cross-context surface is one import.
  *
@@ -26,21 +27,21 @@ use Erpify\Shared\Search\Domain\Page;
 final readonly class OrganizationMemberSearcher
 {
     public function __construct(
-        private ResolveCallerOrganizationId $resolveCallerOrganizationId,
         private OrganizationMemberSearchRepository $memberships,
         private IdentitySummaries $identities,
+        private TenantContext $tenant,
     ) {
     }
 
     /**
-     * @throws CallerOrganizationNotFound when the caller has no membership (404)
+     * @throws TenantNotInContext when the unit of work acts for no organization
      *
      * @return Page<OrganizationMember>
      */
     public function search(SearchOrganizationMembersQuery $query): Page
     {
         $page = $this->memberships->search(
-            $this->resolveCallerOrganizationId->of($query->callerId),
+            $this->tenant->organizationId(),
             $query->criteria,
         );
 

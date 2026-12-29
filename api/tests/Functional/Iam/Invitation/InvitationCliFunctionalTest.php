@@ -20,11 +20,10 @@ use Erpify\Iam\Invitation\Infrastructure\Cli\ResendInvitationCommand;
 use Erpify\Iam\Invitation\Infrastructure\Cli\RevokeInvitationCommand;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Organization\Membership\Domain\Repository\MembershipRepository;
-use Erpify\Organization\Organization\Domain\Entity\Organization;
-use Erpify\Organization\Organization\Domain\Repository\OrganizationRepository;
 use Erpify\Shared\Access\Domain\Role;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -53,6 +52,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 final class InvitationCliFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string TRUNCATE_SQL
         = 'TRUNCATE iam_invitation, iam_session, membership, organization, identity_user, event_store, audit_log '
@@ -74,7 +74,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $this->application = new Application($kernel);
 
         $this->truncate();
-        $this->service(OrganizationRepository::class)->save(Organization::provision(Uuid::generate(), 'ACME'));
+        $this->enterOrganization();
     }
 
     protected function tearDown(): void
@@ -104,7 +104,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $membership = $this->service(MembershipRepository::class)->findByUserId($userId);
         $this->assertInstanceOf(Membership::class, $membership);
 
-        $invitation = $this->service(InvitationRepository::class)->findById($this->tokenSelector($token));
+        $invitation = $this->service(InvitationRepository::class)->findByIdFresh($this->tokenSelector($token));
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::SENT, $invitation->status());
         $this->assertSame($userId, $invitation->invitedUserId());
@@ -120,7 +120,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
 
         $this->assertSame(Command::SUCCESS, $tester->getStatusCode());
         $this->entityManager->clear();
-        $invitation = $this->service(InvitationRepository::class)->findById($invitationId);
+        $invitation = $this->service(InvitationRepository::class)->findByIdFresh($invitationId);
         $this->assertInstanceOf(Invitation::class, $invitation);
         $this->assertSame(InvitationStatus::REVOKED, $invitation->status());
         $this->assertNotInstanceOf(
@@ -138,7 +138,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
     {
         $email = 'invited-twice@erpify.test';
         $firstId = $this->tokenSelector($this->printedToken($this->create($email)));
-        $firstUserId = $this->service(InvitationRepository::class)->findById($firstId)?->invitedUserId();
+        $firstUserId = $this->service(InvitationRepository::class)->findByIdFresh($firstId)?->invitedUserId();
         $this->assertNotNull($firstUserId);
         (new CommandTester($this->application->find('iam:invitation:revoke')))->execute(['invitationId' => $firstId]);
 
@@ -149,12 +149,12 @@ final class InvitationCliFunctionalTest extends KernelTestCase
         $this->assertSame(0, $erasure->membershipsDeleted);
 
         $secondId = $this->tokenSelector($this->printedToken($this->create($email)));
-        $second = $this->service(InvitationRepository::class)->findById($secondId);
+        $second = $this->service(InvitationRepository::class)->findByIdFresh($secondId);
         $this->assertInstanceOf(Invitation::class, $second);
         $this->assertNotSame($firstUserId, $second->invitedUserId());
         $this->assertSame(
             [$second->invitedUserId()],
-            $this->connection->fetchFirstColumn('SELECT user_id FROM membership'),
+            OwnerConnection::beside($this->connection)->fetchFirstColumn('SELECT user_id FROM membership'),
         );
     }
 
@@ -166,7 +166,7 @@ final class InvitationCliFunctionalTest extends KernelTestCase
     {
         $email = 'invited-admin@erpify.test';
         $invitationId = $this->tokenSelector($this->printedToken($this->create($email, Role::ADMIN->value)));
-        $userId = $this->service(InvitationRepository::class)->findById($invitationId)?->invitedUserId();
+        $userId = $this->service(InvitationRepository::class)->findByIdFresh($invitationId)?->invitedUserId();
         $this->assertNotNull($userId);
         (new CommandTester($this->application->find('iam:invitation:revoke')))
             ->execute(['invitationId' => $invitationId])

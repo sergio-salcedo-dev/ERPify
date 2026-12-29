@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Iam\Session;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Iam\Session\Application\StartSession;
@@ -17,7 +16,9 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Event\Domain\EventBus;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingCurrentSessionReference;
 use Erpify\Tests\Unit\Iam\Session\Application\RecordingSessionSubjectLock;
@@ -49,6 +50,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
 {
     use ResolvesContainerServices;
+    use SeatsAnOrganization;
 
     private const string REVOKED_EVENT = 'erpify.iam.session.revoked';
 
@@ -95,7 +97,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
             . ' (SELECT id FROM iam_session WHERE user_id = CAST(:u AS uuid))',
             ['u' => $this->userId],
         );
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM iam_session WHERE user_id = CAST(:u AS uuid)',
             ['u' => $this->userId],
         );
@@ -133,7 +135,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
         $this->assertSame(0, $this->revokedEventCount(), 'no SessionRevoked for a revocation that already happened');
         $this->assertSame(
             $rivalRevokedAt,
-            $this->connection->fetchOne(
+            OwnerConnection::beside($this->connection)->fetchOne(
                 'SELECT revoked_at FROM iam_session WHERE id = CAST(:id AS uuid)',
                 ['id' => $this->priorId],
             ),
@@ -154,7 +156,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
 
         $this->assertSame(0, $this->revokedEventCount(), 'no event names the erased row');
         $this->assertFalse(
-            $this->connection->fetchOne(
+            OwnerConnection::beside($this->connection)->fetchOne(
                 'SELECT 1 FROM iam_session WHERE id = CAST(:id AS uuid)',
                 ['id' => $this->priorId],
             ),
@@ -188,7 +190,10 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
             new RecordingSessionSubjectLock(),
         );
 
-        return $startSession->start($this->userId, Uuid::generate(), 'test-device', null)->toString();
+        return $startSession
+            ->start($this->userId, FixedTenantContext::ORGANIZATION_ID, 'test-device', null)
+            ->toString()
+        ;
     }
 
     /**
@@ -208,7 +213,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
         $session = Session::start(
             $id,
             $this->userId,
-            Uuid::generate(),
+            $this->enterOrganization(),
             'test-device',
             null,
             $this->service(Clock::class)->now()->modify('+1 day'),
@@ -258,7 +263,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
 
     private function statusOf(string $sessionId): string
     {
-        $status = $this->connection->fetchOne(
+        $status = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT status FROM iam_session WHERE id = CAST(:id AS uuid)',
             ['id' => $sessionId],
         );
@@ -270,7 +275,7 @@ final class StartSessionPriorSessionRaceFunctionalTest extends KernelTestCase
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection($this->connection->getParams());
+            $this->outside = OwnerConnection::openBeside($this->connection);
         }
 
         return $this->outside;

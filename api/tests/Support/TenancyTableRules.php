@@ -31,6 +31,8 @@ final class TenancyTableRules
 
     private const string NO_POLICY = '/^no policy until mt-\d+: .+$/';
 
+    private const string READ_BY_PROVEN_KEY = '/^read by proven key (\w+(?:, \w+)*): .+$/';
+
     /**
      * @param array<string, TenancyDeclaration> $declarations
      * @param array<string, TenancyTableFacts>  $tables
@@ -72,11 +74,20 @@ final class TenancyTableRules
     private static function ofTenantOwned(TenancyDeclaration $declaration, TenancyTableFacts $facts): array
     {
         [$declaration, $policyIsOwed] = self::withoutPolicyClause($declaration);
+        [$declaration, $readBy] = self::withoutProvenKeyClause($declaration);
         [$allowed, $violations] = self::globalUniques($declaration, $facts);
         $missing = self::missingFrom($facts, $allowed);
 
         if ($policyIsOwed && $facts->holdsRowsToOrganization) {
             $violations[] = 'it has its policy, so the `no policy until` clause is stale.';
+        }
+
+        if ($readBy !== $facts->provenKeyColumns) {
+            $violations[] = \sprintf(
+                'the line says a proven key reads it by [%s], and its policies say [%s].',
+                \implode(', ', $readBy),
+                \implode(', ', $facts->provenKeyColumns),
+            );
         }
 
         if (!$policyIsOwed && !$facts->holdsRowsToOrganization) {
@@ -120,6 +131,36 @@ final class TenancyTableRules
             new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo),
             \count($rest) < \count($declaration->clauses),
         ];
+    }
+
+    /**
+     * @return list<string> the columns the line says a proven key reads the table by
+     */
+    public static function provenKeyColumns(TenancyDeclaration $declaration): array
+    {
+        return self::withoutProvenKeyClause($declaration)[1];
+    }
+
+    /**
+     * @return array{TenancyDeclaration, list<string>} the line without the clause that declares its read arm, and the
+     *                                                 columns that clause names
+     */
+    private static function withoutProvenKeyClause(TenancyDeclaration $declaration): array
+    {
+        $columns = [];
+        $rest = [];
+
+        foreach ($declaration->clauses as $clause) {
+            if (1 === \preg_match(self::READ_BY_PROVEN_KEY, $clause, $match)) {
+                $columns = \explode(', ', $match[1]);
+
+                continue;
+            }
+
+            $rest[] = $clause;
+        }
+
+        return [new TenancyDeclaration($declaration->verdict, $rest, $declaration->owedTo), $columns];
     }
 
     /**

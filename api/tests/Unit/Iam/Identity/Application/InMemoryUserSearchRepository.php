@@ -21,6 +21,9 @@ final class InMemoryUserSearchRepository implements UserSearchRepository
 {
     public ?SearchCriteria $receivedCriteria = null;
 
+    /** @var list<string>|null */
+    public ?array $receivedUserIds = null;
+
     /**
      * @param Page<UserRow> $page
      */
@@ -28,13 +31,11 @@ final class InMemoryUserSearchRepository implements UserSearchRepository
     {
     }
 
-    /**
-     * @return Page<UserRow>
-     */
     #[Override]
-    public function search(SearchCriteria $criteria): Page
+    public function search(SearchCriteria $criteria, array $userIds): Page
     {
         $this->receivedCriteria = $criteria;
+        $this->receivedUserIds = $userIds;
 
         return $this->page;
     }
