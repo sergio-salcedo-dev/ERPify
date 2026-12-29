@@ -85,7 +85,7 @@ Accepting an invitation, resetting a password or redeeming a recovery secret wit
 
 Nothing a client sends is read. Every one closes at the end of its unit of work, on an exception included, because FrankenPHP and Messenger workers reuse the process; the framework's service reset is a second closing and not the first.
 
-*Discarded:* the organization in the path or in a header, checked against the session: a second source that can disagree is a check somebody forgets. *Discarded:* `--organization` always required, which would break every existing operator script while there is one organization; it becomes required with the second.
+*Discarded:* the organization in the path or in a header, checked against the session: a second source that can disagree is a check somebody forgets. *Discarded:* `--organization` always required, which would break every existing operator script while there is one organization; it is required from the second on.
 
 ### D11 — A message that names no organization is refused whole
 
@@ -103,7 +103,7 @@ The cost is that the message's other work waits too. For an event of the log tha
 
 `api/.tenancy-table-policy` classifies every table of the migrated database and `api/.tenant-entry-points` every command, handler and schedule message; `unscoped until mt-<n>` names the story that owes the rest. `make php.lint.tenancy` compares both with the schema and the code. `api/.tenant-isolation-policy` does the same for every route production serves, and names the probes each one owes: `TenantIsolationHarnessTest` seeds two organizations and sends every probe as one of them against the other's rows. There the mark sits on each probe (`until mt-<n>`) and not on the line: a settled probe must pass and an owed one must fail, so a mark goes the day its probe passes. The header states how.
 
-**No second organization may exist outside tests while any of the three lists holds an owed line.** What refuses one today is `ProvisionOrganization`, which accepts a single organization per installation; the story that relaxes it (mt-11) comes after every isolation story (mt-5 to mt-10) and after the ones that let a person belong to several and leave one (mt-12, mt-14), and replaces that refusal with one that reads the three lists. Until then an unscoped table leaks nothing.
+**No second organization may exist outside tests while any of the three lists holds an owed line.** `ProvisionOrganization` is what refuses one: from the second on it reads the three lists as they ship in the image, and asks the database, through `IsolationDebts` (D21). While a line is owed an unscoped table leaks nothing, because nobody else's rows are there.
 
 *Discarded:* deriving the tables from Doctrine's metadata, which returns none of the raw-DBAL ones (the log, the trail, the key store, the queues).
 
@@ -191,6 +191,18 @@ The hub knows nothing of organizations and asks this application nothing: it han
 - **A limit of streams for one cookie and in all, and none for one address.** *Discarded:* the last, since an office shares one address.
 
 What an organization receives is asked of a real hub by `RealtimeIsolationAtTheHubTest`. The answer that ends or changes a session takes the cookie with it; one held by a browser that asks nothing more goes on working for up to 15 minutes (`PRODUCTION_SECURITY_CHECKLIST.md` §7).
+
+### D21 — How an organization starts, and that it has no end yet
+
+`organization:provision <name>` creates an organization together with the invitation of its first administrator and the audit row, in one transaction, or nothing. The mail leaves after the commit.
+
+- **From the second on, the installation proves itself first.** The use case refuses while a line of the three lists is owed, is malformed, repeats a key or has a verdict nobody knows; when a list is missing or cut short (each ends with `# end`); when the database holds a table the list does not classify, or lacks one it does; when a table that holds rows of organizations has no policy in force; and when the connection is a role that no policy applies to. *Discarded:* a fact computed when the image is built, which needs a step somebody can skip and protects nothing, since whoever can edit a file in the container can edit the code. *Discarded:* reading the files alone, which cannot say that the database behind the image is the one they describe.
+- **The first administrator is invited, and the operator never holds their password.** *Discarded:* a password typed by the operator, which has to be handed over and changed. The address is asked for at the terminal or read from standard input, never an argument. With neither, the command refuses and does not wait.
+- **The first organization alone may start without one**, because an installation is set up before it can send a mail: `organization:administrator:create` then gives it an administrator. *Discarded:* the same for every organization, which would leave a customer with nobody in it and nothing to say so.
+- **A mail that fails undoes nothing.** The command exits 3 and prints the `iam:invitation:resend` that sends it again. *Discarded:* undoing the creation, which would make the mail server a condition of the transaction.
+- **Two organizations never have the same name**, case, accents and spacing aside, because a person of two chooses between them by it. The rule is held under a lock and not by an index: there is one writer (`SecondOrganizationGateTest`), and the name never changes. **Whatever writes or renames one in the future takes the same lock first**, `OrganizationRepository::holdNames()`. *Discarded:* a unique index over a folded copy of the name, a column and a migration for one writer that already waits its turn.
+- **The creation is in the new organization's trail** (`ORGANIZATION_PROVISIONED`), with the actor `system`. **Which person ran the command is not known to the application**, and the row does not pretend to: it needs an operator the application can authenticate (OQ-9 of the spec). In nobody's trail it would be read by nobody.
+- **An organization cannot be renamed, suspended, exported or deleted**, by any route or command. A customer who leaves is removed person by person and document by document, and the row of the organization stays.
 
 ## Consequences
 

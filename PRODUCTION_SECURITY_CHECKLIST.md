@@ -3752,7 +3752,25 @@ mitigated state. Accepting one means recording who accepted it and against which
       re-encoded under a maximum size, and a person has a write budget per route and minute. Whoever may create banks
       can therefore fill the volume, for every organization of the installation. No cap was set because its size, and
       what a customer over it is told, are a price and not a defence. **Accepted by the director under the owner's
-      delegation, pending the owner.** **What reopens it:** the second organization, or an image a holder keeps many of.
+      delegation, pending the owner.** **What reopens it:** the first customer who shares the
+      installation, or an image a holder keeps many of.
+- [ ] **What a second organization shares with the first (mt-11).** Their rows are apart; the installation is one.
+      **Storage has no cap**, neither the images (the item above) nor the documents: one organization can fill the volume and the
+      others then cannot upload. **Pending the owner**, because its size is a price.
+      **One organization can slow the rest.** The database's connections, the workers, the mail server and the queues are
+      shared and nothing divides them. Bounded for all, so that one alone can leave the others waiting: 4 uploads streaming at
+      once (3 each), 2 exports of the trail (1 each), 2 page previews being rendered, and the realtime streams of the hub.
+      A limit by client address counts whoever shares it.
+      **Backup, restore and the erasure ledger are the installation's.** Nothing restores, exports or removes one
+      organization ([`docs/vps-deployment.md`](docs/vps-deployment.md) § Restore says what a restore loses).
+      **An older image over two organizations is refused by no script.** It is a rule of
+      [`docs/deployment-guide.md`](docs/deployment-guide.md) § Rollback.
+      **Who created an organization is not recorded**: the row says `system`, since the console has no operator it can
+      authenticate (OQ-9). Shell access to the host is the only control, and the host's own log the only witness.
+      **The check of what is owed believes the lists.** It refuses an owed line, an unclassified table and a table without a
+      policy; a wrong classification, or a policy that lets too much through, passes. The gates and the isolation harness hold those
+      before a release, and nothing does on the server.
+      **Accepted by:** the director, under the owner's delegation, 2026-12-29. **Pending the owner**, who has not accepted it.
 - [ ] **What row-level security does not hold (mt-4).** `bank`, `bank_count`, `bank_account`, `bank_account_evidence`,
       `membership`, `iam_session`, `iam_invitation`, `image`, `audit_log` and the four Documents tables are held by the
       database to the organization of the connection. What stays outside it, by design or by what the platform allows:

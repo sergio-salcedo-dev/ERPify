@@ -586,7 +586,13 @@ Migrations create the schema and nothing else: there is no public sign-up, so un
 installation has no organization and nobody who can sign in.
 
 ```bash
-ENV=prod make sf c='organization:provision "<organization display name>"'
+ENV=prod make sf c='organization:provision "<organization display name>"'   # asks for the first administrator's email
+```
+
+Give the address and the administrator receives an invitation and chooses their own password: nobody else ever holds it. It
+needs a working mailer. Leave it empty — only the first organization may — and create the administrator with a password:
+
+```bash
 ENV=prod make sf c='organization:administrator:create <email>'   # hidden prompt — see below
 ```
 
@@ -647,6 +653,34 @@ Why it is worth doing, stated exactly, because the reasons that sound obvious ar
 **It is a recommendation and the software does not enforce it** — deliberately. The enforced floor is *at
 least one* active administrator. Raising it to two would make erasing an administrator require a **third**,
 by the same demotion chain above, which is strictly worse than the gap it would be trying to close.
+
+### Provisioning another organization
+
+The same command, and the address is not optional. Without a terminal, pipe it in; it is never an argument, because the process
+list shows those:
+
+```bash
+ENV=prod make sf c='organization:provision "<name>"'
+printf '%s\n' "$ADDRESS" | docker compose … exec -T php php bin/console organization:provision "<name>" --administrator-from-stdin
+```
+
+| Exit | What happened | What to do |
+| --- | --- | --- |
+| 0 | created; the mailer took the invitation | note the id it prints: every command that acts for one organization now asks for `--organization=<id>` |
+| 1 | nothing was created | read the reason: the name is taken, the address has an account or is missing, or **this installation cannot hold another organization yet**, with what it owes |
+| 3 | created, and the mail did not leave | run the `iam:invitation:resend …` it prints |
+
+A refusal that lists what is owed is not overridden: it says which table, route or command of this release, or which policy
+of this database, would mix two companies. Until the invitation is accepted, which is possible for three days, the organization has no administrator;
+`iam:invitation:resend` renews it, and `organization:administrator:create <email> --organization=<id>` gives it one from the host.
+
+**What changes for the installation with the second organization.** Read it before creating one:
+
+- **No image older than this release runs any more**, not by a rollback nor as a leftover worker (*Rollback*, below).
+- **Backup and restore are the installation's.** Going back for one customer takes every other back to the same moment
+  ([`vps-deployment.md`](./vps-deployment.md) § Restore). There is no restore, export or removal of one organization.
+- **There is one erasure ledger**, replayed whole after a restore.
+- **They share the machine.** What one takes from the others is in `PRODUCTION_SECURITY_CHECKLIST.md` §7.
 
 ### The recovery secret — mint it before it is needed, or it cannot help
 
@@ -720,6 +754,9 @@ process, never the operator.
   - **A dropped column breaks the old *reader*, which is strictly worse — and no gate sees it.** Doctrine enumerates every mapped column in the entity `SELECT`, so the previous image asks for a column the migration removed and Postgres answers `ERROR: column … does not exist`: the failure is on reads, not confined to write paths, and both halves are individually correct so nothing goes red before the deploy. `Version20260819091752` drops `membership.roles`, and the previous image reads `membership` on **every successful login** — `SessionMintingSuccessListener` (`LoginSuccessEvent`) → `FindUserOrganizationId::of()` → `MembershipRepository::findByUserId()` — where the `catch (Throwable)` invalidates the session and rethrows. Rolling that image back onto the migrated schema is an authentication outage: nobody can log in, including the administrator who would fix it.
   - **A relaxed `NOT NULL` breaks the old *reader* on the first `NULL` it meets.** `Version20261225085431` makes `audit_log.correlation_id` nullable, and the previous image throws on a `NULL` there, so both audit reads answer 500 for any page holding an anonymised or erasure-evidence row. Run `down()` **before** starting the old image (command below); it fills each `NULL` with the row's own id, which joins to no log. During a rolling overlap the old replicas fail the same way until they are replaced, and a browser tab opened before the deploy shows its error state on those rows until it is reloaded. `Version20261225121535` makes `iam_user_preferences.theme` nullable, with the same shape: the previous image answers 500 on `GET` and `PUT /api/v1/me/preferences` for every person whose row holds only a language. Run its `down()` before the old image too; it deletes those rows, and the language of the others.
   - **A row-level policy empties the old *reader* without an error.** `Version20261228230000` holds banks to the organization of the connection. The image before **it** names none, so under the current compose files it finds no banks and cannot create one. Rolling back its compose files as well, or running this migration's `down()` first, avoids it (§ Database roles). `Version20261229020000` holds `bank_account` and `bank_account_evidence` the same way, and which image reads them empty is the same one: the image just before `Version20261229020000` does name its organization, so it lists accounts right, and fails when it writes one (*The release that gives bank accounts an organization*, below). `Version20261229040000` holds documents, series, custody rows and uploads the same way, and refuses with an error whoever names no organization, which is what the old workers do: they fail on every tick and delete nothing. A signed-in person reads documents and cannot upload. It needs its `down()` in both shapes, before any old worker starts, because the compose files before it already connect as `erpify_app` (§ Database roles). `Version20261229053000` holds images: a person's avatar becomes absent to the image before it, and every upload of an image a 500. It needs its `down()` in both shapes too (*The release that gives images an organization*, above).
+- **With more than one organization, no image from before the event log was held to one (`Version20261229075429`) may run, and going back past any of the migrations that isolate a table is not possible without a restore.** An image older than that migration folds only the events it can see and moves its checkpoint past the others: the counts of the other organizations stay wrong, with no error, until `ENV=prod make sf c='event:projection:rebuild --all'` runs on the current image. The events themselves stay in the log. Older ones ask for no organization at all.
+  - **This is a rule and not a lock, except where it says otherwise.** No script refuses the rollback: `deploy.sh` has no rollback of its own, and a rollback runs the older checkout, which holds none of this. Several migrations refuse their own `down()` once two organizations have rows (each release's section says which); the ones that do not refuse would leave the tables of two companies with nothing between them.
+  - Before any rollback, count them: `ENV=prod make db.shell`, then `SELECT COUNT(*) FROM organization`. More than one means going **forward** with a fix.
 - **An old image serving after that migration leaves ids an erasure should have cleared**, and `audit:gdpr:reconcile-erasures` then exits 1 and logs an error every day until they are repaired. Rolling back with `down()` and forward again repairs them, because `up()` repeats the clearing. After a rolling overlap, run the two statements once, in one transaction, when no old replica is left:
 
   ```sql

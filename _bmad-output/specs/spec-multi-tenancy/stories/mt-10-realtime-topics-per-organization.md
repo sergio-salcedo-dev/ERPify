@@ -2,7 +2,7 @@
 title: 'mt-10: Realtime topics per organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'd8554ea4'
 route: 'dispatch'
 context:

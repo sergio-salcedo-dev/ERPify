@@ -2,7 +2,7 @@
 title: 'mt-11: Provision further organizations'
 type: 'feature'
 created: '2026-12-29'
-status: 'draft'
+status: 'in-review'
 baseline_commit: '761e0367'
 route: 'dispatch'
 context:
@@ -14,8 +14,8 @@ context:
 
 ## State of this file
 
-A plan. Nothing below is built, run or measured. Statements about the present were read in the code at the baseline; statements
-about mt-12 and mt-18 were read in their pushed branches, which are still moving. Every decision is a proposal until the director answers.
+The approved plan, followed by **What was built and measured**, which wins where the two differ. The decisions are the director's, under the
+owner's delegation, and are in the memlog.
 
 ## Intent
 
@@ -25,7 +25,7 @@ second would be isolated.
 **Approach:** one use case creates an organization together with its first administrator, or nothing. From the second on it first reads the
 three registries, as shipped in the image, and refuses while any line is owed or cannot be read.
 
-**No migration.** `organization` keeps its two columns, so this story adds nothing to roll back in the schema.
+**No migration for creating one.** `organization` keeps its columns. One is owed for another reason: *What waits for mt-18*, below.
 
 ## 1. The refusal and its reader
 
@@ -234,13 +234,37 @@ ADR `tenancy-model` (status, D8, D12, and the life of an organization), `archite
 `rules/database`, §7. Left behind by the epic: the status of mt-1, 2, 5, 6, 7, 8, 9 and 10 to `done` (merged as #1455, #1458, #1469, #1471, #1477, #1472, #1470 and #1475), `docs/product-roadmap.md` lines 80 to 86, `docs/saas-production-roadmap.md`
 lines 96 and 252, and the roadmap page's copy.
 
-## For the director
+## What was built and measured
 
-1. The first administrator is invited, and `organization:provision` asks for an address where today it asks for none.
-2. The runtime reader of section 1, and `until` as a reserved word.
-3. Two organizations in the development seed by default, and the e2e accounts in one of their own.
-4. Names unique in the installation.
-5. The creation's row goes to the new organization's trail.
+**Where it differs from the plan**
+
+- The **first** organization may have no address. With no terminal and nothing piped, `--administrator-from-stdin` or not, the command refuses and never waits.
+- Exits: 0 created and the mail taken; 1 refused, nothing written; 3 created and the mail did not leave, with the `iam:invitation:resend` that sends it.
+- The refusal also asks **the database**: a table without a line, a line without a table, a table said to be held by a policy with row security off, a
+  policy missing, or a connection that no policy applies to. That is how a wrong registry and a database behind the image are both caught, and why `event_store` refuses today without a mark of its own.
+- Each registry ends with `# end`, so a file cut short refuses.
+- The name's refusal says "Choose one that tells the two apart, such as the name with its city". `Organization::$name` is readonly, and a gate holds it.
+- `findTheOne()` is `findTheOnlyOne()`: it answers only while there is a single one.
+- `CreateUser` writes `USER_ROLES_GRANTED` itself, so no caller can create a privileged account without the row.
+- The e2e seed creates its organization by SQL and not with `organization:provision`, which refuses a further one while something is owed and would mail somebody.
+
+**In a `prod` container** (`APP_ENV=prod`, debug off), assembled by Docker from the real context, `.dockerignore` and the two `COPY` lines of
+`api/Dockerfile`, over the development base and its `vendor`: the three files are there and `tests/` is not. As shipped the command refuses with
+the three things owed. With each file removed, emptied or cut short it refuses and names that file (nine runs, exit 1, nothing written). Over settled files it creates (exit 0; exit 3 when the mail's sender is refused),
+and the same name again is refused. **The production image itself was not built**: PECL is blocked here.
+
+**The seed**, loaded three times in a row: 31 banks and a total of 31 for `ERPify`, 3 and 3 for `Nordwind`, the same over HTTP signed in to each.
+
+**Counts that needed their predicate**: `users/roles.feature` and `users/status.feature` counted the administrators of the installation and now count
+those of `ERPify`. `users/erase.feature` allows 44 queries and not 41, because the erasure runs three Documents statements once per organization.
+
+## What waits for mt-18
+
+An image from before mt-18 over two organizations moves a projection's checkpoint past the events of the other one, and nothing says so. No script can stop it, because
+a rollback runs the older checkout. The database can: a trigger on `projection_checkpoint` that refuses to move it while there is more than one organization
+and the session never set `app.projected_events`, which every image from mt-18 on sets before it advances. Its `down()` refuses with more than one organization.
+**It is not in this pull request yet**: without mt-18 it would refuse this very image. It is owed before this story merges, once mt-18 is on `main`, with a test on each side.
+Until then the guide says it as a rule.
 
 ## Where the review layers ran
 

@@ -77,11 +77,12 @@ entregado desde entonces. El detalle por submódulo, con su evidencia, está en
   validación de la API, correos en el idioma de quien los recibe y el idioma guardado en
   la cuenta). Quedan cuatro preguntas para el responsable del producto: idioma en la URL,
   idioma de los correos, glosario y páginas largas ([`adr/i18n.md`](adr/i18n.md)).
-- **A medias:** multi-tenant (existen `Organization` y `Membership`, y están
-  entregados la organización en contexto, los registros de tablas, rutas y puntos de
-  entrada y el banco de pruebas con dos organizaciones; `Bank` está aislado por
-  organización en el código, y el resto de los datos y la seguridad a nivel de fila
-  en la base de datos están pendientes; el perfil de la organización
+- **A medias:** multi-tenant (bancos, cuentas, documentos, imágenes, personas,
+  sesiones, invitaciones, auditoría y tiempo real están aislados por organización en el
+  código, y sus tablas también en la base de datos con seguridad a nivel de fila; una instalación crea más
+  organizaciones con `organization:provision`, que se niega mientras quede algo sin
+  aislar, y hoy queda: las invitaciones a quien ya tiene cuenta, la supresión de una persona y el
+  registro de eventos; falta también que una persona pertenezca a varias; el perfil de la organización
   y sus miembros se ven en `/backoffice/companies`, solo lectura), Documents (sin
   pantalla propia, sin interfaz de versiones ni estados borrador/aprobado, y con
   la ingesta y la lectura apagadas en producción), preferencias

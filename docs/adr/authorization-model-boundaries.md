@@ -9,7 +9,7 @@ Authorization is `Permission = (resource, action)` resolved by a static policy o
 by string literal in `#[IsGranted('bank.read')]`; no context imports the core's types. Model and mechanism are
 recorded in [`rbac-authorization-model.md`](rbac-authorization-model.md).
 
-The product is single-tenant today — one organization per installation, `Membership.user_id` is `UNIQUE`, and a
+An installation may hold several organizations, `Membership.user_id` is `UNIQUE`, and a
 successful login stamps exactly one organization on the session. The intended direction is multi-tenant SaaS:
 several organizations, users belonging to more than one, billing, ownership transfer, and a support console
 operated by people who are not members of any customer organization.

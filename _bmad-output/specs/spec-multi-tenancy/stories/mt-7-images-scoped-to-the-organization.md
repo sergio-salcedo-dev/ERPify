@@ -2,7 +2,7 @@
 title: 'mt-7: Images scoped to the organization'
 type: 'feature'
 created: '2026-12-29'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'bc06f9d4'
 route: 'dispatch'
 context:
