@@ -17,6 +17,8 @@ use Erpify\Shared\Audit\Domain\AuditProvenance;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -40,6 +42,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AuditEventDetail::class)]
 final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const string ACTOR_ID = '11111111-1111-7111-8111-111111111111';
 
     private const string RESOURCE_ID = '22222222-2222-7222-8222-222222222222';
@@ -52,6 +56,7 @@ final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $connection = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $connection);
@@ -80,7 +85,7 @@ final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
             );
             $writer->write($entry);
 
-            $detail = $this->detailRepository->findById($entry->id);
+            $detail = $this->detailRepository->findById(FixedTenantContext::ORGANIZATION_ID, $entry->id);
 
             $this->assertInstanceOf(AuditEventDetail::class, $detail);
             $this->assertSame($entry->id, $detail->id);
@@ -118,7 +123,7 @@ final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
             );
             $writer->write($entry);
 
-            $detail = $this->detailRepository->findById($entry->id);
+            $detail = $this->detailRepository->findById(FixedTenantContext::ORGANIZATION_ID, $entry->id);
 
             $this->assertInstanceOf(AuditEventDetail::class, $detail);
             $this->assertSame([], $detail->metadata, 'a non-change row carries no diff');
@@ -133,7 +138,10 @@ final class DbalAuditEventDetailRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->truncate();
 
-            $this->assertNotInstanceOf(AuditEventDetail::class, $this->detailRepository->findById(Uuid::generate()));
+            $this->assertNotInstanceOf(
+                AuditEventDetail::class,
+                $this->detailRepository->findById(FixedTenantContext::ORGANIZATION_ID, Uuid::generate()),
+            );
         });
     }
 

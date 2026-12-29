@@ -17,7 +17,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * server's own record of the sign-in: nothing in the path, the query, the body or a header is read. It runs
  * right after the gate, so a successful login already has it: the firewall minted the session before the gate
  * looked. What has none is everything before the gate, a request it did not admit (anonymous, a failed login,
- * outside `/api`), and a sign-in a controller performs, whose session comes too late.
+ * outside `/api`), a sign-in a controller performs, whose session comes too late, and the
+ * routes of {@see PreIdentityRoutes}, whatever session their request comes with.
  *
  * It closes at the end of `kernel.terminate`, where work is still done on the request's behalf, and just
  * before the correlation scope does.
@@ -39,7 +40,13 @@ final readonly class AdmittedTenantListener
             return;
         }
 
-        $this->tenant->enter(SessionAdmissionGate::admittedSession($event->getRequest())?->organizationId());
+        $request = $event->getRequest();
+
+        $this->tenant->enter(
+            \in_array($request->attributes->get('_route'), PreIdentityRoutes::NAMES, true)
+                ? null
+                : SessionAdmissionGate::admittedSession($request)?->organizationId(),
+        );
     }
 
     #[AsEventListener(event: KernelEvents::TERMINATE, priority: self::TERMINATE_PRIORITY)]

@@ -8,6 +8,7 @@ use Erpify\Iam\Identity\Application\RecordRecoveryThrottleAuditBestEffort;
 use Erpify\Iam\Identity\Infrastructure\Http\RecoveryThrottleAuditListener;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Tests\Unit\Iam\Identity\Application\FixedRecoveryThrottleAuditBudget;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryIdentityRowLock;
 use Erpify\Tests\Unit\Iam\Identity\Application\InMemoryUserRepository;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingLogger;
@@ -98,7 +99,7 @@ final class RecoveryThrottleAuditListenerTest extends TestCase
             new RecordRecoveryThrottleAuditBestEffort(
                 new ThrowingRecoveryThrottleAuditBudget(),
                 new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-                new RecordingAuditLogger(),
+                IdentityAudits::to(new RecordingAuditLogger()),
                 new RecordingLogger(),
             ),
             $requestStack,
@@ -145,7 +146,7 @@ final class RecoveryThrottleAuditListenerTest extends TestCase
             new RecordRecoveryThrottleAuditBestEffort(
                 new FixedRecoveryThrottleAuditBudget(granted: true),
                 new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-                $auditLogger,
+                IdentityAudits::to($auditLogger),
                 new RecordingLogger(),
             ),
             $requestStack ?? new RequestStack(),

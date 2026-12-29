@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Iam\Identity\Application;
 
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -71,7 +68,7 @@ final readonly class RecordLockoutAuditBestEffort
 
     public function __construct(
         private IdentityRowLock $identityRows,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
         private LoggerInterface $logger,
     ) {
     }
@@ -93,11 +90,7 @@ final readonly class RecordLockoutAuditBestEffort
         try {
             $held = $this->identityRows->whileHeld($userId, function () use ($userId, &$phase): void {
                 $phase = self::PHASE_WRITE;
-                $this->auditLogger->log(
-                    self::LOCKED_ACTION,
-                    AuditLevel::SECURITY,
-                    AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-                );
+                $this->audit->record(self::LOCKED_ACTION, $userId);
                 $phase = self::PHASE_COMMIT;
             });
 

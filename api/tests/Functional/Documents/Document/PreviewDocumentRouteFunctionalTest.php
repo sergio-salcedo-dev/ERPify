@@ -21,6 +21,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\InactiveErasureLedgerOverride;
 use Erpify\Tests\Double\Renderer\FakePageRenderer;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Erpify\Tests\Unit\Documents\Document\Infrastructure\Http\RecordingTimeBudget;
 use Override;
@@ -500,7 +501,7 @@ final class PreviewDocumentRouteFunctionalTest extends WebTestCase
     private function auditTrail(string $documentId): array
     {
         $trail = [];
-        $rows = $this->connection()->fetchAllAssociative(
+        $rows = OwnerConnection::beside($this->connection())->fetchAllAssociative(
             'SELECT action, level, metadata FROM audit_log WHERE resource_id = CAST(:id AS UUID) '
             . "AND resource_type = 'Document' ORDER BY occurred_on",
             ['id' => $documentId],
@@ -520,7 +521,7 @@ final class PreviewDocumentRouteFunctionalTest extends WebTestCase
 
     private function genericRows(): int
     {
-        return $this->intOf($this->connection()->fetchOne(
+        return $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
             "SELECT COUNT(*) FROM audit_log WHERE action = 'ROUTE_DOCUMENTS_PREVIEW'",
         ));
     }

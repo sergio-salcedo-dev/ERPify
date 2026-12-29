@@ -16,6 +16,7 @@ use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditResourceAnonymiser;
 use Erpify\Shared\Uuid\Domain\InvalidUuidException;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -42,6 +43,9 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(DbalAuditResourceAnonymiser::class)]
 final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
 {
+    use ReachesTheRowsOfAPerson;
+    use SeatsAnOrganization;
+
     private const string SUBJECT_ID = '0190f300-0000-7000-8000-0000000000b1';
 
     private const string OTHER_SUBJECT_ID = '0190f300-0000-7000-8000-0000000000b2';
@@ -83,7 +87,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
             // A different person entirely.
             $otherRow = $this->seed($writer, $admin, self::PERSON_TYPE, self::OTHER_SUBJECT_ID);
 
-            $anonymiser = new DbalAuditResourceAnonymiser($connection);
+            $anonymiser = new DbalAuditResourceAnonymiser($connection, $this->rowSecurity());
             $affected = $anonymiser->anonymise(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID), $pseudonym);
 
             $this->assertSame(2, $affected, 'both rows naming the subject, and only those');
@@ -124,7 +128,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
             // The leaking shape: a self-service path (failed login, recovery throttle) names the subject
             // as its resource while nobody is authenticated, so the captured ip may be the subject's own.
             $anonymous = $this->seed($writer, ActorContext::anonymous(), self::PERSON_TYPE, self::SUBJECT_ID);
-            $anonymiser = new DbalAuditResourceAnonymiser($connection);
+            $anonymiser = new DbalAuditResourceAnonymiser($connection, $this->rowSecurity());
             $affected = $anonymiser->anonymise(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID), $pseudonym);
 
             // Every row naming the subject, anonymous or not — the `WHERE` carries no `actor_type`, and the
@@ -161,7 +165,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
             $emptyAgentRow = $this->seedAnonymous($writer, self::CLIENT_IP, '');
             $emptyIpRow = $this->seedAnonymous($writer, '', self::USER_AGENT);
 
-            $anonymiser = new DbalAuditResourceAnonymiser($connection);
+            $anonymiser = new DbalAuditResourceAnonymiser($connection, $this->rowSecurity());
             $anonymiser->anonymise(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID), $pseudonym);
 
             $bare = $this->rowById($connection, $bareRow);
@@ -204,7 +208,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
             // An anonymous actor on a resource this erasure does not name at all.
             $unrelated = $this->seed($writer, ActorContext::anonymous(), 'Bank', self::BANK_ID);
 
-            $anonymiser = new DbalAuditResourceAnonymiser($connection);
+            $anonymiser = new DbalAuditResourceAnonymiser($connection, $this->rowSecurity());
             $anonymiser->anonymise(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID), $pseudonym);
 
             $operator = $this->rowById($connection, $system);
@@ -229,7 +233,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
             $writer = new DbalAuditLogWriter($connection);
             $this->seed($writer, ActorContext::forUser(self::SUBJECT_ID), self::PERSON_TYPE, self::SUBJECT_ID);
 
-            $anonymiser = new DbalAuditResourceAnonymiser($connection);
+            $anonymiser = new DbalAuditResourceAnonymiser($connection, $this->rowSecurity());
             $resource = AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID);
 
             $this->assertSame(1, $anonymiser->anonymise($resource, Uuid::generate()));
@@ -243,7 +247,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
         $this->inRolledBackTransaction(function (Connection $connection): void {
             $this->expectException(InvalidUuidException::class);
 
-            (new DbalAuditResourceAnonymiser($connection))
+            (new DbalAuditResourceAnonymiser($connection, $this->rowSecurity()))
                 ->anonymise(AuditResource::of(self::PERSON_TYPE, self::SUBJECT_ID), 'not-a-uuid')
             ;
         });
@@ -332,6 +336,7 @@ final class AuditResourceAnonymiserFunctionalTest extends KernelTestCase
 
         $connection = $entityManager->getConnection();
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $body($connection);

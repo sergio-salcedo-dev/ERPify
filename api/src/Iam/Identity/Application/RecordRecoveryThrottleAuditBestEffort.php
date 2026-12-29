@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Erpify\Iam\Identity\Application;
 
 use Erpify\Iam\Identity\Domain\Email;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -94,7 +91,7 @@ final readonly class RecordRecoveryThrottleAuditBestEffort
     public function __construct(
         private RecoveryThrottleAuditBudget $auditBudget,
         private IdentityRowLock $identityRows,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
         private LoggerInterface $logger,
     ) {
     }
@@ -126,6 +123,11 @@ final readonly class RecordRecoveryThrottleAuditBestEffort
      * An address with no canonical form — blank, or not valid UTF-8 — takes no lock: there is no row it could
      * resolve to. It still gets its row, without a resource, for the reason the class docblock gives.
      *
+     * The actor is whoever's browser this is: `anonymous`, or the account of a session that happens to be live in it.
+     * Neither is the target, which rides in the resource columns, and the erasure chain rewrites both. An address
+     * matching no identity is the same answer as a malformed one: no resource, no metadata, and in particular no record
+     * of what was typed.
+     *
      * @param-out string $phase
      */
     private function writeUnderTheSubjectsLock(#[SensitiveParameter] string $email, string &$phase): void
@@ -134,26 +136,17 @@ final readonly class RecordRecoveryThrottleAuditBestEffort
 
         if (!$canonicalEmail instanceof Email) {
             $phase = self::PHASE_WRITE;
-            $this->auditLogger->log(self::THROTTLED_ACTION, AuditLevel::SECURITY);
+            $this->audit->recordOfNobody(self::THROTTLED_ACTION);
 
             return;
         }
 
         $this->identityRows->whileHeldByEmail($canonicalEmail, function (?string $userId) use (&$phase): void {
             $phase = self::PHASE_WRITE;
-            $this->auditLogger->log(self::THROTTLED_ACTION, AuditLevel::SECURITY, $this->subjectOf($userId));
+            null === $userId
+                ? $this->audit->recordOfNobody(self::THROTTLED_ACTION)
+                : $this->audit->record(self::THROTTLED_ACTION, $userId);
             $phase = self::PHASE_COMMIT;
         });
-    }
-
-    /**
-     * The actor is `anonymous` by construction — no token exists at a forgot-password request — so the target
-     * rides in the resource columns, which the erasure chain rewrites alongside `actor_id`. An address matching
-     * no identity is the same answer as a malformed one: no resource, no metadata, and in particular no record of
-     * what was typed.
-     */
-    private function subjectOf(?string $userId): ?AuditResource
-    {
-        return null === $userId ? null : AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId);
     }
 }

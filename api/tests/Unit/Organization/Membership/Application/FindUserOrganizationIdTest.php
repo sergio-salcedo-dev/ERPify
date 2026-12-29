@@ -66,4 +66,20 @@ final class FindUserOrganizationIdTest extends TestCase
 
         $finder->of('not-a-uuid');
     }
+
+    public function testTheSoleOrganizationIsTheOneOfAUserWithExactlyOne(): void
+    {
+        $userId = Uuid::generate();
+        $organizationId = Uuid::generate();
+        $memberships = new InMemoryMembershipRepository();
+        $finder = new FindUserOrganizationId($memberships);
+
+        $this->assertNull($finder->soleOf($userId), 'none');
+
+        $memberships->save(Membership::grant(Uuid::generate(), $userId, $organizationId));
+        $this->assertSame($organizationId, $finder->soleOf($userId));
+
+        $memberships->save(Membership::grant(Uuid::generate(), $userId, Uuid::generate()));
+        $this->assertNull($finder->soleOf($userId), 'several is no answer, and no error');
+    }
 }

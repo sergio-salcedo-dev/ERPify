@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Shared\Persistence;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Persistence\SchemaShape;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -36,20 +37,7 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
     public function everyTrigramIndexTheMappingNamesIsAGinTrigramIndexInTheDatabase(): void
     {
         $declared = $this->declaredTrigramIndexes();
-
-        foreach (['idx_audit_log_action_trgm'] as $known) {
-            $this->assertArrayHasKey(
-                $known,
-                $declared,
-                \sprintf(
-                    'The mapping walk found no trigram index "%s", which is declared: the sweep below would pass '
-                    . 'over an empty or partial universe.',
-                    $known,
-                ),
-            );
-        }
-
-        $migrated = $this->migratedTrigramIndexes();
+        $migrated = $this->migratedTrigramIndexes($this->connection());
 
         foreach ($declared as $name => $definition) {
             $this->assertSame($definition, $migrated[$name] ?? null, \sprintf(
@@ -67,6 +55,27 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
     }
 
     /**
+     * The tree may declare no such index, so what reads the database is shown one: two empty sets compare equal
+     * whether or not anything was read.
+     */
+    #[Test]
+    public function anUndeclaredTrigramIndexInTheDatabaseIsSeen(): void
+    {
+        $owner = OwnerConnection::beside($this->connection());
+        $owner->beginTransaction();
+
+        try {
+            $owner->executeStatement('CREATE INDEX probe_name ON bank USING gin (name gin_trgm_ops)');
+
+            $seen = $this->migratedTrigramIndexes($owner);
+
+            $this->assertSame('bank gin name gin_trgm_ops', $seen['probe_name'] ?? null);
+        } finally {
+            $owner->rollBack();
+        }
+    }
+
+    /**
      * @return array<string, string> index name => `<table> gin <column> gin_trgm_ops`
      */
     private function declaredTrigramIndexes(): array
@@ -74,32 +83,18 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
         self::bootKernel();
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
-
-        $declared = [];
-
-        foreach ($entityManager->getMetadataFactory()->getAllMetadata() as $classMetadata) {
-            foreach ($classMetadata->table['indexes'] ?? [] as $name => $index) {
-                if (!\is_string($name) || !\str_ends_with($name, self::SUFFIX)) {
-                    continue;
-                }
-
-                $columns = $index['columns'] ?? null;
-                $this->assertIsArray($columns);
-                $this->assertCount(1, $columns, \sprintf('Trigram index "%s" must cover exactly one column.', $name));
-                $column = $columns[0];
-
-                $declared[$name] = \sprintf('%s gin %s gin_trgm_ops', $classMetadata->getTableName(), $column);
-            }
-        }
-
-        // The tables a schema listener declares (`audit_log` is raw DBAL, with no entity) are in the generated
-        // schema and nowhere in the entity metadata, so a trigram index on one was invisible to the walk above.
+        // The generated schema holds the tables of the entities and those a schema listener declares.
         $schema = (new SchemaTool($entityManager))->getSchemaFromMetadata(
             $entityManager->getMetadataFactory()->getAllMetadata(),
         );
 
+        $declared = [];
+        $seen = [];
+
         foreach ($schema->getTables() as $table) {
             foreach (SchemaShape::indexesOf($table) as $name => $shape) {
+                $seen[] = $name;
+
                 if (!\str_ends_with($name, self::SUFFIX)) {
                     continue;
                 }
@@ -117,17 +112,17 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
             }
         }
 
+        $this->assertContains('idx_bank_account_organization_holder_name_id', $seen, 'an index of an entity');
+        $this->assertContains('audit_log_organization_timeline_idx', $seen, 'an index of a raw table');
+
         return $declared;
     }
 
     /**
      * @return array<string, string> index name => `<table> <access method> <column> <operator class>`
      */
-    private function migratedTrigramIndexes(): array
+    private function migratedTrigramIndexes(Connection $connection): array
     {
-        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
-        $this->assertInstanceOf(Connection::class, $connection);
-
         // The first key is spelled by name or, for an expression, by its definition, and a second key is
         // appended, so neither an expression nor an extra column can compare equal to a one-column
         // declaration. Any key under a trigram operator class selects the index, not only the first.
@@ -154,5 +149,13 @@ final class TrigramIndexSchemaFunctionalTest extends KernelTestCase
         }
 
         return $migrated;
+    }
+
+    private function connection(): Connection
+    {
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        $this->assertInstanceOf(Connection::class, $connection);
+
+        return $connection;
     }
 }

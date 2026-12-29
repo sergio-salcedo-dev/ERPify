@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Erpify\Shared\Persistence\Infrastructure\Role\RuntimeRoleInspector;
 use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\Gate\TenantIsolation\SeededOrganization;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TenantRows;
 use Erpify\Tests\Functional\Gate\TenantIsolation\TwoOrganizations;
@@ -22,7 +23,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The policy of every `tenant-owned` table holds the application's own connection, over two organizations with rows
+ * The policy of every table that has one holds the application's own connection, over two organizations with rows
  * of their own and statements that name neither: what a query that forgot its predicate would send.
  *
  * What it cannot see is the sweep connection, a writer on the database's side, and a policy whose expression is
@@ -69,13 +70,14 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
     public function aTableAnswersWithTheRowsOfTheOrganizationInContextAndNoOther(string $table): void
     {
         $owner = OwnerConnection::beside($this->connection);
-        $held = $owner->fetchAllKeyValue(
-            \sprintf('SELECT organization_id, COUNT(*) FROM %s GROUP BY organization_id', $table),
+        // A row of nobody is counted too, under the empty string, so one that shows up is a difference.
+        $everything = \sprintf(
+            "SELECT COALESCE(organization_id::text, ''), COUNT(*) FROM %s GROUP BY organization_id",
+            $table,
         );
+        $held = $owner->fetchAllKeyValue($everything);
         $this->assertArrayHasKey($this->mine->id, $held, 'the seed gives each organization a row to look for');
         $this->assertArrayHasKey($this->theirs->id, $held);
-
-        $everything = \sprintf('SELECT organization_id, COUNT(*) FROM %s GROUP BY organization_id', $table);
 
         $this->assertNobodyIsAnswered($table, $everything);
 
@@ -87,6 +89,25 @@ final class RowSecurityEfficacyGateTest extends KernelTestCase
                 $this->connection->fetchAllKeyValue($everything),
             );
         }
+    }
+
+    /** The rows of nobody of a log, which every reader above went without. */
+    #[Test]
+    public function aRowOfNobodyIsWrittenByWhoeverActsForNobodyAndReadByNone(): void
+    {
+        $id = Uuid::generate();
+        $insert = 'INSERT INTO audit_log (id, level, action, actor_type, correlation_id, metadata, occurred_on, '
+            . "organization_id) VALUES (?, 'activity', 'NOBODY', 'anonymous', gen_random_uuid(), '{}', now(), NULL)";
+        $read = 'SELECT COUNT(*) FROM audit_log WHERE id = ?';
+
+        $this->assertSame(1, $this->connection->executeStatement($insert, [$id]));
+        $this->assertSame(1, OwnerConnection::beside($this->connection)->fetchOne($read, [$id]));
+        $this->assertSame(0, $this->connection->fetchOne($read, [$id]), 'by whoever wrote it');
+
+        $this->service(ScopedTenantContext::class)->enter($this->mine->id);
+
+        $this->assertSame(0, $this->connection->fetchOne($read, [$id]), 'by an organization');
+        $this->assertRefused($insert, Uuid::generate());
     }
 
     #[DataProvider('provideATableAnswersWithTheRowsOfTheOrganizationInContextAndNoOtherCases')]

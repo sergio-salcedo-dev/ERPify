@@ -66,7 +66,7 @@ final class SecondStepDoubles
             new CrockfordRecoveryCodeAlgorithm(),
             $vault ?? self::vault(),
             $budget,
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             new InlineTransactionManager(),
             new FixedClock(SystemClock::now()),
             new InMemoryOwedAdministratorAlertRepository(),

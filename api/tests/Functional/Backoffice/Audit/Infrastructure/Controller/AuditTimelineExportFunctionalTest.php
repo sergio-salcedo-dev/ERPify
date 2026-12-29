@@ -6,7 +6,6 @@ namespace Erpify\Tests\Functional\Backoffice\Audit\Infrastructure\Controller;
 
 use Closure;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Erpify\Backoffice\Audit\Application\Export\AuditTimelineCsv;
 use Erpify\Backoffice\Audit\Application\Export\CsvSeparator;
 use Erpify\Backoffice\Audit\Application\Export\ExportAuditTimeline;
@@ -18,8 +17,10 @@ use Erpify\Shared\Http\Infrastructure\SameOriginFetch;
 use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
 use Erpify\Tests\Functional\Backoffice\Audit\Infrastructure\SeedsAuditTimelineRows;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Backoffice\Audit\Application\Export\InMemoryAuditTimelineSnapshots;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -116,21 +117,16 @@ final class AuditTimelineExportFunctionalTest extends WebTestCase
 
         $this->client->request(Request::METHOD_GET, self::PATH . self::FILTER);
 
-        $second = DriverManager::getConnection($this->connection->getParams());
-
-        try {
-            $rows = $second->fetchAllAssociative(
-                'SELECT level, actor_type, resource_type, metadata FROM audit_log WHERE action = :action',
-                ['action' => ExportAuditTimeline::AUDIT_ACTION],
-            );
-        } finally {
-            $second->close();
-        }
+        $rows = OwnerConnection::beside($this->connection)->fetchAllAssociative(
+            'SELECT level, actor_type, resource_type, metadata, organization_id FROM audit_log WHERE action = :action',
+            ['action' => ExportAuditTimeline::AUDIT_ACTION],
+        );
 
         $this->assertCount(1, $rows);
         $this->assertSame('security', $rows[0]['level'] ?? null);
         $this->assertSame('user', $rows[0]['actor_type'] ?? null);
         $this->assertNull($rows[0]['resource_type'] ?? null);
+        $this->assertSame(FixedTenantContext::ORGANIZATION_ID, $rows[0]['organization_id'] ?? null);
         $metadata = $rows[0]['metadata'] ?? null;
         $this->assertIsString($metadata);
         $this->assertSame(
@@ -143,6 +139,7 @@ final class AuditTimelineExportFunctionalTest extends WebTestCase
     public function aRowWrittenBetweenTheRefusalPointAndTheTransferIsNotInTheFile(): void
     {
         $this->seedRows($this->connection, 120);
+        $this->enterOrganization();
         $useCase = self::getContainer()->get(ExportAuditTimeline::class);
         $this->assertInstanceOf(ExportAuditTimeline::class, $useCase);
 
@@ -171,7 +168,7 @@ final class AuditTimelineExportFunctionalTest extends WebTestCase
         $this->assertProblem(Response::HTTP_UNPROCESSABLE_ENTITY, 'audit-export-too-large');
         $this->assertSame(0, $this->exportRows());
 
-        $this->connection->executeStatement("DELETE FROM audit_log WHERE action = 'ROW_1'");
+        OwnerConnection::beside($this->connection)->executeStatement("DELETE FROM audit_log WHERE action = 'ROW_1'");
         $this->client->request(Request::METHOD_GET, self::PATH . self::FILTER);
 
         $response = $this->client->getResponse();
@@ -368,7 +365,7 @@ final class AuditTimelineExportFunctionalTest extends WebTestCase
 
     private function exportRows(): int
     {
-        $count = $this->connection->fetchOne(
+        $count = OwnerConnection::beside($this->connection)->fetchOne(
             'SELECT count(*) FROM audit_log WHERE action = :action',
             ['action' => ExportAuditTimeline::AUDIT_ACTION],
         );
@@ -380,7 +377,7 @@ final class AuditTimelineExportFunctionalTest extends WebTestCase
     private function cleanUp(): void
     {
         $this->deleteSeededRows($this->connection);
-        $this->connection->executeStatement(
+        OwnerConnection::beside($this->connection)->executeStatement(
             'DELETE FROM audit_log WHERE action = :action',
             ['action' => ExportAuditTimeline::AUDIT_ACTION],
         );

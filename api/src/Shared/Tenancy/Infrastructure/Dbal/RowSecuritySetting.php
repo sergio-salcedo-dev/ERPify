@@ -7,7 +7,8 @@ namespace Erpify\Shared\Tenancy\Infrastructure\Dbal;
 use Doctrine\DBAL\Driver\Connection;
 
 /**
- * Keeps the setting the policies read equal to the organization of the work in flight, by comparing the two before
+ * Keeps the settings the policies read equal to the organization of the work in flight, and to the people an erasure is
+ * reaching, by comparing what the server holds with them before
  * every statement instead of setting it when a unit of work starts and clearing it when one ends.
  *
  * Nothing has to happen at the end of a request or a message for the next one to be safe, so a listener that never
@@ -28,6 +29,8 @@ final class RowSecuritySetting
 {
     public const string NAME = 'app.organization_id';
 
+    public const string ERASED_PEOPLE = 'app.erased_people';
+
     /** What may stand ahead of the first keyword. */
     private const string LEAD = '(?:\s|--[^\n]*\n|\/\*.*?\*\/)*';
 
@@ -40,8 +43,12 @@ final class RowSecuritySetting
      */
     private const string UNWINDS = '/^' . self::LEAD . 'ROLLBACK\b[^;]*;?\s*$/is';
 
-    /** What the server is known to hold, or `null` when that is not known. */
-    private ?string $held = null;
+    /**
+     * What the server is known to hold, or `null` when that is not known.
+     *
+     * @var array{string, string}|null the organization and the people being erased
+     */
+    private ?array $held = null;
 
     public function __construct(
         private readonly Connection $connection,
@@ -55,15 +62,22 @@ final class RowSecuritySetting
             return;
         }
 
-        $organizationId = $this->organization->current();
+        $wanted = [$this->organization->current(), $this->organization->erasedPeople()];
 
-        if ($organizationId === $this->held) {
+        if ($wanted === $this->held) {
             return;
         }
 
         $this->held = null;
-        $this->connection->exec('SET ' . self::NAME . ' = ' . $this->connection->quote($organizationId));
-        $this->held = $organizationId;
+        // One round trip for both, because both are unknown after every end of a transaction.
+        $this->connection->exec(\sprintf(
+            'SET %s = %s; SET %s = %s',
+            self::NAME,
+            $this->connection->quote($wanted[0]),
+            self::ERASED_PEOPLE,
+            $this->connection->quote($wanted[1]),
+        ));
+        $this->held = $wanted;
     }
 
     public function forget(): void

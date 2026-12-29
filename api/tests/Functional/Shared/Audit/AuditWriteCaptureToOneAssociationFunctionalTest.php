@@ -13,6 +13,7 @@ use Erpify\Shared\Audit\Domain\AuditWriteOperation;
 use Erpify\Shared\Audit\Infrastructure\Persistence\AuditedEntityChangeSet;
 use Erpify\Shared\Audit\Infrastructure\Persistence\AuditWriteCaptureListener;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Functional\Shared\Audit\Fixtures\ToOne\BackReferenceFixture;
 use Erpify\Tests\Functional\Shared\Audit\Fixtures\ToOne\CompositeKeyedFixture;
 use Erpify\Tests\Functional\Shared\Audit\Fixtures\ToOne\ReferencedFixture;
@@ -39,6 +40,8 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 #[CoversClass(AuditedEntityChangeSet::class)]
 final class AuditWriteCaptureToOneAssociationFunctionalTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     /** @var array<string, list<string>> the fixtures' tables, created for the transaction of one case */
     private const array TABLES = [
         ReferencedFixture::TABLE => ['id UUID PRIMARY KEY'],
@@ -79,6 +82,7 @@ final class AuditWriteCaptureToOneAssociationFunctionalTest extends KernelTestCa
         $this->fixtures = new EntityManager($this->connection, $configuration, $eventManager);
 
         $this->connection->beginTransaction();
+        $this->enterOrganization();
 
         foreach (self::TABLES as $table => $columns) {
             $this->connection->executeStatement(

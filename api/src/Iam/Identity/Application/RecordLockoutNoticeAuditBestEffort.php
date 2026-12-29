@@ -7,9 +7,6 @@ namespace Erpify\Iam\Identity\Application;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
-use Erpify\Shared\Audit\Application\AuditLogger;
-use Erpify\Shared\Audit\Domain\AuditLevel;
-use Erpify\Shared\Audit\Domain\AuditResource;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -67,7 +64,7 @@ final readonly class RecordLockoutNoticeAuditBestEffort
 
     public function __construct(
         private IdentityRowLock $identityRows,
-        private AuditLogger $auditLogger,
+        private RecordIdentityAudit $audit,
         private LoggerInterface $logger,
     ) {
     }
@@ -132,12 +129,7 @@ final readonly class RecordLockoutNoticeAuditBestEffort
                 &$phase,
             ): void {
                 $phase = self::PHASE_WRITE;
-                $this->auditLogger->log(
-                    $action,
-                    AuditLevel::SECURITY,
-                    AuditResource::of(FulfilIdentityErasure::SUBJECT_RESOURCE_TYPE, $userId),
-                    $metadata,
-                );
+                $this->audit->record($action, $userId, $metadata);
                 $phase = self::PHASE_COMMIT;
             });
 

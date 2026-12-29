@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Gate;
 
+use Erpify\Iam\Session\Infrastructure\Security\PreIdentityRoutes;
 use Erpify\Tests\Support\PublicAccessExemptionRegistry;
 use Erpify\Tests\Support\PublicAccessExemptionRules;
 use Erpify\Tests\Support\PublicAccessExemptions;
 use Erpify\Tests\Support\PublicAccessPrefixBoundary;
+use Erpify\Tests\Support\TenantRoute;
+use Erpify\Tests\Support\TenantRoutes;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -72,6 +75,20 @@ final class PublicAccessExemptionGateTest extends TestCase
             $exemptions->declaredExemptions(),
             $exemptions->registry(),
         ));
+    }
+
+    /**
+     * A public route a session's cookie may come with acts for that session's organization unless it is on the list, so
+     * one that is added there or here alone is refused. The sign-in is the one exception, argued where the list is.
+     */
+    public function testEveryPublicRouteButTheSignInActsForNoOrganization(): void
+    {
+        $public = \array_keys(\array_filter(
+            TenantRoutes::inManifest(\dirname(__DIR__, 3)),
+            static fn (TenantRoute $route): bool => $route->isPublic,
+        ));
+
+        $this->assertEqualsCanonicalizing([...PreIdentityRoutes::NAMES, 'identity_login'], $public);
     }
 
     public function testEveryClassificationAgreesWithWhatItsPatternMatches(): void

@@ -30,6 +30,7 @@ use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Erasure\FakeErasureLedger;
 use Erpify\Tests\Double\Scanner\FakeMalwareScanner;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -178,7 +179,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
      */
     private function deleteReadAuditRows(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'DELETE FROM audit_log WHERE action IN (:read, :generic)',
             ['read' => ReadDocument::AUDIT_ACTION, 'generic' => 'ROUTE_DOCUMENTS_READ'],
         );
@@ -258,7 +259,7 @@ final class DocumentDerivativeLifecycleFunctionalTest extends WebTestCase
 
     private function rowsMatching(string $sql, string $documentId): int
     {
-        $count = $this->connection()->fetchOne($sql, ['id' => $documentId]);
+        $count = OwnerConnection::beside($this->connection())->fetchOne($sql, ['id' => $documentId]);
 
         return \is_numeric($count) ? (int) $count : -1;
     }

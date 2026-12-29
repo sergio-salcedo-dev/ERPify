@@ -139,6 +139,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
         $bank = $this->bankWith($id);
 
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $em->persist($bank);
@@ -207,6 +208,7 @@ final class AuditWriteCaptureListenerFunctionalTest extends KernelTestCase
         $connection = $em->getConnection();
 
         $connection->beginTransaction();
+        $this->enterOrganization();
 
         try {
             $work($em, $connection);

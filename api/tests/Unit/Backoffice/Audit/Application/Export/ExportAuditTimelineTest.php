@@ -20,6 +20,7 @@ use Erpify\Shared\Search\Domain\Filter;
 use Erpify\Shared\Search\Domain\Filters;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Tests\Double\Clock\FixedClock;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\FailingAuditLogger;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Generator;
@@ -78,6 +79,7 @@ final class ExportAuditTimelineTest extends TestCase
         $this->assertSame(2, $snapshots->walks, 'one walk to measure, one to send');
         $this->assertSame(1, $snapshots->closed);
         $this->assertSame(self::READER, $snapshots->openedBy);
+        $this->assertSame((new FixedTenantContext())->organizationId(), $snapshots->askedFor);
     }
 
     #[Test]
@@ -236,6 +238,7 @@ final class ExportAuditTimelineTest extends TestCase
             new AuditTimelineCsv(),
             $audit ?? $this->audit,
             $clock ?? new FixedClock(SystemClock::now()),
+            new FixedTenantContext(),
             new Logger('test', [$this->log]),
         );
 

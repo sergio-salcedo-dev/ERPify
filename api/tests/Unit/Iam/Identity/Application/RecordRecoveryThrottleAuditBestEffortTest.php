@@ -118,7 +118,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         (new RecordRecoveryThrottleAuditBestEffort(
             new ThrowingRecoveryThrottleAuditBudget(),
             new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             $logger,
         ))->record(UserMother::DEFAULT_EMAIL);
 
@@ -136,7 +136,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         (new RecordRecoveryThrottleAuditBestEffort(
             new FixedRecoveryThrottleAuditBudget(granted: true),
             new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-            new FailingAuditLogger($failure),
+            IdentityAudits::to(new FailingAuditLogger($failure)),
             $logger,
         ))->record(UserMother::DEFAULT_EMAIL);
 
@@ -163,7 +163,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         (new RecordRecoveryThrottleAuditBestEffort(
             new FixedRecoveryThrottleAuditBudget(granted: true),
             $identityRows,
-            new RecordingAuditLogger(),
+            IdentityAudits::to(new RecordingAuditLogger()),
             $logger,
         ))->record(UserMother::DEFAULT_EMAIL);
 
@@ -180,7 +180,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         (new RecordRecoveryThrottleAuditBestEffort(
             new FixedRecoveryThrottleAuditBudget(granted: true),
             new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-            new FailingAuditLogger(),
+            IdentityAudits::to(new FailingAuditLogger()),
             $logger,
         ))->record(UserMother::DEFAULT_EMAIL);
 
@@ -204,7 +204,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         (new RecordRecoveryThrottleAuditBestEffort(
             new FixedRecoveryThrottleAuditBudget(granted: true),
             new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-            new FailingAuditLogger(),
+            IdentityAudits::to(new FailingAuditLogger()),
             $logger,
         ))->record(UserMother::DEFAULT_EMAIL);
     }
@@ -216,7 +216,7 @@ final class RecordRecoveryThrottleAuditBestEffortTest extends TestCase
         return new RecordRecoveryThrottleAuditBestEffort(
             $budget ?? new FixedRecoveryThrottleAuditBudget(granted: true),
             new InMemoryIdentityRowLock(new InMemoryUserRepository(UserMother::create())),
-            $auditLogger,
+            IdentityAudits::to($auditLogger),
             new RecordingLogger(),
         );
     }

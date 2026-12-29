@@ -27,6 +27,7 @@ final readonly class DbalAuditTimelineSnapshot implements AuditTimelineSnapshot
     public function __construct(
         private Connection $connection,
         private AuditTimelineRepository $timeline,
+        private string $organizationId,
         private SearchCriteria $criteria,
         private RequestTimeLimit $timeLimit,
     ) {
@@ -39,7 +40,7 @@ final readonly class DbalAuditTimelineSnapshot implements AuditTimelineSnapshot
 
         do {
             $this->timeLimit->arm(self::PAGE_BUDGET_SECONDS);
-            $page = $this->timeline->search(new SearchCriteria(
+            $page = $this->timeline->search($this->organizationId, new SearchCriteria(
                 cursor: $cursor,
                 limit: SearchCriteria::MAX_LIMIT,
                 filters: $this->criteria->filters,

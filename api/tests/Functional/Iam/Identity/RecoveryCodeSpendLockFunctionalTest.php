@@ -23,6 +23,7 @@ use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Functional\ResolvesContainerServices;
+use Erpify\Tests\Unit\Iam\Identity\Application\IdentityAudits;
 use Erpify\Tests\Unit\Iam\Identity\Application\RecordingSecondFactorCodeBudget;
 use Erpify\Tests\Unit\Shared\Audit\Infrastructure\Double\RecordingAuditLogger;
 use Override;
@@ -121,7 +122,7 @@ final class RecoveryCodeSpendLockFunctionalTest extends KernelTestCase
             new CrockfordRecoveryCodeAlgorithm(),
             $this->service(TotpSecretVault::class),
             new RecordingSecondFactorCodeBudget(),
-            new RecordingAuditLogger(),
+            IdentityAudits::to(new RecordingAuditLogger()),
             $this->service(TransactionManager::class),
             $this->service(Clock::class),
             $this->service(OwedAdministratorAlertRepository::class),

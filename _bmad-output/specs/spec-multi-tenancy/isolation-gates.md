@@ -15,7 +15,7 @@ document_custody         => tenant-owned
 bank_account             => tenant-owned
 image                    => tenant-owned :: unscoped until mt-7
 identity_user            => identity
-audit_log                => shared-log :: organization_id nullable
+audit_log                => shared-log :: organization_id nullable :: held by policy
 dek_keystore             => shared-log :: keyed by scope
 projection_checkpoint    => platform :: one row per projector
 ```
@@ -27,7 +27,8 @@ projection_checkpoint    => platform :: one row per projector
 - **Directions:** every table classified; no line for a table that is gone; a `tenant-owned` table has
   `organization_id uuid NOT NULL`, a foreign key to `organization`, at least one index led by it, and no unique
   index that omits it unless the line says `global-unique <index>: <reason>`; a `shared-log` line stating
-  a nullable column has it; an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
+  a nullable column has it, and one stating `organization_id nullable` owes `held by policy`: the foreign key, an index led
+  by the column and one forced policy whose text the gate compares; an `unscoped until mt-N` suffix is the only way a tenant-owned table may lack the
   column. `no policy until mt-<n>: <reason>` is the only way it may lack its policy. mt-15 asserts none of either remains.
 - **Entity side:** every Doctrine entity mapped to a `tenant-owned` table declares an `organizationId`
   property, and the property is constructor-set with no setter (an organization never changes).

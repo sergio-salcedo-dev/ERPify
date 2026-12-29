@@ -13,8 +13,8 @@ use Override;
  * holds each table to the organization of the connection.
  *
  * The keys from a document to its series and its predecessor, and from a custody row and a bank account's evidence to
- * their document, cover the organization as well: a foreign key is checked past every policy, so one on the id alone would accept another
- * organization's row.
+ * their document, cover the organization as well: a foreign key is checked past every policy, so one on the id alone
+ * would accept another organization's row.
  *
  * On these four a connection that names no organization is refused with an error, and not answered with no rows as on
  * the other tables: a sweep deletes the staged object or the preview of a document it does not find, so "no row" read by

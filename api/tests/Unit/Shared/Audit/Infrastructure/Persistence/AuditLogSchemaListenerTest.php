@@ -84,6 +84,7 @@ final class AuditLogSchemaListenerTest extends TestCase
             'resource_erased' => ColumnShape::of(Types::BOOLEAN)->defaultValue(false),
             'occurred_on' => ColumnShape::of(Types::DATETIMETZ_IMMUTABLE),
             'encryption_scope_id' => ColumnShape::of(Types::STRING)->nullable()->length(160),
+            'organization_id' => ColumnShape::of(Types::GUID)->nullable()->defaultValue('current_organization()'),
         ]);
     }
 
@@ -91,14 +92,32 @@ final class AuditLogSchemaListenerTest extends TestCase
     private function expectedIndexes(): array
     {
         return [
-            'audit_log_action_idx' => SchemaShape::regularIndex('action', 'occurred_on', 'id'),
             'audit_log_actor_idx' => SchemaShape::regularIndex('actor_id', 'occurred_on'),
-            'audit_log_actor_type_idx' => SchemaShape::regularIndex('actor_type', 'occurred_on'),
             'audit_log_correlation_idx' => SchemaShape::regularIndex('correlation_id'),
-            'audit_log_level_idx' => SchemaShape::regularIndex('level', 'occurred_on'),
+            'audit_log_organization_action_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'action',
+                'occurred_on',
+                'id',
+            ),
+            'audit_log_organization_actor_type_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'actor_type',
+                'occurred_on',
+                'id',
+            ),
+            'audit_log_organization_level_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'level',
+                'occurred_on',
+                'id',
+            ),
+            'audit_log_organization_timeline_idx' => SchemaShape::regularIndex(
+                'organization_id',
+                'occurred_on',
+                'id',
+            ),
             'audit_log_resource_idx' => SchemaShape::regularIndex('resource_type', 'resource_id'),
-            'audit_log_timeline_idx' => SchemaShape::regularIndex('occurred_on', 'id'),
-            'idx_audit_log_action_trgm' => SchemaShape::regularIndex('action'),
         ];
     }
 }

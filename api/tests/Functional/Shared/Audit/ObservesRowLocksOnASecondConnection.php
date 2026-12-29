@@ -8,7 +8,6 @@ use ArrayIterator;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Audit\Application\AuditLogEntry;
@@ -19,6 +18,7 @@ use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditLogWriter;
 use Erpify\Shared\Audit\Infrastructure\Persistence\DbalAuditSubjectRowLock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Traversable;
 
 /**
@@ -37,6 +37,8 @@ use Traversable;
  */
 trait ObservesRowLocksOnASecondConnection
 {
+    use ReachesTheRowsOfAPerson;
+
     /** Committed rows, so they must be removed however the test ends. */
     private ?Connection $outside = null;
 
@@ -122,9 +124,7 @@ trait ObservesRowLocksOnASecondConnection
     private function outsideConnection(): Connection
     {
         if (!$this->outside instanceof Connection) {
-            $this->outside = DriverManager::getConnection(
-                $this->containerEntityManager()->getConnection()->getParams(),
-            );
+            $this->outside = OwnerConnection::openBeside($this->containerEntityManager()->getConnection());
         }
 
         return $this->outside;
@@ -173,7 +173,7 @@ trait ObservesRowLocksOnASecondConnection
             },
         );
 
-        (new DbalAuditSubjectRowLock($connection))->lock(
+        (new DbalAuditSubjectRowLock($connection, $this->rowSecurity()))->lock(
             AuditResource::of('User', '0190f400-0000-7000-8000-0000000000c9'),
         );
 

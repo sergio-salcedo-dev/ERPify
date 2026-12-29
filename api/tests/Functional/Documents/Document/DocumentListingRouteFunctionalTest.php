@@ -10,6 +10,7 @@ use Erpify\Documents\Document\Infrastructure\Http\UploadRoutes;
 use Erpify\Documents\Document\Infrastructure\Persistence\Doctrine\DoctrineDocumentListingRepository;
 use Erpify\Documents\Document\Infrastructure\Security\DocumentPermission;
 use Erpify\Tests\Functional\AuthenticatesFunctionalRequests;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Support\Dig;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -270,7 +271,7 @@ final class DocumentListingRouteFunctionalTest extends WebTestCase
         $this->get('/api/v1/documents');
 
         $this->assertStatus(Response::HTTP_OK);
-        $rows = $this->connection()->fetchAllAssociative(
+        $rows = OwnerConnection::beside($this->connection())->fetchAllAssociative(
             'SELECT level, resource_id, actor_id::text AS actor_id, metadata::text AS metadata '
             . 'FROM audit_log WHERE action = :action',
             ['action' => self::GENERIC_ACTION],
@@ -295,7 +296,7 @@ final class DocumentListingRouteFunctionalTest extends WebTestCase
 
         $this->assertSame(
             0,
-            $this->intOf($this->connection()->fetchOne(
+            $this->intOf(OwnerConnection::beside($this->connection())->fetchOne(
                 "SELECT COUNT(*) FROM audit_log WHERE action = 'DOCUMENT_READ'",
             )),
         );
@@ -366,7 +367,7 @@ final class DocumentListingRouteFunctionalTest extends WebTestCase
 
     private function deleteAuditRows(): void
     {
-        $this->connection()->executeStatement(
+        OwnerConnection::beside($this->connection())->executeStatement(
             'DELETE FROM audit_log WHERE action IN (:list, :custody)',
             ['list' => self::GENERIC_ACTION, 'custody' => 'ROUTE_DOCUMENTS_CUSTODY'],
         );

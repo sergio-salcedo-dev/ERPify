@@ -60,6 +60,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Upload/PruneCommittedIntents.php' => 'the committed upload intents it deletes',
         'Documents/Document/Application/Upload/ReapUploadIntents.php' => 'the upload intent it ends',
         'Documents/Document/Application/Upload/RollForwardPromotions.php' => 'the document it promotes',
+        'Iam/Identity/Application/RecordIdentityAudit.php' => 'the only membership of the person the row is about',
         'Shared/Tenancy/Application/OrganizationScope.php' => 'the port',
         'Shared/Tenancy/Infrastructure/ScopedTenantOrganizationScope.php' => 'its adapter',
     ];
@@ -93,6 +94,17 @@ final class TenantContextOwnershipGateTest extends TestCase
         ],
         'Shared/Tenancy/Infrastructure/Dbal/EachOrganization.php' => ['sum'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['actingFor'],
+    ];
+
+    /**
+     * The methods that may reach the rows of the audit trail that name a person, whoever those rows belong to. They are
+     * the three steps of an erasure of that person, and a fourth is a way past the policy of the table.
+     */
+    private const array REACHES_THE_ROWS_OF_A_PERSON = [
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditActorAnonymiser.php' => ['countFor', 'anonymise'],
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditResourceAnonymiser.php' => ['anonymise'],
+        'Shared/Audit/Infrastructure/Persistence/DbalAuditSubjectRowLock.php' => ['lock'],
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['reachingRowsNaming'],
     ];
 
     #[Test]
@@ -151,22 +163,41 @@ final class TenantContextOwnershipGateTest extends TestCase
     #[Test]
     public function onlyReviewedMethodsActForAnOrganizationTheyName(): void
     {
+        $this->assertSame(
+            self::ACTS_FOR_A_NAMED_ORGANIZATION,
+            $this->methodsMatching('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/'),
+            'The policies of the database believe whatever organization RowSecurityOrganization names, so a method '
+            . 'that names one reads and writes its rows whoever the unit of work acts for.',
+        );
+    }
+
+    #[Test]
+    public function onlyTheErasureOfAPersonReachesTheirRowsInEveryOrganization(): void
+    {
+        $this->assertSame(self::REACHES_THE_ROWS_OF_A_PERSON, $this->methodsMatching('/\breachingRowsNaming\b/'), 'The '
+            . 'policy of audit_log opens the rows that name whoever this is given, in every organization, for reading '
+            . 'and for rewriting. A request that lists or shows the trail never needs it.');
+    }
+
+    /**
+     * @return array<string, list<string>> the methods whose signature or body matches, by path under `src`
+     */
+    private function methodsMatching(string $pattern): array
+    {
         $found = [];
 
         foreach ($this->code() as $file => $code) {
             // Each piece is one method: its name, its parameters and its body.
             foreach (\preg_split('/\bfunction\s+(?=\w)/', $code) ?: [] as $piece) {
-                if (1 === \preg_match('/\bactingFor\b|\bEachOrganization\s+\$|\$this->eachOrganization\b/', $piece)) {
-                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $name) ? $name[0] : '';
+                if (1 === \preg_match($pattern, $piece)) {
+                    $found[$file][] = 1 === \preg_match('/^\w+(?=\s*\()/', $piece, $method) ? $method[0] : '';
                 }
             }
         }
 
         \ksort($found);
 
-        $this->assertSame(self::ACTS_FOR_A_NAMED_ORGANIZATION, $found, 'The policies of the database believe '
-            . 'whatever organization RowSecurityOrganization names, so a method that names one reads and writes its '
-            . 'rows whoever the unit of work acts for.');
+        return $found;
     }
 
     /**

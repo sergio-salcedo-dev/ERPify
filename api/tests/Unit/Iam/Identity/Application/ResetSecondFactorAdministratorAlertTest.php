@@ -138,7 +138,7 @@ final class ResetSecondFactorAdministratorAlertTest extends TestCase
                 new FixedClock(SystemClock::now()),
                 new RecordingSessionSubjectLock(),
             ),
-            new RecordingAuditLogger(),
+            IdentityAudits::to(new RecordingAuditLogger()),
             new FixedActorContextFactory(ActorContext::forUser(self::ACTOR_ID)),
             $this->alerts,
             new SendSecondStepNoticeEmailBestEffort($this->emails, new NullLogger()),

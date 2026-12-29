@@ -81,6 +81,15 @@ final class TenantPredicateRulesGateTest extends TestCase
     public static function provideASourceThatNamesTheOrganizationIsLeftAloneCases(): iterable
     {
         yield 'a scoped query' => [self::SCOPED];
+        yield 'a scoped query of DBAL, by the name of the column' => [
+            "\$this->db->createQueryBuilder()->select('b.id')->from('bank', 'b')"
+            . "->where('b.organization_id = :organizationId');",
+        ];
+        yield 'a scoped join of DBAL' => [
+            "\$this->db->createQueryBuilder()->select('b.id')->from('bank', 'b')"
+            . "->innerJoin('b', 'bank', 'c', 'c.organization_id = :organizationId')"
+            . "->where('b.organization_id = :organizationId');",
+        ];
         yield 'scoped SQL' => ["\$this->db->fetchOne('SELECT total FROM bank WHERE organization_id = :o');"];
         yield 'an insert that names its owner' => ["'INSERT INTO bank (id, organization_id) VALUES (1, 2)';"];
         yield 'SQL that scopes each table it joins' => [self::sql(

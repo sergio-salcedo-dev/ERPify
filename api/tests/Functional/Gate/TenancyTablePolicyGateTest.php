@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Functional\Gate;
 
-use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Tests\Functional\ResolvesContainerServices;
@@ -81,8 +80,8 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         GROUP BY c.relname
         HAVING COUNT(*) = 1 AND bool_and(
             p.polpermissive AND p.polcmd = '*' AND p.polroles = '{0}'
-            AND pg_get_expr(p.polqual, p.polrelid) IN (:expressions)
-            AND pg_get_expr(p.polwithcheck, p.polrelid) = pg_get_expr(p.polqual, p.polrelid)
+            AND pg_get_expr(p.polqual, p.polrelid) = :read
+            AND pg_get_expr(p.polwithcheck, p.polrelid) = :written
         )
         SQL;
 
@@ -105,11 +104,24 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         ORDER BY 1
         SQL;
 
-    /** What a policy may compare with: the second answers with an error, not with nothing, to who names no organization. */
-    private const array EXPRESSIONS = [
-        '(organization_id = ( SELECT current_organization() AS current_organization))',
-        '(organization_id = ( SELECT required_organization() AS required_organization))',
-    ];
+    private const string EXPRESSION = '(organization_id = ( SELECT current_organization() AS current_organization))';
+
+    /** Answers with an error, and not with nothing, to whoever names no organization. */
+    private const string REFUSING_EXPRESSION = '(organization_id = ( SELECT required_organization() '
+        . 'AS required_organization))';
+
+    /**
+     * The policy of a log some rows of which belong to nobody. Such a row is written by a connection that acts for
+     * nobody, and read by none. What follows is the one way past the organization: the rows that name a person whose
+     * identity is being erased.
+     */
+    private const string LOG_READ = '(' . self::EXPRESSION . self::OF_THE_ERASED . ')';
+
+    private const string LOG_WRITTEN = '((NOT (organization_id IS DISTINCT FROM ( SELECT current_organization() '
+        . 'AS current_organization)))' . self::OF_THE_ERASED . ')';
+
+    private const string OF_THE_ERASED = ' OR (actor_id = ANY (( SELECT people_being_erased() AS people_being_erased)'
+        . '::uuid[])) OR (resource_id = ANY (( SELECT people_being_erased() AS people_being_erased)::uuid[]))';
 
     private EntityManagerInterface $entityManager;
 
@@ -137,6 +149,7 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertArrayHasKey('membership', $facts);
         $this->assertArrayHasKey('bank', $facts);
         $this->assertArrayHasKey('identity_user', $facts);
+        $this->assertArrayHasKey('audit_log', $facts);
         $this->assertTrue($facts['membership']->referencesOrganization);
         $this->assertTrue($facts['membership']->hasOrganizationLedIndex);
         $this->assertTrue($facts['bank']->entityFixesOrganization);
@@ -145,6 +158,9 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         $this->assertNotSame([], $facts['identity_user']->uniquesWithoutOrganization);
         $this->assertFalse($facts['identity_user']->entityFixesOrganization);
         $this->assertNull($facts['dek_keystore']->entityFixesOrganization);
+        $this->assertTrue($facts['audit_log']->holdsSharedRows);
+        $this->assertFalse($facts['audit_log']->holdsRowsToOrganization);
+        $this->assertFalse($facts['bank']->holdsSharedRows);
     }
 
     #[Test]
@@ -244,11 +260,11 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
         }
 
         $references = $this->connection->fetchFirstColumn(self::REFERENCES_ORGANIZATION);
-        $held = $this->connection->fetchFirstColumn(
-            self::HELD_TO_ORGANIZATION,
-            ['expressions' => self::EXPRESSIONS],
-            ['expressions' => ArrayParameterType::STRING],
-        );
+        $held = [
+            ...$this->heldBy(self::EXPRESSION, self::EXPRESSION),
+            ...$this->heldBy(self::REFUSING_EXPRESSION, self::REFUSING_EXPRESSION),
+        ];
+        $heldAsLogs = $this->heldBy(self::LOG_READ, self::LOG_WRITTEN);
         $entities = $this->organizationFixedByEntity();
         $facts = [];
 
@@ -261,10 +277,22 @@ final class TenancyTablePolicyGateTest extends KernelTestCase
                 $uniques[$table] ?? [],
                 $entities[$table] ?? null,
                 \in_array($table, $held, true),
+                \in_array($table, $heldAsLogs, true),
             );
         }
 
         return $facts;
+    }
+
+    /**
+     * @return list<mixed> the tables whose one policy compares rows read, and rows written, with these expressions
+     */
+    private function heldBy(string $read, string $written): array
+    {
+        return $this->connection->fetchFirstColumn(
+            self::HELD_TO_ORGANIZATION,
+            ['read' => $read, 'written' => $written],
+        );
     }
 
     /**

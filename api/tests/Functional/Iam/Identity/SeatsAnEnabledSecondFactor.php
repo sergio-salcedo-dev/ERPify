@@ -13,6 +13,7 @@ use Erpify\Iam\Identity\Infrastructure\Security\CrockfordRecoveryCodeAlgorithm;
 use Erpify\Iam\Identity\Infrastructure\Security\Rfc6238TotpAlgorithm;
 use Erpify\Shared\Clock\Domain\Clock;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Support\Database\OwnerConnection;
 
 /**
  * Seats an enabled second factor on an identity through the application's own vault and repository, computes the
@@ -142,7 +143,7 @@ trait SeatsAnEnabledSecondFactor
 
     private function auditRowsOf(string $userId, string $action): int
     {
-        $count = $this->service(Connection::class)->fetchOne(
+        $count = OwnerConnection::beside($this->service(Connection::class))->fetchOne(
             'SELECT count(*) FROM audit_log WHERE action = :action AND resource_id = CAST(:id AS uuid)',
             ['action' => $action, 'id' => $userId],
         );

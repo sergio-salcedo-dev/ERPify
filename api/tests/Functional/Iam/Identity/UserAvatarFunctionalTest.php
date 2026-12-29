@@ -15,6 +15,7 @@ use Erpify\Tests\Functional\Backoffice\Bank\Fixtures\BeforeNthUnitTransactionMan
 use Erpify\Tests\Functional\Iam\Identity\Fixtures\UserAvatarRig;
 use Erpify\Tests\Functional\ResolvesContainerServices;
 use Erpify\Tests\Functional\Shared\Images\Fixtures\FailingAfterWorkTransactionManager;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -83,7 +84,7 @@ final class UserAvatarFunctionalTest extends KernelTestCase
         $this->assertSame(1, $this->queuedFor($first));
         $this->assertSame(1, $this->queuedFor($second));
 
-        $rows = $this->outside->fetchFirstColumn(
+        $rows = OwnerConnection::beside($this->outside)->fetchFirstColumn(
             'SELECT metadata::text FROM audit_log WHERE resource_type = ? AND resource_id = ?',
             ['UserAvatar', $userId],
         );

@@ -27,6 +27,8 @@ use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
 use Erpify\Shared\Search\Domain\SortDirection;
 use Erpify\Shared\Uuid\Domain\Uuid;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
 use Override;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -55,6 +57,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 #[CoversClass(AuditTimelineEntry::class)]
 final class DbalAuditTimelineRepositoryTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private const int DATASET_SIZE = 8;
 
     private const string ACTOR_ID = '11111111-1111-7111-8111-111111111111';
@@ -69,6 +73,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $connection = self::getContainer()->get(Connection::class);
         $this->assertInstanceOf(Connection::class, $connection);
@@ -84,7 +89,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(self::DATASET_SIZE);
 
-            $page = $this->repository->search(new SearchCriteria(limit: 3));
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 3));
 
             $this->assertSame(['ACTION_01', 'ACTION_02', 'ACTION_03'], $this->actions($page));
             $this->assertTrue($page->hasNext);
@@ -116,7 +121,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
                 ['action' => 'ACTION_01'],
             );
 
-            $page = $this->repository->search(new SearchCriteria(limit: 2));
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 2));
 
             $this->assertSame(['ACTION_01', 'ACTION_02'], $this->actions($page));
             $this->assertTrue($this->firstEntry($page)->actorErased, 'the erased row reads as erased');
@@ -131,10 +136,13 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(self::DATASET_SIZE);
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 3));
+            $page1 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 3));
             $this->assertNotNull($page1->nextCursor);
 
-            $page2 = $this->repository->search(new SearchCriteria(cursor: $page1->nextCursor, limit: 3));
+            $page2 = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(cursor: $page1->nextCursor, limit: 3),
+            );
 
             $this->assertSame(['ACTION_04', 'ACTION_05', 'ACTION_06'], $this->actions($page2));
             $this->assertSame([], \array_intersect($this->actions($page1), $this->actions($page2)));
@@ -153,13 +161,16 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(self::DATASET_SIZE);
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 3));
+            $page1 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 3));
             $this->assertNotNull($page1->nextCursor);
 
-            $page2 = $this->repository->search(new SearchCriteria(cursor: $page1->nextCursor, limit: 3));
+            $page2 = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(cursor: $page1->nextCursor, limit: 3),
+            );
             $this->assertNotNull($page2->prevCursor);
 
-            $back = $this->repository->search(new SearchCriteria(
+            $back = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page2->prevCursor,
                 routingDirection: NavigationDirection::Before,
                 limit: 3,
@@ -174,7 +185,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(self::DATASET_SIZE);
 
-            $page = $this->repository->search(new SearchCriteria(
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 limit: 3,
                 sort: 'occurredOn',
                 direction: SortDirection::ASC,
@@ -192,7 +203,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
 
             $this->expectException(UnknownSortField::class);
 
-            $this->repository->search(new SearchCriteria(sort: 'bogus'));
+            $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(sort: 'bogus'));
         });
     }
 
@@ -204,11 +215,14 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
             $writer->write($this->entry('TIE_LOW', new DateTimeImmutable('2026-03-01T09:00:00.100000+00:00')));
             $writer->write($this->entry('TIE_HIGH', new DateTimeImmutable('2026-03-01T09:00:00.900000+00:00')));
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 1));
+            $page1 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 1));
             $this->assertSame(['TIE_HIGH'], $this->actions($page1));
             $this->assertNotNull($page1->nextCursor);
 
-            $page2 = $this->repository->search(new SearchCriteria(cursor: $page1->nextCursor, limit: 1));
+            $page2 = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(cursor: $page1->nextCursor, limit: 1),
+            );
             $this->assertSame(['TIE_LOW'], $this->actions($page2));
         });
     }
@@ -218,7 +232,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->truncate();
 
-            $page = $this->repository->search(new SearchCriteria(limit: 5));
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 5));
 
             $this->assertSame([], $page->items);
             $this->assertFalse($page->hasNext);
@@ -233,11 +247,14 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(2);
 
-            $page = $this->repository->search(new SearchCriteria(limit: 2));
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 2));
             $this->assertFalse($page->hasNext);
             $this->assertNotNull($page->nextCursor);
 
-            $past = $this->repository->search(new SearchCriteria(cursor: $page->nextCursor, limit: 2));
+            $past = $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(cursor: $page->nextCursor, limit: 2),
+            );
 
             $this->assertSame([], $past->items);
             $this->assertFalse($past->hasNext);
@@ -252,10 +269,10 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(2);
 
-            $page = $this->repository->search(new SearchCriteria(limit: 2));
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 2));
             $this->assertNotNull($page->prevCursor);
 
-            $before = $this->repository->search(new SearchCriteria(
+            $before = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page->prevCursor,
                 routingDirection: NavigationDirection::Before,
                 limit: 2,
@@ -276,7 +293,10 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
 
             $this->expectException(InvalidCursor::class);
 
-            $this->repository->search(new SearchCriteria(cursor: 'not-a-real-cursor'));
+            $this->repository->search(
+                FixedTenantContext::ORGANIZATION_ID,
+                new SearchCriteria(cursor: 'not-a-real-cursor'),
+            );
         });
     }
 
@@ -285,13 +305,13 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(self::DATASET_SIZE);
 
-            $page1 = $this->repository->search(new SearchCriteria(limit: 3));
+            $page1 = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(limit: 3));
             $this->assertNotNull($page1->nextCursor);
 
             $this->expectException(InvalidCursor::class);
 
             // Same cursor, but a filter the original page never carried changes the fingerprint.
-            $this->repository->search(new SearchCriteria(
+            $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria(
                 cursor: $page1->nextCursor,
                 limit: 3,
                 filters: Filters::fromList([Filter::eq('level', 'security')]),
@@ -304,7 +324,7 @@ final class DbalAuditTimelineRepositoryTest extends KernelTestCase
         $this->inRolledBackTransaction(function (): void {
             $this->seedTimeline(3);
 
-            $page = $this->repository->search(new SearchCriteria());
+            $page = $this->repository->search(FixedTenantContext::ORGANIZATION_ID, new SearchCriteria());
 
             $this->assertCount(3, $page->items);
             $this->assertFalse($page->hasNext);
