@@ -13,7 +13,7 @@ use RuntimeException;
  * **Dropping the row instead is the failure this type exists to prevent**, and two of the directories that
  * read this table feed controls whose whole output is an absence. A silently discarded id makes
  * {@see \Erpify\Iam\Identity\Domain\Repository\LiveIdentityDirectory} report a live person as erased — a
- * fabricated GDPR divergence — and makes {@see \Erpify\Iam\Identity\Domain\Repository\LockedIdentityDirectory}
+ * fabricated GDPR divergence — and makes {@see \Erpify\Iam\Identity\Domain\Repository\UntoldLockoutDirectory}
  * omit a locked owner from the sweep, so the notice is never sent and nothing anywhere records that it was
  * not. Neither control can distinguish "nothing to report" from "the row was thrown away", which is why the
  * posture here is the one {@see StoredIdentityProbeFailed} takes over the same table: no verdict beats a

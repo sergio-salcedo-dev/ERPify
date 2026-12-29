@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Iam\Identity\Application;
 
 use Closure;
+use DateInterval;
 use DateTimeImmutable;
 use Erpify\Iam\Identity\Application\NotifySecondStepNotices;
 use Erpify\Iam\Identity\Application\OwedSecondStepNotice;
@@ -32,6 +33,7 @@ use RuntimeException;
  * @internal
  *
  * @SuppressWarnings("PHPMD.TooManyPublicMethods") one test per outcome of the sweep
+ * @SuppressWarnings("PHPMD.ExcessiveClassLength") the same tests
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the sweep's two read models, two repositories, mail and clock
  */
 #[CoversClass(NotifySecondStepNotices::class)]
@@ -86,7 +88,7 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->assertTrue($factor->awaitsLockNotice(), 'the owner was not reached, so the lock is still owed to them');
 
         $emails->failFor = [];
-        $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
+        $this->sweep(UserMother::create(), $factor, $emails, at: '2041-03-07T10:20:20+00:00')->notifyOwners();
 
         $this->assertSame(['lock ' . UserMother::DEFAULT_EMAIL], $emails->sent);
         $this->assertFalse($factor->awaitsLockNotice());
@@ -102,6 +104,41 @@ final class NotifySecondStepNoticesTest extends TestCase
         $this->sweep(UserMother::create(), $factor, $emails)->notifyOwners();
 
         $this->assertTrue($factor->awaitsLockNotice());
+    }
+
+    /**
+     * A mailbox that keeps refusing is tried after five minutes, then ten, and not on every tick; and a notice that
+     * arrives ends the wait.
+     */
+    #[Test]
+    public function aFailedSendPutsTheOwnersNoticesOffForLongerEachTime(): void
+    {
+        $factor = $this->lockedFactor();
+        $emails = new RecordingSecondStepNoticeEmailSender();
+        $emails->failFor = [UserMother::DEFAULT_EMAIL];
+        $attempts = 0;
+        $emails->onAttempt = static function () use (&$attempts): void {
+            ++$attempts;
+        };
+        $start = new DateTimeImmutable(self::NOW);
+        $tried = [];
+
+        for ($minute = 0; $minute <= 45; $minute += 5) {
+            $before = $attempts;
+            $at = $start->add(new DateInterval("PT{$minute}M"))->format('c');
+            $this->sweep(UserMother::create(), $factor, $emails, at: $at)->notifyOwners();
+
+            if ($attempts > $before) {
+                $tried[] = $minute;
+            }
+        }
+
+        $this->assertSame([0, 5, 15, 35], $tried);
+
+        $emails->failFor = [];
+        $this->sweep(UserMother::create(), $factor, $emails, at: '2041-03-07T12:15:20+00:00')->notifyOwners();
+        $this->assertFalse($factor->awaitsLockNotice());
+        $this->assertFalse($factor->holdsNoticesAt($start), 'the wait outlived the notice');
     }
 
     #[Test]
@@ -265,9 +302,8 @@ final class NotifySecondStepNoticesTest extends TestCase
     }
 
     /**
-     * Nothing here backs off an owner whose mailbox keeps failing, so the candidates are served in a fresh random
-     * order each tick: one that hangs for a whole budget spends a tick, never every tick, and the owner behind it is
-     * told.
+     * An owner whose mailbox hangs for a whole budget spends the ticks it is due in, never every tick, and the owner
+     * behind it is told.
      */
     #[Test]
     public function anOwnerWhoseSendAlwaysFailsDoesNotStarveTheOthersAcrossTicks(): void
@@ -378,7 +414,10 @@ final class NotifySecondStepNoticesTest extends TestCase
         RecordingSecondStepNoticeEmailSender $emails,
         ?InMemoryTotpFactorRepository $factors = null,
         ?InMemoryUserRepository $users = null,
+        string $at = self::NOW,
     ): NotifySecondStepNotices {
+        // The subject reads the injected clock and the aggregates the ambient one: both stand at the tick.
+        SystemClock::set(FixedClock::at($at));
         $directory = new FixedSecondStepNoticeDirectory(
             [UserMother::DEFAULT_ID],
             [UserMother::DEFAULT_ID => UserMother::DEFAULT_EMAIL, self::OTHER_ADMIN_ID => 'other-admin@erpify.test'],
@@ -390,7 +429,7 @@ final class NotifySecondStepNoticesTest extends TestCase
             $factors ?? new InMemoryTotpFactorRepository($factor),
             new SendSecondStepNoticeEmailBestEffort($emails, new NullLogger()),
             new InlineTransactionManager(),
-            FixedClock::at(self::NOW),
+            FixedClock::at($at),
             $this->randomizer(),
         );
     }

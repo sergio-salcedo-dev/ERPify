@@ -14,6 +14,7 @@ use Erpify\Iam\Identity\Application\SendSecondStepNoticeEmailBestEffort;
 use Erpify\Iam\Identity\Domain\Entity\OwedAdministratorAlert;
 use Erpify\Iam\Identity\Domain\Enum\AdministratorAlertKind;
 use Erpify\Iam\Identity\Domain\MailRecipient;
+use Erpify\Iam\Identity\Domain\OwedLockouts;
 use Erpify\Organization\Membership\Application\FindMembershipStanding;
 use Erpify\Organization\Membership\Domain\Entity\Membership;
 use Erpify\Shared\Access\Domain\Role;
@@ -354,18 +355,65 @@ final class DeliverOwedAdministratorAlertsTest extends TestCase
     #[Test]
     public function aSignInLockIsAlertedWithItsOwnMailAndRecordedUnderItsOwnAction(): void
     {
-        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::owe(
-            AdministratorAlertKind::SignInLock,
+        $alerts = new InMemoryOwedAdministratorAlertRepository(OwedAdministratorAlert::oweOfLockouts(
             UserMother::DEFAULT_ID,
             FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(7, 3, new DateTimeImmutable('2041-03-06T22:41:00+00:00')),
         ));
 
         $this->deliver($alerts, Role::ADMIN);
 
         $this->assertSame([self::FIRST_ADMIN, self::SECOND_ADMIN], $this->lockedEmails->alertedTo);
+        $this->assertSame([3, '2041-03-06 22:41'], $this->lockedEmails->alertedLockouts[0] ?? null);
         $this->assertSame([], $this->emails->sent);
         $this->assertSame([], $alerts->all());
         $this->assertSame(['ACCOUNT_LOCKOUT_ADMINISTRATORS_ALERTED'], $this->actions());
+    }
+
+    /**
+     * The mail told of three; the two folded in while it was in flight are owed still, and are the next mail.
+     */
+    #[Test]
+    public function lockoutsFoldedInWhileTheMailIsInFlightAreNotDischargedUnsaid(): void
+    {
+        $alert = OwedAdministratorAlert::oweOfLockouts(
+            UserMother::DEFAULT_ID,
+            FixedTenantContext::ORGANIZATION_ID,
+            new OwedLockouts(7, 3, new DateTimeImmutable('2041-03-06T22:41:00+00:00')),
+        );
+        $alerts = new InMemoryOwedAdministratorAlertRepository($alert);
+        $folded = false;
+        $this->lockedEmails = new RecordingAccountLockedEmailSender(
+            sample: static function () use ($alert, &$folded): void {
+                if (!$folded) {
+                    $alert->fold(new OwedLockouts(9, 2, new DateTimeImmutable('2041-03-07T10:15:00+00:00')));
+                    $folded = true;
+                }
+            },
+        );
+
+        $this->deliver($alerts, Role::ADMIN);
+        $this->assertSame([$alert], $alerts->all(), 'the two folded in were discharged by a mail about the others');
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertSame([], $alerts->all());
+        $this->assertSame([2, '2041-03-07 10:15'], \array_last($this->lockedEmails->alertedLockouts));
+        $this->assertCount(4, $this->lockedEmails->alertedLockouts, 'two mails to each of the two');
+    }
+
+    /** An erasure while the mail is in flight took the row, and nothing puts it back. */
+    #[Test]
+    public function anAlertGoneWhileItsMailIsInFlightStaysGone(): void
+    {
+        $alerts = $this->owed(AdministratorAlertKind::SecondStepLock);
+        $this->emails->onAttempt = static function () use ($alerts): void {
+            $alerts->deleteAllForUser(UserMother::DEFAULT_ID);
+        };
+
+        $this->deliver($alerts, Role::ADMIN);
+
+        $this->assertSame([], $alerts->all());
+        $this->assertSame([], $alerts->removed);
     }
 
     /**

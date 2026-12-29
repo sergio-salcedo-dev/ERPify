@@ -54,6 +54,11 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
 
     private const int ABORT_AFTER_BYTES = 65_536;
 
+    /** How long PHP may take to end an upload whose client is gone. */
+    private const int ENDING_TIMEOUT_MICROSECONDS = 5_000_000;
+
+    private const int ENDING_POLL_MICROSECONDS = 100_000;
+
     /** A body refused only after it arrived, sent slower than PHP's default 30 s limit would allow a drain. */
     private const int SLOW_REFUSED_SIZE = 1_300_000;
 
@@ -206,10 +211,31 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
         if ('aborted' === $ending) {
             $this->assertSame(
                 'expired',
-                $this->rows->stateOf($upload),
+                $this->stateOnceEnded($upload),
                 'the application aborted the upload whose body ended short',
             );
         }
+    }
+
+    /**
+     * Caddy logs a request its client cut as soon as the client is gone, while PHP may still be ending the upload, so
+     * the state is read until the upload has left `streaming`. The bound is far below the lease that a sweep would
+     * need to expire it, so only the request itself can satisfy this.
+     */
+    private function stateOnceEnded(string $upload): mixed
+    {
+        $state = $this->rows->stateOf($upload);
+
+        for (
+            $waited = 0;
+            'streaming' === $state && $waited < self::ENDING_TIMEOUT_MICROSECONDS;
+            $waited += self::ENDING_POLL_MICROSECONDS
+        ) {
+            \usleep(self::ENDING_POLL_MICROSECONDS);
+            $state = $this->rows->stateOf($upload);
+        }
+
+        return $state;
     }
 
     private function declare(int $size): string
@@ -353,8 +379,8 @@ final class UploadFilenameAccessLogContainmentGateTest extends TestCase
     }
 
     /**
-     * The request has ended once its access-log line exists, so no spool of it may remain in `upload_tmp_dir`: the
-     * application destroys its plaintext copy of the body as soon as it stops reading it, whatever the outcome.
+     * No spool of the request may remain in `upload_tmp_dir` once its access-log line exists: the application destroys
+     * its plaintext copy of the body as soon as it stops reading it, whatever the outcome.
      */
     private function assertNoSpoolHolds(string $token): void
     {
