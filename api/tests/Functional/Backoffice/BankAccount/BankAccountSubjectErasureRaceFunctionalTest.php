@@ -11,6 +11,7 @@ use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Application\BankAccountHistory;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
 use Erpify\Backoffice\BankAccount\Application\Evidence\LiveEvidenceGuard;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Audit\Application\AuditLogger;
@@ -233,8 +234,7 @@ final class BankAccountSubjectErasureRaceFunctionalTest extends KernelTestCase
                     $this->accountId,
                     FixedTenantContext::ORGANIZATION_ID,
                     $this->bankId,
-                    'Juan Pérez',
-                    $this->unusedIban(),
+                    new BankAccountDetails('Juan Pérez', $this->unusedIban()),
                 ),
             );
             $entityManager->flush();

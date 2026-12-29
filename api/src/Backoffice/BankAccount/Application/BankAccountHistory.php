@@ -10,8 +10,8 @@ namespace Erpify\Backoffice\BankAccount\Application;
 interface BankAccountHistory
 {
     /**
-     * Whether the account is, or once was, of this organization. False both for another organization's account and for
-     * an id that never named one: the caller cannot tell them apart.
+     * The organization the account is, or once was, of; null when no event names the id. The caller must not repeat the
+     * answer to whoever asks for another organization.
      */
-    public function belongedTo(string $organizationId, string $bankAccountId): bool;
+    public function organizationOf(string $bankAccountId): ?string;
 }

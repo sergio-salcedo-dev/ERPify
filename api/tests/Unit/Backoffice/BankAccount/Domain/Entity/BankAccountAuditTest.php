@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity;
 
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Shared\Audit\Domain\AuditWriteOperation;
 use Erpify\Shared\Uuid\Domain\Uuid;
@@ -53,8 +54,7 @@ final class BankAccountAuditTest extends TestCase
             $id,
             FixedTenantContext::ORGANIZATION_ID,
             Uuid::generate(),
-            'Holder',
-            'ES9121000418450200051332',
+            new BankAccountDetails('Holder', 'ES9121000418450200051332'),
         );
     }
 }

@@ -11,6 +11,7 @@ use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Backoffice\BankAccount\Infrastructure\Cli\EraseBankAccountSubjectCommand;
 use Erpify\Shared\Audit\Application\AuditLogger;
 use Erpify\Shared\Crypto\Application\Keystore;
+use Erpify\Shared\Crypto\Domain\KeyState;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\EvidenceDocumentsDouble;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Application\InMemoryBankAccountEvidenceRepository;
@@ -97,7 +98,7 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
     #[Test]
     public function anUnattendedDryRunStaysSuccessful(): void
     {
-        $tester = $this->tester($this->refusingEraser());
+        $tester = $this->tester($this->previewingEraser());
 
         $tester->execute(
             ['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true],
@@ -116,7 +117,7 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
     #[Test]
     public function aDryRunKeepsItsNoOpWhenForceIsPassedToo(): void
     {
-        $tester = $this->tester($this->refusingEraser());
+        $tester = $this->tester($this->previewingEraser());
 
         $tester->execute(
             ['bank-account-id' => self::ACCOUNT_ID, '--dry-run' => true, '--force' => true],
@@ -140,7 +141,7 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
     #[Test]
     public function aConfirmationOnAnAlreadyDrainedStreamRefusesInsteadOfReportingSuccess(): void
     {
-        $command = new EraseBankAccountSubjectCommand($this->refusingEraser());
+        $command = new EraseBankAccountSubjectCommand($this->refusingEraser(), new FixedTenantContext());
 
         $input = new ArrayInput(['bank-account-id' => self::ACCOUNT_ID], $command->getDefinition());
         $input->setInteractive(true);
@@ -156,7 +157,7 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
 
     private function tester(EraseBankAccountSubject $eraser): CommandTester
     {
-        return new CommandTester(new EraseBankAccountSubjectCommand($eraser));
+        return new CommandTester(new EraseBankAccountSubjectCommand($eraser, new FixedTenantContext()));
     }
 
     /**
@@ -169,17 +170,34 @@ final class EraseBankAccountSubjectCommandConfirmationTest extends TestCase
      */
     private function refusingEraser(): EraseBankAccountSubject
     {
-        $repository = $this->createMock(BankAccountRepository::class);
-        $repository->expects($this->never())->method('remove');
-
         $keystore = $this->createMock(Keystore::class);
         $keystore->expects($this->never())->method('destroy');
         $keystore->expects($this->never())->method('lockState');
 
+        return $this->eraserOver($keystore);
+    }
+
+    /** One that may look at a subject with everything still to erase, and may erase nothing of it. */
+    private function previewingEraser(): EraseBankAccountSubject
+    {
+        $keystore = $this->createMock(Keystore::class);
+        $keystore->expects($this->once())->method('lockState')->willReturn(KeyState::Live);
+        $keystore->expects($this->never())->method('destroy');
+
+        return $this->eraserOver($keystore);
+    }
+
+    private function eraserOver(Keystore $keystore): EraseBankAccountSubject
+    {
+        $repository = $this->createMock(BankAccountRepository::class);
+        $repository->expects($this->never())->method('remove');
+        $history = $this->createStub(BankAccountHistory::class);
+        $history->method('organizationOf')->willReturn(FixedTenantContext::ORGANIZATION_ID);
+
         return new EraseBankAccountSubject(
             $repository,
             new LiveEvidenceGuard(new InMemoryBankAccountEvidenceRepository(), (new EvidenceDocumentsDouble())->seam()),
-            $this->createStub(BankAccountHistory::class),
+            $history,
             $keystore,
             $this->createStub(AuditLogger::class),
             new ImmediateTransactionManager(),

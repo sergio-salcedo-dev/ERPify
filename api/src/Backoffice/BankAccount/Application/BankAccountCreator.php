@@ -6,6 +6,7 @@ namespace Erpify\Backoffice\BankAccount\Application;
 
 use Erpify\Backoffice\Bank\Domain\Repository\BankExistenceChecker;
 use Erpify\Backoffice\BankAccount\Application\Command\CreateBankAccountCommand;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Shared\Event\Domain\EventBus;
@@ -44,11 +45,13 @@ final readonly class BankAccountCreator
             Uuid::generate(),
             $organizationId,
             $command->bankId,
-            $command->holderName,
-            $command->iban,
-            $command->bic,
-            $command->alias,
-            $command->currency,
+            new BankAccountDetails(
+                $command->holderName,
+                $command->iban,
+                $command->bic,
+                $command->alias,
+                $command->currency,
+            ),
         );
 
         $this->validator->ensure($account);

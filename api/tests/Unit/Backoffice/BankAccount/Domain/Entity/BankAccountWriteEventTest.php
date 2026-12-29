@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity;
 
 use DateTimeInterface;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountDeletedDomainEvent;
@@ -12,7 +13,6 @@ use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountStatusChangedDomainEve
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountUpdatedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotClosedException;
 use Erpify\Shared\Clock\Domain\SystemClock;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Tests\Double\Clock\FixedClock;
 use Erpify\Tests\Support\PHPUnit\FreezeSystemClockExtension;
 use Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother\BankAccountMother;
@@ -40,13 +40,12 @@ final class BankAccountWriteEventTest extends TestCase
     {
         $account = BankAccountMother::drained(bic: 'DEUTDEFFXXX', alias: 'Old Alias');
 
-        $account->update(
+        $account->update(new BankAccountDetails(
             'Globex Renamed',
             'fr14 2004 1010 0505 0001 3M02 606',
             'bnpafrppxxx',
             'New Alias',
-            Currency::EUR,
-        );
+        ));
 
         $this->assertSame('Globex Renamed', $account->getHolderName());
         $this->assertSame('FR1420041010050500013M02606', $account->getIban());
@@ -63,7 +62,7 @@ final class BankAccountWriteEventTest extends TestCase
     {
         $account = BankAccountMother::drained(bic: 'DEUTDEFFXXX', alias: 'Treasury');
 
-        $account->update('Holder', 'DE89370400440532013000', null, null, Currency::EUR);
+        $account->update(new BankAccountDetails('Holder', 'DE89370400440532013000'));
 
         $this->assertNull($account->getBic());
         $this->assertNull($account->getAlias());
@@ -78,7 +77,7 @@ final class BankAccountWriteEventTest extends TestCase
         $account = BankAccountMother::drained();
 
         SystemClock::set(FixedClock::at($updatedAt));
-        $account->update('Holder', 'DE89370400440532013000', null, null, Currency::EUR);
+        $account->update(new BankAccountDetails('Holder', 'DE89370400440532013000'));
 
         $this->assertSame($createdAt, $account->getCreatedAt()->format(DateTimeInterface::ATOM));
         $this->assertSame($updatedAt, $account->getUpdatedAt()->format(DateTimeInterface::ATOM));

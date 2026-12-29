@@ -56,6 +56,25 @@ final class MigrationColumnDefaultGateTest extends TestCase
         );
     }
 
+    #[Test]
+    public function itFindsNoColumnStatementItCannotRead(): void
+    {
+        $unread = [];
+
+        foreach (MigrationColumnDefaults::migrationFilesIn($this->migrationsDirectory()) as $path) {
+            $source = \file_get_contents($path);
+            $this->assertIsString($source);
+            $statements = MigrationColumnDefaults::unreadableColumnStatementsIn($source);
+
+            if ([] !== $statements) {
+                $unread[\basename($path)] = $statements;
+            }
+        }
+
+        $this->assertSame([], $unread, 'Add or tighten a column in a plain literal, one statement per table: inside '
+            . 'a sprintf(), a heredoc or a concatenation the sweep above does not see it.');
+    }
+
     /**
      * The exemptions are the whole reason the sweep above can be trusted, and they are also the only way
      * to defeat it, so they are asserted literally: growing the list is an edit to THIS test, in the diff,

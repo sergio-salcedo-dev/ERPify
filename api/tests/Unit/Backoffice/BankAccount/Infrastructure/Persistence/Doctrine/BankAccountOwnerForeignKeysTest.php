@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine;
 
+use Closure;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine as Listeners;
-use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener;
+use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener as Listener;
 use Erpify\Tests\Support\Persistence\SchemaFixture;
 use Erpify\Tests\Support\Persistence\SchemaShape;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -24,19 +25,20 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Listeners\BankAccountOrganizationForeignKeySchemaListener::class)]
 #[CoversClass(Listeners\BankAccountEvidenceOrganizationForeignKeySchemaListener::class)]
 #[CoversClass(Listeners\BankAccountEvidenceAccountForeignKeySchemaListener::class)]
-#[CoversClass(InjectedForeignKeySchemaListener::class)]
+#[CoversClass(Listener::class)]
 final class BankAccountOwnerForeignKeysTest extends TestCase
 {
     /**
-     * @param non-empty-string $table
-     * @param non-empty-string $referenced
-     * @param list<string>     $columns
-     * @param list<string>     $referencedColumns
+     * @param Closure(): Listener $listener
+     * @param non-empty-string    $table
+     * @param non-empty-string    $referenced
+     * @param list<string>        $columns
+     * @param list<string>        $referencedColumns
      */
     #[Test]
     #[DataProvider('provideTheKeyIsInTheSchemaCases')]
     public function theKeyIsInTheSchema(
-        InjectedForeignKeySchemaListener $listener,
+        Closure $listener,
         string $table,
         string $foreignKey,
         string $referenced,
@@ -50,7 +52,7 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
         ;
         $args = new GenerateSchemaEventArgs($this->createStub(EntityManagerInterface::class), $schema);
 
-        $listener->postGenerateSchema($args);
+        $listener()->postGenerateSchema($args);
 
         $injected = $args->getSchema()->getTable($table);
         $this->assertSame([$foreignKey], \array_keys($injected->getForeignKeys()));
@@ -61,8 +63,10 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
     }
 
     /**
+     * Closures, because what a provider builds is built before coverage starts.
+     *
      * @return iterable<string, array{
-     *     InjectedForeignKeySchemaListener,
+     *     Closure(): Listener,
      *     non-empty-string,
      *     string,
      *     non-empty-string,
@@ -73,7 +77,7 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
     public static function provideTheKeyIsInTheSchemaCases(): iterable
     {
         yield 'an account to its organization' => [
-            new Listeners\BankAccountOrganizationForeignKeySchemaListener(),
+            static fn (): Listener => new Listeners\BankAccountOrganizationForeignKeySchemaListener(),
             'bank_account',
             'fk_bank_account_organization',
             'organization',
@@ -81,7 +85,7 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
             ['id'],
         ];
         yield 'evidence to its organization' => [
-            new Listeners\BankAccountEvidenceOrganizationForeignKeySchemaListener(),
+            static fn (): Listener => new Listeners\BankAccountEvidenceOrganizationForeignKeySchemaListener(),
             'bank_account_evidence',
             'fk_bank_account_evidence_organization',
             'organization',
@@ -89,7 +93,7 @@ final class BankAccountOwnerForeignKeysTest extends TestCase
             ['id'],
         ];
         yield 'evidence to an account of its organization' => [
-            new Listeners\BankAccountEvidenceAccountForeignKeySchemaListener(),
+            static fn (): Listener => new Listeners\BankAccountEvidenceAccountForeignKeySchemaListener(),
             'bank_account_evidence',
             'fk_bank_account_evidence_organization_account',
             'bank_account',

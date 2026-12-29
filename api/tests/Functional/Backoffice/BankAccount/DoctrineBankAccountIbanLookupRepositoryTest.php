@@ -7,10 +7,10 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Projection\BankAccountCollectionRow;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountIbanLookupRepository;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Functional\SeatsAnOrganization;
 use Erpify\Tests\Support\Database\OwnerConnection;
@@ -122,11 +122,7 @@ final class DoctrineBankAccountIbanLookupRepositoryTest extends KernelTestCase
             Uuid::v7()->toRfc4122(),
             FixedTenantContext::ORGANIZATION_ID,
             $bankId,
-            'Globex Corporation',
-            self::MATCHING_IBAN,
-            null,
-            null,
-            Currency::EUR,
+            new BankAccountDetails('Globex Corporation', self::MATCHING_IBAN),
         );
 
         $this->entityManager->persist($account);

@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
+use Erpify\Backoffice\BankAccount\Application\SubjectStanding;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Erpify\Tests\Double\Tenancy\FixedTenantContext;
@@ -19,8 +20,8 @@ use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The erasure run for one organization with the id of another's account: nothing to erase, and above all its key, which
- * names no organization, is still there. A destroyed key cannot be brought back.
+ * The erasure run for one organization with the id of another's account: refused as an id it never held, and above all
+ * its key, which names no organization, is still there. A destroyed key cannot be brought back.
  *
  * @internal
  */
@@ -62,7 +63,7 @@ final class EraseAnotherOrganizationsSubjectFunctionalTest extends KernelTestCas
     }
 
     #[Test]
-    public function aLiveAccountIsNothingToErase(): void
+    public function aLiveAccountIsOneItNeverHeld(): void
     {
         $this->assertNothingIsErasedForTheOther();
 
@@ -85,12 +86,34 @@ final class EraseAnotherOrganizationsSubjectFunctionalTest extends KernelTestCas
         $this->assertSame(0, $this->liveKeys());
     }
 
+    #[Test]
+    public function aKeyNoEventAccountsForIsLeftAndReported(): void
+    {
+        $ownerless = Uuid::generate();
+        $this->connection->executeStatement(
+            'UPDATE dek_keystore SET encryption_scope_id = :ownerless WHERE encryption_scope_id = :scope',
+            ['ownerless' => 'BankAccount:' . $ownerless, 'scope' => $this->scope()],
+        );
+        $this->accountId = $ownerless;
+        $this->enterOrganization();
+
+        $result = $this->service(EraseBankAccountSubject::class)->execute($ownerless);
+
+        $this->assertSame(SubjectStanding::KeyWithoutOwner, $result->standing);
+        $this->assertFalse($result->erasedAnything());
+        $this->assertSame(1, $this->liveKeys());
+    }
+
     private function assertNothingIsErasedForTheOther(): void
     {
         $this->enterOrganization();
-        $result = $this->service(EraseBankAccountSubject::class)->execute($this->accountId);
+        $eraser = $this->service(EraseBankAccountSubject::class);
+        $result = $eraser->execute($this->accountId);
 
         $this->assertFalse($result->erasedAnything());
+        $this->assertSame(SubjectStanding::NeverHeld, $result->standing);
+        $this->assertSame(SubjectStanding::NeverHeld, $eraser->standingOf($this->accountId));
+        $this->assertSame(SubjectStanding::NeverHeld, $eraser->standingOf(Uuid::generate()));
         $this->assertSame(1, $this->liveKeys());
         $this->assertSame(0, $this->connection->fetchOne(
             "SELECT COUNT(*) FROM audit_log WHERE action = 'GDPR_SUBJECT_ERASED' "

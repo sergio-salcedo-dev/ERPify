@@ -26,8 +26,8 @@ use Override;
  * log refuses an account event that names no organization, which the previous image writes: that image can neither
  * create, change nor delete an account until `down()` has run.
  *
- * `down()` refuses while the accounts or their events belong to more than one organization: the version it returns to
- * shows every account to everybody, and the owner of an event would be lost. It leaves the events renumbered.
+ * `down()` refuses on the same condition, whoever the accounts belong to: the version it returns to shows every account
+ * to everybody, and with a second organization there `up()` would refuse for ever after. It leaves the events renumbered.
  */
 final class Version20261229020000 extends AbstractMigration
 {
@@ -42,20 +42,19 @@ final class Version20261229020000 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->abortIf(
-            $this->holds("SELECT EXISTS (SELECT 1 FROM bank_account) OR EXISTS (SELECT 1 FROM event_store WHERE aggregate_type = 'Backoffice.BankAccount')")
-                && !$this->holds('SELECT COUNT(*) = 1 FROM organization'),
+            $this->holdsAccountsWithoutOneOwner(),
             'The existing bank accounts can be given to an organization only when there is exactly one.',
         );
 
-        foreach (self::TABLES as $table) {
-            $this->addSql(\sprintf('ALTER TABLE %s ADD organization_id UUID', $table));
-            $this->addSql(\sprintf('UPDATE %s SET organization_id = (SELECT id FROM organization)', $table));
-            $this->addSql(\sprintf('ALTER TABLE %s ALTER organization_id SET NOT NULL', $table));
-            $this->addSql(\sprintf(
-                'ALTER TABLE %1$s ADD CONSTRAINT fk_%1$s_organization FOREIGN KEY (organization_id) REFERENCES organization (id)',
-                $table,
-            ));
-        }
+        $this->addSql('ALTER TABLE bank_account ADD organization_id UUID');
+        $this->addSql('UPDATE bank_account SET organization_id = (SELECT id FROM organization)');
+        $this->addSql('ALTER TABLE bank_account ALTER organization_id SET NOT NULL');
+        $this->addSql('ALTER TABLE bank_account ADD CONSTRAINT fk_bank_account_organization FOREIGN KEY (organization_id) REFERENCES organization (id)');
+
+        $this->addSql('ALTER TABLE bank_account_evidence ADD organization_id UUID');
+        $this->addSql('UPDATE bank_account_evidence SET organization_id = (SELECT id FROM organization)');
+        $this->addSql('ALTER TABLE bank_account_evidence ALTER organization_id SET NOT NULL');
+        $this->addSql('ALTER TABLE bank_account_evidence ADD CONSTRAINT fk_bank_account_evidence_organization FOREIGN KEY (organization_id) REFERENCES organization (id)');
 
         $this->addSql('CREATE UNIQUE INDEX uniq_bank_organization_id ON bank (organization_id, id)');
 
@@ -105,13 +104,8 @@ final class Version20261229020000 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->abortIf(
-            $this->holds(
-                'SELECT COUNT(DISTINCT organization_id) > 1 FROM ('
-                . 'SELECT organization_id FROM bank_account '
-                . "UNION ALL SELECT tenant_id FROM event_store WHERE aggregate_type = 'Backoffice.BankAccount'"
-                . ') owners',
-            ),
-            'The bank accounts, or their history, belong to more than one organization, and the previous version shows every account to everybody.',
+            $this->holdsAccountsWithoutOneOwner(),
+            'There are bank accounts, or their history, and more than one organization: the previous version shows every account to everybody, and this migration could not be run again.',
         );
 
         foreach (self::TABLES as $table) {
@@ -142,8 +136,13 @@ final class Version20261229020000 extends AbstractMigration
         $this->addSql('ALTER TABLE bank_account_evidence ADD CONSTRAINT fk_bank_account_evidence_account FOREIGN KEY (bank_account_id) REFERENCES bank_account (id)');
     }
 
-    private function holds(string $question): bool
+    /** The state neither direction can leave: `up()` would not know whose the accounts are. */
+    private function holdsAccountsWithoutOneOwner(): bool
     {
-        return true === $this->connection->fetchOne($question);
+        return true === $this->connection->fetchOne(
+            '(SELECT (EXISTS (SELECT 1 FROM bank_account) '
+            . "OR EXISTS (SELECT 1 FROM event_store WHERE aggregate_type = 'Backoffice.BankAccount')) "
+            . 'AND (SELECT COUNT(*) <> 1 FROM organization))',
+        );
     }
 }

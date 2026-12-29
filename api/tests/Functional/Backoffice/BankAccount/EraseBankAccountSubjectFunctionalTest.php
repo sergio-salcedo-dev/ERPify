@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
+use Erpify\Backoffice\BankAccount\Application\SubjectStanding;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountHasLiveEvidence;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\DbalBankAccountHistory;
@@ -76,6 +77,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 
             $rerun = $this->eraser()->execute($accountId);
 
+            $this->assertSame(SubjectStanding::NothingLeft, $rerun->standing, 'it held it, and nothing is left');
             $this->assertFalse($rerun->liveRecordErased, 'idempotent: nothing left to remove');
             $this->assertFalse($rerun->keyDestroyed, 'idempotent: the key is already gone');
             $this->assertSame(1, $this->subjectErasedRows($connection, $scope), 'a no-op re-run does not self-audit');
@@ -91,6 +93,7 @@ final class EraseBankAccountSubjectFunctionalTest extends KernelTestCase
 
             $result = $this->eraser()->execute($accountId);
 
+            $this->assertSame(SubjectStanding::NeverHeld, $result->standing);
             $this->assertFalse($result->liveRecordErased);
             $this->assertFalse($result->keyDestroyed);
             $this->assertFalse($result->erasedAnything(), 'a mistyped but well-formed id erases nothing');

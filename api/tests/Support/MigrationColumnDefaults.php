@@ -37,14 +37,14 @@ namespace Erpify\Tests\Support;
  * reversal or growing the exemption list the gate keeps closed.
  *
  * Declared blind spots — a green proves the listed shapes are absent, nothing more:
- *  - Only the FIRST quoted literal of each `addSql()` is read, so SQL assembled by concatenating chunks is
- *    truncated. The one migration in the tree that concatenates builds a `CREATE TABLE`, which this rule
- *    does not look at.
+ *  - Only the quoted literal each `addSql()` begins with is read, with the literals of its own quote style concatenated
+ *    to it. Column DDL spelled anywhere else in the call (inside a `sprintf()` or a heredoc, or after a variable) is
+ *    not judged but refused, by {@see unreadableColumnStatementsIn()}: a column goes in a plain literal.
  *  - The table is read from `ALTER TABLE`; a column statement reaching a table any other way is filed under
  *    `?` and shares that bucket with every other such statement in the file.
  *  - A source declaring no method at all is taken to BE an `up()` body, which is what the rule fixtures are.
  *    A migration class that reached `addSql()` from a helper method would go unread.
- *  - SQL built from a variable, a heredoc, or a loop is not read at all.
+ *  - SQL that reaches the call in a variable is neither read nor refused.
  *  - A column definition is taken to end at the next comma, which is what separates two `ADD` clauses in
  *    one statement. A type carrying a comma (`NUMERIC(10, 2)`) would truncate its own definition and read
  *    as nullable; the tree has none.
@@ -82,7 +82,7 @@ final class MigrationColumnDefaults
     ];
 
     /**
-     * The first quoted literal handed to `addSql()`, in either PHP quote style with escapes honoured.
+     * The quoted literal that begins what is handed to `addSql()`, in either PHP quote style with escapes honoured.
      * Reading statements rather than raw file text is what lets a column definition contain a quoted SQL
      * literal — `DEFAULT 'ACTIVE' NOT NULL` — without the scan stopping at it and calling the column
      * nullable.
@@ -111,6 +111,16 @@ final class MigrationColumnDefaults
 
     /** `ALTER TABLE [IF EXISTS] <table>` — what qualifies a column name into an identity. */
     private const string ALTERED_TABLE = '/\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?([A-Za-z_]\w*)/i';
+
+    /** Where one literal is concatenated to the next of its quote style. */
+    private const string SEAMS = '/\'\s*\.\s*\'|"\s*\.\s*"/';
+
+    /** One whole `addSql()` argument. The tree ends every such call with `);`, which no SQL in it holds. */
+    private const string ADDED_SQL = '/addSql\((.*?)\);/s';
+
+    /** `ADD` of a column, whatever stands for its name, or its tightening: what a literal this rule skips may hide. */
+    private const string COLUMN_DDL = '/\bADD\s+(?!CONSTRAINT\b|CHECK\b|PRIMARY\b|UNIQUE\b|FOREIGN\b|EXCLUDE\b)'
+        . '|\bSET\s+NOT\s+NULL\b/i';
 
     /** A method declaration, read only to find where `up()` stops. */
     private const string METHOD_DECLARATION = '/\bfunction\s+([A-Za-z_]\w*)\s*\(/';
@@ -216,7 +226,7 @@ final class MigrationColumnDefaults
      */
     public static function statementsIn(string $source): array
     {
-        \preg_match_all(self::SQL_LITERAL, self::upBodyOf($source), $matches, PREG_SET_ORDER);
+        \preg_match_all(self::SQL_LITERAL, self::joinedUpBodyOf($source), $matches, PREG_SET_ORDER);
 
         $statements = [];
 
@@ -225,6 +235,26 @@ final class MigrationColumnDefaults
         }
 
         return $statements;
+    }
+
+    /**
+     * The `addSql()` arguments of `up()` that add or tighten a column outside the one literal the rule reads.
+     *
+     * @return list<string>
+     */
+    public static function unreadableColumnStatementsIn(string $source): array
+    {
+        \preg_match_all(self::ADDED_SQL, self::joinedUpBodyOf($source), $matches);
+
+        return \array_values(\array_filter(
+            \array_map(
+                static fn (string $argument): string => \trim(
+                    \preg_replace(self::SQL_LITERAL, '', 'addSql(' . $argument, 1) ?? $argument,
+                ),
+                $matches[1],
+            ),
+            static fn (string $unread): bool => 1 === \preg_match(self::COLUMN_DDL, $unread),
+        ));
     }
 
     /**
@@ -280,6 +310,13 @@ final class MigrationColumnDefaults
         }
 
         return $segments;
+    }
+
+    private static function joinedUpBodyOf(string $source): string
+    {
+        $body = self::upBodyOf($source);
+
+        return \preg_replace(self::SEAMS, '', $body) ?? $body;
     }
 
     /**

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Erpify\Backoffice\BankAccount\Infrastructure\Cli;
 
 use Erpify\Backoffice\BankAccount\Application\EraseBankAccountSubject;
+use Erpify\Backoffice\BankAccount\Application\SubjectStanding;
 use Erpify\Shared\Console\Infrastructure\ConfirmedErasureCommand;
 use Erpify\Shared\Console\Infrastructure\ThrowableSummary;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Erpify\Shared\Tenancy\Infrastructure\Console\OrganizationOption;
 use Erpify\Shared\Uuid\Domain\Uuid;
 use Override;
@@ -28,15 +30,19 @@ use Throwable;
  * erasure endpoint would be a footgun. Synchronous: the scope is one subject, not a sweep.
  *
  * **Exit codes are this command's contract with an unattended caller**, which reads `$?` and never the screen:
- * `SUCCESS` means the subject is erased, that the no-op the operator asked for (`--dry-run`, or a
- * confirmation answered "no") happened, or that there was nothing left to erase — a valid id naming no
- * subject of the organization, which is where a typo'd-but-well-formed id and another organization's account land;
- * `FAILURE` means the erasure was attempted and did not complete;
- * `INVALID` means no erasure was attempted and the command line is what needs repairing — a malformed id, or
- * a confirmation this run could not put. `INVALID` is the one code a caller must not retry on. What makes the
+ * `SUCCESS` means the subject is erased, by this run or by an earlier one, or that the no-op the operator asked for
+ * (a confirmation answered "no", or a `--dry-run` that would have succeeded) happened;
+ * `FAILURE` means the erasure was attempted and did not complete, or that a key exists for the id and no event says
+ * whose account it sealed: somebody has to find out, and until then nothing is erased;
+ * `INVALID` means nothing was erased and the command line is what needs repairing: a malformed id, a confirmation
+ * this run could not put, or an id the organization never held, where a mistyped one and another organization's
+ * account land with the same words. `INVALID` is the one code a caller must not retry on. What makes the
  * distinction matter more here than in a reversible command: the key destruction is a crypto-shred, so a run
  * that reports success without performing it leaves the subject's PII readable while the compliance record
  * says otherwise.
+ *
+ * `--dry-run` reads how the subject stands and answers with the same words and the same code. What it does not look at
+ * is the evidence of the account: a document that is not erased refuses the erasure itself.
  *
  * Three spellings suppress the refusal's own message while still refusing: `--quiet`, `--silent`, and a
  * negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run that means to erase passes
@@ -52,6 +58,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
 {
     public function __construct(
         private readonly EraseBankAccountSubject $eraser,
+        private readonly TenantContext $tenant,
     ) {
         parent::__construct();
     }
@@ -71,10 +78,12 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
                 never deleted — the trail survives, its PII just becomes unrecoverable. The account is looked for
                 in the organization of <comment>--organization</comment> alone.
 
-                Exit codes: <comment>0</comment> erased, the no-op you asked for, or nothing left to
-                erase; <comment>1</comment> the erasure was attempted and failed; <comment>2</comment> nothing
-                was attempted and the command line needs fixing — a malformed id, or a confirmation this run
-                could not put. Do not retry on <comment>2</comment>. A run that cannot be asked
+                Exit codes: <comment>0</comment> erased, by this run or an earlier one, or you answered no;
+                <comment>1</comment> the erasure was attempted and failed, or there is a key for this id with no
+                known owner; <comment>2</comment> nothing was erased and the command line needs fixing: a
+                malformed id, an id the organization never held, or a confirmation this run could not put.
+                Do not retry on <comment>2</comment>. <comment>--dry-run</comment> answers with the same codes and
+                erases nothing. A run that cannot be asked
                 (<comment>--no-interaction</comment>, a closed or already-exhausted stdin,
                 <comment>--quiet</comment>, <comment>--silent</comment>, or a negative
                 <comment>SHELL_VERBOSITY</comment>) needs <comment>--force</comment> to erase.
@@ -98,15 +107,16 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
             return Command::INVALID;
         }
 
+        $io->writeln(\sprintf('Organization: %s', $this->tenant->organizationId()));
         $io->writeln(\sprintf('Bank account: %s', $bankAccountId));
 
         $preflight = $this->preflight($io, $input);
 
-        if (null !== $preflight) {
-            return $preflight;
+        if (true === $input->getOption('dry-run')) {
+            return $this->preview($io, $bankAccountId);
         }
 
-        return $this->eraseAndReport($io, $bankAccountId);
+        return $preflight ?? $this->eraseAndReport($io, $bankAccountId);
     }
 
     #[Override]
@@ -126,9 +136,7 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
         }
 
         if (!$result->erasedAnything()) {
-            $io->warning('Nothing to erase — the organization holds no live record and no key of this subject.');
-
-            return Command::SUCCESS;
+            return $this->reportUntouched($io, $result->standing);
         }
 
         $io->success(\sprintf(
@@ -139,5 +147,40 @@ final class EraseBankAccountSubjectCommand extends ConfirmedErasureCommand
         ));
 
         return Command::SUCCESS;
+    }
+
+    private function preview(SymfonyStyle $io, string $bankAccountId): int
+    {
+        try {
+            $standing = $this->eraser->standingOf($bankAccountId);
+        } catch (Throwable $throwable) {
+            $io->error(\sprintf('The subject could not be read: %s', ThrowableSummary::of($throwable)));
+
+            return Command::FAILURE;
+        }
+
+        return $this->reportUntouched($io, $standing);
+    }
+
+    private function reportUntouched(SymfonyStyle $io, SubjectStanding $standing): int
+    {
+        switch ($standing) {
+            case SubjectStanding::ToErase:
+                $io->note('There is something to erase.');
+
+                return Command::SUCCESS;
+            case SubjectStanding::NothingLeft:
+                $io->warning('Nothing to erase: the organization held this account, and no record or key is left.');
+
+                return Command::SUCCESS;
+            case SubjectStanding::NeverHeld:
+                $io->error('Not erased: this organization never held an account with this id.');
+
+                return Command::INVALID;
+            case SubjectStanding::KeyWithoutOwner:
+                $io->error('Not erased: a key exists for this id, with no known owner.');
+
+                return Command::FAILURE;
+        }
     }
 }

@@ -377,9 +377,11 @@ carries `organization_id` and every query names it. Decisions:
    not an error, for one with no row. The log outlives the organization, so whatever deletes one has to leave a rebuild
    able to run.
 8. **Migration.** Add the column nullable, fill it from the only organization, refuse when there is not exactly one
-   *and* there are rows, their events counted as rows, then `SET NOT NULL`. The column never has a database default, because a default is a guess at an
-   owner. `down()` refuses once rows of two organizations exist. The aggregate's events are backfilled in the same
-   migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
+   *and* there are rows, their events counted as rows, then `SET NOT NULL`. The column never has a database default,
+   because a default is a guess at an owner. **`down()` refuses on the same condition as `up()`**, organizations counted
+   and not owners: with a second organization that owns nothing it would pass, and `up()` could then never run again.
+   Write each `ADD` and `SET NOT NULL` as a plain literal, never through `sprintf()`: `MigrationColumnDefaultGateTest`
+   reads the literal, and refuses column DDL it cannot read. The aggregate's events are backfilled in the same migration, renumbered per stream, and closed with a named `CHECK` on `event_store`:
    `event_store_<aggregate>_has_organization CHECK (aggregate_type <> '<type>' OR tenant_id IS NOT NULL)`, which `down()`
    drops first. Without it the previous image, or a stray writer, can log an event no reader accepts, and projections catch
    up inside the sign-in's transaction, so **one such row stops every sign-in**.
@@ -417,15 +419,18 @@ carries `organization_id` and every query names it. Decisions:
     runs through `OwnerConnection::entityManagerBeside()`: as the application, the policy would hide a forgotten
     predicate and the test would pass. Repeat the plan test as the application, since the policy is part of the plan.
     An operation on an aggregate that is gone, an erasure above all, has no row to ask whose it was: ask the event log
-    (`BankAccountHistory`), and answer another organization's id as one that never existed.
+    (`BankAccountHistory`), and answer another organization's id as one that never existed, which is an error and never
+    "already done".
 12. **Registries.** Drop the `unscoped until` suffix in `api/.tenancy-table-policy` and `api/.tenant-entry-points` and the
    `until` marks in `api/.tenant-isolation-policy`, and classify the column in `api/.person-reference-policy`.
 
 **A trigram index serves nobody behind a policy.** PostgreSQL evaluates the policy before any condition whose operator is
 not leakproof, and `LIKE`, `ILIKE` and the trigram operators are not, so it never uses them to search an index: the index
-costs every write and no reader of the application gets it. Do not create one on such a table, and drop the one it had in the migration that adds the policy.
-Do not mark a built-in function `LEAKPROOF`, which vouches for it in every table of the server, and do not go around the policy
-with a `SECURITY DEFINER` function, which the gate refuses. What serves instead:
+costs every write and no reader of the application gets it. Do not create one on such a table, and drop the one it had in
+the migration that adds the policy. Do not mark a built-in function `LEAKPROOF`, which vouches for it in every table of
+the server, and do not go around the policy with a `SECURITY DEFINER` function, which the gate refuses.
+`BankAccountListPlanFunctionalTest` builds the index and shows that the owner's plan reads it and the application's does
+not. What serves instead:
 
 - The keyset indexes led by the organization. A `contains` reads the organization's rows in the order of the page and
   stops when the page is full; one that matches nothing reads them all. Measured on `bank_account`, as `erpify_app`:

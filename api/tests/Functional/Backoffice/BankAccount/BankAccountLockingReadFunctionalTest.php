@@ -6,6 +6,7 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Repository\BankAccountRepository;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountRepository;
@@ -75,8 +76,7 @@ final class BankAccountLockingReadFunctionalTest extends KernelTestCase
                     $accountId,
                     FixedTenantContext::ORGANIZATION_ID,
                     $bankId,
-                    'Juan Pérez',
-                    $this->unusedIban($accountId),
+                    new BankAccountDetails('Juan Pérez', $this->unusedIban($accountId)),
                 ),
             );
             $this->entityManager->flush();

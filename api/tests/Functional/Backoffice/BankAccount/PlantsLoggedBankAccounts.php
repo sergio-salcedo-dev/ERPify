@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Shared\Event\Application\EventStore;
 
@@ -17,7 +18,12 @@ trait PlantsLoggedBankAccounts
         string $organizationId,
         string $bankId,
     ): void {
-        $account = BankAccount::create($accountId, $organizationId, $bankId, 'Juan Pérez', 'ES9121000418450200051332');
+        $account = BankAccount::create(
+            $accountId,
+            $organizationId,
+            $bankId,
+            new BankAccountDetails('Juan Pérez', 'ES9121000418450200051332'),
+        );
         $em->persist($account);
         $em->flush();
 

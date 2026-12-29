@@ -4,6 +4,10 @@ parameters:
         - ../../src
         - ../../tests
 
+    # Migrations live outside the autoloader; a test that loads one needs its class known here.
+    scanDirectories:
+        - ../../migrations
+
     # Temporary directory for PHPStan cache (speeds up subsequent runs)
     resultCachePath: ../../var/cache/phpstan
 

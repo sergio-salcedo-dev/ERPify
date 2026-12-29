@@ -27,6 +27,9 @@ use Throwable;
  */
 final class InMemoryBankAccountRepository implements BankAccountRepository
 {
+    /** @var list<string> the organization of each count, in order */
+    public array $receivedOrganizationIds = [];
+
     private bool $firstCallDone = false;
 
     public function __construct(
@@ -69,6 +72,8 @@ final class InMemoryBankAccountRepository implements BankAccountRepository
     #[Override]
     public function countByBankId(string $organizationId, string $bankId): int
     {
+        $this->receivedOrganizationIds[] = $organizationId;
+
         if (!$this->firstCallDone) {
             $this->firstCallDone = true;
 

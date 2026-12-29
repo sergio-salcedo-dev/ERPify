@@ -21,16 +21,14 @@ final readonly class DbalBankAccountHistory implements BankAccountHistory
     }
 
     #[Override]
-    public function belongedTo(string $organizationId, string $bankAccountId): bool
+    public function organizationOf(string $bankAccountId): ?string
     {
-        return true === $this->connection->fetchOne(
-            'SELECT EXISTS (SELECT 1 FROM event_store WHERE aggregate_id = CAST(:account AS UUID) '
-            . 'AND aggregate_type = :type AND tenant_id = CAST(:organization AS UUID))',
-            [
-                'account' => $bankAccountId,
-                'type' => BankAccountCreatedDomainEvent::aggregateType(),
-                'organization' => $organizationId,
-            ],
+        $organizationId = $this->connection->fetchOne(
+            'SELECT tenant_id FROM event_store WHERE aggregate_id = CAST(:account AS UUID) '
+            . 'AND aggregate_type = :type ORDER BY sequence LIMIT 1',
+            ['account' => $bankAccountId, 'type' => BankAccountCreatedDomainEvent::aggregateType()],
         );
+
+        return \is_string($organizationId) ? $organizationId : null;
     }
 }

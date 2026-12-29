@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Backoffice\BankAccount\Domain\Projection\BankAccountCollectionRow;
@@ -393,11 +394,7 @@ final class DoctrineBankAccountCollectionSearchRepositoryTest extends KernelTest
             Uuid::v7()->toRfc4122(),
             FixedTenantContext::ORGANIZATION_ID,
             $bankId,
-            $holderName,
-            $iban,
-            $bic,
-            $alias,
-            Currency::EUR,
+            new BankAccountDetails($holderName, $iban, $bic, $alias),
         );
         $account->changeStatus($status);
 

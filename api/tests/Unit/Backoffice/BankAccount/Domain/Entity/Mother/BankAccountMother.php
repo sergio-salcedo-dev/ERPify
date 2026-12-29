@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Erpify\Tests\Unit\Backoffice\BankAccount\Domain\Entity\Mother;
 
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Shared\Kernel\Domain\Enum\Currency;
@@ -26,7 +27,12 @@ final class BankAccountMother
         BankAccountStatus $status = BankAccountStatus::ACTIVE,
         string $organizationId = FixedTenantContext::ORGANIZATION_ID,
     ): BankAccount {
-        $account = BankAccount::create($id, $organizationId, $bankId, $holderName, $iban, $bic, $alias, $currency);
+        $account = BankAccount::create(
+            $id,
+            $organizationId,
+            $bankId,
+            new BankAccountDetails($holderName, $iban, $bic, $alias, $currency),
+        );
         $account->changeStatus($status);
 
         return $account;

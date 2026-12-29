@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Shared\Audit;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Iban;
 use Erpify\Shared\Audit\Application\AuditPiiAad;
@@ -30,6 +31,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * Runs inside a transaction that is always rolled back, so nothing escapes the shared dev database.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the capture, the encryptor and the two aggregates it is shown on
  */
 #[CoversClass(PiiDiffSealer::class)]
 final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
@@ -182,7 +185,12 @@ final class BankAccountAuditCryptoShreddingFunctionalTest extends KernelTestCase
         string $bic,
         ?string $alias = null,
     ): BankAccount {
-        return BankAccount::create($id, $this->seatOrganization(), $bankId, $holderName, $iban, $bic, $alias);
+        return BankAccount::create(
+            $id,
+            $this->seatOrganization(),
+            $bankId,
+            new BankAccountDetails($holderName, $iban, $bic, $alias),
+        );
     }
 
     /**

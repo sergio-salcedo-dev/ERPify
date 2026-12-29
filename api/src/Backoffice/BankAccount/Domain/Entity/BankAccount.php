@@ -7,6 +7,7 @@ namespace Erpify\Backoffice\BankAccount\Domain\Entity;
 use DateTimeInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountCreatedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountDeletedDomainEvent;
@@ -14,7 +15,6 @@ use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountSnapshot;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountStatusChangedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Event\BankAccountUpdatedDomainEvent;
 use Erpify\Backoffice\BankAccount\Domain\Exception\BankAccountNotClosedException;
-use Erpify\Backoffice\BankAccount\Domain\Iban;
 use Erpify\Shared\Audit\Domain\AuditedEntity;
 use Erpify\Shared\Audit\Domain\AuditResource;
 use Erpify\Shared\Audit\Domain\AuditWriteOperation;
@@ -78,7 +78,7 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         #[PersonalData]
         private string $holderName,
         /**
-         * Stored canonicalized: upper-case, no whitespace (see {@see canonicalizeIban()}). Unique within the
+         * Stored canonicalized: upper-case, no whitespace (see {@see BankAccountDetails}). Unique within the
          * organization, and compared directly — no separate normalized half needed.
          *
          * IBANs are ASCII-only by specification (ISO 13616). An IBAN is composed of:
@@ -93,7 +93,7 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         #[PersonalData]
         private string $iban,
         /**
-         * Stored canonicalized like the IBAN beside it (see {@see canonicalizeBic()}). The width is
+         * Stored canonicalized like the IBAN beside it (see {@see BankAccountDetails}). The width is
          * asserted here rather than left to {@see Assert\Bic}'s 8-or-11 rule alone: that rule holds
          * only while the canonicalizer strips exactly what the constraint strips, and the two are
          * separate literals. If they ever drift apart, this is what answers 422 instead of the column
@@ -136,11 +136,7 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
         string $id,
         string $organizationId,
         string $bankId,
-        string $holderName,
-        string $iban,
-        ?string $bic = null,
-        ?string $alias = null,
-        Currency $currency = Currency::EUR,
+        BankAccountDetails $details,
     ): self {
         Uuid::ensure($organizationId);
         Uuid::ensure($bankId);
@@ -149,11 +145,11 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
             $id,
             $organizationId,
             $bankId,
-            $holderName,
-            self::canonicalizeIban($iban),
-            self::canonicalizeBic($bic),
-            $alias,
-            $currency,
+            $details->holderName,
+            $details->iban,
+            $details->bic,
+            $details->alias,
+            $details->currency,
             BankAccountStatus::ACTIVE,
         );
 
@@ -168,32 +164,22 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
     }
 
     /**
-     * Re-canonicalizes the IBAN and upper-cases the BIC exactly as {@see create()} does, so an edited
-     * account stores the same canonical forms as a freshly created one. An edit that canonicalizes to
-     * the state already stored is a no-op — nothing mutates, `updatedAt` stands and nothing is
-     * recorded — so a redundant PUT stays idempotent. Otherwise records an updated event whose
-     * PII-free snapshot reflects the new state and bumped `updatedAt`.
+     * An edit whose details are the ones already stored, however they were spelled, is a no-op — nothing mutates,
+     * `updatedAt` stands and nothing is recorded — so a redundant PUT stays idempotent. Otherwise records an updated
+     * event whose PII-free snapshot reflects the new state and bumped `updatedAt`.
      */
-    public function update(
-        string $holderName,
-        string $iban,
-        ?string $bic,
-        ?string $alias,
-        Currency $currency,
-    ): void {
-        $canonicalIban = self::canonicalizeIban($iban);
-        $canonicalBic = self::canonicalizeBic($bic);
-
-        if ($this->alreadyStores($holderName, $canonicalIban, $canonicalBic, $alias, $currency)) {
+    public function update(BankAccountDetails $details): void
+    {
+        if ($this->alreadyStores($details)) {
             return;
         }
 
-        $this->holderName = $holderName;
-        $this->holderNameNormalized = NormalizedText::normalize($holderName);
-        $this->iban = $canonicalIban;
-        $this->bic = $canonicalBic;
-        $this->alias = $alias;
-        $this->currency = $currency;
+        $this->holderName = $details->holderName;
+        $this->holderNameNormalized = NormalizedText::normalize($details->holderName);
+        $this->iban = $details->iban;
+        $this->bic = $details->bic;
+        $this->alias = $details->alias;
+        $this->currency = $details->currency;
 
         $now = SystemClock::now();
         $this->updatedAt = $now;
@@ -313,44 +299,13 @@ final class BankAccount extends AggregateRoot implements AuditedEntity
     }
 
     /**
-     * Equality of the state the aggregate would persist, never of the raw arguments: `iban` and `bic`
-     * arrive canonicalized, `alias` deliberately does not — it is a nullable column with no
-     * normalization anywhere, so `''` and `null` are two different stored states.
+     * Strict on the alias too, which has no canonical form: it is a nullable column, so `''` and `null` are two
+     * different stored states.
      */
-    private function alreadyStores(
-        string $holderName,
-        string $canonicalIban,
-        ?string $canonicalBic,
-        ?string $alias,
-        Currency $currency,
-    ): bool {
+    private function alreadyStores(BankAccountDetails $details): bool
+    {
         return [$this->holderName, $this->iban, $this->bic, $this->alias, $this->currency]
-            === [$holderName, $canonicalIban, $canonicalBic, $alias, $currency];
-    }
-
-    private static function canonicalizeIban(string $iban): string
-    {
-        return Iban::canonicalize($iban);
-    }
-
-    /**
-     * Spaces go first because {@see Assert\Bic} strips them before it validates, so a grouped
-     * "DEUT DEFF" is accepted at the edge and must not then persist with the space inside.
-     *
-     * An absent BIC is the empty value `null`: an empty string from a direct API caller (the
-     * {@see Assert\Bic} constraint skips empty input) would otherwise persist as `''` and surface as
-     * `bic: ""` instead of `null`. The check runs after stripping, so a BIC of nothing but spaces is
-     * the same absence rather than a blank string.
-     */
-    private static function canonicalizeBic(?string $bic): ?string
-    {
-        $canonical = \str_replace(' ', '', $bic ?? '');
-
-        if ('' === $canonical) {
-            return null;
-        }
-
-        return \strtoupper($canonical);
+            === [$details->holderName, $details->iban, $details->bic, $details->alias, $details->currency];
     }
 
     private function snapshot(string $updatedAt): BankAccountSnapshot

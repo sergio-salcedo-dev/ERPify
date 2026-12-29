@@ -61,6 +61,16 @@ final readonly class LoggedEntityManager
      */
     public function orderedStatementOf(callable $read): array
     {
+        return $this->statementOf($read, 'ORDER BY');
+    }
+
+    /**
+     * @param callable(): mixed $read
+     *
+     * @return array{string, list<mixed>}
+     */
+    private function statementOf(callable $read, string $holding): array
+    {
         $this->sent->cleanLogs();
         $read();
 
@@ -70,20 +80,22 @@ final readonly class LoggedEntityManager
         foreach ($statements as [, , $context]) {
             $sql = $context['sql'] ?? '';
 
-            if (\str_contains($sql, 'ORDER BY')) {
+            if (\str_contains($sql, $holding)) {
                 return [$sql, \array_values($context['params'] ?? [])];
             }
         }
 
-        throw new RuntimeException('The read sent no ordered query.');
+        throw new RuntimeException(\sprintf('The read sent no statement holding "%s".', $holding));
     }
 
     /**
+     * The plan of the first query over a table that the read sent.
+     *
      * @param callable(): mixed $read
      */
     public function planOf(callable $read): string
     {
-        [$sql, $params] = $this->orderedStatementOf($read);
+        [$sql, $params] = $this->statementOf($read, ' FROM ');
         $plan = $this->connection->fetchOne('EXPLAIN (FORMAT JSON) ' . $sql, $params);
         \assert(\is_string($plan));
 

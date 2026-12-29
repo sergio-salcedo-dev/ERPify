@@ -7,6 +7,7 @@ namespace Erpify\Tests\Functional\Gate\TenantIsolation;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\BankAccountStatus;
@@ -289,15 +290,13 @@ final readonly class TwoOrganizations
             $accounts['bankAccount'],
             $organizationId,
             $bankId,
-            $accounts['holderName'],
-            $accounts['iban'],
+            new BankAccountDetails($accounts['holderName'], $accounts['iban']),
         ));
         $closed = BankAccount::create(
             $accounts['closedBankAccount'],
             $organizationId,
             $bankId,
-            $accounts['closedHolderName'],
-            $accounts['closedIban'],
+            new BankAccountDetails($accounts['closedHolderName'], $accounts['closedIban']),
         );
         $closed->changeStatus(BankAccountStatus::CLOSED);
         $this->keep($closed);

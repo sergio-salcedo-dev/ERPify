@@ -30,12 +30,12 @@ use Erpify\Shared\Uuid\Domain\Uuid;
  * key — before the same transaction destroys that key, and the `GDPR_SUBJECT_ERASED` security entry commits
  * with them, so a destroyed key always has its evidence row. It is not a business deletion (no domain event,
  * no CLOSED-only lifecycle guard); the compliance record is that security entry plus the surviving,
- * now-unreadable change rows. A subject with no live record and no keystore row is not an erasure at all: the
- * id names nothing this installation ever held, so a mistyped but well-formed id writes no tombstone and no
- * evidence. Nor is one with no live record that the organization never held: keystore scopes name no organization, so
- * the account's history is what keeps one organization from destroying the key of another's, and the answer is the
- * same as for an id that names nothing. Idempotent: a re-run finds nothing live and an already-destroyed key, erases
+ * now-unreadable change rows. Idempotent: a re-run finds nothing live and an already-destroyed key, erases
  * nothing and skips the self-audit.
+ *
+ * Keystore scopes name no organization, so for an account whose record is gone the event log says whose it was, and
+ * what is not this organization's is never touched. {@see SubjectStanding} separates the answers, because an id nobody
+ * recognises must not read as an erasure already done.
  *
  * A subject whose account still holds evidence that is not erased is refused with the deletion's own 409
  * (`bank-account-has-live-evidence`) before anything changes: the documents are erased one by one through their own
@@ -79,17 +79,10 @@ final readonly class EraseBankAccountSubject
             $account = $this->bankAccountRepository->findByIdForUpdate($organizationId, $canonicalId);
             $liveRecordErased = $account instanceof BankAccount;
 
-            // Without a live record, only a keystore row of an account the organization held makes this an erasure.
-            // The row is locked in this same transaction as the destroy, so a concurrent erasure cannot change it
-            // in between; an absent row has nothing to lock, and a mint that lands after this read belongs to a
-            // record created later.
-            $holdsItsKey = $liveRecordErased || (
-                $this->history->belongedTo($organizationId, $canonicalId)
-                && KeyState::Absent !== $this->keystore->lockState($scope)
-            );
+            $standing = $this->standing($organizationId, $canonicalId, $scope, $liveRecordErased);
 
-            if (!$holdsItsKey) {
-                return new SubjectErasureResult($scope->toString(), false, false);
+            if (SubjectStanding::ToErase !== $standing) {
+                return SubjectErasureResult::untouched($scope->toString(), $standing);
             }
 
             if ($liveRecordErased) {
@@ -106,7 +99,7 @@ final readonly class EraseBankAccountSubject
 
             $keyDestroyed = $this->keystore->destroy($scope, DestroyReason::Erasure);
 
-            $result = new SubjectErasureResult($scope->toString(), $liveRecordErased, $keyDestroyed);
+            $result = SubjectErasureResult::erased($scope->toString(), $liveRecordErased, $keyDestroyed);
 
             if ($result->erasedAnything()) {
                 $this->auditLogger->log(self::ERASURE_ACTION, AuditLevel::SECURITY, null, [
@@ -116,5 +109,53 @@ final readonly class EraseBankAccountSubject
 
             return $result;
         });
+    }
+
+    /**
+     * What {@see execute()} would find, changing nothing. Evidence that is not erased is not looked at: it refuses the
+     * erasure of a subject that stands {@see SubjectStanding::ToErase}.
+     */
+    public function standingOf(string $bankAccountId): SubjectStanding
+    {
+        Uuid::ensure($bankAccountId);
+        $canonicalId = \strtolower($bankAccountId);
+        $organizationId = $this->tenant->organizationId();
+
+        return $this->transactionManager->transactional(fn (): SubjectStanding => $this->standing(
+            $organizationId,
+            $canonicalId,
+            EncryptionScopeId::forBankAccount($canonicalId),
+            $this->bankAccountRepository->findById($organizationId, $canonicalId) instanceof BankAccount,
+        ));
+    }
+
+    /**
+     * The keystore row is locked in the caller's transaction, the one that destroys the key, so a concurrent erasure
+     * cannot change it in between; an absent row has nothing to lock, and a mint that lands after this read belongs to
+     * a record created later. Another organization's row is not even locked.
+     */
+    private function standing(
+        string $organizationId,
+        string $canonicalId,
+        EncryptionScopeId $scope,
+        bool $holdsTheRecord,
+    ): SubjectStanding {
+        if ($holdsTheRecord) {
+            return SubjectStanding::ToErase;
+        }
+
+        $owner = $this->history->organizationOf($canonicalId);
+
+        if (null !== $owner && $owner !== $organizationId) {
+            return SubjectStanding::NeverHeld;
+        }
+
+        $key = $this->keystore->lockState($scope);
+
+        if (null === $owner) {
+            return KeyState::Absent === $key ? SubjectStanding::NeverHeld : SubjectStanding::KeyWithoutOwner;
+        }
+
+        return KeyState::Live === $key ? SubjectStanding::ToErase : SubjectStanding::NothingLeft;
     }
 }

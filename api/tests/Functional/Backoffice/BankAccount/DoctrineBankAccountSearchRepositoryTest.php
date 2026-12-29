@@ -7,9 +7,9 @@ namespace Erpify\Tests\Functional\Backoffice\BankAccount;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Infrastructure\Persistence\Doctrine\DoctrineBankAccountSearchRepository;
-use Erpify\Shared\Kernel\Domain\Enum\Currency;
 use Erpify\Shared\Search\Domain\NavigationDirection;
 use Erpify\Shared\Search\Domain\Page;
 use Erpify\Shared\Search\Domain\SearchCriteria;
@@ -148,11 +148,7 @@ final class DoctrineBankAccountSearchRepositoryTest extends KernelTestCase
             Uuid::v7()->toRfc4122(),
             $this->organizationId,
             $bankId,
-            $holderName,
-            $iban,
-            null,
-            null,
-            Currency::EUR,
+            new BankAccountDetails($holderName, $iban),
         ));
     }
 

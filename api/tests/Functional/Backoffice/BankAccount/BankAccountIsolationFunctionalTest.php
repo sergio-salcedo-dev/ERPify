@@ -10,6 +10,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Backoffice\Bank\Domain\Entity\Bank;
+use Erpify\Backoffice\BankAccount\Domain\BankAccountDetails;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccount;
 use Erpify\Backoffice\BankAccount\Domain\Entity\BankAccountEvidence;
 use Erpify\Backoffice\BankAccount\Domain\Enum\EvidenceKind;
@@ -156,8 +157,7 @@ final class BankAccountIsolationFunctionalTest extends KernelTestCase
             Uuid::generate(),
             $this->mine->getOrganizationId(),
             $this->mine->getBankId(),
-            'Somebody else',
-            self::IBAN,
+            new BankAccountDetails('Somebody else', self::IBAN),
         ));
     }
 
@@ -171,8 +171,7 @@ final class BankAccountIsolationFunctionalTest extends KernelTestCase
             Uuid::generate(),
             $this->mine->getOrganizationId(),
             $this->theirs->getBankId(),
-            'Across',
-            'DE89370400440532013000',
+            new BankAccountDetails('Across', 'DE89370400440532013000'),
         ));
     }
 
@@ -282,7 +281,12 @@ final class BankAccountIsolationFunctionalTest extends KernelTestCase
         $this->entityManager->persist(Bank::create($bankId, $organizationId, 'Shared Name', 'SHARED'));
         $this->entityManager->flush();
 
-        $account = BankAccount::create(Uuid::generate(), $organizationId, $bankId, 'Shared Holder', self::IBAN);
+        $account = BankAccount::create(
+            Uuid::generate(),
+            $organizationId,
+            $bankId,
+            new BankAccountDetails('Shared Holder', self::IBAN),
+        );
         $this->accounts->save($account);
 
         return $account;

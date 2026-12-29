@@ -10,8 +10,7 @@ use Erpify\Shared\Persistence\Infrastructure\InjectedForeignKeySchemaListener;
 
 /**
  * Keeps the foreign key from `bank_account` to `organization`, which no association derives because the organization is
- * referenced by id. An account whose organization is gone
- * would be a row no query can reach.
+ * referenced by id. An account whose organization is gone would be a row no query can reach.
  */
 #[AsDoctrineListener(event: ToolEvents::postGenerateSchema)]
 final class BankAccountOrganizationForeignKeySchemaListener extends InjectedForeignKeySchemaListener
