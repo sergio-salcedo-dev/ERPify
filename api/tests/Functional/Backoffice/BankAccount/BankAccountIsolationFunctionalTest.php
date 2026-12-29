@@ -202,6 +202,18 @@ final class BankAccountIsolationFunctionalTest extends KernelTestCase
     }
 
     #[Test]
+    public function anotherOrganizationsDocumentAsEvidenceIsRefusedByTheDatabase(): void
+    {
+        $evidence = new DoctrineBankAccountEvidenceRepository($this->entityManager);
+        $document = $this->documentOf($this->theirs->getOrganizationId());
+
+        $this->expectException(ForeignKeyConstraintViolationException::class);
+        $this->expectExceptionMessageIsOrContains('fk_bank_account_evidence_organization_document');
+
+        $evidence->save($this->evidenceOf($this->mine, $this->mine->getOrganizationId(), $document));
+    }
+
+    #[Test]
     public function onlyTheDocumentHeldTwiceIsEvidenceAlreadyAttached(): void
     {
         $evidence = new DoctrineBankAccountEvidenceRepository($this->entityManager);
@@ -241,24 +253,24 @@ final class BankAccountIsolationFunctionalTest extends KernelTestCase
             $id ?? Uuid::generate(),
             $organizationId,
             self::idOf($account),
-            $documentId ?? $this->document(),
+            $documentId ?? $this->documentOf($organizationId),
             EvidenceKind::OwnershipCertificate,
         );
     }
 
-    private function document(): string
+    private function documentOf(string $organizationId): string
     {
         $id = Uuid::generate();
         $this->connection->executeStatement(
-            'INSERT INTO document_series (id, created_at) VALUES (:id, NOW())',
-            ['id' => $id],
+            'INSERT INTO document_series (id, organization_id, created_at) VALUES (:id, :organization, NOW())',
+            ['id' => $id, 'organization' => $organizationId],
         );
         $this->connection->executeStatement(
-            'INSERT INTO document (id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
+            'INSERT INTO document (id, organization_id, scope_id, series_id, uploader_id, state, digest, size_bytes, '
             . 'retention_reason, legal_basis, next_scan_at, created_at, updated_at) '
-            . "VALUES (:id, :id, :id, :id, 'ready', repeat('b', 64), 5, 'contract-execution', "
+            . "VALUES (:id, :organization, :id, :id, :id, 'ready', repeat('b', 64), 5, 'contract-execution', "
             . "'legitimate-interests', NOW(), NOW(), NOW())",
-            ['id' => $id],
+            ['id' => $id, 'organization' => $organizationId],
         );
 
         return $id;

@@ -12,8 +12,8 @@ use Override;
  * Gives the documents, their series, their custody rows and the upload intents to the only organization there is, and
  * holds each table to the organization of the connection.
  *
- * The keys from a document to its series and its predecessor, and from a custody row to its document, cover the
- * organization as well: a foreign key is checked past every policy, so one on the id alone would accept another
+ * The keys from a document to its series and its predecessor, and from a custody row and a bank account's evidence to
+ * their document, cover the organization as well: a foreign key is checked past every policy, so one on the id alone would accept another
  * organization's row.
  *
  * On these four a connection that names no organization is refused with an error, and not answered with no rows as on
@@ -21,7 +21,7 @@ use Override;
  * whoever cannot see the row would be a deletion. The error comes from `required_organization()`, evaluated when a
  * statement first needs the organization. One that meets no row may therefore answer empty, which is then the truth.
  */
-final class Version20261229015316 extends AbstractMigration
+final class Version20261229040000 extends AbstractMigration
 {
     private const array TABLES = ['document', 'document_series', 'document_custody', 'upload_intent'];
 
@@ -78,12 +78,14 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_organization_series FOREIGN KEY (organization_id, series_id) REFERENCES document_series (organization_id, id)');
         $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_organization_predecessor FOREIGN KEY (organization_id, predecessor_id) REFERENCES document (organization_id, id)');
         $this->addSql('ALTER TABLE document_custody ADD CONSTRAINT fk_document_custody_organization_document FOREIGN KEY (organization_id, document_id) REFERENCES document (organization_id, id)');
+        $this->addSql('ALTER TABLE bank_account_evidence DROP CONSTRAINT fk_bank_account_evidence_document');
+        $this->addSql('ALTER TABLE bank_account_evidence ADD CONSTRAINT fk_bank_account_evidence_organization_document FOREIGN KEY (organization_id, document_id) REFERENCES document (organization_id, id)');
 
         $this->addSql('DROP INDEX idx_document_scan_due');
         $this->addSql("CREATE INDEX idx_document_organization_scan_due ON document (organization_id, next_scan_at, id) WHERE state = 'received' AND promoted_at IS NOT NULL");
 
         $this->addSql(<<<'SQL'
-            CREATE FUNCTION required_organization() RETURNS uuid
+            CREATE OR REPLACE FUNCTION required_organization() RETURNS uuid
             LANGUAGE plpgsql STABLE PARALLEL SAFE
             AS $$
             DECLARE
@@ -130,6 +132,7 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('DROP INDEX uniq_document_organization_idempotency_key_hash');
         $this->addSql('DROP INDEX idx_document_organization_created_at_id');
         $this->addSql('DROP INDEX uniq_upload_intent_organization_key_hash');
+        $this->addSql('ALTER TABLE bank_account_evidence DROP CONSTRAINT fk_bank_account_evidence_organization_document');
         $this->addSql('ALTER TABLE document_custody DROP CONSTRAINT fk_document_custody_organization_document');
         $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_organization_predecessor');
         $this->addSql('ALTER TABLE document DROP CONSTRAINT fk_document_organization_series');
@@ -157,6 +160,7 @@ final class Version20261229015316 extends AbstractMigration
         $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_series FOREIGN KEY (series_id) REFERENCES document_series (id)');
         $this->addSql('ALTER TABLE document ADD CONSTRAINT fk_document_predecessor FOREIGN KEY (predecessor_id) REFERENCES document (id)');
         $this->addSql('ALTER TABLE document_custody ADD CONSTRAINT fk_document_custody_document FOREIGN KEY (document_id) REFERENCES document (id)');
+        $this->addSql('ALTER TABLE bank_account_evidence ADD CONSTRAINT fk_bank_account_evidence_document FOREIGN KEY (document_id) REFERENCES document (id)');
     }
 
     /** Whether there are rows and not exactly one organization to give them to. */

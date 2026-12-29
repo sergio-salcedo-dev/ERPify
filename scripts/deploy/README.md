@@ -98,6 +98,7 @@ HEALTH_URL=https://app.example.com/api/v1/health  # Override the health endpoint
 | **"Makefile not found"**  | Run from repo root: `cd /path/to/ERPify`              |
 | **Migrations fail**       | Check status: `make db.status` then `make db.migrate` |
 | **Health check fails**    | Wait for containers: `sleep 5 && make ENV=prod docker.ps` |
+| **The migration step failed** | The workers stay stopped on purpose. Repair the migration or run its `down()`, then `make ENV=prod docker.workers.start` |
 | **Workers not reloading** | `make ENV=prod docker.workers.stop docker.workers.start` |
 
 ## CI/CD Integration
