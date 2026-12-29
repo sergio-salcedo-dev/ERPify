@@ -66,7 +66,8 @@ final class RestoreOverNewerSchemaGateTest extends KernelTestCase
             $this->server->executeStatement(\sprintf('DROP DATABASE IF EXISTS "%s" WITH (FORCE)', $database));
             $this->server->executeStatement(\sprintf('CREATE DATABASE "%s"', $database));
             $this->assertSame(0, $this->inTheDatabaseContainer(\sprintf(
-                'pg_dump -U "$POSTGRES_USER" --schema-only "%s" | psql -X -q -o /dev/null -U "$POSTGRES_USER" "%s"',
+                "set -o pipefail\n"
+                . 'pg_dump -U "$POSTGRES_USER" --schema-only "%s" | psql -X -q -o /dev/null -U "$POSTGRES_USER" "%s"',
                 $test,
                 $database,
             )));
