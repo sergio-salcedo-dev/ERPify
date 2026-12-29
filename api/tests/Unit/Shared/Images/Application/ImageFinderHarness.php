@@ -11,6 +11,7 @@ use Erpify\Shared\Images\Application\ReadFailureReporter;
 use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\RecordingLogger;
 
 /**
@@ -35,6 +36,7 @@ final class ImageFinderHarness
     {
         return new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', self::BYTES),
             'image/webp',
             10,
@@ -66,6 +68,7 @@ final class ImageFinderHarness
             $repository,
             $storage,
             new ReadFailureReporter($logger ?? new RecordingLogger(), new FailureSignalWindow(new NativeClock())),
+            new FixedTenantContext(),
             $maxServedBytes,
         );
     }

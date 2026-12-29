@@ -54,6 +54,7 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Documents/Document/Application/Erasure/DeleteErasedObjects.php' => 'the erased document it cleans up',
         'Documents/Document/Application/Erasure/ReleaseErasedDerivatives.php' => 'the erased document it releases',
         'Documents/Document/Application/Erasure/ReplayErasure.php' => 'the row that holds the scope of a ledger entry',
+        'Documents/Document/Application/Erasure/SweepOrphanDerivatives.php' => 'the image whose origin it releases',
         'Documents/Document/Application/Scanning/ExpireScanLeases.php' => 'the document whose lease lapsed',
         'Documents/Document/Application/Scanning/ScanDueDocuments.php' => 'the document that is due',
         'Documents/Document/Application/Scanning/SweepCappedDocuments.php' => 'the document that spent its attempts',
@@ -112,6 +113,15 @@ final class TenantContextOwnershipGateTest extends TestCase
     ];
 
     /**
+     * The methods that may write the row of nobody, with whose row it is. Each writes that row and nothing else.
+     */
+    private const array ACTS_FOR_NOBODY = [
+        'Shared/Images/Infrastructure/Persistence/Doctrine/DoctrineImageRepository.php::save' => "a person's image, "
+            . 'which no organization they work in owns',
+        'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php::actingForNobody' => 'the method itself',
+    ];
+
+    /**
      * The methods that may read a row by what its caller has proven, whichever organization it belongs to. Where the
      * key of each comes from is {@see CALLS_A_READ_BY_A_PROVEN_KEY}.
      */
@@ -131,6 +141,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             'findByUserId',
             'organizationsOf',
         ],
+        'Shared/Images/Infrastructure/Persistence/Doctrine/DoctrineImageRepository.php' => ['findOfNobody'],
         'Shared/Tenancy/Infrastructure/Dbal/RowSecurityOrganization.php' => ['provenBy'],
     ];
 
@@ -139,7 +150,9 @@ final class TenantContextOwnershipGateTest extends TestCase
      * to write in each organization they found included.
      */
     private const array FINDS_BY_A_PROVEN_KEY = [
+        'CanonicalImageFinder' => ['findOfNobody'],
         'FindUserOrganizationId' => ['of', 'soleOf'],
+        'ImageRepository' => ['findOfNobody'],
         'InvitationRepository' => ['findByIdFresh', 'organizationOf', 'deleteAllForInvitedUser'],
         'MembershipRepository' => ['findByUserId', 'deleteAllForUser'],
         'SessionRepository' => [
@@ -166,6 +179,8 @@ final class TenantContextOwnershipGateTest extends TestCase
         'Iam/Identity/Application/AlertAdministratorsOfLockouts.php' => 'the locked account the sweep read',
         'Iam/Identity/Application/DeliverOwedAdministratorAlerts.php' => 'the account the owed alert names',
         'Iam/Identity/Application/RecordIdentityAudit.php' => 'the person the row is about, found by its caller',
+        'Iam/Identity/Infrastructure/Controller/UserAvatarGetController.php' => 'the row of a person already found '
+            . 'among the people of the organization in context',
         'Iam/Identity/Infrastructure/Security/SessionMintingSuccessListener.php' => 'whoever just signed in',
         'Iam/Invitation/Application/AcceptInvitation.php' => 'the link of a mail; its secret is verified after, and '
             . 'until then the answer is one refusal',
@@ -186,6 +201,7 @@ final class TenantContextOwnershipGateTest extends TestCase
             . 'operator named; the answer is only that it has a membership',
         'Organization/Membership/Application/PurgeUserMembership.php' => self::THE_ERASED . ', or an invitee whose '
             . 'invitation of this organization is being withdrawn',
+        'Shared/Images/Application/CanonicalImageFinder.php' => 'its own callers, listed here',
     ];
 
     /**
@@ -261,6 +277,21 @@ final class TenantContextOwnershipGateTest extends TestCase
             'The policies of the database believe whatever organization RowSecurityOrganization names, so a method '
             . 'that names one reads and writes its rows whoever the unit of work acts for.',
         );
+    }
+
+    #[Test]
+    public function onlyReviewedMethodsWriteARowOfNobody(): void
+    {
+        $found = [];
+
+        foreach ($this->methodsMatching('/\bactingForNobody\b/') as $file => $methods) {
+            foreach ($methods as $method) {
+                $found[] = $file . '::' . $method;
+            }
+        }
+
+        $this->assertSame(\array_keys(self::ACTS_FOR_NOBODY), $found, 'Inside that call every row of an '
+            . 'organization is out of reach, and most tables answer an UPDATE of one by changing none.');
     }
 
     #[Test]

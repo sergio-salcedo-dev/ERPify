@@ -18,6 +18,13 @@ use Erpify\Shared\Images\Domain\ImageId;
 interface ImageHolder
 {
     /**
+     * The organization the images of this holder belong to, or null when they are a person's and so no organization's.
+     * It decides who an image exists for: with an organization, whoever is signed in to it reads it by its id; with
+     * none, nobody does, and the holder serves it through a route of its own.
+     */
+    public function organizationOfItsImages(): ?string;
+
+    /**
      * Loads the owner `FOR UPDATE` and returns the image id it holds, or null when it holds none. The lock is what
      * makes the id read here the id the next {@see attach()} replaces: two writers on one owner take it in turn, so
      * each replaced id is released once.

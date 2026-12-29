@@ -9,6 +9,8 @@ use Erpify\Documents\Document\Domain\DocumentState;
 use Erpify\Documents\Document\Domain\Erasure\DerivativeReleaseBacklog;
 use Erpify\Shared\Images\Application\DerivativeOrigins;
 use Erpify\Shared\Images\Application\ReleaseDerivatives;
+use Erpify\Shared\Images\Domain\OwnedOrigin;
+use Erpify\Shared\Tenancy\Application\OrganizationScope;
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -32,6 +34,7 @@ final readonly class SweepOrphanDerivatives
         private DerivativeOrigins $derivativeOrigins,
         private DerivativeReleaseBacklog $backlog,
         private ReleaseDerivatives $releaseDerivatives,
+        private OrganizationScope $organizations,
         private LoggerInterface $logger,
     ) {
     }
@@ -68,11 +71,14 @@ final readonly class SweepOrphanDerivatives
         $after = null;
 
         do {
-            $page = $this->derivativeOrigins->idsOfType(DocumentDerivativeOrigin::TYPE, $limit, $after);
-            $states = $this->backlog->statesOf($page);
+            $page = $this->derivativeOrigins->ofType(DocumentDerivativeOrigin::TYPE, $limit, $after);
+            $states = $this->backlog->statesOf(
+                \array_map(static fn (OwnedOrigin $origin): string => $origin->id, $page),
+            );
 
-            foreach ($page as $documentId) {
-                $after = $documentId;
+            foreach ($page as $origin) {
+                $documentId = $origin->id;
+                $after = $origin;
 
                 if (!$this->isOrphan($states[$documentId] ?? null)) {
                     continue;
@@ -80,7 +86,7 @@ final readonly class SweepOrphanDerivatives
 
                 try {
                     // An origin whose last derivative went between the page read and now released nothing: no anomaly.
-                    if (0 < $this->releaseDerivatives->of(DocumentDerivativeOrigin::of($documentId))) {
+                    if (0 < $this->release($origin)) {
                         $orphans[] = $documentId;
                     }
                 } catch (Throwable $throwable) {
@@ -92,6 +98,15 @@ final readonly class SweepOrphanDerivatives
                 }
             }
         } while (\count($page) === $limit);
+    }
+
+    /** For the organization the images themselves name: the document, which would say it, may be gone. */
+    private function release(OwnedOrigin $origin): int
+    {
+        return $this->organizations->within(
+            $origin->organizationId,
+            fn (): int => $this->releaseDerivatives->of(DocumentDerivativeOrigin::of($origin->id)),
+        );
     }
 
     /**

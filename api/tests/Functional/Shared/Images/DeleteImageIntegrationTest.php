@@ -7,14 +7,21 @@ namespace Erpify\Tests\Functional\Shared\Images;
 use Doctrine\ORM\EntityManagerInterface;
 use Erpify\Shared\Images\Application\DeleteImage;
 use Erpify\Shared\Images\Domain\Entity\Image;
+use Erpify\Shared\Images\Domain\Exception\ImageOfAnotherOrganization;
 use Erpify\Shared\Images\Domain\ImageId;
+use Erpify\Shared\Images\Domain\Repository\ImageRepository;
+use Erpify\Shared\Images\Domain\Repository\ImagesOfEveryOrganization;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Images\Domain\Storage\ImageStorageException;
 use Erpify\Shared\Images\Infrastructure\FlysystemImageStorage;
-use Erpify\Shared\Images\Infrastructure\Persistence\Doctrine\DoctrineImageRepository;
-use Erpify\Shared\Persistence\Application\TransactionManager;
+use Erpify\Shared\Tenancy\Application\TenantContext;
+use Erpify\Shared\Tenancy\Infrastructure\ScopedTenantContext;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
+use Erpify\Tests\Functional\SeatsAnOrganization;
+use Erpify\Tests\Support\Database\OwnerConnection;
 use Erpify\Tests\Unit\Shared\Images\Infrastructure\LocalImageStorages;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -27,15 +34,22 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * lookup, or that a real filesystem's idempotent absence is the one the use case leans on. Delivery is
  * at-least-once, so "the same message twice" is not an edge case here — it is the ordinary Monday.
  *
- * Each case runs inside a transaction that is always rolled back: the suite has no auto-rollback and
- * shares the dev database connection.
+ * The rows are committed, because the deletion asks and removes on another connection, and every case takes back what
+ * it planted.
  *
  * @internal
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") both substrates and whoever asks for the deletion
  */
 #[CoversClass(DeleteImage::class)]
 final class DeleteImageIntegrationTest extends KernelTestCase
 {
+    use SeatsAnOrganization;
+
     private string $root;
+
+    /** @var list<string> */
+    private array $seeded = [];
 
     protected function setUp(): void
     {
@@ -65,7 +79,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertNotInstanceOf(Image::class, $this->rowFor($entityManager, $identifier));
+            $this->assertFalse($this->rowFor($entityManager, $identifier));
         });
     }
 
@@ -87,8 +101,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
                 $storage->read($identifier),
                 'seed the object before asserting it is gone',
             );
-            $this->assertNotInstanceOf(
-                Image::class,
+            $this->assertFalse(
                 $this->rowFor($entityManager, $identifier),
                 'and there is genuinely no row',
             );
@@ -121,8 +134,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             // The crash, reproduced: the bytes are released and the process dies before the row is.
             $storage->delete($identifier);
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertInstanceOf(
-                Image::class,
+            $this->assertTrue(
                 $this->rowFor($entityManager, $identifier),
                 'the intermediate state is a live row over absent bytes, or this case proves nothing',
             );
@@ -131,8 +143,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertNotInstanceOf(
-                Image::class,
+            $this->assertFalse(
                 $this->rowFor($entityManager, $identifier),
                 'the redelivery must close the pair rather than stalling on the absent object',
             );
@@ -159,8 +170,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertNotInstanceOf(
-                Image::class,
+            $this->assertFalse(
                 $this->rowFor($entityManager, $identifier),
                 'the row must not come back',
             );
@@ -184,8 +194,8 @@ final class DeleteImageIntegrationTest extends KernelTestCase
 
             $failing = new DeleteImage(
                 $unreachable,
-                new DoctrineImageRepository($entityManager),
-                $this->transactionManager(),
+                $this->service(ImagesOfEveryOrganization::class),
+                $this->service(TenantContext::class),
             );
 
             try {
@@ -197,8 +207,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
 
             $entityManager->clear();
 
-            $this->assertInstanceOf(
-                Image::class,
+            $this->assertTrue(
                 $this->rowFor($entityManager, $identifier),
                 'the row is the retry handle',
             );
@@ -209,16 +218,75 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $entityManager->clear();
 
             $this->assertObjectIsGone($storage, $identifier);
-            $this->assertNotInstanceOf(Image::class, $this->rowFor($entityManager, $identifier));
+            $this->assertFalse($this->rowFor($entityManager, $identifier));
         });
     }
 
-    private function seed(ImageStorage $storage, EntityManagerInterface $entityManager): ImageId
+    public function testARequestOfAnotherOrganizationReleasesNeitherHalf(): void
     {
+        $this->withDeletion(function (
+            DeleteImage $deleteImage,
+            ImageStorage $storage,
+            EntityManagerInterface $entityManager,
+        ): void {
+            $identifier = $this->seed($storage, $entityManager);
+            $this->service(ScopedTenantContext::class)->enter(FixedTenantContext::OTHER_ORGANIZATION_ID);
+
+            try {
+                $deleteImage->delete($identifier);
+                self::fail('a request of one organization must not end the image of another');
+            } catch (ImageOfAnotherOrganization) {
+                // expected — what matters is what it left.
+            }
+
+            $this->assertTrue($this->rowFor($entityManager, $identifier));
+            $this->assertSame('canonical bytes under test', $storage->read($identifier));
+        });
+    }
+
+    #[DataProvider('provideAReleaseEndsAnImageItsRequesterMayEndCases')]
+    public function testAReleaseEndsAnImageItsRequesterMayEnd(?string $owner, ?string $requester): void
+    {
+        $this->withDeletion(function (
+            DeleteImage $deleteImage,
+            ImageStorage $storage,
+            EntityManagerInterface $entityManager,
+        ) use (
+            $owner,
+            $requester,
+        ): void {
+            $identifier = $this->seed($storage, $entityManager, $owner);
+            $this->service(ScopedTenantContext::class)->enter($requester);
+
+            $deleteImage->delete($identifier);
+
+            $this->assertObjectIsGone($storage, $identifier);
+            $this->assertFalse($this->rowFor($entityManager, $identifier));
+        });
+    }
+
+    /**
+     * @return iterable<string, array{string|null, string|null}>
+     */
+    public static function provideAReleaseEndsAnImageItsRequesterMayEndCases(): iterable
+    {
+        yield "a person's, asked for in the session of a company" => [null, FixedTenantContext::ORGANIZATION_ID];
+
+        yield "a person's, asked for by an erasure that acts for nobody" => [null, null];
+
+        yield "a company's, asked for by a message that names none" => [FixedTenantContext::ORGANIZATION_ID, null];
+    }
+
+    private function seed(
+        ImageStorage $storage,
+        EntityManagerInterface $entityManager,
+        ?string $organizationId = FixedTenantContext::ORGANIZATION_ID,
+    ): ImageId {
         $identifier = ImageId::generate();
+        $this->seeded[] = $identifier->toString();
         $storage->store($identifier, 'canonical bytes under test');
-        (new DoctrineImageRepository($entityManager))->save(
-            new Image($identifier, \str_repeat('a', 64), 'image/png', 24, 24, 512),
+        $this->service(ImageRepository::class)->save(
+            new Image($identifier, $organizationId, \str_repeat('a', 64), 'image/png', 24, 24, 512),
         );
         $entityManager->clear();
 
@@ -227,8 +295,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
             $storage->read($identifier),
             'seed the object before asserting its absence',
         );
-        $this->assertInstanceOf(
-            Image::class,
+        $this->assertTrue(
             $this->rowFor($entityManager, $identifier),
             'seed the row before asserting its absence',
         );
@@ -246,9 +313,12 @@ final class DeleteImageIntegrationTest extends KernelTestCase
         }
     }
 
-    private function rowFor(EntityManagerInterface $entityManager, ImageId $identifier): ?Image
+    private function rowFor(EntityManagerInterface $entityManager, ImageId $identifier): bool
     {
-        return (new DoctrineImageRepository($entityManager))->findById($identifier);
+        return OwnerConnection::beside($entityManager->getConnection())->fetchOne(
+            'SELECT COUNT(*) FROM image WHERE id = ?',
+            [$identifier->toString()],
+        ) > 0;
     }
 
     private function storageRootedAt(string $root): FlysystemImageStorage
@@ -257,16 +327,18 @@ final class DeleteImageIntegrationTest extends KernelTestCase
     }
 
     /**
-     * The wired manager rather than a hand-built one: its retry and translation behaviour is part of what
-     * the deletion path inherits, and a locally constructed copy would quietly stop being the same object
-     * the application uses.
+     * @template T of object
+     *
+     * @param class-string<T> $id
+     *
+     * @return T
      */
-    private function transactionManager(): TransactionManager
+    private function service(string $id): object
     {
-        $transactionManager = self::getContainer()->get(TransactionManager::class);
-        $this->assertInstanceOf(TransactionManager::class, $transactionManager);
+        $service = self::getContainer()->get($id);
+        $this->assertInstanceOf($id, $service);
 
-        return $transactionManager;
+        return $service;
     }
 
     /**
@@ -275,6 +347,7 @@ final class DeleteImageIntegrationTest extends KernelTestCase
     private function withDeletion(callable $work): void
     {
         self::bootKernel();
+        $this->enterOrganization();
 
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
         $this->assertInstanceOf(EntityManagerInterface::class, $entityManager);
@@ -282,18 +355,18 @@ final class DeleteImageIntegrationTest extends KernelTestCase
         $storage = $this->storageRootedAt($this->root);
         $deleteImage = new DeleteImage(
             $storage,
-            new DoctrineImageRepository($entityManager),
-            $this->transactionManager(),
+            $this->service(ImagesOfEveryOrganization::class),
+            $this->service(TenantContext::class),
         );
 
-        $connection = $entityManager->getConnection();
-        $connection->beginTransaction();
+        // Committed, because the release writes on a connection of its own and sees nothing else.
+        $owner = OwnerConnection::beside($entityManager->getConnection());
 
         try {
             $work($deleteImage, $storage, $entityManager);
         } finally {
-            if ($connection->isTransactionActive()) {
-                $connection->rollBack();
+            foreach ($this->seeded as $created) {
+                $owner->executeStatement('DELETE FROM image WHERE id = ?', [$created]);
             }
         }
     }

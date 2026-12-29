@@ -16,6 +16,7 @@ use Erpify\Shared\Images\Domain\Repository\ImageRepository;
 use Erpify\Shared\Images\Domain\Storage\ImageStorage;
 use Erpify\Shared\Persistence\Application\TransactionManager;
 use Erpify\Shared\Persistence\Domain\Exception\ConcurrentUniqueWrite;
+use Erpify\Shared\Tenancy\Application\TenantContext;
 use Psr\Log\LoggerInterface;
 use SensitiveParameter;
 use Throwable;
@@ -48,6 +49,7 @@ final readonly class MaterialiseDerivative
         private TransactionManager $transactionManager,
         private EventBus $eventBus,
         private LoggerInterface $logger,
+        private TenantContext $tenant,
     ) {
     }
 
@@ -68,10 +70,12 @@ final readonly class MaterialiseDerivative
         ?string $declaredMediaType = null,
         ?int $part = null,
     ): ImageId {
+        $organizationId = $this->tenant->organizationId();
         $canonicalImage = $this->imageProcessor->process($bytes, $declaredMediaType);
 
         $image = new Image(
             ImageId::generate(),
+            $organizationId,
             $canonicalImage->digest,
             $canonicalImage->mediaType,
             $canonicalImage->width,
@@ -92,7 +96,7 @@ final readonly class MaterialiseDerivative
                 $this->imageRepository->save($image);
             });
         } catch (Throwable $throwable) {
-            $this->discardUnlessKept($image->id());
+            $this->discardUnlessKept($organizationId, $image->id());
 
             throw $throwable;
         }
@@ -105,10 +109,10 @@ final readonly class MaterialiseDerivative
      * a row that did commit. The failed transaction closed the manager and the transaction manager replaced it, so the
      * read reaches the database rather than an identity map holding the rolled-back row.
      */
-    private function discardUnlessKept(ImageId $id): void
+    private function discardUnlessKept(string $organizationId, ImageId $id): void
     {
         try {
-            $kept = $this->imageRepository->findById($id) instanceof Image;
+            $kept = $this->imageRepository->find($organizationId, $id) instanceof Image;
         } catch (Throwable $throwable) {
             $this->report('images.derivative.discard_undecided', $id, $throwable);
 

@@ -169,6 +169,16 @@ Three rows are what a request learns its organization from: the session of the c
 
 *Discarded:* members alone, for the withdrawn person above. *Discarded:* any invitation of this organization to a `REVOKED` identity, which would show whom another organization withdrew. *Discarded:* keeping the membership after a revocation, which reopens [`identity-invitation-lifecycle.md`](./identity-invitation-lifecycle.md) D15. *Discarded:* refusing the invitation with a neutral message, which is still an answer a fresh address does not get.
 
+### D18 — A picture of a person belongs to no organization
+
+**Decided by the director under the owner's delegation.** A bank's logo and a document's preview carry their organization. An avatar carries none, and neither does an image nobody holds.
+
+- **An avatar is read through its person and nowhere else** ([`image-read-route-contract.md`](image-read-route-contract.md), `D1:avatar`): the route checks that the caller may see the person, takes the image id from the person's row and proves it. The shared image route answers it as absent, to the person as well.
+- **The table takes a row of nobody only from a connection that acts for nobody**, so an insert that forgot its organization is refused and not lost, and shows one only by its proven id, never beside an organization's rows.
+- **A release is by id, on the sweep connection**, because a worker may hold no organization. The bytes go first and cannot be brought back, so a message that names an organization is refused when the row is another's.
+
+*Discarded:* the organization in context at the upload, because a person of two has one face, and leaving that organization would take it away. *Discarded:* the organization of the person's membership, for the same reason and because it changes. *Discarded:* a table of avatars, which would double the pipeline, the release and the backup for one column. *Discarded:* a policy that also lets rows of nobody be deleted, which would let any request delete a face.
+
 ## Consequences
 
 - The application's own role can no longer change the schema or truncate: a command that does runs through `bin/as-database-owner`.

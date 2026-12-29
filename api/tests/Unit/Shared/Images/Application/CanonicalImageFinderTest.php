@@ -11,6 +11,7 @@ use Erpify\Shared\Images\Domain\Entity\Image;
 use Erpify\Shared\Images\Domain\ImageId;
 use Erpify\Shared\Images\Domain\Read\ImageNotAvailable;
 use Erpify\Shared\Images\Domain\Read\UnservableImage;
+use Erpify\Tests\Double\Tenancy\FixedTenantContext;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -59,11 +60,12 @@ final class CanonicalImageFinderTest extends TestCase
 
     public function testADependentImageIsNotServedByThisRouteAndStorageIsNeverAsked(): void
     {
-        // A derivative of evidence is its origin's data: the route any session may call answers as for an absent
+        // A derivative of evidence is its origin's data: the route every member may call answers as for an absent
         // image, before a byte is read, whether or not its bytes are there.
         $repository = new InMemoryImageRepository();
         $dependent = new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', ImageFinderHarness::BYTES),
             'image/webp',
             10,
@@ -85,6 +87,7 @@ final class CanonicalImageFinderTest extends TestCase
         $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
         $page = new Image(
             ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
             \hash('sha256', ImageFinderHarness::BYTES),
             'image/webp',
             10,
@@ -112,7 +115,17 @@ final class CanonicalImageFinderTest extends TestCase
         $storage = new InMemoryImageStorage();
         $repository = new InMemoryImageRepository();
         $origin = new DerivativeOrigin('Documents.Document', '0190e9c2-7b5a-7d40-9c8f-2f9b5d3e1e01');
-        $page = new Image(ImageId::generate(), \hash('sha256', 'what was kept'), 'image/webp', 10, 10, 13, $origin, 1);
+        $page = new Image(
+            ImageId::generate(),
+            FixedTenantContext::ORGANIZATION_ID,
+            \hash('sha256', 'what was kept'),
+            'image/webp',
+            10,
+            10,
+            13,
+            $origin,
+            1,
+        );
         $repository->save($page);
         $storage->store($page->id(), 'something else');
 
