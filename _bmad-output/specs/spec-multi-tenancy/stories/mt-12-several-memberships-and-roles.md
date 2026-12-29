@@ -655,7 +655,7 @@ Four reviewers read `a42906c8`: Blind Hunter, Edge Case Hunter, Acceptance Audit
 
 ## Second read of 2B
 
-One hostile read of `a42906c8..796de04f`. No GRAVE. Applied in the same push as the merge of `main` at `2bb311de`:
+One hostile read of `a42906c8..796de04f`. No GRAVE. Applied in the same push as the merge of `main` at `364db351`:
 
 - **An erasure by address with no account left no evidence.** It writes `GDPR_ERASURE_EXECUTED` with the count of invitations, in the same transaction and
   with neither the address nor a digest of it. With nothing found it writes nothing.

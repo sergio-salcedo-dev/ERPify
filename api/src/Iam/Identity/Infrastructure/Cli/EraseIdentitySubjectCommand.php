@@ -49,11 +49,11 @@ use Throwable;
  * `INVALID` means no erasure was attempted and the command line is what needs repairing — a malformed id, or
  * a confirmation this run could not put. `INVALID` is therefore the one code a caller must not retry on.
  *
- * Three spellings suppress the message of a confirmation that could not be put, while still refusing: `--quiet`,
- * `--silent`, and a negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run
+ * Three spellings suppress the message of a confirmation that could not be put, while still refusing:
+ * `--quiet`, `--silent`, and a negative `SHELL_VERBOSITY` inherited from a parent process. An unattended run
  * that means to erase passes `--force`. What no exit code here can cover is a command line the console cannot
- * **bind** — an unknown option, a wrong arity, a mistyped name — which raises before `execute()` and exits `1`, so "never retry on
- * `INVALID`" is a floor on retries rather than a partition of them.
+ * **bind** — an unknown option, a wrong arity, a mistyped name — which raises before `execute()` and exits
+ * `1`, so "never retry on `INVALID`" is a floor on retries rather than a partition of them.
  *
  * @SuppressWarnings("PHPMD.CouplingBetweenObjects") the console's own types and each refusal it words
  */

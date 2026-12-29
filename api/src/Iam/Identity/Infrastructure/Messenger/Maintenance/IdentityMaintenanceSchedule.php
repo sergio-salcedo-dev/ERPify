@@ -103,6 +103,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * `NotifySecondStepNoticesMessage`, `DeliverOwedAdministratorAlertsMessage` and `ResweepErasedSubjectsMessage` are
  * the members of this schedule the defect
  * spares, their five-minute period being far shorter than any deploy.
+ *
+ * @SuppressWarnings("PHPMD.CouplingBetweenObjects") one message for each recurring job
  */
 #[AsSchedule('identity_maintenance')]
 final readonly class IdentityMaintenanceSchedule implements ScheduleProviderInterface
